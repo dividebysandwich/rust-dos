@@ -1,0 +1,11 @@
+{
+ "args": {
+  "game": {
+   "SoF2.exe": "1e75f8db7e9a813244116e2b25741d08",
+   "gamex86.dll": "ea7e04d2260eb49044bdce1971ee27f0",
+   "cgamex86.dll": "ba3a730e5fa8b08ceecabbc0ed8eb54b",
+   "Menusx86.dll": "d77d3e357b74473c11c7358ce419812f",
+   "base/sof2.cfg": null
+  }
+ }
+}

@@ -1,0 +1,23 @@
+GetVersion: C0000A04
+HKCC printer list: 0
+HKCC Default: 0 'Probe Generic'
+HKCC printer: 0
+HKLM Printer Driver: 0 'Generic / Text Only'
+DocumentPropertiesA(0, Probe Generic, 0): 212 error=4242
+DocumentPropertiesA(0, Probe Generic, 2): 1 error=4242
+DocumentPropertiesA(0, Missing Printer, 0): -1 error=4242
+DocumentPropertiesA(0, Missing Printer, 2): -1 error=4242
+DocumentPropertiesA(0, NULL, 0): -1 error=4242
+DocumentPropertiesA(0, NULL, 2): -1 error=4242
+DocumentPropertiesA(4660, Probe Generic, 0): -1 error=6
+DocumentPropertiesA(4660, Probe Generic, 2): -1 error=6
+DocumentPropertiesA(4660, Missing Printer, 0): -1 error=6
+DocumentPropertiesA(4660, Missing Printer, 2): -1 error=6
+DocumentPropertiesA(4660, NULL, 0): -1 error=6
+DocumentPropertiesA(4660, NULL, 2): -1 error=6
+DeletePrinter: 1 error=0
+HKCC printer list: 0
+HKCC Default: 0 ''
+HKCC printer: 2
+HKLM Printer Driver: 2 ''
+done

@@ -6,9 +6,9 @@
 use super::super::ddraw::d3d::shadow;
 use super::super::ddraw::surface::{self as dd_surface, Surface as DdSurface};
 use super::super::ddraw::{self, Format};
-use super::device::{dd_surface_of, this_device, this_id};
+use super::device::{self, dd_surface_of, this_id};
 use super::resource::{self, FMT_A8R8G8B8};
-use super::{D3D_OK, D3DERR_INVALIDCALL, state};
+use super::{D3D_OK, D3DERR_DEVICELOST, D3DERR_INVALIDCALL, state};
 use crate::cpu::Cpu;
 use crate::voodoo::mirror::{Blit, BlitSource, Convert, Plane};
 use crate::win32::gdi32::Rect;
@@ -188,7 +188,11 @@ pub fn copy_rects(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, rects_at, count, dst, points_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_id(cpu, this));
+    let device = hr!(this_id(cpu, this));
+    // A lost device's copy fails (`device::lost`).
+    if device::lost(cpu, device) {
+        return Some(D3DERR_DEVICELOST);
+    }
     let (src_id, s8) = hr!(resource::surface_of(cpu, src));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if src_id == dst_id || s8.format != d8.format || s8.locked || d8.locked {
@@ -300,7 +304,7 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, dev) = hr!(this_device(cpu, this));
+    let (_, front) = hr!(device::read(cpu, this, |d| d.front));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if d8.format != FMT_A8R8G8B8 || d8.locked {
         return Some(D3DERR_INVALIDCALL);
@@ -312,8 +316,8 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.width < w || d.height < h {
         return Some(D3DERR_INVALIDCALL);
     }
-    let pixels: Vec<u32> = if dev.front != 0
-        && let Some(s) = ddraw::state(cpu).surface(dev.front).cloned()
+    let pixels: Vec<u32> = if front != 0
+        && let Some(s) = ddraw::state(cpu).surface(front).cloned()
     {
         let r = Rect::new(0, 0, s.width as i32, s.height as i32);
         read_argb(cpu, &s, &r)
@@ -327,6 +331,12 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     let c = system[i as usize];
                     0xFF00_0000 | (c & 0xFF) << 16 | c & 0xFF00 | (c >> 16) & 0xFF
                 })
+                .collect()
+        } else if screen::desktop(cpu).bpp == 16 {
+            raw.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| 0xFF00_0000 | screen::from_565(u16::from_le_bytes(*p)))
                 .collect()
         } else {
             raw.as_chunks::<4>()

@@ -1,0 +1,9 @@
+initial_depth=8
+mixed_initial_plain ok=1 pixels=GGWWWGWWW
+mixed_update_buffer ok=0 pixels=WWWWWWWWW
+mixed_initial_buffer ok=1 pixels=GGWWWGWWW
+mixed_update_plain ok=1 pixels=GGWWWGWWW
+indexed_dontdraw ok=1 pixels=GGWWWGWWW
+rgb_depth=16 mode_result=0
+rgb16_dontdraw ok=1 pixels=GGWWWGWWW
+done

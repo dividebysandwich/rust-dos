@@ -1,0 +1,36 @@
+GetVersion C0000A04
+case G: flags 00000020, CreateProcessA returned after 0 ms
+  at once: exit code 00000103, wait 00000102, file 1 absent
+  in the end: exit code 00000000, file 1 there, file 2 there
+case H: flags 0000002C, CreateProcessA returned after 0 ms
+  at once: exit code 00000103, wait 00000102, file 1 absent
+  in the end: exit code 00000000, file 1 there, file 2 there
+case I: flags 00000020, CreateProcessA returned after 0 ms
+  file 1 appeared after 2966 ms, loop 207065
+  file 2 appeared after 2966 ms, loop 207065
+  the loop saw it end; the first loop that saw it running: 1
+  after 2966 ms and 207065 loops
+  in the end: exit code 00000000, file 1 there, file 2 there
+case J: flags 00000020, CreateProcessA returned after 0 ms
+  file 1 appeared after 2966 ms, loop 192303
+  file 2 appeared after 2966 ms, loop 192303
+  the loop saw it end; the first loop that saw it running: 1
+  after 2966 ms and 192303 loops
+  in the end: exit code 00000000, file 1 there, file 2 there
+case K: flags 00000020, CreateProcessA returned after 0 ms
+  file 2 appeared after 2966 ms, loop 188674
+  the loop saw file 2
+  after 2966 ms and 188674 loops
+  in the end: exit code 00000000, file 1 there, file 2 there
+case L: flags 00000020, CreateProcessA returned after 0 ms
+  file 1 appeared after 2966 ms, loop 210521
+  file 2 appeared after 2966 ms, loop 210521
+  the loop saw file 2
+  after 2966 ms and 210521 loops
+  in the end: exit code 00000000, file 1 there, file 2 there
+case M: flags 00000020, CreateProcessA returned after 0 ms
+  file 2 appeared after 2966 ms, loop 105260
+  the loop saw file 2
+  after 2966 ms and 105260 loops
+  in the end: exit code 00000000, file 1 there, file 2 there
+done

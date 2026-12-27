@@ -1,0 +1,510 @@
+GetVersion C0000A04
+CreatePen solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen dot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000002 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 02 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 02 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 02 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 02 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 02 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 02 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 02 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 dot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000002 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 02 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 02 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 02 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 02 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 02 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 02 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 02 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic dot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000002 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 02 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 02 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 02 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 02 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 02 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 02 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 02 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric dot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000002 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 02 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 02 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 02 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 02 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 02 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 02 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 02 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen dashdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000003 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 03 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 03 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 03 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 03 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 03 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 03 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 dashdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000003 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 03 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 03 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 03 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 03 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 03 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 03 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic dashdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000003 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 03 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 03 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 03 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 03 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 03 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 03 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric dashdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000003 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 03 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 03 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 03 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 03 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 03 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 03 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000004 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 04 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 04 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 04 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 04 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 04 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 04 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 04 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000004 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 04 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 04 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 04 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 04 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 04 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 04 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 04 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000004 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 04 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 04 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 04 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 04 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 04 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 04 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 04 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000004 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 04 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 04 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 04 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 04 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 04 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 04 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 04 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen null: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000005 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 05 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 05 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 05 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 05 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 05 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 05 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 05 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 null: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000005 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 05 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 05 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 05 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 05 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 05 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 05 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 05 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic null: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000005 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 05 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 05 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 05 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 05 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 05 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 05 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 05 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric null: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000005 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 05 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 05 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 05 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 05 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 05 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 05 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 05 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen insideframe: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000006 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 06 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 06 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 06 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 06 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 06 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 06 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 06 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 insideframe: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000006 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 06 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 06 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 06 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 06 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 06 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 06 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 06 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic insideframe: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000006 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 06 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 06 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 06 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 06 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 06 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 06 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 06 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric insideframe: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000006 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 06 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 06 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 06 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 06 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 06 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 06 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 06 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen userstyle: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000007 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 07 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 07 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 07 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 07 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 07 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 07 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 userstyle: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000007 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 07 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 07 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 07 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 07 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 07 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 07 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic userstyle: no pen, err 0
+ExtCreatePen geometric userstyle: no pen, err 0
+CreatePen alternate: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000008 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 08 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 08 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 08 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 08 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 08 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 08 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 08 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePenIndirect 2,7 alternate: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000008 width 2,7 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 08 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 08 00 00 00 02 00 00 00 07 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 08 00 00 00 02 00 00 00 07 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 08 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 08 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 08 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 08 00 00 00 02 00 00 00 07 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic alternate: no pen, err 0
+ExtCreatePen geometric alternate: no pen, err 0
+ExtCreatePen geometric flat solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 5,5 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 05 00 00 00 05 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 05 00 00 00 05 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 05 00 00 00 05 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 05 00 00 00 05 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 05 00 00 00 05 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 05 00 00 00 05 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric square miter dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 4,4 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 04 00 00 00 04 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 04 00 00 00 04 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 04 00 00 00 04 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 04 00 00 00 04 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 04 00 00 00 04 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 04 00 00 00 04 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric hatched solid: no pen, err 0
+ExtCreatePen geometric width 0: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic width 2: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen cosmetic hatched: no pen, err 0
+ExtCreatePen style 9: no pen, err 0
+ExtCreatePen type 2: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric dashes without userstyle: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 3,3 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 03 00 00 00 03 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 03 00 00 00 03 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+ExtCreatePen geometric userstyle no dashes: no pen, err 0
+ExtCreatePen geometric hollow brush: no pen, err 0
+ExtCreatePen cosmetic hollow brush: no pen, err 0
+ExtCreatePen geometric null hatched: no pen, err 0
+ExtCreatePen geometric width -3: no pen, err 0
+ExtCreatePen geometric dash width 1: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 1,1 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 01 00 00 00 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 01 00 00 00 01 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 01 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 01 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 01 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 01 00 00 00 01 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen geometric flat dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000201 width 3,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 02 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 02 00 00 03 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 02 00 00 03 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 02 00 00 03 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 02 00 00 03 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 02 00 00 03 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 02 00 00 03 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen width 0 solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 0,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 00 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 00 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen width -3 solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width -3,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 FD FF FF FF 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 FD FF FF FF 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 FD FF FF FF 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 FD FF FF FF 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 FD FF FF FF 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 FD FF FF FF 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen width 5 dash: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000001 width 5,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 01 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 01 00 00 00 05 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 01 00 00 00 05 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 01 00 00 00 05 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 01 00 00 00 05 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 01 00 00 00 05 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 01 00 00 00 05 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen style 9: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000009 width 1,0 color 00563412
+  GetObjectA 4: 4 err 0 wrote 4: 09 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 09 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 09 00 00 00 01 00 00 00 00 00 00 00 12 34 56 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 09 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 09 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 09 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 09 00 00 00 01 00 00 00 00 00 00 00 12 34 56 00 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+CreatePen paletteindex solid: type 1 size 16 err 0 full 16 stock-null 0
+  LOGPEN style 00000000 width 1,0 color 01000005
+  GetObjectA 4: 4 err 0 wrote 4: 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 12: 12 err 0 wrote 12: 00 00 00 00 01 00 00 00 00 00 00 00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 15: 15 err 0 wrote 15: 00 00 00 00 01 00 00 00 00 00 00 00 05 00 00 -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 16: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 05 00 00 01 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 17: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 05 00 00 01 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 24: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 05 00 00 01 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectA 28: 16 err 0 wrote 16: 00 00 00 00 01 00 00 00 00 00 00 00 05 00 00 01 -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 16: 0 err 120 wrote 0: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+  GetObjectW 0 without a buffer: 0 err 120
+stock NULL_PEN: type 1 size 16 style 00000005 width 0,0 color 00FFFFFF
+done

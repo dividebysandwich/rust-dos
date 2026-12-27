@@ -1,0 +1,17 @@
+GetVersion C0000A04
+busy for 0 ms
+  CreateProcessA gave 1 after 326 ms; the program ends after 1 ms
+  the program's file is gone after 365 ms, the batch file ended after 432 ms
+busy for 200 ms
+  CreateProcessA gave 1 after 6 ms; the program ends after 244 ms
+  the program's file is gone after 312 ms, the batch file ended after 312 ms
+busy for 500 ms
+  CreateProcessA gave 1 after 6 ms; the program ends after 549 ms
+  the program's file is gone after 788 ms, the batch file ended after 788 ms
+busy for 1000 ms
+  CreateProcessA gave 1 after 3 ms; the program ends after 1013 ms
+  the program's file is gone after 1028 ms, the batch file ended after 1028 ms
+busy for 3000 ms
+  CreateProcessA gave 1 after 4 ms; the program ends after 3002 ms
+  the program's file is gone after 3016 ms, the batch file ended after 3016 ms
+done

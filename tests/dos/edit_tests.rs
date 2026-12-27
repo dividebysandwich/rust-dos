@@ -55,7 +55,7 @@ fn edit(cpu: &mut Cpu, args: &str) {
 /// Type keystrokes (scan code << 8 | character), and let EDIT take them.
 fn keys(cpu: &mut Cpu, keys: &[u16]) {
     for &key in keys {
-        cpu.bus.keyboard_buffer.push_back(key);
+        rust_dos::keyboard::queue_typed_keystroke(cpu, key);
         run(cpu, 30);
     }
 }

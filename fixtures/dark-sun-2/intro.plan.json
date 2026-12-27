@@ -1,0 +1,84 @@
+{
+ "cycles": 30000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "activity.flips"
+    ]
+   }
+  },
+  "dynamic": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.instructions",
+     "dynrec.native",
+     "dynrec.code_bytes",
+     "dynrec.executed",
+     "dynrec.exits"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "shot": "s001000"
+  },
+  {
+   "ms": 2500,
+   "shot": "s002500"
+  },
+  {
+   "ms": 5000,
+   "shot": "s005000"
+  },
+  {
+   "ms": 7500,
+   "shot": "s007500"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  }
+ ]
+}

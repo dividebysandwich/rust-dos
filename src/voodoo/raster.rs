@@ -10,6 +10,10 @@
 //! keeps. Everything a triangle reads comes from a `RasterState` taken
 //! when it was drawn, so render workers can draw it while the card goes
 //! on changing its registers.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::mem::Vram;
 use super::tables::{DITHER_MATRIX_2X2, DITHER_MATRIX_4X4, bilinear, tables};
@@ -554,6 +558,36 @@ impl<'a> Row<'a> {
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     fn finish(&self, x: i32, color: (i32, i32, i32, i32), depthval: i32, iterz: i32, iterw: i64, iter_a: i32, stats: &mut Stats) {
+        let (color, aux) = self.output(x, color, depthval, iterz, iterw, iter_a, stats);
+        if let Some(value) = color {
+            self.set(self.color_word(x), value);
+        }
+        if let (Some(value), Some(at)) = (aux, self.aux_word(x)) {
+            self.set(at, value);
+        }
+    }
+
+    /// The word of pixel `x` in the auxiliary buffer's row, if there is
+    /// one.
+    #[inline(always)]
+    fn aux_word(&self, x: i32) -> Option<usize> {
+        self.depth.map(|d| d + self.st.aux_stride.col(x as usize))
+    }
+
+    /// What `finish` writes: the colour buffer's word, and the auxiliary
+    /// buffer's (depth, or alpha with the alpha planes).
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    fn output(
+        &self,
+        x: i32,
+        color: (i32, i32, i32, i32),
+        depthval: i32,
+        iterz: i32,
+        iterw: i64,
+        iter_a: i32,
+        stats: &mut Stats,
+    ) -> (Option<u16>, Option<u16>) {
         let st = self.st;
         let fbz = self.m.fbz;
         let (mut r, mut g, mut b, mut a) = color;
@@ -624,6 +658,19 @@ impl<'a> Row<'a> {
                 dr = ((dr << 1) + 15 - dith) >> 1;
                 dg = ((dg << 2) + 15 - dith) >> 2;
                 db = ((db << 1) + 15 - dith) >> 1;
+            } else if bit(fbz, 8) {
+                // Dithered without it: the missing low bits repeat the
+                // high ones. That is our choice, with no evidence yet
+                // (#5444). The Voodoo3 specification has the texture
+                // units (8.67) and the 2D engine (7.2.9) do this, and
+                // says nothing of the blend. Zeros would have a layer
+                // that adds nothing darken a dithered picture. With
+                // these it leaves red and blue as they were under the 2x2
+                // matrix, and green but for 16 of the 256 pairs of a
+                // value and a step of the matrix, which drift over
+                // several layers: down from 12-15 to 11, up from 32-35
+                // to 36 and from 48-55 to 56, at one step in four.
+                (dr, dg, db) = (dr | dr >> 5, dg | dg >> 6, db | db >> 5);
             }
             let scale = |c: i32, f: i32| (c * f) >> 8;
             (r, g, b) = match (am >> 8) & 15 {
@@ -663,7 +710,7 @@ impl<'a> Row<'a> {
         }
 
         // The colour, dithered to 5-6-5.
-        if bit(fbz, 9) {
+        let color = bit(fbz, 9).then(|| {
             let (r5, g6, b5) = match self.dither_lookup {
                 Some(lookup) => {
                     let col = ((x & 3) << 1) as usize;
@@ -675,16 +722,13 @@ impl<'a> Row<'a> {
                 }
                 None => ((r >> 3) as u16, (g >> 2) as u16, (b >> 3) as u16),
             };
-            self.set(self.color_word(x), r5 << 11 | g6 << 5 | b5);
-        }
+            r5 << 11 | g6 << 5 | b5
+        });
         // Depth, or alpha with the alpha planes.
-        if let Some(depth) = self.depth
-            && bit(fbz, 10)
-        {
-            let value = if bit(fbz, 18) { a } else { depthval };
-            self.set(depth + self.st.aux_stride.col(x as usize), value as u16);
-        }
+        let aux = (self.depth.is_some() && bit(fbz, 10))
+            .then(|| if bit(fbz, 18) { a } else { depthval } as u16);
         stats.pixels_out += 1;
+        (color, aux)
     }
 }
 
@@ -1311,7 +1355,10 @@ macro_rules! variants {
 // combine sets zero_other). V16 and V17 are its textured states with the
 // most area in Omikron's first dialogue, with two alpha blends, and V18 and
 // V19 the same blends untextured; C4 covers its other blends, fog modes,
-// filtering and texel formats.
+// filtering and texel formats. V16-V22 have the dithering that the HAL sets
+// for Direct3D on a Banshee or Voodoo3: the 2x2 matrix (bit 11) without
+// the subtraction (bit 19). V27-V33 are V16-V22 with the 4x4 matrix and
+// the subtraction, which it sets on a Voodoo Graphics or Voodoo2.
 //
 // V20-V22 and C5-C7 are Rage Rally on the same HAL with the texture's
 // alpha: fbzColorPath 0x0C00_2405 (the texel times the iterated colour),
@@ -1333,9 +1380,9 @@ macro_rules! variants {
 // its colour path with other blends, fog and texture formats.
 //
 // A triangle whose TMU 0 ignores TMU 1 draws with one unit (`units`), so
-// V0, V1, V16, V17, V20, V21, V23, V24, V26 and C3-C9 are one-unit
-// variants: they take those triangles whatever TMU 1 holds, on a Voodoo
-// Graphics, Voodoo2 or Voodoo3 as on a Banshee, which has one unit.
+// V0, V1, V16, V17, V20, V21, V23, V24, V26-V28, V31, V32 and C3-C9 are
+// one-unit variants: they take those triangles whatever TMU 1 holds, on a
+// Voodoo Graphics, Voodoo2 or Voodoo3 as on a Banshee, which has one unit.
 variants! {
     V0: 1, full[0x90110, 0x0D42_0009, 0x0004_0400, 0, 0x8C26_1A0F, 0];
     V1: 1, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8C26_130F, 0];
@@ -1351,17 +1398,24 @@ variants! {
     V13: 2, full[0x10910, 0x0000_2401, 0x0000_040E, 0x41, 0x0000_0507, 0x0824_1507];
     V14: 2, full[0x10910, 0x0000_2401, 0x0000_441E, 0, 0x0000_0507, 0x0824_1507];
     V15: 0, full[0x10900, 0, 0x0000_601E, 0, 0, 0];
-    V16: 1, full[0x90110, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
-    V17: 1, full[0x90110, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
-    V18: 0, full[0x80100, 0, 0x0004_6010, 0, 0, 0];
-    V19: 0, full[0x80100, 0, 0x0004_4410, 0, 0, 0];
-    V20: 1, full[0x90110, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
-    V21: 1, full[0x90110, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
-    V22: 0, full[0x90110, 0, 0x0104_5119, 0, 0, 0];
+    V16: 1, full[0x10910, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
+    V17: 1, full[0x10910, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
+    V18: 0, full[0x00900, 0, 0x0004_6010, 0, 0, 0];
+    V19: 0, full[0x00900, 0, 0x0004_4410, 0, 0, 0];
+    V20: 1, full[0x10910, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
+    V21: 1, full[0x10910, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
+    V22: 0, full[0x10910, 0, 0x0104_5119, 0, 0, 0];
     V23: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0x01, 0x8C26_150F, 0];
     V24: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0, 0x8C26_150F, 0];
     V25: 0, full[0x90118, 0x0542_610A, 0x0004_5110, 0, 0, 0];
     V26: 1, full[0x90118, 0x0C00_2425, 0x0004_511D, 0, 0x0C26_1BCF, 0];
+    V27: 1, full[0x90110, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
+    V28: 1, full[0x90110, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
+    V29: 0, full[0x80100, 0, 0x0004_6010, 0, 0, 0];
+    V30: 0, full[0x80100, 0, 0x0004_4410, 0, 0, 0];
+    V31: 1, full[0x90110, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
+    V32: 1, full[0x90110, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
+    V33: 0, full[0x90110, 0, 0x0104_5119, 0, 0, 0];
     C0: 2, combine_only[0x0D42_2409, 0x8000_0006, 0x8C26_1A0F];
     C1: 2, combine_only[0x0C48_2405, 0x8000_0006, 0x8C26_1C0F];
     C2: 2, combine_only[0x0000_2401, 0x0000_0507, 0x0824_1507];
@@ -1551,22 +1605,51 @@ pub fn scanline<const TMUS: usize, S: Spec>(st: &RasterState, p: &TriParams, y: 
 /// iterated colour and for c_other, as in DOSBox-X's `lfb_w`, which has no
 /// texture in this path. `depth` is the write's depth (or zaColor's).
 pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipple: &mut u32, stats: &mut Stats) {
+    for (at, value) in lfb_pixel_out(st, x, y, color, depth, stipple, stats).into_iter().flatten() {
+        if at < st.fb.len() {
+            st.fb.set(at, value);
+        }
+    }
+}
+
+/// Whether a write through the pixel pipeline with `st` reads the
+/// buffers: a depth test that compares with the auxiliary buffer, or
+/// alpha blending. Without either, what it writes depends only on the
+/// write and the registers (`lfb_pixel_out`).
+pub fn lfb_reads_buffers(st: &RasterState) -> bool {
+    let depth_test =
+        bit(st.fbz_mode, 4) && !matches!((st.fbz_mode >> 5) & 7, 0 | 7) && st.aux.is_some();
+    depth_test || bit(st.alpha_mode, 4)
+}
+
+/// What `lfb_pixel` writes, without writing it: the word offset and
+/// value of the colour buffer's pixel and of the auxiliary buffer's,
+/// each where it is written. Their offsets may be past the memory.
+pub fn lfb_pixel_out(
+    st: &RasterState,
+    x: i32,
+    y: i32,
+    color: u32,
+    depth: i32,
+    stipple: &mut u32,
+    stats: &mut Stats,
+) -> [Option<(usize, u16)>; 2] {
     let scry = screen_y(st, y, bit(st.fbz_mode, 17));
     let (left, right, low, high) = st.clip();
     if bit(st.fbz_mode, 0) && (x < left || x >= right || scry < low || scry >= high) {
         stats.pixels_in += 1;
         stats.clip_fail += 1;
-        return;
+        return [None; 2];
     }
     if scry < 0 || x < 0 {
-        return;
+        return [None; 2];
     }
     let row = Row::new(st, Modes::of::<Generic>(st), y, scry);
     let iterw = (depth as i64) << (30 - 16);
     let iterz = depth << 12;
-    let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) else { return };
+    let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) else { return [None; 2] };
     if !row.tests(color, a_of(color), stats) {
-        return;
+        return [None; 2];
     }
     let cp = st.fbz_color_path;
     // c_local: the write's colour (the "iterated" one) or color0.
@@ -1578,7 +1661,8 @@ pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipp
         _ => clamped_w(iterw, cp) & 0xFF,
     };
     let rgba = combine(cp, color, (local & 0xFF_FFFF) | (a_local as u32) << 24, 0);
-    row.finish(x, rgba, depthval, iterz, iterw, a_of(st.za_color), stats);
+    let (color, aux) = row.output(x, rgba, depthval, iterz, iterw, a_of(st.za_color), stats);
+    [color.map(|v| (row.color_word(x), v)), aux.zip(row.aux_word(x)).map(|(v, at)| (at, v))]
 }
 
 /// Fill pixels `startx..stopx` of row `y` for a fastfill: the colour

@@ -1,0 +1,47 @@
+win in a batch file
+GAME.COM alone: win game
+  DOS started C:\W1\GAME.COM
+  errorlevel 5
+GAME.EXE alone: win game one two
+  Windows started C:\W2\GAME.EXE with 'one two'
+  errorlevel 5
+GAME.COM and GAME.EXE: win game
+  DOS started C:\W3\GAME.COM
+  errorlevel 5
+GAME.EXE and GAME.BAT: win game
+  Windows started C:\W4\GAME.EXE with ''
+  errorlevel 5
+GAME.EXE, and GAME.COM in a folder of PATH: win game
+  DOS started C:\WP\GAME.COM
+  errorlevel 5
+GAME.BAT by its full name: win game.bat
+  DOS started C:\W6\GAME.BAT
+  errorlevel 5
+GAME.BAT alone: win game
+  DOS started C:\W7\GAME.BAT
+  errorlevel 5
+GAME.COM, and GAME.COM in a folder of PATH: win game
+  DOS started C:\W8\GAME.COM
+  errorlevel 5
+GAME.BAT, and GAME.EXE in a folder of PATH: win game
+  Windows started C:\WE\GAME.EXE with ''
+  errorlevel 5
+only GAME.BAT in a folder of PATH: win game
+  DOS started C:\WB\GAME.BAT
+  errorlevel 5
+GAME.EXE and GAME.BAT, the batch file by its full name: win game.bat
+  DOS started C:\WG\GAME.BAT
+  errorlevel 5
+GAME.COM and GAME.EXE, the second by its full name: win game.exe
+  Windows started C:\WC\GAME.EXE with ''
+  errorlevel 5
+GAME.EXE in a folder of PATH by its full name: win game.exe
+  Windows started C:\WE\GAME.EXE with ''
+  errorlevel 5
+GAME.BAT in the folder SUB: win sub\game
+  DOS started C:\WH\SUB\GAME.BAT
+  errorlevel 5
+GAME.EXE in the folder SUB, and GAME.COM in one of PATH: win sub\game
+  DOS started C:\WP\GAME.COM
+  errorlevel 5
+done

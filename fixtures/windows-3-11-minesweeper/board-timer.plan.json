@@ -1,0 +1,67 @@
+{
+ "cycles": 20000,
+ "start_time": "1993-11-08 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "apps",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "win31": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "input": [
+    {
+     "type": "type",
+     "text": "WINMINE\n"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 100,
+     "y": 144
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "s012000"
+  },
+  {
+   "ms": 16000,
+   "shot": "s016000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  }
+ ]
+}

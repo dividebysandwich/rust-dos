@@ -1,0 +1,27 @@
+DEMISE:
+  DEMISE Internet Server.exe -> DEMISE~1.EXE
+  DemiseAnim.ocx -> DEMISE~1.OCX
+  DemiseBmp.dll -> DEMISE~1.DLL
+  DemisePatch.exe -> DEMISE~2.EXE
+  DemiseSec.dll -> DEMISE~2.DLL
+MIXED:
+  ABCDEF~1.TXT -> ABCDEF~1.TXT
+  Cargo.toml -> CARGO~1.TOM
+  Day Of The Tentacle.BIN -> DAYOFT~1.BIN
+  Day Of The Tentacle.cue -> DAYOFT~1.CUE
+  abcdefghij.txt -> ABCDEF~2.TXT
+  readme.txt -> README.TXT
+  two.dots.txt -> TWODOT~1.TXT
+CONFLICT:
+  Abcdef a.dat -> ABCDEF~1.DAT
+  Abcdef b.txt -> ABCDEF~1.TXT
+  Abcdef c.txt -> ABCDEF~2.TXT
+DOTS:
+  256 -> 256
+  gitignore old.txt -> GITIGN~1.TXT
+  .256 -> 256~1
+  ..foo -> FOO~1
+  .a.b -> A~1.B
+  .gitignore -> GITIGN~1
+  .gitignore2 -> GITIGN~2
+done

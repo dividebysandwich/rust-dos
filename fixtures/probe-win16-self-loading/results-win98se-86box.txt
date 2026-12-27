@@ -1,0 +1,84 @@
+Parent task=279E instance=26D6 version=070A5F03
+GetProcAddress USER #275 = 17DF:0498
+GetProcAddress GDI #105 = 044F:137F
+GetProcAddress GDI #129 = 044F:2F5C
+GetProcAddress GDI #130 = 044F:2FC4
+GetProcAddress GDI #131 = 044F:5CD0
+Parent WinExec SELFP2 starts
+BootApp task=279E ss=26D7 bp=20E6 sslim=293F ds=015F module=26A7 file=02A9
+BootApp MyAlloc seg=0002 dx:ax=28EE:0000 before=0000 flags=5452 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=266E:0000 before=0000 flags=0053 minalloc=0100
+LoadAppSeg seg=0003 file=02A9 task=279E ss=26D7 bp=204A handle=266E sel=266F lim=00FF read=0020
+LoadAppSeg seg=0002 file=02A9 task=279E ss=26D7 bp=204A handle=28EE sel=28EF lim=005F read=0044
+Parent WinExec SELFP2 = 0001
+Parent module=26A7
+Segment 1 flags=4156 minalloc=05A1 handle=267E found=1 owner=26A7 type=3 size=000005C0 locks=0
+Segment 2 flags=5456 minalloc=0044 handle=28EE found=1 owner=2697 type=0 size=00000060 locks=0
+  its owner 2697 found=1 type=6 owner=2697 size=00000120
+Segment 3 flags=0057 minalloc=0100 handle=266E found=1 owner=2697 type=0 size=00000100 locks=0
+  its owner 2697 found=1 type=6 owner=2697 size=00000120
+Parent after 2000 yields: module=26A7
+Segment 1 flags=4156 minalloc=05A1 handle=267E found=1 owner=26A7 type=3 size=000005C0 locks=0
+Segment 2 flags=5456 minalloc=0044 handle=28EE found=1 owner=2697 type=0 size=00000060 locks=0
+  its owner 2697 found=1 type=6 owner=2697 size=00000120
+Segment 3 flags=0057 minalloc=0100 handle=266E found=1 owner=2697 type=0 size=00000100 locks=0
+  its owner 2697 found=1 type=6 owner=2697 size=00000120
+Parent WinExec SELFPE starts
+BootApp task=279E ss=26D7 bp=20E6 sslim=293F ds=015F module=268F file=02AC
+BootApp MyAlloc seg=0002 dx:ax=28F6:0000 before=0000 flags=5452 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=256E:0000 before=0000 flags=0053 minalloc=0100
+LoadAppSeg seg=0003 file=02AC task=279E ss=26D7 bp=204A handle=256E sel=256F lim=18FF read=0020
+LoadAppSeg seg=0002 file=02AC task=279E ss=26D7 bp=204A handle=28F6 sel=28F7 lim=005F read=0044
+Parent WinExec SELFPE = 0008
+Parent module=0000
+Parent after 0 yields: module=0000
+Parent WinExec SELFP16 starts
+BootApp task=279E ss=26D7 bp=20E6 sslim=293F ds=015F module=26DF file=02AD
+BootApp MyAlloc seg=0002 dx:ax=28FE:0000 before=0000 flags=5452 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=24CE:0000 before=0000 flags=0053 minalloc=0100
+LoadAppSeg seg=0003 file=02AD task=279E ss=26D7 bp=204A handle=24CE sel=24CF lim=18FF read=0020
+LoadAppSeg seg=0002 file=02AD task=279E ss=26D7 bp=204A handle=28FE sel=28FF lim=005F read=0044
+Entry task=2666 pdb=2657 cs=28FF ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=24CE bp=0000
+Entry2 sp0=1500 sslim=18FF ss=24CF ds=24CF dslim=18FF es=2657 data=4744
+Parent WinExec SELFP16 = 24CE
+Parent module=26DF
+Task 2666 instance=24CE ss:sp=24CF:14DA stacktop=0000 stackbottom=0000
+Segment 1 flags=4156 minalloc=05A1 handle=1A96 found=1 owner=26DF type=3 size=000005C0 locks=0
+Segment 2 flags=5456 minalloc=0044 handle=28FE found=1 owner=2666 type=0 size=00000060 locks=0
+  its owner 2666 found=1 type=4 owner=2666 size=00000220
+Segment 3 flags=0057 minalloc=0100 handle=24CE found=1 owner=2666 type=0 size=00001900 locks=0
+  its owner 2666 found=1 type=4 owner=2666 size=00000220
+Parent after 100 yields: module=0000
+Parent WinExec SELFP16 starts
+BootApp task=279E ss=26D7 bp=20D6 sslim=293F ds=015F module=24AF file=02AF
+BootApp MyAlloc seg=0002 dx:ax=2906:0000 before=0000 flags=5452 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=26DE:0000 before=0000 flags=0053 minalloc=0100
+LoadAppSeg seg=0003 file=02AF task=279E ss=26D7 bp=203A handle=26DE sel=26DF lim=18FF read=0020
+LoadAppSeg seg=0002 file=02AF task=279E ss=26D7 bp=203A handle=2906 sel=2907 lim=005F read=0044
+Entry task=2666 pdb=268F cs=2907 ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=26DE bp=0000
+Entry2 sp0=1500 sslim=18FF ss=26DF ds=26DF dslim=18FF es=268F data=4744
+Parent WinExec SELFP16 = 26DE
+Parent module=24AF
+Task 2666 instance=26DE ss:sp=26DF:14DA stacktop=0000 stackbottom=0000
+Segment 1 flags=4156 minalloc=05A1 handle=1A96 found=1 owner=24AF type=3 size=000005C0 locks=0
+Segment 2 flags=5456 minalloc=0044 handle=2906 found=1 owner=2666 type=0 size=00000060 locks=0
+  its owner 2666 found=1 type=4 owner=2666 size=00000220
+Segment 3 flags=0057 minalloc=0100 handle=26DE found=1 owner=2666 type=0 size=00001900 locks=0
+  its owner 2666 found=1 type=4 owner=2666 size=00000220
+Parent LoadModule SELFP16 starts
+LoadAppSeg seg=0003 file=FFFF task=279E ss=26D7 bp=226A handle=2476 sel=2477 lim=18FF read=FFFF
+Entry task=2496 pdb=248F cs=2907 ax=0000 bx=1400 cx=0400 dx=0000 si=26DE di=2476 bp=0000
+Entry2 sp0=1500 sslim=18FF ss=2477 ds=2477 dslim=18FF es=248F data=0000
+Parent LoadModule SELFP16 = 2476
+Parent module=24AF
+Task 2496 instance=2476 ss:sp=2477:14DA stacktop=0000 stackbottom=0000
+Task 2666 instance=26DE ss:sp=26DF:14DA stacktop=0000 stackbottom=0000
+Segment 1 flags=4156 minalloc=05A1 handle=1A96 found=1 owner=24AF type=3 size=000005C0 locks=0
+Segment 2 flags=5456 minalloc=0044 handle=2906 found=1 owner=2666 type=0 size=00000060 locks=0
+  its owner 2666 found=1 type=4 owner=2666 size=00000220
+Segment 3 flags=0057 minalloc=0100 handle=2476 found=1 owner=24AF type=1 size=00001900 locks=0
+Parent after 99 yields: module=24AF tasks=1
+Segment 1 flags=4156 minalloc=05A1 handle=1A96 found=1 owner=24AF type=3 size=000005C0 locks=0
+Segment 2 flags=5456 minalloc=0044 handle=2906 found=0 owner=0000 type=0 size=00000000 locks=0
+Segment 3 flags=0057 minalloc=0100 handle=2476 found=1 owner=24AF type=1 size=00001900 locks=0
+done

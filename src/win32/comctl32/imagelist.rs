@@ -25,6 +25,7 @@ use super::misc::{heap_alloc, heap_free, process_heap};
 use super::script::{self, Arg, Ctx, Op, Script, words_of};
 use super::{IMAGELIST, call_builtin, state};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::gdi32;
 use crate::win32::user32::{self, read_words, write_words};
 
@@ -32,6 +33,9 @@ pub const ILC_MASK: u32 = 0x0001;
 pub const ILC_COLOR: u32 = 0x0000;
 pub const ILC_COLORDDB: u32 = 0x00FE;
 pub const ILC_COLOR4: u32 = 0x0004;
+pub const ILC_COLOR8: u32 = 0x0008;
+pub const ILC_COLOR16: u32 = 0x0010;
+pub const ILC_COLOR24: u32 = 0x0018;
 pub const ILC_COLOR32: u32 = 0x0020;
 
 pub const ILD_NORMAL: u32 = 0x0000;
@@ -73,6 +77,9 @@ const TILE: i32 = 4;
 const MAGIC: u16 = (b'L' as u16) << 8 | b'I' as u16;
 const ILHEAD_SIZE: u32 = 28;
 
+/// The W32 section version that first saves `ImageList::palette_adopted`.
+const PALETTE_ADOPTED_SAVED: u16 = 210;
+
 /// An image list.
 #[derive(Clone, Debug, Default)]
 pub struct ImageList {
@@ -92,6 +99,8 @@ pub struct ImageList {
     pub blend25: u32,
     pub blend50: u32,
     pub overlays: [i32; MAX_OVERLAY],
+    /// Whether the list has already adopted a source DIB section's color table.
+    pub palette_adopted: Since<PALETTE_ADOPTED_SAVED, bool>,
 }
 
 crate::state_fields!(ImageList {
@@ -110,7 +119,8 @@ crate::state_fields!(ImageList {
     hbm_mask,
     blend25,
     blend50,
-    overlays
+    overlays,
+    palette_adopted
 });
 
 /// The image being dragged (ImageList_BeginDrag), as Wine's
@@ -269,12 +279,38 @@ fn copy_images(
     }
 }
 
+const OBJ_PAL: u32 = 5;
+
+/// Convert a `COLORREF` (`0x00BBGGRR`) to a `RGBQUAD` (`0x00RRGGBB`).
+fn color_to_quad(c: u32) -> u32 {
+    (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF
+}
+
+/// Copy a DIB section's color table entries (up to 256) from `src_dc` to
+/// `dst_dc`, leaving any entries beyond `src_dc`'s table unchanged.
+/// Returns whether `src_dc` had a DIB color table.
+fn copy_color_table(cpu: &mut Cpu, src_dc: u32, dst_dc: u32) -> bool {
+    let at = temp(cpu, &[0u8; 256 * 4]);
+    if at == 0 {
+        return false;
+    }
+    let got = gdi(cpu, "GetDIBColorTable", &[src_dc, 0, 256, at]);
+    if got > 0 {
+        gdi(cpu, "SetDIBColorTable", &[dst_dc, 0, got, at]);
+    }
+    free_temp(cpu, at);
+    got > 0
+}
+
 /// The color bitmap for `count` images (ImageList_CreateImage): a DIB
 /// section of the list's depth, or for ILC_COLORDDB a bitmap of GDI's.
 fn create_image(cpu: &mut Cpu, il: &ImageList, count: i32) -> u32 {
     let (w, h) = bitmap_dims(il, count);
     let ilc = il.flags & 0xFE;
-    if !((ILC_COLOR4..=ILC_COLOR32).contains(&ilc) || ilc == ILC_COLOR) {
+    if !matches!(
+        ilc,
+        ILC_COLOR | ILC_COLOR4 | ILC_COLOR8 | ILC_COLOR16 | ILC_COLOR24 | ILC_COLOR32
+    ) {
         return gdi(cpu, "CreateBitmap", &[w as u32, h as u32, 1, il.bpp, 0]);
     }
     let mut info = Vec::with_capacity(40 + 1024);
@@ -285,22 +321,21 @@ fn create_image(cpu: &mut Cpu, il: &ImageList, count: i32) -> u32 {
     info.extend_from_slice(&(il.bpp as u16).to_le_bytes());
     info.resize(40, 0);
     if il.bpp <= 8 {
-        // The system's static colors: the sixteen of the VGA for four
-        // bits, the first ten and the last ten of 256 for eight.
-        let s = gdi32::static_colors();
-        let colors = 1usize << il.bpp;
-        let mut table = vec![0u32; colors];
-        let mut set = |at: usize, from: usize| {
-            let c = s[from];
-            table[at] = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
-        };
-        match colors {
-            2 => set(1, 19),
-            16 => (0..16).for_each(|i| set(i, if i < 8 { i } else { i + 4 })),
-            _ => (0..20).for_each(|i| set(if i < 10 { i } else { colors - 20 + i }, i)),
-        }
-        for q in table {
-            info.extend_from_slice(&q.to_le_bytes());
+        if il.bpp == 4 {
+            // Windows 98 SE initializes ILC_COLOR and ILC_COLOR4 lists to the
+            // 16 VGA colors (indices 7 = C0C0C0, 8 = 808080;
+            // fixtures/probe-imagelist-color8/).
+            let s = gdi32::static_colors();
+            for i in 0..16 {
+                let c = s[if i < 8 { i } else { i + 4 }];
+                info.extend_from_slice(&color_to_quad(c).to_le_bytes());
+            }
+        } else {
+            // Windows 98 SE initializes ILC_COLOR8 lists to the 256-color
+            // halftone palette (fixtures/probe-imagelist-color8/).
+            for &c in &gdi32::palette::HALFTONE {
+                info.extend_from_slice(&color_to_quad(c).to_le_bytes());
+            }
         }
     }
     let at = temp(cpu, &info);
@@ -321,11 +356,14 @@ fn expand(cpu: &mut Cpu, il: &mut ImageList, n: i32) {
     let (w, h) = bitmap_dims(il, count);
     let hdc = new_dc(cpu);
     let hbm = create_image(cpu, il, count);
-    if il.cur != 0 {
-        let old = select(cpu, hdc, hbm);
-        blt(cpu, hdc, 0, 0, w, h, il.hdc_image, 0, 0, SRCCOPY);
-        select(cpu, hdc, old);
+    let old = select(cpu, hdc, hbm);
+    if il.bpp == 4 || il.bpp == 8 {
+        copy_color_table(cpu, il.hdc_image, hdc);
     }
+    if il.cur != 0 {
+        blt(cpu, hdc, 0, 0, w, h, il.hdc_image, 0, 0, SRCCOPY);
+    }
+    select(cpu, hdc, old);
     select(cpu, il.hdc_image, hbm);
     delete(cpu, il.hbm_image);
     il.hbm_image = hbm;
@@ -346,6 +384,15 @@ fn expand(cpu: &mut Cpu, il: &mut ImageList, n: i32) {
 
 /// ImageList_Create's work: the new list's handle, or 0.
 pub fn create(cpu: &mut Cpu, cx: i32, cy: i32, flags: u32, initial: i32, grow: i32) -> u32 {
+    let ilc = flags & 0xFE;
+    let bpp = match ilc {
+        ILC_COLOR => ILC_COLOR4,
+        ILC_COLOR4 | ILC_COLOR8 | ILC_COLOR16 | ILC_COLOR24 | ILC_COLOR32 => ilc,
+        ILC_COLORDDB => gdi32::dc::device_depth(cpu),
+        // Windows 98 SE returns NULL for other flags & 0xFE values (0x02,
+        // 0x06, 0x0A, 0x0E, 0x12, 0x16; fixtures/probe-imagelist-color8/).
+        _ => return 0,
+    };
     let heap = process_heap(cpu);
     let himl = heap_alloc(cpu, heap, 16);
     if himl == 0 {
@@ -357,6 +404,7 @@ pub fn create(cpu: &mut Cpu, cx: i32, cy: i32, flags: u32, initial: i32, grow: i
         cx,
         cy,
         flags,
+        bpp,
         max: initial + 1,
         initial,
         grow,
@@ -368,15 +416,6 @@ pub fn create(cpu: &mut Cpu, cx: i32, cy: i32, flags: u32, initial: i32, grow: i
     if flags & ILC_MASK != 0 {
         il.hdc_mask = new_dc(cpu);
     }
-    let mut ilc = flags & 0xFE;
-    if ilc == ILC_COLOR {
-        ilc = ILC_COLOR4;
-    }
-    il.bpp = if (ILC_COLOR4..=ILC_COLOR32).contains(&ilc) {
-        ilc
-    } else {
-        gdi32::dc::device_depth(cpu)
-    };
     if il.max > 0 {
         il.hbm_image = create_image(cpu, &il, il.max);
         select(cpu, il.hdc_image, il.hbm_image);
@@ -436,6 +475,14 @@ fn add(cpu: &mut Cpu, himl: u32, image: u32, mask: u32) -> i32 {
     expand(cpu, &mut il, n);
     let hdc = new_dc(cpu);
     select(cpu, hdc, image);
+    if il.cur == 0 && !*il.palette_adopted && (il.bpp == 4 || il.bpp == 8) {
+        // Windows 98 SE adopts the source DIB section's color table entries
+        // once, even if they match the default palette (Tests I and M in
+        // fixtures/probe-imagelist-color8/results-win98se.txt).
+        if copy_color_table(cpu, hdc, il.hdc_image) {
+            *il.palette_adopted = true;
+        }
+    }
     let temp_dc = if il.hbm_mask != 0 {
         let d = new_dc(cpu);
         select(cpu, d, mask);
@@ -665,11 +712,23 @@ fn draw_with(
 ) -> bool {
     let style = p.style & !ILD_OVERLAYMASK;
     let old_bm = select(cpu, image_dc, image_bm);
+    // Match the destination DC's palette on 8-bit desktops so colors map
+    // through p.hdc's realized palette instead of DEFAULT_PALETTE
+    // (Test F in fixtures/probe-imagelist-color8/results-win98se.txt).
+    let pal = gdi(cpu, "GetCurrentObject", &[p.hdc, OBJ_PAL]);
+    let old_pal = if pal != 0 {
+        gdi(cpu, "SelectPalette", &[image_dc, pal, 1])
+    } else {
+        0
+    };
     let old_fg = gdi(cpu, "SetTextColor", &[image_dc, 0]);
     let old_bk = gdi(cpu, "SetBkColor", &[image_dc, 0xFF_FFFF]);
     let finish = |cpu: &mut Cpu| {
         gdi(cpu, "SetBkColor", &[image_dc, old_bk]);
         gdi(cpu, "SetTextColor", &[image_dc, old_fg]);
+        if old_pal != 0 {
+            gdi(cpu, "SelectPalette", &[image_dc, old_pal, 1]);
+        }
         select(cpu, image_dc, old_bm);
     };
     let solid = |cpu: &mut Cpu, color: u32| {
@@ -1334,6 +1393,14 @@ fn reset(cpu: &mut Cpu, il: &mut ImageList) {
     il.cur = 0;
     il.overlays = [-1; MAX_OVERLAY];
     let hbm = create_image(cpu, il, il.max);
+    if il.bpp == 4 || il.bpp == 8 {
+        // Windows 98 SE keeps the adopted color table across Remove(-1) and SetIconSize.
+        let hdc = new_dc(cpu);
+        let old = select(cpu, hdc, hbm);
+        copy_color_table(cpu, il.hdc_image, hdc);
+        select(cpu, hdc, old);
+        delete_dc(cpu, hdc);
+    }
     select(cpu, il.hdc_image, hbm);
     delete(cpu, il.hbm_image);
     il.hbm_image = hbm;
@@ -1385,8 +1452,11 @@ pub fn il_remove(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0
     };
     let hdc = new_dc(cpu);
+    select(cpu, hdc, image);
+    if il.bpp == 4 || il.bpp == 8 {
+        copy_color_table(cpu, il.hdc_image, hdc);
+    }
     if i > 0 {
-        select(cpu, hdc, image);
         copy_images(cpu, &il, il.hdc_image, hdc, 0, i, 0);
         if mask != 0 {
             select(cpu, hdc, mask);
@@ -1475,6 +1545,9 @@ pub fn il_set_image_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hbm = create_image(cpu, &il, new_count);
     if hbm != 0 {
         let old = select(cpu, hdc, hbm);
+        if il.bpp == 4 || il.bpp == 8 {
+            copy_color_table(cpu, il.hdc_image, hdc);
+        }
         copy_images(cpu, &il, il.hdc_image, hdc, 0, copy, 0);
         select(cpu, hdc, old);
         select(cpu, il.hdc_image, hbm);
@@ -1636,6 +1709,10 @@ pub fn il_duplicate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(mut d) = get(cpu, dst) else {
         return Some(0);
     };
+    if s.bpp == 4 || s.bpp == 8 {
+        copy_color_table(cpu, s.hdc_image, d.hdc_image);
+    }
+    *d.palette_adopted = *s.palette_adopted;
     let (w, h) = bitmap_dims(&s, s.cur);
     blt(cpu, d.hdc_image, 0, 0, w, h, s.hdc_image, 0, 0, SRCCOPY);
     if d.hbm_mask != 0 {

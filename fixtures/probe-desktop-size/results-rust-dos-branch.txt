@@ -1,0 +1,1068 @@
+GetVersion = c0000004
+start GetSystemMetrics(SM_CXSCREEN) = 800
+start GetSystemMetrics(SM_CYSCREEN) = 600
+start GetSystemMetrics(SM_CXFULLSCREEN) = 800
+start GetSystemMetrics(SM_CYFULLSCREEN) = 581
+start GetSystemMetrics(SM_CXMAXIMIZED) = 808
+start GetSystemMetrics(SM_CYMAXIMIZED) = 608
+start GetSystemMetrics(SM_CXMAXTRACK) = 812
+start GetSystemMetrics(SM_CYMAXTRACK) = 612
+start SPI_GETWORKAREA = 0,0,800,600
+start GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 32
+start GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+start EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+start EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+start desktop window = 0,0,800,600
+start desktop client = 0,0,800,600
+start DirectDraw GetDisplayMode = 00000000: 800x600 32 bits
+start MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+start MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+start MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+start MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+start MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+start MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+start MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+start MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+start MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+start MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+start MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+start MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+start MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+start MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+start MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+start MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+start MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+start MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+start MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+start MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+start MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+start MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+start MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+start MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+start MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+start MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+start MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+start MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+start MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+start MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+start MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+start MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+start MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+start MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+start MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+start MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+start MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+start MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+start LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+start LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+start LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+start LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+start LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+start LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+start LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+start LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+start LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+start LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+start LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+start LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+start LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+start LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+start LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+start LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+start MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+start MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+start MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+start MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+start MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+start MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+start MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+start MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+start MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+start MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+start Resolution: REG_SZ "800,600"
+start BitsPerPixel: REG_SZ "8"
+start Resolution: REG_SZ "800,600"
+start CW_USEDEFAULT window = 22,22,622,454
+start maximized window = -4,-4,804,604
+start win16: WinExec 33
+start win16: GetVersion = 05005f03
+start win16: GetSystemMetrics(SM_CXSCREEN) = 800
+start win16: GetSystemMetrics(SM_CYSCREEN) = 600
+start win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+start win16: GetSystemMetrics(SM_CYFULLSCREEN) = 580
+start win16: GetDeviceCaps HORZRES 800 VERTRES 600
+start win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+start win16: desktop window = 0,0,800,600
+start win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+start win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+start win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+start win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+start win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+start win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+start win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+start win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+start win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+start win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+start win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+start win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+start win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+start win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+start win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+start win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+start win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+start win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+start win16: CW_USEDEFAULT window = 44,44,644,476
+start win16: maximized window = -4,-4,804,604
+mode 0: 640x480 8 bits 60 Hz fields 005c0000
+mode 1: 640x480 16 bits 60 Hz fields 005c0000
+mode 2: 640x480 32 bits 60 Hz fields 005c0000
+mode 3: 800x600 8 bits 60 Hz fields 005c0000
+mode 4: 800x600 16 bits 60 Hz fields 005c0000
+mode 5: 800x600 32 bits 60 Hz fields 005c0000
+mode 6: 1024x768 8 bits 60 Hz fields 005c0000
+mode 7: 1024x768 16 bits 60 Hz fields 005c0000
+mode 8: 1024x768 32 bits 60 Hz fields 005c0000
+modes: 9
+ChangeDisplaySettings(800x600, CDS_UPDATEREGISTRY) = 0
+800x600 GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 GetSystemMetrics(SM_CYFULLSCREEN) = 581
+800x600 GetSystemMetrics(SM_CXMAXIMIZED) = 808
+800x600 GetSystemMetrics(SM_CYMAXIMIZED) = 608
+800x600 GetSystemMetrics(SM_CXMAXTRACK) = 812
+800x600 GetSystemMetrics(SM_CYMAXTRACK) = 612
+800x600 SPI_GETWORKAREA = 0,0,800,600
+800x600 GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 32
+800x600 GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 desktop window = 0,0,800,600
+800x600 desktop client = 0,0,800,600
+800x600 DirectDraw GetDisplayMode = 00000000: 800x600 32 bits
+800x600 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+800x600 MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+800x600 MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+800x600 MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+800x600 MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+800x600 MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+800x600 MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+800x600 MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+800x600 MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+800x600 MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+800x600 MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+800x600 MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+800x600 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+800x600 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+800x600 MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+800x600 MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+800x600 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+800x600 MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+800x600 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+800x600 MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+800x600 MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+800x600 MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+800x600 MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+800x600 MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+800x600 Resolution: REG_SZ "800,600"
+800x600 BitsPerPixel: REG_SZ "8"
+800x600 Resolution: REG_SZ "800,600"
+800x600 CW_USEDEFAULT window = 66,66,666,498
+800x600 maximized window = -4,-4,804,604
+800x600 win16: WinExec 33
+800x600 win16: GetVersion = 05005f03
+800x600 win16: GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 win16: GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 580
+800x600 win16: GetDeviceCaps HORZRES 800 VERTRES 600
+800x600 win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 win16: desktop window = 0,0,800,600
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 win16: CW_USEDEFAULT window = 88,88,688,520
+800x600 win16: maximized window = -4,-4,804,604
+ChangeDisplaySettings(1024x768, CDS_UPDATEREGISTRY) = 0
+1024x768 GetSystemMetrics(SM_CXSCREEN) = 1024
+1024x768 GetSystemMetrics(SM_CYSCREEN) = 768
+1024x768 GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1024x768 GetSystemMetrics(SM_CYFULLSCREEN) = 749
+1024x768 GetSystemMetrics(SM_CXMAXIMIZED) = 1032
+1024x768 GetSystemMetrics(SM_CYMAXIMIZED) = 776
+1024x768 GetSystemMetrics(SM_CXMAXTRACK) = 1036
+1024x768 GetSystemMetrics(SM_CYMAXTRACK) = 780
+1024x768 SPI_GETWORKAREA = 0,0,1024,768
+1024x768 GetDeviceCaps HORZRES 1024 VERTRES 768 BITSPIXEL 32
+1024x768 GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1024x768 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1024x768 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1024x768 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1024x768 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 1024x768 32 bits 60 Hz
+1024x768 desktop window = 0,0,1024,768
+1024x768 desktop client = 0,0,1024,768
+1024x768 DirectDraw GetDisplayMode = 00000000: 1024x768 32 bits
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+1024x768 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+1024x768 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+1024x768 MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+1024x768 MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+1024x768 MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+1024x768 MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+1024x768 MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+1024x768 MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+1024x768 MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+1024x768 MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+1024x768 MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+1024x768 MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+1024x768 MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+1024x768 MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+1024x768 MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+1024x768 MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+1024x768 MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+1024x768 MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+1024x768 MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+1024x768 MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+1024x768 MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+1024x768 MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+1024x768 MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+1024x768 MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+1024x768 MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+1024x768 MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+1024x768 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+1024x768 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+1024x768 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+1024x768 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1024x768 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1024x768 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1024x768 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1024x768 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1024x768 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1024x768 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1024x768 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+1024x768 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+1024x768 MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+1024x768 MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+1024x768 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+1024x768 MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+1024x768 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+1024x768 MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+1024x768 MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+1024x768 MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+1024x768 MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+1024x768 MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+1024x768 Resolution: REG_SZ "800,600"
+1024x768 BitsPerPixel: REG_SZ "8"
+1024x768 Resolution: REG_SZ "800,600"
+1024x768 CW_USEDEFAULT window = 110,110,878,668
+1024x768 maximized window = -4,-4,1028,772
+1024x768 win16: WinExec 33
+1024x768 win16: GetVersion = 05005f03
+1024x768 win16: GetSystemMetrics(SM_CXSCREEN) = 1024
+1024x768 win16: GetSystemMetrics(SM_CYSCREEN) = 768
+1024x768 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1024x768 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 748
+1024x768 win16: GetDeviceCaps HORZRES 1024 VERTRES 768
+1024x768 win16: GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1024x768 win16: desktop window = 0,0,1024,768
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+1024x768 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+1024x768 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+1024x768 win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+1024x768 win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+1024x768 win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+1024x768 win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+1024x768 win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+1024x768 win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+1024x768 win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+1024x768 win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+1024x768 win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+1024x768 win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+1024x768 win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+1024x768 win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+1024x768 win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+1024x768 win16: CW_USEDEFAULT window = 132,132,900,690
+1024x768 win16: maximized window = -4,-4,1028,772
+ChangeDisplaySettings(1152x864, CDS_UPDATEREGISTRY) = -2
+1152x864 GetSystemMetrics(SM_CXSCREEN) = 1024
+1152x864 GetSystemMetrics(SM_CYSCREEN) = 768
+1152x864 GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1152x864 GetSystemMetrics(SM_CYFULLSCREEN) = 749
+1152x864 GetSystemMetrics(SM_CXMAXIMIZED) = 1032
+1152x864 GetSystemMetrics(SM_CYMAXIMIZED) = 776
+1152x864 GetSystemMetrics(SM_CXMAXTRACK) = 1036
+1152x864 GetSystemMetrics(SM_CYMAXTRACK) = 780
+1152x864 SPI_GETWORKAREA = 0,0,1024,768
+1152x864 GetDeviceCaps HORZRES 1024 VERTRES 768 BITSPIXEL 32
+1152x864 GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1152x864 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1152x864 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1152x864 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1152x864 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 1024x768 32 bits 60 Hz
+1152x864 desktop window = 0,0,1024,768
+1152x864 desktop client = 0,0,1024,768
+1152x864 DirectDraw GetDisplayMode = 00000000: 1024x768 32 bits
+1152x864 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+1152x864 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+1152x864 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+1152x864 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+1152x864 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+1152x864 MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+1152x864 MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+1152x864 MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+1152x864 MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+1152x864 MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+1152x864 MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+1152x864 MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+1152x864 MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+1152x864 MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+1152x864 MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+1152x864 MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+1152x864 MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+1152x864 MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+1152x864 MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+1152x864 MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+1152x864 MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+1152x864 MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+1152x864 MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+1152x864 MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+1152x864 MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+1152x864 MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+1152x864 MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+1152x864 MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+1152x864 MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+1152x864 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+1152x864 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+1152x864 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+1152x864 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1152x864 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1152x864 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1152x864 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1152x864 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1152x864 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1152x864 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1152x864 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+1152x864 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+1152x864 MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+1152x864 MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+1152x864 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+1152x864 MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+1152x864 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+1152x864 MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+1152x864 MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+1152x864 MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+1152x864 MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+1152x864 MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+1152x864 Resolution: REG_SZ "800,600"
+1152x864 BitsPerPixel: REG_SZ "8"
+1152x864 Resolution: REG_SZ "800,600"
+1152x864 CW_USEDEFAULT window = 154,154,922,712
+1152x864 maximized window = -4,-4,1028,772
+1152x864 win16: WinExec 33
+1152x864 win16: GetVersion = 05005f03
+1152x864 win16: GetSystemMetrics(SM_CXSCREEN) = 1024
+1152x864 win16: GetSystemMetrics(SM_CYSCREEN) = 768
+1152x864 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1152x864 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 748
+1152x864 win16: GetDeviceCaps HORZRES 1024 VERTRES 768
+1152x864 win16: GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1152x864 win16: desktop window = 0,0,1024,768
+1152x864 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+1152x864 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+1152x864 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+1152x864 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+1152x864 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+1152x864 win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+1152x864 win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+1152x864 win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+1152x864 win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+1152x864 win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+1152x864 win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+1152x864 win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+1152x864 win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+1152x864 win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+1152x864 win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+1152x864 win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+1152x864 win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+1152x864 win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+1152x864 win16: CW_USEDEFAULT window = 176,176,944,734
+1152x864 win16: maximized window = -4,-4,1028,772
+ChangeDisplaySettings(1280x1024, CDS_UPDATEREGISTRY) = -2
+1280x1024 GetSystemMetrics(SM_CXSCREEN) = 1024
+1280x1024 GetSystemMetrics(SM_CYSCREEN) = 768
+1280x1024 GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1280x1024 GetSystemMetrics(SM_CYFULLSCREEN) = 749
+1280x1024 GetSystemMetrics(SM_CXMAXIMIZED) = 1032
+1280x1024 GetSystemMetrics(SM_CYMAXIMIZED) = 776
+1280x1024 GetSystemMetrics(SM_CXMAXTRACK) = 1036
+1280x1024 GetSystemMetrics(SM_CYMAXTRACK) = 780
+1280x1024 SPI_GETWORKAREA = 0,0,1024,768
+1280x1024 GetDeviceCaps HORZRES 1024 VERTRES 768 BITSPIXEL 32
+1280x1024 GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1280x1024 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1280x1024 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1280x1024 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+1280x1024 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 1024x768 32 bits 60 Hz
+1280x1024 desktop window = 0,0,1024,768
+1280x1024 desktop client = 0,0,1024,768
+1280x1024 DirectDraw GetDisplayMode = 00000000: 1024x768 32 bits
+1280x1024 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+1280x1024 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+1280x1024 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+1280x1024 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+1280x1024 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+1280x1024 MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+1280x1024 MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+1280x1024 MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+1280x1024 MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+1280x1024 MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+1280x1024 MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+1280x1024 MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+1280x1024 MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+1280x1024 MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+1280x1024 MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+1280x1024 MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+1280x1024 MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+1280x1024 MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+1280x1024 MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+1280x1024 MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+1280x1024 MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+1280x1024 MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+1280x1024 MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+1280x1024 MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+1280x1024 MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+1280x1024 MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+1280x1024 MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+1280x1024 MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+1280x1024 MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+1280x1024 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+1280x1024 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+1280x1024 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+1280x1024 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+1280x1024 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+1280x1024 MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+1280x1024 MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+1280x1024 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+1280x1024 MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+1280x1024 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+1280x1024 MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+1280x1024 MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+1280x1024 MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+1280x1024 MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+1280x1024 MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+1280x1024 Resolution: REG_SZ "800,600"
+1280x1024 BitsPerPixel: REG_SZ "8"
+1280x1024 Resolution: REG_SZ "800,600"
+1280x1024 CW_USEDEFAULT window = 0,0,768,558
+1280x1024 maximized window = -4,-4,1028,772
+1280x1024 win16: WinExec 33
+1280x1024 win16: GetVersion = 05005f03
+1280x1024 win16: GetSystemMetrics(SM_CXSCREEN) = 1024
+1280x1024 win16: GetSystemMetrics(SM_CYSCREEN) = 768
+1280x1024 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 1024
+1280x1024 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 748
+1280x1024 win16: GetDeviceCaps HORZRES 1024 VERTRES 768
+1280x1024 win16: GetDeviceCaps HORZSIZE 270 VERTSIZE 203 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+1280x1024 win16: desktop window = 0,0,1024,768
+1280x1024 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+1280x1024 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+1280x1024 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+1280x1024 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+1280x1024 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+1280x1024 win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+1280x1024 win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+1280x1024 win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+1280x1024 win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+1280x1024 win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+1280x1024 win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+1280x1024 win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+1280x1024 win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+1280x1024 win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+1280x1024 win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+1280x1024 win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+1280x1024 win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+1280x1024 win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+1280x1024 win16: CW_USEDEFAULT window = 22,22,790,580
+1280x1024 win16: maximized window = -4,-4,1028,772
+ChangeDisplaySettings(800x600 16 bits, CDS_UPDATEREGISTRY) = 0
+800x600 16 bits GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 16 bits GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 16 bits GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 16 bits GetSystemMetrics(SM_CYFULLSCREEN) = 581
+800x600 16 bits GetSystemMetrics(SM_CXMAXIMIZED) = 808
+800x600 16 bits GetSystemMetrics(SM_CYMAXIMIZED) = 608
+800x600 16 bits GetSystemMetrics(SM_CXMAXTRACK) = 812
+800x600 16 bits GetSystemMetrics(SM_CYMAXTRACK) = 612
+800x600 16 bits SPI_GETWORKAREA = 0,0,800,600
+800x600 16 bits GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 16
+800x600 16 bits GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 16 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 16 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 16 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 16 bits EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 16 bits 60 Hz
+800x600 16 bits desktop window = 0,0,800,600
+800x600 16 bits desktop client = 0,0,800,600
+800x600 16 bits DirectDraw GetDisplayMode = 00000000: 800x600 16 bits
+800x600 16 bits MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 16 bits MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 16 bits MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 16 bits MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 16 bits MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 16 bits MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 16 bits MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 16 bits MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 16 bits MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 16 bits MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 16 bits MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 16 bits MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 16 bits MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 16 bits MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 16 bits MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 16 bits MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 16 bits MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 16 bits MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 16 bits MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+800x600 16 bits MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+800x600 16 bits MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+800x600 16 bits MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+800x600 16 bits MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+800x600 16 bits MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+800x600 16 bits MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+800x600 16 bits MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+800x600 16 bits MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+800x600 16 bits MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+800x600 16 bits MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+800x600 16 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+800x600 16 bits MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+800x600 16 bits MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 16 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+800x600 16 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+800x600 16 bits MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+800x600 16 bits MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+800x600 16 bits MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+800x600 16 bits MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+800x600 16 bits MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+800x600 16 bits MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+800x600 16 bits MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+800x600 16 bits MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+800x600 16 bits MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+800x600 16 bits MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+800x600 16 bits Resolution: REG_SZ "800,600"
+800x600 16 bits BitsPerPixel: REG_SZ "8"
+800x600 16 bits Resolution: REG_SZ "800,600"
+800x600 16 bits CW_USEDEFAULT window = 44,44,644,476
+800x600 16 bits maximized window = -4,-4,804,604
+800x600 16 bits win16: WinExec 33
+800x600 16 bits win16: GetVersion = 05005f03
+800x600 16 bits win16: GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 16 bits win16: GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 16 bits win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 16 bits win16: GetSystemMetrics(SM_CYFULLSCREEN) = 580
+800x600 16 bits win16: GetDeviceCaps HORZRES 800 VERTRES 600
+800x600 16 bits win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 16 bits win16: desktop window = 0,0,800,600
+800x600 16 bits win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 16 bits win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 16 bits win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 16 bits win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 16 bits win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 16 bits win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 16 bits win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 16 bits win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 16 bits win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 16 bits win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 16 bits win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 16 bits win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 16 bits win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 16 bits win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 16 bits win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 16 bits win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 16 bits win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 16 bits win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 16 bits win16: CW_USEDEFAULT window = 66,66,666,498
+800x600 16 bits win16: maximized window = -4,-4,804,604
+ChangeDisplaySettings(800x600 24 bits, CDS_UPDATEREGISTRY) = -2
+800x600 24 bits GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 24 bits GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 24 bits GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 24 bits GetSystemMetrics(SM_CYFULLSCREEN) = 581
+800x600 24 bits GetSystemMetrics(SM_CXMAXIMIZED) = 808
+800x600 24 bits GetSystemMetrics(SM_CYMAXIMIZED) = 608
+800x600 24 bits GetSystemMetrics(SM_CXMAXTRACK) = 812
+800x600 24 bits GetSystemMetrics(SM_CYMAXTRACK) = 612
+800x600 24 bits SPI_GETWORKAREA = 0,0,800,600
+800x600 24 bits GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 16
+800x600 24 bits GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 24 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 24 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 24 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 24 bits EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 16 bits 60 Hz
+800x600 24 bits desktop window = 0,0,800,600
+800x600 24 bits desktop client = 0,0,800,600
+800x600 24 bits DirectDraw GetDisplayMode = 00000000: 800x600 16 bits
+800x600 24 bits MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 24 bits MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 24 bits MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 24 bits MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 24 bits MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 24 bits MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 24 bits MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 24 bits MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 24 bits MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 24 bits MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 24 bits MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 24 bits MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 24 bits MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 24 bits MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 24 bits MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 24 bits MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 24 bits MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 24 bits MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 24 bits MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+800x600 24 bits MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+800x600 24 bits MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+800x600 24 bits MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+800x600 24 bits MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+800x600 24 bits MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+800x600 24 bits MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+800x600 24 bits MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+800x600 24 bits MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+800x600 24 bits MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+800x600 24 bits MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+800x600 24 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+800x600 24 bits MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+800x600 24 bits MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 24 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+800x600 24 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+800x600 24 bits MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+800x600 24 bits MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+800x600 24 bits MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+800x600 24 bits MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+800x600 24 bits MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+800x600 24 bits MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+800x600 24 bits MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+800x600 24 bits MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+800x600 24 bits MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+800x600 24 bits MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+800x600 24 bits Resolution: REG_SZ "800,600"
+800x600 24 bits BitsPerPixel: REG_SZ "8"
+800x600 24 bits Resolution: REG_SZ "800,600"
+800x600 24 bits CW_USEDEFAULT window = 88,88,688,520
+800x600 24 bits maximized window = -4,-4,804,604
+800x600 24 bits win16: WinExec 33
+800x600 24 bits win16: GetVersion = 05005f03
+800x600 24 bits win16: GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 24 bits win16: GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 24 bits win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 24 bits win16: GetSystemMetrics(SM_CYFULLSCREEN) = 580
+800x600 24 bits win16: GetDeviceCaps HORZRES 800 VERTRES 600
+800x600 24 bits win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 24 bits win16: desktop window = 0,0,800,600
+800x600 24 bits win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 24 bits win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 24 bits win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 24 bits win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 24 bits win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 24 bits win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 24 bits win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 24 bits win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 24 bits win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 24 bits win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 24 bits win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 24 bits win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 24 bits win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 24 bits win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 24 bits win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 24 bits win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 24 bits win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 24 bits win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 24 bits win16: CW_USEDEFAULT window = 110,110,710,542
+800x600 24 bits win16: maximized window = -4,-4,804,604
+ChangeDisplaySettings(800x600 32 bits, CDS_UPDATEREGISTRY) = 0
+800x600 32 bits GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 32 bits GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 32 bits GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 32 bits GetSystemMetrics(SM_CYFULLSCREEN) = 581
+800x600 32 bits GetSystemMetrics(SM_CXMAXIMIZED) = 808
+800x600 32 bits GetSystemMetrics(SM_CYMAXIMIZED) = 608
+800x600 32 bits GetSystemMetrics(SM_CXMAXTRACK) = 812
+800x600 32 bits GetSystemMetrics(SM_CYMAXTRACK) = 612
+800x600 32 bits SPI_GETWORKAREA = 0,0,800,600
+800x600 32 bits GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 32
+800x600 32 bits GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 32 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 32 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 32 bits EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 32 bits EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+800x600 32 bits desktop window = 0,0,800,600
+800x600 32 bits desktop client = 0,0,800,600
+800x600 32 bits DirectDraw GetDisplayMode = 00000000: 800x600 32 bits
+800x600 32 bits MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 32 bits MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 32 bits MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 32 bits MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 32 bits MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 32 bits MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 32 bits MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 32 bits MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 32 bits MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 32 bits MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 32 bits MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 32 bits MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 32 bits MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 32 bits MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 32 bits MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 32 bits MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 32 bits MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 32 bits MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 32 bits MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+800x600 32 bits MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+800x600 32 bits MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+800x600 32 bits MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+800x600 32 bits MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+800x600 32 bits MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+800x600 32 bits MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+800x600 32 bits MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+800x600 32 bits MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+800x600 32 bits MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+800x600 32 bits MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+800x600 32 bits MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+800x600 32 bits MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+800x600 32 bits MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+800x600 32 bits LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+800x600 32 bits LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+800x600 32 bits MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+800x600 32 bits MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+800x600 32 bits MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+800x600 32 bits MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+800x600 32 bits MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+800x600 32 bits MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+800x600 32 bits MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+800x600 32 bits MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+800x600 32 bits MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+800x600 32 bits MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+800x600 32 bits Resolution: REG_SZ "800,600"
+800x600 32 bits BitsPerPixel: REG_SZ "8"
+800x600 32 bits Resolution: REG_SZ "800,600"
+800x600 32 bits CW_USEDEFAULT window = 132,132,732,564
+800x600 32 bits maximized window = -4,-4,804,604
+800x600 32 bits win16: WinExec 33
+800x600 32 bits win16: GetVersion = 05005f03
+800x600 32 bits win16: GetSystemMetrics(SM_CXSCREEN) = 800
+800x600 32 bits win16: GetSystemMetrics(SM_CYSCREEN) = 600
+800x600 32 bits win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+800x600 32 bits win16: GetSystemMetrics(SM_CYFULLSCREEN) = 580
+800x600 32 bits win16: GetDeviceCaps HORZRES 800 VERTRES 600
+800x600 32 bits win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+800x600 32 bits win16: desktop window = 0,0,800,600
+800x600 32 bits win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+800x600 32 bits win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+800x600 32 bits win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+800x600 32 bits win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+800x600 32 bits win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+800x600 32 bits win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+800x600 32 bits win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+800x600 32 bits win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+800x600 32 bits win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+800x600 32 bits win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+800x600 32 bits win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+800x600 32 bits win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+800x600 32 bits win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+800x600 32 bits win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+800x600 32 bits win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+800x600 32 bits win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+800x600 32 bits win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+800x600 32 bits win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+800x600 32 bits win16: CW_USEDEFAULT window = 0,0,600,432
+800x600 32 bits win16: maximized window = -4,-4,804,604
+ChangeDisplaySettings(back to 800x600, CDS_UPDATEREGISTRY) = 0
+back to 800x600 GetSystemMetrics(SM_CXSCREEN) = 800
+back to 800x600 GetSystemMetrics(SM_CYSCREEN) = 600
+back to 800x600 GetSystemMetrics(SM_CXFULLSCREEN) = 800
+back to 800x600 GetSystemMetrics(SM_CYFULLSCREEN) = 581
+back to 800x600 GetSystemMetrics(SM_CXMAXIMIZED) = 808
+back to 800x600 GetSystemMetrics(SM_CYMAXIMIZED) = 608
+back to 800x600 GetSystemMetrics(SM_CXMAXTRACK) = 812
+back to 800x600 GetSystemMetrics(SM_CYMAXTRACK) = 612
+back to 800x600 SPI_GETWORKAREA = 0,0,800,600
+back to 800x600 GetDeviceCaps HORZRES 800 VERTRES 600 BITSPIXEL 8
+back to 800x600 GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+back to 800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 124 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+back to 800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+back to 800x600 EnumDisplaySettings(ENUM_REGISTRY_SETTINGS) size 156 = 1: dmSize 124 fields 005c0000 800x600 32 bits 60 Hz
+back to 800x600 EnumDisplaySettings(ENUM_CURRENT_SETTINGS) size 148 = 1: dmSize 124 fields 005c0000 800x600 8 bits 60 Hz
+back to 800x600 desktop window = 0,0,800,600
+back to 800x600 desktop client = 0,0,800,600
+back to 800x600 DirectDraw GetDisplayMode = 00000000: 800x600 8 bits
+back to 800x600 MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+back to 800x600 MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+back to 800x600 MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+back to 800x600 MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+back to 800x600 MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+back to 800x600 MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+back to 800x600 MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+back to 800x600 MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+back to 800x600 MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+back to 800x600 MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+back to 800x600 MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+back to 800x600 MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+back to 800x600 MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+back to 800x600 MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+back to 800x600 MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+back to 800x600 MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+back to 800x600 MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+back to 800x600 MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+back to 800x600 MM_ISOTROPIC 1,0 LPtoDP(3,1 -6,7) = 1: 1,0 -2,0
+back to 800x600 MM_ISOTROPIC 1,0 DPtoLP(3,1 -6,7) = 1: 9,32767 -18,32767
+back to 800x600 MM_ISOTROPIC 1,0 DPtoLP(-3,-1 0,0) = 1: -9,-32768 0,32767
+back to 800x600 MM_ISOTROPIC 1,0 then SetWindowExtEx(3,1) = 1: window 3,1 viewport 1,0
+back to 800x600 MM_ISOTROPIC then SetViewportExtEx(1,1000) = 1: window 3,1 viewport 1,0
+back to 800x600 MM_ISOTROPIC then SetWindowExtEx(3,2) = 1: window 3,2 viewport 0,0
+back to 800x600 MM_ISOTROPIC then SetWindowExtEx(1,3) = 1: window 1,3 viewport 0,0
+back to 800x600 MM_ISOTROPIC window 1,3 SetViewportExtEx(1000,1) = 1: window 1,3 viewport 0,1
+back to 800x600 MM_ISOTROPIC 0,1 DPtoLP(5,5 -5,-5) = 1: 32767,15 -32768,-15
+back to 800x600 MM_ISOTROPIC then SetWindowExtEx(2,3) = 1: window 2,3 viewport 0,0
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC's extents = 1: window 1,1 viewport 1,1
+back to 800x600 MM_ISOTROPIC MM_TEXT's extents = 1: window 1,1 viewport 1,1
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,2,1,2) = 1: window 3,-3 viewport 7,-7
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(2,3,2,3) = 1: window 3,-3 viewport 5,-5
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,-2,-1,2) = 1: window -2,2 viewport 5,-5
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,100) = 1: window -2,2 viewport 5,-5
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleViewportExtEx(1,100,1,1) = 1: window -2,2 viewport 5,-5
+back to 800x600 MM_ISOTROPIC MM_ANISOTROPIC ScaleWindowExtEx(1,1,1,100) = 1: window -2,2 viewport 5,-5
+back to 800x600 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 DPtoLP(9,9 1,1) = 1: 25,-32768 1,32767
+back to 800x600 MM_ISOTROPIC window 3,-1 viewport 1,0 org 10,20 4,5 LPtoDP(4,5 9,9) = 1: 2,5 4,5
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext 1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 0 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 0 (5 9 30 -7 0) = 1: 0 0 0 0 0
+back to 800x600 LPtoDP y MM_ISOTROPIC window y ext -1 org 20 viewport ext 0 org 5 (5 9 30 -7 0) = 1: 5 5 5 5 5
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 5 9 30 -7 0
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 10 14 35 -2 5
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -15 -11 10 -27 -20
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext 1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: -10 -6 15 -22 -15
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 0 (5 9 30 -7 0) = 1: -5 -9 -30 7 0
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 0 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 0 -4 -25 12 5
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 0 (5 9 30 -7 0) = 1: 15 11 -10 27 20
+back to 800x600 LPtoDP y MM_ANISOTROPIC window y ext -1 org 20 viewport ext 1 org 5 (5 9 30 -7 0) = 1: 20 16 -5 32 25
+back to 800x600 MM_ISOTROPIC SetMapMode = 1: window 254,-254 viewport 96,96
+back to 800x600 MM_ISOTROPIC SetViewportExtEx(800,600) = 1: window 254,-254 viewport 600,600
+back to 800x600 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 600,600
+back to 800x600 MM_ISOTROPIC then SetWindowExtEx(1000,500) = 1: window 1000,500 viewport 600,300
+back to 800x600 MM_ISOTROPIC then SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 300,300
+back to 800x600 MM_ISOTROPIC ScaleViewportExtEx(3,2,1,1) = 1: window 1000,1000 viewport 300,300
+back to 800x600 MM_ISOTROPIC ScaleViewportExtEx(1,1,1,2) = 1: window 1000,1000 viewport 150,150
+back to 800x600 MM_ISOTROPIC ScaleWindowExtEx(1,1,1,3) = 1: window 1000,333 viewport 150,50
+back to 800x600 MM_ISOTROPIC SetWindowExtEx(1000,1000) = 1: window 1000,1000 viewport 50,50
+back to 800x600 MM_ISOTROPIC ScaleWindowExtEx(2,3,1,1) = 1: window 667,1000 viewport 33,50
+back to 800x600 Resolution: REG_SZ "800,600"
+back to 800x600 BitsPerPixel: REG_SZ "8"
+back to 800x600 Resolution: REG_SZ "800,600"
+back to 800x600 CW_USEDEFAULT window = 22,22,622,454
+back to 800x600 maximized window = -4,-4,804,604
+back to 800x600 win16: WinExec 33
+back to 800x600 win16: GetVersion = 05005f03
+back to 800x600 win16: GetSystemMetrics(SM_CXSCREEN) = 800
+back to 800x600 win16: GetSystemMetrics(SM_CYSCREEN) = 600
+back to 800x600 win16: GetSystemMetrics(SM_CXFULLSCREEN) = 800
+back to 800x600 win16: GetSystemMetrics(SM_CYFULLSCREEN) = 580
+back to 800x600 win16: GetDeviceCaps HORZRES 800 VERTRES 600
+back to 800x600 win16: GetDeviceCaps HORZSIZE 211 VERTSIZE 158 ASPECTX 36 ASPECTY 36 LOGPIXELSX 96 LOGPIXELSY 96
+back to 800x600 win16: desktop window = 0,0,800,600
+back to 800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 800,600: window 1000,1000 viewport 600,600
+back to 800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 600,800: window 1000,1000 viewport 600,600
+back to 800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 1000,1000: window 1000,1000 viewport 1000,1000
+back to 800x600 win16: MM_ISOTROPIC window 100,100 viewport -640,480: window 100,100 viewport -480,480
+back to 800x600 win16: MM_ISOTROPIC window 1000,500 viewport 300,300: window 1000,500 viewport 300,150
+back to 800x600 win16: MM_ISOTROPIC window 1,2 viewport 100,5: window 1,2 viewport 3,5
+back to 800x600 win16: MM_ISOTROPIC window 1,2 viewport -100,5: window 1,2 viewport -3,5
+back to 800x600 win16: MM_ISOTROPIC window 2,1 viewport 5,100: window 2,1 viewport 5,3
+back to 800x600 win16: MM_ISOTROPIC window 3,1 viewport 1,1000: window 3,1 viewport 1,0
+back to 800x600 win16: MM_ISOTROPIC window 3,2 viewport 14,5: window 3,2 viewport 8,5
+back to 800x600 win16: MM_ISOTROPIC window 5,10 viewport 2,3: window 5,10 viewport 2,3
+back to 800x600 win16: MM_ISOTROPIC window 5,2 viewport 11,3: window 5,2 viewport 8,3
+back to 800x600 win16: MM_ISOTROPIC window 320,200 viewport 4,81: window 320,200 viewport 4,3
+back to 800x600 win16: MM_ISOTROPIC window 1000,1000 viewport 300,-200: window 1000,1000 viewport 200,-200
+back to 800x600 win16: MM_ISOTROPIC window 1000,-1000 viewport 800,600: window 1000,-1000 viewport 600,600
+back to 800x600 win16: MM_ISOTROPIC window -1000,1000 viewport 600,800: window -1000,1000 viewport 600,600
+back to 800x600 win16: MM_ISOTROPIC window 1,-2 viewport 100,-5: window 1,-2 viewport 3,-5
+back to 800x600 win16: MM_ISOTROPIC window 3,2 viewport -14,-5: window 3,2 viewport -8,-5
+back to 800x600 win16: CW_USEDEFAULT window = 44,44,644,476
+back to 800x600 win16: maximized window = -4,-4,804,604
+ddmodes: SetCooperativeLevel = 00000000
+ddmodes: SetDisplayMode(320,240,8) = 00000000: HORZRES 320 VERTRES 240 HORZSIZE 84 VERTSIZE 63
+ddmodes: SetDisplayMode(640,400,8) = 00000000: HORZRES 640 VERTRES 400 HORZSIZE 169 VERTSIZE 105
+ddmodes: SetDisplayMode(320,200,8) = 00000000: HORZRES 320 VERTRES 200 HORZSIZE 84 VERTSIZE 52
+done

@@ -8,6 +8,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::tempdir::TempDir;
 use serde_json::{Value, json};
 
 /// A .COM program: MOV AX,1234h; MOV BX,5678h; MOV AX,[0110h];
@@ -21,7 +22,7 @@ fn http(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], bo
     let mut stream = TcpStream::connect(addr).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
     let body = body.map(|b| b.to_string()).unwrap_or_default();
-    let mut request = format!("{method} {path} HTTP/1.0\r\nHost: x\r\nContent-Length: {}\r\n", body.len());
+    let mut request = format!("{method} {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n", body.len());
     for (k, v) in headers {
         request.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -38,18 +39,33 @@ fn http(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], bo
 /// The emulator, killed if the test fails before it quits.
 struct Emulator(Child);
 
+impl Emulator {
+    /// Quit, and wait until it has ended: it deletes its own files last
+    /// (its overlays in the temp directory, its run lock's entry), and a
+    /// kill before that leaves them.
+    fn quit(&mut self, addr: SocketAddr) {
+        let (status, reply) = http(addr, "POST", "/api/control/quit", &[], Some(json!({})));
+        assert_eq!(status, 200, "{reply}");
+        assert_eq!(self.ended(), Some(0));
+    }
+
+    /// The exit code, once it has ended after a quit.
+    fn ended(&mut self) -> Option<i32> {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                return status.code();
+            }
+            assert!(Instant::now() < deadline, "the emulator ends");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 impl Drop for Emulator {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
-    }
-}
-
-struct RemoveTestDir(std::path::PathBuf);
-
-impl Drop for RemoveTestDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -124,10 +140,7 @@ fn start_with_config(
 #[cfg(all(feature = "gl", target_os = "linux"))]
 #[ignore = "requires X11, desktop OpenGL, xdotool and xte"]
 fn xbrz_window_screenshots_use_the_selected_shader() {
-    let dir = std::env::temp_dir().join(format!("rust-dos-shader-window-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir(&dir).unwrap();
-    let _cleanup = RemoveTestDir(dir.clone());
+    let dir = TempDir::new("shader-window");
     std::fs::create_dir(dir.join("c")).unwrap();
     let config = dir.join("rust-dos.conf");
     std::fs::write(
@@ -207,11 +220,7 @@ fn xbrz_window_screenshots_use_the_selected_shader() {
         );
         std::thread::sleep(Duration::from_millis(50));
     };
-    assert_eq!(
-        http(addr, "POST", "/api/control/quit", &[], Some(json!({}))).0,
-        200
-    );
-    assert!(emulator.0.wait().unwrap().success());
+    emulator.quit(addr);
     assert_eq!(&std::fs::read(capture).unwrap()[..8], b"\x89PNG\r\n\x1a\n");
     let log = std::fs::read_to_string(dir.join("emulator.log")).unwrap();
     assert!(log.contains("[DISPLAY] OpenGL"));
@@ -220,8 +229,7 @@ fn xbrz_window_screenshots_use_the_selected_shader() {
 
 #[test]
 fn the_journal_follows_a_session_to_its_shutdown() {
-    let dir = std::env::temp_dir().join(format!("rust-dos-journal-bin-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TempDir::new("journal-bin");
     std::fs::create_dir_all(dir.join("c")).unwrap();
     std::fs::write(dir.join("c").join("PROBE.COM"), PROBE).unwrap();
     let (mut emulator, addr) = start(&dir);
@@ -278,25 +286,15 @@ fn the_journal_follows_a_session_to_its_shutdown() {
     let entries = polled["entries"].as_array().unwrap();
     assert_eq!(entries.last().unwrap()["type"], "shutdown", "{}", polled);
     assert_eq!(entries.last().unwrap()["reason"], "quit");
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let code = loop {
-        if let Some(code) = emulator.0.try_wait().unwrap() {
-            break code;
-        }
-        assert!(Instant::now() < deadline, "the emulator ends");
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    assert_eq!(code.code(), Some(0));
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(emulator.ended(), Some(0));
 }
 
 #[test]
 fn a_check_files_load_names_the_files_changed_since_the_save_and_one_without_it_reads_none() {
-    let dir = std::env::temp_dir().join(format!("rust-dos-contents-bin-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TempDir::new("contents-bin");
     std::fs::create_dir_all(dir.join("c").join("SAVES")).unwrap();
     std::fs::write(dir.join("c").join("CONFIG.DAT"), "sound=1").unwrap();
-    let (_emulator, addr) = start(&dir);
+    let (mut emulator, addr) = start(&dir);
     let get = |path: &str| http(addr, "GET", path, &[], None);
     let post = |path: &str, body: Value| http(addr, "POST", path, &[], Some(body));
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -349,7 +347,7 @@ fn a_check_files_load_names_the_files_changed_since_the_save_and_one_without_it_
     assert_eq!(status, 200, "{}", loaded);
     let unchecked = loaded["unchecked"].as_array().unwrap();
     assert!(unchecked.len() == 1 && unchecked[0].as_str().unwrap().starts_with("drive C: wasn't checked"), "{}", loaded);
-    assert_eq!(post("/api/control/quit", json!({})).0, 200);
+    emulator.quit(addr);
 }
 
 /// A host folder as the emulator shows it: canonical, without Windows'
@@ -374,10 +372,8 @@ fn paused_at_the_prompt(addr: SocketAddr) {
 /// as in the log file, ahead of the shell's, numbered from 1.
 #[test]
 fn the_log_has_the_lines_logged_before_the_debug_server_started() {
-    let dir = std::env::temp_dir().join(format!("rust-dos-early-log-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TempDir::new("early-log");
     std::fs::create_dir_all(dir.join("c")).unwrap();
-    let _cleanup = RemoveTestDir(dir.clone());
     let (mut emulator, addr) = start_with_config(&dir, None, true, &[]);
     paused_at_the_prompt(addr);
     let (status, display) = http(addr, "GET", "/api/log?grep=DISPLAY", &[], None);
@@ -398,11 +394,7 @@ fn the_log_has_the_lines_logged_before_the_debug_server_started() {
         .iter()
         .filter_map(|l| l["line"].as_str().map(str::to_string))
         .collect();
-    assert_eq!(
-        http(addr, "POST", "/api/control/quit", &[], Some(json!({}))).0,
-        200
-    );
-    let _ = emulator.0.wait();
+    emulator.quit(addr);
 
     // Up to the shell's line, the same lines in the same order as the log
     // file, after its own first line, which says which rust-dos started.
@@ -423,10 +415,9 @@ fn the_log_has_the_lines_logged_before_the_debug_server_started() {
 /// was saved at: `--cycles`, or the last one `/api/speed` set.
 #[test]
 fn a_load_keeps_the_speed_the_emulator_runs_at() {
-    let dir = std::env::temp_dir().join(format!("rust-dos-load-speed-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TempDir::new("load-speed");
     std::fs::create_dir_all(dir.join("c")).unwrap();
-    let (_emulator, addr) = start_with_config(&dir, None, false, &["--cycles", "7000"]);
+    let (mut emulator, addr) = start_with_config(&dir, None, false, &["--cycles", "7000"]);
     paused_at_the_prompt(addr);
     let get = |path: &str| http(addr, "GET", path, &[], None);
     let post = |path: &str, body: Value| http(addr, "POST", path, &[], Some(body));
@@ -466,32 +457,29 @@ fn a_load_keeps_the_speed_the_emulator_runs_at() {
         .filter_map(|e| e["source"].as_str())
         .collect();
     assert_eq!(sources, ["debugger", "debugger", "debugger"], "{}", changes);
-    assert_eq!(post("/api/control/quit", json!({})).0, 200);
-    let _ = std::fs::remove_dir_all(&dir);
+    emulator.quit(addr);
 }
 
 #[test]
 fn a_load_takes_a_folder_drive_from_a_copy_of_its_folder_in_another_run() {
-    let root = std::env::temp_dir().join(format!("rust-dos-load-folders-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = TempDir::new("load-folders");
     let (first, second) = (root.join("first"), root.join("second"));
     std::fs::create_dir_all(first.join("c").join("SAVES")).unwrap();
     std::fs::write(first.join("c").join("CONFIG.DAT"), "sound=1").unwrap();
     let state = root.join("a.state").display().to_string();
 
     // The first run saves its machine, with a record of the files on C:.
-    let (emulator, addr) = start(&first);
+    let (mut emulator, addr) = start(&first);
     paused_at_the_prompt(addr);
     let save = json!({"path": state, "strict_match": true, "check_files": true});
     let (status, saved) = http(addr, "POST", "/api/state/save", &[], Some(save));
     assert_eq!(status, 200, "{}", saved);
-    assert_eq!(http(addr, "POST", "/api/control/quit", &[], Some(json!({}))).0, 200);
-    drop(emulator);
+    emulator.quit(addr);
 
     // The second run's C: is a copy of the first's folder, in another place.
     std::fs::create_dir_all(second.join("c").join("SAVES")).unwrap();
     std::fs::write(second.join("c").join("CONFIG.DAT"), "sound=1").unwrap();
-    let (_emulator, addr) = start(&second);
+    let (mut emulator, addr) = start(&second);
     paused_at_the_prompt(addr);
     let post = |path: &str, body: Value| http(addr, "POST", path, &[], Some(body));
     let copy = second.join("c").display().to_string();
@@ -531,8 +519,7 @@ fn a_load_takes_a_folder_drive_from_a_copy_of_its_folder_in_another_run() {
     assert_eq!(drives["drives"]["C"]["path"].as_str(), Some(shown(&second.join("c")).as_str()), "{}", drives);
     let entries = http(addr, "GET", "/api/journal?after=0&type=state_loaded", &[], None).1;
     assert_eq!(entries["entries"][0]["folders"], json!({"C": copy}), "{}", entries);
-    assert_eq!(post("/api/control/quit", json!({})).0, 200);
-    let _ = std::fs::remove_dir_all(&root);
+    emulator.quit(addr);
 }
 
 /// The files of the folder `dir`, by path with `/` between names, and
@@ -577,9 +564,7 @@ fn without_overlay_record(path: &std::path::Path) {
 
 #[test]
 fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
-    let root = std::env::temp_dir().join(format!("rust-dos-load-overlays-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let _cleanup = RemoveTestDir(root.clone());
+    let root = TempDir::new("load-overlays");
     let (first, second) = (root.join("first"), root.join("second"));
     // C: is a folder left as it is, under an overlay that holds what a
     // program changed: a new save game and a changed configuration.
@@ -593,7 +578,7 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     let state = state_path.display().to_string();
     let side = root.join("states").join("a.C.overlay");
 
-    let (emulator, addr) = start(&first);
+    let (mut emulator, addr) = start(&first);
     paused_at_the_prompt(addr);
     let lower = first.join("c").display().to_string();
     let mount = json!({"path": lower, "overlay": upper.display().to_string()});
@@ -610,8 +595,7 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     let body = json!({"path": state, "overlays": {"C": lower}});
     let (status, refused) = http(addr, "POST", "/api/state/save", &[], Some(body));
     assert_eq!(status, 400, "{}", refused);
-    assert_eq!(http(addr, "POST", "/api/control/quit", &[], Some(json!({}))).0, 200);
-    drop(emulator);
+    emulator.quit(addr);
     // The copy beside the state holds the overlay's files.
     let saved_files = vec![
         ("CONFIG.DAT".to_string(), "sound=0".to_string()),
@@ -623,7 +607,7 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     std::fs::remove_dir_all(&upper).unwrap();
     std::fs::create_dir_all(second.join("c")).unwrap();
     std::fs::write(second.join("c").join("CONFIG.DAT"), "sound=1").unwrap();
-    let (_emulator, addr) = start(&second);
+    let (mut emulator, addr) = start(&second);
     paused_at_the_prompt(addr);
     let post = |path: &str, body: Value| http(addr, "POST", path, &[], Some(body));
     let copy = second.join("c").display().to_string();
@@ -693,5 +677,10 @@ fn a_state_carries_its_overlay_and_a_load_puts_it_where_it_says() {
     assert!(loaded.get("overlays").is_none(), "{}", loaded);
     let drives = http(addr, "GET", "/api/drive", &[], None).1;
     assert_eq!(drives["drives"]["C"]["overlay"].as_str(), Some(upper_text.as_str()), "{}", drives);
-    assert_eq!(post("/api/control/quit", json!({})).0, 200);
+    emulator.quit(addr);
+
+    // The folder made for the load without a mapping goes with the run,
+    // and so does the run's folder that holds it.
+    let run = fresh.parent().unwrap();
+    assert!(!run.exists(), "{} is left", run.display());
 }

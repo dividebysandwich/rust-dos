@@ -24,8 +24,8 @@ disk image, with the standard colors. The program ran from the `run=`
 line of `WIN.INI`. Its log is `results-win98se-86box.txt`, with CRLF
 turned into LF.
 
-The same program ran on the built-in Windows 98 SE (`win32=true`,
-`win32_version=98se`) of rust-dos at 0795c1a01 (main at 2811b3c1e with
+The same program ran on the built-in Windows 98 SE (`builtin_windows=true`,
+`windows_version=98se`) of rust-dos at 0795c1a01 (main at 2811b3c1e with
 #3040, #3046 and #3052 merged in, none of which touches scroll bars),
 from `C:\YODAPRB`.
 

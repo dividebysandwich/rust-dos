@@ -1,0 +1,4 @@
+1 StreamingDeviceClassInstaller
+2 StreamingDeviceSetup
+3 StreamingDeviceSetupA
+4 StreamingDeviceSetupW

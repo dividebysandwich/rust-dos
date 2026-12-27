@@ -32,7 +32,7 @@ body:
       label: For a Windows game, how did it run?
       description: Leave this empty for a DOS game.
       options:
-        - rust-dos's built-in Windows (win32=true), no Windows image
+        - rust-dos's built-in Windows (builtin_windows=true), no Windows image
         - A Windows image booted in rust-dos
     validations:
       required: false
@@ -41,7 +41,7 @@ body:
     id: windows-version
     attributes:
       label: For a Windows image, which Windows
-      description: The version and edition installed on the image, and anything relevant you installed on it (DirectX version, video drivers). For the built-in Windows, the `win32_version` setting is in your config below.
+      description: The version and edition installed on the image, and anything relevant you installed on it (DirectX version, video drivers). For the built-in Windows, the `windows_version` setting is in your config below.
       placeholder: "Windows 98 SE, DirectX 7.0a, 3dfx Voodoo2 reference driver"
     validations:
       required: false

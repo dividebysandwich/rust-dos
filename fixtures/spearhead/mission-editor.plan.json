@@ -1,0 +1,42 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-09-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "editor-10s"
+  },
+  {
+   "ms": 20000,
+   "shot": "editor-20s"
+  }
+ ]
+}

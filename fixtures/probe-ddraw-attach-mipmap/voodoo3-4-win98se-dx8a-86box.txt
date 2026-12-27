@@ -1,0 +1,1012 @@
+DirectDrawCreate 00000000
+-- mipmap levels in video memory
+00004000 128x128 565 <- 00004000 64x64 565: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 128x128 565 <- 00004000 32x32 565: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  2: 32x32 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 32x32, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 32x32 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 128x128 565 <- 00004000 128x128 565: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  2: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 128x128, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 64x64 565 <- 00004000 128x128 565: 8876000A
+  1: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  levels: 64x64, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 887601CC
+  1: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 128x128 565 <- 00004000 64x64 4444: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 128x128 P8 <- 00004000 64x64 P8: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 128x128 P8 <- 00004000 64x64 565: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  levels: 128x128 64x64, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 00000000
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+00004000 128x128 565 <- 00000800 64x64 565: 8876000A
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  levels: 128x128, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 887601CC
+  1: 128x128 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 00401800, MIPMAPCOUNT set 1, refs 1
+00000800 128x128 565 <- 00004000 64x64 565: 8876000A
+  1: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  levels: 128x128, end 887600FF
+Flip 1: 88760246
+detach 2 from 1: 887601CC
+  1: 128x128 caps 00401800, MIPMAPCOUNT set 1, refs 1
+  2: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+- a chain of 4 in video memory, 565
+chain: 00000000
+chain: 00000000
+chain: 00000000
+  level: 128x128 caps 10405000, MIPMAPCOUNT set 4, refs 1
+  level: 64x64 caps 10405000, MIPMAPCOUNT set 3, refs 2
+  level: 32x32 caps 10405000, MIPMAPCOUNT set 2, refs 2
+  level: 16x16 caps 10405000, MIPMAPCOUNT set 1, refs 2
+the last to the first: 8876000A
+the first to the last: 8876000A
+3 from 2: 00000000
+  level: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  level: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  level: 32x32 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  level: 16x16 caps 10405000, MIPMAPCOUNT set 1, refs 2
+3 to 2 again: 00000000
+release 1: 0
+  level: 64x64 caps 10405000, MIPMAPCOUNT set 3, refs 1
+  level: 32x32 caps 10405000, MIPMAPCOUNT set 2, refs 2
+  level: 16x16 caps 10405000, MIPMAPCOUNT set 1, refs 2
+- a chain of 4 in video memory, P8
+chain: 00000000
+chain: 00000000
+chain: 00000000
+  level: 128x128 caps 10405000, MIPMAPCOUNT set 4, refs 1
+  level: 64x64 caps 10405000, MIPMAPCOUNT set 3, refs 2
+  level: 32x32 caps 10405000, MIPMAPCOUNT set 2, refs 2
+  level: 16x16 caps 10405000, MIPMAPCOUNT set 1, refs 2
+the last to the first: 8876000A
+the first to the last: 8876000A
+3 from 2: 00000000
+  level: 128x128 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  level: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 2
+  level: 32x32 caps 10405000, MIPMAPCOUNT set 2, refs 1
+  level: 16x16 caps 10405000, MIPMAPCOUNT set 1, refs 2
+3 to 2 again: 00000000
+release 1: 0
+  level: 64x64 caps 10405000, MIPMAPCOUNT set 3, refs 1
+  level: 32x32 caps 10405000, MIPMAPCOUNT set 2, refs 2
+  level: 16x16 caps 10405000, MIPMAPCOUNT set 1, refs 2
+- with a complex mipmap in video memory
+a 32x32 to its last level: 00000000
+  top: 128x128 caps 10405008, MIPMAPCOUNT set 3, refs 1
+  level: 64x64 caps 10405008, MIPMAPCOUNT set 2, refs 1
+  levels: 128x128 64x64 32x32, end 887600FF
+a 32x32 to its top: 8876000A
+its top to a 256x256: 00000000
+  levels: 256x256 128x128 64x64 32x32, end 887600FF
+its level from its top: 887601CC
+the 32x32 from its last level: 00000000
+  top: 128x128 caps 10405008, MIPMAPCOUNT set 2, refs 2
+-- Load of 4 attached levels into a mipmap of n
+P8, 4 levels caps 00004000, complex, palettes on 4 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, complex, palettes on 1 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, complex, palettes on 4 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 8876023C
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, complex, palettes on 0 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 50
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, complex, palettes on 4 to 4: 00000000 00000000 00000000 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 00000000 red 60
+  palette of a level: 00000000 red 70
+  palette of a level: 00000000 red 80
+565, 4 levels caps 00004000, complex, palettes on 0 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+4444, 4 levels caps 00004000, complex, palettes on 0 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+P8, 3 levels caps 00004000, complex, palettes on 4 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001
+  Load 887600FF
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 2 levels caps 00004000, complex, palettes on 4 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001
+  Load 887600FF
+  first bytes: Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+565, 2 levels caps 00004000, complex, palettes on 0 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001
+  Load 887600FF
+  first bytes: Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001
+P8, 4 levels caps 00000800, complex, palettes on 4 to 1: 00000000
+  before,  first bytes: 00 00 00 00
+  Load 00000000
+  first bytes: 11 22 33 44
+  first dwords of copies: 11111111 22222222 33333333 44444444
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, attached, palettes on 4 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, attached, palettes on 1 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, attached, palettes on 4 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 8876023C
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, attached, palettes on 0 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 50
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 4 levels caps 00004000, attached, palettes on 4 to 4: 00000000 00000000 00000000 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 00000000 red 60
+  palette of a level: 00000000 red 70
+  palette of a level: 00000000 red 80
+565, 4 levels caps 00004000, attached, palettes on 0 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+4444, 4 levels caps 00004000, attached, palettes on 0 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  Load 00000000
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001 80004001
+P8, 3 levels caps 00004000, attached, palettes on 4 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001 Lock 80004001
+  Load 887600FF
+  first bytes: Lock 80004001 Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+P8, 2 levels caps 00004000, attached, palettes on 4 to 1: 00000000
+  before,  first bytes: Lock 80004001 Lock 80004001
+  Load 887600FF
+  first bytes: Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+565, 2 levels caps 00004000, attached, palettes on 0 to 0:
+  before,  first bytes: Lock 80004001 Lock 80004001
+  Load 887600FF
+  first bytes: Lock 80004001 Lock 80004001
+  first dwords of copies: 80004001 80004001
+P8, 4 levels caps 00000800, attached, palettes on 4 to 1: 00000000
+  before,  first bytes: 00 00 00 00
+  Load 00000000
+  first bytes: 11 22 33 44
+  first dwords of copies: 11111111 22222222 33333333 44444444
+  palette of a level: 00000000 red 10
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+  palette of a level: 8876023C
+-- Load between formats into video memory
+565 and 565 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 4444 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+4444 and 4444 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+1555 and 1555 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 565 into 1555, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+555 and 555 into 1555, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+4444 and 4444 into 1555, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 565 into 4444, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+1555 and 1555 into 4444, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+8888 and 8888 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+8888 and 8888 into 4444, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into 565, palettes 1 0: attach 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into 565, palettes 0 1: attach 00000000 88760091 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into 565, palettes 1 1: attach 00000000 00000000 88760091 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into P8, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into P8, palettes 1 0: attach 00000000 00000000 Load 8876023C
+  first dwords of copies: 80004001 80004001
+P8 and 565 into P8, palettes 0 1: attach 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into P8, palettes 1 1: attach 00000000 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 565 into P8, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 565 into P8, palettes 1 0: attach 00000000 88760091 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 565 into P8, palettes 0 1: attach 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+565 and 565 into P8, palettes 1 1: attach 00000000 88760091 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into 565, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into 565, palettes 1 0: attach 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into 565, palettes 0 1: attach 00000000 88760091 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and 565 into 565, palettes 1 1: attach 00000000 00000000 88760091 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into P8, palettes 0 0: attach 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into P8, palettes 1 0: attach 00000000 00000000 Load 8876023C
+  first dwords of copies: 80004001 80004001
+P8 and P8 into P8, palettes 0 1: attach 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+P8 and P8 into P8, palettes 1 1: attach 00000000 00000000 00000000 Load 00000000
+  first dwords of copies: 80004001 80004001
+-- two textures in video memory
+565 <- 565
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+565 <- 4444
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+565 <- P8
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+4444 <- 565
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+4444 <- 4444
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+4444 <- P8
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+P8 <- 565
+1 <- 2: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+P8 <- 4444
+1 <- 2: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+P8 <- P8
+1 <- 2: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005014, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005030, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005014, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 8 bits, pitch 128, pixel 2222, caps 10005000, back buffers -1
+  2: 64x64, 8 bits, pitch 128, pixel 1111, caps 10005000, back buffers -1
+-- references, caps 00000840
+  refs 1 1 1 1
+1 <- 2: 00000000
+  refs 1 2 1 1
+2 <- 3: 00000000
+  refs 1 2 2 1
+3 <- 4: 00000000
+  refs 1 2 2 2
+4 from 3: 00000000
+  refs 2 2 2 1
+3 <- 4: 00000000
+  refs 2 2 2 2
+4 from 3: 00000000
+  refs 2 2 2 1
+3 from 2: 00000000
+  refs 2 2 1 1
+2 from 1: 00000000
+  refs 1 1 1 1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- the middle one first
+1 <- 2: 00000000
+2 <- 3: 00000000
+3 <- 4: 00000000
+  refs 1 2 2 2
+3 from 2: 00000000
+  refs 1 2 1 2
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 4, 20 887600FF, 40 is 4, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 4: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+4 from 2: 00000000
+  refs 2 2 1 1
+2 from 1: 00000000
+  refs 1 1 1 1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- the first one first
+1 <- 2: 00000000
+2 <- 3: 00000000
+  refs 1 2 2 1
+2 from 1: 00000000
+  refs 1 1 2 1
+  GetAttachedSurface of 1: 4 is 3, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 4: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+3 from 1: 00000000
+  refs 1 1 1 1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- the front one released
+1 <- 2: 00000000
+2 <- 3: 00000000
+release: 0
+  refs 1 1 1
+  GetAttachedSurface of 1: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+release 1: 0
+release 2: 0
+release 3: 0
+-- references, caps 00004040
+  refs 1 1 1 1
+1 <- 2: 00000000
+  refs 1 2 1 1
+2 <- 3: 00000000
+  refs 1 2 2 1
+3 <- 4: 00000000
+  refs 1 2 2 2
+4 from 3: 00000000
+  refs 2 2 2 1
+3 <- 4: 00000000
+  refs 2 2 2 2
+4 from 3: 00000000
+  refs 2 2 2 1
+3 from 2: 00000000
+  refs 2 2 1 1
+2 from 1: 00000000
+  refs 1 1 1 1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- the middle one first
+1 <- 2: 00000000
+2 <- 3: 00000000
+3 <- 4: 00000000
+  refs 1 2 2 2
+3 from 2: 00000000
+  refs 1 2 1 2
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 4, 20 887600FF, 40 is 4, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 4: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+4 from 2: 00000000
+  refs 2 2 1 1
+2 from 1: 00000000
+  refs 1 1 1 1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- the first one first
+1 <- 2: 00000000
+2 <- 3: 00000000
+  refs 1 2 2 1
+2 from 1: 00000000
+  refs 1 1 2 1
+  GetAttachedSurface of 1: 4 is 3, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 4: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+3 from 1: 00000000
+  refs 1 1 1 1
+release 1: 0
+release 2: 0
+release 3: 0
+release 4: 0
+- the front one released
+1 <- 2: 00000000
+2 <- 3: 00000000
+release: 0
+  refs 1 1 1
+  GetAttachedSurface of 1: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+release 1: 0
+release 2: 0
+release 3: 0
+-- a complex mipmap of 3 levels, caps 00000800
+  refs 1 1 1
+2 from 1: 887601CC
+3 from 2: 887601CC
+1 from 2: 887601CC
+1 from 3: 887601CC
+3 from 1: 887601CC
+2 to 1: 8876000A
+1 to 2: 8876000A
+  EnumAttachedSurfaces of 1: 2 00000000
+  EnumAttachedSurfaces of 2: 3 00000000
+  EnumAttachedSurfaces of 3: 00000000
+  refs 1 1 1
+release 1: 0
+-- a complex mipmap of 3 levels, caps 00004000
+  refs 1 1 1
+2 from 1: 887601CC
+3 from 2: 887601CC
+1 from 2: 887601CC
+1 from 3: 887601CC
+3 from 1: 887601CC
+2 to 1: 8876000A
+1 to 2: 8876000A
+  EnumAttachedSurfaces of 1: 2 00000000
+  EnumAttachedSurfaces of 2: 3 00000000
+  EnumAttachedSurfaces of 3: 00000000
+  refs 1 1 1
+release 1: 0
+-- a complex front buffer of 2 buffers, off the screen
+CreateSurface 00000000
+  surface 1: caps 00000878, BACKBUFFERCOUNT set 2
+  surface 2: caps 0000085C, BACKBUFFERCOUNT not set 0
+  surface 3: caps 00000858, BACKBUFFERCOUNT not set 0
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+2 from 1: 88760014
+3 from 2: 88760014
+1 from 3: 88760014
+1 from 2: 887601CC
+CreateSurface 00000000
+  surface 1: caps 10004078, BACKBUFFERCOUNT set 2
+  surface 2: caps 1000405C, BACKBUFFERCOUNT not set 0
+  surface 3: caps 10004058, BACKBUFFERCOUNT not set 0
+  GetAttachedSurface of 1: 4 is 2, 10 is 2, 20 887600FF, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 887600FF, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 1, 20 is 1, 40 is 1, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+2 from 1: 88760014
+3 from 2: 88760014
+1 from 3: 88760014
+1 from 2: 887601CC
+-- two depths, caps 00000840
+1 <- 2: 00000000
+2 <- 3: 00000000
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 64, pixel 2222, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000850, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 64, pixel 3333, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000850, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 8 bits, pitch 64, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000850, back buffers -1
+Flip 1 to 3: 00000000
+  1: 64x64, 8 bits, pitch 64, pixel 3333, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000854, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000850, back buffers -1
+3 from 2: 00000000
+2 from 1: 00000000
+  1: 64x64, 8 bits, pitch 64, pixel 3333, caps 00000840, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000840, back buffers -1
+  3: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000840, back buffers -1
+1 <- 2: 00000000
+2 <- 3: 00000000
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 2222, caps 00000870, back buffers -1
+  2: 64x64, 8 bits, pitch 64, pixel 3333, caps 00000854, back buffers -1
+  3: 64x64, 8 bits, pitch 64, pixel 1111, caps 00000850, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000870, back buffers -1
+  2: 64x64, 8 bits, pitch 64, pixel 1111, caps 00000854, back buffers -1
+  3: 64x64, 8 bits, pitch 64, pixel 2222, caps 00000850, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 8 bits, pitch 64, pixel 2222, caps 00000854, back buffers -1
+  3: 64x64, 8 bits, pitch 64, pixel 3333, caps 00000850, back buffers -1
+Flip 1 to 3: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000870, back buffers -1
+  2: 64x64, 8 bits, pitch 64, pixel 2222, caps 00000854, back buffers -1
+  3: 64x64, 8 bits, pitch 64, pixel 1111, caps 00000850, back buffers -1
+3 from 2: 00000000
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 3333, caps 00000840, back buffers -1
+  2: 64x64, 8 bits, pitch 64, pixel 2222, caps 00000840, back buffers -1
+  3: 64x64, 8 bits, pitch 64, pixel 1111, caps 00000840, back buffers -1
+-- SetSurfaceDesc before a flip
+SetSurfaceDesc of 2, 64x64 pitch 160: 00000000
+1 <- 2: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 160, pixel 7777, caps 00000854, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 7777, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 160, pixel 1111, caps 00000854, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 1111, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 160, pixel 7777, caps 00000854, back buffers -1
+Flip 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 7777, caps 00000870, back buffers -1
+  2: 64x64, 16 bits, pitch 160, pixel 1111, caps 00000854, back buffers -1
+2 from 1: 00000000
+  1: 64x64, 16 bits, pitch 128, pixel 7777, caps 00000840, back buffers -1
+  2: 64x64, 16 bits, pitch 160, pixel 1111, caps 00000840, back buffers -1
+SetSurfaceDesc of 1, 64x64 pitch 128: 00000000
+SetSurfaceDesc of 2, 64x64 pitch 128: 00000000
+- the original of a duplicate, and the duplicate
+DuplicateSurface 00000000
+SetSurfaceDesc of the original, 64x64 pitch 128: 00000000
+SetSurfaceDesc of the duplicate, 64x64 pitch 128: 00000000
+release the duplicate: 0
+SetSurfaceDesc of the original after it, 64x64 pitch 128: 00000000
+- a complex mipmap
+SetSurfaceDesc of its top, the same size, 64x64 pitch 128: 00000000
+SetSurfaceDesc of its level, the same size, 32x32 pitch 64: 00000000
+SetSurfaceDesc of its level, a larger size, 64x64 pitch 128: 00000000
+SetSurfaceDesc of its top, a smaller size, 16x16 pitch 32: 00000000
+  levels: 16x16 64x64, end 887600FF
+  1: 16x16, 16 bits, pitch 32, pixel 7777, caps 00401808, back buffers -1
+  2: 64x64, 16 bits, pitch 128, pixel 7777, caps 00401808, back buffers -1
+- the primary (1) behind another surface (2), a window, 2 in the chain
+primary surface, 0 buffers: 00000000
+640x480 caps 00004040 00000000
+  the screen before: 3F5F5F
+2 <- 1: 00000000
+  surface 1: caps 1000C214, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004070, BACKBUFFERCOUNT not set 0
+  GetAttachedSurface of 1: 4 887600FF, 10 is 2, 20 is 2, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 is 1, 10 is 1, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  refs 2 1
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 1111
+  the screen then: 3F5F5F
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  the screen then: 3F5F5F
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 1111
+  the screen then: 3F5F5F
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  the screen then: 3F5F5F
+1 filled with 5555
+  surface 1: 5555
+  surface 2: 2222
+  the screen then: 5F9FFF
+2 filled with 6666
+  surface 1: 5555
+  surface 2: 6666
+  the screen then: 5F9FFF
+Flip 2: 00000000
+  surface 1: 6666
+  surface 2: 5555
+  the screen then: 5F9FFF
+Flip 2: 00000000
+  surface 1: 5555
+  surface 2: 6666
+  the screen then: 5F9FFF
+1 from 2: 00000000
+  surface 1: 5555
+  surface 2: 6666
+  the screen then: 5F9FFF
+  surface 1: caps 1000C200, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004040, BACKBUFFERCOUNT not set 0
+release 1: 0
+release 2: 0
+  the screen at the end: 5F9FFF
+- the primary (1) behind another surface (2), a window, 3 in the chain
+primary surface, 0 buffers: 00000000
+640x480 caps 00004040 00000000
+640x480 caps 00004040 00000000
+  the screen before: 3F5F5F
+2 <- 1: 00000000
+1 <- 3: 887600E1
+  surface 1: caps 1000C214, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004070, BACKBUFFERCOUNT not set 0
+  surface 3: caps 10004040, BACKBUFFERCOUNT not set 0
+  GetAttachedSurface of 1: 4 887600FF, 10 is 2, 20 is 2, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 is 1, 10 is 1, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 887600FF, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  refs 2 1 1
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 1111
+  surface 3: 3333
+  the screen then: 3F5F5F
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  surface 3: 3333
+  the screen then: 3F5F5F
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 1111
+  surface 3: 3333
+  the screen then: 3F5F5F
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  surface 3: 3333
+  the screen then: 3F5F5F
+1 filled with 5555
+  surface 1: 5555
+  surface 2: 2222
+  surface 3: 3333
+  the screen then: 5F9FFF
+2 filled with 6666
+  surface 1: 5555
+  surface 2: 6666
+  surface 3: 6666
+  the screen then: 5F9FFF
+Flip 2: 00000000
+  surface 1: 6666
+  surface 2: 5555
+  surface 3: 6666
+  the screen then: 5F9FFF
+Flip 2: 00000000
+  surface 1: 5555
+  surface 2: 6666
+  surface 3: 6666
+  the screen then: 5F9FFF
+1 from 2: 00000000
+  surface 1: 5555
+  surface 2: 6666
+  surface 3: 6666
+  the screen then: 5F9FFF
+  surface 1: caps 1000C200, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004040, BACKBUFFERCOUNT not set 0
+  surface 3: caps 10004040, BACKBUFFERCOUNT not set 0
+release 1: 0
+release 2: 0
+release 3: 0
+  the screen at the end: 5F9FFF
+DirectDrawCreate 00000000
+-- exclusive mode
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+- the primary (1) behind another surface (2), exclusive mode, 2 in the chain
+primary surface, 0 buffers: 00000000
+640x480 caps 00004040 00000000
+  the screen before: 902418
+2 <- 1: 00000000
+  surface 1: caps 1000C214, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004070, BACKBUFFERCOUNT not set 0
+  GetAttachedSurface of 1: 4 887600FF, 10 is 2, 20 is 2, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 is 1, 10 is 1, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  refs 2 1
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 1111
+  the screen then: 902418
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  the screen then: 902418
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 1111
+  the screen then: 902418
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  the screen then: 902418
+1 filled with 5555
+  surface 1: 5555
+  surface 2: 2222
+  the screen then: B0AC58
+2 filled with 6666
+  surface 1: 5555
+  surface 2: 6666
+  the screen then: B0AC58
+Flip 2: 00000000
+  surface 1: 6666
+  surface 2: 5555
+  the screen then: B0AC58
+Flip 2: 00000000
+  surface 1: FFFF
+  surface 2: 6666
+  the screen then: FFFFFF
+1 from 2: 00000000
+  surface 1: FFFF
+  surface 2: 6666
+  the screen then: FFFFFF
+  surface 1: caps 1000C200, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004040, BACKBUFFERCOUNT not set 0
+release 1: 0
+release 2: 0
+  the screen at the end: FFFFFF
+- the primary (1) behind another surface (2), exclusive mode, 3 in the chain
+primary surface, 0 buffers: 00000000
+640x480 caps 00004040 00000000
+640x480 caps 00004040 00000000
+  the screen before: 902418
+2 <- 1: 00000000
+1 <- 3: 00000000
+  surface 1: caps 1000C214, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004070, BACKBUFFERCOUNT not set 0
+  surface 3: caps 10004050, BACKBUFFERCOUNT not set 0
+  GetAttachedSurface of 1: 4 887600FF, 10 is 3, 20 887600FF, 40 is 3, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 2: 4 is 1, 10 is 1, 20 887600FF, 40 887600FF, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  GetAttachedSurface of 3: 4 887600FF, 10 is 2, 20 is 2, 40 is 2, 1000 887600FF, 0 887600FF, GetFlipStatus 00000000 00000000
+  refs 2 1 2
+Flip 2: 00000000
+  surface 1: 3333
+  surface 2: 1111
+  surface 3: 2222
+  the screen then: 902418
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 3333
+  surface 3: 1111
+  the screen then: 902418
+Flip 2: 00000000
+  surface 1: 1111
+  surface 2: 2222
+  surface 3: 3333
+  the screen then: 902418
+Flip 2: 00000000
+  surface 1: 3333
+  surface 2: FFFF
+  surface 3: 2222
+  the screen then: FFFFFF
+1 filled with 5555
+  surface 1: 5555
+  surface 2: FFFF
+  surface 3: 2222
+  the screen then: FFFFFF
+2 filled with 6666
+  surface 1: 5555
+  surface 2: 6666
+  surface 3: 2222
+  the screen then: 38D068
+Flip 2: 00000000
+  surface 1: 2222
+  surface 2: 5555
+  surface 3: 6666
+  the screen then: 38D068
+Flip 2: 00000000
+  surface 1: 6666
+  surface 2: 2222
+  surface 3: 5555
+  the screen then: 38D068
+1 from 2: 00000000
+  surface 1: 6666
+  surface 2: 2222
+  surface 3: 5555
+  the screen then: 38D068
+  surface 1: caps 1000C200, BACKBUFFERCOUNT not set 0
+  surface 2: caps 10004070, BACKBUFFERCOUNT not set 0
+  surface 3: caps 10004054, BACKBUFFERCOUNT not set 0
+release 1: 0
+release 2: 0
+release 3: 0
+  the screen at the end: 38D068
+DirectDrawCreate 00000000
+-- two mipmaps of one size in a ring
+1 <- 2: 00000000
+2 <- 1:the last call didn't return in 10 s
+done

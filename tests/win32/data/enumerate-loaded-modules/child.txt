@@ -1,0 +1,10 @@
+copy 1
+loaded 1
+long match 1 upper 0 length 26
+result 1 count 7 last 0
+ready 0
+result 1 count 6 last 0
+result 1 count 0 last 87
+ended 0
+result 1 count 0 last 87
+done

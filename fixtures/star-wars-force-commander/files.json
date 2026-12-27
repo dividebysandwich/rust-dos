@@ -1,0 +1,16 @@
+{
+ "args": {
+  "empty": {
+   "WINDOWS": null,
+   "Program Files": null
+  },
+  "disc1": {
+   ".": "50ef23d611b9191f8cbac0b105e1b0be",
+   "Star Wars Force Commander.bin": "e01964fcfb33bc41890723cfcaf08011"
+  },
+  "disc2": {
+   ".": "4de0f853d1501162feda7dd63d3276d1",
+   "Star Wars Force Commander.bin": "6f3eaf9d38165e0af398fb60713e8ad7"
+  }
+ }
+}

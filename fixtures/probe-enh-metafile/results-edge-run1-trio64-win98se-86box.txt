@@ -1,0 +1,84 @@
+GetVersion C0000A04, printer "Probe printer"
+edge wrap BitBlt at 40000: 1 err 0 row 1111111111111111
+edge wrap StretchBlt 4 to 4 at 40000: 1 err 0 row 1111111111111111
+edge wrap BitBlt from source x at 40000: 1 err 0 row 1111111111111111
+edge wrap StretchBlt 4 to 8 at 40000: 1 err 0 row 1111111111111111
+edge wrap BitBlt at 65534: 1 err 0 row 0011111111111111
+edge wrap StretchBlt 4 to 4 at 65534: 1 err 0 row 0011111111111111
+edge wrap BitBlt from source x at 65534: 1 err 0 row 1111001111111111
+edge wrap StretchBlt 4 to 8 at 65534: 1 err 0 row 0000001111111111
+edge wrap BitBlt at 65538: 1 err 0 row 1100001111111111
+edge wrap StretchBlt 4 to 4 at 65538: 1 err 0 row 1100001111111111
+edge wrap BitBlt from source x at 65538: 1 err 0 row 1100111111111111
+edge wrap StretchBlt 4 to 8 at 65538: 1 err 0 row 1100000000111111
+edge wrap BitBlt at -65534: 1 err 0 row 1100001111111111
+edge wrap StretchBlt 4 to 4 at -65534: 1 err 0 row 1100001111111111
+edge wrap BitBlt from source x at -65534: 1 err 0 row 1100111111111111
+edge wrap StretchBlt 4 to 8 at -65534: 1 err 0 row 1100000000111111
+edge wrap BitBlt at 2147483646: 1 err 0 row 0011111111111111
+edge wrap StretchBlt 4 to 4 at 2147483646: 1 err 0 row 0011111111111111
+edge wrap BitBlt from source x at 2147483646: 1 err 0 row 1111001111111111
+edge wrap StretchBlt 4 to 8 at 2147483646: 1 err 0 row 0000001111111111
+edge wrap BitBlt at -2147483647: 1 err 0 row 1000011111111111
+edge wrap StretchBlt 4 to 4 at -2147483647: 1 err 0 row 1000011111111111
+edge wrap BitBlt from source x at -2147483647: 1 err 0 row 1100011111111111
+edge wrap StretchBlt 4 to 8 at -2147483647: 1 err 0 row 1000000001111111
+edge wrap BitBlt at -2147483646: 1 err 0 row 1100001111111111
+edge wrap StretchBlt 4 to 4 at -2147483646: 1 err 0 row 1100001111111111
+edge wrap BitBlt from source x at -2147483646: 1 err 0 row 1100111111111111
+edge wrap StretchBlt 4 to 8 at -2147483646: 1 err 0 row 1100000000111111
+edge back mono from 2,0 by -8,1: 1 err 0 row 1011011111111111
+edge back mono from 3,0 by -8,1: 1 err 87 row 0101011111111111
+edge back mono from 0,2 by 1,-8: 1 err 87 column 1010111111111111
+edge back mono from 0,3 by 1,-8: 1 err 87 column 0101111111111111
+edge back mono from 1,0 by -4,1: 1 err 87 row 0111111111111111
+edge back mono from 2,0 by -3,1: 1 err 87 row 1011111111111111
+edge back screen-format from 2,0 by -8,1: 1 err 0 row 1010000011111111
+edge back screen-format from 3,0 by -8,1: 1 err 87 row 0101000011111111
+edge back screen-format from 0,2 by 1,-8: 1 err 87 column 1010110011111111
+edge back screen-format from 0,3 by 1,-8: 1 err 87 column 0101110011111111
+edge back screen-format from 1,0 by -4,1: 1 err 87 row 0100111111111111
+edge back screen-format from 2,0 by -3,1: 1 err 87 row 1011111111111111
+edge printer StartDoc 1
+edge printer from mono before StartPage rop CC0020: 4x6 4/0 4x4 5/0 5x6 0/0 4x7 1/0 4x5 0/0 8x9 1/0; BitBlt 4x5 0/0
+edge printer from 8-bit section before StartPage rop CC0020: 4x6 1/0 4x4 1/0 5x6 1/0 4x7 1/0 4x5 1/0 8x9 1/0; BitBlt 4x5 1/0
+edge printer from mono rop CC0020: 4x6 4/0 4x4 5/87 5x6 0/87 4x7 1/87 4x5 0/87 8x9 1/87; BitBlt 4x5 0/87
+edge printer from screen-format rop CC0020: 4x6 4/0 4x4 5/87 5x6 0/87 4x7 1/87 4x5 0/87 8x9 1/87; BitBlt 4x5 0/87
+edge printer from 8-bit section rop CC0020: 4x6 5/0 4x4 5/87 5x6 5/87 4x7 5/87 4x5 5/87 8x9 5/87; BitBlt 4x5 5/87
+edge printer from a window rop CC0020: 4x6 0/87 4x4 0/87 5x6 0/87 4x7 0/87 4x5 0/87 8x9 0/87; BitBlt 4x5 0/87
+edge printer from the screen rop CC0020: 4x6 0/87 4x4 0/87 5x6 0/87 4x7 0/87 4x5 0/87 8x9 0/87; BitBlt 4x5 0/87
+edge printer from a display DC rop CC0020: 4x6 0/87 4x4 0/87 5x6 0/87 4x7 0/87 4x5 0/87 8x9 0/87; BitBlt 4x5 0/87
+edge printer from 1-bit section rop CC0020: 4x6 5/0 4x4 5/87 5x6 5/87 4x7 5/87 4x5 5/87 8x9 5/87; BitBlt 4x5 5/87
+edge printer from 24-bit section rop CC0020: 4x6 5/0 4x4 5/87 5x6 5/87 4x7 5/87 4x5 5/87 8x9 5/87; BitBlt 4x5 5/87
+edge printer from 32-bit section rop CC0020: 4x6 5/0 4x4 5/87 5x6 5/87 4x7 5/87 4x5 5/87 8x9 5/87; BitBlt 4x5 5/87
+edge printer from mono rop 330008: 4x6 4/0 4x4 5/87 5x6 0/87 4x7 1/87 4x5 0/87 8x9 1/87; BitBlt 4x5 0/87
+edge printer from mono rop 8800C6: 4x6 4/0 4x4 5/87 5x6 0/87 4x7 1/87 4x5 0/87 8x9 1/87; BitBlt 4x5 0/87
+edge printer from mono rop EE0086: 4x6 4/0 4x4 5/87 5x6 0/87 4x7 1/87 4x5 0/87 8x9 1/87; BitBlt 4x5 0/87
+edge printer from 8-bit section rop 330008: 4x6 5/0 4x4 5/87 5x6 5/87 4x7 5/87 4x5 5/87 8x9 5/87; BitBlt 4x5 5/87
+edge printer from mono rop CC0020 source mirrored: 4x6 1/0 4x4 1/87 5x6 1/87 4x7 1/87 4x5 1/87 8x9 1/87; BitBlt 4x5 0/87
+edge printer from 8-bit section rop CC0020 source mirrored: 4x6 1/87 4x4 1/87 5x6 1/87 4x7 1/87 4x5 1/87 8x9 1/87; BitBlt 4x5 5/87
+edge printer IC 1
+edge printer from mono into the IC rop CC0020: 4x6 0/0 4x4 0/0 5x6 0/0 4x7 0/0 4x5 0/0 8x9 0/0; BitBlt 4x5 0/0
+edge printer from 8-bit section into the IC rop CC0020: 4x6 0/0 4x4 0/0 5x6 0/0 4x7 0/0 4x5 0/0 8x9 0/0; BitBlt 4x5 0/0
+edge WinExec PRN16 12342
+prn16 CreateDC 1
+prn16 StartDoc 1 StartPage -1
+prn16 mono to the printer: 4x6 4 4x4 5 5x5 5 5x6 0 4x7 1 4x5 0 8x9 1; BitBlt 4x5 0
+prn16 screen-format to the printer: 4x6 4 4x4 5 5x5 5 5x6 0 4x7 1 4x5 0 8x9 1; BitBlt 4x5 0
+end
+edge depth 8: 0, now 8
+edge depth 8 mono to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 8 screen-format to screen-format: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 8 8-bit section to screen-format: 4x6 5 4x4 5 5x5 5 3x5 5 5x6 5 3x4 5 5x4 5 3x6 5 4x7 5 6x5 5 4x5 5 8x9 5; mirrored 4x6 1; BitBlt 4x5 5, 7x9 9
+edge depth 8 8-bit section to a window: 4x6 5 4x4 5 5x5 5 3x5 5 5x6 5 3x4 5 5x4 5 3x6 5 4x7 5 6x5 5 4x5 12 8x9 5; mirrored 4x6 1; BitBlt 4x5 12, 7x9 12
+edge depth 8 a window to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 8 8-bit section to 8-bit section: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 24: -2, now 8
+edge depth 32: 0, now 32
+edge depth 32 mono to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 32 screen-format to screen-format: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 32 8-bit section to screen-format: 4x6 5 4x4 5 5x5 5 3x5 5 5x6 5 3x4 5 5x4 5 3x6 5 4x7 5 6x5 5 4x5 5 8x9 5; mirrored 4x6 1; BitBlt 4x5 5, 7x9 9
+edge depth 32 8-bit section to a window: 4x6 5 4x4 5 5x5 5 3x5 5 5x6 5 3x4 5 5x4 5 3x6 5 4x7 5 6x5 5 4x5 12 8x9 5; mirrored 4x6 1; BitBlt 4x5 12, 7x9 12
+edge depth 32 a window to mono: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+edge depth 32 8-bit section to 8-bit section: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5 1 4x5 1 8x9 1; mirrored 4x6 1; BitBlt 4x5 1, 7x9 1
+done

@@ -113,7 +113,7 @@ fn software_reset_resets_the_driver_as_a_reset_does() {
     let m = &cpu.bus.mouse;
     assert!(m.installed);
     assert_eq!(m.hide_counter, 1, "the cursor is hidden");
-    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0, 0), "no event handler");
+    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0x1234, 0x5678), "no events");
     assert_eq!((m.mickey_x, m.mickey_y), (0, 0));
     let mut fresh = Cpu::new(PathBuf::from("."));
     call(&mut fresh, 0x0000);
@@ -468,6 +468,34 @@ fn under_the_v86_monitor_a_dos_program_gets_its_handler_called() {
     assert_eq!((cpu.cs(), cpu.sp()), (0x3000, 0xFF00), "back in the loop");
 }
 
+/// A program that waits at STI; HLT gets its handler called at the
+/// event, as a real driver calls it from its mouse IRQ, and goes on after
+/// the HLT. Calling it while the CPU stayed halted would clear IF for the
+/// handler and leave the machine halted for good.
+#[test]
+fn a_halted_program_gets_its_handler_called_after_the_next_interrupt() {
+    let mut cpu = polling_cpu();
+    cpu.bus.mouse.callback_mask = 0x0002;
+    cpu.bus.load_bytes(0x30000, &[0xFB, 0xF4, 0xEB, 0xFD]); // STI; HLT; JMP to HLT
+    cpu.set_cs(0x3000);
+    cpu.set_ip(0);
+    assert_ne!(cpu.bus.pic.slave.imr & 0x10, 0, "IRQ 12 masked");
+    let batch = |cpu: &mut Cpu| {
+        let end = cpu.bus.clock.icount + 10_000;
+        cpu.bus.start_batch(end);
+        rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
+    };
+    batch(&mut cpu);
+    assert_eq!(cpu.state, rust_dos::cpu::CpuState::Halted);
+    cpu.bus.mouse.button_down(0);
+    for _ in 0..200 {
+        batch(&mut cpu);
+    }
+    assert_eq!(cpu.bus.read_16(CALLBACK_COUNT), 1);
+    assert_eq!(cpu.bus.read_16(CALLBACK_ARGS), 2, "left press");
+    assert_eq!(cpu.cs(), 0x3000, "back in the loop");
+}
+
 /// INT 10h with AX and BX, as a program sets a video mode.
 fn int10(cpu: &mut Cpu, function: u16, mode: u16) {
     cpu.set_ax(function);
@@ -558,15 +586,16 @@ fn get_maximum_returns_the_screen_whatever_the_range() {
 #[test]
 fn active_advanced_functions_lists_the_ones_answered() {
     // AX=0032h: bit 15 for AX=0025h down to bit 0 for AX=0034h. This
-    // driver answers 0026h (bit 14), 0031h (bit 3) and 0032h (bit 2).
-    // Unanswered, AX came back 0032h, claiming 002Fh, 0030h and 0033h.
+    // driver answers 0026h (bit 14), 002Ah (bit 10), 0031h (bit 3) and
+    // 0032h (bit 2). Unanswered, AX came back 0032h, claiming 002Fh, 0030h
+    // and 0033h.
     let mut cpu = Cpu::new(PathBuf::from("."));
     call(&mut cpu, 0x0000);
     cpu.set_bx(0x1111);
     cpu.set_cx(0x2222);
     cpu.set_dx(0x3333);
     call(&mut cpu, 0x0032);
-    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (0x400C, 0, 0, 0));
+    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (0x440C, 0, 0, 0));
 }
 
 #[test]
@@ -888,4 +917,80 @@ fn a_loaded_state_counts_mickeys_for_its_picture() {
     other.bus.mouse.move_by(30.0, 30.0);
     let m = &other.bus.mouse;
     assert_eq!((m.mickey_x, m.mickey_y), (20, 20));
+}
+
+/// A crosshair: the screen kept but for a cross, which the cursor mask
+/// draws, with its hot spot at the centre (7, 7).
+fn define_crosshair(cpu: &mut Cpu) -> ([u16; 16], [u16; 16]) {
+    let screen: [u16; 16] = std::array::from_fn(|row| if row == 7 { 0x0000 } else { 0xFEFF });
+    let cursor: [u16; 16] = std::array::from_fn(|row| if row == 7 { 0xFFFF } else { 0x0100 });
+    for (i, word) in screen.iter().chain(&cursor).enumerate() {
+        cpu.bus.write_16(0x2000 + i * 2, *word);
+    }
+    cpu.set_reg16(Register::ES, 0x0200);
+    cpu.set_bx(7);
+    cpu.set_cx(7);
+    cpu.set_dx(0x0000);
+    call(cpu, 0x0009);
+    (screen, cursor)
+}
+
+#[test]
+fn a_defined_graphics_cursor_keeps_its_masks_and_hot_spot() {
+    // AX=0009h: BX, CX = the hot spot, ES:DX = the screen mask and the
+    // cursor mask. AX=002Ah gives the hot spot back, with the show/hide
+    // counter in AX (-1 after a reset, which hides the cursor) and the
+    // mouse type in DX.
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    call(&mut cpu, 0x0000);
+    let (screen, cursor) = define_crosshair(&mut cpu);
+    let shape = cpu.bus.mouse.graphics_cursor.expect("the cursor is defined");
+    assert_eq!((shape.screen, shape.cursor, shape.hot_x, shape.hot_y), (screen, cursor, 7, 7));
+    call(&mut cpu, 0x002A);
+    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()), (0xFFFF, 7, 7, 4));
+    call(&mut cpu, 0x0001);
+    call(&mut cpu, 0x002A);
+    assert_eq!(cpu.ax(), 0, "shown");
+
+    // A reset goes back to the driver's arrow, its hot spot at 0, 0.
+    call(&mut cpu, 0x0000);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, None);
+    call(&mut cpu, 0x002A);
+    assert_eq!((cpu.bx(), cpu.cx()), (0, 0));
+}
+
+#[test]
+fn the_saved_driver_state_keeps_the_defined_cursor() {
+    // AX=0016h saves the cursor a program defined with the rest of the
+    // driver's state, and AX=0017h brings it back: a program that saves
+    // the state around a child's run keeps its own cursor, whatever the
+    // child defines or resets.
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    call(&mut cpu, 0x0000);
+    define_crosshair(&mut cpu);
+    let defined = cpu.bus.mouse.graphics_cursor;
+    cpu.set_bx(0);
+    call(&mut cpu, 0x0015);
+    assert_eq!(cpu.bx(), 82);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0016);
+
+    call(&mut cpu, 0x0000);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, None);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0017);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, defined);
+
+    // A state saved with the arrow brings the arrow back.
+    call(&mut cpu, 0x0000);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0016);
+    define_crosshair(&mut cpu);
+    cpu.set_reg16(Register::ES, 0x3000);
+    cpu.set_dx(0);
+    call(&mut cpu, 0x0017);
+    assert_eq!(cpu.bus.mouse.graphics_cursor, None);
 }

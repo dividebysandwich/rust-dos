@@ -1,0 +1,59 @@
+transparent=1 below=0 dirty=1 overlap=0
+op=0 first=sibling
+paint parent
+paint sibling
+paint foreground
+pending foreground=0 sibling=0
+transparent=1 below=1 dirty=1 overlap=0
+op=0 first=foreground
+paint parent
+paint sibling
+pending foreground=1 sibling=0
+transparent=1 below=0 dirty=0 overlap=0
+op=0 first=sibling
+paint parent
+paint foreground
+pending foreground=0 sibling=0
+transparent=1 below=1 dirty=0 overlap=0
+op=0 first=foreground
+paint parent
+paint foreground
+pending foreground=0 sibling=0
+transparent=1 below=0 dirty=1 overlap=1
+op=0 first=sibling
+paint parent
+paint sibling
+paint foreground
+pending foreground=0 sibling=0
+transparent=1 below=1 dirty=1 overlap=1
+op=0 first=foreground
+paint parent
+paint sibling
+pending foreground=1 sibling=0
+transparent=0 below=0 dirty=1 overlap=0
+op=0 first=sibling
+paint parent
+paint sibling
+paint foreground
+pending foreground=0 sibling=0
+transparent=0 below=1 dirty=1 overlap=0
+op=0 first=foreground
+paint parent
+paint foreground
+paint sibling
+pending foreground=0 sibling=0
+transparent=1 below=1 dirty=1 overlap=0
+op=1 first=foreground
+paint parent
+paint sibling
+pending foreground=1 sibling=0
+transparent=1 below=0 dirty=1 overlap=0
+op=1 first=sibling
+paint parent
+paint sibling
+paint foreground
+pending foreground=0 sibling=0
+transparent=1 below=1 dirty=1 overlap=0
+op=2 first=foreground
+pending foreground=1 sibling=1
+done

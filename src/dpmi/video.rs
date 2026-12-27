@@ -6,7 +6,8 @@
 //! What the BIOS reads is copied into the transfer buffer (dos.rs's) and
 //! the call goes to real mode pointing there; what it wrote is copied back
 //! to the client's buffer afterwards (`returned`). Other functions go to the
-//! BIOS as they are.
+//! BIOS as they are. The built-in Windows translates a Win16 task's calls
+//! with the same table (`win16::dos`).
 
 use super::dos::{TLB_SIZE, copy, function, pointer};
 use super::int31::{offset, segment_selector};
@@ -15,15 +16,15 @@ use crate::cpu::{Cpu, Seg};
 
 /// The buffer of a call: the register with its offset, in ES, and how many
 /// bytes the BIOS reads from it and writes to it.
-struct Buffer {
-    reg: usize,
-    reads: u32,
-    writes: u32,
+pub(crate) struct Buffer {
+    pub(crate) reg: usize,
+    pub(crate) reads: u32,
+    pub(crate) writes: u32,
 }
 
 /// The buffer the call in `ctx` (AH and AL) has, if it is one the host
 /// translates.
-fn buffer(ctx: &Context, ah: u8, al: u8) -> Option<Buffer> {
+pub(crate) fn buffer(ctx: &Context, ah: u8, al: u8) -> Option<Buffer> {
     let cx = ctx.reg16(ECX) as u32;
     let (reg, reads, writes) = match (ah, al) {
         // Set all palette registers and the overscan from ES:DX, and read

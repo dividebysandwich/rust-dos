@@ -1,0 +1,15 @@
+{
+ "args": {
+  "installed": {
+   "SIERRA/A10_II/SHELL.EXE": "f3b492fdead35b0e0537d728dc83fa56",
+   "SIERRA/A10_II/A10SIM.EXE": "aaa286c2d71f25cc3f787306755e884d",
+   "SIERRA/A10_II/CW3220.DLL": "677e70eb3351110ba87b963449389b1a",
+   "SIERRA/A10_II/SOS9503.DLL": "0379b3f4f3f1df689f9ea3506742fd2b",
+   "SIERRA/A10_II/BACKGRND.FLC": "c4658a5ff04c3dc487a498efa6c33392"
+  },
+  "disc": {
+   ".": "999ebdd6fb2958458bcb687f34ef11bb",
+   "Sierra-SilentThunderA10TKII-Win31.bin": "1f8ffa00d2dd76ce6d5fcd26217ff5cd"
+  }
+ }
+}

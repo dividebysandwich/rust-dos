@@ -1,0 +1,65 @@
+CreateProcessA BAT.BAT, "BAT.BAT a": error 0, ran: BAT.BAT 0=C:\CUR\BAT.BAT 1=a 
+CreateProcessA BAT.BAT, "BAT a": error 2, ran: nothing
+CreateProcessA BAT.BAT, "ONLY a": error 2, ran: nothing
+CreateProcessA BAT.BAT, "NONE a": error 2, ran: nothing
+CreateProcessA BAT.BAT, "NONE.BAT a": error 0, ran: nothing
+CreateProcessA BAT.BAT, "": error 2, ran: nothing
+CreateProcessA BAT.BAT, "  ": error 2, ran: nothing
+CreateProcessA BAT.BAT, null: error 0, ran: BAT.BAT 0=C:\CUR\BAT.BAT 1= 
+ShellExecuteExA INCUR.EXE in C:\NONE: hInstApp 2, ran: nothing
+ShellExecuteExA INWIN.EXE in C:\NONE: hInstApp 42, ran: C:\WINDOWS\INWIN.EXE, line "C:\WINDOWS\INWIN.EXE" |, directory C:\
+ShellExecuteExA INCUR.EXE in C:\WINDOWS: hInstApp 2, ran: nothing
+CreateProcessA BAT.BAT, "ONLY.BAT a": error 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+CreateProcessA BAT.BAT, " ONLY.BAT a": error 2, ran: nothing
+CreateProcessA BAT.BAT, ""C:\CUR\ONLY.BAT" a": error 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+CreateProcessA BAT.BAT, "INCUR a": error 0, ran: C:\CUR\INCUR.EXE, line C:\CUR\INCUR.EXE a|, directory C:\CUR
+CreateProcessA BAT.BAT, "INCUR.EXE a": error 0, ran: C:\CUR\INCUR.EXE, line C:\CUR\INCUR.EXE a|, directory C:\CUR
+CreateProcessA BAT.BAT, "PRBBAT.BAT a": error 0, ran: nothing
+_spawnl INCUR, argv[0] INCUR: starts, errno 0, ran: C:\CUR\INCUR.EXE, line INCUR a|, directory C:\CUR
+_spawnl C:INCUR.EXE, argv[0] INCUR: fails, errno 2, ran: nothing
+_spawnl BOTH, argv[0] BOTH.BAT: starts, errno 0, ran: C:\CUR\BOTH.EXE, line BOTH.BAT a|, directory C:\CUR
+_spawnl ONLY, argv[0] ONLY: fails, errno 2, ran: nothing
+_spawnl ONLY, argv[0] ONLY.BAT: starts, errno 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+_spawnl ONLY.BAT, argv[0] ONLY.BAT: starts, errno 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+_spawnl COMM, argv[0] COMM.CMD: fails, errno 8, ran: nothing
+_spawnl COMM.CMD, argv[0] COMM.CMD: fails, errno 8, ran: nothing
+CreateProcessA DOSC.COM, "DOSC.COM a": error 0, ran: DOS program, tail of 2: " a"
+CreateProcessA DOSC.COM, "DOSC a": error 2, ran: nothing
+CreateProcessA DOSC.COM, "argv0 a": error 2, ran: nothing
+CreateProcessA DOSC.COM, null: error 0, ran: DOS program, tail of 0: ""
+_spawnl DOSC.COM, argv[0] argv0: fails, errno 2, ran: nothing
+ShellExecuteExA DOSC.COM in C:\CUR: hInstApp 11350, ran: DOS program, tail of 0: ""
+_spawnl INOWN.EXE: 0, ran: fails, errno 2
+_spawnl INCUR.EXE: 0, ran: C:\CUR\INCUR.EXE, line INCUR.EXE a|, directory C:\CUR
+_spawnl INWIN.EXE: 0, ran: fails, errno 2
+_spawnl ONPATH.EXE: 0, ran: fails, errno 2
+_spawnlp INOWN.EXE: 0, ran: fails, errno 2
+_spawnlp INCUR.EXE: 0, ran: C:\CUR\INCUR.EXE, line INCUR.EXE a|, directory C:\CUR
+_spawnlp INWIN.EXE: 0, ran: fails, errno 2
+_spawnlp ONPATH.EXE: 0, ran: C:\INPATH\ONPATH.EXE, line ONPATH.EXE a|, directory C:\CUR
+_execl INOWN.EXE: 0, ran: fails, errno 2
+_execl INCUR.EXE: 0, ran: C:\CUR\INCUR.EXE, line INCUR.EXE a|, directory C:\CUR
+_execl INWIN.EXE: 0, ran: fails, errno 2
+_execl ONPATH.EXE: 0, ran: fails, errno 2
+_execlp INOWN.EXE: 0, ran: fails, errno 2
+_execlp INCUR.EXE: 0, ran: C:\CUR\INCUR.EXE, line INCUR.EXE a|, directory C:\CUR
+_execlp INWIN.EXE: 0, ran: fails, errno 2
+_execlp ONPATH.EXE: 0, ran: C:\INPATH\ONPATH.EXE, line ONPATH.EXE a|, directory C:\CUR
+_execv INOWN.EXE: 0, ran: fails, errno 2
+_execv INCUR.EXE: 0, ran: C:\CUR\INCUR.EXE, line INCUR.EXE a|, directory C:\CUR
+_execv INWIN.EXE: 0, ran: fails, errno 2
+_execv ONPATH.EXE: 0, ran: fails, errno 2
+_execvp INOWN.EXE: 0, ran: fails, errno 2
+_execvp INCUR.EXE: 0, ran: C:\CUR\INCUR.EXE, line INCUR.EXE a|, directory C:\CUR
+_execvp INWIN.EXE: 0, ran: fails, errno 2
+_execvp ONPATH.EXE: 0, ran: C:\INPATH\ONPATH.EXE, line ONPATH.EXE a|, directory C:\CUR
+ShellExecuteExA INWIN.EXE in C:\NONE: hInstApp 6623, ran: C:\WINDOWS\INWIN.EXE, line "C:\WINDOWS\INWIN.EXE" |, directory C:\
+ShellExecuteExA INWIN.EXE in C:\CUR\NONE\X: hInstApp 6783, ran: C:\WINDOWS\INWIN.EXE, line "C:\WINDOWS\INWIN.EXE" |, directory C:\
+ShellExecuteExA INWIN.EXE in Q:\NONE: hInstApp 5, ran: nothing
+ShellExecuteExA OWN.APN in none: hInstApp 2, ran: nothing
+ShellExecuteExA HERE.APN in none: hInstApp 11511, ran: C:\CUR\INCUR.EXE, line C:\CUR\INCUR.EXE C:\CUR\HERE.APN|, directory C:\CUR
+ShellExecuteExA WIN.APN in none: hInstApp 11151, ran: C:\CUR\INCUR.EXE, line C:\CUR\INCUR.EXE C:\WINDOWS\WIN.APN|, directory C:\CUR
+ShellExecuteExA PATH.APN in none: hInstApp 11351, ran: C:\CUR\INCUR.EXE, line C:\CUR\INCUR.EXE C:\INPATH\PATH.APN|, directory C:\CUR
+ShellExecuteExA HERE.APN in C:\WINDOWS: hInstApp 2, ran: nothing
+ShellExecuteExA NONE.APN in none: hInstApp 2, ran: nothing
+done

@@ -122,6 +122,13 @@ fn the_card_is_the_display_adapter_on_the_pci_bus() {
     assert_eq!(config(&mut cpu, 0x18), INITIAL_RING);
     assert_eq!(config(&mut cpu, 0x2C), 0x5446_1234);
     assert_eq!(config(&mut cpu, 0x3C), 0x0000_010B);
+    // An AGP card: the status register's CAP_LIST bit, and at 44h the
+    // AGP capability, revision 2.0, with 1x, 2x and 4x and Fast Writes.
+    assert_eq!(config(&mut cpu, 0x04), 0x0010_0003);
+    assert_eq!(config(&mut cpu, 0x34), 0x44);
+    assert_eq!(config(&mut cpu, 0x44), 0x0020_0002);
+    assert_eq!(config(&mut cpu, 0x48), 0x1F00_0017);
+    assert_eq!(config(&mut cpu, 0x4C), 0);
     // 64 MB of card memory unless the settings say otherwise.
     set_config(&mut cpu, 0x14, 0xFFFF_FFFF);
     assert_eq!(config(&mut cpu, 0x14), 0xFC00_0008);

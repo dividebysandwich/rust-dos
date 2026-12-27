@@ -23,28 +23,301 @@ const SOUND_VERSION: u16 = 5;
 const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
+const CD_TIMING_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
+const MOUSE_CURSOR_VERSION: u16 = 1;
+const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
+const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
+const OPEN_DISC_VERSION: u16 = 1;
+const IMAGES_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 143;
-/// The W32 versions this rust-dos loads: 136 to 142 and its own (138's
+const WIN32_VERSION: u16 = 255;
+/// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
+/// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
-/// `dshow::renderer::SAVED`, and 142's no AVI files open to write,
-/// `vfw::WRITER_SAVED`). A state saved before 136 holds the built-in
-/// Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`), which
-/// this one reads as 24-bit ones (`win32::trap`): the program would call
-/// other functions than its own, so the state doesn't load. States
-/// without a Windows program running have no W32 section and load as
-/// they did.
-const WIN32_LOADS: [u16; 8] = [136, 137, 138, 139, 140, 141, 142, WIN32_VERSION];
+/// `dshow::renderer::SAVED`, 142's no AVI files open to write,
+/// `vfw::WRITER_SAVED`, 143's no rich edit's text color,
+/// `controls::edit::FORE_SAVED`, 144's no DirectDraw window that gave
+/// up the screen, `ddraw::DEACTIVATED_SAVED`, 145's no animation
+/// controls, `comctl32::ANIMATE_SAVED`, 146's no 16-bit handles of the
+/// Win32 programs WinExec started, `win16::task::EXEC32_SAVED`, 147's
+/// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, 148's no
+/// desktop's own depth beside the one it has, `version::OWN_DEPTH_SAVED`,
+/// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, 151's
+/// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`, 152's
+/// no extended PCM format or DirectSound 8 object type,
+/// `dsound::DIRECTSOUND8_SAVED`, 153's no VDD display owner,
+/// `ddraw::display::VDD_SAVED`, 154's no Win16 task's shims, VMM of
+/// Windows 3.1 or task that ran last, `win16::task::TASK_SHIMS_SAVED`,
+/// 155's no MCIAVI position marks, `winmm::mci::video::SIGNAL_SAVED`,
+/// 156's no multimedia stream's renderer volume,
+/// `dshow::stream::GAIN_SAVED`, 157's one cursor count for all input
+/// queues, `user32::input::CURSOR_COUNTS_SAVED`, 158's 16-bit queue
+/// counts, `user32::input::WIDE_CURSOR_COUNTS_SAVED`, 159's no Win16
+/// DISPDIB nesting, `ddraw::display::DISPDIB16_SAVED`, 160's no
+/// DirectX file objects, `d3dxof::SAVED`, 161's no Winsock startup
+/// references or tokens, `wsock32::STARTUP_SAVED`, 162's no
+/// per-thread answer buffers, `wsock32::ANSWER_BLOCK_SAVED`, 163's no
+/// datagram sockets, `wsock32::SOCKETS_SAVED`, 164's no threads
+/// AttachThreadInput joined, `user32::input::ATTACHED_SAVED`, 165's no
+/// data of messages sent to another process,
+/// `user32::marshal::MARSHAL_SAVED`, 166's no record of what a docfile's
+/// stream lacks, `ole32::storage::CUT_SAVED`, 167's no effects of a
+/// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, 168's no Internet
+/// sessions, `wininet::HANDLES_SAVED`, 169's no hot key controls,
+/// `comctl32::HOTKEY_SAVED`, 170's no Direct3D 8 vertex buffer clip
+/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`, 171's no
+/// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`, 172's no
+/// journal playback hook's wait, `user32::message::JOURNAL_SAVED`, and
+/// 173's no record of whose file dialog it is,
+/// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
+/// `msxml::SAVED`, 175's no record of a file dialog's NULL default
+/// extension, `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time the
+/// built-in Windows had run when the machine's clock started,
+/// `idle::UPTIME_SAVED`, so their clocks count from the machine's
+/// power-on, as they did when they were saved, 177's no Internet
+/// shortcuts, `shell32::SHORTCUT_SAVED`, 178's no date and time pickers
+/// or month calendars, `comctl32::DATETIME_SAVED`, 179's no Win16 codecs
+/// registered at run time, `win16::icm::SAVED`, 180's no pending shortcut
+/// order, `comctl32::listview::LINKS_SAVED`, 181's no pipes or handles
+/// excluded from inheritance, `object::Handles`, 182's no foreground
+/// permission for newly launched processes, `input::LAUNCHED_SAVED`,
+/// 183's no Win32 console titles, `kernel32::console::TITLE_SAVED`, and
+/// 184's no retained input status, record of which timers or waits the
+/// thread has seen, or APC re-entry for alertable message waits,
+/// `user32::message::INPUT_STATUS_SAVED`). Versions 185 to 188 were used
+/// by drafts with different layouts. 189 has no DirectMusic directory
+/// scans, `dmusic::loader::SCANS_SAVED`, 190 has no record of
+/// scanned classes, `dmusic::loader::SCAN_CLASSES_SAVED`, and 191 has no
+/// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
+/// 194 lack the DrawDib replay rectangles, 195 lacks the filter graph's
+/// `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`),
+/// 196 has no time at which the desktop comes for a program without a
+/// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
+/// to start, `dosvm::DOSVM_WAITING`, 198 lacks the projection that a
+/// Direct3D device's table fog follows
+/// (`d3d::device::PROJECTION_SET_SAVED`), 199 keeps DirectDraw's
+/// attachments as pairs (`ddraw::links`), 200 has no turns of a DOS
+/// program and the Windows threads, `dosvm::DOSVM_TURNS`, and 201 has
+/// no WebBrowser controls, `shdocvw::SAVED`. DirectInput's keyboards
+/// from versions through 202 keep their 104 keys
+/// (`dinput::objects::OLD_KEYS`), which their shape says. 203 has no
+/// threads whose unowned windows open behind, `input::BOXED_SAVED`,
+/// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, 205 has
+/// no counts of loaded Win16 resources, `win16::resource::REFS_SAVED`,
+/// 206 no values that a WebBrowser control's PutProperty stored,
+/// `shdocvw::PROPERTIES_SAVED`, 207 has no sockets' WSAEventSelect,
+/// `udp::EVENT_SELECT_SAVED`, 208 has no SETUPAPI device information
+/// sets, `setupapi::DEVICES_SAVED`, and 209 has no image list
+/// `palette_adopted` flag, `comctl32::imagelist::PALETTE_ADOPTED_SAVED`.
+/// Versions through 210 lack DCs that make monochrome compatible
+/// bitmaps, `gdi32::dc::ONE_BIT_SAVED`, the colour table of the last
+/// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
+/// drawn into, `gdi32::FRESH_SAVED`. Versions through 211 lack the
+/// protected-mode CR4 saved across real-mode calls,
+/// `system::PM_CR4_SAVED`. Versions through 212 have no Winsock stream
+/// handles, and 213 has those handles without their keepalive flag.
+/// Versions through 214 lack enhanced metafiles
+/// (`gdi32::Kind::EnhMetaFile`), DCs that something stretched into, the
+/// memory DCs a DC was blitted from, GDI's list of deleted DCs, the
+/// LOGPEN each pen was made with (`gdi32::dc::STRETCHED_SAVED`) and
+/// DrawDib's palettes (`vfw::msvfw32::PALETTES_SAVED`).
+/// Versions through 215 have no fibers, and those through 216 no scene
+/// state of Direct3D Retained Mode, `d3drm::scene::SAVED`. Its meshes and
+/// textures are missing through 217 (`VISUALS_SAVED` there), and textures
+/// made from surfaces through 218 (`SURFACES_SAVED`). The control word a
+/// Win16 program gave WIN87EM is missing through 219
+/// (`win16::misc::EM_CONTROL_SAVED`), and which property sheets got
+/// PSM_CANCELTOCLOSE through 220
+/// (`comctl32::propsheet::CANCEL_TO_CLOSE_SAVED`). Versions through 222
+/// have no metafile DCs (`gdi32::record`). Whether the caret blinked away
+/// and SetCaretBlinkTime's time are missing through 223
+/// (`user32::input::CARET_BLINK_SAVED`). The loaders of self-loading Win16
+/// modules that run, and the imports that wait for them, are missing
+/// through 224 (`win16::module::LOADERS_SAVED`). The 16-bit OLESVR's
+/// servers are missing through 225 (`win16::olesvr::OLESVR16_SAVED`).
+/// Versions through 226 have one fog range for a Direct3D device's light
+/// and render states, and don't say whether its view was set
+/// (`d3d::device::LIGHT_FOG_SAVED`). The size SetFormat gave a DirectDraw
+/// media stream is missing through 227 (`dshow::stream::SIZE_SAVED`). Which
+/// threads turned the input method off is missing through 228
+/// (`user32::ime::IME_SAVED`). A rich edit's character formats are missing
+/// through 229 (`edit::rich::FORMATS_SAVED`). Whether a multimedia thread
+/// is in a timer's function is missing through 230. The buffer that a
+/// DirectDraw flip still to show takes off the screen is missing through 231
+/// (`ddraw::display::LEAVING_SAVED`). The 3D look that a program turned on
+/// with CTL3D32.DLL is missing through 233 (`ctl3d32::SAVED`). The order of
+/// the threads that wait for a critical section is missing through 235
+/// (`thread::PLACE_SAVED`). A rich edit's interface, callback, options and
+/// wrapping are missing through 236 (`edit::rich::HOST_SAVED`). What
+/// Win16's EnableHardwareInput was given and the extra information of
+/// messages are missing through 237 (`user32::input::HARDWARE_INPUT_SAVED`).
+/// Who holds the lock of a DirectDraw surface is missing through 238
+/// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`). The mode a DirectDraw object
+/// set is missing through 239 (`ddraw::OWN_MODE_SAVED`). Whether a wave out
+/// device was opened as the mapper is missing through 240
+/// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
+/// depth modes and lights' attenuation are missing through 241
+/// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
+/// (`d3drm::scene::BUILDERS_SAVED`). The installed video codecs that a
+/// process has open and the codecs of MCI's films are missing through 243
+/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), the
+/// window that Glide made as large as its mode through 244
+/// (`glide::window::WINDOW_SAVED`), and the numbers of the 16-bit MCI
+/// drivers' command tables through 245 (`win16::misc::MCI_TABLES_SAVED`).
+/// Which of a filter graph's filters joined it after RenderFile's, and the
+/// enumerators of its filters, are missing through 246
+/// (`dshow::graph::NEWER_SAVED`).
+/// The threads whose window in front closed are missing through 247
+/// (`user32::input::CLOSED_FRONT_SAVED`).
+/// When a window timer's seen message is new again is missing through 248
+/// (`user32::message::TIMER_NEW_AGAIN_SAVED`): with
+/// `window_timers=win98` such a message is new once more after the load.
+/// The window that was active before the active one is missing through 249
+/// (`user32::input::FRONTS_SAVED`).
+/// The memory of the cursors that Win16 programs locked is missing through
+/// 250 (`win16::shapes::SHAPES_SAVED`).
+/// Which blocks have an owner that FarSetOwner gave them is missing
+/// through 251 (`win16::global::OWNER_GIVEN_SAVED`).
+/// Retained Mode's user visuals, the textures it read from files and what a
+/// Render keeps during a call are missing through 252
+/// (`d3drm::scene::USERS_SAVED`).
+/// The system palette's entries that a palette has on the screen, and
+/// whether they still hold, are missing through 253
+/// (`gdi32::palette::SCREEN_SAVED`).
+/// The 16-bit module that a font file added holds is missing through 254
+/// (`gdi32::fnt::MODULE_SAVED`), and so is the height of each window's menu
+/// bar (`user32::window::BAR_ROOM_SAVED`).
+/// A state saved before 136 holds the built-in Windows' stubs in RAM
+/// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
+/// 24-bit ones (`win32::trap`): the program would call other functions
+/// than its own, so the state doesn't load. States without a Windows
+/// program running have no W32 section and load as they did.
+const WIN32_LOADS: [u16; 114] = [
+    136,
+    137,
+    138,
+    139,
+    140,
+    141,
+    142,
+    143,
+    144,
+    145,
+    146,
+    147,
+    148,
+    149,
+    150,
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157,
+    158,
+    159,
+    160,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179,
+    180,
+    181,
+    182,
+    183,
+    184,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218,
+    219,
+    220,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
+    227,
+    228,
+    229,
+    230,
+    231,
+    232,
+    234,
+    236,
+    237,
+    238,
+    239,
+    240,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248,
+    249,
+    250,
+    251,
+    252,
+    253,
+    254,
+    WIN32_VERSION,
+];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -74,6 +347,7 @@ const KEY_QUEUE_VERSION: u16 = 2;
 const RTC_ALARM_VERSION: u16 = 1;
 const TYPEMATIC_VERSION: u16 = 1;
 const FRAME_CAP_VERSION: u16 = 1;
+const GAME_FIXES_VERSION: u16 = 1;
 
 /// Save or load each of a list of fields.
 /// Each field is labelled with its name, for comparing states part by
@@ -101,7 +375,8 @@ impl Bus {
             hold: _,
             frame_cap,
             notices: _,
-            glide_hint: _,
+            glide: _,
+            file_trouble: _,
             ide,
             fdc,
             net,
@@ -169,7 +444,10 @@ impl Bus {
             opl,
             sb,
             game_fixes: _,
+            game_fixes_only: _,
             game_fixes_off: _,
+            game_fixes_applied,
+            read_fixes: _,
             isapnp,
             mpu,
             gus,
@@ -198,12 +476,16 @@ impl Bus {
             // header.
             tandy_mode: _,
             ultrasnd_drive: _,
+            ultrasnd_missing: _,
+            ultrasnd_lacked: _,
             dos_version: _,
             ide_hard_disks: _,
             floppy_controller: _,
             ansi_sys: _,
             boot_cdrom: _,
             idle_hint: _,
+            yielded: _,
+            charged: _,
             disk_notices: _,
             // Worked out again after a load.
             sb_irq: _,
@@ -228,8 +510,10 @@ impl Bus {
             // state can be saved.
             reset_requested: _,
             config_ui_requested: _,
+            installed: _,
             exit_requested: _,
             mixer_changed: _,
+            win32_depth_changed: _,
             // The host's: its output, its settings and what it shows.
             config_dir: _,
             freezes: _,
@@ -241,9 +525,12 @@ impl Bus {
             log_file: _,
             disknoise: _,
             monitor_noise: _,
+            cpu_draws_told: _,
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             // The printer is the host's: loading a state takes back no
             // paper.
@@ -257,9 +544,11 @@ impl Bus {
             audio_underruns: _,
             host_frames: _,
             service_time: _,
+            host_blocked: _,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             memory_derived: _,
             cpu_derived: _,
@@ -325,10 +614,11 @@ impl Bus {
         w.section(b"VIDE", VIDEO_VERSION, |w| {
             save_all!(w; video_mode, vga);
             // A ToadForce's memory is saved with what its host renderer
-            // drew read back, into a copy: saving changes nothing.
+            // drew read back into the state's bytes: saving changes
+            // nothing.
             w.label("vbe");
-            match toadforce.as_deref().and_then(|card| card.settled(&vbe.vram)) {
-                Some(memory) => vbe.save_with(&memory, w),
+            match toadforce.as_deref() {
+                Some(card) => vbe.save_settled(w, |copy| card.settle_into(&vbe.vram, copy)),
                 None => State::save(vbe, w),
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
@@ -385,6 +675,27 @@ impl Bus {
         if !aliases.is_empty() {
             w.section(b"ALIA", ALIAS_VERSION, |w| aliases.save(w));
         }
+        // The discs of open files that aren't in their drives, only with
+        // any, so other states are as they were. Before the drives, whose
+        // open files need them.
+        let discs = disk.saved_discs();
+        if !discs.is_empty() {
+            w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
+        }
+        // The discs that joined those drives were mounted from, only with
+        // any, so other states are as they were. Before the drives, which get
+        // them as they are mounted.
+        let joined = disk.saved_joined();
+        if !joined.is_empty() {
+            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
+        }
+        // The images that a booted system writes to, only with any, so
+        // other states are as they were. Before the drives, which are
+        // checked against them.
+        let images = disk.saved_images();
+        if !images.is_empty() {
+            w.section(b"DIMG", IMAGES_VERSION, |w| images.save(w));
+        }
         w.section(b"DOS ", DOS_VERSION, |w| {
             save_all!(w; xms, mouse, mscdex, disk_io);
             w.label("ems");
@@ -398,9 +709,20 @@ impl Bus {
         // Where MSCDEX's drives' heads are, in a section of their own so
         // states saved before it load (with every head at sector 0).
         w.section(b"CDHD", CD_HEAD_VERSION, |w| mscdex.save_heads(w));
+        // What the CD drives last read with `cd_speed`, only once one has,
+        // so other states are as they were.
+        if mscdex.has_timing() {
+            w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
+        }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
+        // The mouse cursor a program defined, in a section of its own so
+        // states saved before it load (with the driver's arrow).
+        w.section(b"MCUR", MOUSE_CURSOR_VERSION, |w| mouse.graphics_cursor.save(w));
+        // And its text cursor, for the same reason (with the driver's
+        // default, which inverts the cell's colours).
+        w.section(b"MTXT", MOUSE_TEXT_VERSION, |w| mouse.text_cursor.save(w));
         // The locked ranges of open files (INT 21h AH=5Ch), only with any,
         // so other states are as they were.
         if !disk.locks().is_empty() {
@@ -457,6 +779,14 @@ impl Bus {
         // section of its own, on every machine, so states saved before it
         // load (with the 3dfx card's, if they have one).
         w.section(b"PACE", FRAME_CAP_VERSION, |w| frame_cap.save(w));
+        // The game fixes that have applied (`Bus::game_fixes_applied`),
+        // whose patches the memory holds, by name: in a section of its
+        // own, on every machine, so states saved before it load, with
+        // none.
+        w.section(b"GFIX", GAME_FIXES_VERSION, |w| {
+            let names: Vec<String> = game_fixes_applied.iter().map(|n| n.to_string()).collect();
+            names.save(w);
+        });
         // A PowerVR card, likewise.
         if let Some(powervr) = powervr {
             w.section(b"PVR ", POWERVR_VERSION, |w| {
@@ -503,13 +833,13 @@ impl Bus {
         if let Some(vfx1) = vfx1 {
             w.section(b"VFX1", VFX1_VERSION, |w| vfx1.save(w));
         }
-        // The Sound Blaster's high-speed mode, an empty section that is
-        // there only while the mode runs, so states saved before rust-dos
-        // kept the mode load as they did, into a DSP out of it. It comes
+        // A high-speed command's transfer on the Sound Blaster, an empty
+        // section that is there only while one runs, so states saved before
+        // rust-dos kept this load as they did, with a plain one. It comes
         // last: rewind pairs the sections of two states by position, and a
         // section that comes and goes with each 91h block would otherwise
         // shift the ones after it (a 3dfx card's memory) out of their pairs.
-        if sb.as_ref().is_some_and(|sb| sb.high_speed()) {
+        if sb.as_ref().is_some_and(|sb| sb.high_speed_command()) {
             w.section(b"SBHS", SB_HIGH_SPEED_VERSION, |_| {});
         }
     }
@@ -528,7 +858,8 @@ impl Bus {
             hold: _,
             frame_cap,
             notices: _,
-            glide_hint: _,
+            glide,
+            file_trouble,
             ide,
             fdc,
             net,
@@ -596,7 +927,10 @@ impl Bus {
             opl,
             sb,
             game_fixes: _,
+            game_fixes_only: _,
             game_fixes_off: _,
+            game_fixes_applied,
+            read_fixes: _,
             isapnp,
             mpu,
             gus,
@@ -623,12 +957,16 @@ impl Bus {
             disk_io,
             tandy_mode: _,
             ultrasnd_drive: _,
+            ultrasnd_missing: _,
+            ultrasnd_lacked,
             dos_version: _,
             ide_hard_disks: _,
             floppy_controller: _,
             ansi_sys: _,
             boot_cdrom: _,
             idle_hint: _,
+            yielded: _,
+            charged: _,
             disk_notices: _,
             sb_irq: _,
             irq_ready: _,
@@ -646,8 +984,10 @@ impl Bus {
             guest_fault: _,
             guest_fault_waits: _,
             config_ui_requested: _,
+            installed: _,
             exit_requested: _,
             mixer_changed: _,
+            win32_depth_changed: _,
             config_dir: _,
             freezes: _,
             frames_drawn: _,
@@ -658,9 +998,12 @@ impl Bus {
             log_file: _,
             disknoise: _,
             monitor_noise: _,
+            cpu_draws_told: _,
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             printer: _,
             spool: _,
@@ -672,9 +1015,11 @@ impl Bus {
             audio_underruns: _,
             host_frames: _,
             service_time: _,
+            host_blocked: _,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             // The front end's, which sets them from the settings a load
             // leaves (`slots::loaded_settings`).
@@ -684,6 +1029,11 @@ impl Bus {
             log_backlog: _,
             audio_hook: _,
         } = self;
+        // It doesn't have the programs' Glide files: one that waited for
+        // the player's choice asks again.
+        glide.forget_programs();
+        *ultrasnd_lacked = None;
+        file_trouble.forget_programs();
         let mut section = r.section(b"RAM ", RAM_VERSION)?;
         let len = section.count()?;
         if len != ram.len() {
@@ -830,7 +1180,7 @@ impl Bus {
         }
         match (r.next_is(b"TOAD"), toadforce) {
             (true, Some(toadforce)) => {
-                toadforce.load(&mut r.section(b"TOAD", TOADFORCE_VERSION)?)?;
+                toadforce.load(&mut r.section_of(b"TOAD", &crate::toadforce::STATE_LOADS)?)?;
                 // The card is the state's, with the memory it had there.
                 if toadforce.memory() as usize != vbe.vram.len() {
                     let what = "a ToadForce whose memory isn't its size";
@@ -866,6 +1216,20 @@ impl Bus {
             aliases.load(&mut r.section(b"ALIA", ALIAS_VERSION)?)?;
             disk.aliases_from_state = Some(aliases);
         }
+        disk.discs_from_state = None;
+        if r.next_is(b"ODSC") {
+            let mut discs = Vec::new();
+            discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
+            disk.discs_from_state = Some(discs);
+        }
+        disk.joined_from_state.clear();
+        if r.next_is(b"JOIN") {
+            disk.joined_from_state.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
+        }
+        disk.images_from_state.clear();
+        if r.next_is(b"DIMG") {
+            disk.images_from_state.load(&mut r.section(b"DIMG", IMAGES_VERSION)?)?;
+        }
         // The drives before the sound: the CD playing is in one.
         let mut section = r.section(b"DOS ", DOS_VERSION)?;
         load_all!(&mut section; xms, mouse, mscdex, disk_io);
@@ -878,10 +1242,23 @@ impl Bus {
         } else {
             mscdex.load_heads(None)?;
         }
+        if r.next_is(b"CDTM") {
+            mscdex.load_timing(Some(&mut r.section(b"CDTM", CD_TIMING_VERSION)?))?;
+        } else {
+            mscdex.load_timing(None)?;
+        }
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
         } else {
             *vcpi = crate::vcpi::Vcpi::default();
+        }
+        mouse.graphics_cursor = None;
+        if r.next_is(b"MCUR") {
+            mouse.graphics_cursor.load(&mut r.section(b"MCUR", MOUSE_CURSOR_VERSION)?)?;
+        }
+        mouse.text_cursor = Default::default();
+        if r.next_is(b"MTXT") {
+            mouse.text_cursor.load(&mut r.section(b"MTXT", MOUSE_TEXT_VERSION)?)?;
         }
         if r.next_is(b"LOCK") {
             let mut locks = Vec::new();
@@ -950,6 +1327,21 @@ impl Bus {
         if r.next_is(b"PACE") {
             frame_cap.load(&mut r.section(b"PACE", FRAME_CAP_VERSION)?)?;
         }
+        // The state's game fixes, once each, without those this rust-dos
+        // doesn't have; none in a state saved before they were kept.
+        game_fixes_applied.clear();
+        if r.next_is(b"GFIX") {
+            let mut names: Vec<String> = Vec::new();
+            names.load(&mut r.section(b"GFIX", GAME_FIXES_VERSION)?)?;
+            for fix in names
+                .iter()
+                .filter_map(|name| crate::game_fixes::by_name(name))
+            {
+                if !game_fixes_applied.contains(&fix.name) {
+                    game_fixes_applied.push(fix.name);
+                }
+            }
+        }
         match (r.next_is(b"PVR "), powervr) {
             (true, Some(powervr)) => {
                 let mut section = r.section(b"PVR ", POWERVR_VERSION)?;
@@ -984,14 +1376,19 @@ impl Bus {
             dpmi.load_vm(&mut section, version)?;
         }
         win32.reset();
+        let mut w32_version = None;
         if r.next_is(b"W32 ") {
             let mut section = r.section_of(b"W32 ", &WIN32_LOADS)?;
             win32.load(&mut section)?;
+            w32_version = section.version();
             if section
                 .version()
                 .is_some_and(|v| v < crate::win16::module::USERS_COUNTED)
             {
                 crate::win16::module::recount_users(&mut win32.win16.modules);
+            }
+            if let Some(version) = section.version() {
+                crate::win32::version::loaded(win32, version);
             }
         }
         // The extended memory they hold.
@@ -1038,13 +1435,21 @@ impl Bus {
         }
         // The processes' stubs from older tables call what their programs
         // were bound to.
-        crate::win32::stub_tables::mend(self)?;
+        crate::win32::stub_tables::mend(self, w32_version)?;
+        if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
+            crate::win16::resource::restore_legacy(&mut self.win32.win16);
+        }
+        if w32_version.is_some_and(|v| v < crate::win16::global::OWNER_GIVEN_SAVED) {
+            crate::win32::mend_wing_blocks(&mut self.win32);
+        }
+        crate::win32::user32::input::mend_cursor_count(&mut self.win32);
+        crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);
         // The Win16 KERNEL's stubs for imports nothing has keep their ids
         // when KERNEL's table grows.
-        crate::win16::builtin::mend(self)?;
+        crate::win16::builtin::mend(self, w32_version)?;
         Ok(lost)
     }
 
@@ -1082,9 +1487,13 @@ impl Bus {
         // SDA holds: until the next DOS call writes it, nothing in it
         // counts as the program's.
         self.sda_written = None;
+        // The shell's code, which older builds cleared as an .EXE started.
+        crate::shell::repair_code(self);
         // DOS's Ctrl+C code in the ROM, which a state of an older build
         // lacks.
         crate::bios::write_break_code(self);
+        // The DPMI host's entry points there, of which it may lack some.
+        crate::dpmi::install_rom(self);
     }
 
     /// `after_load` for a state loaded into the machine that saved it,
@@ -1134,6 +1543,14 @@ impl Bus {
         // The built-in DLLs' files are of the version of Windows the
         // state's programs run under, which may not be the settings'.
         crate::win32::dll_files::sync(self);
+        // The fonts' files, which a program of the state may have open.
+        // A state with no program running has none, whatever programs ran
+        // before the load, so the folder holds what the state alone says.
+        if self.win32.active() {
+            crate::win32::dll_files::show_fonts(self);
+        } else {
+            crate::win32::dll_files::hide_fonts(self);
+        }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
@@ -1163,7 +1580,7 @@ impl Bus {
 
 #[cfg(test)]
 mod tests {
-    use super::WIN32_VERSION;
+    use super::{WIN32_LOADS, WIN32_VERSION};
     use std::path::Path;
 
     /// The layouts the W32 section has had, oldest first: its version and
@@ -1224,7 +1641,7 @@ mod tests {
         (69, 0x0328_CB26_D841_A2ED), // Win32's serial ports, merged with 63's and 67's
         (71, 0x0DD2_950E_C2FB_1628), // copy-on-write views paged, pages held for a fault
         (72, 0x0DD2_950E_C2FB_1628), // the fonts of files AddFontResource added
-        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `win32_desktop`
+        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `windows_resolution`
         (74, 0x6C70_EAD3_11EB_EDB6), // MMSYSTEM's headers keep lpData, callbacks
         (75, 0x9B62_A189_49CB_DB03), // DDEML's 16-bit copies, user handles and transactions
         (76, 0xF698_DBEB_B887_D533), // DirectPlay 8's objects
@@ -1291,6 +1708,112 @@ mod tests {
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
         (142, 0x68A8_DA16_219C_B5EA), // DirectShow's graph video renderer and IEnumRegFilters
         (143, 0xFE92_28A4_94BC_22B8), // AVI files open to write
+        (144, 0xE562_FA66_5CCC_D6B4), // a rich edit's text colour
+        (145, 0x5124_B676_6D05_EC96), // whether a DirectDraw window gave up the screen
+        (146, 0x8C0F_5ECD_DDDA_5ACE), // the animation controls
+        (147, 0x814D_1BCB_DD95_8BBD), // the 16-bit handles of the Win32 programs WinExec started
+        (148, 0x4BFA_4762_2170_EA74), // the ADPCM the wave mapper converts
+        (149, 0x8917_4D7D_2E58_8492), // the desktop's own depth beside the one it has
+        (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
+        (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
+        (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
+        (153, 0xDA5B_E246_1F0A_F5BC), // DirectSound 8 and extended PCM
+        (154, 0xDB24_7AAA_3424_A63C), // Win16's VDD display owner
+        (155, 0x9341_BE25_5D14_E9BF), // Win16 tasks' shims, Windows 3.1's VMM, last task
+        (156, 0x565B_CDF0_8BF6_72B0), // MCIAVI position marks
+        (157, 0x6D21_55B3_C073_2A3F), // a multimedia stream's renderer volume
+        (158, 0x1521_DE86_D713_9854), // input queues' ShowCursor counts
+        (159, 0xA065_8A13_2C58_CDAB), // 32-bit cursor counts
+        (160, 0x8493_35C5_0C37_E3DE), // Win16 DISPDIB nesting
+        (161, 0x8F7C_E737_7057_7E73), // DirectX file objects
+        (162, 0xC736_5416_A689_F1D8), // Winsock startup refs and tokens
+        (163, 0x097F_DC68_AF77_E7A8), // Winsock's per-thread answers
+        (164, 0xB46F_2404_CF23_16F0), // Winsock datagram sockets
+        (165, 0x25F1_B2ED_DBC6_CC5A), // the threads AttachThreadInput joined
+        (166, 0x2EB2_697D_CF9E_D9B8), // data of messages to other processes
+        (167, 0x92A0_0C8D_04C3_94EB), // what a docfile's stream lacks
+        (168, 0x6E63_CFE2_8FAE_A819), // a DirectMusic port's effects
+        (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
+        (170, 0x8C11_824E_B369_8D15), // COMCTL32's hot key controls
+        (171, 0x3823_D4F2_A044_F7DC), // Direct3D 8 vertex buffer clip coordinates
+        (172, 0xB4DC_7B66_2E8F_AEF6), // OLE32's CoLockObjectExternal locks
+        (173, 0x1E57_4901_3A94_088C), // a journal playback hook's wait and target
+        (174, 0xD346_F309_DB1B_0C5F), // whose file dialog it is
+        (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
+        (176, 0x422E_00AF_3AB9_4FD7), // whether a file dialog's default extension is NULL
+        (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
+        (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
+        (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
+        (180, 0x4D81_1F4B_D775_FEAC), // Win16 codec functions
+        (181, 0x14E8_449B_62B9_6313), // pending Program Manager shortcuts
+        (182, 0x9B79_A658_E113_48F2), // anonymous pipes and handle inheritance
+        (183, 0x4FAF_95B9_88B7_D2EC), // foreground permission of launched processes
+        (184, 0x9FE8_2BB7_2E5F_2130), // shared Win32 console titles
+        (189, 0xAAED_22F2_D397_0C06), // retained input queue status
+        (190, 0x4973_E4A9_801A_64FE), // DirectMusic directory scans
+        (191, 0xD51C_9617_E54D_5388), // DirectMusic scan classes
+        (192, 0x3245_ABAA_6162_5990), // MCIWnd active/inactive timer intervals
+        (193, 0x9C20_FCAB_0538_5F78), // MCI invocation stack keys
+        (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
+        (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
+        (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
+        (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
+        (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
+        (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
+        (200, 0xBAF1_48B6_4944_4D76), // the links between DirectDraw surfaces
+        (201, 0xC26B_D330_4AAC_1E62), // DOS programs' turns
+        (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
+        (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
+        (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
+        (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
+        (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
+        (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
+        (208, 0x48CA_6C51_B9F8_E1BA), // sockets' WSAEventSelect
+        (209, 0x7CBB_5E19_7624_C4F1), // SETUPAPI's device information sets
+        (210, 0x9BC1_15EC_BA59_F796), // image lists' adopted-palette flag
+        (211, 0x3D4E_D180_2113_8B64), // 1-bit DCs, the last upload's colors, fresh bitmaps
+        (212, 0x9F73_3CB3_A8BD_9427), // protected-mode CR4 saved across real-mode calls
+        (213, 0x3C72_FDA5_4AB1_747F), // unconnected Winsock stream handles
+        (214, 0x9942_D608_0C74_EB55), // idle stream keepalive flag
+        (215, 0x3801_A88E_BEC6_9236), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
+        (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
+        (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
+        (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
+        (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
+        (220, 0x5D00_7EEA_4116_9C01), // the control word given to WIN87EM
+        (221, 0xD358_28FF_300C_DFD0), // property sheets that got PSM_CANCELTOCLOSE
+        (222, 0xC460_C4F3_A745_10FE), // when a filter graph gets ready
+        (223, 0xF7B3_BB02_D106_0E8A), // metafile DCs
+        (224, 0xA7B6_F11B_225A_E90E), // the caret's blinking
+        (225, 0x9B1F_DADB_BB91_A03A), // a self-loading module's waiting imports
+        (226, 0xC74B_0C04_59C7_1F4F), // the 16-bit OLESVR's servers
+        (227, 0xC74B_0C04_59C7_1F4F), // Direct3D's vertex fog range and whether its view was set
+        (228, 0x71A0_4468_2D1B_E2A6), // the size of a media stream without a film
+        (229, 0x4694_93B8_040E_9988), // the threads without an input method
+        (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
+        (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
+        (232, 0xA297_0BB8_A398_08A9), // the buffer a flip takes off the screen
+        (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
+        (236, 0x68A8_1B37_7121_5CFF), // the threads waiting for a critical section: their order, turns lent
+        (237, 0xE5F9_802B_C7BB_5211), // rich edit's interface, callback, options, wrapping
+        (238, 0x3AC3_29DC_ACE3_9A96), // Win16's EnableHardwareInput, messages' extra information
+        (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
+        (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
+        (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
+        (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
+        (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
+        (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
+        (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
+        (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
+        (247, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
+        (248, 0x0D50_1C0F_F4C6_DBAD), // the threads that may come back in front
+        (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
+        (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
+        (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
+        (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
+        (253, 0xEA4C_DEEA_2C2B_7062), // Retained Mode's user visuals and loaded textures
+        (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
+        (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
@@ -1383,6 +1906,18 @@ mod tests {
              past {version} if it is still there, and add its version with {now:#X} to \
              WIN32_LAYOUTS, leaving the lines above it",
         );
+    }
+
+    /// A raise of WIN32_VERSION that leaves the version before out of
+    /// WIN32_LOADS would refuse the states that version saved.
+    #[test]
+    fn the_w32_versions_since_136_load() {
+        for &(version, _) in WIN32_LAYOUTS.iter().filter(|l| l.0 >= 136) {
+            assert!(
+                WIN32_LOADS.contains(&version),
+                "WIN32_LOADS lacks version {version}, whose states then don't load",
+            );
+        }
     }
 
     #[test]

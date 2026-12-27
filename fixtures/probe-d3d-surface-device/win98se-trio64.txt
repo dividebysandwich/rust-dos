@@ -1,0 +1,158 @@
+advertised HAL=0
+hal=0 born4=0 via=1 early=0
+before a=1 b=0 d1=3 d2=3
+create=00000000 v1=2 v2=0 a=2 b=0 d1=3 d2=3
+add=3 s1=3 s4=0
+balance=2
+query=0 hr=00000000 present=1 same=0 first=3 view=3
+target=1 s1=3 s4=0
+view release=2
+query=1 hr=80070057 present=0 same=0 first=2 view=0
+query=2 hr=80070057 present=0 same=0 first=2 view=0
+query=3 hr=80070057 present=0 same=0 first=2 view=0
+query=4 hr=00000000 present=1 same=0 first=3 view=3
+target=1 s1=3 s4=0
+view release=2
+query=5 hr=00000000 present=1 same=0 first=2 view=1
+target=0 s1=2 s4=0
+view release=0
+v1 release=1
+after a=1 b=0 d1=3 d2=3
+hal=0 born4=0 via=1 early=1
+before a=1 b=0 d1=3 d2=3
+create=00000000 v1=2 v2=0 a=2 b=0 d1=3 d2=3
+extra=3
+caller=2
+balance=1
+surface=00000000 refs=2
+surface drop=1
+v1 release=0
+after a=0 b=0 d1=3 d2=3
+hal=0 born4=0 via=4 early=0
+before a=1 b=1 d1=3 d2=3
+cleared=1
+create=80070057 v1=0 v2=0 a=1 b=1 d1=3 d2=3
+after a=1 b=1 d1=3 d2=3
+hal=0 born4=0 via=2 early=0
+before a=1 b=0 d1=3 d2=3
+create=00000000 v1=2 v2=2 a=2 b=0 d1=3 d2=3
+add=3 s1=2 s4=0
+balance=2
+query=0 hr=00000000 present=1 same=0 first=3 view=3
+target=0 s1=2 s4=0
+view release=2
+query=1 hr=00000000 present=1 same=1 first=3 view=3
+target=0 s1=2 s4=0
+view release=2
+query=2 hr=00000000 present=1 same=0 first=3 view=3
+target=0 s1=2 s4=0
+view release=2
+query=3 hr=80004002 present=0 same=0 first=2 view=0
+query=4 hr=80004002 present=0 same=0 first=2 view=0
+query=5 hr=80004002 present=0 same=0 first=2 view=0
+v1 release=1
+v2 release=0
+after a=1 b=0 d1=3 d2=3
+hal=0 born4=1 via=1 early=0
+before a=1 b=1 d1=3 d2=3
+create=00000000 v1=2 v2=0 a=2 b=1 d1=3 d2=3
+add=3 s1=3 s4=1
+balance=2
+query=0 hr=00000000 present=1 same=0 first=3 view=3
+target=1 s1=3 s4=1
+view release=2
+query=1 hr=80070057 present=0 same=0 first=2 view=0
+query=2 hr=80070057 present=0 same=0 first=2 view=0
+query=3 hr=80070057 present=0 same=0 first=2 view=0
+query=4 hr=00000000 present=1 same=0 first=3 view=3
+target=1 s1=3 s4=1
+view release=2
+query=5 hr=00000000 present=1 same=0 first=2 view=2
+target=0 s1=2 s4=2
+view release=1
+v1 release=1
+after a=1 b=1 d1=3 d2=3
+hal=0 born4=1 via=1 early=1
+before a=1 b=1 d1=3 d2=3
+create=00000000 v1=2 v2=0 a=2 b=1 d1=3 d2=3
+extra=3
+caller=2
+balance=1
+surface=00000000 refs=2
+surface drop=1
+v1 release=0
+after a=0 b=1 d1=3 d2=3
+hal=0 born4=1 via=4 early=0
+before a=0 b=1 d1=3 d2=3
+cleared=1
+create=80070057 v1=0 v2=0 a=0 b=1 d1=3 d2=3
+after a=0 b=1 d1=3 d2=3
+hal=0 born4=1 via=2 early=0
+before a=1 b=1 d1=3 d2=3
+create=00000000 v1=2 v2=2 a=2 b=1 d1=3 d2=3
+add=3 s1=2 s4=1
+balance=2
+query=0 hr=00000000 present=1 same=0 first=3 view=3
+target=0 s1=2 s4=1
+view release=2
+query=1 hr=00000000 present=1 same=1 first=3 view=3
+target=0 s1=2 s4=1
+view release=2
+query=2 hr=00000000 present=1 same=0 first=3 view=3
+target=0 s1=2 s4=1
+view release=2
+query=3 hr=80004002 present=0 same=0 first=2 view=0
+query=4 hr=80004002 present=0 same=0 first=2 view=0
+query=5 hr=80004002 present=0 same=0 first=2 view=0
+v1 release=1
+v2 release=0
+after a=1 b=1 d1=3 d2=3
+hal=1 born4=0 via=1 early=0
+before a=2 b=0 d1=3 d2=3
+cleared=1
+create=80004002 v1=0 v2=0 a=2 b=0 d1=3 d2=3
+after a=2 b=0 d1=3 d2=3
+hal=1 born4=0 via=1 early=1
+before a=2 b=0 d1=3 d2=3
+cleared=1
+create=80004002 v1=0 v2=0 a=2 b=0 d1=3 d2=3
+after a=2 b=0 d1=3 d2=3
+hal=1 born4=0 via=4 early=0
+before a=2 b=1 d1=3 d2=3
+cleared=1
+create=80070057 v1=0 v2=0 a=2 b=1 d1=3 d2=3
+after a=2 b=1 d1=3 d2=3
+hal=1 born4=0 via=2 early=0
+before a=2 b=0 d1=3 d2=3
+create=80004002 v1=0 v2=0 a=2 b=0 d1=3 d2=3
+after a=2 b=0 d1=3 d2=3
+hal=1 born4=1 via=1 early=0
+before a=1 b=2 d1=3 d2=3
+cleared=1
+create=80004002 v1=0 v2=0 a=1 b=2 d1=3 d2=3
+after a=1 b=2 d1=3 d2=3
+hal=1 born4=1 via=1 early=1
+before a=1 b=2 d1=3 d2=3
+cleared=1
+create=80004002 v1=0 v2=0 a=1 b=2 d1=3 d2=3
+after a=1 b=2 d1=3 d2=3
+hal=1 born4=1 via=4 early=0
+before a=0 b=2 d1=3 d2=3
+cleared=1
+create=80070057 v1=0 v2=0 a=0 b=2 d1=3 d2=3
+after a=0 b=2 d1=3 d2=3
+hal=1 born4=1 via=2 early=0
+before a=1 b=2 d1=3 d2=3
+create=80004002 v1=0 v2=0 a=1 b=2 d1=3 d2=3
+after a=1 b=2 d1=3 d2=3
+hal=2 born4=0 via=1 early=0
+before a=1 b=0 d1=3 d2=3
+cleared=1
+create=80004002 v1=0 v2=0 a=1 b=0 d1=3 d2=3
+after a=1 b=0 d1=3 d2=3
+hal=2 born4=0 via=1 early=1
+before a=1 b=0 d1=3 d2=3
+cleared=1
+create=80004002 v1=0 v2=0 a=1 b=0 d1=3 d2=3
+after a=1 b=0 d1=3 d2=3
+done

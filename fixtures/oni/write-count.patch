@@ -1,0 +1,8 @@
+diff --git a/src/win32/kernel32/file.rs b/src/win32/kernel32/file.rs
+index ecae5ef85..e67aac5cb 100644
+--- a/src/win32/kernel32/file.rs
++++ b/src/win32/kernel32/file.rs
+@@ -564 +564,2 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+-        return failed_open(cpu, handle, written);
++        set_error(cpu, ERROR_INVALID_HANDLE);
++        return Some(FALSE);

@@ -1,0 +1,24 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/Formula1/f1win.exe": "d49ef3fc517ac96159a86cfebc8d89d2"
+    },
+    "disc": {
+      ".": "340ad01fb2025428dbc6fb9abeaa3cb2",
+      "Formula 1 (USA) (Track 01).bin": "ace2bd031777d7fa51d5e729b86b6571",
+      "Formula 1 (USA) (Track 02).bin": "2ac21ef04b64a68229b99e44e914ca15",
+      "Formula 1 (USA) (Track 03).bin": "c74d136f311b5115a87cba62e7f955b4",
+      "Formula 1 (USA) (Track 04).bin": "237e00292f195a27b92ab277b857d403",
+      "Formula 1 (USA) (Track 05).bin": "5b93d04362a05833e35d5f8d524b6252",
+      "Formula 1 (USA) (Track 06).bin": "eca7476a69501006ef22efe4e8f0d8c9",
+      "Formula 1 (USA) (Track 07).bin": "42fc7eea4c45d97fd3db3962be8c0acd",
+      "Formula 1 (USA) (Track 08).bin": "b787ae9c52036b697587eb1b621246fa",
+      "Formula 1 (USA) (Track 09).bin": "e25b4e7d2ec4efa7b42f82ea3e76aad7",
+      "Formula 1 (USA) (Track 10).bin": "85685781eec0c9a19d72488ee3c71289",
+      "Formula 1 (USA) (Track 11).bin": "ba2d3f4e9c6a2f3d5401a258cfe603fa",
+      "Formula 1 (USA) (Track 12).bin": "5cea70f2c6c37877f06d5c8fbc7010ac",
+      "Formula 1 (USA) (Track 13).bin": "bb3526fac107e8f35224b25984a98730"
+    }
+  },
+  "glide": {}
+}

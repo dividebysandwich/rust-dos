@@ -1,0 +1,151 @@
+{
+ "cycles": 112500,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 68000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 326,
+     "y": 216
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "s072000"
+  },
+  {
+   "ms": 74150,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 575,
+     "y": 415
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  },
+  {
+   "ms": 104300,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "s110000"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120000"
+  },
+  {
+   "ms": 124300,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "s130000"
+  },
+  {
+   "ms": 145000,
+   "shot": "s145000"
+  },
+  {
+   "ms": 164300,
+   "shot": "s164300"
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+  "args": {
+    "installed": {
+      "JANES/LBGOLD/LBWIN.EXE": "f5149f4bbf636a381b35fdd9c9418785",
+      "JANES/LBGOLD/WRAPDLL.DLE": "c2f76126dcd159555c193f302c280357",
+      "JANES/LBGOLD/MSS32.DLL": "767964e8aab66cdd6d3c1ea9f8dc48e7",
+      "JANES/LBGOLD/CDRVDL32.DLL": "5d8bc375e86d8a48a8192feb3d4dc379"
+    },
+    "disc2": {
+      ".": "b1f1e00033783c60082ee46f2985e7fd"
+    }
+  },
+  "glide": {}
+}

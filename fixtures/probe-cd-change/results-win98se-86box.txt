@@ -1,0 +1,107 @@
+Windows 4.10.2222, drive D: type 5
+disc A is in
+ by name
+  volume 1 error 0 [DISC_A] 30915C86
+  ONE.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  TWO.DAT: not opened, error 2
+  BOTH.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [A-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  ONE.DAT, not read before at 40000: seek 40000 error 0, read 1 of 14 bytes error 0 [A-ONE  0040000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+  BOTH.DAT, not read before at 40000: seek 40000 error 0, read 1 of 14 bytes error 0 [A-BOTH 0040000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+disc B goes in
+ by name
+  volume 1 error 0 [DISC_B] 30915D86
+  ONE.DAT: not opened, error 2
+  TWO.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [B-TWO  0000000]
+  BOTH.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [B-BOTH 0000000]
+  TWO.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [B-TWO  0000000]
+disc A, as before goes in
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [A-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  ONE.DAT, not read before at 60000: seek 60000 error 0, read 1 of 14 bytes error 0 [A-ONE  0060000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+  BOTH.DAT, not read before at 60000: seek 60000 error 0, read 1 of 14 bytes error 0 [A-BOTH 0060000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+ by name
+  volume 1 error 0 [DISC_A] 30915C86
+  ONE.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  TWO.DAT: not opened, error 2
+  BOTH.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [A-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  ONE.DAT, not read before at 80000: seek 80000 error 0, read 1 of 14 bytes error 0 [A-ONE  0080000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+  BOTH.DAT, not read before at 80000: seek 80000 error 0, read 1 of 14 bytes error 0 [A-BOTH 0080000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+disc A again goes in
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [A-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  ONE.DAT, not read before at A0000: seek A0000 error 0, read 1 of 14 bytes error 0 [A-ONE  00A0000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+  BOTH.DAT, not read before at A0000: seek A0000 error 0, read 1 of 14 bytes error 0 [A-BOTH 00A0000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+disc B goes in
+ by name
+  volume 1 error 0 [DISC_B] 30915D86
+  ONE.DAT: not opened, error 2
+  TWO.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [B-TWO  0000000]
+  BOTH.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [B-BOTH 0000000]
+  TWO.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [B-TWO  0000000]
+disc A, as before goes in
+ by name
+  volume 1 error 0 [DISC_A] 30915C86
+  ONE.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  TWO.DAT: not opened, error 2
+  BOTH.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [A-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  ONE.DAT, not read before at C0000: seek C0000 error 0, read 1 of 14 bytes error 0 [A-ONE  00C0000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+  BOTH.DAT, not read before at C0000: seek C0000 error 0, read 1 of 14 bytes error 0 [A-BOTH 00C0000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+disc A2, with disc A's volume descriptor and names goes in
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [Z-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [Z-ONE  0000000]
+  ONE.DAT, not read before at E0000: seek E0000 error 0, read 1 of 14 bytes error 0 [Z-ONE  00E0000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [Z-BOTH 0000000]
+  BOTH.DAT, not read before at E0000: seek E0000 error 0, read 1 of 14 bytes error 0 [Z-BOTH 00E0000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+ by name
+  volume 1 error 0 [DISC_A] 30915C86
+  ONE.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [Z-ONE  0000000]
+  TWO.DAT: not opened, error 2
+  BOTH.DAT at 0: seek 0 error 0, read 1 of 14 bytes error 0 [Z-BOTH 0000000]
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [Z-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [Z-ONE  0000000]
+  ONE.DAT, not read before at 100000: seek 100000 error 0, read 1 of 14 bytes error 0 [Z-ONE  0100000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [Z-BOTH 0000000]
+  BOTH.DAT, not read before at 100000: seek 100000 error 0, read 1 of 14 bytes error 0 [Z-BOTH 0100000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+disc A, as before goes in
+ open files
+  ONE.DAT, _lopen: _llseek to the end 200000 error 0
+  ONE.DAT, _lopen: _lread at 100: 14 error 0 [A-ONE  0000100]
+  ONE.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]
+  ONE.DAT, not read before at 120000: seek 120000 error 0, read 1 of 14 bytes error 0 [A-ONE  0120000]
+  BOTH.DAT, read before at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-BOTH 0000000]
+  BOTH.DAT, not read before at 120000: seek 120000 error 0, read 1 of 14 bytes error 0 [A-BOTH 0120000]
+  ONE.DAT: information 1 error 0, serial 30915C86, 200000 bytes; GetFileSize 200000 error 0
+disc B goes in
+  ONE.DAT, read before, with disc B in at 0: seek 0 error 0, read 1 of 14 bytes error 0 [A-ONE  0000000]

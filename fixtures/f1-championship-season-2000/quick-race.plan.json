@@ -1,0 +1,261 @@
+{
+  "cycles": 150000,
+  "start_time": "2000-11-08 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "activity.flips",
+          "activity.presents",
+          "video.voodoo.triangles"
+        ],
+        "/api/stats": [
+          "win32_calls.calls"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 3000,
+      "shot": "boot",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "9ce43e5c23568d67de1ea358",
+          "label": "config",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "config",
+        "ms": 500,
+        "limit_ms": 60000
+      },
+      "shot": "config",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 210,
+          "y": 499,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "763cf7720415450d00558f88",
+          "label": "menu",
+          "timeout_ms": 300000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "menu",
+        "ms": 1000,
+        "limit_ms": 400000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "dx": -108,
+          "dy": 15
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "dx": 0,
+          "dy": 0,
+          "hold_ms": 300
+        },
+        {
+          "type": "wait_frame",
+          "hash": "3211fef884abcd05d62da72d",
+          "label": "loading",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "loading",
+        "ms": 3000,
+        "limit_ms": 410000
+      },
+      "shot": "team",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "dx": 276,
+          "dy": 113
+        },
+        {
+          "type": "wait",
+          "ms": 500
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "dx": 0,
+          "dy": 0,
+          "hold_ms": 300
+        },
+        {
+          "type": "wait_frame",
+          "hash": "579ba1784df438811049d3b0",
+          "label": "circuit",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "circuit",
+        "ms": 1000,
+        "limit_ms": 450000
+      },
+      "shot": "circuit",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "dx": 0,
+          "dy": 0,
+          "hold_ms": 300
+        },
+        {
+          "type": "wait_frame",
+          "hash": "c41c34fb4d4bab884f622183",
+          "label": "list",
+          "timeout_ms": 300000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "list",
+        "ms": 1000,
+        "limit_ms": 700000
+      },
+      "shot": "list",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "dx": 0,
+          "dy": 0,
+          "hold_ms": 300
+        },
+        {
+          "type": "wait_mode",
+          "width": 640,
+          "height": 480,
+          "label": "race",
+          "timeout_ms": 120000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 2000,
+        "limit_ms": 800000
+      },
+      "shot": "grid"
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 7000,
+        "limit_ms": 810000
+      },
+      "shot": "lights"
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 14000,
+        "limit_ms": 820000
+      },
+      "shot": "start",
+      "input": [
+        {
+          "type": "key",
+          "key": "a",
+          "action": "down"
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 18000,
+        "limit_ms": 830000
+      },
+      "shot": "launch"
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 24000,
+        "limit_ms": 840000
+      },
+      "shot": "field"
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 30000,
+        "limit_ms": 850000
+      },
+      "shot": "chase",
+      "input": [
+        {
+          "type": "wait",
+          "ms": 5500
+        },
+        {
+          "type": "key",
+          "key": "a",
+          "action": "up"
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "race",
+        "ms": 36000,
+        "limit_ms": 860000
+      },
+      "shot": "race"
+    }
+  ]
+}

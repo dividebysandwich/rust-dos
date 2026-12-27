@@ -90,6 +90,8 @@ impl Bus {
     /// No program runs any more (the shell starts again, or a system
     /// boots): the IPX driver's sockets and ECBs go with them.
     pub fn reset_network(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.net.reset_winsock();
         if let Some(ipx) = &mut self.net.ipx {
             ipx.reset();
             let irq = ipx.irq;
@@ -115,6 +117,8 @@ impl Bus {
             self.net.nic_queue.clear();
         }
         let now = self.clock.now_ticks();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.net.poll_winsock(self.clock.now_micros());
         match &mut self.net.ipx {
             Some(ipx) => {
                 while let Some(frame) = self.net.ipx_queue.pop() {

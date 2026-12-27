@@ -1,0 +1,127 @@
+==== a child
+'open C:\MCIPUT\T.AVI type avivideo alias v parent 300 style child wait' = 0 '1'
+'status v window handle wait' = 0 '304'
+    window at 0,0 32x24, client 32x24, visible 0
+'put v window client at 100 50 64 48' = 0 ''
+    window at 100,50 64x48, client 64x48, visible 1
+'put v window at 20 30 64 48' = 0 ''
+    window at 20,30 64x48, client 64x48, visible 1
+'put v window client at 30 40 0 0' = 0 ''
+    window at 30,40 64x48, client 64x48, visible 1
+'put v window client at 10 10 80 0' = 0 ''
+    window at 10,10 80x48, client 80x48, visible 1
+'put v client window at 50 60 70 40' = 0 ''
+    window at 50,60 70x40, client 70x40, visible 1
+'put v window client' = 0 ''
+    window at 50,60 32x24, client 32x24, visible 1
+'put v window' = 0 ''
+    window at 50,60 32x24, client 32x24, visible 1
+'put v client at 60 70 72 44' = 273 ''
+    window at 50,60 32x24, client 32x24, visible 1
+'put v client' = 273 ''
+    window at 50,60 32x24, client 32x24, visible 1
+'put v window client at 5 6 32 24 wait' = 0 ''
+    window at 5,6 32x24, client 32x24, visible 1
+'where v window client' = 259 ''
+    window at 5,6 32x24, client 32x24, visible 1
+'where v window' = 0 '9 29 32 24'
+    window at 5,6 32x24, client 32x24, visible 1
+'where v client' = 259 ''
+    window at 5,6 32x24, client 32x24, visible 1
+MCI_PUT 610000 40 44 64 48 = 0
+    window at 40,44 64x48, client 64x48, visible 1
+MCI_PUT 210000 40 44 64 48 = 0
+    window at 40,44 64x48, client 64x48, visible 1
+MCI_PUT 410000 12 14 50 40 = 273
+    window at 40,44 64x48, client 64x48, visible 1
+MCI_PUT 600000 1 2 3 4 = 0
+    window at 40,44 32x24, client 32x24, visible 1
+MCI_PUT 450000 1 2 20 10 = 284
+    window at 40,44 32x24, client 32x24, visible 1
+'where v destination' = 0 '0 0 32 24'
+'close v wait' = 0 ''
+==== a child with a caption
+'open C:\MCIPUT\T.AVI type avivideo alias v parent 300 style 1086324736 wait' = 0 '1'
+'status v window handle wait' = 0 '404'
+    window at 0,0 38x49, client 32x24, visible 0
+'put v window client at 100 50 64 48' = 0 ''
+    window at 97,28 70x73, client 64x48, visible 1
+'put v window at 20 30 64 48' = 0 ''
+    window at 20,30 64x48, client 58x23, visible 1
+'put v window client at 30 40 0 0' = 0 ''
+    window at 27,18 64x48, client 58x23, visible 1
+'put v window client at 10 10 80 0' = 0 ''
+    window at 7,-12 86x48, client 80x23, visible 1
+'put v client window at 50 60 70 40' = 0 ''
+    window at 47,38 76x65, client 70x40, visible 1
+'put v window client' = 0 ''
+    window at 47,38 38x49, client 32x24, visible 1
+'put v window' = 0 ''
+    window at 47,38 38x49, client 32x24, visible 1
+'put v client at 60 70 72 44' = 273 ''
+    window at 47,38 38x49, client 32x24, visible 1
+'put v client' = 273 ''
+    window at 47,38 38x49, client 32x24, visible 1
+'put v window client at 5 6 32 24 wait' = 0 ''
+    window at 2,-16 38x49, client 32x24, visible 1
+'where v window client' = 259 ''
+    window at 2,-16 38x49, client 32x24, visible 1
+'where v window' = 0 '6 7 38 49'
+    window at 2,-16 38x49, client 32x24, visible 1
+'where v client' = 259 ''
+    window at 2,-16 38x49, client 32x24, visible 1
+MCI_PUT 610000 40 44 64 48 = 0
+    window at 37,22 70x73, client 64x48, visible 1
+MCI_PUT 210000 40 44 64 48 = 0
+    window at 40,44 64x48, client 58x23, visible 1
+MCI_PUT 410000 12 14 50 40 = 273
+    window at 40,44 64x48, client 58x23, visible 1
+MCI_PUT 600000 1 2 3 4 = 0
+    window at 40,44 38x49, client 32x24, visible 1
+MCI_PUT 450000 1 2 20 10 = 284
+    window at 40,44 38x49, client 32x24, visible 1
+'where v destination' = 0 '0 0 32 24'
+'close v wait' = 0 ''
+==== the device's own window
+'open C:\MCIPUT\T.AVI type avivideo alias v wait' = 0 '1'
+'status v window handle wait' = 0 '408'
+    window at 0,0 112x51, client 104x24, visible 0
+'put v window client at 100 50 64 48' = 0 ''
+    window at 96,27 112x75, client 104x48, visible 1
+'put v window at 20 30 64 48' = 0 ''
+    window at 20,30 112x48, client 104x21, visible 1
+'put v window client at 30 40 0 0' = 0 ''
+    window at 26,17 112x48, client 104x21, visible 1
+'put v window client at 10 10 80 0' = 0 ''
+    window at 6,-13 112x48, client 104x21, visible 1
+'put v client window at 50 60 70 40' = 0 ''
+    window at 46,37 112x67, client 104x40, visible 1
+'put v window client' = 0 ''
+    window at 46,37 112x51, client 104x24, visible 1
+'put v window' = 0 ''
+    window at 46,37 112x51, client 104x24, visible 1
+'put v client at 60 70 72 44' = 273 ''
+    window at 46,37 112x51, client 104x24, visible 1
+'put v client' = 273 ''
+    window at 46,37 112x51, client 104x24, visible 1
+'put v window client at 5 6 32 24 wait' = 0 ''
+    window at 1,-17 112x51, client 104x24, visible 1
+'where v window client' = 259 ''
+    window at 1,-17 112x51, client 104x24, visible 1
+'where v window' = 0 '1 -17 112 51'
+    window at 1,-17 112x51, client 104x24, visible 1
+'where v client' = 259 ''
+    window at 1,-17 112x51, client 104x24, visible 1
+MCI_PUT 610000 40 44 64 48 = 0
+    window at 36,21 112x75, client 104x48, visible 1
+MCI_PUT 210000 40 44 64 48 = 0
+    window at 40,44 112x48, client 104x21, visible 1
+MCI_PUT 410000 12 14 50 40 = 273
+    window at 40,44 112x48, client 104x21, visible 1
+MCI_PUT 600000 1 2 3 4 = 0
+    window at 40,44 112x51, client 104x24, visible 1
+MCI_PUT 450000 1 2 20 10 = 284
+    window at 40,44 112x51, client 104x24, visible 1
+'where v destination' = 0 '0 0 104 24'
+'close v wait' = 0 ''
+done

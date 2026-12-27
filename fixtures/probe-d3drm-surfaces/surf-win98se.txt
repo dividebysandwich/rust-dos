@@ -1,0 +1,102 @@
+screen=00000000
+device=00000000
+viewport=00000000
+before surface=1 palette=2
+create=00000000
+after surface=2 palette=2 texture=1 root=0
+no image
+colors=8 shades=16 scale=1 app=0
+again=00000000
+same=0 surface=3 first=1
+drop again=0
+use=00000000
+used texture=2 surface=2
+indexed ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+drawn texture=2 surface=4 palette=2
+pixels rewritten ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+changed=00000000
+pixels changed f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+entries=00000000
+palette rewritten f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+changed=00000000
+palette changed f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+changed=00000000
+both changed f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+both changed, next frame f800 ffff 001f 07e0 f800 001f 07e0 0000 0000
+quality 1 7bef ffff 001f 07e0 f800 7bff 7fef 0000 0000
+quality 2 07ff ffff 001f 07e0 07ff 001f 07e0 0000 0000
+changed=00000000
+quality 2, pixels changed ffff 07ff 07ff ffff ffff 07ff ffff 0000 0000
+quality 0 again ffff 07ff 07ff ffff ffff 07ff ffff 0000 0000
+transparent=00000000
+changed=00000000
+black transparent ffff f81f f81f 07ff ffff f81f 07ff f81f f81f
+own surface=3
+own palette=1
+surface given up ffff 0000 0000 07ff ffff 0000 07ff 0000 0000
+changed=00000000
+surface given up, changed ffff 0000 0000 07ff ffff 0000 07ff 0000 0000
+use=00000000
+texture left=0
+create=00000000
+use=00000000
+second ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+texture left=0
+at the end surface=1 palette=2
+16 bits=00000000 surface=2
+no image
+use=00000000
+16 bits ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+then surface=1
+32 bits=00000000 surface=2
+no image
+use=00000000
+32 bits ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+then surface=1
+16 bits on the card=00000000 surface=2
+no image
+use=00000000
+16 bits on the card ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+then surface=1
+8 bits, plain=00000000 surface=2
+no image
+use=00000000
+8 bits, plain 0000 0000 0000 0000 0000 0000 0000 0000 0000
+use=00000000
+then surface=1
+16 bits, plain=00000000 surface=2
+no image
+use=00000000
+16 bits, plain 0000 0000 0000 0000 0000 0000 0000 0000 0000
+use=00000000
+then surface=1
+6 by 6=00000000 surface=2
+no image
+use=00000000
+6 by 6 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+then surface=1
+64 by 8=00000000 surface=2
+no image
+use=00000000
+64 by 8 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+then surface=1
+512 by 512=00000000 surface=2
+no image
+use=00000000
+512 by 512 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+use=00000000
+then surface=1
+no surface=88760316 out=1
+no output=88760316
+surface=1
+no palette=88760316
+first root=00000000
+GetSurface=00000000 same=1
+third root=00000000 third interface=1
+done

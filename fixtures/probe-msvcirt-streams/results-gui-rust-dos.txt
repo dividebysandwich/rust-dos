@@ -1,0 +1,227 @@
+GetVersion C0000A04
+LoadLibraryA msvcirt.dll: loaded, err 0
+file C:\WINDOWS\SYSTEM\MSVCIRT.DLL
+file version 4.20.0.6164
+exports: 431 functions, 63 names
+?cin@@3Vistream_withassign@@A: found
+?cout@@3Vostream_withassign@@A: found
+?cerr@@3Vostream_withassign@@A: found
+?clog@@3Vostream_withassign@@A: found
+cin, 60 bytes from its start:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: 0
+    +0C: &clog+58
+    +10: an address outside MSVCIRT (readable)
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 0
+    +28: 00000001
+    +2C: &cout+0
+    +30: 00000001
+    +34: 00000006
+    +38: 00000020
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 0
+    +50: 0
+    +54: 0
+    +58: 0
+    +5C: 0
+  vbptr's table: 00000000 0000000C
+  ios at +C; its buffer:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: 0
+    +0C: FFFFFFFF
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 0
+    +28: 0
+    +2C: 0
+    +30: 0
+    +34: 0
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 0
+    +50: 0
+    +54: 0
+cout, 60 bytes from its start:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: an address outside MSVCIRT (readable)
+    +0C: an address outside MSVCIRT (readable)
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 00000001
+    +28: 0
+    +2C: 0
+    +30: 00000006
+    +34: 00000020
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 0
+    +50: 0
+    +54: 0
+    +58: an address outside MSVCIRT (readable)
+    +5C: 0
+  vbptr's table: 00000000 00000008
+  ios at +8; its buffer:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: 0
+    +0C: FFFFFFFF
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 0
+    +28: 0
+    +2C: 0
+    +30: 0
+    +34: 0
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 00000001
+    +50: 0
+    +54: 0
+cerr, 60 bytes from its start:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: this object+B8
+    +0C: an address outside MSVCIRT (readable)
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 00000001
+    +28: &cout+0
+    +2C: 00002000
+    +30: 00000006
+    +34: 00000020
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 0
+    +50: 0
+    +54: 0
+    +58: an address outside MSVCIRT (readable)
+    +5C: 0
+  vbptr's table: 00000000 00000008
+  ios at +8; its buffer:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: 0
+    +0C: FFFFFFFF
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 0
+    +28: 0
+    +2C: 0
+    +30: 0
+    +34: 0
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 00000002
+    +50: 0
+    +54: 0
+clog, 60 bytes from its start:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: this object+60
+    +0C: an address outside MSVCIRT (readable)
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 00000001
+    +28: &cout+0
+    +2C: 0
+    +30: 00000006
+    +34: 00000020
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 0
+    +50: 0
+    +54: 0
+    +58: an address outside MSVCIRT (readable)
+    +5C: 0
+  vbptr's table: 00000000 00000008
+  ios at +8; its buffer:
+    +00: an address outside MSVCIRT (readable)
+    +04: 0
+    +08: 0
+    +0C: FFFFFFFF
+    +10: 0
+    +14: 0
+    +18: 0
+    +1C: 0
+    +20: 0
+    +24: 0
+    +28: 0
+    +2C: 0
+    +30: 0
+    +34: 0
+    +38: 0
+    +3C: 0
+    +40: 0
+    +44: 0
+    +48: 0
+    +4C: 00000002
+    +50: 0
+    +54: 0
+operator<<(const char *): found, endl: found, flush: found
+cout << "probe text" returns the stream
+  cout: ios state 0, flags 0, x_tie 0, bp put area 0 bytes
+endl(cout) returns the stream
+  cout: ios state 0, flags 0, x_tie 0, bp put area 0 bytes
+flush(cout) returns the stream
+  cout: ios state 0, flags 0, x_tie 0, bp put area 0 bytes
+cerr << "probe text" returns the stream
+  cerr: ios state 6, flags 2000, x_tie set, bp put area 0 bytes
+endl(cerr) returns the stream
+  cerr: ios state 6, flags 2000, x_tie set, bp put area 0 bytes
+flush(cerr) returns the stream
+  cerr: ios state 6, flags 2000, x_tie set, bp put area 0 bytes
+clog << "probe text" returns the stream
+  clog: ios state 6, flags 0, x_tie set, bp put area 0 bytes
+endl(clog) returns the stream
+  clog: ios state 6, flags 0, x_tie set, bp put area 0 bytes
+flush(clog) returns the stream
+  clog: ios state 6, flags 0, x_tie set, bp put area 0 bytes
+standard error handle: FFFFFFFF
+standard output's file (12 bytes): "probe text\r\n"
+done

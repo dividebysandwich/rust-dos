@@ -18,6 +18,10 @@
 //! After power-on the chip is muted; the card here starts in the state
 //! Creative's `AWEUTIL /S` leaves it in (see `init`), which some programs
 //! (Doom) depend on.
+//!
+//! 86Box's snd_emu8k.c names no copyright holder. 86Box is under the GPL
+//! 2.0 or later, and its AUTHORS file says that its authors are the ones
+//! its source files name.
 
 pub mod effects;
 pub mod rom;

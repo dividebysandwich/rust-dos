@@ -1,0 +1,117 @@
+GetVersion C0000A04
+DirectInputCreateA 00000000
+mouse, cooperative level 00000006
+  foreground is another
+  SetDataFormat 00000000
+  SetCooperativeLevel 00000000
+  SetProperty(BUFFERSIZE) 00000000
+  foreground is the other window
+  foreground is the device's window
+  Acquire 00000000
+  GetDeviceState 00000000
+  foreground is another
+  GetDeviceState 8007001E
+  GetDeviceState 8007001E
+  GetDeviceData 8007001E
+  Acquire 80070005
+  GetDeviceState 8007000C
+  foreground is the device's window
+  GetDeviceState 8007000C
+  Acquire 00000000
+  GetDeviceState 00000000
+mouse, cooperative level 00000005
+  foreground is the device's window
+  SetDataFormat 00000000
+  SetCooperativeLevel 00000000
+  SetProperty(BUFFERSIZE) 00000000
+  foreground is the other window
+  foreground is the device's window
+  Acquire 00000000
+  GetDeviceState 00000000
+  foreground is the other window
+  GetDeviceState 8007001E
+  GetDeviceState 8007001E
+  GetDeviceData 8007001E
+  Acquire 80070005
+  GetDeviceState 8007000C
+  foreground is the device's window
+  GetDeviceState 8007000C
+  Acquire 00000000
+  GetDeviceState 00000000
+keyboard, cooperative level 00000006
+  foreground is the device's window
+  SetDataFormat 00000000
+  SetCooperativeLevel 00000000
+  SetProperty(BUFFERSIZE) 00000000
+  foreground is the other window
+  foreground is the device's window
+  Acquire 00000000
+  GetDeviceState 00000000
+  foreground is the other window
+  GetDeviceState 8007001E
+  GetDeviceState 8007001E
+  GetDeviceData 8007001E
+  Acquire 80070005
+  GetDeviceState 8007000C
+  foreground is the device's window
+  GetDeviceState 8007000C
+  Acquire 00000000
+  GetDeviceState 00000000
+keyboard, cooperative level 00000005
+  foreground is the device's window
+  SetDataFormat 00000000
+  SetCooperativeLevel 80004001
+  SetProperty(BUFFERSIZE) 00000000
+  foreground is the other window
+  foreground is the device's window
+  Acquire 00000000
+  GetDeviceState 00000000
+  foreground is the other window
+  GetDeviceState 00000000
+  GetDeviceState 00000000
+  GetDeviceData 00000000
+  Acquire 00000001
+  GetDeviceState 00000000
+  foreground is the device's window
+  GetDeviceState 00000000
+  Acquire 00000001
+  GetDeviceState 00000000
+mouse, cooperative level 00000006
+  foreground is the device's window
+  SetDataFormat 00000000
+  SetCooperativeLevel 00000000
+  SetProperty(BUFFERSIZE) 00000000
+  foreground is the other window
+  foreground is the device's window
+  Acquire 00000000
+  GetDeviceState 00000000
+  foreground is the other window
+  GetDeviceState 8007001E
+  GetDeviceState 8007001E
+  GetDeviceData 8007001E
+  Acquire 80070005
+  GetDeviceState 8007000C
+  foreground is the device's window
+  GetDeviceState 8007000C
+  Acquire 00000000
+  GetDeviceState 00000000
+keyboard, cooperative level 00000006, Unacquire after the loss
+  foreground is the device's window
+  SetDataFormat 00000000
+  SetCooperativeLevel 00000000
+  SetProperty(BUFFERSIZE) 00000000
+  foreground is the other window
+  foreground is the device's window
+  Acquire 00000000
+  GetDeviceState 00000000
+  foreground is the other window
+  GetDeviceState 8007001E
+  GetDeviceState 8007001E
+  GetDeviceData 8007001E
+  Unacquire 00000001
+  GetDeviceState 8007000C
+  foreground is the device's window
+  GetDeviceState 8007000C
+  Acquire 00000000
+  GetDeviceState 00000000
+done

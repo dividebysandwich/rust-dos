@@ -1,0 +1,166 @@
+GetVersion c0000a04
+new: C:\SHFP\NEW\SHFOLDER.DLL at 75af0000, SHGetFolderPathA 75af10f0
+  SHGetFolderPathA(0005) = 00000000 "C:\My Documents" attr 00000010
+  SHGetFolderPathA(001a) = 00000000 "C:\WINDOWS\Application Data" attr 00000010
+  SHGetFolderPathA(001c) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0023) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0024) = 00000000 "C:\WINDOWS" attr 00000010
+  SHGetFolderPathA(0025) = 00000000 "C:\WINDOWS\SYSTEM" attr 00000010
+  SHGetFolderPathA(0026) = 00000000 "C:\Program Files" attr 00000011
+  SHGetFolderPathA(0027) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0028) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0029) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002a) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002b) = 00000000 "C:\Program Files\Common Files" attr 00000011
+  SHGetFolderPathA(002c) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002d) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002e) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(002f) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0030) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0031) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(8005) = 00000000 "C:\My Documents" attr 00000010
+  SHGetFolderPathA(801a) = 00000000 "C:\WINDOWS\Application Data" attr 00000010
+  SHGetFolderPathA(801c) = 00000000 "C:\WINDOWS\Local Settings\Application Data" attr 00000010
+  SHGetFolderPathA(8023) = 00000000 "C:\WINDOWS\All Users\Application Data" attr 00000010
+  SHGetFolderPathA(8024) = 00000000 "C:\WINDOWS" attr 00000010
+  SHGetFolderPathA(8025) = 00000000 "C:\WINDOWS\SYSTEM" attr 00000010
+  SHGetFolderPathA(8026) = 00000000 "C:\Program Files" attr 00000011
+  SHGetFolderPathA(8027) = 00000000 "C:\My Documents\My Pictures" attr 00000010
+  SHGetFolderPathA(8028) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(8029) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802a) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802b) = 00000000 "C:\Program Files\Common Files" attr 00000011
+  SHGetFolderPathA(802c) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802d) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802e) = 00000000 "C:\WINDOWS\All Users\Documents" attr 00000010
+  SHGetFolderPathA(802f) = 00000000 "C:\WINDOWS\All Users\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(8030) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(8031) = 80070057 "" attr ffffffff
+  SHGetSpecialFolderLocation(05) = 00000000, pidl set; SHGetSpecialFolderPathA = 1 "C:\My Documents"
+  SHGetSpecialFolderLocation(1a) = 00000000, pidl set; SHGetSpecialFolderPathA = 1 "C:\WINDOWS\Application Data"
+  SHGetSpecialFolderLocation(1c) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(23) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(24) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(25) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(26) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(27) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(28) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(29) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2a) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2b) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2c) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2d) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2e) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2f) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(30) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(31) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  HKCU\...\Shell Folders: "Desktop" = 1 "C:\WINDOWS\Desktop"
+  HKCU\...\Shell Folders: "Templates" = 1 "C:\WINDOWS\ShellNew"
+  HKCU\...\Shell Folders: "AppData" = 1 "C:\WINDOWS\Application Data"
+  HKCU\...\Shell Folders: "Start Menu" = 1 "C:\WINDOWS\Start Menu"
+  HKCU\...\Shell Folders: "Programs" = 1 "C:\WINDOWS\Start Menu\Programs"
+  HKCU\...\Shell Folders: "Startup" = 1 "C:\WINDOWS\Start Menu\Programs\StartUp"
+  HKCU\...\Shell Folders: "Fonts" = 1 "C:\WINDOWS\Fonts"
+  HKCU\...\Shell Folders: "SendTo" = 1 "C:\WINDOWS\SendTo"
+  HKCU\...\Shell Folders: "Recent" = 1 "C:\WINDOWS\Recent"
+  HKCU\...\Shell Folders: "Favorites" = 1 "C:\WINDOWS\Favorites"
+  HKCU\...\Shell Folders: "Cache" = 1 "C:\WINDOWS\Temporary Internet Files"
+  HKCU\...\Shell Folders: "Cookies" = 1 "C:\WINDOWS\Cookies"
+  HKCU\...\Shell Folders: "History" = 1 "C:\WINDOWS\History"
+  HKCU\...\Shell Folders: "NetHood" = 1 "C:\WINDOWS\NetHood"
+  HKCU\...\Shell Folders: "Personal" = 1 "C:\My Documents"
+  HKCU\...\Shell Folders: "Local AppData" = 1 "C:\WINDOWS\Local Settings\Application Data"
+  HKCU\...\Shell Folders: "My Pictures" = 1 "C:\My Documents\My Pictures"
+  HKCU\...\Shell Folders: "Administrative Tools" = 1 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+  HKCU\...\User Shell Folders: "Personal" = 1 "C:\My Documents"
+  HKCU\...\User Shell Folders: "Favorites" = 1 "C:\WINDOWS\Favorites"
+  HKCU\...\User Shell Folders: "Cache" = 2 "C:\WINDOWS\Temporary Internet Files"
+  HKLM\...\Shell Folders: "Common Desktop" = 1 "C:\WINDOWS\All Users\Desktop"
+  HKLM\...\Shell Folders: "Common Startup" = 1 "C:\WINDOWS\All Users\Start Menu\Programs\StartUp"
+  HKLM\...\Shell Folders: "Common Programs" = 1 "C:\WINDOWS\All Users\Start Menu\Programs"
+  HKLM\...\Shell Folders: "Common AppData" = 1 "C:\WINDOWS\All Users\Application Data"
+  HKLM\...\Shell Folders: "Common Documents" = 1 "C:\WINDOWS\All Users\Documents"
+  HKLM\...\Shell Folders: "Common Administrative Tools" = 1 "C:\WINDOWS\All Users\Start Menu\Programs\Administrative Tools"
+system: C:\WINDOWS\SYSTEM\SHFOLDER.DLL at 77c50000, SHGetFolderPathA 77c52f35
+  SHGetFolderPathA(0005) = 00000000 "C:\My Documents" attr 00000010
+  SHGetFolderPathA(001a) = 00000000 "C:\WINDOWS\Application Data" attr 00000010
+  SHGetFolderPathA(001c) = 00000000 "C:\WINDOWS\Local Settings\Application Data" attr 00000010
+  SHGetFolderPathA(0023) = 00000000 "C:\WINDOWS\All Users\Application Data" attr 00000010
+  SHGetFolderPathA(0024) = 00000000 "C:\WINDOWS" attr 00000010
+  SHGetFolderPathA(0025) = 00000000 "C:\WINDOWS\SYSTEM" attr 00000010
+  SHGetFolderPathA(0026) = 00000000 "C:\Program Files" attr 00000011
+  SHGetFolderPathA(0027) = 00000000 "C:\My Documents\My Pictures" attr 00000010
+  SHGetFolderPathA(0028) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0029) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002a) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002b) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002c) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002d) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002e) = 00000000 "C:\WINDOWS\All Users\Documents" attr 00000010
+  SHGetFolderPathA(002f) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0030) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0031) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(8005) = 00000000 "C:\My Documents" attr 00000010
+  SHGetFolderPathA(801a) = 00000000 "C:\WINDOWS\Application Data" attr 00000010
+  SHGetFolderPathA(801c) = 00000000 "C:\WINDOWS\Local Settings\Application Data" attr 00000010
+  SHGetFolderPathA(8023) = 00000000 "C:\WINDOWS\All Users\Application Data" attr 00000010
+  SHGetFolderPathA(8024) = 00000000 "C:\WINDOWS" attr 00000010
+  SHGetFolderPathA(8025) = 00000000 "C:\WINDOWS\SYSTEM" attr 00000010
+  SHGetFolderPathA(8026) = 00000000 "C:\Program Files" attr 00000011
+  SHGetFolderPathA(8027) = 00000000 "C:\My Documents\My Pictures" attr 00000010
+  SHGetFolderPathA(8028) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(8029) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802a) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802b) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802c) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802d) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(802e) = 00000000 "C:\WINDOWS\All Users\Documents" attr 00000010
+  SHGetFolderPathA(802f) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(8030) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(8031) = 80070057 "" attr ffffffff
+  SHGetSpecialFolderLocation(05) = 00000000, pidl set; SHGetSpecialFolderPathA = 1 "C:\My Documents"
+  SHGetSpecialFolderLocation(1a) = 00000000, pidl set; SHGetSpecialFolderPathA = 1 "C:\WINDOWS\Application Data"
+  SHGetSpecialFolderLocation(1c) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(23) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(24) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(25) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(26) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(27) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(28) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(29) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2a) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2b) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2c) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2d) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2e) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(2f) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(30) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  SHGetSpecialFolderLocation(31) = 80070057, pidl null; SHGetSpecialFolderPathA = 0 ""
+  HKCU\...\Shell Folders: "Desktop" = 1 "C:\WINDOWS\Desktop"
+  HKCU\...\Shell Folders: "Templates" = 1 "C:\WINDOWS\ShellNew"
+  HKCU\...\Shell Folders: "AppData" = 1 "C:\WINDOWS\Application Data"
+  HKCU\...\Shell Folders: "Start Menu" = 1 "C:\WINDOWS\Start Menu"
+  HKCU\...\Shell Folders: "Programs" = 1 "C:\WINDOWS\Start Menu\Programs"
+  HKCU\...\Shell Folders: "Startup" = 1 "C:\WINDOWS\Start Menu\Programs\StartUp"
+  HKCU\...\Shell Folders: "Fonts" = 1 "C:\WINDOWS\Fonts"
+  HKCU\...\Shell Folders: "SendTo" = 1 "C:\WINDOWS\SendTo"
+  HKCU\...\Shell Folders: "Recent" = 1 "C:\WINDOWS\Recent"
+  HKCU\...\Shell Folders: "Favorites" = 1 "C:\WINDOWS\Favorites"
+  HKCU\...\Shell Folders: "Cache" = 1 "C:\WINDOWS\Temporary Internet Files"
+  HKCU\...\Shell Folders: "Cookies" = 1 "C:\WINDOWS\Cookies"
+  HKCU\...\Shell Folders: "History" = 1 "C:\WINDOWS\History"
+  HKCU\...\Shell Folders: "NetHood" = 1 "C:\WINDOWS\NetHood"
+  HKCU\...\Shell Folders: "Personal" = 1 "C:\My Documents"
+  HKCU\...\Shell Folders: "Local AppData" = 1 "C:\WINDOWS\Local Settings\Application Data"
+  HKCU\...\Shell Folders: "My Pictures" = 1 "C:\My Documents\My Pictures"
+  HKCU\...\Shell Folders: "Administrative Tools" = 1 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+  HKCU\...\User Shell Folders: "Personal" = 1 "C:\My Documents"
+  HKCU\...\User Shell Folders: "Favorites" = 1 "C:\WINDOWS\Favorites"
+  HKCU\...\User Shell Folders: "Cache" = 2 "C:\WINDOWS\Temporary Internet Files"
+  HKLM\...\Shell Folders: "Common Desktop" = 1 "C:\WINDOWS\All Users\Desktop"
+  HKLM\...\Shell Folders: "Common Startup" = 1 "C:\WINDOWS\All Users\Start Menu\Programs\StartUp"
+  HKLM\...\Shell Folders: "Common Programs" = 1 "C:\WINDOWS\All Users\Start Menu\Programs"
+  HKLM\...\Shell Folders: "Common AppData" = 1 "C:\WINDOWS\All Users\Application Data"
+  HKLM\...\Shell Folders: "Common Documents" = 1 "C:\WINDOWS\All Users\Documents"
+  HKLM\...\Shell Folders: "Common Administrative Tools" = 1 "C:\WINDOWS\All Users\Start Menu\Programs\Administrative Tools"
+done

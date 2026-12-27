@@ -47,7 +47,7 @@ jobs:
         with:
           flavor: ubuntu-latest
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
       # Saved only from main: every PR restores main's entries, while a
@@ -131,7 +131,7 @@ jobs:
           packages: valgrind
           update: false
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
 

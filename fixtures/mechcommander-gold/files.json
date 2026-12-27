@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "8f1dccf1c79d249c7b115b4ad2771efd",
+   "Program Files/MicroProse/MCX/MCX.EXE": "7d0030ace8ae1d9484f1321fc86d9976",
+   "Program Files/MicroProse/MCX/MCEditor.exe": "d345517102ee3c6f33858014fbf3e135",
+   "Program Files/MicroProse/MCX/SMACKW32.DLL": "204a8f302f8b651ce9887ab31d1ed136",
+   "Program Files/MicroProse/MCX/MCCONFIG.DLL": "87326baa4192e4cef443510753f626ff"
+  },
+  "disc": {
+   ".": "ca7b950c1ee02d6dfe46362cd02c7ebe",
+   "MechCommander Gold (Europe).bin": "a3e612c5fa7e456e41eef1bbf30b5e36"
+  }
+ }
+}

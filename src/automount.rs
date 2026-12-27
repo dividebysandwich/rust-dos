@@ -134,6 +134,7 @@ pub fn entries(package: &Path) -> Option<(String, Vec<Entry>)> {
             .collect();
         return Some((dir.name.to_string_lossy().into_owned(), entries));
     }
+    let _opening = crate::beside::Opening::as_around();
     let stack = crate::archive::open(package).ok()?;
     let mut folder = None;
     let mut entries: Vec<Entry> = Vec::new();
@@ -170,6 +171,12 @@ pub fn scan(package: &Path) -> Scan {
         Some((folder, entries)) => scan_entries(&package.join(folder), &entries),
         None => Scan::default(),
     }
+}
+
+/// The drive (0 for A:) that the folder's entry `name` is by its name
+/// (`d1.iso`, `e.hd/`), or None for a system for `os=`.
+pub fn drive_of_name(name: &str, is_dir: bool) -> Option<u8> {
+    parse(name, is_dir).map(|(drive, ..)| drive)
 }
 
 /// A name of the folder as a drive's: its letter (0 for A:), its number,

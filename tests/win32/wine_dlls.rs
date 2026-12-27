@@ -1,5 +1,5 @@
-//! Wine's DLLs as guest code (the `win32_dlls` setting): a program built
-//! with MinGW (tests/wine_dlls/acm.c) runs under the built-in Windows
+//! Wine's DLLs as guest code (the `windows_dll_folder` setting): a program
+//! built with MinGW (tests/wine_dlls/acm.c) runs under the built-in Windows
 //! with Wine's MSACM32.DLL and IMA ADPCM codec, loaded from the folder
 //! WINE_DLLS names (Wine's lib/wine/i386-windows of a 32-bit build), and
 //! encodes and decodes audio through them.

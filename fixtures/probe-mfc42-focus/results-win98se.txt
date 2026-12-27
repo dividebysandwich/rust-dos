@@ -1,0 +1,16 @@
+create=1 valid=1 balanced=1
+create=1 valid=1 balanced=1
+styles=1,1
+caption=1 length=4 queries=1 text=1
+caption=1 length=0 queries=1 text=1
+activation parent=1 return parent=1 in=2 out=1
+previous=1 old null=1 parent=1 in=1 out=0
+old parent=1 child=1
+switch in=1 out=1
+unchanged=1 in=0 out=0
+temporary=1 parent=1
+disabled null=1 parent=1
+base destroy=1 attached=1
+base destroy=2 attached=1
+destroyed=2 original=2 cleared=1
+done

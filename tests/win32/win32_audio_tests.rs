@@ -36,7 +36,6 @@ fn program(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> Vec<u8> {
-    let mut b = Builder::exe(BASE);
     let lists: Vec<Vec<Imp>> = imports
         .iter()
         .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
@@ -46,7 +45,16 @@ fn program(
         .zip(&lists)
         .map(|((dll, _), list)| (*dll, list.as_slice()))
         .collect();
-    let iat = b.imports(&dlls).concat();
+    program_with_imports(&dlls, data, f)
+}
+
+fn program_with_imports(
+    dlls: &[(&str, &[Imp])],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut b = Builder::exe(BASE);
+    let iat = b.imports(dlls).concat();
     let data_rva = b.section(
         ".data",
         data,
@@ -105,6 +113,7 @@ fn run(cpu: &mut Cpu, batches: usize) -> (u8, Vec<i16>) {
         cpu.bus.audio_catch_up();
         left.extend(cpu.bus.audio_out.drain(..).step_by(2));
         if stop == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return (cpu.errorlevel, left);
         }
     }
@@ -320,6 +329,191 @@ fn a_looping_directsound_buffer_is_heard_on_the_dynamic_recompiler() {
     looping_buffer(CoreMode::Dynamic);
 }
 
+// The DirectX 8 program's interfaces and IIDs.
+const DS8: u32 = 0xB0;
+const BUF8: u32 = 0xB4;
+const IID_DS8: u32 = 0xC0;
+const IID_BUF8: u32 = 0xD0;
+
+const DS_QUERY_INTERFACE: i32 = 0;
+const DS8_VERIFY_CERTIFICATION: i32 = 44;
+const DSB8_SET_FX: i32 = 84;
+const DS_DUPLICATE_SOUND_BUFFER: i32 = 20;
+const DSB_GET_FORMAT: i32 = 20;
+const DESC_EXTENDED_FORMAT: u32 = 0x100;
+const GOT_FORMAT: u32 = 0x180;
+const DUPE: u32 = 0x1C0;
+const EXTENDED_SIZE: i32 = 58;
+
+const DSBCAPS_CTRLFX: u32 = 0x200;
+
+/// IID_IDirectSound8 and IID_IDirectSoundBuffer8.
+const IID_IDIRECTSOUND8: [u8; 16] = [
+    0x93, 0x7E, 0x0A, 0xC5, 0x95, 0xF3, 0x34, 0x48, 0x9E, 0xF6, 0x7F, 0xA9, 0x9D, 0xE5, 0x09, 0x66,
+];
+const IID_IDIRECTSOUNDBUFFER8: [u8; 16] = [
+    0x49, 0xA4, 0x25, 0x68, 0x24, 0x75, 0x82, 0x4D, 0x92, 0x0F, 0x50, 0xE3, 0x6A, 0xB3, 0xAB, 0x1E,
+];
+
+/// A DirectX 8 program, as Silent Hill 2's: DirectSoundCreate8's object
+/// gives IDirectSound8 and passes VerifyCertification, its buffer gives
+/// IDirectSoundBuffer8, on which SetFX with no effects succeeds, and the
+/// buffer plays the square wave of `looping_buffer`.
+fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
+    let (bits, valid) = depth.unwrap_or((16, 16));
+    let samples = square(4410, 50);
+    let samples: Vec<_> = samples
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|&[lo, hi]| {
+            let bytes = [0, 0, lo, hi];
+            bytes.into_iter().skip(4 - usize::from(bits / 8))
+        })
+        .collect();
+    let len = samples.len() as u32;
+    let flags = if depth.is_none() { DSBCAPS_CTRLFX } else { 0 };
+    let mut data = ds_data(&samples, 22050, flags);
+    if depth.is_some() {
+        let start = DESC_EXTENDED_FORMAT as usize;
+        data.copy_within(FORMAT as usize..FORMAT as usize + 18, start);
+        let block = bits / 8;
+        data[start + 8..start + 12].copy_from_slice(&(22050 * u32::from(block)).to_le_bytes());
+        data[start + 12..start + 14].copy_from_slice(&block.to_le_bytes());
+        data[start + 14..start + 16].copy_from_slice(&bits.to_le_bytes());
+        let desc_format = (DESC + 16) as usize;
+        data[desc_format..desc_format + 4]
+            .copy_from_slice(&(BASE + 0x2000 + DESC_EXTENDED_FORMAT).to_le_bytes());
+        data[start..start + 2].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        data[start + 16..start + 18].copy_from_slice(&40u16.to_le_bytes());
+        // Valid bits 0 is normalized to the container's width. Nonzero
+        // valid bits can leave unused bits in a wide PCM container.
+        data[start + 18..start + 20].copy_from_slice(&valid.to_le_bytes());
+        // Mono with a front-centre channel mask and the PCM subtype.
+        data[start + 20..start + 40].copy_from_slice(&[
+            4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71,
+        ]);
+        for (i, b) in data[start + 40..start + EXTENDED_SIZE as usize]
+            .iter_mut()
+            .enumerate()
+        {
+            *b = 0x40 + i as u8;
+        }
+    }
+    data[IID_DS8 as usize..IID_DS8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUND8);
+    data[IID_BUF8 as usize..IID_BUF8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUNDBUFFER8);
+    let kernel: Vec<_> = KERNEL32.iter().map(|name| Imp::Name(name)).collect();
+    let imports: &[(&str, &[Imp])] = &[
+        ("KERNEL32.dll", &kernel),
+        ("DSOUND.dll", &[Imp::Ordinal(11)]),
+    ];
+    let exe = program_with_imports(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        ds_setup(a, l, fail, len)?;
+        // QueryInterface(ds, IID_IDirectSound8, &ds8).
+        a.push(l.at(DS8) as i32)?;
+        a.push(l.at(IID_DS8) as i32)?;
+        method(a, l.at(DS), DS_QUERY_INTERFACE)?;
+        check(a, fail, 7)?;
+        // VerifyCertification(ds8, &n1): DS_CERTIFIED (0).
+        a.mov(dword_ptr(l.at(N1)), 1)?;
+        a.push(l.at(N1) as i32)?;
+        method(a, l.at(DS8), DS8_VERIFY_CERTIFICATION)?;
+        check(a, fail, 8)?;
+        a.mov(eax, dword_ptr(l.at(N1)))?;
+        check(a, fail, 9)?;
+        // QueryInterface(buf, IID_IDirectSoundBuffer8, &buf8).
+        a.push(l.at(BUF8) as i32)?;
+        a.push(l.at(IID_BUF8) as i32)?;
+        method(a, l.at(BUF), DSB_QUERY_INTERFACE)?;
+        check(a, fail, 10)?;
+        if depth.is_some() {
+            // DuplicateSoundBuffer(ds, buf, &dupe).
+            a.push(l.at(DUPE) as i32)?;
+            a.push(dword_ptr(l.at(BUF)))?;
+            method(a, l.at(DS), DS_DUPLICATE_SOUND_BUFFER)?;
+            check(a, fail, 12)?;
+            // GetFormat(dupe, NULL, 0, &n1).
+            a.push(l.at(N1) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            method(a, l.at(DUPE), DSB_GET_FORMAT)?;
+            check(a, fail, 13)?;
+            a.mov(eax, dword_ptr(l.at(N1)))?;
+            a.sub(eax, EXTENDED_SIZE)?;
+            check(a, fail, 14)?;
+            // An undersized reply touches neither output.
+            a.mov(dword_ptr(l.at(N1)), 0x1122_3344)?;
+            a.mov(dword_ptr(l.at(GOT_FORMAT)), 0x5566_7788)?;
+            a.push(l.at(N1) as i32)?;
+            a.push(18)?;
+            a.push(l.at(GOT_FORMAT) as i32)?;
+            method(a, l.at(DUPE), DSB_GET_FORMAT)?;
+            a.xor(eax, 0x8007_0057u32)?;
+            check(a, fail, 15)?;
+            a.mov(eax, dword_ptr(l.at(N1)))?;
+            a.sub(eax, 0x1122_3344)?;
+            check(a, fail, 16)?;
+            a.mov(eax, dword_ptr(l.at(GOT_FORMAT)))?;
+            a.sub(eax, 0x5566_7788)?;
+            check(a, fail, 21)?;
+            a.push(l.at(N1) as i32)?;
+            a.push(EXTENDED_SIZE)?;
+            a.push(l.at(GOT_FORMAT) as i32)?;
+            method(a, l.at(DUPE), DSB_GET_FORMAT)?;
+            check(a, fail, 17)?;
+            a.mov(eax, dword_ptr(l.at(N1)))?;
+            a.sub(eax, EXTENDED_SIZE)?;
+            check(a, fail, 18)?;
+            // Compare all bytes including the tail and valid-bit fixup.
+            a.mov(eax, dword_ptr(l.at(DESC_EXTENDED_FORMAT + 16)))?;
+            a.sub(eax, 40 | (u32::from(valid) << 16))?;
+            check(a, fail, 19)?;
+            let reported = if valid == 0 { bits } else { valid };
+            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), i32::from(reported))?;
+            a.mov(esi, l.at(DESC_EXTENDED_FORMAT) as u32)?;
+            a.mov(edi, l.at(GOT_FORMAT) as u32)?;
+            a.mov(ecx, EXTENDED_SIZE)?;
+            a.cld()?;
+            a.repe().cmpsb()?;
+            a.mov(ebx, 20)?;
+            a.jne(fail)?;
+        } else {
+            // SetFX(buf8, 0, NULL, NULL): no effects.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            method(a, l.at(BUF8), DSB8_SET_FX)?;
+            check(a, fail, 11)?;
+        }
+        ds_play(a, l, fail)?;
+        a.push(600)?;
+        a.call(l.import(SLEEP))?;
+        exit(a, l, &mut fail)
+    });
+    let name = format!("directx8_{depth:?}");
+    let mut cpu = machine(&name, exe, core, &[]);
+    let (code, left) = run(&mut cpu, 2000);
+    assert_eq!(code, 0, "the program failed at step {code}");
+    let (hz, peak) = pitch(&left);
+    let heard = left.iter().filter(|&&s| s != 0).count() as f64 / HOST_RATE;
+    assert!(heard > 0.4, "heard {heard} s");
+    assert!(peak > 4000, "the loudest sample is {peak}");
+    assert!((hz - 441.0).abs() < 441.0 * 0.02, "the pitch is {hz} Hz");
+}
+
+#[test]
+fn a_directx8_buffer_is_heard() {
+    directx8_buffer(CoreMode::Normal, None);
+}
+
+#[test]
+fn an_extensible_directsound_buffer_keeps_its_format_and_is_heard() {
+    for (bits, valid) in [(16, 0), (24, 20), (32, 24)] {
+        directx8_buffer(CoreMode::Normal, Some((bits, valid)));
+    }
+}
+
 // The streaming program's play cursor, write cursor and where it wrote
 // up to.
 const PLAY: u32 = 0xA0;
@@ -513,21 +707,90 @@ const WOM_DONE: i32 = 0x3BD;
 const CALLBACK_FUNCTION: i32 = 0x3_0000;
 const WHDR_DONE: u32 = 1;
 
+/// IMA ADPCM's steps and how its index moves with a code's magnitude.
+const IMA_STEPS: [i32; 89] = [
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
+    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
+    494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,
+    2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493,
+    10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+];
+const IMA_INDEX: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
+
+/// The 16-bit mono samples `pcm` coded as IMA ADPCM in blocks of `block`
+/// bytes, as imaadp32.acm codes them: each block starts with a sample
+/// and the step's index, and two codes a byte follow, low nibble first.
+fn ima_adpcm(pcm: &[u8], block: usize) -> Vec<u8> {
+    let samples: Vec<i32> = pcm
+        .chunks(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]) as i32)
+        .collect();
+    let per_block = (block - 4) * 2 + 1;
+    let mut out = Vec::new();
+    let mut index = 0i32;
+    for chunk in samples.chunks(per_block) {
+        let mut predicted = chunk[0];
+        out.extend_from_slice(&(predicted as i16).to_le_bytes());
+        out.extend_from_slice(&[index as u8, 0]);
+        let mut codes = Vec::new();
+        for i in 1..per_block {
+            let target = chunk.get(i).copied().unwrap_or(0);
+            let step = IMA_STEPS[index as usize];
+            let mut diff = target - predicted;
+            let mut code = 0;
+            if diff < 0 {
+                code = 8;
+                diff = -diff;
+            }
+            let mut quantized = step >> 3;
+            for (bit, part) in [(4, step), (2, step >> 1), (1, step >> 2)] {
+                if diff >= part {
+                    code |= bit;
+                    diff -= part;
+                    quantized += part;
+                }
+            }
+            predicted += if code & 8 != 0 { -quantized } else { quantized };
+            predicted = predicted.clamp(-32768, 32767);
+            index = (index + IMA_INDEX[code as usize & 7]).clamp(0, 88);
+            codes.push(code as u8);
+        }
+        out.extend(codes.chunks(2).map(|c| c[0] | c.get(1).copied().unwrap_or(0) << 4));
+    }
+    out
+}
+
 /// A quarter of a second of 441 Hz at 22050 Hz, written to waveOut with
 /// a callback function, which sees WOM_DONE for the header. The exit
 /// code is how many hundredths of a second it took, or a step that
-/// failed (from 200).
-fn wave_out(core: CoreMode) {
-    let samples = square(5512, 50);
+/// failed (from 200). With `adpcm`, the samples are IMA ADPCM, which the
+/// wave mapper converts and the device itself refuses.
+fn wave_out(core: CoreMode, adpcm: bool) {
+    // IMA ADPCM's blocks of 256 bytes hold 505 samples each.
+    let samples = if adpcm {
+        ima_adpcm(&square(505 * 11, 50), 256)
+    } else {
+        square(5512, 50)
+    };
     let mut data = vec![0u8; SAMPLES as usize];
     data.extend_from_slice(&samples);
     let put = |data: &mut Vec<u8>, at: u32, value: u32| {
         data[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
     };
-    put(&mut data, WAVE_FORMAT, 1 | (1 << 16));
-    put(&mut data, WAVE_FORMAT + 4, 22050);
-    put(&mut data, WAVE_FORMAT + 8, 44100);
-    put(&mut data, WAVE_FORMAT + 12, 2 | (16 << 16));
+    if adpcm {
+        // WAVE_FORMAT_IMA_ADPCM, mono, 22050 Hz, blocks of 256 bytes of 4
+        // bits a sample; cbSize 2, and 505 samples a block.
+        put(&mut data, WAVE_FORMAT, 0x11 | (1 << 16));
+        put(&mut data, WAVE_FORMAT + 4, 22050);
+        put(&mut data, WAVE_FORMAT + 8, 22050 * 256 / 505);
+        put(&mut data, WAVE_FORMAT + 12, 256 | (4 << 16));
+        put(&mut data, WAVE_FORMAT + 16, 2 | (505 << 16));
+    } else {
+        put(&mut data, WAVE_FORMAT, 1 | (1 << 16));
+        put(&mut data, WAVE_FORMAT + 4, 22050);
+        put(&mut data, WAVE_FORMAT + 8, 44100);
+        put(&mut data, WAVE_FORMAT + 12, 2 | (16 << 16));
+    }
     // WAVEHDR: lpData, dwBufferLength, the rest 0.
     put(&mut data, HEADER, BASE + 0x2000 + SAMPLES);
     put(&mut data, HEADER + 4, samples.len() as u32);
@@ -537,6 +800,20 @@ fn wave_out(core: CoreMode) {
         let mut callback = a.create_label();
         let mut wait = a.create_label();
         let mut ignore = a.create_label();
+        if adpcm {
+            // The device, opened without the mapper, plays PCM only:
+            // waveOutOpen(NULL, 0, &format, 0, 0, WAVE_FORMAT_QUERY).
+            a.push(1)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.at(WAVE_FORMAT) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(l.import(OTHER))?;
+            a.mov(ebx, 209)?;
+            a.cmp(eax, 32)?;
+            a.jne(fail)?;
+        }
         // waveOutOpen(&hwo, WAVE_MAPPER, &format, callback, 0, FUNCTION).
         a.push(CALLBACK_FUNCTION)?;
         a.push(0)?;
@@ -603,7 +880,9 @@ fn wave_out(core: CoreMode) {
         a.jmp(fail)?;
         exit(a, l, &mut fail)
     });
-    let mut cpu = machine("wave_out", exe, core, &[]);
+    // Its own folder, as the PCM run on the same core runs at once.
+    let name = if adpcm { "wave_out_adpcm" } else { "wave_out" };
+    let mut cpu = machine(name, exe, core, &[]);
     let (code, left) = run(&mut cpu, 4000);
     assert!((24..=32).contains(&code), "exit code {code}");
     let (hz, peak) = pitch(&left);
@@ -613,12 +892,19 @@ fn wave_out(core: CoreMode) {
 
 #[test]
 fn a_wave_out_program_gets_wom_done() {
-    wave_out(CoreMode::Normal);
+    wave_out(CoreMode::Normal, false);
 }
 
 #[test]
 fn a_wave_out_program_gets_wom_done_on_the_dynamic_recompiler() {
-    wave_out(CoreMode::Dynamic);
+    wave_out(CoreMode::Dynamic, false);
+}
+
+/// A Fork in the Tale opens the wave mapper with MS ADPCM (#1153), which
+/// Windows' mapper converts through ACM's codecs.
+#[test]
+fn the_wave_mapper_plays_adpcm() {
+    wave_out(CoreMode::Normal, true);
 }
 
 /// A WAV file of `samples`, 16-bit mono at `rate`.
@@ -1396,6 +1682,214 @@ fn msacm32_decodes_through_a_driver_of_the_registry() {
     acm_driver(CoreMode::Normal, true);
 }
 
+/// The id the test's video codec returns to its second DRV_OPEN, which
+/// every later message has to have.
+const TEST_CODEC_ID: i32 = 0x1234;
+
+/// An installable video codec, TESTVID.DRV, as Mayday: Conflict Earth's
+/// pvez32.drv is one. Its DriverProc answers a DRV_OPEN with an empty
+/// text and no parameter with FFFF0000h, as that driver does, and one
+/// with an ICOPEN for `vidc` and `test` with TEST_CODEC_ID. It takes
+/// frames whose biCompression is `TEST`, and decompresses one by copying
+/// its first byte to the output.
+fn vfw_codec_dll() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "TESTVID.DRV");
+    let code_rva = b.next_rva();
+    let ip = (DLL_BASE + code_rva) as u64;
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut main = a.create_label();
+    vfw_codec_code(&mut a, &mut main).unwrap();
+    let assembled = a
+        .assemble_options(ip, iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS)
+        .unwrap();
+    let main = (assembled.label_ip(&main).unwrap() - ip) as u32;
+    let code = assembled.inner.code_buffer;
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.export(Some("DriverProc"), 1, code_rva);
+    b.entry(code_rva + main);
+    b.build()
+}
+
+fn vfw_codec_code(a: &mut CodeAssembler, main: &mut CodeLabel) -> Result<(), IcedError> {
+    let [mut open, mut described, mut query, mut decompress] = [(); 4].map(|_| a.create_label());
+    let [mut one, mut zero, mut refuse] = [(); 3].map(|_| a.create_label());
+    // DriverProc(id, driver, message, p1, p2).
+    let id = dword_ptr(esp + 4);
+    let p1 = dword_ptr(esp + 16);
+    let p2 = dword_ptr(esp + 20);
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.cmp(eax, 3)?;
+    a.je(open)?;
+    a.cmp(eax, 6)?;
+    a.jbe(one)?;
+    a.cmp(id, TEST_CODEC_ID)?;
+    a.jne(refuse)?;
+    a.cmp(eax, 0x400B)?;
+    a.je(query)?;
+    a.cmp(eax, 0x400D)?;
+    a.je(decompress)?;
+    a.set_label(&mut refuse)?;
+    a.mov(eax, -1)?;
+    a.ret_1(20)?;
+    a.set_label(&mut one)?;
+    a.mov(eax, 1)?;
+    a.ret_1(20)?;
+    a.set_label(&mut zero)?;
+    a.xor(eax, eax)?;
+    a.ret_1(20)?;
+    a.set_label(&mut open)?;
+    a.mov(ecx, p2)?;
+    a.test(ecx, ecx)?;
+    a.jnz(described)?;
+    a.mov(ecx, p1)?;
+    a.jecxz(zero)?;
+    a.cmp(byte_ptr(ecx), 0)?;
+    a.jne(zero)?;
+    a.mov(eax, 0xFFFF_0000u32)?;
+    a.ret_1(20)?;
+    a.set_label(&mut described)?;
+    let icopen = [36, u32::from_le_bytes(*b"vidc"), u32::from_le_bytes(*b"test")];
+    for (n, value) in icopen.into_iter().enumerate() {
+        a.cmp(dword_ptr(ecx + 4 * n as i32), value as i32)?;
+        a.jne(zero)?;
+    }
+    a.mov(eax, TEST_CODEC_ID)?;
+    a.ret_1(20)?;
+    // ICM_DECOMPRESS_QUERY.
+    a.set_label(&mut query)?;
+    a.mov(ecx, p1)?;
+    a.cmp(dword_ptr(ecx + 16), u32::from_le_bytes(*b"TEST") as i32)?;
+    a.jne(refuse)?;
+    a.jmp(zero)?;
+    // ICM_DECOMPRESS, with an ICDECOMPRESS of 24 bytes.
+    a.set_label(&mut decompress)?;
+    a.cmp(p2, 24)?;
+    a.jne(refuse)?;
+    a.mov(ecx, p1)?;
+    a.mov(edx, dword_ptr(ecx + 8))?;
+    a.mov(al, byte_ptr(edx))?;
+    a.mov(edx, dword_ptr(ecx + 16))?;
+    a.mov(byte_ptr(edx), al)?;
+    a.jmp(zero)?;
+    // DllMain.
+    a.set_label(main)?;
+    a.mov(eax, 1)?;
+    a.ret_1(12)
+}
+
+// The data of `msvfw32_opens_a_codec_of_system_ini`.
+const VID_OPENED: u32 = 0x00;
+const VID_LOCATED: u32 = 0x04;
+const VID_FRAME: u32 = 0x08;
+const VID_PIXEL: u32 = 0x0C;
+const VID_NAME: u32 = 0x10;
+const VID_FORMAT: u32 = 0x20;
+const VID_OUTPUT: u32 = 0x48;
+const VID_END: u32 = 0x70;
+
+/// ICOpen and ICLocate find the codec that SYSTEM.INI's `[drivers32]`
+/// names, and ICSendMessage and ICDecompress reach it, as Mayday:
+/// Conflict Earth needs of pvez32.drv to start a campaign. ICClose lets
+/// its DLL go. A line whose file isn't there opens nothing.
+#[test]
+fn msvfw32_opens_a_codec_of_system_ini() {
+    let four = |name: &[u8; 4]| u32::from_le_bytes(*name) as i32;
+    let mut data = vec![0u8; VID_END as usize];
+    data[VID_FRAME as usize] = 0x5A;
+    data[VID_NAME as usize..][..11].copy_from_slice(b"TESTVID.DRV");
+    for (at, compression) in [(VID_FORMAT, four(b"TEST")), (VID_OUTPUT, 0)] {
+        let header = [40, 4, 4, 1 | 24 << 16, compression as u32, 48];
+        for (n, field) in header.into_iter().enumerate() {
+            data[at as usize + 4 * n..][..4].copy_from_slice(&field.to_le_bytes());
+        }
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", KERNEL32),
+        (
+            "MSVFW32.dll",
+            &["ICOpen", "ICLocate", "ICSendMessage", "ICDecompress", "ICClose"],
+        ),
+        ("KERNEL32.dll", &["GetModuleHandleA"]),
+    ];
+    let ic = |n: usize| OTHER + n;
+    let exe = program(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        let at = |offset: u32| l.at(offset) as i32;
+        let vidc = four(b"vidc");
+        // ICOpen, in capitals.
+        for arg in [2, four(b"TEST"), vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(0)))?;
+        a.mov(dword_ptr(l.at(VID_OPENED)), eax)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        // ICLocate by the frames' biCompression alone.
+        for arg in [2, at(VID_OUTPUT), at(VID_FORMAT), 0, vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(1)))?;
+        a.mov(dword_ptr(l.at(VID_LOCATED)), eax)?;
+        a.mov(ebx, 2)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        // A message the codec doesn't know: its own answer comes back.
+        for arg in [0, 0, 0x4007] {
+            a.push(arg)?;
+        }
+        a.push(dword_ptr(l.at(VID_LOCATED)))?;
+        a.call(l.import(ic(2)))?;
+        a.mov(ebx, 3)?;
+        a.cmp(eax, -1)?;
+        a.jne(fail)?;
+        // ICDecompress, which is cdecl.
+        for arg in [at(VID_PIXEL), at(VID_OUTPUT), at(VID_FRAME), at(VID_FORMAT), 0] {
+            a.push(arg)?;
+        }
+        a.push(dword_ptr(l.at(VID_LOCATED)))?;
+        a.call(l.import(ic(3)))?;
+        a.add(esp, 24)?;
+        check(a, fail, 4)?;
+        a.mov(ebx, 5)?;
+        a.cmp(byte_ptr(l.at(VID_PIXEL)), 0x5A)?;
+        a.jne(fail)?;
+        for (step, handle) in [(6, VID_OPENED), (7, VID_LOCATED)] {
+            a.push(dword_ptr(l.at(handle)))?;
+            a.call(l.import(ic(4)))?;
+            check(a, fail, step)?;
+        }
+        // The DLL went with the last handle.
+        a.push(at(VID_NAME))?;
+        a.call(l.import(ic(5)))?;
+        check(a, fail, 8)?;
+        // No codec takes other frames.
+        a.mov(dword_ptr(l.at(VID_FORMAT + 16)), four(b"ELSE"))?;
+        for arg in [2, at(VID_OUTPUT), at(VID_FORMAT), four(b"test"), vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(1)))?;
+        check(a, fail, 9)?;
+        // A line whose file isn't there.
+        for arg in [2, four(b"GONE"), vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(0)))?;
+        check(a, fail, 10)?;
+        exit(a, l, &mut fail)
+    });
+    let ini = "[drivers32]\r\nvidc.gone=gone.dll\r\nVIDC.TEST=testvid.drv\r\n";
+    let files = [
+        ("TESTVID.DRV", vfw_codec_dll()),
+        ("WINDOWS/SYSTEM.INI", ini.as_bytes().to_vec()),
+    ];
+    let mut cpu = machine("vfw_codec_ini", exe, CoreMode::Normal, &files);
+    let (code, _) = run(&mut cpu, 400);
+    assert_eq!(code, 0, "the program failed at step {code}");
+}
+
 const MSACM32_BUILT_IN: &[&str] = &[
     "acmDriverEnum",
     "acmDriverDetailsA",
@@ -1497,7 +1991,7 @@ fn acm_built_in_drivers(core: CoreMode) {
         .iter()
         .flat_map(|s| s.to_le_bytes())
         .collect();
-    let copyright = "Copyright (c) 1992-1998 Microsoft Corporation";
+    let copyright = "Part of rust-dos, free software under the GNU GPL";
     let codec = [0x0332_0000, 0x0400_0000];
     let expected = [
         built_in_details(

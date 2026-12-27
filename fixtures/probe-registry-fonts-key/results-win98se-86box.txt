@@ -1,0 +1,33 @@
+Windows 4.10 build 2222 platform 1
+RegOpenKeyExA(CurrentVersion, KEY_ENUMERATE_SUB_KEYS) = 0
+  exact subkey [31]: Fonts
+RegOpenKeyExA(HKLM\Software\Microsoft\Windows\CurrentVersion\Fonts, KEY_READ|KEY_SET_VALUE) = 0
+RegQueryInfoKeyA = 0 num_values=27 max_name=38 max_data=13
+  [0] type=1 Lucida Console (TrueType) = LUCON.TTF
+  [1] type=1 Marlett (TrueType) = MARLETT.TTF
+  [2] type=1 Tahoma = TAHOMA.TTF
+  [3] type=1 Tahoma Bold (TrueType) = TAHOMABD.TTF
+  [4] type=1 Arial (TrueType) = ARIAL.TTF
+  [5] type=1 Arial Bold (TrueType) = ARIALBD.TTF
+  [6] type=1 Arial Bold Italic (TrueType) = ARIALBI.TTF
+  [7] type=1 Arial Italic (TrueType) = ARIALI.TTF
+  [8] type=1 Courier New (TrueType) = COUR.TTF
+  [9] type=1 Courier New Bold (TrueType) = COURBD.TTF
+  [10] type=1 Courier New Bold Italic (TrueType) = COURBI.TTF
+  [11] type=1 Courier New Italic (TrueType) = COURI.TTF
+  [12] type=1 Times New Roman (TrueType) = TIMES.TTF
+  [13] type=1 Times New Roman Bold (TrueType) = TIMESBD.TTF
+  [14] type=1 Times New Roman Bold Italic (TrueType) = TIMESBI.TTF
+  [15] type=1 Times New Roman Italic (TrueType) = TIMESI.TTF
+  [16] type=1 WingDings (TrueType) = WINGDING.TTF
+  [17] type=1 Symbol (TrueType) = SYMBOL.TTF
+  [18] type=1 Arial Black (TrueType) = ARIBLK.TTF
+  [19] type=1 Comic Sans MS (TrueType) = COMIC.TTF
+  [20] type=1 Comic Sans MS Bold (TrueType) = COMICBD.TTF
+  [21] type=1 Impact (TrueType) = IMPACT.TTF
+  [22] type=1 Verdana (TrueType) = VERDANA.TTF
+  [23] type=1 Verdana Bold (TrueType) = VERDANAB.TTF
+  [24] type=1 Verdana Italic (TrueType) = VERDANAI.TTF
+  [25] type=1 Verdana Bold Italic (TrueType) = VERDANAZ.TTF
+  [26] type=1 Webdings (TrueType) = WEBDINGS.TTF
+done

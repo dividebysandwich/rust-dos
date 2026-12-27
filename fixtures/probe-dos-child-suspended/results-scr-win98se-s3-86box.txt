@@ -1,0 +1,135 @@
+GetVersion C0000A04
+        0 ms: WM_SIZE 00000000 01E00280
+       47 ms: WM_SHOWWINDOW 00000001 00000000
+      136 ms: WM_QUERYNEWPALETTE 00000000 00000000
+      244 ms: WM_ACTIVATEAPP 00000001 FFFE4B1D
+      306 ms: WM_NCACTIVATE 00000001 00000000
+      335 ms: WM_ACTIVATE 00000001 00000000
+      447 ms: WM_SETFOCUS 00000000 00000000
+      516 ms: WM_NCACTIVATE 00000000 00000000
+      645 ms: WM_ACTIVATE 00000000 00000000
+      713 ms: WM_ACTIVATEAPP 00000000 FFFEB9DD
+      799 ms: WM_KILLFOCUS 00000000 00000000
+DirectDraw
+  DirectDrawCreate 00000000
+     4986 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     5042 ms: WM_ACTIVATEAPP 00000001 00000000
+     5101 ms: WM_NCACTIVATE 00000001 00000000
+     5164 ms: WM_ACTIVATE 00000001 00000000
+     5249 ms: WM_SETFOCUS 00000000 00000000
+  SetCooperativeLevel 00000000
+     5529 ms: WM_DISPLAYCHANGE 00000010 01E00280
+  SetDisplayMode 00000000
+  primary 00000000
+  back buffer 00000000
+  off-screen surface in video memory 00000000
+     5712 ms: WM_NCACTIVATE 00000000 00000000
+     5731 ms: WM_ACTIVATE 00000000 00000000
+     5919 ms: WM_DISPLAYCHANGE 00000008 01E00280
+     6079 ms: WM_KILLFOCUS 00000000 00000000
+     6355 ms: WM_SIZE 00000001 00000000
+     6372 ms: WM_ACTIVATEAPP 00000000 FFFE6AF5
+  before: GetDisplayMode 00000000, 640x480 at 8 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  before: screen 640x480x8, foreground another, minimized, files 00, IsLost primary 887601C2 plain 887601C2
+  case A: CreateProcessA("C:\DSP\DSPW.COM A", flags 00000020)
+      359 ms: screen 640x480x8, foreground another, minimized, files 10, IsLost primary 887601C2 plain 887601C2
+     2425 ms: screen 640x480x8, foreground another, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+     2584 ms: the DOS program ended
+     3615 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     3641 ms: WM_NCACTIVATE 00200000 00000000
+     3657 ms: WM_ACTIVATE 00200001 00000000
+  after SetForegroundWindow: screen 640x480x8, foreground another, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after: GetDisplayMode 00000000, 640x480 at 8 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+       16 ms: WM_NCACTIVATE 00000001 00000000
+      291 ms: WM_SIZE 00000000 01E00280
+      299 ms: WM_SETFOCUS 00000000 00000000
+      316 ms: WM_ACTIVATE 00000001 00000000
+      440 ms: WM_DISPLAYCHANGE 00000010 01E00280
+      480 ms: WM_ACTIVATEAPP 00000001 FFFE6235
+      488 ms: WM_NCACTIVATE 00000001 00000000
+  then: screen 640x480x16, foreground ours, not minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after the window's restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  Restore: primary 00000000, plain 00000000
+  after Restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+  before: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+  before: screen 640x480x16, foreground ours, not minimized, files 00, IsLost primary 00000000 plain 00000000
+  case B: CreateProcessA("C:\DSP\DSPW.COM B", flags 0000002C)
+      120 ms: WM_NCACTIVATE 00000000 00000000
+      145 ms: WM_ACTIVATE 00000000 00000000
+      295 ms: WM_DISPLAYCHANGE 00000008 01E00280
+      405 ms: WM_KILLFOCUS 00000000 00000000
+      905 ms: WM_SIZE 00000001 00000000
+      950 ms: WM_ACTIVATEAPP 00000000 FFFD41D5
+     1025 ms: screen 640x480x8, foreground another, minimized, files 10, IsLost primary 887601C2 plain 887601C2
+     2045 ms: WM_QUERYNEWPALETTE 00000000 00000000
+     2054 ms: WM_NCACTIVATE 00200001 00000000
+     2070 ms: WM_ACTIVATE 00200001 00000000
+     2087 ms: screen 640x480x8, foreground ours, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+     2103 ms: the DOS program ended
+  after SetForegroundWindow: screen 640x480x8, foreground ours, minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after: GetDisplayMode 00000000, 640x480 at 8 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  ShowWindow(SW_RESTORE) and SetForegroundWindow
+      276 ms: WM_SIZE 00000000 01E00280
+      306 ms: WM_SETFOCUS 00000000 00000000
+      314 ms: WM_ACTIVATE 00000001 00000000
+      435 ms: WM_DISPLAYCHANGE 00000010 01E00280
+      474 ms: WM_ACTIVATEAPP 00000001 FFFE6235
+  then: screen 640x480x16, foreground ours, not minimized, files 11, IsLost primary 887601C2 plain 887601C2
+  after the window's restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 887601C2, back 887601C2, plain 887601C2
+    Lock of the back buffer 887601C2
+    color fill of the back buffer 887601C2
+    Flip 887601C2
+  Restore: primary 00000000, plain 00000000
+  after Restore: GetDisplayMode 00000000, 640x480 at 16 bits
+    IsLost: primary 00000000, back 00000000, plain 00000000
+    Lock of the back buffer 00000000
+    color fill of the back buffer 00000000
+    Flip 00000000
+     1975 ms: WM_DISPLAYCHANGE 00000008 01E00280
+     3655 ms: WM_DISPLAYCHANGE 00000010 01E00280
+     3820 ms: WM_DISPLAYCHANGE 00000008 01E00280
+Direct3DCreate8 00410080
+Direct3D 8, full screen
+  CreateDevice 8876086C
+     4334 ms: WM_NCACTIVATE 00000000 00000000
+     4350 ms: WM_ACTIVATE 00000000 00000000
+     4367 ms: WM_ACTIVATEAPP 00000000 FFFE6AF5
+     4383 ms: WM_KILLFOCUS 00000000 00000000
+ChangeDisplaySettings to 800x600x16: 0
+     4503 ms: WM_SHOWWINDOW 00000001 00000000
+     4540 ms: WM_ACTIVATEAPP 00000001 FFFE6AF5
+     4564 ms: WM_NCACTIVATE 00000001 00000000
+     4581 ms: WM_ACTIVATE 00000001 00000000
+     4597 ms: WM_SETFOCUS 00000000 00000000
+     4615 ms: WM_SIZE 00000000 01ED028C
+Direct3D 8, windowed
+  the desktop: 00000000, 800x600 format 24
+  CreateDevice 8876086C
+     5409 ms: WM_DISPLAYCHANGE 00000008 01E00280
+done

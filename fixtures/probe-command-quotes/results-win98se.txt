@@ -1,0 +1,29 @@
+C:\>"C:\Program Files\SHOW.COM" a b
+SHOW: a b
+C:\>"C:\Program Files"\SHOW.COM c d
+SHOW: c d
+C:\>"C:\Program Files\T.BAT" e f
+["C:\Program Files\T.BAT"] [e]
+C:\>"DIR" /W C:\WIN98
+Bad command or file name
+C:\>""
+C:\>"C:"
+C:\>"C:\Program Files\SHOW.COM"x y
+Bad command or file name
+C:\>"SHOW"
+SHOW:
+C:\>"SHOW.COM" z
+SHOW: z
+C:\>LH "C:\Program Files\SHOW.COM" q
+SHOW: q
+C:\>"C:\Program Files\SHOW"
+SHOW:
+C:\>"D:"
+D:\>"ECHO" hi
+Bad command or file name
+D:\>"CD"
+Bad command or file name
+D:\>"" SHOW
+Bad command or file name
+D:\>  ""
+D:\>

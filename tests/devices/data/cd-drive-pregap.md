@@ -25,3 +25,9 @@ on one line, without its address. It shows:
 
 `sectors_whose_edc_fails_are_read_errors` in `ide_tests.rs` checks
 the last against the emulated drive.
+`the_first_track_s_pregap_that_the_image_doesn_t_keep_reads_as_zeros`
+checks LBA -100 to -1 of an image without the pregap, which read as the
+drive read them, and
+`the_first_track_s_pregap_that_the_image_doesn_t_keep_fails` the
+pregap's senses with `-pregap unreadable`: those of LBA -150 to -101 as
+the drive gives them, and for LBA -100 to -1 the unreadable sector's.

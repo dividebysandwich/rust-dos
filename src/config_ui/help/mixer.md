@@ -3,7 +3,10 @@
 The volume of all sound together. **100%** plays the sound as the cards
 make it; up to **200%** makes quiet games louder.
 
-The game keeps playing on this page, so you hear the change at once.
+While the game waits behind this window, this page plays the last
+seconds of each sound source over again, at the volumes set here, so you
+hear a change at once. **Space** (a gamepad's Start, or the RetroPad's
+Y) runs the game instead, and again pauses it.
 
 > **Ctrl+F8** turns all sound off and on while a game runs.
 > **Ctrl+Shift+F7** and **Ctrl+Shift+F8** turn this volume down and up

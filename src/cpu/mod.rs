@@ -46,19 +46,36 @@ enum Placement {
     High(u16),
 }
 
+/// Where an MZ file's load module ends in the file (`bytes`, with at
+/// least the header's first 10 bytes): at the end of its last 512-byte
+/// page, or of the file if that comes first, and not before the header's
+/// end. DOS reads whole pages: the count of bytes in the last page
+/// (offset 2) takes no part. MS-DOS 4.0's EXEC (`exec_save_start`) sizes
+/// the module as the pages less the header and reads that much, and
+/// accepts a file that ends less than a page short of it. Stunt Island's
+/// `STUNT.EXE` keeps the last 54 bytes of its start-up code past the
+/// count of its last page, up to the end of the file (#2858). Bound
+/// programs, such as DOS extenders, keep more data (their protected-mode
+/// image) after the module, which they read from the file themselves. A
+/// header of no pages counts the whole file.
+pub(crate) fn mz_module_end(bytes: &[u8]) -> usize {
+    let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
+    let (pages, header) = (word(4), word(8) * 16);
+    let end = match pages {
+        0 => bytes.len(),
+        p => p * 512,
+    };
+    end.clamp(header.min(bytes.len()), bytes.len())
+}
+
 /// The paragraphs a program needs to start: its PSP, its code, and for a
 /// COM file a stack, for an EXE file the memory its header asks for. An
 /// EXE file's image is cut at the end of the file, as `load_exe` cuts it.
 pub(crate) fn program_paras(bytes: &[u8]) -> u16 {
     if bytes.len() >= 0x20 && &bytes[0..2] == b"MZ" {
         let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
-        let (last_page, pages, header, min_alloc) = (word(2), word(4), word(8), word(10));
-        let module = match (pages, last_page) {
-            (0, _) => bytes.len(),
-            (p, 0) => p * 512,
-            (p, l) => (p - 1) * 512 + l,
-        }
-        .min(bytes.len());
+        let (header, min_alloc) = (word(8), word(10));
+        let module = mz_module_end(bytes);
         (0x10 + module.saturating_sub(header * 16).div_ceil(16) + min_alloc).min(0xFFFF) as u16
     } else {
         (0x10 + bytes.len().div_ceil(16) + 0x20).min(0x1000) as u16
@@ -176,15 +193,16 @@ impl CpuModel {
 
     /// The most `cycles=auto` gives a real-mode program for its frames, in
     /// instructions per ms: what the model ran. `autospeed`'s least speed
-    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions
-    /// per ms for each MHz. At that rate the 486DX2-66, the 486 most PCs
-    /// of 1993 and 1994 had, runs 52,800. The 386 does about half the
-    /// 486's work a clock, so a 386DX-40 runs 16,000. The Pentium does
-    /// about twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), more
-    /// than hosts run the emulator at, and the later models more still:
-    /// they have none. A real-mode game paces its main loop by the timer
-    /// ticks a pass takes, and at a speed past its CPU's a pass can end
-    /// inside one tick: Ultimate Domain divides by the count (#1813).
+    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions per
+    /// ms for each MHz. At that rate the 486DX2-66, the 486 most PCs of
+    /// 1993 and 1994 had, runs 52,800. The 386 does about half the 486's
+    /// work a clock, so a 386DX-40 runs 16,000. The Pentium does about
+    /// twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), and the later
+    /// models more still: they have none here, and an old program stays
+    /// within what the recompiler gives it (`autospeed::REAL_HOST_MOST`). A
+    /// real-mode game paces its main loop by the timer ticks a pass takes,
+    /// and at a speed past its CPU's a pass can end inside one tick:
+    /// Ultimate Domain divides by the count (#1813).
     pub fn auto_real_most(self) -> Option<u32> {
         match self {
             CpuModel::I386 => Some(16_000),
@@ -274,14 +292,20 @@ impl CpuModel {
     pub fn is_p6(self) -> bool {
         self >= CpuModel::PentiumPro
     }
+
+    /// Whether it has CR4.PCE and RDPMC: a Pentium MMX or a P6 (Intel SDM
+    /// Vol. 2B `RDPMC`, Vol. 3A §2.5). Original Pentium and AMD K6-2 leave
+    /// CR4 bit 8 reserved (AMD-K6-2 Processor Data Sheet, pub. 21850).
+    pub fn has_rdpmc(self) -> bool {
+        self.is_p6() || self == CpuModel::PentiumMmx
+    }
 }
 
 /// Which core runs the instructions (the `core` setting).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CoreMode {
-    /// The interpreter until a program switches to protected mode, then
-    /// the dynamic recompiler until that program ends, as DOSBox's
-    /// `core=auto` does.
+    /// The dynamic recompiler where translated code can run on this host
+    /// (`dynrec::usable`), else the interpreter.
     #[default]
     Auto,
     /// The dynamic recompiler throughout.
@@ -402,6 +426,8 @@ pub const CR0_PG: u32 = 0x8000_0000;
 /// CR4 bits (Pentium): RDTSC only at level 0 (TSD), and 4 MB pages (PSE).
 pub const CR4_TSD: u32 = 0x0000_0004;
 pub const CR4_PSE: u32 = 0x0000_0010;
+/// CR4 bit (Pentium MMX, P6): RDPMC allowed at any privilege level (PCE).
+pub const CR4_PCE: u32 = 0x0000_0100;
 /// CR4 bits (Pentium III): the system saves the SSE state with FXSAVE, so
 /// SSE instructions run (OSFXSR), and handles #XM, so unmasked SSE
 /// exceptions raise it rather than #UD (OSXMMEXCPT).
@@ -522,7 +548,10 @@ pub struct Cpu {
     pub k6: K6Msrs,
     /// Debug registers. The instruction breakpoints DR7 enables raise
     /// debug exceptions (`instruction_breakpoint`); data and I/O
-    /// breakpoints are stored, with nothing behind them.
+    /// breakpoints are stored, with nothing behind them. DR6 and DR7
+    /// are held without the reserved bits the processor fixes, and MOV
+    /// reads them with those bits (`read_debug_reg`). DR4 and DR5 go
+    /// unused: MOV reaches DR6 and DR7 through them (`debug_reg_index`).
     pub dr: [u32; 8],
     pub gdtr: DescTable,
     pub idtr: DescTable,
@@ -562,6 +591,14 @@ pub struct Cpu {
     /// RebootShell: the machine reboots instead of only the shell
     /// starting again.
     pub reboot: bool,
+    /// Set with the state RebootShell by the shell's program as it ends
+    /// itself (AH=4Ch, 31h and their like) or DOS ends it at a divide
+    /// overflow: `load_shell` then leaves DOS's memory as it is, and starts
+    /// it over in every other case.
+    pub ended_itself: bool,
+    /// Set when the DPMI host ends a client that can't go on: DOS's memory
+    /// starts over once the shell is back, though DOS ends the program.
+    pub client_aborted: bool,
     /// The secondary COMMAND.COMs running, the innermost last.
     pub secondary_shells: Vec<crate::command_com::SecondaryShell>,
     /// Set while a command line of a secondary COMMAND.COM runs: what it
@@ -626,11 +663,22 @@ pub struct Cpu {
     /// How many programs have been loaded, for telling whether a game's
     /// commands started one (`games::ActiveGame::done`).
     pub programs_loaded: u64,
+    /// Whose the last command line is, for what it may do with the host.
+    pub actor: crate::host_guard::Actor,
+    /// A program has run in this machine, or a state was loaded: what is
+    /// typed can be the program's from then on.
+    pub guest_ran: bool,
     /// The programs started and ended, for the debugger.
     pub programs: ProgramEvents,
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
     /// next instruction has run.
     pub irq_shadow: bool,
+    /// Hardware interrupts delivered so far, with the mouse handler calls
+    /// and typed keystrokes that stand in for one: the debugger tells by
+    /// it whether one ended a HLT during a call.
+    pub interrupts_taken: u64,
+    /// The mouse as it was when the CPU halted (`exec::mouse_moved`).
+    pub halt_mouse: (i32, i32, u8, i16, i16),
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -653,9 +701,8 @@ pub struct Cpu {
     pub hle_retry: bool,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
+    /// A program switched to protected mode since it started: `cycles=auto`
+    /// runs it at max speed until it ends.
     pub pm_latched: bool,
     /// How many instructions of 16-bit code with an operand-size or
     /// address-size prefix (66h, 67h) the running program has run since
@@ -809,7 +856,7 @@ use std::path::PathBuf;
 /// the sound cards' resources as SET lines in AUTOEXEC.BAT would (the
 /// configuration can change the cards).
 fn default_environment() -> Vec<(String, String)> {
-    let gus = crate::gus::GusConfig::default();
+    let gus = crate::ultrasnd::installed(crate::gus::GusConfig::default());
     vec![
         // Z: holds COMMAND.COM, as in DOSBox.
         ("PATH".to_string(), "C:\\;Z:\\".to_string()),
@@ -874,6 +921,8 @@ impl Cpu {
             almanac: Default::default(),
             startup: crate::boot::Startup::default(),
             reboot: false,
+            ended_itself: false,
+            client_aborted: false,
             secondary_shells: Vec::new(),
             secondary: None,
             stdout_capture: None,
@@ -904,8 +953,12 @@ impl Cpu {
             bios_wait_until: None,
             process_stack: Vec::new(),
             programs_loaded: 0,
+            actor: Default::default(),
+            guest_ran: false,
             programs: ProgramEvents::default(),
             irq_shadow: false,
+            interrupts_taken: 0,
+            halt_mouse: (0, 0, 0, 0, 0),
             // 64K direct-mapped slots (~3.5 MB): comfortably large for any
             // DOS program's hot working set.
             decode_cache: InstrCache::new(16),
@@ -931,36 +984,35 @@ impl Cpu {
         })
     }
 
-    /// Whether the dynamic recompiler runs the instructions now: always
-    /// with `core=dynamic`, and with `core=auto` once the running program
-    /// has switched to protected mode or while the CPU is in big real mode
-    /// (`big_real`). Never on a host it has no code generator for.
-    #[inline(always)]
+    /// Whether the dynamic recompiler runs the instructions: never on a
+    /// host it has no code generator for, and with `core=auto` only where
+    /// the host also lets translated code run. The core changes between
+    /// batches only (`exec::run_batch`).
     pub fn dynamic_active(&self) -> bool {
-        crate::dynrec::AVAILABLE
-            && match self.core {
-                CoreMode::Dynamic => true,
-                CoreMode::Auto => self.pm_latched || self.big_real(),
-                CoreMode::Normal => false,
-            }
+        match self.core {
+            CoreMode::Auto => crate::dynrec::usable(),
+            CoreMode::Dynamic => crate::dynrec::AVAILABLE,
+            CoreMode::Normal => false,
+        }
     }
 
-    /// Real mode with a data segment whose limit is above 64 KB ("big
-    /// real mode"). Only code that switched to protected mode sets such a
-    /// limit, and a load in real mode keeps it, so the program running now
-    /// may not have switched itself: Ultima VII's U7.EXE runs in the 4 GB
-    /// limits MAINMENU.EXE set before it ended, as on a real machine. Such
-    /// a program was written for a 386, as a protected-mode one was, and
-    /// `core=auto` runs it on the recompiler too. The limits stay until
-    /// something switches to protected mode again and sets others, so the
-    /// programs after it do as well, as they all do after the first
-    /// switch under DOSBox's `core=auto`.
-    #[inline(always)]
-    pub fn big_real(&self) -> bool {
-        !self.pe()
-            && [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
+    /// Whether the running program is an old one, written for the speeds
+    /// of its day (`autospeed::REAL_HOST_MOST`): a real-mode one, except in
+    /// big real mode.
+    ///
+    /// That is real mode with a data segment whose limit is above 64 KB.
+    /// Only code that switched to protected mode sets such a limit, and a
+    /// load in real mode keeps it: Ultima VII's U7.EXE runs in the 4 GB
+    /// limits MAINMENU.EXE set before it ended, as on a real machine. A
+    /// program that uses them runs 386 code (`code386`). One that doesn't
+    /// was only started after one that did.
+    pub fn old_program(&self) -> bool {
+        let big = || {
+            [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
                 .iter()
                 .any(|&s| self.seg[s as usize].limit > 0xFFFF)
+        };
+        !self.pm_latched && (self.code386 < crate::autospeed::CODE386 || !big())
     }
 
     /// Switch the FPU between exact and fast arithmetic (`fpu_fast`). The
@@ -1056,6 +1108,7 @@ impl Cpu {
         if psp > cover {
             self.resident_upper.push(psp);
             self.bus.xms.keep_resident();
+            self.ended_itself = true;
             self.bus.log_string(&format!("[DOS] TSR: resident in upper memory at {:04X}", psp));
             return;
         }
@@ -1070,11 +1123,13 @@ impl Cpu {
                 s.saturating_add(1).saturating_add(m.size)
             });
         if end >= crate::mcb::low_end(&self.bus) {
+            // What it hooked goes with it (`ended_itself` stays unset).
             self.bus
                 .log_string("[DOS] TSR: no memory left above it, not keeping it resident");
             return;
         }
         self.resident_end = end;
+        self.ended_itself = true;
         self.bus.xms.keep_resident();
         self.bus.log_string(&format!(
             "[DOS] TSR: resident up to {:04X}, programs now load at {:04X}",
@@ -1160,6 +1215,9 @@ impl Cpu {
         // sockets.
         crate::dpmi::process_ended(self, psp);
         crate::win32::process_ended(self, psp);
+        crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
+        crate::ultrasnd::program_ended(&mut self.bus, psp);
+        crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);
         }
@@ -1174,6 +1232,7 @@ impl Cpu {
             return true;
         }
         self.errorlevel = code;
+        self.ended_itself = true;
         self.state = CpuState::RebootShell;
         false
     }
@@ -1392,8 +1451,7 @@ impl Cpu {
 
     /// Back to the parent's context `context`, taken off `process_stack`.
     fn restore_context(&mut self, context: ProcessContext) {
-        // The program ended: `core=auto` goes back to the interpreter and
-        // `cycles=auto` to the real-mode speed.
+        // The program ended: `cycles=auto` goes back to the real-mode speed.
         self.pm_latched = false;
         self.code386 = context.code386;
         self.os_idles = false;
@@ -1490,7 +1548,9 @@ impl Cpu {
     pub fn set_tsc_speed(&mut self, speed: crate::timer::CpuSpeed) {
         let hz = match speed {
             crate::timer::CpuSpeed::Fixed(_) => None,
-            crate::timer::CpuSpeed::Max | crate::timer::CpuSpeed::Auto(_) => self.model.tsc_hz(),
+            crate::timer::CpuSpeed::Max
+            | crate::timer::CpuSpeed::Auto(_)
+            | crate::timer::CpuSpeed::Range(_) => self.model.tsc_hz(),
         };
         self.bus.clock.set_tsc_hz(hz);
     }
@@ -1750,6 +1810,7 @@ impl Cpu {
     fn install_bios_traps(&mut self) {
         let resident = self.resident_memory();
         crate::bios::restore_ivt(&mut self.bus, &resident);
+        crate::dos_data::write_missing_driver_code(&mut self.bus);
     }
 
     /// After the PICs were put back as the BIOS leaves them: the IRQs of
@@ -1809,6 +1870,9 @@ impl Cpu {
         crate::mcb::build_upper(&mut self.bus);
         self.resident_end = crate::mcb::first_free(&self.bus);
         self.resident_upper.clear();
+        // What the resident programs hooked in DOS's data goes with them.
+        crate::dos_data::write(&mut self.bus);
+        crate::dos_data::write_driver_code(&mut self.bus);
         self.bus.log_string(&format!(
             "[DOS] Conventional memory for this machine: {} KB from {:04X}, resident programs dropped",
             (crate::mcb::conventional_end(&self.bus) - self.resident_end - 1) as usize * 16 / 1024,
@@ -1820,6 +1884,9 @@ impl Cpu {
     /// (7 on a monochrome adapter), 80 columns by 25 rows, page 0.
     fn prompt_text_mode(&self) -> bool {
         let bus = &self.bus;
+        if bus.voodoo_output() || bus.toadforce_shows() {
+            return false;
+        }
         let mode = if bus.vga.setup().mono() { 0x07 } else { 0x03 };
         let rows_ok = !bus.vga.adapter.ega_bios() || bus.read_8(0x0484) == 24;
         (bus.read_8(0x0449) & 0x7F) == mode
@@ -1831,6 +1898,10 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        let ended_itself = std::mem::take(&mut self.ended_itself);
+        let client_aborted = std::mem::take(&mut self.client_aborted);
+        self.bus.glide.forget_programs();
+        self.bus.file_trouble.forget_programs();
         // The shell's program has ended: COMMAND.COM reloads its
         // transient part if the program wrote over it.
         crate::shell::transient_ended(self);
@@ -1839,8 +1910,9 @@ impl Cpu {
         // explicitly close a running process have no parent context to do so.
         self.current_psp = 0;
         // DOS keeps the verify and Ctrl+Break flags as the last program or
-        // command set them (AH=2Eh, AX=3301h), unless a system booted from
-        // a disk had the memory.
+        // command set them (AH=2Eh, AX=3301h), also where its data is
+        // written afresh below, unless a system booted from a disk had the
+        // memory.
         let verify_flag = crate::dos_data::address(crate::dos_data::VERIFY_FLAG);
         let break_flag = crate::dos_data::address(crate::dos_data::BREAK_FLAG);
         let (verify, ctrl_break) = if self.bus.boot.is_some() {
@@ -1869,8 +1941,8 @@ impl Cpu {
             self.resident_upper.clear();
             self.bus.log_string("[BOOT] The booted system is off; DOS starts again");
         }
-        // No program runs: `core=auto` is back on the interpreter, and the
-        // dynamic recompiler's code for the last program goes.
+        // No program runs: the dynamic recompiler's code for the last one
+        // goes.
         self.pm_latched = false;
         self.code386 = 0;
         self.os_idles = false;
@@ -1884,13 +1956,18 @@ impl Cpu {
         // We use 0x100 because .COM files (and our shell) expect to run there.
         let start_addr = SHELL_SEGMENT as usize * 16 + 0x100;
 
-        // Clear RAM
-        // 0x0000-0x03FF is the IVT.
-        // 0x0400-0x04FF is the BIOS Data Area (BDA).
-        // If we zero those, the system dies. The first MCB and resident TSRs
-        // sit above.
-        self.bus
-            .fill_ram(0x0500..crate::mcb::first_mcb(&self.bus) as usize * 16, 0);
+        // What a program that ended leaves below the first MCB stays there,
+        // as MS-DOS clears none of it (fixtures/probe-dos-load-memory):
+        // DOS's data, which resident programs may have changed, and what
+        // programs leave each other at 0500h. DOS starts over in memory
+        // that a booted system had, and also when no program ended itself or
+        // a DPMI client was ended: one that was stopped may have left it in
+        // any state.
+        let mut afresh = booted || !ended_itself || client_aborted;
+        if afresh {
+            let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
+            self.bus.fill_ram(0x0500..first_mcb, 0);
+        }
 
         // No program is running: every paragraph above the resident TSRs is
         // available for allocation, and upper memory but for the TSRs loaded
@@ -1901,6 +1978,7 @@ impl Cpu {
             None => {
                 self.bus
                     .log_string("[DOS] MCB chain corrupt, dropping resident programs");
+                afresh = true; // What they hooked in DOS's data goes too.
                 crate::mcb::init_empty(&mut self.bus);
                 self.resident_end = crate::mcb::first_free(&self.bus);
             }
@@ -1919,6 +1997,7 @@ impl Cpu {
         );
         if !crate::mcb::release_upper(&mut self.bus, &resident) {
             self.bus.log_string("[DOS] Upper memory chain corrupt, dropping the programs loaded high");
+            afresh = true;
             self.resident_upper.clear();
         }
 
@@ -1974,9 +2053,12 @@ impl Cpu {
             }
             None => {
                 // Clear text VRAM so we don't show leftover text from the
-                // last program's other mode.
+                // last program's other mode: spaces in light grey, as a
+                // mode set leaves it. The teletype keeps a cell's
+                // attribute, so in cells of 00h the shell's and the next
+                // program's text would be black on black.
                 self.bus.vga.vram_text.fill(0);
-                self.bus.text_mem_mut().fill(0);
+                self.bus.text_mem_mut().as_chunks_mut::<2>().0.fill([0x20, 0x07]);
             }
         }
         self.bus.vga.mark_dirty_full();
@@ -2035,6 +2117,10 @@ impl Cpu {
         // The loops of a program that ends here get their summaries.
         crate::win32::trace::flush(self);
         self.bus.win32.reset();
+        // Under builtin_windows=auto the built-in Windows' files go with
+        // its last program, also when the frontend closed it or it aborted,
+        // which don't pass through win32::process_ended.
+        crate::win32::dll_files::sync(&mut self.bus);
         // The addresses of its values mean nothing to the next program.
         self.bus.freezes.clear();
         if self.bus.ems.is_some() {
@@ -2050,10 +2136,15 @@ impl Cpu {
 
         self.bus.disk.close_all_files();
         crate::dos_files::write_table(&mut self.bus);
-        crate::dos_data::write(&mut self.bus);
-        crate::dos_data::write_driver_code(&mut self.bus);
-        self.bus.write_8(verify_flag, verify);
-        self.bus.write_8(break_flag, ctrl_break);
+        if afresh {
+            crate::dos_data::write(&mut self.bus);
+            crate::dos_data::write_driver_code(&mut self.bus);
+            self.bus.write_8(verify_flag, verify);
+            self.bus.write_8(break_flag, ctrl_break);
+        }
+        // Until the next DOS call writes the SDA, nothing in it counts as a
+        // program's.
+        self.bus.sda_written = None;
 
         // With expanded memory, DOS runs in virtual-8086 mode under the
         // built-in monitor, as under EMM386.
@@ -2074,22 +2165,52 @@ impl Cpu {
     }
 
     /// The contents of a program or batch file, on any drive: a host
-    /// directory, a disk or CD image or a drive held in memory. Reading it
-    /// takes the time the drive's speed says.
+    /// directory, a disk or CD image or a drive held in memory. Reading
+    /// what DOS's EXEC reads takes the time the drive's speed says
+    /// (`diskio::program_image_len`).
     pub(crate) fn read_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
-        let bytes = self.bus.disk.file_data(filename)?.read().ok()?;
+        self.read_program(filename, false)
+    }
+
+    /// `read_program_file` of a Windows program that the built-in Windows
+    /// loads: reading what its loader reads takes the drive's time.
+    pub(crate) fn read_module_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.read_program(filename, true)
+    }
+
+    fn read_program(&mut self, filename: &str, windows: bool) -> Option<crate::memfs::Bytes> {
+        let bytes = self.peek_program_file(filename)?;
+        let image = crate::diskio::program_image_len(&bytes, windows);
+        self.charge_program_read(filename, image as u32);
+        Some(bytes)
+    }
+
+    /// `read_program_file` without the drive's time, for a file that may
+    /// be passed over after a look at its headers: its caller charges
+    /// what it read (`charge_program_read`).
+    pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.bus.disk.program_data(filename)?.read().ok()
+    }
+
+    /// Charge the drive of the program file `filename` for opening it and
+    /// reading its first `bytes`, at the speed the drive's setting says.
+    pub(crate) fn charge_program_read(&mut self, filename: &str, bytes: u32) {
         if let Some(drive) = self.bus.disk.drive_of(filename) {
             let key = self.bus.disk.file_key(filename);
             let access = crate::disknoise::Access::File { write: false, key };
-            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes.len() as u32, access);
+            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes, access);
+            self.bus.cd_path_read(filename, bytes);
         }
-        Some(bytes)
     }
 
     /// Start the built-in DOS as the session does (`startup`): the shell,
     /// the box above its first prompt, then the startup's command lines
     /// and batch files.
     pub fn start_dos(&mut self) {
+        // The folder that was C: until the configuration's drives were
+        // mounted isn't the machine's.
+        self.bus.disk.forget_unmounted();
+        self.startup.refused.clear();
         self.load_shell();
         if self.post_mode != crate::post::PostMode::Off {
             // The box comes when the POST ends.
@@ -2101,6 +2222,7 @@ impl Cpu {
         for item in self.startup.commands.clone() {
             match item {
                 crate::boot::StartupItem::Lines(lines) => self.queue_batch_lines(&lines),
+                crate::boot::StartupItem::HostLines(lines) => self.queue_host_lines(&lines),
                 crate::boot::StartupItem::BatchFile(file) => {
                     self.queue_batch_file(&file);
                 }
@@ -2120,15 +2242,31 @@ impl Cpu {
         true
     }
 
+    /// Run the player's own command lines once the batch lines queued
+    /// before them have run: their configuration's [autoexec].
+    pub fn queue_host_lines<I, S>(&mut self, lines: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.batch.append_lines(lines, crate::host_guard::Actor::Host);
+    }
+
+    /// A program starts in this machine (`guest_ran`).
+    pub fn guest_runs(&mut self) {
+        crate::savestate::owners::guest_runs();
+        self.guest_ran = true;
+        self.actor = crate::host_guard::Actor::Guest;
+    }
+
     /// Run shell command lines once the batch lines queued before them
-    /// have run, as if they were a batch file: the config's [autoexec], a
-    /// game's commands.
+    /// have run, as if they were a batch file: a game's commands.
     pub fn queue_batch_lines<I, S>(&mut self, lines: I)
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        self.batch.append_lines(lines);
+        self.batch.append_lines(lines, crate::host_guard::Actor::Guest);
     }
 
     /// Start the batch file `filename` with the parameters `args`, `name`
@@ -2141,6 +2279,8 @@ impl Cpu {
         };
         self.bus.log_string(&format!("[BATCH] Starting {} ({} bytes)", filename, bytes.len()));
         self.batch.start_file(name, &bytes, args, call);
+        let path = self.bus.disk.qualify_path(filename);
+        self.batch.started_from(path.unwrap_or_default());
         true
     }
 
@@ -2148,6 +2288,8 @@ impl Cpu {
     /// programs with all of memory, or for EXEC, into the block allocated
     /// for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
+        // From the shell or the host: the file may be new (`look_again`).
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2164,6 +2306,7 @@ impl Cpu {
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2187,6 +2330,11 @@ impl Cpu {
     }
 
     fn load_program_bytes(&mut self, filename: &str, bytes: &[u8], placement: Placement) -> bool {
+        // Those on Z: are rust-dos's own.
+        let path = self.bus.disk.qualify_path(filename);
+        if !path.is_some_and(|path| path.starts_with("Z:")) {
+            self.guest_runs();
+        }
         self.programs_loaded += 1;
         self.bus.log_string(&format!(
             "[DOS] Loading {} ({} bytes)",
@@ -2233,8 +2381,9 @@ impl Cpu {
         if loaded && !matches!(placement, Placement::Child(_)) {
             // A program started from the shell gets the master environment
             // in the shell's environment area. (EXEC gives a child its own
-            // copy of the parent's environment.)
-            let path = self.program_path(filename);
+            // copy of the parent's environment.) COMMAND.COM runs it by
+            // its path in 8.3 names (fixtures/probe-dos-command-line).
+            let path = crate::win32::short_path(self, &self.program_path(filename));
             self.apply_env_rules();
             let mut block = self.environment_block(&path);
             let layout = crate::dos_data::layout(&self.bus);
@@ -2280,7 +2429,7 @@ impl Cpu {
         // brings its own host. In a DOS machine of the built-in Windows the
         // host is Windows', which no DOS extender gets past.
         let own = loaded
-            && !crate::win32::dosvm::running(&self.bus.win32)
+            && !crate::win32::dosvm::dos_turn(&self.bus.win32)
             && crate::dpmi::passes_over(bytes);
         if loaded && (own || !matches!(placement, Placement::Child(_))) {
             if own && self.bus.dpmi.enabled {
@@ -2294,6 +2443,7 @@ impl Cpu {
     /// The program file `bytes`, read from `filename`, as a game fix
     /// patches it before it loads, or None when no fix applies.
     fn patch_at_load(&mut self, filename: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+        self.bus.log_listed_misses(crate::game_fixes::Start::Dos, filename, bytes);
         if !self.bus.game_fixes {
             return None;
         }
@@ -2308,6 +2458,7 @@ impl Cpu {
             "[game fix] {}: {} ({}): {} patched as it loads",
             fix.name, fix.game, fix.reason, filename
         ));
+        self.bus.game_fix_applied(fix.name);
         Some(patched)
     }
 
@@ -2418,14 +2569,9 @@ impl Cpu {
     }
 
     /// Write a program's command tail to its PSP (offset 80h: length, the
-    /// text, CR). DOS passes the arguments with their leading space.
+    /// text, CR): `args` as `exec::command_tail` has them.
     pub fn set_command_tail(&mut self, psp: u16, args: &str) {
-        let args = args.trim();
-        let mut tail = Vec::new();
-        if !args.is_empty() {
-            tail.push(b' ');
-            tail.extend(crate::dosstr::to_bytes(args).into_iter().take(125));
-        }
+        let tail = crate::exec::command_tail(args);
         let psp_phys = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_write_8(psp_phys + 0x80, tail.len() as u8);
         self.bus.guest_write_bytes(psp_phys + 0x81, &tail);
@@ -2480,16 +2626,9 @@ impl Cpu {
         let reloc_offset = u16::from_le_bytes([bytes[24], bytes[25]]) as usize;
 
         // Bound extenders keep data after the MZ load module, which they
-        // read themselves. As in load_exe, only copy the bytes the header
+        // read themselves. As in load_exe, only copy the pages the header
         // counts; loading the whole file can overwrite the caller's memory.
-        let pages = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
-        let last_page = u16::from_le_bytes([bytes[2], bytes[3]]) as usize;
-        let module_len = match (pages, last_page) {
-            (0, _) => bytes.len(),
-            (p, 0) => p * 512,
-            (p, l) => (p - 1) * 512 + l,
-        };
-        let image_end = module_len.clamp(header_size, bytes.len());
+        let image_end = mz_module_end(&bytes);
 
         // Copy image bytes directly at load_segment:0000 — no PSP, no offset.
         let image_phys = self.get_physical_addr(load_segment, 0) as u32;
@@ -2536,7 +2675,7 @@ impl Cpu {
         let start_offset = 0x100; // COM files always start at 100h
         // The program's segment is its block, up to 64 KB: EXEC may have
         // given a COM child a smaller one with another block's MCB right
-        // after it, which the clearing below and the stack mustn't reach.
+        // after it, which the stack mustn't reach.
         let top = self.memory_top(placement, load_segment);
         let segment_bytes = ((top - load_segment) as usize * 16).min(0x10000);
         if top - load_segment < program_paras(bytes) {
@@ -2546,10 +2685,6 @@ impl Cpu {
             ));
             return false;
         }
-
-        // Clear the program's segment (simulating clean load)
-        let phys_start_seg = self.get_physical_addr(load_segment, 0) as u32;
-        self.bus.guest_fill(phys_start_seg, segment_bytes, 0);
 
         // Re-install the HLE Interrupt Vectors — but ONLY for the top-level
         // load. A nested EXEC (segment.is_some()) must preserve the parent's
@@ -2573,16 +2708,12 @@ impl Cpu {
         self.set_ss(load_segment); // Stack is in the same segment
         self.set_ip(0x100); // Entry Point
         self.set_sp((segment_bytes - 2) as u16); // End of the segment
+        // DOS pushes a 0, so that a RET ends the program through PSP:0000.
+        let stack = self.get_physical_addr(load_segment, self.sp()) as u32;
+        self.bus.guest_write_16(stack, 0);
 
         // Setup PSP (Program Segment Prefix) at CS:0000
-        let psp_phys = self.get_physical_addr(load_segment, 0) as u32;
-
-        // Offset 0x00: INT 20h (Exit Program)
-        self.bus.guest_write_bytes(psp_phys, &[0xCD, 0x20]);
-
-        // Offset 0x02: Top of Memory (Segment): the end of conventional
-        // memory (640 KB), or of the block allocated for the program.
-        self.bus.guest_write_16(psp_phys + 2, top);
+        let psp_phys = self.start_psp(placement, load_segment, top);
 
         // [0x06] Bytes in Segment (CP/M compatibility)
         self.bus.guest_write_bytes(psp_phys + 6, &[0x03, 0x00]);
@@ -2614,6 +2745,33 @@ impl Cpu {
         true
     }
 
+    /// Start the PSP of a program at the segment `psp`, whose memory ends
+    /// at the segment `top`, and return its address. A child gets its
+    /// parent's in the bytes that DOS has no use for. Up to 7Bh they are 0
+    /// in a program from the prompt (fixtures/probe-dos-load-memory). 7Ch
+    /// to 7Fh, behind the second FCB, are written then by DOS or by
+    /// COMMAND.COM, with what the probe can't tell. rust-dos leaves what
+    /// was in memory there.
+    fn start_psp(&mut self, placement: Placement, psp: u16, top: u16) -> u32 {
+        let at = self.get_physical_addr(psp, 0) as u32;
+        self.bus.guest_fill(at, 0x7C, 0);
+        if matches!(placement, Placement::Child(_)) {
+            let parent = self.get_physical_addr(self.current_psp, 0) as u32;
+            for unused in [0x3C..0x40, 0x42..0x50, 0x53..0x5C, 0x7C..0x80] {
+                for i in unused {
+                    let byte = self.bus.guest_read_8(parent + i);
+                    self.bus.guest_write_8(at + i, byte);
+                }
+            }
+        }
+        // 00h: INT 20h, which ends the program.
+        self.bus.guest_write_bytes(at, &[0xCD, 0x20]);
+        // 02h: the end of conventional memory, or of the block allocated
+        // for the program, which tells it how much memory it has.
+        self.bus.guest_write_16(at + 2, top);
+        at
+    }
+
     // EXE loader
     fn load_exe(&mut self, bytes: &[u8], placement: Placement) -> bool {
         if bytes.len() < 0x20 || &bytes[0..2] != b"MZ" {
@@ -2634,23 +2792,11 @@ impl Cpu {
         let reloc_table_offset = u16::from_le_bytes([bytes[24], bytes[25]]) as usize;
         let reloc_count = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
 
-        // Clear Conventional Memory (Only if starting fresh from the shell, probably shouldn't blindly wipe if nested)
-        // Stop at 0xA0000 to preserve VGA VRAM, BIOS ROM signature, font tables, and
-        // Static Functionality Table set up in Bus::new(). Resident TSRs survive.
-        if placement == Placement::Shell {
-            let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
-            self.bus.fill_ram(0x500..first_mcb, 0);
-            let end = crate::mcb::low_end(&self.bus) as usize * 16;
-            self.bus.fill_ram(self.resident_end as usize * 16..end, 0);
-            crate::dos_files::write_table(&mut self.bus);
-            crate::dos_data::write(&mut self.bus);
-            crate::dos_data::write_driver_code(&mut self.bus);
-            // COMMAND.COM's transient part stays at the end of the memory
-            // in MS-DOS, which clears none of it: its stand-in goes back,
-            // and only what the loader writes below, such as the image,
-            // can still reach it.
-            crate::shell::restore_transient(self);
-        }
+        // MS-DOS clears no memory as a program starts, neither the free
+        // memory it gets nor its own below the first MCB
+        // (fixtures/probe-dos-load-memory). The latter holds the IRET that
+        // INT 01h, 03h and 04h point at (`shell::dos_iret`): James Bond: The
+        // Stealth Affair runs an INT 3, and hung where that byte was cleared.
 
         // Re-install the HLE Interrupt Vectors — only for the top-level load.
         // See the same guard in load_com for the reason: nested EXECs must
@@ -2672,18 +2818,9 @@ impl Cpu {
             return false;
         }
 
-        // The load module is the part of the file the MZ header counts:
-        // pages of 512 bytes, the last one partly used. Bound programs such
-        // as DOS extenders keep more data (their protected-mode image) after
-        // it, which they read from the file themselves.
-        let pages = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
-        let last_page = u16::from_le_bytes([bytes[2], bytes[3]]) as usize;
-        let module_len = match (pages, last_page) {
-            (0, _) => bytes.len(),
-            (p, 0) => p * 512,
-            (p, l) => (p - 1) * 512 + l,
-        };
-        let image_end = module_len.clamp(header_size, bytes.len());
+        // The load module is the whole pages of 512 bytes that the MZ
+        // header counts (`mz_module_end`).
+        let image_end = mz_module_end(bytes);
         let image_data = &bytes[header_size..image_end];
 
         // Determine the child's memory block size. Two paths:
@@ -2780,16 +2917,8 @@ impl Cpu {
         self.set_ip(init_ip);
         self.set_sp(init_sp);
 
-        let psp_phys = self.get_physical_addr(load_segment, 0) as u32;
-
-        // Offset 0x00: INT 20h (Exit Program Instruction)
-        self.bus.guest_write_bytes(psp_phys, &[0xCD, 0x20]);
-
-        // Offset 0x02: Top of Memory (Segment)
-        // Programs read this to know how much RAM they have: the end of
-        // conventional memory (640KB), or of the block allocated for them.
         let top = self.memory_top(placement, load_segment);
-        self.bus.guest_write_16(psp_phys + 2, top);
+        let psp_phys = self.start_psp(placement, load_segment, top);
 
         // Offset 0x80: empty command tail, filled in by the caller.
         self.set_command_tail(load_segment, "");
@@ -2834,5 +2963,50 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    #[test]
+    fn load_shell_exits_banshee_extended_mode() {
+        use crate::voodoo::banshee::{VGA_INIT0, VID_PROC_CFG};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.configure_voodoo(Some(Board::Voodoo3));
+        cpu.load_shell();
+        assert!(cpu.prompt_text_mode());
+        cpu.bus.voodoo_write_32(VGA_INIT0, 0x0000_1140);
+        cpu.bus.voodoo_write_32(VID_PROC_CFG, 0x0904_0081);
+        assert!(cpu.bus.banshee().unwrap().extended());
+        assert!(!cpu.prompt_text_mode());
+
+        cpu.load_shell();
+
+        assert!(!cpu.bus.banshee().unwrap().extended());
+        assert!(cpu.prompt_text_mode());
+    }
+
+    /// An MZ file of `len` bytes whose header counts `pages` pages, 24
+    /// bytes in the last one, and `header` paragraphs of header.
+    fn mz(len: usize, pages: u16, header: u16) -> Vec<u8> {
+        let mut bytes = vec![0u8; len];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[2..4].copy_from_slice(&24u16.to_le_bytes());
+        bytes[4..6].copy_from_slice(&pages.to_le_bytes());
+        bytes[8..10].copy_from_slice(&header.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn an_mz_load_module_ends_with_its_last_page_or_the_file() {
+        use super::{mz_module_end, program_paras};
+        // Stunt Island's shape (#2858): the file goes on past the count of
+        // the last page's bytes and ends inside that page.
+        assert_eq!(mz_module_end(&mz(590, 2, 2)), 590);
+        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 35);
+        // Data after the last page, a bound extender's, stays out.
+        assert_eq!(mz_module_end(&mz(800, 1, 2)), 512);
+        // No pages: the whole file.
+        assert_eq!(mz_module_end(&mz(100, 0, 2)), 100);
+        // Never before the header's end, nor past the file's.
+        assert_eq!(mz_module_end(&mz(1000, 1, 0x30)), 0x300);
+        assert_eq!(mz_module_end(&mz(600, 1, 0x40)), 600);
     }
 }

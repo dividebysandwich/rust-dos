@@ -35,8 +35,9 @@ use super::raster::{self, RasterState, Stats, TriParams};
 use super::setup::render_triangle;
 use order::{Record, Turn};
 use crate::render::pool;
+use std::sync::Arc;
 #[cfg(test)]
-use std::sync::{Arc, Condvar};
+use std::sync::Condvar;
 use std::sync::Mutex;
 
 mod order;
@@ -47,10 +48,12 @@ pub use order::Buffer;
 pub enum Job {
     /// A triangle with `texcount` texture units: its vertices in pixels
     /// and its parameters.
-    Triangle { st: RasterState, p: TriParams, verts: [(f32, f32); 3], texcount: usize },
+    /// The state is shared with the triangles before and after it drawn
+    /// with the same registers (`setup::KeptRaster`).
+    Triangle { st: Arc<RasterState>, p: TriParams, verts: [(f32, f32); 3], texcount: usize },
     /// A fastfill of rows `y0..y1`, columns `x0..x1`, with the dither
     /// pattern of its colour.
-    Fastfill { st: RasterState, dither: [u16; 16], x0: i32, x1: i32, y0: i32, y1: i32 },
+    Fastfill { st: Arc<RasterState>, dither: [u16; 16], x0: i32, x1: i32, y0: i32, y1: i32 },
     /// Words frame buffer writes left, in order. They are in `buffers`,
     /// each on the row it has there: with one that isn't, or with no
     /// buffers given, one worker draws them all.

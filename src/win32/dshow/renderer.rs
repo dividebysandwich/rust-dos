@@ -25,11 +25,16 @@
 use super::filter::{self, Pin, STATE_STOPPED};
 use super::graph::graph;
 use super::{
-    CLSID_VIDEO_RENDERER, E_OUTOFMEMORY, E_POINTER, IID_IENUM_PINS, Kind, S_FALSE, S_OK,
-    VFW_E_NOT_CONNECTED, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, put32,
+    CLSID_VIDEO_RENDERER, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, IID_IENUM_PINS, Kind, S_FALSE, S_OK,
+    VFW_E_NO_ADVISE_SET, VFW_E_NO_COLOR_KEY_SET, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED,
+    VFW_E_NOT_FOUND, VFW_E_NOT_OVERLAY_CONNECTION, VFW_E_NOT_STOPPED, put32,
 };
 use crate::cpu::Cpu;
 use crate::win32::dmusic::{read_wide, write_wide};
+use crate::win32::gdi32::Rect;
+use crate::win32::gdi32::region::{Op, Region};
+use crate::win32::gdi32::rgn::write_region_data;
+use crate::win32::user32::paint::get_dc_visible_region;
 use crate::win32::winmm::mci::{self, media, video};
 
 /// The save-state version from which a graph keeps its renderer
@@ -72,12 +77,20 @@ pub struct RendererPin {
     pub filter: u32,
 }
 
-/// An enumerator of the renderer's pins (IEnumPins): its pin, by its
-/// object, and whether it gave it.
+/// An enumerator of the pin of the renderer or the decoder (IEnumPins):
+/// the pin, by its object, and whether it gave it. The pin is 0 for a
+/// decoder that has left its graph, which has none here.
 #[derive(Clone, Debug, Default)]
 pub struct PinEnum {
     pub pin: u32,
     pub next: u32,
+}
+
+impl PinEnum {
+    /// How many pins it has still to give.
+    fn left(&self) -> u32 {
+        u32::from(self.pin != 0 && self.next == 0)
+    }
 }
 
 /// Whether the graph `id` has its renderer: its device shows a film's
@@ -111,7 +124,7 @@ pub fn shown_again(cpu: &mut Cpu, id: u32) {
 
 /// The graph `id`'s renderer's filter and pin, made together the first
 /// time the program asks for one: their objects.
-fn objects(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
+pub(super) fn objects(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
     let s = &graph(cpu, id)?.shown;
     if s.filter != 0 {
         return Some((s.filter, s.pin));
@@ -165,6 +178,15 @@ fn upstream_object(cpu: &mut Cpu, id: u32) -> Option<u32> {
     Some(pin)
 }
 
+/// Make the decoder of the graph `id`, which has its renderer, if the
+/// program hasn't seen one yet. One that the program took out isn't made
+/// again: its output pin is cut from the renderer's (`remove_decoder`).
+pub(super) fn make_decoder(cpu: &mut Cpu, id: u32) {
+    if graph(cpu, id).is_some_and(|g| !g.shown.cut.0) {
+        upstream_object(cpu, id);
+    }
+}
+
 /// The decoder of the graph `id`'s upstream pin `pin`, if it is that
 /// pin: its object.
 pub fn upstream_decoder(cpu: &mut Cpu, id: u32, pin: u32) -> Option<u32> {
@@ -202,18 +224,22 @@ pub fn pin_pointer(cpu: &mut Cpu, id: u32) -> u32 {
     objects(cpu, id).map_or(0, |(_, p)| super::pointer(cpu, p))
 }
 
-/// IFilterGraph::RemoveFilter of the object `f`: whether it is the graph
-/// `id`'s renderer, which then leaves the graph and closes its device.
-pub fn remove(cpu: &mut Cpu, id: u32, f: Option<u32>) -> bool {
-    let Some(f) = f else {
-        return false;
-    };
+/// IFilterGraph::RemoveFilter of the object `f`: Some with the result when
+/// it is the graph `id`'s renderer, which then leaves the graph and closes
+/// its device. Its pin can't disconnect while the graph isn't stopped, as
+/// on Windows 98 SE (fixtures/probe-dshow-enum-filters).
+pub fn remove(cpu: &mut Cpu, id: u32, f: Option<u32>) -> Option<u32> {
+    let f = f?;
     if !graph(cpu, id).is_some_and(|g| g.shown.filter == f) || !present(cpu, id) {
-        return false;
+        return None;
     }
-    if let Some(i) = mci::graph_device(cpu, id) {
-        mci::close_device(cpu, i);
+    if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED && !g.shown.cut.1) {
+        return Some(VFW_E_NOT_STOPPED);
     }
+    // The decoder stays in the graph, also when the program sees it first
+    // after this.
+    make_decoder(cpu, id);
+    super::graph::close_player(cpu, id);
     // A program that still holds the filter or its pin finds them out of
     // the graph; the next renderer is new.
     let (filter, pin) = graph(cpu, id).map_or((0, 0), |g| {
@@ -227,7 +253,26 @@ pub fn remove(cpu: &mut Cpu, id: u32, f: Option<u32>) -> bool {
             super::drop_ref(cpu, o);
         }
     }
-    true
+    Some(S_OK)
+}
+
+/// The graph `id` lets go of the decoder `decoder` before its renderer,
+/// and of its output pin, if it has them: the pin's object, or 0. The
+/// renderer stays in the graph, and its pin isn't connected any more.
+pub(super) fn remove_decoder(cpu: &mut Cpu, id: u32, decoder: u32) -> u32 {
+    let Some(g) = graph(cpu, id) else {
+        return 0;
+    };
+    if decoder == 0 || g.shown.decoder != decoder {
+        return 0;
+    }
+    g.shown.cut = (true, true);
+    g.shown.decoder = 0;
+    let pin = std::mem::take(&mut g.shown.upstream);
+    for o in [pin, decoder] {
+        super::drop_ref(cpu, o);
+    }
+    pin
 }
 
 /// IFilterGraph::Disconnect of the object `pin`: Some with the result
@@ -277,6 +322,21 @@ fn owner(cpu: &mut Cpu, this: u32) -> Result<(u32, u32, u32), u32> {
     }
 }
 
+/// The graph that the object `f` is the renderer of: an error when it is
+/// another object, or when its pin isn't connected, as once it has left
+/// its graph.
+pub(super) fn graph_shown_by(cpu: &mut Cpu, f: u32) -> Result<u32, u32> {
+    let Some(Kind::Renderer { r }) = super::kind(cpu, f) else {
+        return Err(E_POINTER);
+    };
+    let id = r.graph;
+    let cut = graph(cpu, id).is_none_or(|g| g.shown.cut.1);
+    if cut || !in_graph(cpu, id, f) {
+        return Err(VFW_E_NOT_CONNECTED);
+    }
+    Ok(id)
+}
+
 /// Whether the renderer `f` (its filter's object) is the graph `id`'s.
 fn in_graph(cpu: &mut Cpu, id: u32, f: u32) -> bool {
     graph(cpu, id).is_some_and(|g| g.shown.filter == f) && present(cpu, id)
@@ -310,7 +370,13 @@ pub fn get_sync_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IBaseFilter::EnumPins(this, out): an enumerator of its one pin.
 pub fn enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, _, pin) = hr!(owner(cpu, args[0]));
-    hr!(put32(cpu, args[1], 0));
+    give_pin_enum(cpu, pin, args[1])
+}
+
+/// Give an enumerator of the one pin `pin` (its object, 0 for none) to
+/// `out`.
+pub(super) fn give_pin_enum(cpu: &mut Cpu, pin: u32, out: u32) -> Option<u32> {
+    hr!(put32(cpu, out, 0));
     super::hold(cpu, pin);
     let e = super::add(
         cpu,
@@ -318,7 +384,7 @@ pub fn enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             e: PinEnum { pin, next: 0 },
         },
     );
-    Some(super::give_new(cpu, e, &IID_IENUM_PINS, args[1]))
+    Some(super::give_new(cpu, e, &IID_IENUM_PINS, out))
 }
 
 /// IBaseFilter::FindPin(this, id, out): its pin, by its name.
@@ -441,6 +507,161 @@ pub fn pin_query_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put32(cpu, args[1], at).map_or_else(|e| e, |_| S_OK))
 }
 
+// The pin's IOverlay.
+
+// Windows 98 SE's renderer draws its pictures into its window too, and has
+// no overlay (fixtures/probe-dshow-enum-filters, whose README lists where
+// the results here differ).
+
+/// A COLORKEY: its type, palette index, and lowest and highest colour.
+const COLORKEY: usize = 16;
+const CK_NOCOLORKEY: u32 = 0;
+/// CK_INDEX and CK_RGB.
+const CK_BOTH: u32 = 3;
+
+/// Write the renderer's default colour key at `at`, with the type `kind`:
+/// one of those that Windows 98 SE gave on a display with a palette, and
+/// else the one it gave with 16 bits per pixel. With a palette it differs from
+/// graph to graph there (fixtures/probe-dshow-enum-filters).
+fn write_color_key(cpu: &mut Cpu, at: u32, kind: u32) -> Result<(), u32> {
+    if at == 0 || !cpu.bus.guest_probe(at, COLORKEY, true) {
+        return Err(E_POINTER);
+    }
+    let palette = crate::win32::gdi32::dc::device_depth(cpu) <= 8;
+    let (index, color) = if palette {
+        (0xFD, 0xFF_00FF)
+    } else {
+        (0, 0x10_0010)
+    };
+    crate::win32::user32::write_words(cpu, at, &[kind, index, color, color]);
+    Ok(())
+}
+
+/// IOverlay::GetPalette(this, count, entries): none, also on a display with
+/// a palette, where Windows 98 SE gives its 256 colours.
+pub fn overlay_get_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(if args[1] == 0 || args[2] == 0 {
+        E_POINTER
+    } else {
+        VFW_E_NO_PALETTE_AVAILABLE
+    })
+}
+
+/// IOverlay::SetPalette(this, count, entries), which is for an overlay.
+pub fn overlay_set_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(VFW_E_NOT_OVERLAY_CONNECTION)
+}
+
+/// IOverlay::GetDefaultColorKey(this, key).
+pub fn overlay_get_default_color_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(write_color_key(cpu, args[1], CK_BOTH).map_or_else(|e| e, |_| S_OK))
+}
+
+/// IOverlay::GetColorKey(this, key): none is set. The key it writes is
+/// the default one with the type for none.
+pub fn overlay_get_color_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    let written = write_color_key(cpu, args[1], CK_NOCOLORKEY);
+    Some(written.map_or_else(|e| e, |_| VFW_E_NO_COLOR_KEY_SET))
+}
+
+/// IOverlay::SetColorKey(this, key), which is for an overlay.
+pub fn overlay_set_color_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(if args[1] == 0 {
+        E_POINTER
+    } else {
+        VFW_E_NOT_OVERLAY_CONNECTION
+    })
+}
+
+/// The graph `id`'s film: what of its picture shows, and where on the
+/// screen, as RECTs.
+fn position(cpu: &mut Cpu, id: u32) -> Option<[Rect; 2]> {
+    let i = mci::graph_device(cpu, id)?;
+    let own = mci::device(cpu, i).video.own;
+    let [source, dest] =
+        super::graph::video_rects(cpu, i).map(|[x, y, w, h]| Rect::new(x, y, x + w, y + h));
+    let (x, y) = crate::win32::user32::user(cpu).client_origin(own);
+    Some([source, dest.offset(x, y)])
+}
+
+/// IOverlay::GetVideoPosition(this, source, dest).
+pub fn overlay_get_video_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    overlay_position(cpu, args[0], [args[1], args[2]], None)
+}
+
+/// IOverlay::GetClipList(this, source, dest, region): the position, and
+/// what shows of the film's window, in a block of the task allocator.
+pub fn overlay_get_clip_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    overlay_position(cpu, args[0], [args[1], args[2]], Some(args[3]))
+}
+
+/// GetVideoPosition, or with a place for a region GetClipList.
+fn overlay_position(cpu: &mut Cpu, this: u32, to: [u32; 2], region: Option<u32>) -> Option<u32> {
+    let (id, _, filter) = hr!(owner(cpu, this));
+    let places = to.map(|at| (at, 16)).into_iter();
+    for (at, size) in places.chain(region.map(|at| (at, 4))) {
+        if at == 0 || !cpu.bus.guest_probe(at, size, true) {
+            return Some(E_POINTER);
+        }
+    }
+    hr!(graph_shown_by(cpu, filter));
+    let Some(rects) = position(cpu, id) else {
+        return Some(VFW_E_NOT_CONNECTED);
+    };
+    if let Some(out) = region {
+        let own = mci::graph_device(cpu, id).map_or(0, |i| mci::device(cpu, i).video.own);
+        let state = crate::win32::user32::user(cpu);
+        let film = Region::from_rect(rects[1]);
+        let shows = get_dc_visible_region(state, own).combine(&film, Op::And);
+        let size = write_region_data(cpu, &shows, 0, 0);
+        let block = crate::win32::ole32::task_alloc(cpu, size);
+        cpu.bus.guest_write_32(out, block);
+        if block == 0 {
+            return Some(E_OUTOFMEMORY);
+        }
+        write_region_data(cpu, &shows, size, block);
+    }
+    for (at, r) in to.into_iter().zip(rects) {
+        r.write(cpu, at);
+    }
+    Some(S_OK)
+}
+
+/// IOverlay::Advise(this, sink, interests): not written. Windows 98 SE
+/// tells the sink the position, the clip and the palette before it returns.
+pub fn overlay_advise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(if args[1] == 0 { E_POINTER } else { E_NOTIMPL })
+}
+
+/// IOverlay::Unadvise(this): no sink is advised, as Advise isn't there.
+pub fn overlay_unadvise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(VFW_E_NO_ADVISE_SET)
+}
+
+/// IOverlay::GetWindowHandle(this, out): the film's window. The Windows
+/// Media Player control shows its film by it: it turns AutoShow off, finds
+/// the window here and shows it itself with SetWindowPos
+/// (fixtures/probe-dshow-enum-filters). Windows' renderer keeps its window
+/// when it leaves the graph; this one's goes with the graph's device.
+pub fn overlay_get_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, _, filter) = hr!(owner(cpu, args[0]));
+    if args[1] == 0 {
+        return Some(E_POINTER);
+    }
+    if !in_graph(cpu, id, filter) {
+        return Some(VFW_E_NOT_CONNECTED);
+    }
+    let own = mci::graph_device(cpu, id).map_or(0, |i| mci::device(cpu, i).video.own);
+    Some(put32(cpu, args[1], own).map_or_else(|e| e, |_| S_OK))
+}
+
 // The pins' enumerator.
 
 fn pin_enum(cpu: &mut Cpu, this: u32) -> Result<(u32, &mut PinEnum), u32> {
@@ -462,8 +683,7 @@ pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if pins == 0 || (fetched == 0 && count != 1) {
         return Some(E_POINTER);
     }
-    let (pin, next) = (e.pin, e.next);
-    let n = if count > 0 && next == 0 { 1 } else { 0 };
+    let (pin, n) = (e.pin, e.left().min(count));
     if n == 1 {
         // The array is checked before the reference is taken, which a
         // failed write would leave behind.
@@ -486,7 +706,7 @@ pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// IEnumPins::Skip(this, count).
 pub fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, e) = hr!(pin_enum(cpu, args[0]));
-    let left = 1u32.saturating_sub(e.next);
+    let left = e.left();
     e.next += args[1].min(left);
     Some(if args[1] <= left { S_OK } else { S_FALSE })
 }

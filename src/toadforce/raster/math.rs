@@ -22,11 +22,29 @@ pub fn log2(x: f32) -> f32 {
     let exponent = (bits >> 23) as i32 - 127 + shift;
     // The mantissa, 1 to 2.
     let m = f32::from_bits(bits & 0x007F_FFFF | 0x3F80_0000) as f64;
-    // ln m = 2 atanh(s) with s = (m - 1) / (m + 1), at most 1/3.
+    log2_of(exponent, half_ln(m))
+}
+
+/// `log2` from its exponent and half the natural logarithm of its
+/// mantissa.
+#[inline(always)]
+fn log2_of(exponent: i32, half_ln: f64) -> f32 {
+    (exponent as f64 + half_ln * (2.0 / std::f64::consts::LN_2)) as f32
+}
+
+/// Half the natural logarithm of a mantissa `m` from 1 to 2, as `log2`
+/// takes it: ln m = 2 atanh(s) with s = (m - 1) / (m + 1), at most
+/// 1/3, by the series of atanh to its fifth term.
+///
+/// The last term multiplies by a ninth where it could divide by 9,
+/// which takes longer. The two differ in the last bit for 2 of the 2^23
+/// mantissas, and `log2` comes out the same for every mantissa and
+/// exponent (`dividing_by_9_or_taking_a_ninth_gives_the_same_log2`).
+#[inline(always)]
+fn half_ln(m: f64) -> f64 {
     let s = (m - 1.0) / (m + 1.0);
     let s2 = s * s;
-    let series = s * (1.0 + s2 * (1.0 / 3.0 + s2 * (1.0 / 5.0 + s2 * (1.0 / 7.0 + s2 / 9.0))));
-    (exponent as f64 + series * (2.0 / std::f64::consts::LN_2)) as f32
+    s * (1.0 + s2 * (1.0 / 3.0 + s2 * (1.0 / 5.0 + s2 * (1.0 / 7.0 + s2 * (1.0 / 9.0)))))
 }
 
 /// e to the power of minus `x`, for `x` of 0 and above. 1 for a number
@@ -112,6 +130,37 @@ pub fn cos(x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dividing_by_9_or_taking_a_ninth_gives_the_same_log2() {
+        // `half_ln` against the series with its last term divided by
+        // 9, as `log2` had it, for every mantissa; where the two part,
+        // `log2_of` against the same of the division for every
+        // exponent a float or a subnormal brought into range has.
+        let divided = |m: f64| {
+            let s = (m - 1.0) / (m + 1.0);
+            let s2 = s * s;
+            s * (1.0 + s2 * (1.0 / 3.0 + s2 * (1.0 / 5.0 + s2 * (1.0 / 7.0 + s2 / 9.0))))
+        };
+        let mut parted = 0;
+        for mantissa in 0..1u32 << 23 {
+            let m = f32::from_bits(mantissa | 0x3F80_0000) as f64;
+            let (new, old) = (half_ln(m), divided(m));
+            if new.to_bits() == old.to_bits() {
+                continue;
+            }
+            parted += 1;
+            for exponent in -149..=127 {
+                assert_eq!(
+                    log2_of(exponent, new).to_bits(),
+                    log2_of(exponent, old).to_bits(),
+                    "{mantissa:#x} {exponent}"
+                );
+            }
+        }
+        // Where the two series part at all: a change to either shows.
+        assert_eq!(parted, 2);
+    }
 
     #[test]
     fn pow_unit_follows_the_power() {

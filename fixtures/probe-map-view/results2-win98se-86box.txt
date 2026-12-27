@@ -1,0 +1,195 @@
+GetVersion c0000a04
+walk before any mapping:
+  region 80000000 size 1000 alloc 80000000 state 2000 prot 1 type 20000
+  region 80001000 size 1000 alloc 80001000 state 1000 prot 4 type 20000
+  region 80002000 size 1000 alloc 80002000 state 1000 prot 4 type 20000
+  region 80003000 size 1000 alloc 80003000 state 1000 prot 4 type 20000
+  region 80004000 size 3000 alloc 80004000 state 1000 prot 4 type 20000
+  region 80007000 size d000 alloc 80004000 state 2000 prot 1 type 20000
+  region 80014000 size 1000 alloc 80014000 state 1000 prot 4 type 20000
+  region 80015000 size 1000 alloc 80015000 state 1000 prot 4 type 20000
+  region 80016000 size 1000 alloc 80016000 state 1000 prot 4 type 20000
+  region 80017000 size 1000 alloc 80017000 state 1000 prot 4 type 20000
+  region 80018000 size 1000 alloc 80018000 state 1000 prot 4 type 20000
+  region 80019000 size 1000 alloc 80019000 state 1000 prot 4 type 20000
+  region 8001a000 size 98000 alloc 8001a000 state 1000 prot 4 type 20000
+  region 800b2000 size 1000 alloc 800b2000 state 1000 prot 4 type 20000
+  region 800b3000 size 206000 alloc 800b3000 state 1000 prot 4 type 20000
+  region 802b9000 size 30000 alloc 802b9000 state 1000 prot 4 type 20000
+  region 802e9000 size dd000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 803c6000 size 1000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 803c7000 size 5000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 803cc000 size 1000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 803cd000 size d000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 803da000 size 7000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 803e1000 size 2000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 803e3000 size 1000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 803e4000 size 3000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 803e7000 size 7d000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 80464000 size 14000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 80478000 size 3000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 8047b000 size 8000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 80483000 size 9d000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 80520000 size 8000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 80528000 size 51000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 80579000 size b5000 alloc 802e9000 state 1000 prot 4 type 20000
+  region 8062e000 size 10bb000 alloc 802e9000 state 2000 prot 1 type 20000
+  region 816e9000 size 10000 alloc 816e9000 state 2000 prot 1 type 20000
+  region 816f9000 size 2000 alloc 816e9000 state 1000 prot 4 type 20000
+  region 816fb000 size 10000 alloc 816e9000 state 2000 prot 1 type 20000
+  region 8170b000 size f000 alloc 8170b000 state 1000 prot 4 type 20000
+  region 8171a000 size f0000 alloc 8170b000 state 2000 prot 1 type 20000
+  region 8180a000 size 1000 alloc 8170b000 state 1000 prot 4 type 20000
+  region 8180b000 size 1000 alloc 8180b000 state 1000 prot 4 type 20000
+  region 8180c000 size 3fe000 alloc 8180b000 state 2000 prot 1 type 20000
+  region 81c0a000 size 1000 alloc 8180b000 state 1000 prot 4 type 20000
+  region 81c0b000 size 1000 alloc 81c0b000 state 1000 prot 4 type 20000
+  region 81c0c000 size 3000 alloc 81c0b000 state 2000 prot 1 type 20000
+  region 81c0f000 size 1000 alloc 81c0f000 state 1000 prot 4 type 20000
+  region 81c10000 size 6000 alloc 81c0f000 state 2000 prot 1 type 20000
+  region 81c16000 size 1000 alloc 81c0f000 state 1000 prot 4 type 20000
+  region 81c17000 size 3000 alloc 81c17000 state 1000 prot 2 type 20000
+  region 81c1a000 size 3000 alloc 81c1a000 state 1000 prot 2 type 20000
+  region 81c1d000 size 2b000 alloc 81c1d000 state 1000 prot 2 type 20000
+  region 81c48000 size 9000 alloc 81c48000 state 1000 prot 2 type 20000
+  region 81c51000 size 1000 alloc 81c51000 state 1000 prot 4 type 20000
+  region 81c52000 size 1000 alloc 81c52000 state 1000 prot 4 type 20000
+  region 81c53000 size 7e000 alloc 81c52000 state 2000 prot 1 type 20000
+  region 81cd1000 size 1000 alloc 81c52000 state 1000 prot 4 type 20000
+  region 81cd2000 size 11000 alloc 81cd2000 state 1000 prot 4 type 20000
+  region 81ce3000 size f000 alloc 81cd2000 state 2000 prot 1 type 20000
+  region 81cf2000 size 3000 alloc 81cd2000 state 1000 prot 4 type 20000
+  region 81cf5000 size 1fc000 alloc 81cd2000 state 2000 prot 1 type 20000
+  region 81ef1000 size 1000 alloc 81cd2000 state 1000 prot 4 type 20000
+  region 81ef2000 size 6000 alloc 81ef2000 state 1000 prot 4 type 20000
+  region 81ef8000 size 79000 alloc 81ef2000 state 2000 prot 1 type 20000
+  region 81f71000 size 1000 alloc 81ef2000 state 1000 prot 4 type 20000
+  region 81f72000 size 11000 alloc 81f72000 state 1000 prot 4 type 20000
+  region 81f83000 size f000 alloc 81f72000 state 2000 prot 1 type 20000
+  region 81f92000 size 3000 alloc 81f72000 state 1000 prot 4 type 20000
+  region 81f95000 size 1fc000 alloc 81f72000 state 2000 prot 1 type 20000
+  region 82191000 size 1000 alloc 81f72000 state 1000 prot 4 type 20000
+  region 82192000 size 1000 alloc 82192000 state 1000 prot 4 type 20000
+  region 82193000 size f000 alloc 82192000 state 2000 prot 1 type 20000
+  region 821a2000 size 1000 alloc 82192000 state 1000 prot 4 type 20000
+  region 821a3000 size 1fe000 alloc 82192000 state 2000 prot 1 type 20000
+  region 823a1000 size 1000 alloc 82192000 state 1000 prot 4 type 20000
+  region 823a2000 size 1000 alloc 823a2000 state 1000 prot 4 type 20000
+  region 823a3000 size 5000 alloc 823a3000 state 1000 prot 2 type 20000
+  region 823a8000 size 1000 alloc 823a8000 state 1000 prot 4 type 20000
+  region 823a9000 size 1000 alloc 823a9000 state 1000 prot 4 type 20000
+  region 823aa000 size 1000 alloc 823aa000 state 1000 prot 4 type 20000
+  region 823ab000 size 1fe000 alloc 823aa000 state 2000 prot 1 type 20000
+  region 825a9000 size 1000 alloc 823aa000 state 1000 prot 4 type 20000
+  region 825aa000 size 1000 alloc 825aa000 state 1000 prot 4 type 20000
+  region 825ab000 size 1000 alloc 825ab000 state 1000 prot 4 type 20000
+  region 825ac000 size 1000 alloc 825ac000 state 1000 prot 4 type 20000
+  region 825ad000 size 1000 alloc 825ad000 state 1000 prot 4 type 20000
+  region 825ae000 size 1000 alloc 825ae000 state 1000 prot 4 type 20000
+  region 825af000 size 1000 alloc 825af000 state 1000 prot 4 type 20000
+  region 825b0000 size 1000 alloc 825b0000 state 1000 prot 4 type 20000
+  region 825b1000 size 1000 alloc 825b1000 state 1000 prot 4 type 20000
+  region 825b2000 size 1000 alloc 825b2000 state 1000 prot 4 type 20000
+  region 825b3000 size 1000 alloc 825b3000 state 1000 prot 4 type 20000
+  region 825b4000 size 11000 alloc 825b4000 state 1000 prot 4 type 20000
+  region 825c5000 size 5000 alloc 825c5000 state 1000 prot 4 type 20000
+  region 825ca000 size 4000 alloc 825ca000 state 1000 prot 4 type 20000
+  region 825ce000 size 7000 alloc 825ce000 state 1000 prot 4 type 20000
+  region 825d9000 size 1000 alloc 825d9000 state 1000 prot 4 type 20000
+  region 825de000 size 1000 alloc 825de000 state 1000 prot 4 type 20000
+  region 825df000 size 3000 alloc 825df000 state 1000 prot 4 type 20000
+  region 825e2000 size fc000 alloc 825df000 state 2000 prot 1 type 20000
+  region 826de000 size 1000 alloc 825df000 state 1000 prot 4 type 20000
+  region 826df000 size 49000 alloc 826df000 state 1000 prot 2 type 20000
+  region 82728000 size 3000 alloc 82728000 state 1000 prot 4 type 20000
+  region 8272b000 size fc000 alloc 82728000 state 2000 prot 1 type 20000
+  region 82827000 size 1000 alloc 82728000 state 1000 prot 4 type 20000
+  region bfe80000 size c000 alloc bfe80000 state 1000 prot 2 type 20000
+  region bfe8c000 size 1000 alloc bfe80000 state 1000 prot 4 type 20000
+  region bfe8d000 size 3000 alloc bfe80000 state 1000 prot 2 type 20000
+  region bfe90000 size 68000 alloc bfe90000 state 1000 prot 2 type 20000
+  region bfef8000 size 1000 alloc bfe90000 state 1000 prot 4 type 20000
+  region bfef9000 size 23000 alloc bfe90000 state 1000 prot 2 type 20000
+  region bff20000 size 1f000 alloc bff20000 state 1000 prot 2 type 20000
+  region bff3f000 size 2000 alloc bff20000 state 1000 prot 4 type 20000
+  region bff41000 size 1000 alloc bff20000 state 1000 prot 2 type 20000
+  region bff42000 size 1000 alloc bff20000 state 1000 prot 4 type 20000
+  region bff43000 size 3000 alloc bff20000 state 1000 prot 2 type 20000
+  region bff50000 size d000 alloc bff50000 state 1000 prot 2 type 20000
+  region bff5d000 size 1000 alloc bff50000 state 1000 prot 4 type 20000
+  region bff5e000 size 3000 alloc bff50000 state 1000 prot 2 type 20000
+  region bff70000 size 56000 alloc bff70000 state 1000 prot 2 type 20000
+  region bffc6000 size 3000 alloc bff70000 state 2000 prot 1 type 20000
+  region bffc9000 size 4000 alloc bff70000 state 1000 prot 4 type 20000
+  region bffcd000 size 16000 alloc bff70000 state 1000 prot 2 type 20000
+  region bffe3000 size 1c000 alloc bff70000 state 2000 prot 1 type 20000
+first:
+ one-page view: mapping 00000008, view 825db000 (error 0)
+  view-1 825dafff: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  FlushViewOfFile(page before, 0) = 0 (error 0)
+  VirtualAlloc(page before, 1000, MEM_COMMIT, PAGE_READONLY) = 825da000 (error 0)
+  page before, after VirtualAlloc 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+ walk from 16 pages before the view:
+  region 825cb000 size 3000 alloc 825ca000 state 1000 prot 4 type 20000
+  region 825ce000 size 7000 alloc 825ce000 state 1000 prot 4 type 20000
+  region 825d5000 size 1000 alloc 825d5000 state 1000 prot 4 type 20000
+  region 825d6000 size 3000 alloc 825d5000 state 2000 prot 1 type 20000
+  region 825d9000 size 1000 alloc 825d9000 state 1000 prot 4 type 20000
+  region 825da000 size 1000 alloc 825da000 state 1000 prot 4 type 20000
+  region 825db000 size 1000 alloc 825db000 state 1000 prot 4 type 20000
+  region 825de000 size 1000 alloc 825de000 state 1000 prot 4 type 20000
+  region 825df000 size 3000 alloc 825df000 state 1000 prot 4 type 20000
+  region 825e2000 size fc000 alloc 825df000 state 2000 prot 1 type 20000
+holes:
+ P1: mapping 0000000c, view 825dc000 (error 0)
+ P2: mapping 00000010, view 825dd000 (error 0)
+ P3: mapping 00000014, view 82858000 (error 0)
+ P1 and P3 let go
+ next one-page: mapping 0000000c, view 825dc000 (error 0)
+  view-1 825dbfff: VirtualQuery = 28, base 825db000, alloc 825db000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+ next 0x20000: mapping 00000014, view 82858000 (error 0)
+  view-1 82857fff: VirtualQuery = 28, base 82857000, alloc 82828000, alloc prot 1, size 1000, state 2000, prot 1, type 20000
+  IsBadReadPtr(view-2, 2) = 1, IsBadWritePtr(view-2, 2) = 1
+create vs map:
+ A made, not viewed: 0000000c
+ B: mapping 00000010, view 825dc000 (error 0)
+ A: mapping 0000000c, view 825dd000 (error 0)
+ C: mapping 00000014, view 82858000 (error 0)
+ C unmapped, handle kept
+ D: mapping 00000018, view 82859000 (error 0)
+  view-1 82858fff: VirtualQuery = 28, base 82858000, alloc 82858000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+ C again: mapping 00000014, view 82858000 (error 0)
+kinds:
+ read-only: mapping 00000010, view 825dc000 (error 0)
+  small after it: mapping 00000014, view 825dd000 (error 0)
+  view-1 825dcfff: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 2, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 1
+  bytes at view-2: 00 00
+ copy-on-write: mapping 00000010, view 825dc000 (error 0)
+  small after it: mapping 00000014, view 825dd000 (error 0)
+  view-1 825dcfff: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+ SEC_RESERVE: mapping 0000000c, view 825dc000 (error 0)
+  small after it: mapping 00000010, view 825dd000 (error 0)
+  view-1 825dcfff: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 2000, prot 1, type 20000
+  IsBadReadPtr(view-2, 2) = 1, IsBadWritePtr(view-2, 2) = 1
+other process:
+ parent's view: mapping 0000000c, view 825dc000 (error 0)
+child: parent's view 825dc000
+  parent's view 825dc000: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr = 0, first dword 12345678
+ child's own one-page view: mapping 00000008, view 82859000 (error 0)
+  view-1 82858fff: VirtualQuery = 28, base 82858000, alloc 82858000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+after:
+  page before the first view 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr = 0
+done

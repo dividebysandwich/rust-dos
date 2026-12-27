@@ -1,0 +1,89 @@
+{
+  "cycles": 150000,
+  "start_time": "1999-06-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "installed",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "windows": {
+      "window": "hidden",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_voodoo3"
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "program",
+          "video.width",
+          "video.height"
+        ],
+        "/api/stats": [
+          "win32_calls.calls"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 120000,
+      "shot": "main-menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 500,
+          "y": 150
+        }
+      ]
+    },
+    {
+      "ms": 122000,
+      "shot": "main-menu-hover",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 500,
+          "y": 150
+        }
+      ]
+    },
+    {
+      "ms": 140000,
+      "shot": "instant-action",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 757,
+          "y": 521
+        }
+      ]
+    },
+    {
+      "ms": 175000,
+      "shot": "flight-cockpit",
+      "input": [
+        {
+          "type": "key",
+          "key": "f8"
+        }
+      ]
+    },
+    {
+      "ms": 180000,
+      "shot": "flight-chase"
+    }
+  ]
+}

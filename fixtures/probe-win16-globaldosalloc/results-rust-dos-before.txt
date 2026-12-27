@@ -1,0 +1,14 @@
+version 05005F03
+size    1: dosalloc ok limit    F gsize   10 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size    D: dosalloc ok limit    F gsize   10 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   10: dosalloc ok limit    F gsize   10 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   11: dosalloc ok limit   1F gsize   20 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   18: dosalloc ok limit   1F gsize   20 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   1A: dosalloc ok limit   1F gsize   20 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   1F: dosalloc ok limit   1F gsize   20 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   20: dosalloc ok limit   1F gsize   20 | fixed limit   1F gsize   20 | moveable limit   1F gsize   20
+size   21: dosalloc ok limit   2F gsize   30 | fixed limit   3F gsize   40 | moveable limit   3F gsize   40
+size   64: dosalloc ok limit   6F gsize   70 | fixed limit   7F gsize   80 | moveable limit   7F gsize   80
+size  800: dosalloc ok limit  7FF gsize  800 | fixed limit  7FF gsize  800 | moveable limit  7FF gsize  800
+size 1000: dosalloc ok limit  FFF gsize 1000 | fixed limit  FFF gsize 1000 | moveable limit  FFF gsize 1000
+done

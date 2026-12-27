@@ -234,7 +234,7 @@ pub fn open(cpu: &mut Cpu, i: usize) -> u32 {
     if element.is_empty() {
         return 0;
     }
-    let data = match element_bytes(cpu, i) {
+    let data = match element_bytes(cpu, i, media::read_file) {
         Ok(data) => data,
         Err(e) => return e,
     };

@@ -349,8 +349,10 @@ fn ioctl_440a_gives_the_sft_flags_and_keeps_ax() {
     // AX=4400h gives a file the same word.
     dos(&mut cpu, 0x4400, h, 0, 0).unwrap();
     assert_eq!(cpu.dx(), 0x0040 | drive);
-    // A device has no driver attributes in the high byte, unlike AX=4400h.
-    dos(&mut cpu, 0x4400, 1, 0, 0).unwrap();
+    // A device has no driver attributes in the high byte, unlike AX=4400h,
+    // which gives its word in AX too, as Windows 98 SE's MS-DOS 7.10 does
+    // (fixtures/probe-vwin32-int21dispatch).
+    assert_eq!(dos(&mut cpu, 0x4400, 1, 0, 0), Ok(0x80D3));
     assert_eq!(cpu.dx(), 0x80D3);
     assert_eq!(dos(&mut cpu, 0x440A, 1, 0, 0xFFFF), Ok(0x440A));
     assert_eq!(cpu.dx(), 0x00D3);
@@ -477,12 +479,11 @@ fn a_process_the_emulator_switches_to_stays_when_the_sda_is_untouched() {
 
 #[test]
 fn a_program_the_shell_starts_after_another_runs_as_itself() {
-    // Starting a program from the shell clears conventional memory below
-    // the first MCB, the SDA with it: what the last DOS call wrote there
-    // is gone, and the program runs as the process the shell made.
+    // The SDA still has the process of the last DOS call as the shell
+    // starts a program, which runs as the process the shell made.
     let mut cpu = machine("sda_next_program");
     let drive = dos(&mut cpu, 0x1900, 0, 0, 0).unwrap() & 0xFF;
-    // An EXE (which the shell loads over cleared memory) of one RET.
+    // An EXE of one RET.
     let mut exe = vec![0u8; 0x21];
     exe[..2].copy_from_slice(b"MZ");
     exe[2] = 0x21; // bytes in the last page

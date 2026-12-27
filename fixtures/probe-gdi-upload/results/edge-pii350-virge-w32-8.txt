@@ -1,0 +1,403 @@
+interface=win32
+desktop bits=8
+rle8 into mono bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x48 start=0 lines=40 returned=1 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rle4 into mono bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x48 start=0 lines=40 returned=1 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8 into mono bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8td into mono bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwwww
+rgb24 into mono bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into mono bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into mono bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into mono bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rle8 into section1 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x48 start=0 lines=40 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rle4 into section1 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x48 start=0 lines=40 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8 into section1 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8td into section1 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwwww
+rgb24 into section1 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section1 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section1 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section1 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rle8 into section8 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section8 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section8 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section8 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rle4 into section8 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section8 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section8 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section8 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8 into section8 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section8 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section8 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section8 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8td into section8 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section8 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section8 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section8 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwwww
+rgb24 into section8 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section8 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section8 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section8 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxwwwwwwww
+rle8 into section24 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section24 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section24 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section24 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rle4 into section24 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section24 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section24 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section24 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8 into section24 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section24 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section24 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section24 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+rgb8td into section24 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section24 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section24 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section24 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwwww
+rgb24 into section24 bitmap=56x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section24 bitmap=72x40 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section24 bitmap=64x32 start=0 lines=40 returned=0 dc_compat_bits=8
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section24 bitmap=64x48 start=0 lines=40 returned=40 dc_compat_bits=8
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwwwwwwww
+no dc
+  CreateDIBitmap init: bits=-1
+  CreateDIBitmap empty: bits=-1
+before: dc_compat_bits=8
+  LoadBitmap RGB8: bits=8
+  LoadBitmap RLE8: bits=8
+  CreateDIBitmap init: bits=8
+  CreateDIBitmap empty: bits=8
+rle8 into section1 returned=1
+same dc: dc_compat_bits=1
+  LoadBitmap RGB8: bits=8
+  LoadBitmap RLE8: bits=8
+  CreateDIBitmap init: bits=1
+  CreateDIBitmap empty: bits=1
+the first screen dc: dc_compat_bits=8
+  LoadBitmap RGB8: bits=8
+  LoadBitmap RLE8: bits=8
+  CreateDIBitmap init: bits=8
+  CreateDIBitmap empty: bits=8
+released, GetDC gave the same dc: dc_compat_bits=1
+  LoadBitmap RGB8: bits=8
+  LoadBitmap RLE8: bits=8
+  CreateDIBitmap init: bits=1
+  CreateDIBitmap empty: bits=1
+rle8 into mono bitmap=64x40 start=0 lines=40 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle8 into mono bitmap=64x40 start=0 lines=32767 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle8 into mono bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=0 lines=36864 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=0 lines=65534 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=0 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=0 lines=40 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle4 into mono bitmap=64x40 start=0 lines=32767 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle4 into mono bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=0 lines=36864 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=0 lines=65534 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=0 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rgb8 into mono bitmap=64x40 start=0 lines=32767 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rgb8 into mono bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=0 lines=36864 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=0 lines=65534 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=0 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbw
+rgb8td into mono bitmap=64x40 start=0 lines=32767 returned=40 dc_compat_bits=1
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbw
+rgb8td into mono bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=0 lines=36864 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=0 lines=65534 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=0 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=0 lines=40 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle8 into section1 bitmap=64x40 start=0 lines=32767 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle8 into section1 bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=0 lines=36864 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=0 lines=65534 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=0 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=0 lines=40 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle4 into section1 bitmap=64x40 start=0 lines=32767 returned=1 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rle4 into section1 bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=0 lines=36864 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=0 lines=65534 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=0 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=64x40 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rgb8 into section1 bitmap=64x40 start=0 lines=32767 returned=40 dc_compat_bits=1
+  rows:wbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwb
+rgb8 into section1 bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 start=0 lines=36864: left out, it faults
+rgb8 into section1 start=0 lines=65534: left out, it faults
+rgb8 into section1 start=0 lines=65535: left out, it faults
+rgb8td into section1 bitmap=64x40 start=0 lines=40 returned=40 dc_compat_bits=1
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbw
+rgb8td into section1 bitmap=64x40 start=0 lines=32767 returned=40 dc_compat_bits=1
+  rows:bwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbwbw
+rgb8td into section1 bitmap=64x40 start=0 lines=32768 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 bitmap=64x40 start=0 lines=32769 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 start=0 lines=36864: left out, it faults
+rgb8td into section1 start=0 lines=65534: left out, it faults
+rgb8td into section1 start=0 lines=65535: left out, it faults
+rgb24 into section24 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section24 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section24 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section24 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section24 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section24 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section24 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section24 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section24 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section24 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section8 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section8 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:xwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section8 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section8 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section8 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section8 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section8 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section8 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section8 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section8 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section1 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into section1 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into section1 bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=39 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=39 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into mono bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb24 into mono bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8 into mono bitmap=64x40 start=39 lines=40 returned=1 dc_compat_bits=1
+  rows:bwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=39 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=40 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=39 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into section1 start=20 lines=65535: left out, it faults
+rgb8 into section1 start=20 lines=65535: left out, it faults
+rle4 into section1 bitmap=64x40 start=20 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=20 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rgb8td into mono bitmap=64x40 start=20 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwbwbwbwbwbwbwbwbwbwb
+rgb8 into mono bitmap=64x40 start=20 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=20 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=20 lines=65535 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=20 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into section1 bitmap=64x40 start=1 lines=40 returned=1 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=20 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into section1 bitmap=64x40 start=1 lines=40 returned=1 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=20 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle4 into mono bitmap=64x40 start=1 lines=40 returned=1 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=20 lines=40 returned=0 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+rle8 into mono bitmap=64x40 start=1 lines=40 returned=1 dc_compat_bits=1
+  rows:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+done

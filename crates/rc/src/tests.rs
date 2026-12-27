@@ -534,6 +534,25 @@ fn views_text_and_hex() {
 }
 
 #[test]
+fn recalled_commands_display_dos_bytes_and_run_as_host_text() {
+    let (mut m, mut rc) = setup();
+    m.history = vec!["dir".into(), "echo café".into()];
+    press(&mut m, &mut rc, &[0x1205]); // Ctrl+E
+    let screen = rc.screen();
+    let prompt: Vec<_> = (0..13).map(|col| screen.get(23, col).0).collect();
+    assert_eq!(prompt, b"C:\\>echo caf\x82");
+
+    // Append a typed CP437 byte before sending the command to DOS.
+    assert_eq!(
+        press(&mut m, &mut rc, &[0x9A, k::ENTER]),
+        Outcome::Run {
+            line: "echo caféÜ".into(),
+            echo: true,
+        }
+    );
+}
+
+#[test]
 fn runs_command_lines_programs_and_the_editor() {
     let (mut m, mut rc) = setup();
     let out = press(&mut m, &mut rc, &typed("dir /w"));

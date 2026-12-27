@@ -1,0 +1,4 @@
+*.obj
+*.err
+EM16.EXE
+em16.exe

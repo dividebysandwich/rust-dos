@@ -1,0 +1,80 @@
+# MDK2 (2000)
+
+## Release and setup
+
+The US CD, installed with its own setup on the built-in Windows 98 SE.
+Its version is 1000.0: `mdk2Main.exe` has file version 1000.0.0.0, and
+`update.ini` gives the same in its `[Version]`. `files.json` has the
+XXH3-128 of `MDK2.exe`, `mdk2Main.exe`, `mdk2main.icd` and `update.ini`
+in the install, and of the disc.
+
+- `--arg game=DIR` is the installed C: drive's folder, with `Program
+  Files\MDK2`. It is C: in the machine, with an overlay.
+- `--arg disc=FILE` is the CUE sheet of the CD, which is D:.
+
+## Scene: demo
+
+    python fixtures/run.py fixtures/mdk2/demo.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `MDK2.EXE` from power-on, from 1999-06-01 12:00:00.
+  A click on the launcher's Play MDK2 at 3 s, Enter at 25 and 28 s, then
+  Escape at 51, 62, 73, 84, 95 and 109 s through the intro films. Stops
+  every 2.5 s from 125 to 185 s.
+- **Setup:** `toadforce.conf`, the built-in Windows 98 SE, a ToadForce
+  drawn in software (checked at every stop), `pentium_ii`, 256 MB.
+  100000 cycles.
+- **What it reaches:** the launcher at 3 s, the game's intro and menus
+  through OPENGL32 on the ToadForce, a loading screen at 125 s, and the
+  game's 3D demo (marked "Demo") from 127.5 s to 182.5 s. The picture is
+  black at 185 s. `video.toadforce.commands` counts 129,007 draws and
+  4,561,460 primitives by 185 s, 84,000 of the draws and 3 million of
+  the primitives after 125 s.
+- **Limits:** the input is at fixed times, with no waits.
+
+### Results
+
+Build: main at dbd336288. One run, from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 3000 | 3000000010 | 1739770 | `34814e41689013b98a1ccac7c908359c` | `22f53a4a74cef26b8a7b092793dd6c75` | 0 |
+| 20000 | 20000000000 | 1428646664 | `769030aa7ffac1a2ac23abb31fd18026` | `ed170fd7b52d04afed93c9e97c699703` | 0 |
+| 25000 | 25000000000 | 1926100069 | none | `8988d697b545f1acb1d64a9a56d43a28` | 20764 |
+| 28000 | 28000000000 | 2225292374 | none | `e9371ae8e4ef57052a71820511e339b4` | 23419 |
+| 40000 | 40000000000 | 3404838289 | `232dc37bb767ff07317e02917f54f322` | `b26486d77a6b01baa240f7989c8b7ed3` | 32768 |
+| 51000 | 51000000000 | 4500921628 | none | `b4ca3ae002a9a281158c3bd324a3eb6f` | 21180 |
+| 60000 | 60000000000 | 5396019847 | `e5cfa4f213279797e8a5937269e3edc1` | `d6faf07207d36f43896a4f1f7bfbddb9` | 0 |
+| 62000 | 62000000000 | 5595112169 | none | `9439bab7e31b854e1a2db64e78bc36c2` | 0 |
+| 73000 | 73000000000 | 6667335546 | none | `93db05eeb90b1dc8268e912c6a1594b1` | 32768 |
+| 84000 | 84000000000 | 7746993070 | none | `2c5ce86c6ff25174b9651bd8226c387e` | 32768 |
+| 90000 | 90000000000 | 8346338814 | `8c4f0c0489155cca3aa071635ff9b690` | `a242642736d60b651d9c34cf55064dfd` | 32767 |
+| 95000 | 95000000000 | 8845789215 | none | `dcf8d02b09c0695c9dac65d3c6aa3787` | 22454 |
+| 109000 | 109000000000 | 10242946008 | none | `c8eedf131e6a568c57f509415d5443ad` | 32768 |
+| 115000 | 115000000000 | 10839690778 | `f63410f421d928f01962f03bd69132fe` | `21593f892e4fbb59ec49565ccfe2f245` | 0 |
+| 125000 | 125000000000 | 11834531240 | `e24304c487b1953cc09eed81f74d65ac` | `b1c5e04803c01aa2c21e2dbf4e4ddb27` | 0 |
+| 127500 | 127500000000 | 12083265526 | `d00288f9c53aca165ecd0c896365ba31` | `f8bca22aca0b5ac38d928d1aa6ffadd7` | 0 |
+| 130000 | 130000000000 | 12308232112 | `198bf88cbe0ec146fe0aebb0ff6883bf` | `ed6c3ac09806948741f26678318562d2` | 28040 |
+| 132500 | 132500000000 | 12558024456 | `f7073c83b5b516de7f7a6ba4fe6373ec` | `8e0f9ba86de031b6b4a548ff31f2a235` | 31847 |
+| 135000 | 135000000000 | 12807901007 | `44d42867016cd78afdb50f5d041e35fe` | `0d626d31d645265e7ef77632660e66ed` | 32768 |
+| 137500 | 137500000000 | 13057790127 | `a988ed3c2a051f5cad65dfb9219b116c` | `15364a6709643617670f2f4347321f71` | 32768 |
+| 140000 | 140000000000 | 13307663403 | `6944cb3d76d15d9313e59966fae2d25d` | `fcd09045b6906b876dde2e9891ee15b7` | 32768 |
+| 142500 | 142500000000 | 13557534066 | `1e09eac369a544468c5050145929bd25` | `9d4e8084df5e17df437adce35003aa52` | 32768 |
+| 145000 | 145000000000 | 13807402005 | `ab70a9c590ecc469ea292a662feb3a48` | `9574632196aa35778e289cb1d183a2dc` | 21692 |
+| 147500 | 147500000000 | 14057291267 | `a4b79e49c00288ffd857cde09d368f91` | `b26a42432c7f213ecd5990629167012e` | 32768 |
+| 150000 | 150000000000 | 14307167103 | `3badfeb43f29124f895739525e2088a6` | `a245f4f980cf252fb1c5e933b2b0b8eb` | 32767 |
+| 152500 | 152500000000 | 14557046799 | `fd6bfc008d9a38005ec85d83c38c47f3` | `a13fe89f3d89abce3eda9e937cd8ad5c` | 31547 |
+| 155000 | 155000000000 | 14806927684 | `b55e738c3f89ab33fa25829464cc0eea` | `54967d274b32e6d7ac00f246716f3fa3` | 27523 |
+| 157500 | 157500000000 | 15056771399 | `d5763d3a02d5d204702def7cdb4af7a8` | `8b8b6f580d54b8fdeb4e99935c70201e` | 32768 |
+| 160000 | 160000000000 | 15306608116 | `4135b968c3e584e0591383ba0c527c51` | `f1b57f868ed478f4b2e1ac569d2e2f5d` | 32768 |
+| 162500 | 162500000000 | 15556462165 | `7744c6b79ebfd8b49098e588c24de447` | `a2770696085d2c053b2028c14732ec0e` | 32768 |
+| 165000 | 165000000000 | 15806345320 | `c2bfbd5a772c7e8ad7bb62f0f6a0813e` | `3abbb528025825f286f1a4cc3bff76b9` | 32768 |
+| 167500 | 167500000000 | 16056204449 | `b639195956d483fdecc95a2709a64d53` | `cbdcd312046da2215c614ded031993b6` | 32768 |
+| 170000 | 170000000000 | 16306074910 | `ef0a111d73cf705ee8f5e1910316bbfb` | `086f308f1226e76ca7f38c8569816594` | 32303 |
+| 172500 | 172500000000 | 16555928853 | `9a8bc1e9417fb251d691c9b14a40a9f8` | `003ed8184a894d0ff095a9f9fa810cc4` | 32768 |
+| 175000 | 175000000000 | 16805788623 | `9936607bcfd7f2a50908f89935bfc389` | `0544d219e4ac862a6830c3ab29fc5b5e` | 32768 |
+| 177500 | 177500000000 | 17055639897 | `c10388e5517870223d2d2ee76b1dea13` | `a90c6a8058a75e5c148f46b3f34ef71b` | 32768 |
+| 180000 | 180000000000 | 17305495602 | `2ba6f23fb8c9db61d31f589030c63246` | `88fa8916126de4f385b42ae2715a0dbc` | 26436 |
+| 182500 | 182500000000 | 17555353629 | `cff055e9d507fde2a0b5ded22a9b0418` | `28854297b523af90a0804068b4878677` | 32768 |
+| 185000 | 185000000000 | 17804919117 | `b51a10493295171c22c46cedc2200d9a` | `a11604ee48a49a28a3f54a3f4ed4ba29` | 19048 |

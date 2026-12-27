@@ -42,6 +42,29 @@ fn fixture_with_compression(
     files: &[FixtureFile],
     compression: u8,
 ) -> Vec<u8> {
+    let row_locations: Vec<_> = (0..files.len()).collect();
+    fixture_with_locations(version, files, compression, &row_locations)
+}
+
+fn fixture_with_locations(
+    version: Version,
+    files: &[FixtureFile],
+    compression: u8,
+    row_locations: &[usize],
+) -> Vec<u8> {
+    fixture_with_chunk(version, files, compression, row_locations, None)
+}
+
+/// With `lzma2`, each file's data is stored as those bytes, an LZMA2
+/// chunk that decompresses to it.
+fn fixture_with_chunk(
+    version: Version,
+    files: &[FixtureFile],
+    compression: u8,
+    row_locations: &[usize],
+    lzma2: Option<&[u8]>,
+) -> Vec<u8> {
+    assert_eq!(row_locations.len(), files.len());
     let mut main = Vec::new();
     let strings = match version {
         Version::V550 => 31,
@@ -79,7 +102,7 @@ fn fixture_with_compression(
             );
         }
         main.extend_from_slice(&[0; 20]);
-        main.extend_from_slice(&(index as u32).to_le_bytes());
+        main.extend_from_slice(&(row_locations[index] as u32).to_le_bytes());
         main.extend_from_slice(&[0; 4 + 8 + 2 + 4 + 1]);
     }
     let mut data = Vec::new();
@@ -87,15 +110,18 @@ fn fixture_with_compression(
     for member in files {
         let offset = payload.len() as u32;
         payload.extend_from_slice(BLOCK_MAGIC);
-        payload.extend_from_slice(&member.data);
+        let stored = lzma2.unwrap_or(&member.data);
+        payload.extend_from_slice(stored);
         data.extend_from_slice(&[0; 8]);
         data.extend_from_slice(&offset.to_le_bytes());
         data.extend_from_slice(&[0; 8]);
         data.extend_from_slice(&(member.data.len() as u64).to_le_bytes());
-        data.extend_from_slice(&(member.data.len() as u64).to_le_bytes());
+        data.extend_from_slice(&(stored.len() as u64).to_le_bytes());
         use sha1::Digest as _;
         data.extend_from_slice(&Sha1::digest(&member.data));
-        data.extend_from_slice(&[0; 8 + 4 + 4 + 2]);
+        data.extend_from_slice(&[0; 8 + 4 + 4]);
+        let flags: u16 = if lzma2.is_some() { 0x80 } else { 0 };
+        data.extend_from_slice(&flags.to_le_bytes());
     }
     let mut installer = vec![0; 100_000];
     let data_offset = 128usize;
@@ -182,6 +208,50 @@ fn lists_and_reads_selected_5_5_and_5_6_unicode_layouts() {
         assert_eq!(output, b"hello from a fixture");
         fs::remove_file(path).unwrap();
     }
+}
+
+// `LZMA_TEXT` 20 times, compressed by liblzma (Python's lzma module), so
+// that the decoder isn't checked against an encoder of its own crate: as
+// LZMA1 with an end marker behind the properties and dictionary size, as
+// the header blocks have it, and as LZMA2 behind its dictionary property,
+// as the data chunks do.
+const LZMA_TEXT: &[u8] = b"An installer's text, ";
+const LZMA1: [u8; 41] = [
+    0x5D, 0x00, 0x00, 0x01, 0x00, 0x00, 0x20, 0x9B, 0x80, 0x06, 0x93, 0xAE, 0xAB, 0xF1, 0x92, 0xC0,
+    0x82, 0x53, 0xE4, 0x1F, 0x02, 0xF8, 0xC5, 0xF1, 0xCD, 0x0F, 0x2C, 0x0D, 0xB9, 0x3B, 0x31, 0x2A,
+    0xE0, 0x09, 0x6C, 0xFF, 0xFF, 0xFE, 0x29, 0x30, 0x00,
+];
+const LZMA2: [u8; 39] = [
+    0x08, 0xE0, 0x01, 0xA3, 0x00, 0x1E, 0x5D, 0x00, 0x20, 0x9B, 0x80, 0x06, 0x93, 0xAE, 0xAB, 0xF1,
+    0x92, 0xC0, 0x82, 0x53, 0xE4, 0x1F, 0x02, 0xF8, 0xC5, 0xF1, 0xCD, 0x0F, 0x2C, 0x0D, 0xB9, 0x3B,
+    0x31, 0x2A, 0xDC, 0x20, 0x00, 0x00, 0x00,
+];
+
+#[test]
+fn decompresses_an_lzma1_header_block() {
+    assert_eq!(lzma1(&LZMA1).unwrap(), LZMA_TEXT.repeat(20));
+    // What follows the end marker is an error, as is a block cut short.
+    let longer: Vec<u8> = LZMA1.iter().copied().chain([0]).collect();
+    assert!(lzma1(&longer).is_err());
+    assert!(lzma1(&LZMA1[..LZMA1.len() - 6]).is_err());
+}
+
+#[test]
+fn reads_a_file_from_an_lzma2_chunk() {
+    let text = LZMA_TEXT.repeat(20);
+    let file = FixtureFile {
+        destination: "{app}\\GAME\\README.TXT".into(),
+        before: String::new(),
+        after: String::new(),
+        data: text.clone(),
+    };
+    let bytes = fixture_with_chunk(Version::V562, &[file], 4, &[0], Some(&LZMA2));
+    let path = on_disk(&bytes);
+    let installer = Installer::open_path(&path).unwrap();
+    let mut output = Vec::new();
+    installer.copy_entry(0, &mut output).unwrap();
+    assert_eq!(output, text);
+    fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -359,6 +429,146 @@ fn reports_colliding_output_paths() {
 }
 
 #[test]
+fn canonicalizes_shared_directory_spelling_without_losing_files() {
+    let entries = [
+        (
+            "{app}/DATA/Sub/First.bin",
+            "app/DATA/Sub/First.bin",
+            "first payload",
+        ),
+        (
+            "{app}/data/sub/SECOND.bin",
+            "app/DATA/Sub/SECOND.bin",
+            "second payload",
+        ),
+        (
+            "{app}/Data/SUB/third.bin",
+            "app/DATA/Sub/third.bin",
+            "third payload",
+        ),
+    ];
+    let files = entries.map(|(destination, _, payload)| FixtureFile {
+        destination: destination.into(),
+        before: String::new(),
+        after: String::new(),
+        data: payload.as_bytes().to_vec(),
+    });
+    let path = on_disk(&fixture(Version::V562, &files));
+    let installer = Installer::open_path(&path).unwrap();
+    assert_eq!(installer.members().len(), entries.len());
+    for (index, (_, expected_path, payload)) in entries.iter().enumerate() {
+        assert_eq!(installer.members()[index].path, *expected_path);
+        let mut output = Vec::new();
+        assert_eq!(
+            installer.copy_entry(index, &mut output).unwrap(),
+            payload.len() as u64
+        );
+        assert_eq!(output, payload.as_bytes());
+    }
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn canonicalizes_unicode_directories_without_expanding_characters() {
+    let entries = [
+        ("{app}/ΑΣ/a.bin", "app/ΑΣ/a.bin"),
+        ("{app}/ασ/b.bin", "app/ΑΣ/b.bin"),
+        ("{app}/ας/c.bin", "app/ΑΣ/c.bin"),
+        ("{app}/Straße/a.bin", "app/Straße/a.bin"),
+        ("{app}/STRASSE/a.bin", "app/STRASSE/a.bin"),
+    ];
+    let files = entries.map(|(destination, _)| FixtureFile {
+        destination: destination.into(),
+        before: String::new(),
+        after: String::new(),
+        data: destination.as_bytes().to_vec(),
+    });
+    let path = on_disk(&fixture(Version::V562, &files));
+    let installer = Installer::open_path(&path).unwrap();
+    assert_eq!(installer.members().len(), entries.len());
+    for (index, (destination, expected_path)) in entries.iter().enumerate() {
+        assert_eq!(installer.members()[index].path, *expected_path);
+        let mut output = Vec::new();
+        installer.copy_entry(index, &mut output).unwrap();
+        assert_eq!(output, destination.as_bytes());
+    }
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn rejects_unicode_file_and_directory_collisions() {
+    for (destinations, message) in [
+        (["{app}/ΑΣ", "{app}/ασ"], "colliding Inno output paths"),
+        (
+            ["{app}/ΑΣ", "{app}/ασ/a.bin"],
+            "Inno file and directory paths collide",
+        ),
+    ] {
+        for reversed in [false, true] {
+            let mut files = destinations.map(|destination| FixtureFile {
+                destination: destination.into(),
+                before: String::new(),
+                after: String::new(),
+                data: destination.as_bytes().to_vec(),
+            });
+            if reversed {
+                files.reverse();
+            }
+            let path = on_disk(&fixture(Version::V562, &files));
+            let error = Installer::open_path(&path).err().unwrap();
+            assert_eq!(error.to_string(), message);
+            fs::remove_file(path).unwrap();
+        }
+    }
+}
+
+#[test]
+fn deduplicates_unicode_rows_and_repeated_temporary_variants() {
+    let duplicate = b"matching authored payload";
+    for temporary in [false, true] {
+        let root = if temporary { "tmp" } else { "app" };
+        let first = if temporary {
+            b"first authored payload".as_slice()
+        } else {
+            duplicate.as_slice()
+        };
+        let files: Vec<_> = ["ΑΣ.txt", "ασ.txt", "ας.txt", "ΑΣ.txt"]
+            .into_iter()
+            .zip([first, duplicate, duplicate, duplicate])
+            .map(|(name, payload)| FixtureFile {
+                destination: format!("{{{root}}}/{name}"),
+                before: String::new(),
+                after: String::new(),
+                data: payload.to_vec(),
+            })
+            .collect();
+        let path = on_disk(&fixture_with_locations(
+            Version::V562,
+            &files,
+            4,
+            &[0, 1, 1, 3],
+        ));
+        let installer = Installer::open_path(&path).unwrap();
+        let expected = if temporary {
+            vec![
+                ("tmp/ΑΣ.txt", first),
+                ("tmp/ασ.txt.inno-variant-1", duplicate.as_slice()),
+            ]
+        } else {
+            vec![("app/ΑΣ.txt", duplicate.as_slice())]
+        };
+        assert_eq!(installer.members().len(), expected.len());
+        for (index, (expected_path, payload)) in expected.into_iter().enumerate() {
+            assert_eq!(installer.members()[index].path, expected_path);
+            let mut output = Vec::new();
+            installer.copy_entry(index, &mut output).unwrap();
+            assert_eq!(output, payload);
+        }
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
 fn refuses_unsafe_paths_and_cross_block_call_filter() {
     for name in [
         "../up",
@@ -431,9 +641,17 @@ fn accepts_streamed_chunks_but_refuses_oversized_files_and_path_collisions() {
     let mut table = vec![0u8; 74];
     table[20..28].copy_from_slice(&667_316_496u64.to_le_bytes());
     table[28..36].copy_from_slice(&547_289_290u64.to_le_bytes());
-    assert!(data_table(&table, 1).is_ok());
+    let rows = data_table(&table, 1).unwrap();
+    let [row] = rows.as_slice() else {
+        panic!("expected one streamed chunk");
+    };
+    assert_eq!(row.size, 667_316_496);
+    assert_eq!(row.chunk_size, 547_289_290);
     table[20..28].copy_from_slice(&(MAX_OUTPUT + 1).to_le_bytes());
-    assert!(data_table(&table, 1).is_err());
+    assert!(matches!(
+        data_table(&table, 1),
+        Err(Error::Invalid(message)) if message.contains("size limit")
+    ));
 
     let location = Location {
         offset: 0,
@@ -508,19 +726,44 @@ fn deduplicates_exact_rows_and_tracks_matching_alternate_locations() {
 
 #[test]
 fn verifies_duplicate_output_from_distinct_locations() {
-    let files = ["{app}/DATA.BIN", "{app}/data.bin"].map(|destination| FixtureFile {
-        destination: destination.into(),
-        before: String::new(),
-        after: String::new(),
-        data: b"same payload".to_vec(),
-    });
-    let path = on_disk(&fixture(Version::V557, &files));
-    let installer = Installer::open_path(&path).unwrap();
-    assert_eq!(installer.members().len(), 1);
-    let mut output = Vec::new();
-    installer.copy_entry(0, &mut output).unwrap();
-    assert_eq!(output, b"same payload");
-    fs::remove_file(path).unwrap();
+    let payload = b"same payload";
+    let files =
+        ["{app}/DATA.BIN", "{app}/data.bin", "{app}/Data.bin"].map(|destination| FixtureFile {
+            destination: destination.into(),
+            before: String::new(),
+            after: String::new(),
+            data: payload.to_vec(),
+        });
+    for count in [2, 3] {
+        let image = fixture(Version::V557, &files[..count]);
+        let path = on_disk(&image);
+        let installer = Installer::open_path(&path).unwrap();
+        assert_eq!(installer.members().len(), 1, "{count} copies");
+        let mut output = Vec::new();
+        installer.copy_entry(0, &mut output).unwrap();
+        assert_eq!(output, b"same payload", "{count} copies");
+
+        // Damage one copy at a time, keeping the table intact. Reading
+        // just the first or last alternate would miss one of these.
+        let offsets: Vec<_> = image
+            .windows(payload.len())
+            .enumerate()
+            .filter_map(|(at, w)| (w == payload).then_some(at))
+            .collect();
+        assert_eq!(offsets.len(), count);
+        for (index, at) in offsets.into_iter().enumerate() {
+            let mut damaged = image.clone();
+            damaged[at] ^= 1;
+            fs::write(&path, damaged).unwrap();
+            let result = installer.copy_entry(0, &mut Vec::new());
+            assert!(
+                matches!(&result, Err(Error::Invalid(s)) if s.contains("SHA1 mismatch")),
+                "damaged copy {} of {count}, got {result:?}",
+                index + 1
+            );
+        }
+        fs::remove_file(path).unwrap();
+    }
 }
 
 #[test]
@@ -556,35 +799,123 @@ fn retains_both_galaxy_and_direct_icons() {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(galaxy).unwrap();
     let compressed = encoder.finish().unwrap();
-    let files = [
-        FixtureFile {
-            destination: "{tmp}/part".into(),
-            before: format!("before_install('{md5_hex}', 'goggame-1.ico', 1)"),
-            after: format!("after_install('', {}, {})", compressed.len(), galaxy.len()),
-            data: compressed,
-        },
-        FixtureFile {
-            destination: "{app}/GOGGAME-1.ICO".into(),
+    for (destination, expected_path) in [
+        ("{app}/GOGGAME-1.ICO", "app/GOGGAME-1.inno-variant-1.ICO"),
+        ("{app}/GOGGAME-1.ıco", "app/GOGGAME-1.inno-variant-1.ıco"),
+    ] {
+        let files = [
+            FixtureFile {
+                destination: "{tmp}/part".into(),
+                before: format!("before_install('{md5_hex}', 'goggame-1.ico', 1)"),
+                after: format!("after_install('', {}, {})", compressed.len(), galaxy.len()),
+                data: compressed.clone(),
+            },
+            FixtureFile {
+                destination: destination.into(),
+                before: String::new(),
+                after: String::new(),
+                data: direct.to_vec(),
+            },
+        ];
+        let path = on_disk(&fixture(Version::V562, &files));
+        let installer = Installer::open_path(&path).unwrap();
+        assert_eq!(installer.members().len(), 2);
+        assert_eq!(installer.members()[0].path, "app/goggame-1.ico");
+        assert_eq!(installer.members()[1].path, expected_path);
+        let mut first = Vec::new();
+        let mut second = Vec::new();
+        installer.copy_entry(0, &mut first).unwrap();
+        installer.copy_entry(1, &mut second).unwrap();
+        assert_eq!(first, galaxy);
+        assert_eq!(second, direct);
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn deduplicates_repeated_temporary_and_icon_variants() {
+    let first = b"first authored variant";
+    let second = b"second authored variant";
+    for galaxy in [false, true] {
+        let destination = if galaxy {
+            "{app}/GOGGAME-1.ICO"
+        } else {
+            "{tmp}/EULA.txt"
+        };
+        let mut original = FixtureFile {
+            destination: destination.into(),
             before: String::new(),
             after: String::new(),
-            data: direct.to_vec(),
-        },
-    ];
-    let path = on_disk(&fixture(Version::V562, &files));
-    let installer = Installer::open_path(&path).unwrap();
-    assert_eq!(installer.members().len(), 2);
-    assert_eq!(installer.members()[0].path, "app/goggame-1.ico");
-    assert_eq!(
-        installer.members()[1].path,
-        "app/GOGGAME-1.inno-variant-1.ICO"
-    );
-    let mut first = Vec::new();
-    let mut second = Vec::new();
-    installer.copy_entry(0, &mut first).unwrap();
-    installer.copy_entry(1, &mut second).unwrap();
-    assert_eq!(first, galaxy);
-    assert_eq!(second, direct);
-    fs::remove_file(path).unwrap();
+            data: first.to_vec(),
+        };
+        if galaxy {
+            let md5_hex: String = Md5::digest(first)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+            encoder.write_all(first).unwrap();
+            original.data = encoder.finish().unwrap();
+            original.destination = "{tmp}/part".into();
+            original.before = format!("before_install('{md5_hex}', 'goggame-1.ico', 1)");
+            original.after = format!(
+                "after_install('', {}, {})",
+                original.data.len(),
+                first.len()
+            );
+        }
+        let mut files = vec![original];
+        files.extend((0..3).map(|_| FixtureFile {
+            destination: destination.into(),
+            before: String::new(),
+            after: String::new(),
+            data: second.to_vec(),
+        }));
+        // Repeat the second payload once at the same location, then at
+        // another location. Both rows describe the retained variant.
+        let path = on_disk(&fixture_with_locations(
+            Version::V562,
+            &files,
+            4,
+            &[0, 1, 1, 3],
+        ));
+        let installer = Installer::open_path(&path).unwrap();
+        let expected_paths = if galaxy {
+            ["app/goggame-1.ico", "app/GOGGAME-1.inno-variant-1.ICO"]
+        } else {
+            ["tmp/EULA.txt", "tmp/EULA.txt.inno-variant-1"]
+        };
+        assert_eq!(installer.members().len(), expected_paths.len());
+        for (index, payload) in [first.as_slice(), second.as_slice()]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(installer.members()[index].path, expected_paths[index]);
+            let mut output = Vec::new();
+            assert_eq!(
+                installer.copy_entry(index, &mut output).unwrap(),
+                payload.len() as u64
+            );
+            assert_eq!(output, payload);
+        }
+        // The distinct alias must still be checked when copying the
+        // retained variant. Damage its payload after reading the table.
+        let mut damaged = fs::read(&path).unwrap();
+        let alternate = damaged
+            .windows(second.len())
+            .rposition(|bytes| bytes == second)
+            .unwrap();
+        damaged[alternate] ^= 1;
+        fs::write(&path, damaged).unwrap();
+        assert!(
+            installer
+                .copy_entry(1, &mut Vec::new())
+                .unwrap_err()
+                .to_string()
+                .contains("Inno data SHA1 mismatch")
+        );
+        fs::remove_file(path).unwrap();
+    }
 }
 
 #[test]

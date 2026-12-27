@@ -62,12 +62,16 @@
 //     IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
 //     OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 //     IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// DOSBox-X's voodoo_interface.cpp, voodoo.cpp and pci_bus.cpp are under the
+// GPL 2.0 or later: Copyright (C) 2002-2021 The DOSBox Team.
 
 pub mod backlog;
 pub mod banshee;
 pub mod blit;
 pub mod chip;
 pub mod cmdfifo;
+pub mod float_triangle;
 #[cfg(feature = "voodoo-gl")]
 pub mod gl;
 pub mod gpu;
@@ -78,6 +82,7 @@ pub mod overlay;
 pub mod raster;
 pub mod register;
 pub mod regs;
+mod replay;
 pub mod setup;
 pub mod tables;
 pub mod texture;
@@ -265,10 +270,11 @@ impl Board {
 pub const SETUP_MARK: &str = "voodoo-opengl-setup";
 
 /// Why OpenGL doesn't draw the 3dfx card after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
-    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
-    tries OpenGL again, as does a start with renderer=opengl)";
+    renderer on this graphics driver last time. A start with renderer=opengl tries it again \
+    (as does a new graphics driver or a new rust-dos)";
 
 pub use crate::render::Renderer;
 
@@ -322,6 +328,9 @@ pub struct VoodooSettings {
     /// (`voodoo_readback=gpu`), or what the software renderer draws from
     /// the same commands (`exact`).
     pub gpu_reads: bool,
+    /// What a GLIDE2X.OVL of a game's that is for another board gives
+    /// (`voodoo_glide_file`).
+    pub glide_file: overlay::GlideFile,
 }
 
 impl Default for VoodooSettings {
@@ -337,6 +346,7 @@ impl Default for VoodooSettings {
             gamma: None,
             dither: true,
             gpu_reads: true,
+            glide_file: overlay::GlideFile::Ask,
         }
     }
 }
@@ -375,6 +385,9 @@ pub struct Effect {
     /// A Banshee's video registers changed: the display's mode and timing
     /// need working out again.
     pub settle: bool,
+    /// The program made a swap that waits for a retrace: whether it came
+    /// late for the retrace it was due at (`Voodoo::late_swap`).
+    pub retrace_swap: Option<bool>,
 }
 
 /// Where jobs draw (`Voodoo::drawn`): colour buffers by their word
@@ -652,6 +665,15 @@ pub struct Voodoo {
     /// Nothing in the emulator reads them; tests tell from them whether
     /// a fill was the card's (`blt::depth_fill`).
     pub fastfills: u64,
+    /// What the last triangle drew with, kept until a register or a
+    /// setting it is made from changes (`raster_changed`), and the
+    /// triangles that made it anew, from the card's creation, for the
+    /// debugger.
+    kept_raster: Option<setup::KeptRaster>,
+    raster_states: u64,
+    /// Counts `raster_changed`: a triangle takes `kept_raster` out while
+    /// it draws, and puts it back if this is the same.
+    raster_changes: u64,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -726,6 +748,9 @@ pub struct Voodoo {
     pub(crate) bus_writes: u64,
     runs: u64,
     run_writes: u64,
+    /// Triangles drawn whole (`float_triangle`), without the writes that
+    /// would make them.
+    whole_triangles: u64,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -737,13 +762,23 @@ pub struct Voodoo {
     /// alone; which bytes are, the tracker in `gpu` keeps), and the read
     /// backs and the jobs left to the renderer, for the debugger. Whether
     /// the renderer has the alpha planes the program read, the recording
-    /// keeps (`gpu_alpha`).
+    /// keeps (`gpu_alpha`). And the program's writes of whole pixels
+    /// that went to the renderer without a read back (`gpu_write_ahead`).
     gpu_reads: bool,
     gpu_behind: watch::WatchedCell<bool>,
     gpu_read_backs: Cell<u64>,
     /// What the reads back covered (`gpu::ReadRows`).
     gpu_rows: RefCell<gpu::ReadRows>,
     gpu_only: Cell<u64>,
+    /// The jobs drawn here while the renderer draws them too, by why, for
+    /// the debugger.
+    gpu_too: gpu::DrawnToo,
+    gpu_writes_ahead: Cell<u64>,
+    /// The triangles and fills left to the renderer, kept for a program
+    /// that reads a few pixels in the middle of its frames (`replay`), and
+    /// whether any are.
+    replay: RefCell<replay::Replay>,
+    replaying: Cell<bool>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
@@ -790,6 +825,12 @@ const WORDS_A_JOB: usize = 4096;
 /// 640 KB a frame instead, and measured no faster.
 const WORDS_HELD: usize = 1 << 16;
 
+/// Retraces past the one it was due at that a swap may come and still be
+/// a frame that took too long (`Voodoo::late_swap`): a frame of a game
+/// that waits for each swap and draws 20 frames a second on a 60 Hz
+/// display comes two late.
+const LATE_RETRACES: u64 = 2;
+
 /// One-time log messages.
 const LOG_BYTE: u32 = 1;
 const LOG_RESERVED: u32 = 2;
@@ -831,6 +872,9 @@ impl Voodoo {
             showing: false,
             swapped: 0,
             fastfills: 0,
+            kept_raster: None,
+            raster_states: 0,
+            raster_changes: 0,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -861,6 +905,7 @@ impl Voodoo {
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
+            whole_triangles: 0,
             software_picture: true,
             mirror: watch::WatchedRefCell::new(None),
             gpu_reads: false,
@@ -868,6 +913,10 @@ impl Voodoo {
             gpu_read_backs: Cell::new(0),
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
+            gpu_too: gpu::DrawnToo::default(),
+            gpu_writes_ahead: Cell::new(0),
+            replay: RefCell::default(),
+            replaying: Cell::new(false),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
@@ -904,6 +953,7 @@ impl Voodoo {
     /// Change sampling for subsequent draws without altering guest registers.
     pub fn set_texture_sampling(&mut self, sampling: TextureSampling) {
         self.texture_sampling = sampling;
+        self.raster_changed();
     }
 
     /// A PCI reset: the power-on registers, the monitor given back to the
@@ -1109,6 +1159,18 @@ impl Voodoo {
         (writes.len(), Effect::default())
     }
 
+    /// Whole dwords written to a Banshee's or Voodoo3's frame buffer from
+    /// byte `offset` of the window on, inside its LFB (`lfb_run`), one
+    /// after another, as `write` writes each with every byte. There they
+    /// have no effect and don't reach the FIFO, so they go through the
+    /// frame buffer's run (`lfb_write_run`). Counted as a run of writes.
+    pub fn lfb_write_dwords(&mut self, offset: u32, data: &[u32]) {
+        debug_assert!(self.lfb_run(offset, 4 * data.len() as u32).is_some());
+        self.runs += 1;
+        self.run_writes += data.len() as u64;
+        self.lfb_write_run((offset & 0xFF_FFFC) >> 2, data.iter().copied());
+    }
+
     /// A dword of the window written, or the half `mask` selects
     /// (`voodoo_w`).
     pub fn write(&mut self, offset: u32, data: u32, mask: u32, now: Now) -> Effect {
@@ -1167,7 +1229,8 @@ impl Voodoo {
 
     /// The same where what comes reads only `ranges` of the memory's
     /// bytes (`catch_up_in`). The rows of the 3D buffers read back there
-    /// turn hot (`gpu_catch_up_hot`).
+    /// turn hot if the program waits for them too often
+    /// (`gpu_catch_up_hot`).
     pub(crate) fn flush_in(&mut self, ranges: &[(u32, u32)]) {
         for &(start, end) in ranges {
             self.gpu_catch_up_hot(start, end);
@@ -1186,7 +1249,7 @@ impl Voodoo {
     /// renderer (`gpu_behind`), only the rows there are read back.
     pub(crate) fn catch_up_in(&self, range: Option<(u32, u32)>) {
         match range {
-            Some((start, end)) => self.gpu_catch_up_hot(start, end),
+            Some((start, end)) => self.gpu_catch_up_read(start, end),
             None => self.gpu_catch_up(),
         }
         self.catch_up_workers();
@@ -1283,7 +1346,9 @@ impl Voodoo {
         // to the workers at once, after those held: the read comes before
         // the frame ends, and would otherwise wait on this thread for the
         // whole frame's jobs to be drawn then, instead of the last few.
-        if access.is_some() && self.gpu_job_hot(&job) {
+        let hot = access.is_some() && self.gpu_job_hot(&job);
+        self.gpu_drawn_too(access.is_some(), hot);
+        if hot {
             self.submit_words();
             self.release_backlog();
             self.hand_over([job]);
@@ -1496,6 +1561,9 @@ impl Voodoo {
             // emulator's thread; the workers only read it.
             if !shared && unsafe { self.tmu[unit].detach() } {
                 self.tmu_in_use.set(self.tmu_in_use.get() & !(1 << unit));
+                // The unit's memory is another now, and the RAM left to
+                // the jobs is free again once they are drawn.
+                self.raster_changed();
             } else {
                 self.flush();
             }
@@ -1531,6 +1599,7 @@ impl Voodoo {
     /// Where the buffers are, from the fbiInit registers (`recompute_video_memory`).
     pub(crate) fn recompute_video_memory(&mut self) {
         self.blt_queue_stale();
+        self.raster_changed();
         if self.banshee.is_some() {
             self.banshee_buffers();
             return;
@@ -1898,6 +1967,7 @@ impl Voodoo {
     /// is shown at once past it, and what was drawn after its mark stays
     /// noted for when it shows its buffer.
     fn shown_up_to(&mut self, mark: Option<u64>) {
+        self.gpu_shown();
         self.front_jobs = mark;
         if let Some(mark) = mark {
             let waiting = self.swap_marks.iter().flatten().copied().min();
@@ -1959,6 +2029,33 @@ impl Voodoo {
                 }
             }
         }
+    }
+
+    /// Draw the picture the card shows into `rgba`, as `render` does, once
+    /// the jobs that draw into what it shows have caught up, as for a
+    /// screenshot (`prepare_display` with the picture wanted from
+    /// memory), also while the OpenGL renderer draws it (#3326). The
+    /// debugger's frame hash takes it this way, at points in emulated
+    /// time where the workers may still be drawing, as far as the host's
+    /// speed took them. What `prepare_display` tells the window and the
+    /// renderer stays for them: the change, the Banshee's video
+    /// processor's, and the card taking the monitor (`showing`).
+    pub fn render_shown(&mut self, rgba: &mut [u8], width: usize) {
+        let showing = self.showing;
+        let changed = self.display_dirty;
+        let dirty = self.banshee.as_ref().is_some_and(|b| b.dirty);
+        let software = self.software_picture;
+        // Marked changed, so that the jobs drawing into it catch up.
+        self.software_picture = true;
+        self.display_dirty = true;
+        self.prepare_display();
+        self.software_picture = software;
+        self.showing = showing;
+        self.display_dirty |= changed;
+        if let Some(b) = &mut self.banshee {
+            b.dirty |= dirty;
+        }
+        self.render(rgba, width);
     }
 
     /// Draw the picture the card's memory holds into `rgba`, as `render`
@@ -2149,16 +2246,40 @@ impl Voodoo {
         k.saturating_sub(1) * self.timing.frame_ns() + self.timing.retrace_start as u64 * line
     }
 
-    /// The retrace a swap with the swapbufferCMD `data` made now waits
-    /// for: `bits 8:1` retraces after the last swap's and at least the
-    /// next. None for a swap without bit 0, which happens at once.
-    pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
+    /// The retrace a swap with the swapbufferCMD `data` is due at: the
+    /// interval in `bits 8:1` is the retraces to wait after the last
+    /// swap's, less one, as 3dfx's Glide writes it (`swap_cmd`) and as
+    /// 86Box swaps once its retrace count passes it. MAME swaps once its
+    /// count reaches the field, which puts fields 0 and 1 on the same
+    /// retrace and would make grBufferSwap(2) swap at every retrace:
+    /// Glide's encoding rules that out. None for a swap without bit 0,
+    /// which happens at once.
+    fn swap_due(&self, data: u32) -> Option<u64> {
         if data & 1 == 0 {
             return None;
         }
         let interval = ((data >> 1) & 0xFF) as u64;
         let after = self.swaps.back().map_or(self.last_swap, |s| s.retrace);
-        Some((self.retraces(now.ns) + 1).max(after + interval.max(1)))
+        Some(after + interval + 1)
+    }
+
+    /// The retrace a swap with the swapbufferCMD `data` made now waits
+    /// for: the one it is due at (`swap_due`), and at least the next.
+    /// None for a swap without bit 0, which happens at once.
+    pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
+        self.swap_due(data).map(|due| due.max(self.retraces(now.ns) + 1))
+    }
+
+    /// For a swap with the swapbufferCMD `data` made now that waits for a
+    /// retrace, whether it came late: the retrace it was due at
+    /// (`swap_due`) had begun, so it shows one or more retraces after
+    /// that. Late by more than `LATE_RETRACES` is a program that stopped
+    /// swapping for a while (a menu, a load), not a frame that took a
+    /// little too long. None for a swap without bit 0.
+    fn late_swap(&self, data: u32, now: Now) -> Option<bool> {
+        let due = self.swap_due(data)?;
+        let begun = self.retraces(now.ns);
+        Some((due..=due + LATE_RETRACES).contains(&begun))
     }
 
     /// When a swap with the swapbufferCMD `data` made now would show, in
@@ -2184,6 +2305,7 @@ impl Voodoo {
     /// come at an even pace when it could draw them faster.
     pub(crate) fn swap(&mut self, data: u32, now: Now, effect: &mut Effect) {
         self.backlog.borrow_mut().swapped();
+        effect.retrace_swap = self.late_swap(data, now);
         let at = self.swap_shows_at(data, now);
         let turn = self.frame_cap.wait(at, self.swap_refresh_ns(data));
         if let Some(until) = turn {
@@ -2376,6 +2498,9 @@ impl Voodoo {
         // The memory loaded is newer than anything on the GPU.
         self.gpu.get_mut().tracker.mark_all();
         self.gpu_behind.set(false);
+        if crate::deterministic::active() {
+            self.gpu_loaded();
+        }
         if let Some(mirror) = self.mirror.get_mut() {
             mirror.invalidate();
             mirror.forget_textures();
@@ -2393,6 +2518,8 @@ impl Voodoo {
                 self.set_gpu_link(None);
             }
             *self.mirror.get_mut() = on.then(|| Box::new(mirror::Mirror::new()));
+            // `Mirror::others`, which the list goes by, starts over.
+            self.replay_lose("other");
             self.release_backlog();
             self.update_tiles();
             // A renderer starting over has none of the picture.
@@ -2402,8 +2529,8 @@ impl Voodoo {
     }
 
     /// Whether the display wants the card's picture from its memory (the
-    /// OpenGL renderer draws it otherwise): screenshots and recordings,
-    /// the debugger, overlays that mix with it.
+    /// OpenGL renderer draws it otherwise): screenshots, recordings and
+    /// overlays that mix with it.
     pub fn set_software_picture(&mut self, on: bool) {
         if on && !self.software_picture {
             self.display_dirty = true;
@@ -2439,8 +2566,16 @@ impl Voodoo {
     /// Take the buffers' pixels for the recording if their layout changed
     /// since it last did, or it wants them.
     pub(crate) fn mirror_sync(&mut self) {
-        let Some(old) = self.mirror.get_mut().as_ref().map(|m| m.layout().copied()) else {
-            return;
+        let old = {
+            let mirror = self.mirror.borrow();
+            let Some(mirror) = mirror.as_ref() else {
+                return;
+            };
+            let layout = mirror.layout();
+            if self.banshee.is_some() && layout.is_some_and(|old| self.banshee_layout_is(old)) {
+                return;
+            }
+            layout.copied()
         };
         let key = self.mirror_key(old.as_ref());
         if !self
@@ -2571,22 +2706,31 @@ impl Voodoo {
             tmu.note_written(start, end);
         }
         // With no layout yet, the next snapshot reads the memory.
-        let Some(key) = mirror.layout().copied() else {
+        let Some(pixels_wide) = mirror.layout().map(|key| key.width) else {
             return;
         };
         let ram = &self.fbi.ram;
         let word = |at: usize| if at < ram.len() { ram.get(at) } else { 0 };
         let by_word = |mirror: &mut mirror::Mirror| {
-            for at in start / 2..end.div_ceil(2) {
-                if let Some((dest, x, y)) = key.locate(at) {
-                    mirror.pixel(dest, x, y, word(at as usize), key.width);
-                }
+            let (mut at, end) = (start / 2, end.div_ceil(2));
+            while at < end {
+                let Some((dest, x, y, run)) = mirror.row_at(at) else {
+                    at += 1;
+                    continue;
+                };
+                let words = at..(at + run).min(end);
+                at = words.end;
+                let values = words.map(|at| word(at as usize));
+                mirror.pixel_run(dest, (x, y), values, pixels_wide);
             }
         };
         if end.saturating_sub(start) <= 16 {
             by_word(mirror);
             return;
         }
+        let Some(key) = mirror.layout().copied() else {
+            return;
+        };
         // The rows the bytes may touch, or the words themselves if they
         // are fewer: a tiled buffer's rows come in bands of 32, which a
         // burst into one tile would push whole.
@@ -2622,25 +2766,29 @@ impl Voodoo {
         let Some(mirror) = self.mirror.get_mut() else { return };
         let fbi = &self.fbi;
         // The recorded buffers' size: on a Banshee the 3D engine reaches
-        // further down than they go (`banshee_buffers`).
-        let key = mirror.layout().copied();
-        let size = |buffer: Option<u32>| match &key {
-            Some(k) => (k.buffer(buffer).map_or(k.width, |b| b.width), k.height),
-            None => (fbi.width, fbi.height),
+        // further down than they go (`banshee_buffers`). Read through a
+        // reference: the layout is large, and this runs for each pixel.
+        let dest = Some(dest as u32);
+        let (color_size, aux_size) = {
+            let key = mirror.layout();
+            let size = |buffer: Option<u32>| match key {
+                Some(k) => (k.buffer(buffer).map_or(k.width, |b| b.width), k.height),
+                None => (fbi.width, fbi.height),
+            };
+            (size(dest), size(None))
         };
         let inside = |(width, height): (u32, u32)| {
             x >= 0 && y >= 0 && (x as u32) < width && (y as u32) < height
         };
-        let dest = Some(dest as u32);
         if let Some(value) = color
-            && inside(size(dest))
+            && inside(color_size)
         {
-            mirror.pixel(dest, x as u32, y as u32, value, size(dest).0);
+            mirror.pixel(dest, x as u32, y as u32, value, color_size.0);
         }
         if let Some(value) = aux
-            && inside(size(None))
+            && inside(aux_size)
         {
-            mirror.pixel(None, x as u32, y as u32, value, size(None).0);
+            mirror.pixel(None, x as u32, y as u32, value, aux_size.0);
         }
     }
 
@@ -2714,6 +2862,7 @@ impl Voodoo {
         // What draws the card's 3D now (`renderer`), as the ToadForce's
         // status names its own.
         v["renderer"] = self.renderer().name().into();
+        v["gpu_batches"] = self.gpu_batches().into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
@@ -2721,7 +2870,17 @@ impl Voodoo {
         v["card_copies"] = self.card_copies.get().into();
         v["bus_writes"] = self.bus_writes.into();
         v["write_runs"] = self.runs.into();
+        v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["whole_triangles"] = self.whole_triangles.into();
+        // Why jobs the renderer drew were drawn here too, and why it can't
+        // have them alone, if it can't.
+        v["software_jobs"] = self.gpu_too.describe();
+        v["gpu_link_problem"] = self.gpu.borrow().link_problem().into();
+        v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
+        v["gpu_programs"] = self.gpu.borrow().programs();
+        v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
+        v["pixel_reads"] = self.replay.borrow().describe();
         v
     }
 }

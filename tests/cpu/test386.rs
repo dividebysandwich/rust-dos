@@ -71,15 +71,20 @@ fn test386_rom() {
 
 /// The same ROM run the way the emulator runs programs, in batches through
 /// `run_batch`, whose instruction fetch differs from `Cpu::step`'s (the code
-/// window). HLT there waits for the end of the batch and goes on, so the run
-/// ends when the ROM reports success, or when it stops making progress.
+/// window). The ROM runs with every IRQ masked, so its HLT, where it stops
+/// with the code of the stage that failed or with FFh, keeps the CPU
+/// halted for good: the run ends there, when the ROM reports success, or
+/// when it stops making progress.
 #[test]
 #[ignore]
 fn test386_rom_batched() {
     let (dir, mut cpu) = machine();
     let mut last_post = cpu.bus.post_code;
     let mut last_progress = 0;
-    while cpu.bus.post_code != 0xFF && cpu.executed - last_progress < 100_000_000 {
+    while cpu.bus.post_code != 0xFF
+        && cpu.state != CpuState::Halted
+        && cpu.executed - last_progress < 100_000_000
+    {
         let end = cpu.bus.clock.icount + 100_000;
         cpu.bus.start_batch(end);
         run_batch(&mut cpu, &mut NoHook, false);

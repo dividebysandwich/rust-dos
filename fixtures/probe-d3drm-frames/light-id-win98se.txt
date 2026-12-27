@@ -1,0 +1,275 @@
+version=1
+frameFirst=0
+before first=3 root=3
+create=00000000 present=1
+after first=4 root=4 light=1
+query=0 hr=00000000 same=1 count=2
+query=1 hr=80040111 same=0 count=1
+query=2 hr=00000000 same=0 count=2
+query=3 hr=00000000 same=0 count=2
+type=1 color=ffffffff
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+attach=00000000 frame=1 light=2
+release light=1
+release frame=0
+end first=1 root=1
+frameFirst=1
+before first=3 root=3
+create=00000000 present=1
+after first=4 root=4 light=1
+query=0 hr=00000000 same=1 count=2
+query=1 hr=80040111 same=0 count=1
+query=2 hr=00000000 same=0 count=2
+query=3 hr=00000000 same=0 count=2
+attach=00000000 frame=1 light=2
+release frame=0
+remaining light=1
+release light=0
+end first=1 root=1
+multiple
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+both one=2 two=2
+release a=0
+after a one=2 two=1
+release b=0
+after b one=1 two=1
+release one=0
+release two=0
+pair before=3
+pair after=5 distinct=1
+type=1 color=ffff0000
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+type=1 color=ffff0000
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+release frame=0
+pair remaining=1,1
+fractional
+type=0 color=ff7f3fbf
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+type=0 color=ff7f3fbf
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+pair end=1
+version=2
+frameFirst=0
+before first=3 root=1
+create=00000000 present=1
+after first=4 root=1 light=1
+query=0 hr=00000000 same=1 count=2
+query=1 hr=80040111 same=0 count=1
+query=2 hr=00000000 same=0 count=2
+query=3 hr=00000000 same=0 count=2
+type=1 color=ffffffff
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+attach=00000000 frame=1 light=2
+release light=1
+release frame=0
+end first=1 root=1
+frameFirst=1
+before first=3 root=1
+create=00000000 present=1
+after first=4 root=1 light=1
+query=0 hr=00000000 same=1 count=2
+query=1 hr=80040111 same=0 count=1
+query=2 hr=00000000 same=0 count=2
+query=3 hr=00000000 same=0 count=2
+attach=00000000 frame=1 light=2
+release frame=0
+remaining light=1
+release light=0
+end first=1 root=1
+multiple
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+both one=2 two=2
+release a=0
+after a one=2 two=1
+release b=0
+after b one=1 two=1
+release one=0
+release two=0
+pair before=3
+pair after=5 distinct=1
+type=1 color=ffff0000
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+type=1 color=ffff0000
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+release frame=0
+pair remaining=1,1
+fractional
+type=0 color=ff7f3fbf
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+type=0 color=ff7f3fbf
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+pair end=1
+version=3
+frameFirst=0
+before first=3 root=1
+create=00000000 present=1
+after first=4 root=1 light=1
+query=0 hr=00000000 same=1 count=2
+query=1 hr=80040111 same=0 count=1
+query=2 hr=00000000 same=0 count=2
+query=3 hr=00000000 same=0 count=2
+type=1 color=ffffffff
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+attach=00000000 frame=1 light=2
+release light=1
+release frame=0
+end first=1 root=1
+frameFirst=1
+before first=3 root=1
+create=00000000 present=1
+after first=4 root=1 light=1
+query=0 hr=00000000 same=1 count=2
+query=1 hr=80040111 same=0 count=1
+query=2 hr=00000000 same=0 count=2
+query=3 hr=00000000 same=0 count=2
+attach=00000000 frame=1 light=2
+release frame=0
+remaining light=1
+release light=0
+end first=1 root=1
+multiple
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+both one=2 two=2
+release a=0
+after a one=2 two=1
+release b=0
+after b one=1 two=1
+release one=0
+release two=0
+pair before=3
+pair after=5 distinct=1
+type=1 color=ffff0000
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+type=1 color=ffff0000
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+add=00000000 frame=1 light=2
+add=00000000 frame=1 light=2
+release frame=0
+pair remaining=1,1
+fractional
+type=0 color=ff7f3fbf
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+type=0 color=ff7f3fbf
+view=0 alias=0 original=1 count=2
+view=1 alias=0 original=1 count=3
+view=2 alias=2 original=0 count=4
+view=3 alias=3 original=0 count=5
+from=0 matches=f visual=80040111 kept=1 null=0
+from=1 matches=f visual=80040111 kept=1 null=0
+from=2 matches=f visual=80040111 kept=1 null=0
+from=3 matches=f visual=80040111 kept=1 null=0
+pair end=1
+release=0
+done

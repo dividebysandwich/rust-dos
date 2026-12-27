@@ -113,14 +113,14 @@ pub static APIS: &[Api] = &[
     cdecl("_sleep", 430, 1, startup::sleep),
     cdecl("system", 718, 1, startup::system),
     cdecl("_spawnv", 438, 3, startup::spawnv),
-    cdecl("_spawnvp", 440, 3, startup::spawnv),
+    cdecl("_spawnvp", 440, 3, startup::spawnvp),
     cdecl("_spawnve", 439, 4, startup::spawnve),
     cdecl("_spawnl", 434, 3, startup::spawnl),
-    cdecl("_spawnlp", 436, 3, startup::spawnl),
+    cdecl("_spawnlp", 436, 3, startup::spawnlp),
     cdecl("_execv", 208, 2, startup::execv),
-    cdecl("_execvp", 210, 2, startup::execv),
+    cdecl("_execvp", 210, 2, startup::execvp),
     cdecl("_execl", 204, 2, startup::execl),
-    cdecl("_execlp", 206, 2, startup::execl),
+    cdecl("_execlp", 206, 2, startup::execlp),
     cdecl("getenv", 619, 1, startup::getenv),
     cdecl("_putenv", 405, 1, startup::putenv),
     cdecl("malloc", 658, 1, startup::malloc),
@@ -545,7 +545,7 @@ pub static APIS: &[Api] = &[
     cdecl("_kbhit", 314, 0, io::kbhit),
     cdecl("_getch", 248, 0, stdio::getchar),
     cdecl("?terminate@@YAXXZ", 46, 0, startup::terminate),
-    // UCRT's, for ucrtbase.dll's imports (the win32_dlls setting).
+    // UCRT's, for ucrtbase.dll's imports (the windows_dll_folder setting).
     cdecl("__acrt_iob_func", 767, 1, stdio::acrt_iob_func),
     cdecl("__stdio_common_vsprintf", 768, 7, stdio::stdio_common_vsprintf),
     cdecl("__stdio_common_vswprintf", 769, 7, stdio::stdio_common_vswprintf),
@@ -748,4 +748,38 @@ pub static APIS: &[Api] = &[
     thiscall("iostream: underflow", 0, 0, iostream::buf_underflow),
     thiscall("iostream: pbackfail", 0, 1, iostream::buf_pbackfail),
     thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
+    // Drives: _getdiskfree (io.rs).
+    cdecl("_getdiskfree", 252, 2, io::getdiskfree),
+    // The stack check of code built with /GZ (startup.rs).
+    Api {
+        name: "_chkesp",
+        ordinal: 176,
+        args: 0,
+        conv: Conv::Code(startup::CHKESP),
+        handler: stubs::never_a_trap,
+    },
+    cdecl("isleadbyte", 630, 1, string::isleadbyte),
+    // The deleting destructors of the standard streams' classes, which
+    // their vtables hold (iostream.rs), for MSVCIRT.DLL's forwarders.
+    thiscall(
+        "??_Eistream_withassign@@UAEPAXI@Z",
+        816,
+        1,
+        iostream::istream_withassign_delete,
+    ),
+    thiscall(
+        "??_Eostream_withassign@@UAEPAXI@Z",
+        817,
+        1,
+        iostream::ostream_withassign_delete,
+    ),
+    cdecl("_stati64", 444, 2, io::stati64),
+    cdecl("_fstati64", 240, 2, io::fstati64),
+    cdecl("_wstati64", 551, 2, io::wstat),
+    cdecl("_waccess", 484, 2, io::wide_path_call),
+    cdecl("_wrename", 535, 2, io::wide_path_call),
+    cdecl("_wfullpath", 519, 3, io::wfullpath),
+    cdecl("_wgetdcwd", 521, 3, io::wgetdcwd),
+    cdecl("_wgetenv", 522, 1, startup::wgetenv),
+    cdecl("_wputenv", 533, 1, startup::wputenv),
 ];

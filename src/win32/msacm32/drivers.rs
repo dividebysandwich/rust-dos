@@ -197,12 +197,8 @@ fn register(cpu: &mut Cpu) {
         })
         .collect();
     let hklm = crate::win32::registry::HKEY_LOCAL_MACHINE;
-    found.extend(crate::win32::registry::subkey_strings(
-        cpu,
-        hklm,
-        MEDIA_RESOURCES,
-        "Driver",
-    ));
+    let keys = crate::win32::registry::subkey_strings(cpu, hklm, MEDIA_RESOURCES, "Driver");
+    found.extend(keys.into_iter().filter_map(|(key, file)| Some((key, file?))));
     let mut ids: Vec<DriverId> = Vec::new();
     for (alias, file) in found {
         let acm = alias
@@ -373,10 +369,11 @@ fn winmm(cpu: &mut Cpu, name: &str) -> u32 {
     crate::win32::winmm::address_of(cpu, name)
 }
 
-/// Write `text` at `at` in Unicode, cut to `chars` characters with its
-/// zero.
-pub(super) fn put_wide(cpu: &mut Cpu, at: u32, text: &str, chars: usize) {
-    let mut units = crate::win32::kernel32::ansi_to_wide(cpu, text.as_bytes());
+/// Write `text`, one char for each byte of ANSI text (`dosstr`), at `at`
+/// in Unicode, cut to `chars` characters with its zero.
+pub(in crate::win32) fn put_wide(cpu: &mut Cpu, at: u32, text: &str, chars: usize) {
+    let bytes = crate::dosstr::to_bytes(text);
+    let mut units = crate::win32::kernel32::ansi_to_wide(cpu, &bytes);
     units.truncate(chars - 1);
     units.push(0);
     let bytes: Vec<u8> = units.iter().flat_map(|u| u.to_le_bytes()).collect();
@@ -607,22 +604,33 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// acmDriverDetailsA and W(driver, details, flags): what the driver
 /// says of itself, as much as the program's structure holds. A driver
 /// built in says it without being opened.
+///
+/// Windows 98 SE's acmDriverDetailsW checks the handle, then the
+/// structure (its cbStruct, at least 4, and that all of it can be
+/// accessed), then the flags. Its acmDriverDetailsA checks the structure
+/// first, then the handle, then the flags
+/// (`fixtures/probe-acm-check-order`).
 pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[handle, details, flags] = args else {
         unreachable!()
     };
-    if flags != 0 {
-        return Some(MMSYSERR_INVALFLAG);
+    let structure_fits = |cpu: &mut Cpu| {
+        allows(cpu, details, 4, true) && {
+            let size = cpu.bus.guest_read_32(details);
+            size >= 4 && allows(cpu, details, size, true)
+        }
+    };
+    if !wide && !structure_fits(cpu) {
+        return Some(MMSYSERR_INVALPARAM);
     }
     if !is_id(cpu, handle) {
         return Some(MMSYSERR_INVALHANDLE);
     }
-    if !allows(cpu, details, 4, true) {
+    if wide && !structure_fits(cpu) {
         return Some(MMSYSERR_INVALPARAM);
     }
-    let size = cpu.bus.guest_read_32(details);
-    if size < 4 || !allows(cpu, details, size, true) {
-        return Some(MMSYSERR_INVALPARAM);
+    if flags != 0 {
+        return Some(MMSYSERR_INVALFLAG);
     }
     if let Some(b) = builtin::get(handle) {
         put_details(cpu, b.details_w(), details, wide);

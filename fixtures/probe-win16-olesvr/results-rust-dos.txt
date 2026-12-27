@@ -1,0 +1,94 @@
+version=05005F03
+WEP: ordinal 1
+OleRegisterServer: ordinal 2
+OleRevokeServer: ordinal 3
+OleBlockServer: ordinal 4
+OleUnblockServer: ordinal 5
+OleRegisterServerDoc: ordinal 6
+OleRevokeServerDoc: ordinal 7
+OleRenameServerDoc: ordinal 8
+OleRevertServerDoc: ordinal 9
+OleSavedServerDoc: ordinal 10
+OleRevokeObject: ordinal 11
+OleQueryServerVersion: ordinal 12
+ordinal 1 is there
+ordinal 2 is there
+ordinal 3 is there
+ordinal 4 is there
+ordinal 5 is there
+ordinal 6 is there
+ordinal 7 is there
+ordinal 8 is there
+ordinal 9 is there
+ordinal 10 is there
+ordinal 11 is there
+ordinal 12 is there
+OleQueryServerVersion() = 00001001
+RdOleA = "x" (0)
+OleRegisterServer(RdOleA, S, use 0) = 20, handle left alone
+RdOleB\protocol = "" (0)
+OleRegisterServer(RdOleB, S, use 0) = 20, handle left alone
+RdOleC\protocol\StdFileEditing = "" (0)
+OleRegisterServer(RdOleC, S, use 0) = 20, handle left alone
+RdOleD\protocol\StdFileEditing\server = "" (0)
+OleRegisterServer(RdOleD, S, use 0) = 20, handle left alone
+RdOleE\protocol\StdFileEditing\server = "olesvr16.exe" (0)
+OleRegisterServer(RdOleE, S, use 0) = 0, handle written
+  Release S
+  revoked = 0
+RdOleH\protocol\StdFileEditing\server = "c:\nowhere\nofile.exe" (0)
+OleRegisterServer(RdOleH, S, use 0) = 0, handle written
+  Release S
+  revoked = 0
+RdOleF\protocol\StdExecute\server = "olesvr16.exe" (0)
+OleRegisterServer(RdOleF, S, use 0) = 20, handle left alone
+RdOleG\protocol\StdFileEditing\verb\0 = "Edit" (0)
+OleRegisterServer(RdOleG, S, use 0) = 20, handle left alone
+OleRegisterServer(RdOleNotThere, S, use 0) = 20, handle left alone
+OleRegisterServer(RdOleTest, S, use 0) = 0, handle written
+OleRegisterServer(RdOleTest, T, use 1) = 0, handle written
+the two handles are different
+OleBlockServer = 0
+OleBlockServer again = 47
+OleUnblockServer(server) = 0, flag 7 to 0
+OleUnblockServer(server) = 0, flag 7 to 0
+OleBlockServer after it = 0
+OleUnblockServer(server) = 0, flag 7 to 0
+OleRegisterServerDoc(server, one.doc, D) = 0, handle written
+OleRegisterServerDoc(server, two.doc, E) = 0, handle written
+OleRegisterServerDoc(server, third.doc, F) = 0, handle written
+OleRenameServerDoc = 0
+OleRevertServerDoc = 0
+OleSavedServerDoc = 0
+handle 0:
+OleRegisterServerDoc(0, one.doc, D) = 18, handle left alone
+OleUnblockServer(0) = 18, flag 7 to 7
+OleBlockServer(0) = 18
+OleRenameServerDoc(0) = 18
+OleRevertServerDoc(0) = 18
+OleSavedServerDoc(0) = 18
+OleRevokeServerDoc(0) = 18
+OleRevokeServer(0) = 18
+OleRevokeServerDoc(one.doc):
+  Release D
+  Release S
+  = 0
+the same handle again:
+  = 18
+OleSavedServerDoc of it = 18
+OleRegisterServerDoc(server, four.doc, D) = 0, handle written
+OleRevokeServerDoc(four.doc), Release gives 19:
+  Release D
+  Release S
+  = 0
+OleRevokeServer, with two.doc and third.doc, Release gives 19:
+  Release E
+  Release F
+  Release S
+  = 0
+OleSavedServerDoc of two.doc = 18
+OleSavedServerDoc of third.doc = 18
+OleRevokeServer of a server without documents:
+  Release T
+  = 0
+done

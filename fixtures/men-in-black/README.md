@@ -44,7 +44,7 @@ the game's registry keys, which the built-in Windows keeps in
     (2010h) and a width and height, which the built-in USER32 stretches
     the bitmap to: the menu's and the inventory's 640 by 480 pictures,
     and the inventory's smaller ones (100h by 30h, C9h by F7h and
-    others). With the default `win32_trace=collapsed`, the log has 28
+    others). With the default `windows_call_log=collapsed`, the log has 28
     `USER32.LoadImageA` calls, all with a width and height, and 8
     lines that count the rest.
   - `MCIWndCreateA` for the films (16 `MSVFW32.MCIWndCreateA` lines).

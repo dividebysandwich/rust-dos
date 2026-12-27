@@ -62,6 +62,7 @@ use std::collections::BTreeMap;
 const WM_MOUSEWHEEL: u32 = 0x020A;
 const WM_MOUSEHOVER: u32 = 0x02A1;
 const GWL_STYLE: u32 = (-16i32) as u32;
+const ODT_LISTVIEW: u32 = 102;
 
 const LVM_FIRST: u32 = 0x1000;
 const LVM_GETBKCOLOR: u32 = LVM_FIRST;
@@ -170,6 +171,10 @@ pub(super) const LVS_NOSCROLL: u32 = 0x2000;
 pub(super) const LVS_NOCOLUMNHEADER: u32 = 0x4000;
 pub(super) const LVS_NOSORTHEADER: u32 = 0x8000;
 
+/// The icon view on Windows 98's desktop.
+pub(crate) const DESKTOP_STYLE: u32 =
+    LVS_SHAREIMAGELISTS | LVS_EDITLABELS | LVS_ALIGNLEFT | LVS_NOSCROLL;
+
 pub(super) const LV_VIEW_ICON: u32 = 0;
 pub(super) const LV_VIEW_DETAILS: u32 = 1;
 pub(super) const LV_VIEW_SMALLICON: u32 = 2;
@@ -213,8 +218,8 @@ const fn nc(n: i32) -> u32 {
     n as u32
 }
 pub(super) const NM_CLICK: u32 = nc(-2);
-pub(super) const NM_DBLCLK: u32 = nc(-3);
-pub(super) const NM_RETURN: u32 = nc(-4);
+pub(crate) const NM_DBLCLK: u32 = nc(-3);
+pub(crate) const NM_RETURN: u32 = nc(-4);
 pub(super) const NM_RCLICK: u32 = nc(-5);
 pub(super) const NM_RDBLCLK: u32 = nc(-6);
 pub(super) const NM_SETFOCUS: u32 = nc(-7);
@@ -385,7 +390,11 @@ pub struct ListView {
     pub click_pos: (i32, i32),
     /// What painting keeps between its steps.
     pub paint: paint::Painting,
+    /// New shortcuts in DDE order until the next shell refresh.
+    pub pending_links: crate::savestate::Since<LINKS_SAVED, Vec<Vec<u8>>>,
 }
+
+pub const LINKS_SAVED: u16 = 181;
 
 crate::state_fields!(ListView {
     notify,
@@ -442,7 +451,8 @@ crate::state_fields!(ListView {
     lbutton_down,
     lbutton_item,
     click_pos,
-    paint
+    paint,
+    pending_links
 });
 
 impl ListView {
@@ -1119,10 +1129,18 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, lp: u32) -> Option<()> {
         return None;
     }
     let (parent, style) = (w[3], w[10]);
+    init_system(cpu, hwnd, parent, style, 0);
+    Some(())
+}
+
+/// Initialize a list view created by USER or by an application. For
+/// USER's desktop view, the parent and the header already exist.
+pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, header: u32) {
     let mut lv = ListView {
         notify: parent,
         format: header::NFR_ANSI,
         style,
+        header,
         clr_bk: gfx::sys_color(cpu, gfx::COLOR_WINDOW),
         clr_text: gfx::CLR_DEFAULT,
         clr_text_bk: gfx::CLR_DEFAULT,
@@ -1143,7 +1161,98 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, lp: u32) -> Option<()> {
     lv.icon_spacing = layout::default_spacing(cpu, &lv);
     layout::save_text_metrics(cpu, hwnd, &mut lv);
     put(cpu, hwnd, lv);
-    Some(())
+}
+
+/// Explorer opens a populated group in name order. In an open
+/// group, new shortcuts follow the survivors in notification order,
+/// even if the directory reused earlier slots (order-win98se-86box).
+fn shell_order(previous: &[Item], added: &[Vec<u8>], items: &mut [Item]) {
+    items.sort_by_cached_key(|item| {
+        let title = item.text.as_deref().unwrap_or_default();
+        let rank = added
+            .iter()
+            .position(|new| new.eq_ignore_ascii_case(title))
+            .map(|n| n + previous.len())
+            .or_else(|| previous.iter().position(|old| old.text == item.text));
+        (rank.unwrap_or(usize::MAX), title.to_ascii_lowercase())
+    });
+}
+
+#[test]
+fn replacing_an_earlier_link_does_not_move_the_surviving_group_item() {
+    let item = |name: u8| Item {
+        text: Some(vec![name]),
+        ..Item::default()
+    };
+    let mut items = [item(b'A'), item(b'B'), item(b'C')];
+    shell_order(&[item(b'B')], &[vec![b'C'], vec![b'A']], &mut items);
+    assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"BCA");
+    // B was removed and added in the same request.
+    let old = items.clone();
+    shell_order(&old, &[vec![b'B']], &mut items);
+    assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"CAB");
+    shell_order(&[], &[], &mut items);
+    assert_eq!(items.map(|i| i.text.unwrap()[0]), *b"ABC");
+}
+
+/// Replace a shell view's items after the folder changed. No
+/// application owns these items or needs insert notifications.
+pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<Item>) {
+    let Some(mut lv) = get(cpu, hwnd) else {
+        super::imagelist::destroy(cpu, images);
+        return;
+    };
+    let opening = lv.himl_normal == 0;
+    if !opening {
+        super::imagelist::destroy(cpu, lv.himl_normal);
+    }
+    lv.himl_normal = images;
+    lv.icon_size = layout::icon_size_of(cpu, images, false);
+    lv.icon_spacing = layout::default_spacing(cpu, &lv);
+    // Explorer keeps the selection and focus on the same shortcuts
+    // across DDE updates, even when removing an earlier entry shifts
+    // the indices. The titles are file names without their suffix.
+    let mut items = items;
+    shell_order(&lv.items, &lv.pending_links, &mut items);
+    let additions = lv.pending_links.len();
+    lv.pending_links.clear();
+    let index = |old: i32| {
+        lv.items
+            .get(old as usize)
+            .and_then(|it| items.iter().position(|new| new.text == it.text))
+            .map_or(-1, |i| i as i32)
+    };
+    // Opening a populated group focuses its first item without
+    // selecting it. With no existing focus, four additions in one
+    // refresh do the same, unlike three or separate additions
+    // (batch-win98se-86box.txt and focus-win98se-86box.txt).
+    let give_focus = opening || (lv.focused < 0 && additions >= 4);
+    let focused = if give_focus && !items.is_empty() {
+        0
+    } else {
+        index(lv.focused)
+    };
+    let mark = index(lv.mark);
+    let selected: Vec<i32> = lv.selected_items().into_iter().map(index).collect();
+    lv.items = items;
+    // The paint task can call SetScrollInfo and dispatch the
+    // resulting messages. Refresh its ranges even after first paint.
+    lv.no_item_metrics = true;
+    lv.focused = focused;
+    lv.hot = -1;
+    lv.mark = mark;
+    lv.selection.clear();
+    for i in selected {
+        if i >= 0 {
+            lv.select_range(i, i + 1);
+        }
+    }
+    let client = user32::user(cpu).screen_client(hwnd);
+    lv.list = Rect::sized(0, 0, client.width(), client.height());
+    layout::update_item_size(cpu, hwnd, &mut lv);
+    layout::arrange(cpu, hwnd, &mut lv, 0);
+    layout::invalidate_list(cpu, hwnd, &lv);
+    put(cpu, hwnd, lv);
 }
 
 /// WM_CREATE (LISTVIEW_Create): asks the parent for the format of the
@@ -1192,7 +1301,7 @@ fn created(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
         }
         ops.extend(layout::update_scroll_ops(&lv));
         if lv.style & LVS_OWNERDRAWFIXED != 0 {
-            ops.extend(measure_item_ops(cpu, c.hwnd, &lv, c.scratch));
+            ops.extend(measure_item_ops(cpu, c.hwnd, &lv));
         }
     }
     let small = lv.view != LV_VIEW_ICON;
@@ -1202,12 +1311,15 @@ fn created(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
     ops
 }
 
-/// The steps of WM_MEASUREITEM to the parent (notify_measureitem).
-fn measure_item_ops(cpu: &mut Cpu, hwnd: u32, lv: &ListView, scratch: u32) -> Vec<Op> {
+/// The steps of WM_MEASUREITEM to the parent (notify_measureitem), which
+/// is offered the font's height and one pixel, as on Windows 98 SE
+/// (fixtures/probe-listview-owner-draw). The steps before them use the
+/// same scratch space.
+fn measure_item_ops(cpu: &mut Cpu, hwnd: u32, lv: &ListView) -> Vec<Op> {
     let id = id_of(cpu, hwnd);
-    let words = [102, id, 0, 0, lv.text_height as u32, 0];
-    write_words(cpu, scratch + S_AUX, &words);
+    let words = vec![ODT_LISTVIEW, id, 0, 0, lv.text_height as u32 + 1, 0];
     vec![
+        Op::Write { at: S_AUX, words },
         send_op(cpu, lv.notify, WM_MEASUREITEM, Arg::V(id), Arg::S(S_AUX)),
         step(T_MEASURE, &[]),
     ]
@@ -1329,6 +1441,8 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
             if let Some(mut lv) = get(cpu, c.hwnd)
                 && h != lv.measure_height
             {
+                // 0 keeps the font's height. With it, the probe's program
+                // ends on Windows 98 SE before the list is filled.
                 lv.measure_height = h.max(1);
                 layout::update_item_size(cpu, c.hwnd, &mut lv);
                 put(cpu, c.hwnd, lv);
@@ -1347,4 +1461,45 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
 /// The edit control's procedure while it edits a label.
 pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     input::edit_proc(cpu, args)
+}
+
+#[cfg(test)]
+mod owner_draw_tests {
+    use super::*;
+
+    /// A visible owner-drawn report makes its header before its parent
+    /// gets WM_MEASUREITEM, and both use the same scratch space: the
+    /// parent found the header's class name for the type and the id, so
+    /// one that looks at them, as FireTeam does, didn't set its height.
+    #[test]
+    fn measuring_comes_after_the_header_in_the_scratch_space() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let hwnd = 0x40;
+        let lv = ListView {
+            style: LVS_OWNERDRAWFIXED | 1,
+            view: LV_VIEW_DETAILS,
+            text_height: 13,
+            ..ListView::default()
+        };
+        put(&mut cpu, hwnd, lv);
+        let mut c = Ctx {
+            hwnd,
+            last: header::NFR_ANSI,
+            scratch: 0x1_0000,
+            data: vec![LVS_OWNERDRAWFIXED | 1 | user32::window::WS_VISIBLE],
+            result: 0,
+        };
+        let ops = created(&mut cpu, &mut c);
+        let write = ops.iter().position(|op| {
+            matches!(op, Op::Write { at: S_AUX, words }
+                if words[..] == [ODT_LISTVIEW, 0, 0, 0, 14, 0])
+        });
+        let write = write.expect("the MEASUREITEMSTRUCT");
+        assert!(write > 0, "after the header's steps");
+        assert!(
+            matches!(&ops[write + 1], Op::Call { args, .. }
+                if args.contains(&Arg::S(S_AUX))),
+            "WM_MEASUREITEM right after it: {ops:?}"
+        );
+    }
 }

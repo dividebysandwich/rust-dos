@@ -27,6 +27,8 @@ pub struct Code {
     calls: Vec<(u16, u16, u16)>,
     /// Other relocations of the segment.
     fixups: Vec<ne::Relocation>,
+    /// The memory the segment takes: 0 for the length of `bytes`.
+    pub alloc: u32,
 }
 
 impl Code {
@@ -176,7 +178,7 @@ fn build(
     let text = b.segment(ne::SegmentSpec {
         data: code.bytes.clone(),
         flags,
-        alloc: 0,
+        alloc: code.alloc,
         relocations,
     });
     let data = b.segment(ne::SegmentSpec {
@@ -283,9 +285,12 @@ pub fn run_command(
     run_machine(test, program, command, args, None, setup)
 }
 
-/// `run`, on a machine with `memory_mb` MB of RAM.
+/// `run`, on a machine with `memory_mb` MB of RAM and a page file of twice
+/// that, so that a program can use up both.
 pub fn run_in_memory(test: &str, program: Vec<u8>, memory_mb: usize) -> (u8, String) {
-    run_machine(test, program, "T.EXE", "", Some(memory_mb), |_, _| {})
+    run_machine(test, program, "T.EXE", "", Some(memory_mb), |cpu, _| {
+        cpu.bus.win32.page_file_bytes = Some((memory_mb as u32) << 21);
+    })
 }
 
 fn run_machine(
@@ -358,6 +363,13 @@ fn run_prompts(
     let ended = ended == prompts;
     let log = lines.lock().unwrap().join("\n");
     assert!(ended, "the program didn't end:\n{log}");
+    // A program stopped by a fault, or at a function the built-in Windows
+    // doesn't have, gives 0xFF, which a test can expect of one that ran to
+    // its end. Only the log tells them apart. DOS logs an "ended: " too,
+    // for each process that ends.
+    let says_stopped = |line: &str| line.starts_with("[W") && line.contains(" ended: ");
+    let stopped = cpu.errorlevel == 0xFF && log.lines().any(says_stopped);
+    assert!(!stopped, "the program was stopped:\n{log}");
     (cpu.errorlevel, log)
 }
 

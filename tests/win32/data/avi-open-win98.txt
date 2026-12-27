@@ -1,0 +1,232 @@
+ordinal 18 = W
+AVIStreamOpenFromFile
+unknown 80040154 unchanged
+exclusive 00000000 object
+second 8004406F null
+AVIStreamOpenFromFileA
+unknown 80040154 unchanged
+exclusive 00000000 object
+second 8004406F null
+A
+read 00000000 object
+share R allowed
+share W denied
+share RW allowed
+accent 00000000 object
+missing 8004406F null
+bad 80044066 null
+write 00000000 object
+share R denied
+share W denied
+share RW allowed
+readwrite 00000000 object
+share R denied
+share W denied
+share RW allowed
+standard 00000000 object
+unknown 80040154 null
+unknown create 80040154 null
+reopen 00000000 object
+first mode 00000000 object
+open 00000000 object
+second 00000000 object
+share R allowed
+share W denied
+share RW allowed
+writer allowed
+first mode 00000010 object
+open 00000000 object
+second 8004406F null
+writer denied
+first mode 00000020 object
+open 00000000 object
+second 00000000 object
+share R allowed
+share W denied
+share RW allowed
+writer denied
+first mode 00000030 object
+open 00000000 object
+second 8004406F null
+writer allowed
+first mode 00000040 object
+open 00000000 object
+second 00000000 object
+share R allowed
+share W denied
+share RW allowed
+writer allowed
+create 00000000 object
+reader denied
+W
+read 00000000 object
+share R allowed
+share W denied
+share RW allowed
+accent 00000000 object
+missing 8004406F null
+bad 80044066 null
+write 00000000 object
+share R denied
+share W denied
+share RW allowed
+readwrite 00000000 object
+share R denied
+share W denied
+share RW allowed
+standard 00000000 object
+unknown 80040154 null
+unknown create 80040154 null
+reopen 00000000 object
+first mode 00000000 object
+open 00000000 object
+second 00000000 object
+share R allowed
+share W denied
+share RW allowed
+writer allowed
+first mode 00000010 object
+open 00000000 object
+second 8004406F null
+writer denied
+first mode 00000020 object
+open 00000000 object
+second 00000000 object
+share R allowed
+share W denied
+share RW allowed
+writer denied
+first mode 00000030 object
+open 00000000 object
+second 8004406F null
+writer allowed
+first mode 00000040 object
+open 00000000 object
+second 00000000 object
+share R allowed
+share W denied
+share RW allowed
+writer allowed
+create 00000000 object
+reader denied
+X
+OUTA size 00000000
+OUTA fnv 811C9DC5
+OUTW size 00000000
+OUTW fnv 811C9DC5
+TESTA size 00000106
+TESTA fnv 1646C8FB
+CLIP size 00000106
+CLIP fnv 1646C8FB
+w 2019 00000000 object
+w 0416 8004406F null
+over 00000000 object
+OVER size 00000106
+OVER fnv 1646C8FB
+hold write 00000000 object
+second 00000000 object
+writer allowed
+hold readwrite 00000000 object
+second 00000000 object
+writer allowed
+create mode 00001001
+create 00000000 object
+reader denied
+writer denied
+create mode 00001011
+create 00000000 object
+reader denied
+writer denied
+create mode 00001021
+create 00000000 object
+reader denied
+writer denied
+create mode 00001031
+create 00000000 object
+reader denied
+writer denied
+create mode 00001041
+create 00000000 object
+reader denied
+writer denied
+first mode 00000050 object
+open 00000000 object
+second 00000000 object
+writer allowed
+first mode 00000060 object
+open 00000000 object
+second 00000000 object
+writer allowed
+first mode 00000070 object
+open 00000000 object
+second 00000000 object
+writer allowed
+compat 00000000 object
+same 20 00000000 object
+same 10 00000000 object
+same 00 00000000 object
+child 00 00000000
+child 20 00000000
+child 40 00000000
+first mode 00000040 object
+open 00000000 object
+child 00 00000000
+child 40 00000000
+first mode 00000020 object
+open 00000000 object
+child 00 00000000
+child 40 00000000
+first mode 00000010 object
+open 00000000 object
+child 00 8004406F
+child 40 8004406F
+edit mode 00000000
+edit open 00000000 object
+file info 00000000
+file flags 00000000
+file caps 00000003
+get stream 00000000 object
+stream info 00000000
+stream flags 00000000
+stream caps 00000000
+edit mode 00000002
+edit open 00000000 object
+file info 00000000
+file flags 00000000
+file caps 00000003
+get stream 00000000 object
+stream info 00000000
+stream flags 00000000
+stream caps 00000000
+edit mode 00000002
+edit open 00000000 object
+file info 00000000
+file flags 00000000
+file caps 00000003
+get stream 00000000 object
+stream info 00000000
+stream flags 00000000
+stream caps 00000000
+create stream 80044065 null
+edit mode 00000001
+edit open 00000000 object
+file info 00000000
+file flags 00000000
+file caps 00000003
+get stream 00000000 object
+stream info 00000000
+stream flags 00000000
+stream caps 00000000
+stream write 00000000
+CLIP size 00000106
+CLIP fnv 1646C8FB
+EDIT1 size 00000106
+EDIT1 fnv 1646C8FB
+EDIT2 size 00000106
+EDIT2 fnv 8DA95C6D
+wave on avi 8004406D null
+wave on wav 00000000 object
+default on wav 00000000 object
+stream missing 8004406F unchanged
+stream bad 80044066 unchanged
+end

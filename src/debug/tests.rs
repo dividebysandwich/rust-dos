@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 mod overrides;
 mod capture;
 mod paging;
+mod swap;
 mod waits;
 mod win9x;
 
@@ -41,11 +42,40 @@ fn mouse_input(cpu: &mut Cpu, hub: &mut DebugHub, event: Value) -> (u16, u16, u1
 }
 
 #[test]
+fn pad_input_is_the_first_pad_from_its_first_event() {
+    use rust_dos::padmap::input_bit;
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    assert_eq!(hub.remote_pad(), None, "no pad before the client sends pad input");
+    let send = |cpu: &mut Cpu, hub: &mut DebugHub, event: Value| {
+        let event = serde_json::from_value(event).unwrap();
+        let sent = reply(cpu, hub, Cmd::Input { events: vec![event], wait: false });
+        hub.process_input(cpu);
+        sent
+    };
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start", "lstick_left"], "action": "down"})).unwrap();
+    let pad = hub.remote_pad().unwrap();
+    assert_eq!(pad.inputs(), input_bit("start").unwrap() | input_bit("lstick_left").unwrap());
+    assert_eq!(pad.axes, [-1.0, 0.0, 0.0, 0.0], "the stick pushed all the way");
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().unwrap().inputs(), input_bit("lstick_left").unwrap());
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["lstick_left"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().map(|pad| pad.inputs()), Some(0), "a pad at rest stays the first pad");
+    assert!(send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["turbo"]})).is_err());
+}
+
+#[test]
 fn screen_mouse_uses_large_absolute_ranges_for_incremental_dragging() {
     // SEAL's polling driver uses eight coordinate units per picture pixel.
     let (mut cpu, mut hub) = mouse_machine(0x12, 5112, 3832);
     assert_eq!(crate::video::frame_size(&cpu.bus), (640, 480));
-    let event = |action, x, y| json!({"type":"mouse", "action":action, "x":x, "y":y, "button":"left", "coords":"screen"});
+    // With no settle_ms, the press that moves the pointer would wait 50 ms
+    // for it to rest, past this one call of process_input.
+    let event = |action, x, y| {
+        json!({
+            "type": "mouse", "action": action, "x": x, "y": y, "button": "left",
+            "coords": "screen", "settle_ms": 0
+        })
+    };
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("down", 260, 74)), (1, 2080, 592));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("move", 320, 180)), (1, 2560, 1440));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("up", 320, 180)), (0, 2560, 1440));
@@ -263,6 +293,39 @@ fn a_count_shows_what_is_left_and_a_count_of_0_stops_the_trace() {
 }
 
 /// The reply to a command the hub answers at once.
+/// An unpaced run's frame of a paused machine waits in `wait_for_request`
+/// (`Pacer::wait_for_next_frame`): a request that comes during the wait
+/// ends it at once, and the next `poll` answers it. With none, the wait
+/// lasts its time, also once the server has gone, rather than return at
+/// once and leave the front end spinning.
+#[test]
+fn a_request_ends_the_wait_for_one_and_poll_answers_it() {
+    use std::time::{Duration, Instant};
+    let mut cpu = Cpu::new(".".into());
+    let (mut hub, tx) = DebugHub::for_tests_with_sender(&cpu);
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+
+    let (request, mut answer) = hub.request(Cmd::Status { reset_peak: false });
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        tx.send(request).unwrap();
+        tx
+    });
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_secs(60));
+    assert!(start.elapsed() < Duration::from_secs(30), "waited {:?}", start.elapsed());
+    assert!(answer.try_recv().is_err(), "answered before the poll");
+    hub.poll(&mut cpu);
+    assert!(matches!(answer.try_recv().map(|a| a.reply), Ok(Reply::Json(_))));
+
+    drop(sender.join().unwrap());
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+}
+
 fn reply(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Result<Value, (u16, String)> {
     match handle(cpu, hub, cmd) {
         Reply::Json(v) => Ok(v),
@@ -1140,7 +1203,7 @@ fn a_strict_match_load_drops_a_pending_until_ms_and_input_waiting_on_emulated_ti
     reply(&mut cpu, &mut hub, Cmd::Resume { until: None, until_ms: Some(5000) }).unwrap();
     run_deterministic(&mut cpu, &mut hub, &mut mode, 10, 16);
     pause(&mut cpu, &mut hub);
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["deterministic"]["until_ms"], 5000, "still pending while paused");
     // Input typed on emulated time: a wait under way and keys after it.
     hub.input_wait_ns = Some(cpu.bus.clock.now_ns() + 500_000_000);
@@ -1150,7 +1213,7 @@ fn a_strict_match_load_drops_a_pending_until_ms_and_input_waiting_on_emulated_ti
     assert_eq!(cleared["until_ms"], true, "{}", cleared);
     assert!(cleared["input"].as_u64().unwrap() > 0, "{}", cleared);
     assert_eq!((hub.stop_at_ns, hub.input_wait_ns), (None, None));
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["deterministic"]["until_ms"], serde_json::Value::Null);
     assert!(!hub.begin_batch(&cpu), "nothing is left to stop the machine");
 
@@ -1177,6 +1240,7 @@ fn underruns_and_frame_times_are_told_in_ms() {
         after: 1323,
         target: 882,
         emulated_ns: 0,
+        dropped: 0,
     });
     host.lap(Phase::Cpu);
     host.pump(Pump {
@@ -1944,11 +2008,92 @@ fn a_linear_address_disassembles_as_the_running_code() {
 }
 
 #[test]
+fn an_adapter_without_a_dac_answers_present_false() {
+    use crate::video::adapter::Adapter;
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let vga = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
+    assert_eq!(vga["present"], true, "{}", vga);
+    assert_eq!(vga["entries"].as_array().map(Vec::len), Some(256));
+    for adapter in [
+        Adapter::Ega,
+        Adapter::Cga,
+        Adapter::Tandy,
+        Adapter::Pcjr,
+        Adapter::Hercules,
+    ] {
+        *cpu.bus.vga.adapter = adapter;
+        let v = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
+        assert_eq!(v, json!({"adapter": adapter.name(), "present": false}));
+    }
+}
+
+#[test]
+fn coverage_is_given_to_the_server_to_format() {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    // Up to a million entries: the emulator's thread hands them over
+    // rather than building their JSON while the machine waits.
+    let get = Cmd::CoverageGet {
+        filter: CoverageFilter::ALL,
+        format: CoverageFormat::Entries,
+        limit: 10,
+    };
+    assert!(matches!(
+        handle(&mut cpu, &mut hub, get),
+        Reply::Coverage(_)
+    ));
+}
+
+#[test]
+fn deterministic_mode_turns_coverage_on_and_off_only_while_paused() {
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    hub.deterministic = Some(rust_dos::deterministic::default_start());
+    let on = || Cmd::CoverageSet {
+        enabled: Some(true),
+        clear: true,
+        cr3: None,
+    };
+    assert_eq!(reply(&mut cpu, &mut hub, on()).unwrap_err().0, 409);
+    hub.pause_at_start(&cpu);
+    reply(&mut cpu, &mut hub, on()).unwrap();
+}
+
+#[test]
 fn status_says_what_draws_the_window() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     hub.display = "OpenGL 3.3 on a chip (a vendor), Gl330".to_string();
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["display"], "OpenGL 3.3 on a chip (a vendor), Gl330");
+}
+
+#[test]
+fn status_gives_the_mouse_with_its_steering_beside_the_rest() {
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    (cpu.bus.mouse.callback_cs, cpu.bus.mouse.callback_ip) = (0x1234, 0x5678);
+    cpu.bus.mouse.callback_mask = 0x1F;
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
+    assert_eq!(status["mouse"]["steering"], false);
+    assert_eq!(status["mouse"]["event_handler"], "1234:5678 mask 001F");
+}
+
+#[test]
+fn only_a_status_that_asks_sets_the_audio_peak_back_to_0() {
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let mut peak = |cpu: &mut Cpu, reset_peak| {
+        let status = reply(cpu, &mut hub, Cmd::Status { reset_peak }).unwrap();
+        assert_eq!(status["audio"]["peak_reset"], "on_request");
+        status["audio"]["peak"].as_u64().unwrap()
+    };
+    cpu.bus.audio_peak = 1234;
+    // Another reader's plain reads leave it as it is.
+    assert_eq!(peak(&mut cpu, false), 1234);
+    assert_eq!(peak(&mut cpu, false), 1234);
+    // The reset's reply still has the value it clears.
+    assert_eq!(peak(&mut cpu, true), 1234);
+    assert_eq!(cpu.bus.audio_peak, 0);
+    assert_eq!(peak(&mut cpu, false), 0);
+    cpu.bus.audio_peak = 7;
+    assert_eq!(peak(&mut cpu, false), 7);
 }
 
 #[test]
@@ -1992,6 +2137,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "pipeline": 0,
             "pipeline_vertices": 0,
         },
+        "copies": {"made": 0, "bytes": 0, "palettes": 0},
         "gl_draws": {
             "card": 0,
             "card_vertices": 0,

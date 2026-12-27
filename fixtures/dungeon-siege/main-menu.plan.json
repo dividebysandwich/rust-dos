@@ -1,0 +1,66 @@
+{
+ "cycles": 300000,
+ "start_time": "2002-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc1",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "mouse.steering"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "eula",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 163,
+     "y": 434
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "menu"
+  },
+  {
+   "ms": 82000,
+   "shot": "menu-moved",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 60,
+     "dy": 40
+    }
+   ]
+  },
+  {
+   "ms": 85000,
+   "shot": "menu-later"
+  }
+ ]
+}

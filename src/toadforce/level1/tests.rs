@@ -603,3 +603,28 @@ fn the_decoder_knows_every_command_the_level_lists() {
         }
     }
 }
+
+#[test]
+fn the_depth_tests_rounding_is_depth_values() {
+    // `depth_value_unit` adds a half and cuts the fraction off where
+    // `depth_value` rounds: the same for every depth from 0 to 1. The
+    // floats at and beside each half step, where the two could part,
+    // and a sweep of all the others.
+    for (format, steps) in [(Format::D16, 0xFFFFu32), (Format::D24S8, 0xFF_FFFF)] {
+        let check = |z: f32| {
+            if (0.0..=1.0).contains(&z) {
+                assert_eq!(depth_value_unit(format, z), depth_value(format, z), "{format:?} {z:e}");
+            }
+        };
+        for k in 0..steps {
+            let half = ((k as f64 + 0.5) / steps as f64) as f32;
+            for z in [half.next_down(), half, half.next_up()] {
+                check(z);
+            }
+        }
+        for bits in (0..=1.0f32.to_bits()).step_by(4093) {
+            check(f32::from_bits(bits));
+        }
+        check(1.0);
+    }
+}

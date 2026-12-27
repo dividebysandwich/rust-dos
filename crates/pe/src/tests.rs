@@ -85,6 +85,26 @@ fn a_built_program_has_its_headers_sections_and_imports() {
 }
 
 #[test]
+fn the_import_descriptors_are_where_imports_reads_them() {
+    let functions = [Imp::Name("ExitProcess")];
+    let mut b = Builder::exe(0x40_0000);
+    let rva = b.next_rva();
+    b.imports(&[("KERNEL32.dll", &functions)]);
+    let image = Image::load(&b.build()).unwrap();
+    // After the address table's slot and its terminating zero.
+    assert_eq!(image.import_descriptors(), Some(rva + 8));
+
+    // A directory with no size has no imports, and no descriptors.
+    let mut b = Builder::exe(0x40_0000);
+    let rva = b.next_rva();
+    b.imports(&[("KERNEL32.dll", &functions)]);
+    b.directory(DIR_IMPORT, rva + 8, 0);
+    let image = Image::load(&b.build()).unwrap();
+    assert!(image.imports().unwrap().is_empty());
+    assert_eq!(image.import_descriptors(), None);
+}
+
+#[test]
 fn the_dos_stub_says_the_program_needs_windows() {
     let file = Builder::exe(0x40_0000).build();
     let header = u16_at(&file, 8).unwrap() as usize * 16;
@@ -350,6 +370,30 @@ fn resources_are_found_by_type_name_and_language() {
         &image.data[icon.rva as usize..(icon.rva + icon.size) as usize],
         b"icon!"
     );
+}
+
+#[test]
+fn resources_with_named_types_and_names_are_found() {
+    let mut b = Builder::dll(0x1000_0000, "R.DLL");
+    b.named_named_resource("reginst", "reginst", 0x409, b"[Reg]")
+        .named_named_resource("REGINST", "OTHER", 0x409, b"other")
+        .named_resource("WAVE", 2, 0, b"wave")
+        .resource(6, 1, 0x409, b"strings");
+    let image = Image::load(&b.build()).unwrap();
+    let resources = image.resources().unwrap();
+    assert_eq!(resources.len(), 4);
+    let data = |kind: ResId, name: ResId| {
+        let r = resources
+            .iter()
+            .find(|r| r.kind == kind && r.name == name)
+            .unwrap_or_else(|| panic!("{kind:?} {name:?} in {resources:?}"));
+        image.data[r.rva as usize..(r.rva + r.size) as usize].to_vec()
+    };
+    let name = |s: &str| ResId::Name(s.to_string());
+    assert_eq!(data(name("REGINST"), name("REGINST")), b"[Reg]");
+    assert_eq!(data(name("REGINST"), name("OTHER")), b"other");
+    assert_eq!(data(name("WAVE"), ResId::Id(2)), b"wave");
+    assert_eq!(data(ResId::Id(6), ResId::Id(1)), b"strings");
 }
 
 #[test]

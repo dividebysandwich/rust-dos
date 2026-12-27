@@ -1,0 +1,29 @@
+DIB DC 1/2 failed
+DIB DC 4/16 failed
+DIB DC 8/2 failed
+DIB DC 8/256 failed
+DIB DC 16/0 failed
+DIB DC 24/0 failed
+DIB DC 32/0 failed
+DIB IC 8/256 failed
+DIB IC 16/0 failed
+DIRDIB DC 1/2 tech=1 res=32x32 bpp=1 planes=1 colors=256 clip=2 32x32 set=FF read=FF first=0 last=128 delete=1
+DIRDIB DC 4/16 tech=1 res=16x16 bpp=4 planes=1 colors=256 clip=2 16x16 set=FF read=FF first=0 last=16 delete=1
+DIRDIB DC 8/2 tech=1 res=32x32 bpp=8 planes=1 colors=256 clip=2 32x32 set=FF read=FF first=0 last=1 delete=1
+DIRDIB DC 8/256 tech=1 res=16x16 bpp=8 planes=1 colors=256 clip=2 16x16 set=FF read=FF first=0 last=1 delete=1
+DIRDIB DC 16/0 failed
+DIRDIB DC 24/0 failed
+DIRDIB DC 32/0 failed
+DIRDIB IC 8/256 tech=1 res=16x16 bpp=8 planes=1 colors=256 clip=1 0x0 delete=1
+DIRDIB IC 16/0 failed
+NODRVR DC 1/2 failed
+NODRVR DC 4/16 failed
+NODRVR DC 8/2 failed
+NODRVR DC 8/256 failed
+NODRVR DC 16/0 failed
+NODRVR DC 24/0 failed
+NODRVR DC 32/0 failed
+NODRVR IC 8/256 failed
+NODRVR IC 16/0 failed
+DIRDIB.DRV DC 8/256 failed
+done

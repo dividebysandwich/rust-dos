@@ -1,0 +1,39 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/kiosk.sqg": "6ae14bee8f8b0e483153eef8b4ebf394",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/missions/Fly_Now.MIS": "15e61159b28281f562bf496d7204a2ac",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/museum.sqm": "2c16d2a660a3a5bac3ad830f5646eda7",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/sim.elb": "b91bbc74f22a4b2a757cf4b80b16c791",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/terrain.sqs": "b1ab96c9db0d7fdeeb9eac1022a15b61",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/uibitmaps.sqg": "b00772b2c70e3c5b31a6e620d08730a1",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/voice.elb": "1435c30342485d8ac01b23ceb3865e90",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/voice.sqs": "a5dd9dbb4b9e5fd453dd63026922120a",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Data/ww2.sqs": "5f34fc9d33d0ca35e7ab0af18a10cf97",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/EAWACS.DLL": "892894f343fec60ab72ad28f3b29d22e",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Im31BMP.dil": "462b426e664c8fed4aec61b356453210",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Im31JPG.dil": "8d5c31a50248471e7df36a139bb02341",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Im31PNG.dil": "c9e92ed61dd0f05cf9d3dc0ce429d4ee",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/Im31xBMP.del": "dd308d9d2a45fffc93add1f3ccf432c9",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/imgman31.dll": "58f6ec7d70e6341e2cd4106b87bfafc2",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/msapi.dll": "98178766c9895ff63dd39b0ac032df2b",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/AbadiBM.ttf": "9fa0e3eda6f682700246d1f569b348d1",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/AbadItBM.ttf": "250c54705b300464076112af3fd17b2a",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/AndyBM.ttf": "80642ff4230dfd31063529cb6e6bebe4",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/Impactbm.ttf": "42ac6c253fa4c9219cf4fdb0b81fa4ed",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/SpartBM.ttf": "93e77e6ff3199b88215c7fe844d9174f",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/TimesBM.ttf": "dbb1522d3b94e4c734a471b9bf823105",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/UI/TypeRgBM.ttf": "49a1ab18292d93d75532bdd1abf2f664",
+      "Program Files/Jane's Combat Simulations/WWII Fighters/ww2.exe": "eab985c4fb37278432efe868c29c158a",
+      "REGISTRY.REG": "e404a103807d3268109d790622bb3824",
+      "AUTOEXEC.BAT": null,
+      "Program Files/Jane's Combat Simulations/WWII Fighters/ww2.ini": null,
+      "Program Files/Jane's Combat Simulations/WWII Fighters/ww2keys.txt": null
+    },
+    "disc": {
+      ".": "38fcc8e94adfbda48b72a1c4c80ef9e1",
+      "WWII_DISC2.BIN": "a0a97d8011acc6499944aea0ec3dae37"
+    }
+  },
+  "glide": {}
+}

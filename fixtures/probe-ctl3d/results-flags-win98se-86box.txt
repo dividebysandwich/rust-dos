@@ -1,0 +1,725 @@
+== subsystem 4.0
+before Ctl3dRegister
+  Ctl3dEnabled 0, Ctl3dIsAutoSubclass 0
+  Ctl3dSubclassDlg 0
+  Ctl3dSubclassDlgEx 0
+  Ctl3dSubclassCtl 0
+  Ctl3dSubclassCtlEx 0
+  Ctl3dUnsubclassCtl 0
+  Ctl3dAutoSubclassEx 0
+  Ctl3dUnAutoSubclass 1
+  procedures changed: dialog 0, control 0
+  Ctl3dCtlColorEx 132: 0
+  Ctl3dCtlColorEx 133: 0
+  Ctl3dCtlColorEx 134: 0
+  Ctl3dCtlColorEx 135: 0
+  Ctl3dCtlColorEx 136: 0
+  Ctl3dCtlColorEx 137: 0
+  Ctl3dCtlColorEx 138: 0
+  Ctl3dDlgFramePaint of WM_SETTEXT 0, of WM_NCACTIVATE 1
+Ctl3dRegister 1
+flags one by one: whose procedure changes
+  Ctl3dSubclassDlg 00000 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 00001 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 00002 gives 1: list; face C0C0C0
+  Ctl3dSubclassDlg 00004 gives 1: edit; face C0C0C0
+  Ctl3dSubclassDlg 00008 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 00010 gives 1: text; face C0C0C0
+  Ctl3dSubclassDlg 00020 gives 1: black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlg 00040 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 00080 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 08000 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 0FFFF gives 1: list edit text black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlg 10000 gives 1:; face C0C0C0
+  Ctl3dSubclassDlg 1FFFF gives 1: list edit text black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlgEx 00000 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00001 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00002 gives 1: dialog list; face C0C0C0
+  Ctl3dSubclassDlgEx 00004 gives 1: dialog edit; face C0C0C0
+  Ctl3dSubclassDlgEx 00008 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00010 gives 1: dialog text; face C0C0C0
+  Ctl3dSubclassDlgEx 00020 gives 1: dialog black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlgEx 00040 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00080 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 08000 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 0FFFF gives 1: dialog list edit text black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlgEx 10000 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 1FFFF gives 1: dialog list edit text black rectangle gray frame white frame; face C0C0C0
+Ctl3dDlgFramePaint's results
+  DefWindowProc of WM_SETTEXT, hidden: 0
+  message C (0) visible 0: Ctl3dDlgFramePaint 0
+  message 86 (1) visible 1: Ctl3dDlgFramePaint 1
+  message 85 (0) visible 1: Ctl3dDlgFramePaint 0
+  message C (0) visible 1: Ctl3dDlgFramePaint 0
+  DefWindowProc of WM_SETTEXT, shown: 0
+  message 86 (0) visible 1: Ctl3dDlgFramePaint 1
+  message 86 (1) visible 1: Ctl3dDlgFramePaint 1
+  message 86 (0) visible 0: Ctl3dDlgFramePaint 1
+  no border, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  no border, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  WS_BORDER, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  WS_BORDER, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  WS_DLGFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_DLGFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_THICKFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_THICKFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_CAPTION, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  WS_CAPTION, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  WS_CAPTION and WS_THICKFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ..gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.. wwwwww
+  WS_CAPTION and WS_THICKFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ..gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.. wwwwww
+  WS_CAPTION and WS_EX_DLGMODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  WS_CAPTION and WS_EX_DLGMODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  WS_EX_CLIENTEDGE, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ww.www
+    wwwwww ww.www
+    wwgggg ...www
+    wwgkkk wwwwww
+    wwgkww wwwwww
+    wwgkww wwwwww
+  WS_EX_CLIENTEDGE, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ww.www
+    wwwwww ww.www
+    wwgggg ...www
+    wwgkkk wwwwww
+    wwgkww wwwwww
+    wwgkww wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    wwgggg gggkww
+    wwgwww kkkkww
+    wwgw.. wwwwww
+    wwgw.. wwwwww
+  own class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  own class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  dialog class, WS_CAPTION, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  dialog class, WS_CAPTION, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ..gkww
+    wwwwww ..gkww
+    wwgggg gggkww
+    wwgwww kkkkww
+    wwgw.. wwwwww
+    wwgw.. wwwwww
+  dialog class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
+  dialog class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
+a list box and an edit control without a border
+  list, 00000000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  painted again, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  list, 00000200, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  painted again, 100 by 48, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  list, 00020000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  painted again, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  edit, 00000000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  painted again, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  edit, 00000200, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  painted again, 100 by 48, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  edit, 00020000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  painted again, 100 by 48, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  Ctl3dSubclassDlgEx 1
+a dialog procedure that returns a black brush
+  the face: 000000
+  control 1: 000000
+  control 2: 000000
+  control 3: 000000
+  control 4: 000000
+  control 5: 000000
+  control 6: 000000
+a message box
+  style 94C801C5, the face C0C0C0
+  the text's C0C0C0
+Ctl3dAutoSubclass 1
+a message box, auto subclassing
+  style 94C801C5, the face C0C0C0
+  the text's C0C0C0
+Ctl3dUnregister 1
+after Ctl3dUnregister
+  Ctl3dEnabled 0, Ctl3dIsAutoSubclass 0
+  Ctl3dSubclassDlg 0
+  Ctl3dSubclassDlgEx 0
+  Ctl3dSubclassCtl 0
+  Ctl3dSubclassCtlEx 0
+  Ctl3dUnsubclassCtl 0
+  Ctl3dAutoSubclassEx 0
+  Ctl3dUnAutoSubclass 1
+  procedures changed: dialog 0, control 0
+  Ctl3dCtlColorEx 132: 0
+  Ctl3dCtlColorEx 133: 0
+  Ctl3dCtlColorEx 134: 0
+  Ctl3dCtlColorEx 135: 0
+  Ctl3dCtlColorEx 136: 0
+  Ctl3dCtlColorEx 137: 0
+  Ctl3dCtlColorEx 138: 0
+  Ctl3dDlgFramePaint of WM_SETTEXT 0, of WM_NCACTIVATE 1
+a message box after Ctl3dUnregister
+  style 94C801C5, the face C0C0C0
+  the text's C0C0C0
+== subsystem 3.10
+before Ctl3dRegister
+  Ctl3dEnabled 0, Ctl3dIsAutoSubclass 0
+  Ctl3dSubclassDlg 0
+  Ctl3dSubclassDlgEx 0
+  Ctl3dSubclassCtl 0
+  Ctl3dSubclassCtlEx 0
+  Ctl3dUnsubclassCtl 0
+  Ctl3dAutoSubclassEx 0
+  Ctl3dUnAutoSubclass 1
+  procedures changed: dialog 0, control 0
+  Ctl3dCtlColorEx 132: 0
+  Ctl3dCtlColorEx 133: 0
+  Ctl3dCtlColorEx 134: 0
+  Ctl3dCtlColorEx 135: 0
+  Ctl3dCtlColorEx 136: 0
+  Ctl3dCtlColorEx 137: 0
+  Ctl3dCtlColorEx 138: 0
+  Ctl3dDlgFramePaint of WM_SETTEXT 0, of WM_NCACTIVATE 1
+Ctl3dRegister 1
+flags one by one: whose procedure changes
+  Ctl3dSubclassDlg 00000 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 00001 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 00002 gives 1: list; face FFFFFF
+  Ctl3dSubclassDlg 00004 gives 1: edit; face FFFFFF
+  Ctl3dSubclassDlg 00008 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 00010 gives 1: text; face FFFFFF
+  Ctl3dSubclassDlg 00020 gives 1: black rectangle gray frame white frame; face FFFFFF
+  Ctl3dSubclassDlg 00040 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 00080 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 08000 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 0FFFF gives 1: list edit text black rectangle gray frame white frame; face FFFFFF
+  Ctl3dSubclassDlg 10000 gives 1:; face FFFFFF
+  Ctl3dSubclassDlg 1FFFF gives 1: list edit text black rectangle gray frame white frame; face FFFFFF
+  Ctl3dSubclassDlgEx 00000 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00001 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00002 gives 1: dialog list; face C0C0C0
+  Ctl3dSubclassDlgEx 00004 gives 1: dialog edit; face C0C0C0
+  Ctl3dSubclassDlgEx 00008 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00010 gives 1: dialog text; face C0C0C0
+  Ctl3dSubclassDlgEx 00020 gives 1: dialog black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlgEx 00040 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 00080 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 08000 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 0FFFF gives 1: dialog list edit text black rectangle gray frame white frame; face C0C0C0
+  Ctl3dSubclassDlgEx 10000 gives 1: dialog; face C0C0C0
+  Ctl3dSubclassDlgEx 1FFFF gives 1: dialog list edit text black rectangle gray frame white frame; face C0C0C0
+Ctl3dDlgFramePaint's results
+  DefWindowProc of WM_SETTEXT, hidden: 0
+  message C (0) visible 0: Ctl3dDlgFramePaint 0
+  message 86 (1) visible 1: Ctl3dDlgFramePaint 1
+  message 85 (0) visible 1: Ctl3dDlgFramePaint 0
+  message C (0) visible 1: Ctl3dDlgFramePaint 0
+  DefWindowProc of WM_SETTEXT, shown: 0
+  message 86 (0) visible 1: Ctl3dDlgFramePaint 1
+  message 86 (1) visible 1: Ctl3dDlgFramePaint 1
+  message 86 (0) visible 0: Ctl3dDlgFramePaint 1
+  no border, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  no border, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  WS_BORDER, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  WS_BORDER, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  WS_DLGFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_DLGFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_THICKFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_THICKFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.w wwwwww
+  WS_CAPTION, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  WS_CAPTION, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  WS_CAPTION and WS_THICKFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ..gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.. wwwwww
+  WS_CAPTION and WS_THICKFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ..gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.. wwwwww
+  WS_CAPTION and WS_EX_DLGMODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  WS_CAPTION and WS_EX_DLGMODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  WS_EX_CLIENTEDGE, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ww.www
+    wwwwww ww.www
+    wwgggg ...www
+    wwgkkk wwwwww
+    wwgkww wwwwww
+    wwgkww wwwwww
+  WS_EX_CLIENTEDGE, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ww.www
+    wwwwww ww.www
+    wwgggg ...www
+    wwgkkk wwwwww
+    wwgkww wwwwww
+    wwgkww wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwgggg wwwkww
+    wwgwww kkkkww
+    wwgw.g wwwwww
+    wwgw.g wwwwww
+  own class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  own class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  dialog class, WS_CAPTION, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ???kww
+    wwwwww ???kww
+    wwkkkk ???kww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  dialog class, WS_CAPTION, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ???kww
+    wwwwww ???kww
+    wwkkkk ???kww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ???kww
+    wwwwww ???kww
+    wwkkkk ???kww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    wwgggg gggkww
+    wwgwww kkkkww
+    wwgw.g wwwwww
+    wwgw.g wwwwww
+  dialog class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
+  dialog class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
+a list box and an edit control without a border
+  list, 00000000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    gggggg wwww.w
+    gkkkkk wwww.w
+    gkwwww wwww.w
+    gkwwww wwww.w
+    gkwwww .....w
+    gkwwww wwwwww
+  painted again, 100 by 48, corners from 2 pixels outside
+    gggggg wwww.w
+    gkkkkk wwww.w
+    gkwwww wwww.w
+    gkwwww wwww.w
+    gkwwww .....w
+    gkwwww wwwwww
+  list, 00000200, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    gggggg www..w
+    gkkkkk www..w
+    gkkkkk www..w
+    gkkwww .....w
+    gkkwww .....w
+    gkkwww wwwwww
+  painted again, 100 by 48, corners from 2 pixels outside
+    gggggg www..w
+    gkkkkk www..w
+    gkkkkk www..w
+    gkkwww .....w
+    gkkwww .....w
+    gkkwww wwwwww
+  list, 00020000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    gggggg wwww.w
+    gkkkkk wwww.w
+    gkwwww wwww.w
+    gkwwww wwww.w
+    gkwwww .....w
+    gkwwww wwwwww
+  painted again, 100 by 48, corners from 2 pixels outside
+    gggggg wwww.w
+    gkkkkk wwww.w
+    gkwwww wwww.w
+    gkwwww wwww.w
+    gkwwww .....w
+    gkwwww wwwwww
+  edit, 00000000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  painted again, 100 by 48, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  edit, 00000200, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    wwwwww ww..ww
+    wggggg ww..ww
+    wgkkkk ....ww
+    wgkkkk ....ww
+    wgkkww wwwwww
+    wgkkww wwwwww
+  painted again, 100 by 48, corners from 2 pixels outside
+    wwwwww ww..ww
+    wggggg ww..ww
+    wgkkkk ....ww
+    wgkkkk ....ww
+    wgkkww wwwwww
+    wgkkww wwwwww
+  edit, 00020000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  painted again, 100 by 48, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  Ctl3dSubclassDlgEx 1
+a dialog procedure that returns a black brush
+  the face: 000000
+  control 1: 000000
+  control 2: 000000
+  control 3: 000000
+  control 4: 000000
+  control 5: 000000
+  control 6: 000000
+a message box
+  style 94C801C5, the face C0C0C0
+  the text's C0C0C0
+Ctl3dAutoSubclass 1
+a message box, auto subclassing
+  style 94C801C5, the face C0C0C0
+  the text's C0C0C0
+Ctl3dUnregister 1
+after Ctl3dUnregister
+  Ctl3dEnabled 0, Ctl3dIsAutoSubclass 0
+  Ctl3dSubclassDlg 0
+  Ctl3dSubclassDlgEx 0
+  Ctl3dSubclassCtl 0
+  Ctl3dSubclassCtlEx 0
+  Ctl3dUnsubclassCtl 0
+  Ctl3dAutoSubclassEx 0
+  Ctl3dUnAutoSubclass 1
+  procedures changed: dialog 0, control 0
+  Ctl3dCtlColorEx 132: 0
+  Ctl3dCtlColorEx 133: 0
+  Ctl3dCtlColorEx 134: 0
+  Ctl3dCtlColorEx 135: 0
+  Ctl3dCtlColorEx 136: 0
+  Ctl3dCtlColorEx 137: 0
+  Ctl3dCtlColorEx 138: 0
+  Ctl3dDlgFramePaint of WM_SETTEXT 0, of WM_NCACTIVATE 1
+a message box after Ctl3dUnregister
+  style 94C801C5, the face C0C0C0
+  the text's C0C0C0
+done

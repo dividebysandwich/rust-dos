@@ -3,11 +3,11 @@
 use criterion::{BenchmarkId, Criterion, Throughput};
 use rust_dos::video::Frame;
 use rust_dos::video::mono::Monochrome;
-use rust_dos::video::shader::XbrzFrame;
+use rust_dos::video::shader::UpscalerInput;
 use std::hint::black_box;
 
 fn prepare_frame(
-    prepared: &mut XbrzFrame,
+    prepared: &mut UpscalerInput,
     screen: &Frame,
     base: &Frame,
     base_rows: std::ops::Range<usize>,
@@ -100,7 +100,7 @@ pub fn prepare(c: &mut Criterion) {
             "dense_static",
             "dense_pixels",
         ] {
-            let mut prepared = XbrzFrame::default();
+            let mut prepared = UpscalerInput::default();
             let rows = match scenario {
                 "unchanged" | "overlay_static" | "dense_static" => 0..0,
                 "overlay_only" | "overlay_move" => top..top + 16,

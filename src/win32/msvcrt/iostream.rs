@@ -2,10 +2,11 @@
 //! `istream`, `ostream`, the string, file and stdio streams and their
 //! buffers. Windows 95's and 98's MSVCRT20.DLL has these classes beside
 //! its C functions; Visual C++ 4.2 moved them to MSVCIRT.DLL. The
-//! built-in MSVCRT20.DLL is a file of forwarders (forwarders.rs), so the
-//! classes are functions of the built-in MSVCRT.DLL, which only that file
-//! forwards to: Windows' MSVCRT.DLL doesn't have them, and the built-in
-//! one exports them for MSVCRT20.DLL alone. They share MSVCRT's heap,
+//! built-in MSVCRT20.DLL and MSVCIRT.DLL are files of forwarders
+//! (forwarders.rs), so the classes are functions of the built-in
+//! MSVCRT.DLL, which only those files forward to: Windows' MSVCRT.DLL
+//! doesn't have them, and the built-in one exports them for those two
+//! alone. They share MSVCRT's heap,
 //! which `operator new` allocates from, and its files: a file stream
 //! reads and writes through the runtime's descriptors (io.rs), a stdio
 //! stream through a FILE (stdio.rs).
@@ -19,9 +20,10 @@
 //! ifstream, ofstream and fstream with their `ios` at 0Ch, 8 and 14h
 //! past those classes' parts, the buffer at `ios`+4 and the state at
 //! `ios`+8, and the strstreambuf's `seekoff` called through its vtable
-//! (slot 3). MSVCIRT's classes are the same classes; a built-in
-//! MSVCIRT.DLL can export these functions once a program shows that its
-//! layout is the same.
+//! (slot 3). Windows 98 SE's MSVCIRT.DLL lays out its standard streams,
+//! `cin`, `cout`, `cerr` and `clog`, in the same way
+//! (fixtures/probe-msvcirt-streams), and DirectX 9's PSISDECD.DLL writes
+//! to `cerr` through them.
 //!
 //! `ios` is a virtual base. A class's constructor takes a last, hidden
 //! argument, nonzero when it builds the whole object: then it sets the
@@ -101,6 +103,8 @@ const SB_BASE: u32 = 0x10;
 const SB_PBASE: u32 = 0x18;
 const SB_SIZE: u32 = 0x4C;
 const FB_FD: u32 = SB_SIZE;
+/// Whether the filebuf opened its file itself, which its destructor then
+/// closes: 0 for one made on a descriptor, as the standard streams'.
 const FB_OPENED: u32 = 0x50;
 const FB_AHEAD: u32 = 0x54;
 const FILEBUF_SIZE: u32 = 0x58;
@@ -163,8 +167,14 @@ enum Stream {
     Ifstream,
     Ofstream,
     Fstream,
+    // The classes of the standard streams `cin`, and `cout`, `cerr` and
+    // `clog`, whose vtables are variables of their own, after the
+    // `iostream` variable's.
+    IstreamWithassign,
+    OstreamWithassign,
 }
 
+/// The classes whose vtables are in the `iostream` variable.
 const STREAMS: [Stream; 5] = [
     Stream::Ios,
     Stream::Ostrstream,
@@ -179,15 +189,19 @@ impl Stream {
     }
 
     fn vtable(self) -> u32 {
-        tables() + T_STREAM_VTABLES + 4 * self.index() as u32
+        match self {
+            Stream::IstreamWithassign => var_at(super::V_ISTREAM_WITHASSIGN_VTABLE),
+            Stream::OstreamWithassign => var_at(super::V_OSTREAM_WITHASSIGN_VTABLE),
+            _ => tables() + T_STREAM_VTABLES + 4 * self.index() as u32,
+        }
     }
 
     /// Where its `ios` is in an object of the class.
     fn ios_offset(self) -> u32 {
         match self {
             Stream::Ios => 0,
-            Stream::Ostrstream | Stream::Ofstream => OSTREAM_SIZE,
-            Stream::Ifstream => ISTREAM_SIZE,
+            Stream::Ostrstream | Stream::Ofstream | Stream::OstreamWithassign => OSTREAM_SIZE,
+            Stream::Ifstream | Stream::IstreamWithassign => ISTREAM_SIZE,
             Stream::Fstream => ISTREAM_SIZE + OSTREAM_SIZE,
         }
     }
@@ -200,6 +214,8 @@ impl Stream {
             Stream::Ifstream => "??_Eifstream@@UAEPAXI@Z",
             Stream::Ofstream => "??_Eofstream@@UAEPAXI@Z",
             Stream::Fstream => "??_Efstream@@UAEPAXI@Z",
+            Stream::IstreamWithassign => "??_Eistream_withassign@@UAEPAXI@Z",
+            Stream::OstreamWithassign => "??_Eostream_withassign@@UAEPAXI@Z",
         }
     }
 }
@@ -262,7 +278,7 @@ impl Buf {
 /// The classes whose members MSVCRT20.DLL exports: every function here
 /// is a member of one of them or takes one, and none of MSVCRT's other
 /// exports names one.
-const CLASSES: [&str; 12] = [
+const CLASSES: [&str; 14] = [
     "ios",
     "istream",
     "ostream",
@@ -275,16 +291,26 @@ const CLASSES: [&str; 12] = [
     "ofstream",
     "fstream",
     "stdiobuf",
+    "istream_withassign",
+    "ostream_withassign",
 ];
 
-/// Whether `name` is one of these functions, which only MSVCRT20.DLL
-/// forwards: a member of one of the classes, or a function that takes or
-/// gives one. A member's decorated name has its class after its own name
-/// (`?str@strstreambuf@@`), or, for a constructor, a destructor or an
-/// operator, after the special name's code (`??0ios@@`, `??_Eios@@`,
-/// `??6ostream@@`); a class an argument or the result is reads
-/// `V<class>@@`.
+/// Whether `name` is one of these functions, which only MSVCRT20.DLL and
+/// MSVCIRT.DLL forward: a member of one of the classes (`class_of`), or a
+/// function that takes or gives one, whose decorated name reads
+/// `V<class>@@` for a class an argument or the result is.
 pub fn is_iostream(name: &str) -> bool {
+    let class_of = class_of(name);
+    CLASSES
+        .iter()
+        .any(|&class| class_of == Some(class) || name.contains(&format!("V{class}@@")))
+}
+
+/// The class of the member whose decorated name is `name`: after its own
+/// name (`?str@strstreambuf@@`), or, for a constructor, a destructor, an
+/// operator or a vtable, after the special name's code (`??0ios@@`,
+/// `??_Eios@@`, `??6ostream@@`, `??_7exception@@`).
+pub fn class_of(name: &str) -> Option<&str> {
     let scope = if let Some(rest) = name.strip_prefix("??_") {
         rest.get(1..)
     } else if let Some(rest) = name.strip_prefix("??") {
@@ -294,12 +320,9 @@ pub fn is_iostream(name: &str) -> bool {
     } else {
         None
     };
-    let class_of = scope
+    scope
         .and_then(|s| s.split_once("@@"))
-        .map(|(class, _)| class);
-    CLASSES
-        .iter()
-        .any(|&class| class_of == Some(class) || name.contains(&format!("V{class}@@")))
+        .map(|(class, _)| class)
 }
 
 fn tables() -> u32 {
@@ -326,7 +349,10 @@ pub(super) fn init(w: &mut Writer) -> Option<()> {
         w.u32(at + table, 0)?;
         w.u32(at + table + 4, offset)?;
     }
-    for stream in STREAMS {
+    for stream in STREAMS
+        .into_iter()
+        .chain([Stream::IstreamWithassign, Stream::OstreamWithassign])
+    {
         w.u32(stream.vtable(), api_address(stream.destructor()))?;
     }
     for buf in BUFS {
@@ -334,6 +360,64 @@ pub(super) fn init(w: &mut Writer) -> Option<()> {
         for (slot, name) in BUF_SLOTS.iter().enumerate().skip(1) {
             w.u32(buf.vtable() + 4 * slot as u32, api_address(name))?;
         }
+    }
+    standard_streams(w)
+}
+
+/// `cin`, `cout`, `cerr` and `clog` as Windows 98 SE's MSVCIRT.DLL
+/// (4.20.0.6164) has them when it loads
+/// (fixtures/probe-msvcirt-streams): each on a filebuf of its own, on
+/// descriptor 0, 1, 2 and 2, which the stream deletes (`x_delbuf` 1).
+/// `cin` skips white space, `cerr` has `ios::unitbuf`, and the three
+/// but `cout` are tied to `cout`. The rest of each `ios` is as a new one
+/// has it: state 0, precision 6, spaces to fill.
+///
+/// Windows makes the filebufs on its heap as MSVCIRT.DLL loads. These
+/// are in MSVCRT's data, so that the heap of each program that uses
+/// MSVCRT stays as it was; a program would only see the difference if
+/// it deleted the standard streams themselves. Windows' filebuf has no
+/// buffer until its first write, where these write each byte to the
+/// descriptor at once, as all the filebufs here do (the module's
+/// comment); and the lock flags are 0 here, -1 there, as for every
+/// stream here.
+fn standard_streams(w: &mut Writer) -> Option<()> {
+    use super::{V_CERR, V_CIN, V_CLOG, V_COUT};
+    let cout = var_at(V_COUT);
+    let streams = [
+        (V_CIN, Stream::IstreamWithassign, 0, cout, SKIPWS),
+        (V_COUT, Stream::OstreamWithassign, 1, 0, 0),
+        (V_CERR, Stream::OstreamWithassign, 2, cout, UNITBUF),
+        (V_CLOG, Stream::OstreamWithassign, 2, cout, 0),
+    ];
+    for (i, (var, stream, fd, tie, flags)) in streams.into_iter().enumerate() {
+        let sb = var_at(super::V_STANDARD_FILEBUFS) + i as u32 * FILEBUF_SIZE;
+        let mut buf = vec![0u8; FILEBUF_SIZE as usize];
+        let mut word = |at: u32, value: u32| {
+            buf[at as usize..][..4].copy_from_slice(&value.to_le_bytes());
+        };
+        word(SB_VTABLE, Buf::File.vtable());
+        word(SB_LASTC, EOF);
+        word(FB_FD, fd);
+        w.bytes(sb, &buf)?;
+        let this = var_at(var);
+        let ios = this + stream.ios_offset();
+        let table = if stream == Stream::IstreamWithassign {
+            T_VB_ISTREAM
+        } else {
+            T_VB_OSTREAM
+        };
+        // The vbptr, then `istream`'s or `ostream`'s fields, all 0.
+        w.u32(this, tables() + table)?;
+        let mut words = [0u32; (IOS_SIZE / 4) as usize];
+        words[(IOS_VTABLE / 4) as usize] = stream.vtable();
+        words[(IOS_BP / 4) as usize] = sb;
+        words[(IOS_DELBUF / 4) as usize] = 1;
+        words[(IOS_TIE / 4) as usize] = tie;
+        words[(IOS_FLAGS / 4) as usize] = flags;
+        words[(IOS_PRECISION / 4) as usize] = 6;
+        words[(IOS_FILL / 4) as usize] = b' ' as u32;
+        let data: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        w.bytes(ios, &data)?;
     }
     Some(())
 }
@@ -667,7 +751,7 @@ fn sputn(cpu: &mut Cpu, sb: u32, data: &[u8]) -> Option<usize> {
         }
         Buf::File => {
             let fd = get(cpu, sb, FB_FD)?;
-            if get(cpu, sb, FB_OPENED)? == 0 {
+            if fd == EOF {
                 return Some(0);
             }
             drop_read_ahead(cpu, sb, buf)?;
@@ -682,12 +766,19 @@ fn sputn(cpu: &mut Cpu, sb: u32, data: &[u8]) -> Option<usize> {
 }
 
 /// Read up to `count` bytes through the buffer `sb`: what its get area
-/// holds first, then from its file.
+/// holds first, then from its file, to the end of the file. A console
+/// that has no line yet makes the call that reads wait for one and run
+/// again (`io::wait_for_console`), however many bytes came, as Windows
+/// 98 SE's MSVCIRT.DLL reads `cin` across lines until it has `count`
+/// (fixtures/probe-msvcirt-streams): the bytes taken go back, those of
+/// the get area to it and those of the console to its pending line. The
+/// caller has changed nothing that running again would repeat.
 fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
     let Some(buf) = kind(cpu, sb)? else {
         return Some(Vec::new());
     };
-    let mut a = Areas::load(cpu, sb)?;
+    let before = Areas::load(cpu, sb)?;
+    let mut a = before;
     if buf == Buf::Str && a.pptr > a.egptr {
         a.egptr = a.pptr;
     }
@@ -709,14 +800,21 @@ fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
     match buf {
         Buf::Str => {}
         Buf::File => {
-            if get(cpu, sb, FB_OPENED)? != 0 {
-                let fd = get(cpu, sb, FB_FD)?;
+            let fd = get(cpu, sb, FB_FD)?;
+            if fd != EOF {
                 // A read in text mode gives fewer bytes than it asks for
                 // when CR LFs become LFs, so it goes on to the end.
                 while (out.len() as u32) < count {
-                    let left = count - out.len() as u32;
+                    let left = (count - out.len() as u32).min(0x1000);
                     match io::read_fd(cpu, fd, left) {
                         FdRead::Data(data) if !data.is_empty() => out.extend(data),
+                        FdRead::Wait => {
+                            before.store(cpu, sb)?;
+                            for &b in out[held as usize..].iter().rev() {
+                                cpu.con_pending.push_front(b);
+                            }
+                            return io::wait_for_console(cpu).map(|_| Vec::new());
+                        }
                         _ => break,
                     }
                 }
@@ -739,21 +837,23 @@ fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
 }
 
 /// One byte read ahead from the file of an unbuffered buffer, kept in
-/// its last-character word, which becomes its get area.
+/// its last-character word, which becomes its get area. A console with
+/// no line yet makes the call wait for one and run again.
 fn read_ahead(cpu: &mut Cpu, sb: u32, buf: Buf) -> Option<u32> {
     let byte = match buf {
         Buf::Str => return Some(EOF),
         Buf::File => {
-            if get(cpu, sb, FB_OPENED)? == 0 {
+            let fd = get(cpu, sb, FB_FD)?;
+            if fd == EOF {
                 return Some(EOF);
             }
-            let fd = get(cpu, sb, FB_FD)?;
             let before = io::tell_fd(cpu, fd);
             match io::read_fd(cpu, fd, 1) {
                 FdRead::Data(data) if !data.is_empty() => {
                     set(cpu, sb, FB_AHEAD, before.map_or(EOF, |at| at as u32))?;
                     data[0]
                 }
+                FdRead::Wait => return io::wait_for_console(cpu),
                 _ => return Some(EOF),
             }
         }
@@ -944,11 +1044,11 @@ fn seekoff(cpu: &mut Cpu, sb: u32, offset: i32, dir: u32, mode: u32) -> Option<u
             Some(pos)
         }
         Buf::File => {
-            if get(cpu, sb, FB_OPENED)? == 0 {
+            let fd = get(cpu, sb, FB_FD)?;
+            if fd == EOF {
                 return Some(EOF);
             }
             drop_read_ahead(cpu, sb, buf)?;
-            let fd = get(cpu, sb, FB_FD)?;
             Some(io::seek_fd(cpu, fd, offset as i64, dir.min(2)).map_or(EOF, |p| p as u32))
         }
         Buf::Stdio => {
@@ -1178,6 +1278,14 @@ pub fn fstream_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     stream_delete(cpu, Stream::Fstream, args[0])
 }
 
+pub fn istream_withassign_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stream_delete(cpu, Stream::IstreamWithassign, args[0])
+}
+
+pub fn ostream_withassign_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stream_delete(cpu, Stream::OstreamWithassign, args[0])
+}
+
 /// The `istream`, `ostream` and derived classes' own destructors (`this`
 /// where their `ios` would be): nothing of theirs to undo, as `ios`'s
 /// destructor deletes the buffer.
@@ -1402,15 +1510,13 @@ pub fn print_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let from = args[0];
     output(cpu, this, |cpu, ios| {
         let to = get(cpu, ios, IOS_BP)?;
-        loop {
-            let data = sgetn(cpu, from, 0x1000)?;
-            if data.is_empty() {
-                return Some(());
-            }
-            if sputn(cpu, to, &data)? != data.len() {
-                return fail(cpu, ios, FAILBIT);
-            }
+        // All of it at once: a console with no line yet makes the call
+        // run again (`sgetn`), which bytes already copied mustn't see.
+        let data = sgetn(cpu, from, u32::MAX)?;
+        if sputn(cpu, to, &data)? != data.len() {
+            return fail(cpu, ios, FAILBIT);
         }
+        Some(())
     })
 }
 

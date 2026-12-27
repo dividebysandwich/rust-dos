@@ -13,7 +13,9 @@
 //! OleRevokeServerDoc calls the document's Release and then the server's,
 //! and OleRevokeServer the server's again, inside the calls; and a
 //! revoked document's handle gives 18. The probe's source and its output
-//! are in `data/win98-olesvr`.
+//! are in `data/win98-olesvr`. A class whose key has no
+//! `protocol\StdFileEditing\server` gives 20 too
+//! (fixtures/probe-win16-olesvr, class32.c).
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -52,8 +54,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The data's layout: the registered class's name, a class that isn't
-/// registered, two document names, the registry value's text, the server
+/// The data's layout: the registered class's name, a class with a key
+/// but no server in the registry, two document names, the registry value's text, the server
 /// and document structures (each only a pointer to its table of
 /// callbacks), the two tables, handles, the flag of OleUnblockServer, and
 /// the log the Release callbacks write: 'S' for the server's, 'D' for the
@@ -73,6 +75,8 @@ const DOC_HANDLE: u32 = 0xE8;
 const FLAG: u32 = 0xEC;
 const COUNT: u32 = 0xF0;
 const LOG: u32 = 0x100;
+/// The key that names the class's server.
+const SERVER_KEY: u32 = 0x120;
 
 /// Release is the sixth callback of both tables.
 const RELEASE: u32 = 5 * 4;
@@ -102,13 +106,14 @@ impl Layout {
 }
 
 fn data() -> Vec<u8> {
-    let mut data = vec![0u8; 0x140];
+    let mut data = vec![0u8; 0x160];
     for (at, text) in [
         (CLASS, &b"RdOleTest"[..]),
-        (NO_CLASS, b"RdOleNotThere"),
+        (NO_CLASS, b"RdOleNoServer"),
         (DOC_NAME, b"one.doc"),
         (OTHER_NAME, b"two.doc"),
         (TEXT, b"x"),
+        (SERVER_KEY, b"RdOleTest\\protocol\\StdFileEditing\\server"),
     ] {
         let at = at as usize;
         data[at..at + text.len()].copy_from_slice(text);
@@ -158,12 +163,14 @@ fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>)
     let release = BASE + code_rva;
     let mut a = CodeAssembler::new(32).unwrap();
     (|| -> Result<(), IcedError> {
-        call(
-            &mut a,
-            &l,
-            "RegSetValueA",
-            &[HKEY_CLASSES_ROOT, l.at(CLASS), REG_SZ, l.at(TEXT), 1],
-        )?;
+        for key in [SERVER_KEY, NO_CLASS] {
+            call(
+                &mut a,
+                &l,
+                "RegSetValueA",
+                &[HKEY_CLASSES_ROOT, l.at(key), REG_SZ, l.at(TEXT), 1],
+            )?;
+        }
         a.mov(l.mem(SERVER), l.at(SERVER_TABLE))?;
         a.mov(l.mem(DOCUMENT), l.at(DOCUMENT_TABLE))?;
         a.mov(l.mem(SERVER_TABLE + RELEASE), release as i32)?;
@@ -261,14 +268,15 @@ fn run(test: &str, exe: Vec<u8>) -> u8 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             assert!(!cpu.bus.win32.active());
+            crate::assert_ended_by_itself(&cpu);
             return cpu.errorlevel;
         }
     }
     panic!("T.EXE didn't end");
 }
 
-/// Bit 0: OleQueryServerVersion gives 1001h. Bit 1: a class that isn't
-/// registered gives 20 and leaves the handle. Bits 2 and 3: a registered
+/// Bit 0: OleQueryServerVersion gives 1001h. Bit 1: a class without a
+/// server in the registry gives 20 and leaves the handle. Bits 2 and 3: a registered
 /// class gives OLE_OK twice, with two handles. Bits 4 and 5: the first
 /// OleBlockServer gives OLE_OK, the second 47. Bits 6 and 7:
 /// OleUnblockServer gives OLE_OK and writes 0 to its flag, after the

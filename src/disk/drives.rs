@@ -40,12 +40,42 @@ impl DiskController {
         self.drive(drive).map(|d| d.kind)
     }
 
+    /// The kind of `drive` as the built-in Windows shows it to its
+    /// programs, or None for a drive they don't see: one that isn't
+    /// there, and rust-dos's own drives held in memory (Z: and the
+    /// built-in Ultrasound software), which a real PC running Windows 98
+    /// doesn't have. Lists of drives and the calls that take a drive's
+    /// root leave them out. Their files stay reachable by path.
+    pub fn windows_drive_kind(&self, drive: u8) -> Option<DriveKind> {
+        self.drive_kind(drive).filter(|&kind| kind != DriveKind::Virtual)
+    }
+
     pub fn is_writable(&self, drive: u8) -> bool {
         self.drive(drive).is_some_and(|d| d.writable())
     }
 
     pub fn volume_label(&self, drive: u8) -> Option<String> {
         self.drive(drive).map(|d| d.shown_label().to_string())
+    }
+
+    /// The label the built-in Windows gives for `drive`
+    /// (GetVolumeInformationA): for a CD image the disc's own, as Windows
+    /// 98's CDFS gives it (`IsoVolume::win32_label`), where DOS cuts it
+    /// to 11 characters and upper-cases it (`normalize_label`), and DOS's
+    /// otherwise. Command & Conquer: Renegade's setup looks for its disc
+    /// by the label "Renegade Game". A label the mount or SetVolumeLabelA
+    /// gave stays as DOS has it. The label is kept from when the disc
+    /// went in, as CD checks may ask for it in a loop.
+    pub fn win32_volume_label(&self, drive: u8) -> Option<String> {
+        let d = self.drive(drive)?;
+        let disc = match &d.storage {
+            Storage::Tree {
+                win32_label: Some(label),
+                ..
+            } if d.set_label.is_none() => Some(label.as_str()),
+            _ => None,
+        };
+        Some(disc.unwrap_or_else(|| d.shown_label()).to_string())
     }
 
     /// Give `drive` the label `label`, "" for none, until another disk
@@ -76,11 +106,10 @@ impl DiskController {
         }
     }
 
-    /// Whether `drive` holds a CD image without a Joliet tree, whose
-    /// names Windows 98's CDFS doesn't take as Unicode
-    /// (`Drive::image_without_joliet`).
-    pub fn cd_without_joliet(&self, drive: u8) -> bool {
-        self.drive(drive).is_some_and(|d| d.image_without_joliet())
+    /// For a drive that holds a CD image, the tree whose names Windows
+    /// 98's CDFS shows for the disc (`Drive::cd_long_names`).
+    pub fn cd_long_names(&self, drive: u8) -> Option<LongNames> {
+        self.drive(drive)?.cd_long_names()
     }
 
     /// The CD image a drive shows.
@@ -130,7 +159,7 @@ impl DiskController {
         let label = d.mount.as_ref().and_then(|m| m.opts.label.clone()).unwrap_or_else(|| {
             root.file_name().map_or_else(|| d.label.clone(), |n| n.to_string_lossy().into_owned())
         });
-        let disc = crate::cdrom::folder::build(&root, &label)
+        let disc = crate::cdrom::folder::build(&root, &label, &self.guard)
             .map_err(|e| format!("Drive {}: can't be made a CD: {}", letter, e))?;
         let mut lines = vec![format!(
             "Drive {}: is a CD made from {} ({} MB)",
@@ -178,7 +207,7 @@ impl DiskController {
             let d = self.drives[drive as usize].as_mut().expect("a shareable drive");
             let root = d.host_root().expect("a host directory").to_path_buf();
             let shown = d.shown_root().expect("a host directory").to_path_buf();
-            match crate::shared_disk::SharedDisk::build_named(&root, &shown) {
+            match crate::shared_disk::SharedDisk::build_named(&root, &shown, self.guard.clone()) {
                 Ok((shared, skipped)) => {
                     lines.push(format!("Drive {}: is a hard disk made from {}", drive_letter(drive), shown.display()));
                     lines.extend(skipped.into_iter().map(|s| format!("Drive {}: left off the disk: {}", drive_letter(drive), s)));
@@ -240,7 +269,11 @@ impl DiskController {
             };
             if d.shared.is_none() {
                 let root = d.host_root().expect("a host directory").to_path_buf();
-                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root)?);
+                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root, self.guard.clone())?);
+                // For a load that fails.
+                if let Some(replaced) = &mut self.replaced {
+                    replaced.push(super::state::Replaced::Shared(drive));
+                }
             }
             d.shared.as_mut().expect("a shared disk").manifest = manifest;
         }
@@ -419,6 +452,69 @@ impl DiskController {
         self.open_files.get(&handle).map(OpenFile::key)
     }
 
+    /// Whether the file open at `sft` is on a CD image that isn't the one
+    /// in its drive now (`close_drive_files`): its path there names
+    /// another file, or none.
+    pub fn disc_out(&self, sft: u16) -> bool {
+        let Some(open) = self.open_files.get(&sft) else {
+            return false;
+        };
+        let FileId::Disc(disc, _) = &open.id else {
+            return false;
+        };
+        let now = self
+            .drive(open.drive)
+            .and_then(|d| Some(d.shown(d.image()?.path().to_path_buf())));
+        now.as_ref() != Some(disc)
+    }
+
+    /// Whether the open file `sft` is on a CD, also one that is out of the
+    /// drive. Windows 98 SE doesn't check the sharing of a CD's files: one
+    /// that is open for its program alone opens again
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn on_cd(&self, sft: u16) -> bool {
+        self.open_files.get(&sft).is_some_and(|open| {
+            matches!(open.id, FileId::Disc(..))
+                || self.drive_kind(open.drive) == Some(DriveKind::CdRom)
+        })
+    }
+
+    /// The attributes of the open file `sft`, as Windows tells them by its
+    /// handle: a file on a CD keeps its own while its disc is out of the
+    /// drive (fixtures/probe-cd-change, cdmore.c).
+    pub fn handle_attributes(&self, sft: u16) -> Option<u32> {
+        let open = self.open_files.get(&sft)?;
+        if self.disc_out(sft) {
+            let hidden = matches!(&open.data, OpenData::Image(_, extent, _) if extent.hidden);
+            return Some(if hidden { 0x03 } else { 0x01 });
+        }
+        self.windows_attributes(&open.path).ok()
+    }
+
+    /// The attributes of the file or folder at the DOS path `path`, as
+    /// Windows tells them (`windows_attributes_on`).
+    pub fn windows_attributes(&self, path: &str) -> Result<u32, u8> {
+        let attributes = u32::from(self.get_file_attribute(path)?);
+        Ok(match self.drive_of(path) {
+            Some(drive) => self.windows_attributes_on(drive, attributes),
+            None => attributes,
+        })
+    }
+
+    /// The DOS attributes `attributes` of a file or folder on `drive`, as
+    /// Windows tells them. On a CD its files don't have the archive
+    /// attribute, and its folders aren't read-only either
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn windows_attributes_on(&self, drive: u8, attributes: u32) -> u32 {
+        if self.drive_kind(drive) != Some(DriveKind::CdRom) {
+            attributes
+        } else if attributes & 0x10 != 0 {
+            attributes & !0x21
+        } else {
+            attributes & !0x20
+        }
+    }
+
     /// Which drive a DOS path is on.
     pub fn drive_of(&self, dos_path: &str) -> Option<u8> {
         self.split_drive(&dos_path.replace('/', "\\")).map(|(drive, _)| drive)
@@ -522,6 +618,66 @@ impl DiskController {
         self.open_files.get(&sft).map(|f| f.path.clone())
     }
 
+    /// The sectors of its disc that the last `bytes` read from the open
+    /// file `sft` came from, as the first and how many, for the time a CD
+    /// drive takes (`Bus::cd_read`). A file on a CD image is where its
+    /// extent says. A file in a host folder mounted as a CD is on no disc,
+    /// and is put where its path in the folder says (`cd_place`), the same
+    /// place each time. Other files are on no disc.
+    pub fn cd_sectors(&self, sft: u16, bytes: u32) -> Option<(i64, u32)> {
+        let end = self.position(sft)?;
+        let start = end.saturating_sub(bytes as u64);
+        self.cd_open_sectors(sft, start, (end - start) as u32)
+    }
+
+    /// `cd_sectors` for `bytes` of the open file `sft` from its byte
+    /// `offset`.
+    pub fn cd_open_sectors(&self, sft: u16, offset: u64, bytes: u32) -> Option<(i64, u32)> {
+        let file = self.open_files.get(&sft)?;
+        let first = match &file.data {
+            OpenData::Image(_, extent, _) => extent.lba as i64,
+            OpenData::Host(..) => self.cd_place(file.drive, &file.id),
+            _ => return None,
+        };
+        sectors_of(first, offset, offset + bytes as u64)
+    }
+
+    /// `cd_sectors` for `bytes` of the file at `dos_path` from its byte
+    /// `offset`, read at once (a program's load, a media file's headers).
+    pub fn cd_file_sectors(&self, dos_path: &str, offset: u64, bytes: u32) -> Option<(i64, u32)> {
+        let first = match self.file_data(dos_path)? {
+            FileData::Image(_, extent) => extent.lba as i64,
+            FileData::Host(_) => self.cd_place(self.drive_of(dos_path)?, &self.file_id(dos_path)),
+            _ => return None,
+        };
+        sectors_of(first, offset, offset + bytes as u64)
+    }
+
+    /// Where a file in a host folder mounted as a CD (drive `drive`) is
+    /// put on the disc it would be on (`cd_sectors`): somewhere in the
+    /// program area of a full disc of 74 minutes, by a hash of its path
+    /// below the drive's root, in the names the host's entries have. The
+    /// place depends only on what the folder holds, as a disc's layout
+    /// does, and not on where the folder is on the host: a hash of the
+    /// whole host path made a run's CD timing differ from one host folder
+    /// to another, and so from one test process to another.
+    fn cd_place(&self, drive: u8, id: &FileId) -> i64 {
+        let below = match id {
+            FileId::Host(path) => {
+                let root = self.drive(drive).and_then(Drive::host_root);
+                let below = root.and_then(|root| path.strip_prefix(root).ok()).unwrap_or(path);
+                let names: Vec<_> =
+                    below.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+                names.join("\\")
+            }
+            // A name the host's entries don't have: its full DOS path.
+            FileId::Named(name) => name.clone(),
+            // Never the id of a file in a host folder.
+            FileId::Fat(..) | FileId::Disc(..) | FileId::Device => String::new(),
+        };
+        (fnv1a(below.as_bytes()) % 330_000) as i64
+    }
+
     /// Where in the open file `sft` the next read or write goes.
     pub fn position(&self, sft: u16) -> Option<u64> {
         match &self.open_files.get(&sft)?.data {
@@ -544,16 +700,18 @@ impl DiskController {
     }
 
     /// Return to the fresh-session working directories after a running
-    /// program is closed: every mounted drive at its root, and C: current.
+    /// program is closed: every mounted drive at its root, and C: current,
+    /// or Z: while C: is empty.
     pub fn reset_current_directories(&mut self) {
         for drive in self.drives.iter_mut().flatten() {
             drive.current_dir.clear();
         }
-        self.current_drive = if self.is_mounted(DRIVE_C) {
-            DRIVE_C
-        } else {
-            self.drives.iter().position(Option::is_some).unwrap_or(DRIVE_C as usize) as u8
-        };
+        self.current_drive = self.start_drive();
+    }
+
+    /// The drive that DOS starts on: C:, or Z: while C: is empty.
+    pub fn start_drive(&self) -> u8 {
+        if self.is_free(DRIVE_C) { DRIVE_Z } else { DRIVE_C }
     }
 
     /// The current drive and the current directory of each mounted drive,
@@ -598,36 +756,35 @@ fn pick_cd(cds: &[u8], current: Option<u8>, has_disc: impl Fn(u8) -> bool) -> Op
         .or(cds.first().copied())
 }
 
+/// The 64-bit FNV-1a hash of `bytes`: the same on every host and in every
+/// build, which `DefaultHasher` doesn't promise.
+pub(super) fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes
+        .iter()
+        .fold(0xCBF2_9CE4_8422_2325, |hash, &b| (hash ^ b as u64).wrapping_mul(0x0100_0000_01B3))
+}
+
+/// The sectors that bytes `start` to `end` of a file whose data starts at
+/// sector `first` are in, as the first and how many: none for no bytes.
+fn sectors_of(first: i64, start: u64, end: u64) -> Option<(i64, u32)> {
+    let size = crate::cdrom::DATA_SECTOR as u64;
+    let last = end.checked_sub(1).filter(|&last| last >= start)? / size;
+    let from = start / size;
+    Some((first + from as i64, (last - from + 1) as u32))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::pick_cd;
+    use super::sectors_of;
 
     #[test]
-    fn the_shown_cd_stays_while_it_has_a_disc() {
-        // E: has a disc; a disc going into D: (the first letter) doesn't
-        // move it.
-        assert_eq!(pick_cd(&[3, 4], Some(4), |d| d == 3 || d == 4), Some(4));
-    }
-
-    #[test]
-    fn an_empty_shown_cd_moves_to_a_disc_elsewhere() {
-        assert_eq!(pick_cd(&[3, 4], Some(3), |d| d == 4), Some(4));
-    }
-
-    #[test]
-    fn an_empty_shown_cd_stays_when_no_drive_has_a_disc() {
-        assert_eq!(pick_cd(&[3, 4], Some(4), |_| false), Some(4));
-    }
-
-    #[test]
-    fn at_first_the_drive_with_a_disc_or_the_first_one_is_shown() {
-        assert_eq!(pick_cd(&[3, 4], None, |d| d == 4), Some(4));
-        assert_eq!(pick_cd(&[3, 4], None, |_| false), Some(3));
-        assert_eq!(pick_cd(&[], None, |_| true), None);
-    }
-
-    #[test]
-    fn a_shown_cd_that_is_gone_is_replaced_by_the_first_one() {
-        assert_eq!(pick_cd(&[3], Some(4), |_| false), Some(3));
+    fn a_read_is_on_the_sectors_its_bytes_are_in() {
+        // The first 2048 bytes are one sector, 2049 two.
+        assert_eq!(sectors_of(100, 0, 2048), Some((100, 1)));
+        assert_eq!(sectors_of(100, 0, 2049), Some((100, 2)));
+        // A read from the middle of a sector to the middle of the next.
+        assert_eq!(sectors_of(100, 3000, 5000), Some((101, 2)));
+        // No bytes, no sectors.
+        assert_eq!(sectors_of(100, 4096, 4096), None);
     }
 }

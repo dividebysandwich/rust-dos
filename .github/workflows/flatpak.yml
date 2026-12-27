@@ -1,0 +1,89 @@
+name: Flatpak for a release
+
+# Adds the Flatpaks to a release that went out without them, or replaces
+# them. rust.yml makes them for each release, which goes ahead when they
+# fail. Once the cause is fixed on main, start this on main with the
+# release's tag: it packs the programs the release already has with
+# main's packaging/flatpak, so the fix needs no new tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v1.10.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: flatpak-${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the release's tarball
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern "rust-dos-*-linux-$ARCH-compat.tar.gz"
+          DATE=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json publishedAt --jq '.publishedAt[:10]')
+          {
+            echo "version=${TAG#v}"
+            echo "date=$DATE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build, install and start the Flatpak
+        timeout-minutes: 30
+        uses: $/.github/actions/flatpak
+        with:
+          tarballs: dist
+          output: out
+          version: ${{ steps.release.outputs.version }}
+          date: ${{ steps.release.outputs.date }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-flatpak-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+  # Adds what was built, so one architecture's failure doesn't hold back
+  # the other.
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pkg-flatpak-*
+          path: dist
+          merge-multiple: true
+
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*.flatpak

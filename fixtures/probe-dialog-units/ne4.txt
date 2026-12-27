@@ -1,0 +1,14 @@
+Helv 8 units=6x13 child=237x41 face=MS Sans Serif lf=-11,400,0,0,0,0,0,0 avg=5 letters=323x13
+heading extent=252x28 draw=56
+Helv 12 units=9x20 child=356x63 face=MS Sans Serif lf=-16,400,0,0,0,0,0,0 avg=8 letters=483x20
+MS Sans Serif 8 units=6x13 child=237x41 face=MS Sans Serif lf=-11,400,0,0,0,0,0,0 avg=5 letters=323x13
+MS Sans Serif 12 units=9x20 child=356x63 face=MS Sans Serif lf=-16,400,0,0,0,0,0,0 avg=8 letters=483x20
+Arial 8 units=6x14 child=237x44 face=Arial lf=-11,400,0,0,0,0,0,0 avg=5 letters=322x14
+Arial 12 units=9x18 child=356x56 face=Arial lf=-16,400,0,0,0,0,0,0 avg=7 letters=472x18
+Times New Roman 8 units=6x14 child=237x44 face=Times New Roman lf=-11,400,0,0,0,0,0,0 avg=4 letters=325x14
+Times New Roman 12 units=9x19 child=356x59 face=Times New Roman lf=-16,400,0,0,0,0,0,0 avg=6 letters=445x19
+Courier New 8 units=7x14 child=277x44 face=Courier New lf=-11,400,0,0,0,0,0,0 avg=7 letters=364x14
+Courier New 12 units=10x18 child=395x56 face=Courier New lf=-16,400,0,0,0,0,0,0 avg=10 letters=520x18
+System 8 units=8x16 child=316x50 face=System lf=-11,400,0,0,0,0,0,0 avg=7 letters=429x16
+System 12 units=8x16 child=316x50 face=System lf=-16,400,0,0,0,0,0,0 avg=7 letters=429x16
+done

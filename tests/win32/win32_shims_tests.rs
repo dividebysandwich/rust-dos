@@ -1,14 +1,14 @@
 //! Compatibility shims (src/win32/shims): a program a game fix names
-//! (`game_fixes::Kind::Win32Shims`) runs with an older Windows's
-//! behaviour of a function, and every other program with Windows 98's.
-//! The programs are PE files made here with rust-dos-pe's builder, their
-//! code assembled with iced, under the name and at the size of the
-//! game's program file.
+//! (`game_fixes::Kind::Shims`) runs with an older Windows's behaviour of a
+//! function, and every other program with Windows 98's. The programs are PE
+//! files made here with rust-dos-pe's builder, their code assembled with
+//! iced, under the name and at the size of the game's program file.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::game_fixes::{FIXES, Kind};
+use rust_dos::win32::shims::Shim;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -103,17 +103,23 @@ fn run(test: &str, name: &str, size: usize, fixes: bool) -> (u8, Vec<String>) {
         }
     }
     assert!(ended, "{name} didn't end");
+    crate::assert_ended_by_itself(&cpu);
     let lines = lines.lock().unwrap().clone();
     (cpu.errorlevel, lines)
 }
 
-/// The programs the game fixes give shims, with their fix's name and
-/// their file's size.
+/// The programs the game fixes give Win32s's GlobalFlags, with their
+/// fix's name and their file's size. Other fixes give other shims, such
+/// as a Win16 program's Windows 3.1 version (tests/win16).
 fn shimmed() -> Vec<(&'static str, &'static str, usize)> {
     let found: Vec<_> = FIXES
         .iter()
         .filter_map(|fix| match fix.kind {
-            Kind::Win32Shims { program, size, .. } => Some((fix.name, program, size)),
+            Kind::Shims {
+                program,
+                size,
+                shims,
+            } if shims.has(Shim::GlobalFlagsWithoutLockCount) => Some((fix.name, program, size)),
             _ => None,
         })
         .collect();

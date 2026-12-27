@@ -1,0 +1,15 @@
+1500 drives=1 first=D
+150C version=025F
+06 device status status=0100 bytes=0690030000
+0A disk info status=0100 bytes=0A010326353B00
+0B track 0 status=8102 bytes=0B00EEEEEEEEEE
+0B track 1 status=0100 bytes=0B010002000041
+0B track 2 status=0100 bytes=0B0226123E0001
+0B track 3 status=0100 bytes=0B0326133E0001
+0B track 4 status=8102 bytes=0B04EEEEEEEEEE
+0B track 5 status=8102 bytes=0B05EEEEEEEEEE
+07 sector size status=0100 bytes=07000008
+08 volume size status=0100 bytes=08C91C0400
+0C q channel status=0100 bytes=0C01010100001900000219
+0F audio status status=0100 bytes=0F02000002000000020000
+done

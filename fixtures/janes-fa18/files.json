@@ -1,0 +1,14 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/Jane's Combat Simulations/FA-18/F18.EXE": "3bdae7dda2498772a7fd4dbd07f5c269",
+      "Program Files/Jane's Combat Simulations/FA-18/F18.ICD": "7238c8ec1475824453ac165165ce4022",
+      "Program Files/Jane's Combat Simulations/FA-18/WRAPPER.DLL": "fd6df87234cac41c4411967dc3080767"
+    },
+    "disc": {
+      ".": "faf437e2d79ae359ffb0b35dd8a6dc5d",
+      "Jane's Combat Simulations - F-A-18 Simulator (USA) (En,De).bin": "e8f7b7c98db52a3171a3048ab451cb96"
+    }
+  },
+  "glide": {}
+}

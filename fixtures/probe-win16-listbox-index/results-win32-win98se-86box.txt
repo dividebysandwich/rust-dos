@@ -1,0 +1,92 @@
+start ret=0 cursel=-1 count=3 top=0 caret=0 data=100,101,102
+LB_SETCURSEL 1 ret=1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETCURSEL 0xFFFF ret=-1 cursel=-1 count=3 top=0 caret=1 data=100,101,102
+LB_SETCURSEL 3 ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETCURSEL 0x8000 ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_GETSEL 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_GETTEXTLEN 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_GETTEXT 0xFFFF ret=-1 buf=unchanged
+LB_GETITEMDATA 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETITEMDATA 0xFFFF ret=1 cursel=1 count=3 top=0 caret=1 data=77,77,77
+LB_SETTOPINDEX 0xFFFF ret=-1 cursel=-1 count=3 top=0 caret=0 data=100,101,102
+LB_SETTOPINDEX 2 ret=0 cursel=-1 count=3 top=1 caret=0 data=100,101,102
+LB_SETTOPINDEX 0xFFFE ret=-1 cursel=-1 count=3 top=1 caret=0 data=100,101,102
+LB_SETCARETINDEX 0xFFFF ret=0 cursel=-1 count=3 top=0 caret=-1 data=100,101,102
+LB_SETCARETINDEX 2 ret=0 cursel=-1 count=3 top=1 caret=2 data=100,101,102
+LB_DELETESTRING 0xFFFF ret=-1 cursel=-1 count=3 top=1 caret=2 data=100,101,102
+LB_INSERTSTRING 0xFFFF ret=3 cursel=-1 count=4 top=1 caret=2 data=100,101,102
+LB_GETTEXT 3 ret=1 buf=z
+start ret=0 selcount=0 sel=0,0,0 caret=0
+LB_SETSEL 1,0xFFFF ret=0 selcount=3 sel=1,1,1 caret=0
+LB_SETSEL 0,0xFFFF ret=0 selcount=0 sel=0,0,0 caret=0
+LB_SETSEL 1,1 ret=0 selcount=1 sel=0,1,0 caret=1
+LB_SETSEL 1,0xFFFFFFFF ret=0 selcount=3 sel=1,1,1 caret=1
+LB_SETSEL 0,0xFFFFFFFF ret=0 selcount=0 sel=0,0,0 caret=1
+LB_SELITEMRANGE 1,0..2 ret=0 selcount=3 sel=1,1,1 caret=1
+LB_SETCURSEL 0xFFFF ret=-1 selcount=3 sel=1,1,1 caret=1
+LB_GETSEL 0xFFFF ret=-1 selcount=3 sel=1,1,1 caret=1
+LB_SETCARETINDEX 0xFFFF ret=0 selcount=3 sel=1,1,1 caret=-1
+LB_SETSEL 0,0xFFFF ret=0 selcount=0 sel=0,0,0 caret=-1
+LB_SETSEL 1,2 ret=0 selcount=1 sel=0,0,1 caret=2
+LB_SETSEL 0,1 ret=0 selcount=1 sel=0,0,1 caret=2
+LB_SETSEL 0,2 ret=0 selcount=0 sel=0,0,0 caret=2
+start ret=0 selcount=0 sel=0,0,0 caret=0
+LB_SETSEL 1,1 ret=0 selcount=1 sel=0,1,0 caret=1
+LB_SETSEL 1,2 ret=0 selcount=2 sel=0,1,1 caret=2
+LB_SETSEL 0,1 ret=0 selcount=1 sel=0,0,1 caret=2
+LB_SETSEL 1,0xFFFF ret=0 selcount=3 sel=1,1,1 caret=2
+LB_SETSEL 0,0xFFFF ret=0 selcount=0 sel=0,0,0 caret=2
+LB_SETCARETINDEX 0xFFFF ret=0 selcount=0 sel=0,0,0 caret=-1
+start ret=0 cursel=-1 count=3 textlen=0 data=100,101,102
+CB_SETCURSEL 1 ret=1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_SETCURSEL 0xFFFF ret=-1 cursel=-1 count=3 textlen=0 data=100,101,102
+CB_SETCURSEL 3 ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_GETLBTEXTLEN 0xFFFF ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_GETITEMDATA 0xFFFF ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_SETITEMDATA 0xFFFF ret=1 cursel=1 count=3 textlen=1 data=77,77,77
+CB_DELETESTRING 0xFFFF ret=-1 cursel=-1 count=3 textlen=0 data=100,101,102
+CB_GETITEMHEIGHT 0xFFFF ret=18
+CB_GETITEMHEIGHT 0 ret=16
+CB_SETITEMHEIGHT 0xFFFF,30 ret=0 field=30 items=16
+-- more
+single LB_SETSEL 1,1 ret=-1 cursel=0 selcount=-1 top=0 caret=0 anchor=-1
+single LB_SETSEL 1,0xFFFF ret=-1 cursel=0 selcount=-1 top=0 caret=0 anchor=-1
+single LB_SETSEL 0,0xFFFF ret=-1 cursel=0 selcount=-1 top=0 caret=0 anchor=-1
+LB_SETTOPINDEX 3 ret=-1 cursel=-1 selcount=-1 top=0 caret=0 anchor=-1
+LB_SETTOPINDEX 5 ret=-1 cursel=-1 selcount=-1 top=0 caret=0 anchor=-1
+LB_SETTOPINDEX 0x8000 ret=-1 cursel=-1 selcount=-1 top=0 caret=0 anchor=-1
+LB_SETCARETINDEX 2 ret=0 cursel=-1 selcount=-1 top=1 caret=2 anchor=-1
+LB_SETCARETINDEX 0xFFFF ret=0 cursel=-1 selcount=-1 top=0 caret=-1 anchor=-1
+LB_SETCARETINDEX 0xFFFE ret=-1 cursel=-1 selcount=-1 top=0 caret=-1 anchor=-1
+LB_SETITEMDATA 0xFFFE ret=-1 cursel=-1 selcount=-1 top=0 caret=-1 anchor=-1
+data 100,101,102
+x start ret=0 cursel=0 selcount=0 top=0 caret=0 anchor=-1
+x LB_SETSEL 1,5 ret=0 cursel=5 selcount=1 top=4 caret=5 anchor=5
+x LB_SETCARETINDEX 0 ret=0 cursel=0 selcount=1 top=0 caret=0 anchor=5
+x LB_SETSEL 1,5 again ret=0 cursel=5 selcount=1 top=4 caret=5 anchor=5
+x LB_SETSEL 0,5 ret=0 cursel=5 selcount=0 top=4 caret=5 anchor=5
+x LB_SETANCHORINDEX 2 ret=0 cursel=5 selcount=0 top=2 caret=5 anchor=2
+x LB_SETANCHORINDEX 0xFFFF ret=-1 cursel=5 selcount=0 top=2 caret=5 anchor=2
+x LB_SETCARETINDEX 0xFFFF ret=0 cursel=-1 selcount=0 top=0 caret=-1 anchor=2
+x LB_SETSEL 0,0xFFFF ret=0 cursel=-1 selcount=0 top=0 caret=-1 anchor=2
+x LB_SETCARETINDEX 0xFFFF none ret=0 cursel=-1 selcount=0 top=0 caret=-1 anchor=2
+m LB_SETSEL 1,1 ret=0 cursel=1 selcount=1 top=0 caret=1 anchor=1
+m LB_SETCARETINDEX 0 ret=0 cursel=0 selcount=1 top=0 caret=0 anchor=1
+m LB_SETSEL 1,1 again ret=0 cursel=1 selcount=1 top=0 caret=1 anchor=1
+m LB_SETSEL 1,5 ret=0 cursel=5 selcount=2 top=4 caret=5 anchor=5
+m LB_SETCARETINDEX 0xFFFF ret=0 cursel=-1 selcount=2 top=0 caret=-1 anchor=5
+e LB_SETITEMDATA 0xFFFF ret=1 cursel=0 selcount=0 top=0 caret=0 anchor=-1
+e LB_SETCARETINDEX 0xFFFF ret=0 cursel=-1 selcount=0 top=0 caret=-1 anchor=-1
+e LB_SETSEL 1,0xFFFF ret=0 cursel=-1 selcount=0 top=0 caret=-1 anchor=-1
+d CB_SETCURSEL 0xFFFF ret=-1 cursel=-1 textlen=0
+d heights ret=0 window=24 field=18 items=16
+s heights ret=0 window=100 field=18 items=16
+l heights ret=0 window=24 field=18 items=16
+l CB_SETITEMHEIGHT 0xFFFF,30 ret=0 window=36 field=30 items=16
+l CB_SETITEMHEIGHT 0xFFFF,0 ret=0 window=6 field=0 items=16
+l CB_SETITEMHEIGHT 0xFFFF,255 ret=0 window=261 field=255 items=16
+l CB_SETITEMHEIGHT 0xFFFF,256 ret=-1 window=261 field=255 items=16
+l CB_GETITEMHEIGHT 0xFFFE ret=16 window=261 field=255 items=16
+f heights (ANSI_VAR_FONT) ret=0 window=21 field=15 items=13
+o heights (owner-drawn) ret=0 window=24 field=18 items=16
+done

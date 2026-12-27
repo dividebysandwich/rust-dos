@@ -1,0 +1,66 @@
+name: Flatpak
+description: >-
+  Build the Flatpak bundle for the runner's architecture from a Linux
+  -compat tarball (packaging/flatpak), install it and start it.
+
+# For rust.yml, which packs the tarballs it has just built, and
+# flatpak.yml, which packs a published release's.
+
+inputs:
+  tarballs:
+    description: The folder with rust-dos-<version>-linux-<arch>-compat.tar.gz.
+    required: true
+  output:
+    description: The folder to make, for rust-dos-<version>-<arch>.flatpak.
+    required: true
+  version:
+    description: The version the bundle shows; Cargo.toml's if empty.
+    default: ""
+  date:
+    description: The release's date; the checked-out commit's if empty.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: $/.github/actions/apt-install
+      with:
+        packages: flatpak flatpak-builder appstream elfutils
+        update: true
+
+    - name: Build the Flatpak
+      shell: bash
+      env:
+        TARBALLS: ${{ inputs.tarballs }}
+        OUTPUT: ${{ inputs.output }}
+        VERSION: ${{ inputs.version }}
+        DATE: ${{ inputs.date }}
+      run: |
+        ARCH=$(uname -m)
+        TARBALL=$(echo "$TARBALLS"/rust-dos-*-linux-"$ARCH"-compat.tar.gz)
+        NAME=$(basename "$TARBALL" "-linux-$ARCH-compat.tar.gz")
+        mkdir -p "$OUTPUT"
+        packaging/flatpak/build.sh "$TARBALL" "$OUTPUT/$NAME-$ARCH.flatpak" "$VERSION" "$DATE"
+        ls -l "$OUTPUT"
+
+    # From the bundle, as a user installs it.
+    - name: Install and start it
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        ID=io.github.dividebysandwich.rust-dos
+        flatpak install --user --noninteractive "$OUTPUT"/*.flatpak
+        appstreamcli validate --no-net ~/.local/share/flatpak/exports/share/metainfo/$ID.metainfo.xml
+        flatpak run $ID --version
+        # The emulator runs a command, and sees the host's files: DIR
+        # lists this checkout's packaging/flatpak.
+        flatpak run $ID run -d "$PWD/packaging" DIR < /dev/null | tee "$RUNNER_TEMP/dir.txt"
+        grep -E '^FLATPAK +<DIR>' "$RUNNER_TEMP/dir.txt"
+        flatpak run --command=rust-dos-relay $ID --help
+        # Every library is found, those of munt's library too, which
+        # rust-dos loads by this name, and SDL3 is the one the bundle
+        # ships.
+        flatpak run --command=ldd $ID /app/bin/rust-dos /app/lib/libmt32emu.so.2 | tee "$RUNNER_TEMP/ldd.txt"
+        if grep -F 'not found' "$RUNNER_TEMP/ldd.txt"; then exit 1; fi
+        grep -F '/lib/rust-dos/libSDL3.so.0' "$RUNNER_TEMP/ldd.txt"

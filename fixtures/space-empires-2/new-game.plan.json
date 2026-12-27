@@ -1,0 +1,138 @@
+{
+ "cycles": 60000,
+ "start_time": "1995-10-01 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "win16": {
+   "window": "none",
+   "toadforce_gl": false,
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 3000,
+   "shot": "intro-stars"
+  },
+  {
+   "ms": 6000,
+   "shot": "intro-battle"
+  },
+  {
+   "ms": 14000,
+   "shot": "shareware",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 312,
+     "y": 487
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "select-players",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 493,
+     "y": 275
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 306,
+     "y": 324
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 450,
+     "y": 374
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "type",
+     "text": "Terra"
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "players-chosen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 451,
+     "y": 142
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "stand-ready",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 401,
+     "y": 320
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "turn-1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 89
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 158,
+     "y": 152
+    }
+   ]
+  },
+  {
+   "ms": 49000,
+   "shot": "design"
+  }
+ ]
+}

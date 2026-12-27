@@ -1,0 +1,81 @@
+cwd=C:\PROBE
+=== LIST C:\WINDOWS\FONTS\*.FON ===
+fon: VGA850.FON size=5232 attr=0x00000002
+fon: 8514FIX.FON size=10992 attr=0x00000002
+fon: 8514OEM.FON size=12288 attr=0x00000002
+fon: 8514SYS.FON size=9600 attr=0x00000002
+fon: COURE.FON size=23424 attr=0x00000002
+fon: COURF.FON size=31744 attr=0x00000002
+fon: DOSAPP.FON size=44320 attr=0x00000002
+fon: MODERN.FON size=7968 attr=0x00000002
+fon: SERIFE.FON size=57952 attr=0x00000002
+fon: SERIFF.FON size=81744 attr=0x00000002
+fon: SMALLE.FON size=24352 attr=0x00000002
+fon: SMALLF.FON size=19632 attr=0x00000002
+fon: SSERIFE.FON size=64656 attr=0x00000002
+fon: SSERIFF.FON size=89856 attr=0x00000002
+fon: SYMBOLE.FON size=56352 attr=0x00000002
+fon: SYMBOLF.FON size=80928 attr=0x00000002
+fon: VGAFIX.FON size=5376 attr=0x00000002
+fon: VGAOEM.FON size=5168 attr=0x00000002
+fon: VGASYS.FON size=7296 attr=0x00000002
+total_fon=19
+=== FULL PATHS ===
+full: path=C:\WINDOWS\FONTS\vgasys.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\vgafix.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\vgaoem.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\sserife.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\serife.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\coure.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\smalle.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\symbole.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\modern.fon add=1 (err=0) rem=1 (err=0)
+full: path=C:\WINDOWS\FONTS\roman.fon add=0 (err=2) rem=0 (err=2)
+full: path=C:\WINDOWS\FONTS\script.fon add=0 (err=2) rem=0 (err=2)
+full: path=C:\WINDOWS\FONTS\arial.ttf add=1 (err=0) rem=1 (err=0)
+=== BARE NAMES ===
+bare: path=vgasys.fon add=1 (err=0) rem=1 (err=0)
+bare: path=sserife.fon add=1 (err=0) rem=1 (err=0)
+bare: path=coure.fon add=1 (err=0) rem=1 (err=0)
+bare: path=arial.ttf add=1 (err=0) rem=1 (err=0)
+=== CROSS-FORM ===
+cross1_full_add: add path=C:\WINDOWS\FONTS\vgasys.fon ret=1 (err=0)
+cross1_bare_rem: rem path=vgasys.fon ret=1 (err=0)
+cross2_bare_add: add path=vgasys.fon ret=1 (err=0)
+cross2_full_rem: rem path=C:\WINDOWS\FONTS\vgasys.fon ret=1 (err=0)
+=== REPEATED REMOVE ===
+rep_vgasys_bare_1: rem path=vgasys.fon ret=1 (err=0)
+rep_vgasys_bare_2: rem path=vgasys.fon ret=0 (err=0)
+rep_vgasys_bare_3: rem path=vgasys.fon ret=0 (err=0)
+rep_vgasys_full_1: rem path=C:\WINDOWS\FONTS\vgasys.fon ret=0 (err=0)
+rep_vgasys_full_2: rem path=C:\WINDOWS\FONTS\vgasys.fon ret=0 (err=0)
+rep_sserife_bare_1: rem path=sserife.fon ret=1 (err=0)
+rep_sserife_bare_2: rem path=sserife.fon ret=0 (err=0)
+rep_sserife_bare_3: rem path=sserife.fon ret=0 (err=0)
+rep_sserife_full_1: rem path=C:\WINDOWS\FONTS\sserife.fon ret=0 (err=0)
+rep_sserife_full_2: rem path=C:\WINDOWS\FONTS\sserife.fon ret=0 (err=0)
+=== EDGE CASES ===
+edge_empty: path= add=0 (err=161) rem=0 (err=161)
+edge_dot: path=. add=0 (err=5) rem=0 (err=5)
+edge_fonts_dir: path=C:\WINDOWS\FONTS add=0 (err=5) rem=0 (err=5)
+edge_missing: path=MISSING.FON add=0 (err=2) rem=0 (err=2)
+edge_win_ini: path=WIN.INI add=0 (err=0) rem=0 (err=2)
+edge_kernel32_bare: path=KERNEL32.DLL add=0 (err=2) rem=1 (err=2)
+edge_kernel32_full: path=C:\WINDOWS\SYSTEM\KERNEL32.DLL add=0 (err=0) rem=1 (err=0)
+edge_fake_full: path=C:\PROBE\FAKE.FON add=0 (err=0) rem=0 (err=0)
+edge_fake_bare: path=FAKE.FON add=0 (err=0) rem=0 (err=2)
+=== BARE-NAME SEARCH ORDER ===
+search_single cwd_only (P4378.FON in C:\PROBE): add=3 (err=2) rem=1 (err=0)
+search_single fonts_only (P4378A.FON in C:\WINDOWS\FONTS): add=3 (err=0) rem=1 (err=0)
+search_single win_only (P4378B.FON in C:\WINDOWS): add=3 (err=2) rem=1 (err=0)
+search_single sys_only (P4378C.FON in C:\WINDOWS\SYSTEM): add=3 (err=2) rem=1 (err=0)
+search_pair cwd_vs_fonts (P4378D.FON: vgasys=C:\PROBE coure=C:\WINDOWS\FONTS): add=3 (err=0) rem=1 (err=0)
+search_pair fonts_vs_cwd (P4378E.FON: vgasys=C:\WINDOWS\FONTS coure=C:\PROBE): add=1 (err=0) rem=1 (err=0)
+search_pair fonts_vs_win (P4378F.FON: vgasys=C:\WINDOWS\FONTS coure=C:\WINDOWS): add=1 (err=0) rem=1 (err=0)
+search_pair cwd_vs_win (P4378G.FON: vgasys=C:\PROBE coure=C:\WINDOWS): add=1 (err=2) rem=1 (err=0)
+search_pair win_vs_sys (P4378H.FON: vgasys=C:\WINDOWS coure=C:\WINDOWS\SYSTEM): add=3 (err=2) rem=1 (err=0)
+search_pair fonts_vs_sys (P4378I.FON: vgasys=C:\WINDOWS\FONTS coure=C:\WINDOWS\SYSTEM): add=1 (err=0) rem=1 (err=0)
+search_pair cwd_vs_sys (P4378J.FON: vgasys=C:\PROBE coure=C:\WINDOWS\SYSTEM): add=1 (err=2) rem=1 (err=0)
+=== NULL POINTER ===
+edge_null: path=<NULL> add=0 (err=0) rem=0 (err=0)
+done

@@ -1,0 +1,53 @@
+CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+SetClientSite hr=0x00000000
+DoVerb(INPLACEACTIVATE) hr=0x00000000
+advise E2: hr=0x00000000 cookie=1
+=== 15 page with script: Navigate "C:\u005CWBJS\u005Cdates.htm"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(38 units, fnv1a=A77F1EA6)
+E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(11 units, fnv1a=9A750C2C)+"file://C:\u005CWBJS\u005Cdates.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(20 units, fnv1a=77A736B5)+"file://C:\u005CWBJS\u005Cdates.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
+-- pump
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(10 units, fnv1a=04A7EB67)+"file://C:\u005CWBJS\u005Cdates.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "dates"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "JS Title"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
+15 body innerText hr=0x80004005, line by line:
+15 page: (no text)
+15 cscript.exe: not found in C:\WINDOWS\COMMAND, C:\WINDOWS or C:\WINDOWS\SYSTEM
+done

@@ -110,11 +110,14 @@ pub struct AutoCapture {
     /// pushes against (left, right, top, bottom): from where the cursor
     /// was at the edge, on with all of the motion since.
     reach: [Option<f64>; 4],
+    /// The program steered with the mouse's motion when `steering` last
+    /// looked.
+    steering: bool,
 }
 
 impl Default for AutoCapture {
     fn default() -> Self {
-        Self { armed: true, captured: false, reach: [None; 4] }
+        Self { armed: true, captured: false, reach: [None; 4], steering: false }
     }
 }
 
@@ -122,7 +125,24 @@ impl AutoCapture {
     /// The mouse was let go over the window: it is captured again once it
     /// has left the window and comes back.
     pub fn released(&mut self) {
-        *self = Self { armed: false, ..Self::default() };
+        *self = Self { armed: false, steering: self.steering, ..Self::default() };
+    }
+
+    /// Whether the program steers with the mouse's motion now
+    /// (`MouseState::moves_by_motion`), looked at once a frame before the
+    /// window's events, so that `released` keeps what the program does at
+    /// the release. A program that starts steering again arms the
+    /// capture, which its menu or a loading screen let go: where the
+    /// host's pointer is means nothing to it, and uncaptured, its motion
+    /// would end at the edge of the screen, where the pointer stops (No
+    /// One Lives Forever's mouse look, #4106). On the full screen the
+    /// pointer can't leave the window to arm it. A program still steering
+    /// when the player let the mouse go (Ctrl+Alt) stays let go.
+    pub fn steering(&mut self, on: bool) {
+        if on && !self.steering {
+            self.armed = true;
+        }
+        self.steering = on;
     }
 
     /// A captured mouse moves by (`dx`, `dy`) virtual pixels with the
@@ -167,6 +187,34 @@ mod tests {
         keys.iter()
             .filter_map(|&(key, down)| if down { c.key_down(key); None } else { Some(c.key_up(key)) })
             .collect()
+    }
+
+    #[test]
+    fn steering_again_arms_the_capture() {
+        let mut a = AutoCapture::default();
+        a.steering(true);
+        a.captured = true;
+        // The menu: the program no longer steers, and the mouse goes.
+        a.steering(false);
+        a.released();
+        assert!(!a.armed);
+        // Back in play.
+        a.steering(true);
+        assert!(a.armed);
+    }
+
+    #[test]
+    fn let_go_while_steering_stays_let_go() {
+        let mut a = AutoCapture::default();
+        a.steering(true);
+        a.captured = true;
+        a.released();
+        a.steering(true);
+        assert!(!a.armed);
+        // It arms again only once the program has stopped and started.
+        a.steering(false);
+        a.steering(true);
+        assert!(a.armed);
     }
 
     #[test]

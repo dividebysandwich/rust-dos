@@ -80,6 +80,8 @@ pub fn pc_scan(keycode: u32) -> Option<(u8, bool)> {
 /// is what the key typed, if anything.
 pub fn ui_key(keycode: u32, character: Option<char>, ctrl: bool, shift: bool) -> Option<UiKey> {
     Some(match keycode {
+        key::LEFT | key::PAGEUP if ctrl => UiKey::PrevPage,
+        key::RIGHT | key::PAGEDOWN if ctrl => UiKey::NextPage,
         key::UP => UiKey::Up,
         key::DOWN => UiKey::Down,
         key::LEFT => UiKey::Left,
@@ -131,5 +133,8 @@ mod tests {
         assert_eq!(ui_key(u32::from(b'x'), Some('X'), false, true), Some(UiKey::Char('X')));
         assert_eq!(ui_key(u32::from(b'x'), Some('x'), true, false), None);
         assert_eq!(ui_key(key::LSHIFT, None, false, true), None);
+        assert_eq!(ui_key(key::LEFT, None, true, false), Some(UiKey::PrevPage));
+        assert_eq!(ui_key(key::PAGEDOWN, None, true, false), Some(UiKey::NextPage));
+        assert_eq!(ui_key(key::LEFT, None, false, false), Some(UiKey::Left));
     }
 }

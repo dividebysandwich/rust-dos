@@ -1,0 +1,15 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/Utopia Technologies/Montezuma's Return/WMENU.EXE": "5e25911e1590ad5f4f6d3fea68656a9b",
+      "Program Files/Utopia Technologies/Montezuma's Return/GWMONTE.EXE": "5ce3e30c69dcd5617a8e8df23f7c170b",
+      "Program Files/Utopia Technologies/Montezuma's Return/WMONTE.EXE": "abe0b52b6fae2e671487f0f6b5a676ab",
+      "Program Files/Utopia Technologies/Montezuma's Return/Monte.cfg": "781fd85090dd9d1e5d4e2cfa5c02dfa8"
+    },
+    "disc": {
+      ".": "e347679ec826735d0a9cf519ad426331",
+      "Montezuma's Return.bin": "6b0d1e9188448f93a8816776185dffad"
+    }
+  },
+  "glide": {}
+}

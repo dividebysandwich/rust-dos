@@ -1,0 +1,12 @@
+{
+ "args": {
+  "installed": {
+   "REGISTRY.REG": "3a63d92dd06500f63c6262a16ed6e91c",
+   "Program Files/Encore Software/Kawasaki JET SKI/Kawasaki JET SKI.exe": "c7fa75a9f4fb2444f7e8c3ab4184594d"
+  },
+  "disc": {
+   ".": "9be16b53481e82ef9f84bc0e367dff5f",
+   "KWJETSKI.BIN": "e60b916b4fe44bffd83f351d19158e57"
+  }
+ }
+}

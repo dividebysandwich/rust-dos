@@ -62,3 +62,50 @@ differ in 2860 pixels, which are the labels and the four buttons:
 |---|---|
 | main a228473d | `997f36954800a7a41c8aa0f11db2bb0b` |
 | dfd9dc57 | `416172b574f157d9229781efcc83960e` |
+
+## Scene: title
+
+    python fixtures/run.py fixtures/glover/title.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `GLOVER.EXE` from power-on: the opening film with
+  Hasbro's logo (10 and 20 s), the flight through the hub world behind
+  the title (30 to 60 s), the main menu (70 s) and Start's save slots.
+- **Arguments:** `game` is a folder with a `Glover` folder in it that
+  holds the whole installed game. It is C:, with an overlay. `disc` is the
+  ISO image of the CD, which is D:. `title.files.json` has the XXH3-128 of
+  `glover.exe` and of the image.
+- **Setup:** `voodoo3.conf`, the built-in Windows 98 SE on a Voodoo3
+  drawn in software, a Pentium II and 64 MB. 150000 cycles, from
+  1998-11-01 12:00:00.
+- **What it reaches:** a flip chain that the game makes itself. It
+  creates a primary surface and a separate back buffer of 640x480, and
+  attaches the one to the other with `AddAttachedSurface`, then a Z
+  buffer to the back buffer. It shows every frame with `Flip`.
+- **Limits:** no level is played.
+
+### Results
+
+Builds: main at 8a1fed406 and #4402 at b55c04542, both `cargo build
+--release` on Windows. Instructions and named answers are the same on
+both at every stop. The hashes are the XXH3-128 of each picture's RGB
+bytes.
+
+The pictures are the same on both too.
+
+| Stop (ms) | Instructions | Picture |
+|---|---|---|
+| 10000 | 1161079057 | `84f99b3fa9d84b5665adad8f35d34f36` |
+| 20000 | 2315043211 | `265efb816a48b52b03b2fd6134542755` |
+| 30000 | 3516251661 | `149908dc7706810bf75f0b27570f2eb0` |
+| 40000 | 4577837468 | `20a0992d3fc1a3cdf86da0723735d152` |
+| 50000 | 5500824212 | `e2a0222feba8ef5662c6d913857615da` |
+| 60000 | 6412218821 | `e32b6c6456b83799ff23ec3d84a614de` |
+| 62000 | 6605200058 | none taken |
+| 64000 | 6736268280 | `296dafb9087d8d8f7ba3b600300d10e1` |
+| 70000 | 7055493448 | `83747a5335da88e952c84a59994d93f7` |
+| 76000 | 7181080227 | `7677bef3533f60bcf5fef291e782c724` |
+| 84000 | 7321302207 | `0667ae4acbfed53273c04de63359afae` |
+| 92000 | 7462055254 | `4edceae83645d03cb11558c648fc9f91` |
+| 100000 | 7602424972 | `bfd60ecbaf01db8906a641a2c038ff12` |

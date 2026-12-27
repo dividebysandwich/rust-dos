@@ -1,0 +1,2 @@
+proc=1 color=0 visible=1 result=42
+done

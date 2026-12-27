@@ -1,0 +1,31 @@
+LoadLibrary ok
+compressor open
+COMPRESS_GET_FORMAT 0
+compressed format IV32, 40 bytes of header
+COMPRESS_BEGIN 0
+GET_PALETTE 0
+frame 0: COMPRESS 0, 1387 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245
+  8 bits, after SET_PALETTE of the cube: 4027 pixels differ from GET_PALETTE's colours' picture, 210 outside 10..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 8297 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245
+frame 1: COMPRESS 0, 1351 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245
+  8 bits, after SET_PALETTE of the cube: 4093 pixels differ from GET_PALETTE's colours' picture, 48 outside 10..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 9303 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245
+done

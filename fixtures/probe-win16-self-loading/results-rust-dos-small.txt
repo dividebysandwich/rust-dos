@@ -1,0 +1,24 @@
+Parent task=050F instance=04F7 version=05005F03
+GetProcAddress USER #275 = 0000:0000
+GetProcAddress GDI #105 = 0000:0000
+GetProcAddress GDI #129 = 0000:0000
+GetProcAddress GDI #130 = 0000:0000
+GetProcAddress GDI #131 = 0000:0000
+Parent WinExec SELFP12 starts
+BootApp task=050F ss=04F7 bp=241C sslim=293F ds=04F7 module=0527 file=0005
+BootApp MyAlloc seg=0002 dx:ax=0536:0000 before=0000 flags=1C12 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=053E:0000 before=0000 flags=0C53 minalloc=0100
+LoadAppSeg seg=0003 file=0005 task=050F ss=04F7 bp=2380 handle=053E sel=053F lim=00FF read=0020
+LoadAppSeg seg=0002 file=0005 task=050F ss=04F7 bp=2380 handle=0536 sel=0537 lim=005F read=0044
+Entry task=0547 pdb=054F cs=0537 ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=053E bp=0000
+Entry2 sp0=1500 sslim=00FF ss=053F ds=053F dslim=00FF es=054F data=4744
+Parent WinExec SELFP12 = 053E
+Parent module=0527
+Task 0547 instance=053E ss:sp=053F:00FA stacktop=0000 stackbottom=0000
+Segment 1 flags=0D46 minalloc=05A1 handle=052F found=1 owner=0527 type=3 size=000005C0 locks=0
+Segment 2 flags=1C16 minalloc=0044 handle=0536 found=1 owner=0547 type=0 size=00000060 locks=0
+  its owner 0547 found=1 type=4 owner=0547 size=00000200
+Segment 3 flags=0C57 minalloc=0100 handle=053E found=1 owner=0547 type=0 size=00000100 locks=0
+  its owner 0547 found=1 type=4 owner=0547 size=00000200
+Parent after 100 yields: module=0000
+done

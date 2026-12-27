@@ -1,0 +1,36 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Activision/Heavy Gear 2/HEAVY GEAR 2.EXE": "19d62dbf30bd2679260cbcc55c29eb26",
+   "Program Files/Activision/Heavy Gear 2/BINDINGS.DEF": "8ca1360aa6ca1602f505f6cf8a13a755",
+   "Program Files/Activision/Heavy Gear 2/SHELL.DLL": "3df87b7136d93d5fdc342c935037336c",
+   "Program Files/Activision/Heavy Gear 2/HG2SIM.DLL": "df3f03d9934917bdedb0b68727dd9bdc",
+   "Program Files/Activision/Heavy Gear 2/EARMUSF.EXE": "95168831de81a687b5bc9b3e310cf1b5",
+   "REGISTRY.REG": "32b86ba6a729980c88a9ccc86878652e",
+   "WINDOWS/config.ear": "ce9b315074be31b0f56c13e9477a1912",
+   "Program Files/Activision/Heavy Gear 2/INSTANTA.SGM": null
+  },
+  "disc": {
+   ".": "538d5bb5ebbf1d571108023d037b8dc0",
+   "Heavy Gear II (Track 01).bin": "fffeb7aca06b3334e1f98d0859ecfed7",
+   "Heavy Gear II (Track 02).bin": "c900bbca00b3bf27c523c16f49d54052",
+   "Heavy Gear II (Track 03).bin": "fe917542622d75bb5395207c318c9ac0",
+   "Heavy Gear II (Track 04).bin": "5bd621718b0c8449330ca922d8a25693",
+   "Heavy Gear II (Track 05).bin": "da50f6b3f34ba2fd240848236b5d79dd",
+   "Heavy Gear II (Track 06).bin": "ea417c3ef0b41d26e4d005288b90f52b",
+   "Heavy Gear II (Track 07).bin": "6eb0c868c599a7951d502e5dfd9fd290",
+   "Heavy Gear II (Track 08).bin": "744c53397e3f56f57b5aa0aa89e25760",
+   "Heavy Gear II (Track 09).bin": "0c9baa77cb8ce69744f5e4338a8bc643",
+   "Heavy Gear II (Track 10).bin": "41e681b05e17c9933c7c08f6335c7145",
+   "Heavy Gear II (Track 11).bin": "4a9e9490460c7818b982ec57c545398e",
+   "Heavy Gear II (Track 12).bin": "edfafb8cee00b517807d2fe8ffcaa4db",
+   "Heavy Gear II (Track 13).bin": "52adfaf395e568644011876107d46a74",
+   "Heavy Gear II (Track 14).bin": "2665ae23d3788a5aa18a13ad9a3261b2",
+   "Heavy Gear II (Track 15).bin": "6b0ba085ee6d43338cf6213faf14b306",
+   "Heavy Gear II (Track 16).bin": "3a547033c00dd79aa1668e3aaa70d3d2",
+   "Heavy Gear II (Track 17).bin": "14a2314e893ee98d6218d167fca14445",
+   "Heavy Gear II (Track 18).bin": "1bb8540d2305d39b1fafd552f696f6b7",
+   "Heavy Gear II (Track 19).bin": "df8aa82cd2d490e1ec69b46648603cd9"
+  }
+ }
+}

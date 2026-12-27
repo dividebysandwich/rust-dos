@@ -1,0 +1,25 @@
+loaded=C:\MFC42.DLL
+kind=7
+last=0
+selected=1 original=1 temporary=1
+last=0
+restored=1 previous=1 permanent=1
+last=0
+repeat=1
+kind=1
+last=0
+selected=1 original=1 temporary=1
+last=0
+restored=1 previous=1 permanent=1
+last=0
+repeat=1
+last=0
+clip=1 gdi=2 raw=0 region=0
+last=0
+clip=1 gdi=2 raw=0 region=0
+last=0
+clip=1 gdi=1 raw=0 region=0
+last=0
+clip=1 gdi=2 raw=0 region=0
+nonnull=1 same simple=1 distinct empty=1 repeat=1
+done

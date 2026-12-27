@@ -27,7 +27,9 @@
  * 3.1 doesn't document, are left out. Windows 9x's answers are the ones
  * Windows 3.1 gives. test_dib_formats isn't Wine's: it checks the colours
  * that SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits
- * draw from 1, 4, 8 and 24-bit DIBs, and that GetDIBits reads back.
+ * draw from 1, 4, 8 and 24-bit DIBs, and that GetDIBits reads back. All
+ * its checks pass on Windows 98 SE, whose SetDIBits fails for a bitmap
+ * wider than the DIB.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -1632,7 +1634,7 @@ static void test_dib_formats(void)
     } out_info;
     BYTE out[32];
     HDC screen, hdc;
-    HBITMAP bmp, old, init;
+    HBITMAP bmp, small, old, init;
     int i, ret, x, y;
 
     if (!have_32bit_display())
@@ -1644,6 +1646,7 @@ static void test_dib_formats(void)
     screen = GetDC(0);
     hdc = CreateCompatibleDC(screen);
     bmp = CreateCompatibleBitmap(screen, 16, 8);
+    small = CreateCompatibleBitmap(screen, 4, 2);
     old = SelectObject(hdc, bmp);
 
     for (i = 0; i < sizeof(depths)/sizeof(depths[0]); i++)
@@ -1651,11 +1654,15 @@ static void test_dib_formats(void)
         int bpp = depths[i];
         make_dib(bpp);
 
-        /* SetDIBits into the bitmap, not selected */
+        /* SetDIBits into a wider bitmap sets nothing (Windows 98 SE) */
         SelectObject(hdc, old);
         ret = SetDIBits(hdc, bmp, 0, 2, dib_data, (BITMAPINFO *)&dib_info, DIB_RGB_COLORS);
+        ok(ret == 0, "%d bits: SetDIBits into a wider bitmap returned %d\n", bpp, ret);
+
+        /* SetDIBits into a bitmap of its size, not selected */
+        ret = SetDIBits(hdc, small, 0, 2, dib_data, (BITMAPINFO *)&dib_info, DIB_RGB_COLORS);
         ok(ret == 2, "%d bits: SetDIBits returned %d\n", bpp, ret);
-        SelectObject(hdc, bmp);
+        SelectObject(hdc, small);
         check_dib_pixels(hdc, bpp, 0, 0, 1, "SetDIBits", __LINE__);
 
         /* GetDIBits reads them back as 24-bit */
@@ -1668,7 +1675,7 @@ static void test_dib_formats(void)
         out_info.bmiHeader.biCompression = BI_RGB;
         memset(out, 0xaa, sizeof(out));
         SelectObject(hdc, old);
-        ret = GetDIBits(hdc, bmp, 0, 2, out, (BITMAPINFO *)&out_info, DIB_RGB_COLORS);
+        ret = GetDIBits(hdc, small, 0, 2, out, (BITMAPINFO *)&out_info, DIB_RGB_COLORS);
         SelectObject(hdc, bmp);
         ok(ret == 2, "%d bits: GetDIBits returned %d\n", bpp, ret);
         for (y = 0; y < 2; y++)
@@ -1717,6 +1724,7 @@ static void test_dib_formats(void)
 
     SelectObject(hdc, old);
     DeleteObject(bmp);
+    DeleteObject(small);
     DeleteDC(hdc);
     ReleaseDC(0, screen);
 }

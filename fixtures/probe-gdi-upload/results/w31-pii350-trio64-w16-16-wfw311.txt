@@ -1,0 +1,131 @@
+interface=win16
+desktop=640x480 bpp=16 rastercaps=6e99 sizepalette=0
+bench passes=22290 ms=2000
+unrealized_window_default rep=0 calls=308 ms=506 ns_per_call=1642857 returned=158 pixel=00ffffff
+unrealized_window_default rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00ffffff
+unrealized_window_same rep=0 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+unrealized_window_same rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+unrealized_window_same_create_init rep=0 calls=212 ms=502 ns_per_call=2367924 returned=1 pixel=00ffffff
+unrealized_window_same_create_init rep=1 calls=212 ms=502 ns_per_call=2367924 returned=1 pixel=00ffffff
+unrealized_window_same_create_empty rep=0 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00ffffff
+unrealized_window_same_create_empty rep=1 calls=832 ms=502 ns_per_call=603365 returned=1 pixel=00ffffff
+unrealized_window_same_to_window rep=0 calls=84 ms=501 ns_per_call=5964285 returned=158 pixel=00ffffff
+unrealized_window_same_to_window rep=1 calls=84 ms=502 ns_per_call=5976190 returned=158 pixel=00ffffff
+unrealized_memdc_same rep=0 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+unrealized_memdc_same rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+realized_memdc=0
+realized_memdc_same rep=0 calls=308 ms=506 ns_per_call=1642857 returned=158 pixel=00ffffff
+realized_memdc_same rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00ffffff
+unrealized_window_other rep=0 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+unrealized_window_other rep=1 calls=308 ms=506 ns_per_call=1642857 returned=158 pixel=00000000
+unrealized_window_other_create_init rep=0 calls=212 ms=502 ns_per_call=2367924 returned=1 pixel=00ffffff
+unrealized_window_other_create_init rep=1 calls=212 ms=502 ns_per_call=2367924 returned=1 pixel=00ffffff
+unrealized_window_other_create_empty rep=0 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00ffffff
+unrealized_window_other_create_empty rep=1 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00ffffff
+unrealized_window_other_to_window rep=0 calls=84 ms=502 ns_per_call=5976190 returned=158 pixel=00ffffff
+unrealized_window_other_to_window rep=1 calls=84 ms=502 ns_per_call=5976190 returned=158 pixel=00ffffff
+unrealized_memdc_other rep=0 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+unrealized_memdc_other rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+realized_memdc=0
+realized_memdc_other rep=0 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00ffffff
+realized_memdc_other rep=1 calls=308 ms=506 ns_per_call=1642857 returned=158 pixel=00ffffff
+realized=0
+realized_window_same rep=0 calls=308 ms=506 ns_per_call=1642857 returned=158 pixel=00000000
+realized_window_same rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+realized_window_same_create_empty rep=0 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00000000
+realized_window_same_create_empty rep=1 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00000000
+realized=0
+realized_window_other rep=0 calls=308 ms=506 ns_per_call=1642857 returned=158 pixel=00000000
+realized_window_other rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00000000
+realized_window_other_create_empty rep=0 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00000000
+realized_window_other_create_empty rep=1 calls=828 ms=500 ns_per_call=603864 returned=1 pixel=00000000
+mono_dc_create_init_rle8 rep=0 calls=264 ms=500 ns_per_call=1893939 returned=1 pixel=00000000
+mono_dc_create_init_rle8 rep=1 calls=264 ms=500 ns_per_call=1893939 returned=1 pixel=00000000
+mono_dc_create_empty_rle8 rep=0 calls=12848 ms=500 ns_per_call=38916 returned=1 pixel=00000000
+mono_dc_create_empty_rle8 rep=1 calls=12952 ms=500 ns_per_call=38604 returned=1 pixel=00000000
+mono_set_rle8 rep=0 calls=272 ms=505 ns_per_call=1856617 returned=1 pixel=00000000
+mono_set_rle8 rep=1 calls=272 ms=505 ns_per_call=1856617 returned=1 pixel=00000000
+mono_to_device_rle8 rep=0 calls=20000 ms=31 ns_per_call=1550 returned=-1 pixel=00000000
+mono_to_device_rle8 rep=1 calls=20000 ms=32 ns_per_call=1600 returned=-1 pixel=00000000
+mono_stretch_rle8 rep=0 calls=252 ms=504 ns_per_call=2000000 returned=158 pixel=00000000
+mono_stretch_rle8 rep=1 calls=252 ms=505 ns_per_call=2003968 returned=158 pixel=00000000
+mono_set_rgb8 rep=0 calls=592 ms=502 ns_per_call=847972 returned=158 pixel=00000000
+mono_set_rgb8 rep=1 calls=592 ms=501 ns_per_call=846283 returned=158 pixel=00000000
+mono_to_device_rgb8 rep=0 calls=20000 ms=32 ns_per_call=1600 returned=-1 pixel=00000000
+mono_to_device_rgb8 rep=1 calls=20000 ms=33 ns_per_call=1650 returned=-1 pixel=00000000
+mono_stretch_rgb8 rep=0 calls=512 ms=503 ns_per_call=982421 returned=158 pixel=00000000
+mono_stretch_rgb8 rep=1 calls=512 ms=503 ns_per_call=982421 returned=158 pixel=00000000
+set_192x96 rep=0 calls=972 ms=500 ns_per_call=514403 returned=96 pixel=00ffffff
+set_192x96 rep=1 calls=972 ms=500 ns_per_call=514403 returned=96 pixel=00ffffff
+stretch_192x96 rep=0 calls=404 ms=503 ns_per_call=1245049 returned=96 pixel=00000000
+stretch_192x96 rep=1 calls=404 ms=503 ns_per_call=1245049 returned=96 pixel=00000000
+to_device_192x96 rep=0 calls=20000 ms=32 ns_per_call=1600 returned=-1 pixel=00000000
+to_device_192x96 rep=1 calls=20000 ms=32 ns_per_call=1600 returned=-1 pixel=00000000
+to_window_192x96 rep=0 calls=292 ms=503 ns_per_call=1722602 returned=96 pixel=00000000
+to_window_192x96 rep=1 calls=292 ms=503 ns_per_call=1722602 returned=96 pixel=00000000
+stretch_window_192x96 rep=0 calls=292 ms=505 ns_per_call=1729452 returned=96 pixel=00000000
+stretch_window_192x96 rep=1 calls=292 ms=505 ns_per_call=1729452 returned=96 pixel=00000000
+set_416x158 rep=0 calls=308 ms=503 ns_per_call=1633116 returned=158 pixel=00ffffff
+set_416x158 rep=1 calls=308 ms=503 ns_per_call=1633116 returned=158 pixel=00ffffff
+stretch_416x158 rep=0 calls=188 ms=504 ns_per_call=2680851 returned=158 pixel=00000000
+stretch_416x158 rep=1 calls=188 ms=504 ns_per_call=2680851 returned=158 pixel=00000000
+to_device_416x158 rep=0 calls=20000 ms=32 ns_per_call=1600 returned=-1 pixel=00000000
+to_device_416x158 rep=1 calls=20000 ms=32 ns_per_call=1600 returned=-1 pixel=00000000
+to_window_416x158 rep=0 calls=84 ms=501 ns_per_call=5964285 returned=158 pixel=00000000
+to_window_416x158 rep=1 calls=84 ms=502 ns_per_call=5976190 returned=158 pixel=00000000
+stretch_window_416x158 rep=0 calls=84 ms=501 ns_per_call=5964285 returned=158 pixel=00000000
+stretch_window_416x158 rep=1 calls=84 ms=501 ns_per_call=5964285 returned=158 pixel=00000000
+make_compatible_1x1 rep=0 calls=20000 ms=191 ns_per_call=9550 returned=1
+make_compatible_1x1 rep=1 calls=20000 ms=191 ns_per_call=9550 returned=1
+make_mono_1x1 rep=0 calls=20000 ms=189 ns_per_call=9450 returned=1
+make_mono_1x1 rep=1 calls=20000 ms=189 ns_per_call=9450 returned=1
+make_dib_empty_1x1 rep=0 calls=20000 ms=205 ns_per_call=10250 returned=1
+make_dib_empty_1x1 rep=1 calls=20000 ms=204 ns_per_call=10200 returned=1
+make_compatible_set_1x1 rep=0 calls=17068 ms=500 ns_per_call=29294 returned=1
+make_compatible_set_1x1 rep=1 calls=17070 ms=500 ns_per_call=29291 returned=1
+make_dib_empty_table2_1x1 rep=0 calls=20000 ms=204 ns_per_call=10200 returned=1
+make_dib_empty_table2_1x1 rep=1 calls=20000 ms=205 ns_per_call=10250 returned=1
+make_compatible_192x96 rep=0 calls=12968 ms=500 ns_per_call=38556 returned=1
+make_compatible_192x96 rep=1 calls=12970 ms=500 ns_per_call=38550 returned=1
+make_mono_192x96 rep=0 calls=20000 ms=192 ns_per_call=9600 returned=1
+make_mono_192x96 rep=1 calls=20000 ms=192 ns_per_call=9600 returned=1
+make_dib_empty_192x96 rep=0 calls=12740 ms=500 ns_per_call=39246 returned=1
+make_dib_empty_192x96 rep=1 calls=12736 ms=500 ns_per_call=39258 returned=1
+make_compatible_set_192x96 rep=0 calls=910 ms=500 ns_per_call=549450 returned=96
+make_compatible_set_192x96 rep=1 calls=910 ms=500 ns_per_call=549450 returned=96
+make_dib_empty_table2_192x96 rep=0 calls=12721 ms=500 ns_per_call=39305 returned=1
+make_dib_empty_table2_192x96 rep=1 calls=12738 ms=500 ns_per_call=39252 returned=1
+make_compatible_256x255 rep=0 calls=829 ms=500 ns_per_call=603136 returned=1
+make_compatible_256x255 rep=1 calls=829 ms=500 ns_per_call=603136 returned=1
+make_mono_256x255 rep=0 calls=11790 ms=500 ns_per_call=42408 returned=1
+make_mono_256x255 rep=1 calls=11790 ms=500 ns_per_call=42408 returned=1
+make_dib_empty_256x255 rep=0 calls=828 ms=500 ns_per_call=603864 returned=1
+make_dib_empty_256x255 rep=1 calls=828 ms=500 ns_per_call=603864 returned=1
+make_compatible_set_256x255 rep=0 calls=207 ms=500 ns_per_call=2415458 returned=255
+make_compatible_set_256x255 rep=1 calls=207 ms=500 ns_per_call=2415458 returned=255
+make_dib_empty_table2_256x255 rep=0 calls=828 ms=500 ns_per_call=603864 returned=1
+make_dib_empty_table2_256x255 rep=1 calls=828 ms=500 ns_per_call=603864 returned=1
+make_compatible_256x257 rep=0 calls=828 ms=500 ns_per_call=603864 returned=1
+make_compatible_256x257 rep=1 calls=828 ms=500 ns_per_call=603864 returned=1
+make_mono_256x257 rep=0 calls=11787 ms=500 ns_per_call=42419 returned=1
+make_mono_256x257 rep=1 calls=11789 ms=500 ns_per_call=42412 returned=1
+make_dib_empty_256x257 rep=0 calls=827 ms=500 ns_per_call=604594 returned=1
+make_dib_empty_256x257 rep=1 calls=827 ms=500 ns_per_call=604594 returned=1
+make_compatible_set_256x257 rep=0 calls=206 ms=502 ns_per_call=2436893 returned=257
+make_compatible_set_256x257 rep=1 calls=206 ms=502 ns_per_call=2436893 returned=257
+make_dib_empty_table2_256x257 rep=0 calls=826 ms=500 ns_per_call=605326 returned=1
+make_dib_empty_table2_256x257 rep=1 calls=827 ms=500 ns_per_call=604594 returned=1
+make_compatible_416x158 rep=0 calls=828 ms=500 ns_per_call=603864 returned=1
+make_compatible_416x158 rep=1 calls=828 ms=500 ns_per_call=603864 returned=1
+make_mono_416x158 rep=0 calls=11789 ms=500 ns_per_call=42412 returned=1
+make_mono_416x158 rep=1 calls=11790 ms=500 ns_per_call=42408 returned=1
+make_dib_empty_416x158 rep=0 calls=827 ms=500 ns_per_call=604594 returned=1
+make_dib_empty_416x158 rep=1 calls=827 ms=500 ns_per_call=604594 returned=1
+make_compatible_set_416x158 rep=0 calls=212 ms=501 ns_per_call=2363207 returned=158
+make_compatible_set_416x158 rep=1 calls=212 ms=502 ns_per_call=2367924 returned=158
+make_dib_empty_table2_416x158 rep=0 calls=827 ms=500 ns_per_call=604594 returned=1
+make_dib_empty_table2_416x158 rep=1 calls=827 ms=500 ns_per_call=604594 returned=1
+enc_runs28_again rep=0 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00ffffff
+enc_runs28_again rep=1 calls=304 ms=500 ns_per_call=1644736 returned=158 pixel=00ffffff
+bench passes=21759 ms=2000
+done

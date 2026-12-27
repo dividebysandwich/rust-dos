@@ -1,0 +1,151 @@
+version C0000A04
+1 ShowWindow(A, SW_SHOW):
+  A WM_SHOWWINDOW 1
+  A WM_WINDOWPOSCHANGING flags 0043
+  A WM_ACTIVATEAPP 1
+  C WM_ACTIVATEAPP 1
+  B WM_ACTIVATEAPP 1
+  A WM_NCACTIVATE 1 none
+  A WM_ACTIVATE 1 none
+  CBT HCBT_SETFOCUS A from none
+  A WM_SETFOCUS 0 none
+  A WM_WINDOWPOSCHANGED flags 1843
+  returned 0
+  active A foreground A focus A
+2 ShowWindow(B, SW_SHOWNORMAL):
+  B WM_SHOWWINDOW 1
+  B WM_WINDOWPOSCHANGING flags 0043
+  A WM_NCACTIVATE 0 B
+  A WM_ACTIVATE 0 B
+  B WM_NCACTIVATE 1 A
+  B WM_ACTIVATE 1 A
+  CBT HCBT_SETFOCUS B from A
+  A WM_KILLFOCUS 408 none
+  B WM_SETFOCUS 404 none
+  B WM_WINDOWPOSCHANGED flags 1843
+  returned 0
+  active B foreground B focus B
+3 SetActiveWindow(A):
+  B WM_NCACTIVATE 0 A
+  B WM_ACTIVATE 0 A
+  A WM_WINDOWPOSCHANGING flags 0013
+  A WM_WINDOWPOSCHANGED flags 1813
+  A WM_NCACTIVATE 1 B
+  A WM_ACTIVATE 1 B
+  CBT HCBT_SETFOCUS A from B
+  B WM_KILLFOCUS 404 none
+  A WM_SETFOCUS 408 none
+  returned B
+  active A foreground A focus A
+4 SetActiveWindow(A) again:
+  returned A
+  active A foreground A focus A
+5 SetActiveWindow(B), refused:
+  A WM_NCACTIVATE 0 B
+  A WM_ACTIVATE 0 B
+  B WM_WINDOWPOSCHANGING flags 0013
+  B WM_WINDOWPOSCHANGED flags 1813
+  B WM_NCACTIVATE 1 A
+  B WM_ACTIVATE 1 A
+  CBT HCBT_SETFOCUS B from A
+  A WM_KILLFOCUS 408 none
+  B WM_SETFOCUS 404 none
+  returned A
+  active B foreground B focus B
+6 ShowWindow(C, SW_SHOW), refused:
+  C WM_SHOWWINDOW 1
+  C WM_WINDOWPOSCHANGING flags 0043
+  B WM_NCACTIVATE 0 C
+  B WM_ACTIVATE 0 C
+  C WM_NCACTIVATE 1 B
+  C WM_ACTIVATE 1 B
+  CBT HCBT_SETFOCUS C from B
+  B WM_KILLFOCUS 40C none
+  C WM_SETFOCUS 408 none
+  C WM_WINDOWPOSCHANGED flags 1843
+  returned 0
+  active C foreground C focus C
+  C visible 1
+7 SetFocus(B), refused:
+  CBT HCBT_SETFOCUS B from C
+  C WM_NCACTIVATE 0 B
+  C WM_ACTIVATE 0 B
+  B WM_WINDOWPOSCHANGING flags 0013
+  B WM_WINDOWPOSCHANGED flags 1813
+  B WM_NCACTIVATE 1 C
+  B WM_ACTIVATE 1 C
+  CBT HCBT_SETFOCUS B from C
+  C WM_KILLFOCUS 408 none
+  B WM_SETFOCUS 40C none
+  returned B
+  active B foreground B focus B
+8 SetForegroundWindow(B), refused:
+  returned 1
+  active B foreground B focus B
+9 SetFocus(B):
+  returned B
+  active B foreground B focus B
+10 SetForegroundWindow(C):
+  B WM_NCACTIVATE 0 C
+  B WM_ACTIVATE 0 C
+  C WM_WINDOWPOSCHANGING flags 0013
+  C WM_WINDOWPOSCHANGED flags 1813
+  C WM_NCACTIVATE 1 B
+  C WM_ACTIVATE 1 B
+  CBT HCBT_SETFOCUS C from B
+  B WM_KILLFOCUS 40C none
+  C WM_SETFOCUS 408 none
+  returned 1
+  active C foreground C focus C
+11 SetActiveWindow(NULL):
+  C WM_NCACTIVATE 0 none
+  C WM_ACTIVATE 0 none
+  C WM_ACTIVATEAPP 0
+  B WM_ACTIVATEAPP 0
+  A WM_ACTIVATEAPP 0
+  CBT HCBT_SETFOCUS none from C
+  C WM_KILLFOCUS 0 none
+  returned C
+  active none foreground none focus none
+12 SetActiveWindow(A) from none:
+  A WM_WINDOWPOSCHANGING flags 0013
+  A WM_WINDOWPOSCHANGED flags 1813
+  A WM_ACTIVATEAPP 1
+  C WM_ACTIVATEAPP 1
+  B WM_ACTIVATEAPP 1
+  A WM_NCACTIVATE 1 none
+  A WM_ACTIVATE 1 none
+  CBT HCBT_SETFOCUS A from none
+  A WM_SETFOCUS 0 none
+  returned 0
+  active A foreground A focus A
+13 DestroyWindow(A):
+  A WM_WINDOWPOSCHANGING flags 0097
+  A WM_WINDOWPOSCHANGED flags 1897
+  A WM_NCACTIVATE 0 C
+  A WM_ACTIVATE 0 C
+  C WM_WINDOWPOSCHANGING flags 0013
+  C WM_WINDOWPOSCHANGED flags 1813
+  C WM_NCACTIVATE 1 A
+  C WM_ACTIVATE 1 A
+  CBT HCBT_SETFOCUS C from A
+  A WM_KILLFOCUS 40C none
+  C WM_SETFOCUS 404 none
+  returned 1
+  active C foreground C focus C
+14 ShowWindow(B, SW_HIDE), refused:
+  B WM_SHOWWINDOW 0
+  B WM_WINDOWPOSCHANGING flags 0083
+  B WM_WINDOWPOSCHANGED flags 1887
+  B WM_NCACTIVATE 0 C
+  B WM_ACTIVATE 0 C
+  C WM_WINDOWPOSCHANGING flags 0013
+  C WM_WINDOWPOSCHANGED flags 1813
+  C WM_NCACTIVATE 1 B
+  C WM_ACTIVATE 1 B
+  CBT HCBT_SETFOCUS C from B
+  B WM_KILLFOCUS 40C none
+  C WM_SETFOCUS 408 none
+  returned 1
+  active C foreground C focus C
+done

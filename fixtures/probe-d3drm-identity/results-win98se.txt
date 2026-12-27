@@ -1,0 +1,80 @@
+create=00000000
+second=00000000 present=1 same=0
+third=00000000 present=1
+third add=2
+third release=1
+third -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=1
+third -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=1
+third -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=1
+third -> rm3 hr=00000000 first=0 second=0 third=1 null=0
+release=1
+third -> missing hr=80040111 first=0 second=0 third=0 null=1
+first add=2
+first release=1
+first -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=1
+first -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=1
+first -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=1
+first -> rm3 hr=00000000 first=0 second=0 third=1 null=0
+release=1
+first -> missing hr=80040111 first=0 second=0 third=0 null=1
+second add=2
+second release=1
+second -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=1
+second -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=1
+second -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=1
+second -> rm3 hr=00000000 first=0 second=0 third=1 null=0
+release=1
+second -> missing hr=80040111 first=0 second=0 third=0 null=1
+another=00000000 distinct=1
+another release=0
+third release=0
+first release=0
+survivor add=2
+survivor release=1
+survivor -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=0
+survivor -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=0
+survivor -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=1
+survivor -> rm3 hr=00000000 first=0 second=0 third=1 null=0
+release=0
+survivor -> missing hr=80040111 first=0 second=0 third=0 null=1
+last release=0
+second release=0
+reverse add=2
+reverse release=1
+reverse -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=1
+reverse -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=1
+reverse -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=0
+reverse -> rm3 hr=00000000 first=0 second=0 third=0 null=0
+release=0
+reverse -> missing hr=80040111 first=0 second=0 third=1 null=1
+last release=0
+retire first=0
+retire second=0
+sole-third add=2
+sole-third release=1
+sole-third -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=0
+sole-third -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=0
+sole-third -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=0
+sole-third -> rm3 hr=00000000 first=0 second=0 third=1 null=0
+release=1
+sole-third -> missing hr=80040111 first=0 second=0 third=0 null=1
+last third=0
+done

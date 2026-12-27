@@ -1,0 +1,6 @@
+fresh=1
+old key unsignaled=1
+old key signaled=1
+event afterward=0
+wait succeeded=1 posted=1
+done

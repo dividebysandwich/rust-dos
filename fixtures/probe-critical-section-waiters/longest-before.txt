@@ -1,0 +1,47 @@
+Critical sections: the longest time for one round
+time stamp counter: 449 per microsecond
+4 threads
+  priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 5007 rounds, longest round 2002 us, longest wait 1001 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 4989 rounds, longest round 2002 us, longest wait 1001 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 0 rounds, longest round 9982357 us, longest wait 0 us (its last round was still open)
+  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 0 rounds, longest round 9982357 us, longest wait 0 us (its last round was still open)
+4 threads
+  priority 0, holds 1000 us, works 1000 us, sleeps 0 ms: 1250 rounds, longest round 62001 us, longest wait 0 us
+  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 1249 rounds, longest round 62002 us, longest wait 0 us
+  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 1249 rounds, longest round 62001 us, longest wait 0 us
+  priority 2, holds 1000 us, works 1000 us, sleeps 0 ms: 1249 rounds, longest round 62001 us, longest wait 0 us
+4 threads
+  priority 0, holds 1000 us, works 0 us, sleeps 1 ms: 2780 rounds, longest round 7001 us, longest wait 2000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 1 ms: 2641 rounds, longest round 7001 us, longest wait 2000 us
+  priority 2, holds 1000 us, works 0 us, sleeps 1 ms: 1735 rounds, longest round 9003 us, longest wait 4001 us
+  priority 15, holds 1000 us, works 0 us, sleeps 1 ms: 2838 rounds, longest round 7003 us, longest wait 5003 us
+4 threads
+  priority 0, holds 100 us, works 100 us, sleeps 0 ms: 30127 rounds, longest round 762 us, longest wait 200 us
+  priority 1, holds 100 us, works 100 us, sleeps 1 ms: 4215 rounds, longest round 20015 us, longest wait 401 us
+  priority 2, holds 100 us, works 100 us, sleeps 1 ms: 7809 rounds, longest round 1802 us, longest wait 405 us
+  priority 15, holds 100 us, works 100 us, sleeps 1 ms: 7808 rounds, longest round 1806 us, longest wait 606 us
+3 threads
+  priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 5006 rounds, longest round 2001 us, longest wait 1000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 4990 rounds, longest round 2001 us, longest wait 1000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 0 rounds, longest round 9984877 us, longest wait 0 us (its last round was still open)
+3 threads
+  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 89850 rounds, longest round 20003 us, longest wait 0 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 517 rounds, longest round 21000 us, longest wait 20000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 498 rounds, longest round 21001 us, longest wait 20000 us
+3 threads
+  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 89849 rounds, longest round 20057 us, longest wait 0 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 517 rounds, longest round 21001 us, longest wait 20001 us
+  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 498 rounds, longest round 21001 us, longest wait 20001 us
+3 threads
+  priority 0, holds 50 us, works 0 us, sleeps 0 ms: 16984 rounds, longest round 601 us, longest wait 551 us
+  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 16611 rounds, longest round 601 us, longest wait 50 us
+  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 0 rounds, longest round 9981562 us, longest wait 0 us (its last round was still open)
+3 threads
+  priority 0, holds 10 us, works 0 us, sleeps 0 ms: 11479 rounds, longest round 1021 us, longest wait 1010 us
+  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 9778 rounds, longest round 1021 us, longest wait 10 us
+  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 0 rounds, longest round 9982703 us, longest wait 0 us (its last round was still open)
+3 threads
+  priority 0, holds 0 us, works 0 us, sleeps 0 ms: 65884 rounds, longest round 1000 us, longest wait 1000 us
+  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 9978 rounds, longest round 1000 us, longest wait 0 us
+  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 0 rounds, longest round 9984387 us, longest wait 0 us (its last round was still open)
+done

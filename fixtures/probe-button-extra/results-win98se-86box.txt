@@ -1,0 +1,26 @@
+version=C0000A04
+cbWndExtra=8
+chk_init: w0=0000 l0=00000000 chk=0 st=0000 cmds=0
+chk_setcheck_1: w0=0001 l0=00000001 chk=1 st=0001 cmds=0
+chk_sww_0: w0=0000 l0=00000000 chk=0 st=0000 cmds=0
+chk_sww_1: w0=0001 l0=00000001 chk=1 st=0001 cmds=0
+chk_sww_0085: w0=0085 l0=00000085 chk=1 st=0085 cmds=0
+chk_swl_12340005: w0=0005 l0=12340005 chk=1 st=0005 cmds=0
+tri_setcheck_2: w0=0002 l0=00000002 chk=2 st=0002 cmds=0
+push_init: w0=0000 l0=00000000 chk=0 st=0000 cmds=0
+push_setstate_1: w0=0004 l0=00000004 chk=0 st=0004 cmds=0
+push_setstate_0: w0=0000 l0=00000000 chk=0 st=0000 cmds=0
+push_setfocus: w0=0008 l0=00000008 chk=0 st=0008 cmds=0
+push_killfocus: w0=0000 l0=00000000 chk=0 st=0000 cmds=0
+push_lbtndown: w0=006C l0=0000006C chk=0 st=006C cmds=0
+push_lbtnup: w0=0008 l0=00000008 chk=0 st=0008 cmds=1
+push_0080_down: w0=00E4 l0=000000E4 chk=0 st=00E4 cmds=1
+push_0080_up: w0=0080 l0=00000080 chk=0 st=0080 cmds=2
+push_space_down: w0=0024 l0=00000024 chk=0 st=0024 cmds=2
+push_space_up: w0=0000 l0=00000000 chk=0 st=0000 cmds=3
+push_cap_down: w0=00E4 l0=000000E4 chk=0 st=00E4 cmds=3
+push_cap_lost: w0=0080 l0=00000080 chk=0 st=0080 cmds=3
+sub_down: w0=0064 l0=00000064 chk=0 st=0064 cmds=0
+sub_up: w0=0000 l0=00000000 chk=0 st=0000 cmds=1
+sub_seen: down_w0=0060 up_w0=0064
+done

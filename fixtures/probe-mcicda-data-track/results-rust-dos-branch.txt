@@ -1,0 +1,86 @@
+GetVersion C0000A04
+OPEN: 0 (), device 1
+SET time format 10: 0 ()
+tracks 11 (e 0)
+track 1: type 1089 (e 0), start 00000001 (e 0), length 00452213 (e 0)
+track 2: type 1088 (e 0), start 00000002 (e 0), length 00323602 (e 0)
+track 3: type 1088 (e 0), start 00000003 (e 0), length 002E1002 (e 0)
+track 4: type 1088 (e 0), start 00000004 (e 0), length 001F0503 (e 0)
+track 5: type 1088 (e 0), start 00000005 (e 0), length 00100204 (e 0)
+track 6: type 1088 (e 0), start 00000006 (e 0), length 00323803 (e 0)
+track 7: type 1088 (e 0), start 00000007 (e 0), length 00081F03 (e 0)
+track 8: type 1088 (e 0), start 00000008 (e 0), length 00173902 (e 0)
+track 9: type 1088 (e 0), start 00000009 (e 0), length 000D3303 (e 0)
+track 10: type 1088 (e 0), start 0000000A (e 0), length 001F0D03 (e 0)
+track 11: type 1088 (e 0), start 0000000B (e 0), length 001F1403 (e 0)
+  after open: mode 525 (e 0), position 00000001 (e 0), current track 1 (e 0)
+A data to audio start (the game's): PLAY flags 0000000C from 00000001 to 00000002: 0 ()
+  at once: mode 525 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 525 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  notification 1
+B audio track 2 to 3: PLAY flags 0000000C from 00000002 to 00000003: 0 ()
+  at once: mode 526 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 25010002 (e 0), current track 2 (e 0)
+  notification 0
+C data track, no end: PLAY flags 00000004 from 00000001 to 00000000: 0 ()
+  at once: mode 526 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 25010002 (e 0), current track 2 (e 0)
+  notification 0
+D data track 1 to 3: PLAY flags 0000000C from 00000001 to 00000003: 0 ()
+  at once: mode 526 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 25010002 (e 0), current track 2 (e 0)
+  notification 0
+E last audio track, no end: PLAY flags 00000004 from 0000000B to 00000000: 0 ()
+  at once: mode 526 (e 0), position 0000000B (e 0), current track 11 (e 0)
+  after 1.5 s: mode 526 (e 0), position 2501000B (e 0), current track 11 (e 0)
+  notification 0
+SEEK to track 1: 0 ()
+  after seek: mode 525 (e 0), position 00000001 (e 0), current track 1 (e 0)
+F after the seek, no from: PLAY flags 00000000 from 00000000 to 00000000: 0 ()
+  at once: mode 526 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 25010002 (e 0), current track 2 (e 0)
+  notification 0
+SET time format 2: 0 ()
+track 1 start in MSF 00000200
+track 2 start in MSF 00452413
+G MSF 00:02:00 to 00:10:00: PLAY flags 0000000C from 00000200 to 00000A00: 0 ()
+  at once: mode 525 (e 0), position 00000A00 (e 0), current track 1 (e 0)
+  after 1.5 s: mode 525 (e 0), position 00000A00 (e 0), current track 1 (e 0)
+  notification 1
+H MSF 00:02:00 to track 2's start: PLAY flags 0000000C from 00000200 to 00452413: 0 ()
+  at once: mode 525 (e 0), position 00452413 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 525 (e 0), position 00452413 (e 0), current track 2 (e 0)
+  notification 1
+I MSF 00:00:00 to 00:10:00: PLAY flags 0000000C from 00000000 to 00000A00: 282 (The specified parameter is out of range for the specified command.)
+  at once: mode 525 (e 0), position 00452413 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 525 (e 0), position 00452413 (e 0), current track 2 (e 0)
+  notification 0
+O MSF 00:10:00 in data, no end: PLAY flags 00000004 from 00000A00 to 00000000: 0 ()
+  at once: mode 526 (e 0), position 00452413 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 001F2613 (e 0), current track 2 (e 0)
+  notification 0
+L MSF 00:00:00: SEEK to 00000000: 282 (The specified parameter is out of range for the specified command.)
+  after the seek: mode 525 (e 0), position 00452713 (e 0), current track 2 (e 0)
+M MSF 00:10:00: SEEK to 00000A00: 0 ()
+  after the seek: mode 525 (e 0), position 00000A00 (e 0), current track 1 (e 0)
+SET time format 10: 0 ()
+N TMSF track 1 at 0:10:00 to track 3: PLAY flags 0000000C from 000A0001 to 00000003: 0 ()
+  at once: mode 526 (e 0), position 00000002 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 25010002 (e 0), current track 2 (e 0)
+  notification 0
+SET time format 0: 0 ()
+J ms 2000 to 10000: PLAY flags 0000000C from 000007D0 to 00002710: 0 ()
+  at once: mode 525 (e 0), position 00002710 (e 0), current track 1 (e 0)
+  after 1.5 s: mode 525 (e 0), position 00002710 (e 0), current track 1 (e 0)
+  notification 1
+K ms 0 to 10000: PLAY flags 0000000C from 00000000 to 00002710: 282 (The specified parameter is out of range for the specified command.)
+  at once: mode 525 (e 0), position 00002710 (e 0), current track 1 (e 0)
+  after 1.5 s: mode 525 (e 0), position 00002710 (e 0), current track 1 (e 0)
+  notification 0
+P ms 2000, no end: PLAY flags 00000004 from 000007D0 to 00000000: 0 ()
+  at once: mode 526 (e 0), position 0011F558 (e 0), current track 2 (e 0)
+  after 1.5 s: mode 526 (e 0), position 0011FB2D (e 0), current track 2 (e 0)
+  notification 0
+Q ms 0: SEEK to 00000000: 282 (The specified parameter is out of range for the specified command.)
+  after the seek: mode 525 (e 0), position 00120110 (e 0), current track 2 (e 0)
+end

@@ -1,0 +1,11 @@
+{
+ "args": {
+  "game": {
+   "Program Files/SSI/Silent Hunter II/Shell/SH2.exe": "f4cb07ca1e9a073257303dcb837af6e6",
+   "Program Files/SSI/Silent Hunter II/Sim/Sim.exe": "68e0df9b677841e33e1f9cbae16917f2"
+  },
+  "disc": {
+   ".": "eb734d13b8eab42d5cd8a7ed4a7ac6d5"
+  }
+ }
+}

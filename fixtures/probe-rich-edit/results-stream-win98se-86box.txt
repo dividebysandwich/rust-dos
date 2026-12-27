@@ -1,0 +1,205 @@
+GetVersion C0000A04
+== RICHED32.DLL RICHEDIT style 4
+  empty, format 0001, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0001, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 1: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  POLISH, format 8001, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0000, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0004, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  POLISH, format 0002, error at 0, takes -1
+    call 1: cookie 5, 205 bytes, *took 8: {\rtf1\ansi\deff0\deftab720{\fonttbl{\f0\fswiss MS Sans Serif;}{\f1\froman\fcharset2 Symbol;}{\f2\fswiss\fprq2 System;}}<0D><0A>{\colortbl\red0\green0\blue0;}<0D><0A>\deflang1033\pard\plain\f2\fs20\b POLISH<0D><0A>\par }<0D><0A><00>
+    = 205, dwError 0, 1 calls, 205 bytes
+  POLISH, format 0003, error at 0, takes -1
+    call 1: cookie 5, 205 bytes, *took 8: {\rtf1\ansi\deff0\deftab720{\fonttbl{\f0\fswiss MS Sans Serif;}{\f1\froman\fcharset2 Symbol;}{\f2\fswiss\fprq2 System;}}<0D><0A>{\colortbl\red0\green0\blue0;}<0D><0A>\deflang1033\pard\plain\f2\fs20\b POLISH<0D><0A>\par }<0D><0A><00>
+    = 205, dwError 0, 1 calls, 205 bytes
+  POLISH, format 0001, error at 1, takes -1
+    call 1: cookie 5, 6 bytes, *took 0: POLISH
+    = 6, dwError 77, 1 calls, 6 bytes
+  POLISH, format 0001, error at 1, takes 0
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    = 0, dwError 77, 1 calls, 6 bytes
+  POLISH, format 0001, error at 0, takes 0
+    call 1: cookie 5, 6 bytes, *took 0: POLISH
+    call 2: cookie 5, 6 bytes, *took 0: POLISH
+    call 3: cookie 5, 6 bytes, *took 0: POLISH
+    call 4: cookie 5, 6 bytes, *took 0: POLISH
+    call 5: cookie 5, 6 bytes, *took 0: POLISH
+    call 6: cookie 5, 6 bytes, *took 0: POLISH
+    = 6, dwError 0, 6 calls, 36 bytes
+  POLISH, format 0001, error at 0, takes 2
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    call 2: cookie 5, 4 bytes, *took 2: LISH
+    call 3: cookie 5, 2 bytes, *took 2: SH
+    = 6, dwError 0, 3 calls, 12 bytes
+  POLISH, format 0001, error at 0, takes 9
+    call 1: cookie 5, 6 bytes, *took 2: POLISH
+    = 9, dwError 0, 1 calls, 6 bytes
+  1 to 4, format 8001, error at 0, takes -1
+    call 1: cookie 5, 3 bytes, *took 367: OLI
+    = 3, dwError 0, 1 calls, 3 bytes
+  1 to 4, format 0001, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 3: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  lines, format 0001, error at 0, takes -1
+    call 1: cookie 5, 21 bytes, *took 6: one<0D><0A>two<09>and<0D><0A><0D><0A>four<E9>
+    = 21, dwError 0, 1 calls, 21 bytes
+  lines, format 0004, error at 0, takes -1
+    call 1: cookie 5, 21 bytes, *took 21: one<0D><0A>two<09>and<0D><0A><0D><0A>four<E9>
+    = 21, dwError 0, 1 calls, 21 bytes
+  all lines, format 8001, error at 0, takes -1
+    call 1: cookie 5, 21 bytes, *took 24057783: one<0D><0A>two<09>and<0D><0A><0D><0A>four<E9>
+    call 2: cookie 5, 2 bytes, *took 21: <0D><0A>
+    = 23, dwError 0, 2 calls, 23 bytes
+  the long text has 10000 characters
+  long, format 0001, error at 0, takes -1
+    call 1: cookie 5, 10000 bytes, *took 0: (long)
+    = 10000, dwError 0, 1 calls, 10000 bytes
+  long, format 0001, error at 2, takes -1
+    call 1: cookie 5, 10000 bytes, *took 10000: (long)
+    = 10000, dwError 0, 1 calls, 10000 bytes
+  long, format 0001, error at 0, takes 1000
+    call 1: cookie 5, 10000 bytes, *took 10000: (long)
+    call 2: cookie 5, 9000 bytes, *took 1000: (long)
+    call 3: cookie 5, 8000 bytes, *took 1000: (long)
+    call 4: cookie 5, 7000 bytes, *took 1000: (long)
+    call 5: cookie 5, 6000 bytes, *took 1000: (long)
+    call 6: cookie 5, 5000 bytes, *took 1000: (long)
+    = 10000, dwError 0, 10 calls, 55000 bytes
+== RICHED20.DLL RichEdit20A style 4
+  empty, format 0001, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0001, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 1208210880: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  POLISH, format 8001, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0000, error at 0, takes -1
+    = 0, dwError 99, 0 calls, 0 bytes
+  POLISH, format 0004, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  POLISH, format 0002, error at 0, takes -1
+    call 1: cookie 5, 128 bytes, *took 1208005195: {\rtf1\ansi\ansicpg1252\deff0\deflang1033{\fonttbl {\f0\fswiss\fprq2\fcharset0 System;}}<0D><0A>\uc1\pard\ulnone\b\f0 POLISH\par<0D><0A>}<0D><0A><00>
+    = 128, dwError 0, 1 calls, 128 bytes
+  POLISH, format 0003, error at 0, takes -1
+    call 1: cookie 5, 128 bytes, *took 1208005195: {\rtf1\ansi\ansicpg1252\deff0\deflang1033{\fonttbl {\f0\fswiss\fprq2\fcharset0 System;}}<0D><0A>\uc1\pard\ulnone\b\f0 POLISH\par<0D><0A>}<0D><0A><00>
+    = 128, dwError 0, 1 calls, 128 bytes
+  POLISH, format 0001, error at 1, takes -1
+    call 1: cookie 5, 6 bytes, *took 7924896: POLISH
+    = 0, dwError 77, 1 calls, 6 bytes
+  POLISH, format 0001, error at 1, takes 0
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    = 0, dwError 77, 1 calls, 6 bytes
+  POLISH, format 0001, error at 0, takes 0
+    call 1: cookie 5, 6 bytes, *took 0: POLISH
+    = 0, dwError -2147286928, 1 calls, 6 bytes
+  POLISH, format 0001, error at 0, takes 2
+    call 1: cookie 5, 6 bytes, *took 0: POLISH
+    = 0, dwError -2147286928, 1 calls, 6 bytes
+  POLISH, format 0001, error at 0, takes 9
+    call 1: cookie 5, 6 bytes, *took 2: POLISH
+    = 0, dwError -2147286928, 1 calls, 6 bytes
+  1 to 4, format 8001, error at 0, takes -1
+    call 1: cookie 5, 3 bytes, *took 27197480: OLI
+    = 3, dwError 0, 1 calls, 3 bytes
+  1 to 4, format 0001, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 3: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  lines, format 0001, error at 0, takes -1
+    call 1: cookie 5, 21 bytes, *took 1208210880: one<0D><0A>two<09>and<0D><0A><0D><0A>four<E9>
+    = 21, dwError 0, 1 calls, 21 bytes
+  lines, format 0004, error at 0, takes -1
+    call 1: cookie 5, 21 bytes, *took 21: one<0D><0A>two<09>and<0D><0A><0D><0A>four<E9>
+    = 21, dwError 0, 1 calls, 21 bytes
+  all lines, format 8001, error at 0, takes -1
+    call 1: cookie 5, 21 bytes, *took 27197480: one<0D><0A>two<09>and<0D><0A><0D><0A>four<E9>
+    = 21, dwError 0, 1 calls, 21 bytes
+  the long text has 10000 characters
+  long, format 0001, error at 0, takes -1
+    call 1: cookie 5, 2048 bytes, *took 1119: (long)
+    call 2: cookie 5, 2048 bytes, *took 2048: (long)
+    call 3: cookie 5, 2048 bytes, *took 2048: (long)
+    call 4: cookie 5, 2048 bytes, *took 2048: (long)
+    call 5: cookie 5, 1808 bytes, *took 2048: (long)
+    = 10000, dwError 0, 5 calls, 10000 bytes
+  long, format 0001, error at 2, takes -1
+    call 1: cookie 5, 2048 bytes, *took 1808: (long)
+    call 2: cookie 5, 2048 bytes, *took 2048: (long)
+    = 2048, dwError 77, 2 calls, 4096 bytes
+  long, format 0001, error at 0, takes 1000
+    call 1: cookie 5, 2048 bytes, *took 2048: (long)
+    = 0, dwError -2147286928, 1 calls, 2048 bytes
+== RICHED32.DLL RICHEDIT style 80
+  empty, format 0001, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0001, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 1: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  POLISH, format 8001, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0000, error at 0, takes -1
+    = 0, dwError 0, 0 calls, 0 bytes
+  POLISH, format 0004, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  POLISH, format 0002, error at 0, takes -1
+    call 1: cookie 5, 205 bytes, *took 8: {\rtf1\ansi\deff0\deftab720{\fonttbl{\f0\fswiss MS Sans Serif;}{\f1\froman\fcharset2 Symbol;}{\f2\fswiss\fprq2 System;}}<0D><0A>{\colortbl\red0\green0\blue0;}<0D><0A>\deflang1033\pard\plain\f2\fs20\b POLISH<0D><0A>\par }<0D><0A><00>
+    = 205, dwError 0, 1 calls, 205 bytes
+  POLISH, format 0003, error at 0, takes -1
+    call 1: cookie 5, 205 bytes, *took 8: {\rtf1\ansi\deff0\deftab720{\fonttbl{\f0\fswiss MS Sans Serif;}{\f1\froman\fcharset2 Symbol;}{\f2\fswiss\fprq2 System;}}<0D><0A>{\colortbl\red0\green0\blue0;}<0D><0A>\deflang1033\pard\plain\f2\fs20\b POLISH<0D><0A>\par }<0D><0A><00>
+    = 205, dwError 0, 1 calls, 205 bytes
+  POLISH, format 0001, error at 1, takes -1
+    call 1: cookie 5, 6 bytes, *took 0: POLISH
+    = 6, dwError 77, 1 calls, 6 bytes
+  POLISH, format 0001, error at 1, takes 0
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    = 0, dwError 77, 1 calls, 6 bytes
+  POLISH, format 0001, error at 0, takes 0
+    call 1: cookie 5, 6 bytes, *took 0: POLISH
+    call 2: cookie 5, 6 bytes, *took 0: POLISH
+    call 3: cookie 5, 6 bytes, *took 0: POLISH
+    call 4: cookie 5, 6 bytes, *took 0: POLISH
+    call 5: cookie 5, 6 bytes, *took 0: POLISH
+    call 6: cookie 5, 6 bytes, *took 0: POLISH
+    = 6, dwError 0, 6 calls, 36 bytes
+  POLISH, format 0001, error at 0, takes 2
+    call 1: cookie 5, 6 bytes, *took 6: POLISH
+    call 2: cookie 5, 4 bytes, *took 2: LISH
+    call 3: cookie 5, 2 bytes, *took 2: SH
+    = 6, dwError 0, 3 calls, 12 bytes
+  POLISH, format 0001, error at 0, takes 9
+    call 1: cookie 5, 6 bytes, *took 2: POLISH
+    = 9, dwError 0, 1 calls, 6 bytes
+  1 to 4, format 8001, error at 0, takes -1
+    call 1: cookie 5, 3 bytes, *took 367: OLI
+    = 3, dwError 0, 1 calls, 3 bytes
+  1 to 4, format 0001, error at 0, takes -1
+    call 1: cookie 5, 6 bytes, *took 3: POLISH
+    = 6, dwError 0, 1 calls, 6 bytes
+  lines, format 0001, error at 0, takes -1
+    call 1: cookie 5, 3 bytes, *took 6: one
+    = 3, dwError 0, 1 calls, 3 bytes
+  lines, format 0004, error at 0, takes -1
+    call 1: cookie 5, 3 bytes, *took 3: one
+    = 3, dwError 0, 1 calls, 3 bytes
+  all lines, format 8001, error at 0, takes -1
+    call 1: cookie 5, 3 bytes, *took 24057783: one
+    call 2: cookie 5, 2 bytes, *took 3: <0D><0A>
+    = 5, dwError 0, 2 calls, 5 bytes
+  the long text has 98 characters
+  long, format 0001, error at 0, takes -1
+    call 1: cookie 5, 98 bytes, *took 0: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrst
+    = 98, dwError 0, 1 calls, 98 bytes
+  long, format 0001, error at 2, takes -1
+    call 1: cookie 5, 98 bytes, *took 98: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrst
+    = 98, dwError 0, 1 calls, 98 bytes
+  long, format 0001, error at 0, takes 1000
+    call 1: cookie 5, 98 bytes, *took 98: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrst
+    = 1000, dwError 0, 1 calls, 98 bytes
+done

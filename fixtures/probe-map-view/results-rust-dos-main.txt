@@ -1,0 +1,56 @@
+GetVersion c0000a04
+C:\MAPV\EMPTY1.INI (content 0 bytes, mapping size + 74)
+  GetFileSize 0, CreateFileMappingA 00000008 (error 0)
+  MapViewOfFile a0000000 (error 0)
+  view a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 9fffffff: VirtualQuery = 28, base 9ffff000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 9fff0000: VirtualQuery = 28, base 9fff0000, alloc 00000000, alloc prot 0, size 10000, state 10000, prot 1, type 0
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+C:\MAPV\EMPTY2.INI (content 0 bytes, mapping size + 74)
+  GetFileSize 0, CreateFileMappingA 00000008 (error 0)
+  MapViewOfFile a0000000 (error 0)
+  view a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 9fffffff: VirtualQuery = 28, base 9ffff000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 9fff0000: VirtualQuery = 28, base 9fff0000, alloc 00000000, alloc prot 0, size 10000, state 10000, prot 1, type 0
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+C:\MAPV\EMPTY3.INI (content 0 bytes, mapping size + 74)
+  GetFileSize 0, CreateFileMappingA 00000010 (error 0)
+  MapViewOfFile a0010000 (error 0)
+  view a0010000: VirtualQuery = 28, base a0010000, alloc a0010000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 a000ffff: VirtualQuery = 28, base a000f000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+C:\MAPV\TEXT.INI (content 24 bytes, mapping size + 74)
+  GetFileSize 24, CreateFileMappingA 00000018 (error 0)
+  MapViewOfFile a0020000 (error 0)
+  view a0020000: VirtualQuery = 28, base a0020000, alloc a0020000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 a001ffff: VirtualQuery = 28, base a001f000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 a0010000: VirtualQuery = 28, base a0010000, alloc a0010000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+C:\MAPV\BIG.INI (content 0 bytes, mapping size + 74565)
+  GetFileSize 0, CreateFileMappingA 00000018 (error 0)
+  MapViewOfFile a0020000 (error 0)
+  view a0020000: VirtualQuery = 28, base a0020000, alloc a0020000, alloc prot 1, size 13000, state 1000, prot 4, type 20000
+  view-1 a001ffff: VirtualQuery = 28, base a001f000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 a0010000: VirtualQuery = 28, base a0010000, alloc a0010000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+page file mapping of 1000 bytes: 00000014
+  MapViewOfFile a0020000
+  view a0020000: VirtualQuery = 28, base a0020000, alloc a0020000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 a001ffff: VirtualQuery = 28, base a001f000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 a0010000: VirtualQuery = 28, base a0010000, alloc a0010000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+page file mapping of 20000 bytes: 00000018
+  MapViewOfFile a0030000
+  view a0030000: VirtualQuery = 28, base a0030000, alloc a0030000, alloc prot 1, size 20000, state 1000, prot 4, type 20000
+  view-1 a002ffff: VirtualQuery = 28, base a002f000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  view-0x10000 a0020000: VirtualQuery = 28, base a0020000, alloc a0020000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+done

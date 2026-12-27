@@ -1,0 +1,14 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/Activision/WizardsWarriors/deep6.exe": "8328cd9cbe91ae22e187e784411eb347",
+   "Program Files/Activision/WizardsWarriors/binkw32.dll": "1c976a3c3109a8e719df10b0b7e437ca",
+   "Program Files/Activision/WizardsWarriors/Mss32.dll": "215985069ec5486d667d1b19e72b257f"
+  },
+  "disc2": {
+   ".": "3a284a4d089343a85d55e63849dd47cd",
+   "WWKEY0C (Track 1).bin": "d609295aba2347e7357db2ccbb77a8b5",
+   "WWKEY0C (Track 2).bin": "e4a388ddc34916bd7cb984032517111c"
+  }
+ }
+}

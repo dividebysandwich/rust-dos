@@ -1,0 +1,73 @@
+GetVersion c0000a04
+walk before any mapping:
+  region 80000000 size 1000 alloc 80000000 state 1000 prot 4 type 20000
+  region 80001000 size f000 alloc 80000000 state 2000 prot 1 type 20000
+  region 80010000 size 1000 alloc 80010000 state 1000 prot 4 type 20000
+  region 80011000 size f000 alloc 80010000 state 2000 prot 1 type 20000
+  region 80020000 size 3000 alloc 80020000 state 1000 prot 4 type 20000
+  region 80023000 size d000 alloc 80020000 state 2000 prot 1 type 20000
+  region bff50000 size 7000 alloc bff50000 state 1000 prot 2 type 20000
+  region bff57000 size 9000 alloc bff50000 state 2000 prot 1 type 20000
+  region bff70000 size 8000 alloc bff70000 state 1000 prot 2 type 20000
+  region bff78000 size 8000 alloc bff70000 state 2000 prot 1 type 20000
+first:
+ one-page view: mapping 00000004, view a0001000 (error 0)
+  view-1 a0000fff: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  FlushViewOfFile(page before, 0) = 0 (error 0)
+  VirtualAlloc(page before, 1000, MEM_COMMIT, PAGE_READONLY) = a0000000 (error 0)
+  page before, after VirtualAlloc a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+ walk from 16 pages before the view:
+  region a0000000 size 1000 alloc a0000000 state 1000 prot 4 type 20000
+  region a0001000 size 1000 alloc a0001000 state 1000 prot 4 type 20000
+holes:
+ P1: mapping 00000008, view a0002000 (error 0)
+ P2: mapping 0000000c, view a0003000 (error 0)
+ P3: mapping 00000010, view a0004000 (error 0)
+ P1 and P3 let go
+ next one-page: mapping 00000008, view a0002000 (error 0)
+  view-1 a0001fff: VirtualQuery = 28, base a0001000, alloc a0001000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+ next 0x20000: mapping 00000010, view a0004000 (error 0)
+  view-1 a0003fff: VirtualQuery = 28, base a0003000, alloc a0003000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+create vs map:
+ A made, not viewed: 00000008
+ B: mapping 0000000c, view a0003000 (error 0)
+ A: mapping 00000008, view a0002000 (error 0)
+ C: mapping 00000010, view a0004000 (error 0)
+ C unmapped, handle kept
+ D: mapping 00000014, view a0005000 (error 0)
+  view-1 a0004fff: VirtualQuery = 28, base a0004000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  IsBadReadPtr(view-2, 2) = 1, IsBadWritePtr(view-2, 2) = 1
+ C again: mapping 00000010, view a0004000 (error 0)
+kinds:
+ read-only: mapping 0000000c, view a0002000 (error 0)
+  small after it: mapping 00000010, view a0003000 (error 0)
+  view-1 a0002fff: VirtualQuery = 28, base a0002000, alloc a0002000, alloc prot 1, size 1000, state 1000, prot 2, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 1
+  bytes at view-2: 00 00
+ copy-on-write: mapping 0000000c, view a0002000 (error 0)
+  small after it: mapping 00000010, view a0003000 (error 0)
+  view-1 a0002fff: VirtualQuery = 28, base a0002000, alloc a0002000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0, IsBadWritePtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+ SEC_RESERVE: mapping 00000008, view a0002000 (error 0)
+  small after it: mapping 0000000c, view a0003000 (error 0)
+  view-1 a0002fff: VirtualQuery = 28, base a0002000, alloc a0002000, alloc prot 1, size 1000, state 2000, prot 1, type 20000
+  IsBadReadPtr(view-2, 2) = 1, IsBadWritePtr(view-2, 2) = 1
+other process:
+ parent's view: mapping 00000008, view a0002000 (error 0)
+child: parent's view a0002000
+  parent's view a0002000: VirtualQuery = 28, base a0002000, alloc 00000000, alloc prot 0, size 1ff4e000, state 10000, prot 1, type 0
+  IsBadReadPtr = 1
+ child's own one-page view: mapping 00000004, view a0003000 (error 0)
+  view-1 a0002fff: VirtualQuery = 28, base a0002000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0
+  IsBadReadPtr(view-2, 2) = 1, IsBadWritePtr(view-2, 2) = 1
+after:
+  page before the first view a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr = 0
+done

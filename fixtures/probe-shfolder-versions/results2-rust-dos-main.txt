@@ -1,0 +1,102 @@
+GetVersion c0000a04
+beside: LoadLibraryA("SHFOLDER.DLL") = bf3a0000, file C:\WINDOWS\SYSTEM\SHFOLDER.DLL
+new DLL 75af0000, A 75af10f0, W 75af1154
+all:
+  SHGetFolderPathA(0000, token 0, flags 0) = 00000000 "C:\WINDOWS\Desktop" attr 00000010
+  SHGetFolderPathA(0001, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0002, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs" attr 00000010
+  SHGetFolderPathA(0003, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0004, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0005, token 0, flags 0) = 00000000 "C:\My Documents" attr 00000010
+  SHGetFolderPathA(0006, token 0, flags 0) = 00000000 "C:\WINDOWS\Favorites" attr 00000010
+  SHGetFolderPathA(0007, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\StartUp" attr 00000010
+  SHGetFolderPathA(0008, token 0, flags 0) = 00000000 "C:\WINDOWS\Recent" attr 00000010
+  SHGetFolderPathA(0009, token 0, flags 0) = 00000000 "C:\WINDOWS\SendTo" attr 00000010
+  SHGetFolderPathA(000a, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(000b, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu" attr 00000010
+  SHGetFolderPathA(000c, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(000d, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(000e, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(000f, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0010, token 0, flags 0) = 00000000 "C:\WINDOWS\Desktop" attr 00000010
+  SHGetFolderPathA(0011, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0012, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0013, token 0, flags 0) = 00000000 "C:\WINDOWS\NetHood" attr 00000010
+  SHGetFolderPathA(0014, token 0, flags 0) = 00000000 "C:\WINDOWS\FONTS" attr 00000010
+  SHGetFolderPathA(0015, token 0, flags 0) = 00000000 "C:\WINDOWS\ShellNew" attr 00000010
+  SHGetFolderPathA(0016, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu" attr 00000010
+  SHGetFolderPathA(0017, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs" attr 00000010
+  SHGetFolderPathA(0018, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\StartUp" attr 00000010
+  SHGetFolderPathA(0019, token 0, flags 0) = 00000000 "C:\WINDOWS\Desktop" attr 00000010
+  SHGetFolderPathA(001a, token 0, flags 0) = 00000000 "C:\WINDOWS\Application Data" attr 00000010
+  SHGetFolderPathA(001b, token 0, flags 0) = 00000000 "C:\WINDOWS\PrintHood" attr 00000010
+  SHGetFolderPathA(001c, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(001d, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(001e, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(001f, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0020, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0021, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0022, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0023, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0024, token 0, flags 0) = 00000000 "C:\WINDOWS" attr 00000010
+  SHGetFolderPathA(0025, token 0, flags 0) = 00000000 "C:\WINDOWS\SYSTEM" attr 00000010
+  SHGetFolderPathA(0026, token 0, flags 0) = 00000000 "C:\Program Files" attr 00000010
+  SHGetFolderPathA(0027, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0028, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0029, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002a, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002b, token 0, flags 0) = 00000000 "C:\Program Files\Common Files" attr 00000010
+  SHGetFolderPathA(002c, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002d, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(002e, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(002f, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0030, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(0031, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0032, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0033, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0034, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0035, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0036, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0037, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0038, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(0039, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(003a, token 0, flags 0) = 80070057 "" attr ffffffff
+  SHGetFolderPathA(003b, token 0, flags 0) = 80070057 "" attr ffffffff
+again:
+  SHGetFolderPathA(802b, token 0, flags 0) = 00000000 "C:\Program Files\Common Files" attr 00000010
+  SHGetFolderPathA(802f, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(8030, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(002b, token 0, flags 0) = 00000000 "C:\Program Files\Common Files" attr 00000010
+  SHGetFolderPathA(002f, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(0030, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+    value "Administrative Tools" = 1 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+    value "Common Administrative Tools" = 1 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+gone:
+  RemoveDirectoryA = 1
+  SHGetFolderPathA(0030, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(8030, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+values:
+  SHGetFolderPathA(0030, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(8030, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+    value "Administrative Tools" = 1 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+  SHGetFolderPathA(8030, token 0, flags 0) = 00000000 "C:\WINDOWS\ADMY" attr 00000010
+    value "Administrative Tools" = 1 "C:\WINDOWS\ADMY"
+  SHGetFolderPathA(8030, token 0, flags 0) = 80070003 "" attr ffffffff
+    value "Administrative Tools" = 1 "C:\WINDOWS\ADMY"
+  SHGetFolderPathA(8030, token 0, flags 0) = 80070003 "" attr ffffffff
+    value "Administrative Tools" = 1 "C:\WINDOWS\ADMY"
+common programs:
+  SHGetFolderPathA(002f, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(802f, token 0, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+    value "Common Administrative Tools" = 1 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+common files:
+  SHGetFolderPathA(002b, token 0, flags 0) = 00000000 "C:\CF2" attr ffffffff
+  SHGetFolderPathA(802b, token 0, flags 0) = 00000000 "C:\CF2" attr ffffffff
+  SHGetFolderPathA(002b, token 0, flags 0) = 00000001 "" attr ffffffff
+  SHGetFolderPathA(802b, token 0, flags 0) = 00000001 "" attr ffffffff
+other forms:
+  SHGetFolderPathW(8030) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools"
+  SHGetFolderPathW(002b) = 00000001 ""
+  SHGetFolderPathA(0030, token 0, flags 1) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+  SHGetFolderPathA(0030, token 1, flags 0) = 00000000 "C:\WINDOWS\Start Menu\Programs\Administrative Tools" attr 00000010
+done

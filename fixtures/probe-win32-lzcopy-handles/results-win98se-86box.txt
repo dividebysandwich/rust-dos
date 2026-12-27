@@ -1,0 +1,15 @@
+Windows version=C0000A04
+start: lz handles=15 error=-1
+LZCopy dest=0 return=40000 raw seek=45014 raw close=0
+LZCopy dest=1 return=-2 raw seek=45014 raw close=0
+LZCopy dest=2 return=-1 raw seek=0 raw close=0
+LZCopy after 20 copies to dest=1: lz handles=15 error=-1
+LZCopy after 20 copies to dest=2: lz handles=15 error=-1
+CopyLZFile dest=0 return=40000 raw seek=45014 raw close=0
+CopyLZFile dest=1 return=-2 raw seek=45014 raw close=0
+CopyLZFile dest=2 return=-1 raw seek=0 raw close=0
+CopyLZFile after 20 copies to dest=1: lz handles=15 error=-1
+CopyLZFile after 20 copies to dest=2: lz handles=15 error=-1
+full: open=15 LZInit=0 seek=14 LZCopy=40000 raw seek=45014
+end: lz handles=15 error=-1
+done

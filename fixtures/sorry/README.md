@@ -79,3 +79,144 @@ The sound: 10,098,899 frames, all those mixed,
 Main at 77c2c456 (`dab30d27f5372f14d078c795b1a19029`), which builds the
 same program as main at b46a109d, gives the same results and the same
 sound.
+
+## Scene: intro
+
+This scene uses the same English CD and installed game, with
+`SORRY.EXE` marked Retail 1.3. No patch was applied. Use a private
+copy of the installation without MFC42 in the application folder or
+Windows search directories. The scene's own `intro.files.json` pins
+the programs, data, fonts, registry and disc and checks the absent DLL.
+
+```powershell
+rust-dos-lock shared --name mfc42-intro -- python fixtures/run.py fixtures/sorry/intro.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name intro --no-state-cache
+```
+
+Set `$drive` to that private copy, `$disc` to the ISO, `$exe` to the
+emulator and `$runs` to an existing work folder. Use a new name for
+each run. The portable setup uses the built-in Windows 98 SE desktop
+at 800x600 with a Voodoo3, 64 MB and 60000 cycles. It launches
+PLAY.EXE and samples the opening film without input. The first MFC42
+implementation at 98f47a5d6 ends SORRY.EXE at ordinal 501 and returns
+to the DOS prompt. With the window implementation at dfbf09d4c,
+the game stays active and displays the intro at 640x480. This check
+ends before the menu.
+
+| Stop (ms) | Picture |
+|---|---|
+| 1000 | `cce3dfc2cf6a50d79ddfe8facef8a30d` |
+| 2500 | `c9869aaf8e68b2af6cfbb93919bb687b` |
+| 5000 | `189d3d3d57f00741a234fd603fb76372` |
+| 7500 | `88f2b4f8b3ef3c0f104f2d7b9c077563` |
+
+## Scene: menu
+
+Use the same installed copy and original CD as for the intro scene.
+The `menu.files.json` list checks that MFC42.DLL is absent from the
+game folder, Windows, its system directory and the root of C. Keep
+the original installation intact and use a private copy for this test.
+
+```powershell
+rust-dos-lock shared --name mfc42-menu -- python fixtures/run.py fixtures/sorry/menu.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name menu --no-state-cache
+```
+
+The variables have the same meanings as for the intro scene. The
+portable setup uses 60000 cycles. The plan waits for the 640x480 game
+mode and presses Escape four seconds later during the opening film.
+It checks the menu and the moving pawns without clicking Play.
+
+On main at `1a2cb646e`, the intro frame matches, then the game exits
+at MFC42 ordinal 348. With the changes in `e4d47fc1e`, the game keeps
+drawing the Play and Network menu. The times below count from the
+mode wait. A separate Play click still needs ordinal 5981.
+
+| After mode (ms) | Picture |
+|---|---|
+| 4000 | `b459f7fd0fbaf952809fe5fa8d685268` |
+| 11000 | `3a8582b078382d234187e4e4335e5480` |
+| 15000 | `cc6a15fadcc345926a9f7de4dad5aae9` |
+
+## Scene: board
+
+Use the same private portable installation, original CD and variables as
+for the menu. Start with an unmodified registry and no MFC42.DLL. This
+scene needs the MFC42 board support. Before it, the first click exits
+SORRY.EXE at ordinal 5981 and the wait for Play fails.
+
+```powershell
+rust-dos-lock shared --name mfc42-board -- python fixtures/run.py fixtures/sorry/board.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name board --no-state-cache
+```
+
+Press Escape during the film, click Play, Sorry! and Classic, choose
+Computer four times and click Done. Decline teams and start the game.
+The pawns move across the menu and the edit caret blinks, so a full
+picture hash would depend on the animation. Wait for the game to
+create the menu buttons, then for it to focus the new controls after
+each page change or player choice. The stops show each page before
+the next click. The board wait uses the first turn's memory archive
+construction. Follow the computer players for the next 50 seconds of
+emulated time. Check that the cards and pawn positions change.
+
+The portable replay on `b2edc8d4e` met all 12 waits and completed all
+16 stops. The four pictures below count from the board wait. On
+`88d7b7d3d`, the game exits on Play at ordinal 5981.
+
+| After board (ms) | Picture |
+|---|---|
+| 5000 | `43635a2ebd64745761818960cf01fbeb` |
+| 15000 | `2a387fb4449bc87e5afa7e6c506cc467` |
+| 30000 | `5cf204fc05ad59a960f7402331603ef2` |
+| 50000 | `2049bd635ff3e6ad807aba3baef83107` |
+
+## Scene: book
+
+Use the portable setup and original CD from the board scene. Select
+Human for Red and Computer for the other three players. Start Classic
+without teams. Once the board has settled and Red is prompted to draw,
+click Game Book at the lower left. Check the last picture and the log.
+The last picture should show Options. On a build without MFC42
+message signature 23, the game exits on WM_SETFOCUS and the last
+picture shows the DOS prompt instead.
+
+```powershell
+rust-dos-lock shared --name mfc42-book -- python fixtures/run.py fixtures/sorry/book.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name book --no-state-cache
+```
+
+On `d6671893d`, the portable setup reached all 12 waits and 15 stops.
+The board remains active behind Options at the last stop.
+
+| After board (ms) | Picture |
+|---|---|
+| 15000 | `bfab8c0645f39a5176a866b1c5c4ef21` |
+| 20000 | `4ba339f20afd239f3f46beb149253563` |
+
+## Scenes: save and load
+
+Follow the book scene on the portable installation, with no files
+named SORRYSAVE.0 through SORRYSAVE.9 in the guest C drive root. The
+runner uses a fresh overlay. No previous save or guest MFC42.DLL
+is required.
+
+```powershell
+rust-dos-lock shared --name mfc42-save -- python fixtures/run.py fixtures/sorry/save.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name save --no-state-cache
+```
+
+Choose Save Game from Options. Click the first slot and type `test`.
+The first key gives focus to the window. The other three append to
+the initial slot label. Click Okay to save. Dismiss Game Saved! with
+OK and return to the board from Options. Draw the 1 and move a red
+pawn from Start. Check the pawn on the track at `moved`. Reopen the
+book and choose Load Game. Check that the first slot has the new
+label. Select it and click Okay. Look for the second file open,
+archive reads and close in the log. On Options, click Okay again.
+At `resumed` all four red pawns should be back in Start with the 1
+showing. At `next` the same pawn should be back on the track.
+
+The separate load scene starts with no saves. It checks the first
+Load Game click without requiring Save Game to work. All ten slots
+should be empty. Without the CFile constructor both scenes exit at
+MFC42 ordinal 353 as soon as the game tries to list the slots.
+
+```powershell
+rust-dos-lock shared --name mfc42-load -- python fixtures/run.py fixtures/sorry/load.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name load --no-state-cache
+```

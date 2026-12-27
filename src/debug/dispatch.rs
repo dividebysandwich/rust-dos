@@ -8,7 +8,7 @@ use super::input::expand_events;
 use super::journal::{Kind, OpKind, OpState};
 use super::status::{at_idle_prompt, bytes_record, drives_json, ivt_json, net_json, printer_json, screen_text, serial_json, set_regs, sound_json, stop_reply};
 use super::pm::Spot;
-use super::{Cmd, Ctx, DebugHub, LowInput, Need, PauseReason, Reply, Request, RunWait, SpeedRequest, StateRequest, Watch, journal, parse_addr, pm, regs_json, trace};
+use super::{Cmd, Ctx, DebugHub, HostPadRequest, LowInput, Need, PauseReason, Reply, Request, RunWait, SpeedRequest, StateRequest, Watch, journal, parse_addr, pm, regs_json, trace};
 use crate::cpu::Cpu;
 use crate::disk::{DriveKind, MountOptions};
 use crate::mount::{parse_drive_name, parse_kind};
@@ -64,6 +64,18 @@ impl DebugHub {
             Cmd::FpsCap { cap } => {
                 let change = super::SettingChange::FpsCap(cap);
                 self.speed_requests.push(SpeedRequest { change, ctx, if_state, reply: tx });
+                return;
+            }
+            // Answered once the front end has plugged the pad in or set
+            // it, so the client hears when SDL can't make the pad.
+            Cmd::HostPad { held } => {
+                self.host_pad_requests.push(HostPadRequest { held, ctx, reply: tx });
+                return;
+            }
+            // Answered once the front end has taken the keys, or found a
+            // name it doesn't know.
+            Cmd::HostKeys { held } => {
+                self.host_keys_requests.push(super::HostKeysRequest { held, ctx, reply: tx });
                 return;
             }
             Cmd::Screenshot { shader } => {
@@ -147,9 +159,11 @@ impl DebugHub {
     /// Carry out a command the hub answers at once.
     fn dispatch(&mut self, cpu: &mut Cpu, cmd: Cmd) -> Reply {
         match cmd {
-            Cmd::Status => {
+            Cmd::Status { reset_peak } => {
                 let status = self.status(cpu);
-                cpu.bus.audio_peak = 0;
+                if reset_peak {
+                    cpu.bus.audio_peak = 0;
+                }
                 Reply::Json(status)
             }
             Cmd::Stats => Reply::Json(self.stats_json(cpu)),
@@ -180,11 +194,40 @@ impl DebugHub {
                 None => Reply::Error(404, "no capture is armed".into()),
             },
             Cmd::CaptureStatus => Reply::Json(self.capture_status()),
+            Cmd::CoverageSet {
+                enabled,
+                clear,
+                cr3,
+            } => {
+                if clear {
+                    self.coverage.clear();
+                }
+                if let Some(enabled) = enabled {
+                    self.coverage.enabled = enabled;
+                }
+                // The filter is set when it is turned on, and goes when it
+                // is stopped and cleared (DELETE).
+                match (enabled, clear) {
+                    (Some(true), _) => self.coverage.cr3 = cr3,
+                    (Some(false), true) => self.coverage.cr3 = None,
+                    _ => {}
+                }
+                let mut reply = self.coverage.summary();
+                reply["ok"] = true.into();
+                Reply::Json(reply)
+            }
+            Cmd::CoverageGet {
+                filter,
+                format,
+                limit,
+            } => Reply::Coverage(Box::new(self.coverage.page(filter, format, limit))),
             Cmd::Screenshot { .. }
             | Cmd::SaveState { .. }
             | Cmd::LoadState { .. }
             | Cmd::Speed { .. }
-            | Cmd::FpsCap { .. } => {
+            | Cmd::FpsCap { .. }
+            | Cmd::HostPad { .. }
+            | Cmd::HostKeys { .. } => {
                 unreachable!("answered later, by `handle`'s arrangement")
             }
             Cmd::Quit => {
@@ -673,6 +716,7 @@ impl DebugHub {
                 Some(awe) => awe.snapshot(),
                 None => serde_json::json!({ "installed": false }),
             }),
+            Cmd::VgaDac => Reply::Json(super::status::vga_dac_json(&cpu.bus.vga)),
             Cmd::Exceptions => Reply::Json(pm::exceptions_json(cpu)),
             Cmd::Win32 => Reply::Json(super::win32::win32_json(cpu)),
             Cmd::Win9x => {
@@ -781,6 +825,9 @@ fn changes_machine(cmd: &Cmd) -> bool {
             // the capture's records depends on where it is.
             | Cmd::CaptureArm(_)
             | Cmd::CaptureDisarm
+            // Nor does this, but where coverage starts and stops counting
+            // does.
+            | Cmd::CoverageSet { .. }
     )
 }
 

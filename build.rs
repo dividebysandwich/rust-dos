@@ -26,6 +26,13 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo::rustc-link-arg-bin=rust-dos-relay=-Wl,-dead_strip_dylibs");
     }
+    // A thread that asks for no stack size, such as SDL's audio thread and
+    // those of the sound and OpenGL drivers, gets 128 KB on musl, where
+    // glibc gives it 8 MB. musl takes the size in the program's stack
+    // header as the default instead, up to 8 MB.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("musl") {
+        println!("cargo::rustc-link-arg-bin=rust-dos=-Wl,-z,stack-size=8388608");
+    }
     // The program's icon in rust-dos.exe, for Explorer, shortcuts and the
     // taskbar; the window's own is set at run time (src/display.rs). Only
     // with `sdl`, which the program needs: the libretro core has neither.
@@ -34,9 +41,13 @@ fn main() {
         println!("cargo::rerun-if-changed=packaging/windows/rust-dos.manifest");
         let out_dir = std::env::var("OUT_DIR").unwrap();
         version_resource(Path::new(&out_dir));
+        #[cfg(windows)]
         embed_resource::compile_for("packaging/windows/rust-dos.rc", ["rust-dos"], embed_resource::ParamsIncludeDirs([&out_dir]))
             .manifest_required()
             .unwrap();
+        // embed-resource is a dependency on Windows only (Cargo.toml).
+        #[cfg(not(windows))]
+        println!("cargo::warning=rust-dos.exe gets no icon, manifest or version: build it on Windows for them");
         // The discrete graphics chip on a laptop with two: the drivers
         // look for these exports in the .exe (see src/main.rs).
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -67,7 +78,9 @@ fn version_resource(out_dir: &Path) {
         ("FileDescription", "Rust-DOS".to_string()),
         ("FileVersion", text(&version)),
         ("InternalName", "rust-dos".to_string()),
-        ("LegalCopyright", format!("{}, GPL-2.0-or-later", authors)),
+        // The program's as a whole, with its Apache-2.0 crates; the source's
+        // is Cargo.toml's (THIRD-PARTY-NOTICES, section 9).
+        ("LegalCopyright", format!("{}, GPL-3.0-or-later", authors)),
         ("OriginalFilename", "rust-dos.exe".to_string()),
         ("ProductName", "Rust-DOS".to_string()),
         ("ProductVersion", text(&version)),
@@ -121,8 +134,11 @@ fn git_commit() {
     ] {
         // Only those that exist: cargo reruns the script at every build for
         // a path that doesn't, and a packaged crate has no crates/.
-        if dir.join(path).exists() {
-            println!("cargo::rerun-if-changed={}", path);
+        // With the whole path, a build in another worktree that uses the
+        // same target directory runs it again too.
+        let path = dir.join(path);
+        if path.exists() {
+            println!("cargo::rerun-if-changed={}", path.display());
         }
     }
     for var in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
@@ -147,9 +163,9 @@ struct GitState {
     /// Whether a tracked file differs from HEAD.
     dirty: bool,
     /// The files whose change means any of the above may have changed:
-    /// HEAD, HEAD's reflog, the branch's ref, the packed refs and the index
-    /// (those that exist: cargo reruns the script at every build for a path
-    /// that doesn't).
+    /// HEAD, the index, the branch's ref, its reflog and HEAD's. One that
+    /// doesn't exist is left out, since cargo reruns the script at every
+    /// build for it, unless no other one shows that HEAD moved.
     watch: Vec<PathBuf>,
 }
 
@@ -179,15 +195,26 @@ fn git_state(dir: &Path) -> Option<GitState> {
     // refs in the common one; `--git-path` knows which. A relative answer
     // is relative to `dir`. logs/HEAD gets a line at every move of HEAD,
     // also when the branch's ref is only in packed-refs and the move
-    // creates its file.
+    // creates its file, and the branch's reflog when another worktree
+    // moves it. packed-refs itself isn't watched: worktrees share it, and
+    // a fetch in any of them that rewrites it would rebuild the crate in
+    // all of them. A repository in the reftable format has none of these
+    // files, and its list of tables changes instead.
     let branch = git(&["symbolic-ref", "-q", "HEAD"]);
-    let mut args = vec!["rev-parse"];
-    for name in ["HEAD", "logs/HEAD", "index", "packed-refs"].into_iter().chain(branch.as_deref()) {
-        args.extend(["--git-path", name]);
-    }
-    let watch = git(&args)
-        .map(|paths| paths.lines().map(|p| dir.join(p)).filter(|p| p.exists()).collect())
-        .unwrap_or_default();
+    let log = branch.as_ref().map(|b| format!("logs/{b}"));
+    let path = |name: &str| git(&["rev-parse", "--git-path", name]).map(|p| dir.join(p));
+    let mut watch: Vec<PathBuf> =
+        ["HEAD", "index"].into_iter().filter_map(path).filter(|p| p.exists()).collect();
+    let moves: Vec<PathBuf> = ["logs/HEAD", "reftable/tables.list"]
+        .into_iter()
+        .chain(branch.as_deref())
+        .chain(log.as_deref())
+        .filter_map(path)
+        .collect();
+    // Without a reflog and a file for the branch's ref nothing shows its
+    // next commit, so the missing file makes the script run every time.
+    let missing = branch.is_some() && !moves.iter().any(|p| p.exists());
+    watch.extend(moves.into_iter().filter(|p| missing || p.exists()));
     Some(GitState { commit, short, dirty, watch })
 }
 

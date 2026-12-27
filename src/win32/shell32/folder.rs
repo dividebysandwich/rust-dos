@@ -187,17 +187,18 @@ pub fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The Unicode string at `at` as ANSI.
 fn wide_at(cpu: &mut Cpu, at: u32) -> Option<String> {
-    let mut bytes = Vec::new();
+    let mut units = Vec::new();
     loop {
-        let p = at + 2 * bytes.len() as u32;
-        if bytes.len() > 0x8000 || !cpu.bus.guest_probe(p, 2, false) {
+        let p = at + 2 * units.len() as u32;
+        if units.len() > 0x8000 || !cpu.bus.guest_probe(p, 2, false) {
             return None;
         }
         match cpu.bus.guest_read_16(p) {
             0 => break,
-            c => bytes.push(if c < 0x100 { c as u8 } else { b'?' }),
+            c => units.push(c),
         }
     }
+    let bytes = crate::win32::nls::ansi(cpu).encode(&units);
     Some(crate::dosstr::from_bytes(&bytes))
 }
 
@@ -368,10 +369,8 @@ fn children(cpu: &mut Cpu, items: &[Item], flags: u32) -> Vec<Item> {
         }
         [first] if is_my_computer(first) => {
             if flags & SHCONTF_FOLDERS != 0 {
-                for d in 0..crate::disk::LASTDRIVE {
-                    if cpu.bus.disk.is_mounted(d) {
-                        out.push(pidl::drive_item(crate::disk::drive_letter(d)));
-                    }
+                for d in crate::win32::kernel32::drives(cpu) {
+                    out.push(pidl::drive_item(crate::disk::drive_letter(d)));
                 }
             }
             return out;
@@ -774,7 +773,7 @@ fn display_name(cpu: &mut Cpu, items: &[Item], parsing: bool, in_folder: bool) -
 /// A name as Windows 98 shows it, with "Allow all uppercase names" off
 /// as it is at first: one in capitals alone has only its first letter
 /// so ("WINDOWS" as "Windows"), as PathMakePretty makes it.
-fn pretty(name: &str) -> String {
+pub(in crate::win32) fn pretty(name: &str) -> String {
     if name.chars().any(char::is_lowercase) {
         return name.to_string();
     }

@@ -199,6 +199,52 @@ fn damaged_tables_are_errors_not_panics() {
     }
 }
 
+/// As Windows 98 SE reads a table that the header's size cuts short
+/// (fixtures/probe-ne-names).
+#[test]
+fn nonresident_names_end_where_the_header_says() {
+    let file = sample();
+    let ne = ne_offset(&file).unwrap();
+    let whole = Module::parse(&file).unwrap().nonresident_names;
+    assert_eq!(whole.last().unwrap(), &("OTHERPROC".to_string(), 3));
+    let size = u16::from_le_bytes([file[ne + 0x20], file[ne + 0x21]]);
+    let cut = |by: u16| {
+        let mut file = file.clone();
+        file[ne + 0x20..ne + 0x22].copy_from_slice(&(size - by).to_le_bytes());
+        Module::parse(&file).unwrap().nonresident_names
+    };
+    assert_eq!(cut(1), whole, "no empty name at the end");
+    assert_eq!(cut(2), whole, "half of the last ordinal");
+    let shorter = &whole[..whole.len() - 1];
+    assert_eq!(cut(3), shorter, "none of the last ordinal");
+    assert_eq!(cut(4), shorter, "a part of the last name");
+}
+
+/// As Windows 98 SE loads such a module, without any of the names
+/// (fixtures/probe-ne-names).
+#[test]
+fn nonresident_names_past_the_end_of_the_file_are_not_read() {
+    let file = sample();
+    let ne = ne_offset(&file).unwrap();
+    let at = u32::from_le_bytes(file[ne + 0x2C..ne + 0x30].try_into().unwrap());
+    let to_end = file.len() - at as usize;
+    let names = |at: u32, size: usize| {
+        let mut file = file.clone();
+        file[ne + 0x20..ne + 0x22].copy_from_slice(&(size as u16).to_le_bytes());
+        file[ne + 0x2C..ne + 0x30].copy_from_slice(&at.to_le_bytes());
+        Module::parse(&file).unwrap().nonresident_names
+    };
+    assert!(
+        !names(at, to_end).is_empty(),
+        "a table that ends with the file"
+    );
+    assert!(names(at, to_end + 1).is_empty(), "a byte past the end");
+    assert!(
+        names(file.len() as u32 + 4096, 8).is_empty(),
+        "all past the end"
+    );
+}
+
 #[test]
 fn many_entry_points_split_into_bundles() {
     let mut b = Builder::new("big", LIBMODULE | SINGLEDATA);
@@ -238,4 +284,44 @@ fn many_entry_points_split_into_bundles() {
             );
         }
     }
+}
+
+/// A module whose one segment is a data segment with `data` and `flags`.
+fn one_segment(data: Vec<u8>, flags: u16) -> (Vec<u8>, Segment) {
+    let mut b = Builder::new("one", MULTIPLEDATA);
+    let seg = b.segment(SegmentSpec {
+        data,
+        flags: SEG_DATA | flags,
+        alloc: 0x100,
+        relocations: Vec::new(),
+    });
+    b.auto_data(seg, 0, 0x80);
+    b.initial_stack(seg, 0);
+    let file = b.build();
+    let segment = Module::parse(&file).unwrap().segments[0];
+    (file, segment)
+}
+
+#[test]
+fn an_iterated_segment_expands_its_records() {
+    // 3 times AB CD, then 1 once.
+    let packed = vec![3, 0, 2, 0, 0xAB, 0xCD, 1, 0, 1, 0, 0x01];
+    let (file, seg) = one_segment(packed.clone(), SEG_ITERATED);
+    let expanded = [0xAB, 0xCD, 0xAB, 0xCD, 0xAB, 0xCD, 0x01];
+    assert_eq!(seg.contents(&file).unwrap(), expanded);
+    // The same bytes in a segment that isn't iterated are its contents.
+    let (file, seg) = one_segment(packed.clone(), 0);
+    assert_eq!(seg.contents(&file).unwrap(), packed);
+}
+
+#[test]
+fn a_damaged_iterated_segment_is_an_error() {
+    // A record whose bytes run past the data, and one cut in its header.
+    for packed in [vec![1, 0, 4, 0, 0xAB], vec![1, 0, 1, 0, 0xAB, 1]] {
+        let (file, seg) = one_segment(packed, SEG_ITERATED);
+        assert!(seg.contents(&file).is_err());
+    }
+    // Over 64 KB.
+    let (file, seg) = one_segment(vec![0xFF, 0xFF, 2, 0, 0, 0], SEG_ITERATED);
+    assert!(seg.contents(&file).is_err());
 }

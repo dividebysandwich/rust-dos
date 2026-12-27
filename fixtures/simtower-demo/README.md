@@ -21,7 +21,7 @@ at the folder before a run.
   at 16 s for OK. The last stop is at 20 s.
 - **Setup:** `svga.conf`, the built-in Windows 98 SE on `svga` (checked
   at every stop), with the default processor and memory (a 486 and
-  16 MB), and the folder as C: with an overlay. 100000 cycles, from
+  64 MB), and the folder as C: with an overlay. 100000 cycles, from
   1998-12-01 12:00:00.
 - **What it reaches:** the end of a 16-bit task while another one runs,
   after USER has made windows. `SETUP.EXE` runs as the task BOOTSTRP,

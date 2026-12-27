@@ -1,0 +1,7 @@
+new dirty window first=00200020 later=00200000
+live child focus=1 queue=00010001 got=1 target=C
+destroy child focus=1 queue=00010001 got=1 target=C
+window timer setup=1 before=00100010 peek=1 after=00080000 available=258 kill=1 after-kill=00080000 remove=1
+system timer exports unavailable
+abandoned standard wait=0
+done

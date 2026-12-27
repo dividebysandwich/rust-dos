@@ -1,0 +1,18 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Metal Gear Solid/ebueula.dll": "15c007b8d10a997ffd1802f5f4b6a329",
+   "Program Files/Metal Gear Solid/efx.mgz": "36a4c6c7469c2409325c6536e5d82237",
+   "Program Files/Metal Gear Solid/mgsi.exe": "7af2016e674fd3ad0919a70359645432",
+   "Program Files/Metal Gear Solid/MGSI.ICD": "728b7649c7cb92d685045f6766939ccb",
+   "Program Files/Metal Gear Solid/stage.mgz": "1f30972b1c93d301a959872d9d39a24d",
+   "Program Files/Metal Gear Solid/stagevr.mgz": "ab1fd3f4cb6032ab5bb614536813cf0e",
+   "Program Files/Metal Gear Solid/tga.mgz": "6dedf923ef6368d6c411bd6df585e034",
+   "Program Files/Metal Gear Solid/mgsvideo.cfg": null
+  },
+  "disc1": {
+   ".": "918f618940319ab601d9fccc0c423842",
+   "Metal Gear Solid (USA) (Disc 1).bin": "d2723c932aa087c37f1850bcb59d21b3"
+  }
+ }
+}

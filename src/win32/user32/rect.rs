@@ -114,24 +114,13 @@ pub fn union_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// SubtractRect(dest, a, b): `a` less `b` where that leaves a
-/// rectangle, else `a`.
-pub fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (Some(a), Some(b)) = (read(cpu, args[1]), read(cpu, args[2])) else {
-        return Some(FALSE);
-    };
-    if args[0] == 0 {
-        return Some(FALSE);
-    }
-    if empty(&a) {
-        Rect::default().write(cpu, args[0]);
-        return Some(FALSE);
-    }
+/// `a` less `b`: `a` cut short where `b` covers a whole side of it, None
+/// where `b` covers all of it, and `a` as it is otherwise.
+pub fn subtract(a: Rect, b: &Rect) -> Option<Rect> {
     let mut d = a;
-    if let Some(t) = intersect(&a, &b) {
+    if let Some(t) = intersect(&a, b) {
         if t == d {
-            Rect::default().write(cpu, args[0]);
-            return Some(FALSE);
+            return None;
         }
         if t.top == d.top && t.bottom == d.bottom {
             if t.left == d.left {
@@ -147,8 +136,22 @@ pub fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
     }
-    d.write(cpu, args[0]);
-    Some(TRUE)
+    Some(d)
+}
+
+/// SubtractRect(dest, a, b): FALSE where nothing is left, with the
+/// destination empty, and where `a` is empty, with the destination `a`
+/// (fixtures/probe-win16-subtractrect).
+pub fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (Some(a), Some(b)) = (read(cpu, args[1]), read(cpu, args[2])) else {
+        return Some(FALSE);
+    };
+    if args[0] == 0 {
+        return Some(FALSE);
+    }
+    let left = subtract(a, &b);
+    left.unwrap_or_default().write(cpu, args[0]);
+    Some((left.is_some() && !empty(&a)) as u32)
 }
 
 /// OffsetRect(rect, dx, dy).

@@ -1,0 +1,36 @@
+Windows C0000A04
+no local.ini
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  looks for "Dx8 : Software TnL" among 1: found; its modes from 00B8FC18 to 00B8FDBC
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  window "Impossible Creatures Configuration Tool"
+  renderer 0: "Dx8 : Software TnL", chosen
+  exit code 0
+local.ini with the first renderer's name
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  looks for "Dx8 : Software TnL" among 1: found; its modes from 00B8FC18 to 00B8FDBC
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  window "Impossible Creatures Configuration Tool"
+  renderer 0: "Dx8 : Software TnL", chosen
+  exit code 0
+local.ini with that name in lower case
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  looks for "dx8 : software tnl" among 1: NOT FOUND, takes the entry past the end; its modes from 00000010 to 00000003
+  exception C0000005 at 00401F54, first chance, for 00122004
+  exception C0000005 at 00401F54, last chance, for 00122004
+  exit code DEAD
+the local.ini the game wrote
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  exception 406D1388 at 21101053, first chance, for 2113E350
+  looks for "dx8 : hardware tnl" among 1: NOT FOUND, takes the entry past the end; its modes from 00000010 to 00000003
+  exception C0000005 at 00401F54, first chance, for 00122004
+  exception C0000005 at 00401F54, last chance, for 00122004
+  exit code DEAD
+done

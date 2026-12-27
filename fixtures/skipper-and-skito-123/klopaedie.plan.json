@@ -1,0 +1,175 @@
+{
+ "cycles": 150000,
+ "start_time": "2001-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "start",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 188,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "shot": "name",
+   "input": [
+    {
+     "type": "type",
+     "text": "Tom"
+    }
+   ]
+  },
+  {
+   "ms": 67000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 262,
+     "y": 347
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "home",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 155
+    }
+   ]
+  },
+  {
+   "ms": 88000,
+   "shot": "klopaedie",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 590,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "print-klopaedie",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 410,
+     "y": 221
+    }
+   ]
+  },
+  {
+   "ms": 93000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 465,
+     "y": 408
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "shot": "klopaedie-printed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 95,
+     "y": 470
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 35,
+     "y": 565
+    }
+   ]
+  },
+  {
+   "ms": 116000,
+   "shot": "quit",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 275,
+     "y": 362
+    }
+   ]
+  },
+  {
+   "ms": 122000,
+   "shot": "dos"
+  }
+ ]
+}

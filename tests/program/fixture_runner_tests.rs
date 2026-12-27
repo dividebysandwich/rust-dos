@@ -7,7 +7,8 @@
 //! doesn't have them.
 #![cfg(feature = "sdl")]
 
-use std::path::{Path, PathBuf};
+use crate::tempdir::TempDir;
+use std::path::Path;
 use std::process::{Command, Output};
 
 /// Mode 13h with a byte of its own for each pixel, then a key, and the
@@ -103,14 +104,6 @@ assert len(set(seen[0])) > 16, "a picture with few colours"
 sys.exit(code)
 "#;
 
-struct RemoveDir(PathBuf);
-
-impl Drop for RemoveDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// The Python to use, or None to skip the test.
 fn python() -> Option<String> {
     let named = std::env::var("FIXTURE_PYTHON").ok();
@@ -134,10 +127,8 @@ fn expect(code: i32, output: &Output) {
 
 /// A folder with the scene, the program and the work folder, removed when
 /// it is dropped.
-fn scene(python: &str, name: &str) -> (PathBuf, RemoveDir) {
-    let dir = std::env::temp_dir().join(format!("rust-dos-{name}-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let cleanup = RemoveDir(dir.clone());
+fn scene(python: &str, name: &str) -> TempDir {
+    let dir = TempDir::new(name);
     for name in ["scene", "program", "work"] {
         std::fs::create_dir(dir.join(name)).unwrap();
     }
@@ -158,7 +149,7 @@ fn scene(python: &str, name: &str) -> (PathBuf, RemoveDir) {
     );
     std::fs::write(dir.join("scene").join("svga.conf"), CONFIG).unwrap();
     std::fs::write(dir.join("scene").join("files.json"), files).unwrap();
-    (dir, cleanup)
+    dir
 }
 
 #[test]
@@ -168,7 +159,7 @@ fn two_runs_of_a_plan_are_identical_and_their_pictures_decode() {
         return;
     };
     let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
-    let (dir, _cleanup) = scene(&python, "fixtures");
+    let dir = scene(&python, "fixtures");
     let plan = dir.join("scene").join("program.plan.json");
     std::fs::write(&plan, PLAN).unwrap();
 
@@ -243,7 +234,7 @@ fn a_stop_after_a_wait_is_the_stop_at_its_time() {
         eprintln!("skipped: python has no Python 3.11 with the xxhash package");
         return;
     };
-    let (dir, _cleanup) = scene(&python, "fixture-waits");
+    let dir = scene(&python, "fixture-waits");
     let after = r#""after": {"wait": "key", "ms": 700, "limit_ms": 5000}"#;
     let waited = play_plan(&python, &dir, &PLAN_WAITS.replace("STOP", after), "waits");
     let waits = waited["waits"].as_array().unwrap();

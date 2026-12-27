@@ -22,8 +22,12 @@
 //!   and runs up, as a bottom-up DIB's rows do; it doesn't follow the
 //!   screen. The pixel `x` from the left and `y` from the bottom has the
 //!   rank `BAYER[x % 4][y % 4]`.
-//! - Stretching takes the source pixel `x * source width / width` from
-//!   the left and `y * source height / height` from the bottom.
+//! - Stretching picks the source pixels as DrawDib does on a desktop of
+//!   more colours (`draw::draw_dib_pick`): the pixel `x` from the left
+//!   takes the source's `x * source width / width`, rounded down where
+//!   it grows and up where it shrinks, and so from the bottom
+//!   ("sweep bottom-up DrawDibDraw" in results-depth-win98se-86box.txt,
+//!   on the 8-bit desktop).
 //! - An 8-bit channel value `v` takes the level `v / 51`, and the next
 //!   one when the rest, `v % 51`, is above `51 * rank / 16`.
 //! - A 16-bit (5-5-5) picture goes by its 5-bit channels: the level is
@@ -159,7 +163,7 @@ pub fn to_halftone(src: &Surface, from: (i32, i32, i32, i32), width: i32, height
         default_masks(8),
     );
     let (left, top, right, bottom) = from;
-    let (sw, sh) = ((right - left) as i64, (bottom - top) as i64);
+    let (sw, sh) = (right as i64 - left as i64, bottom as i64 - top as i64);
     if width <= 0 || height <= 0 || sw <= 0 || sh <= 0 || src.width <= 0 || src.height <= 0 {
         return out;
     }
@@ -167,15 +171,18 @@ pub fn to_halftone(src: &Surface, from: (i32, i32, i32, i32), width: i32, height
     // and 16 bits of 5-5-5 their 5-bit ones.
     let plain = matches!(src.bpp, 24 | 32) && src.masks == default_masks(32);
     let five = src.bpp == 16 && src.masks == default_masks(16);
-    let columns: Vec<usize> = (0..width as i64)
-        .map(|x| (left + (x * sw / width as i64) as i32).clamp(0, src.width - 1) as usize)
+    let columns: Vec<usize> = (0..width)
+        .map(|x| {
+            let sx = super::draw::draw_dib_pick(x, (0, width), (left, right), false);
+            sx.clamp(0, src.width - 1) as usize
+        })
         .collect();
     let mut line = vec![0; src.width as usize];
     let mut values = vec![0; width as usize];
     let mut loaded = None;
     for y in 0..height {
         let up = height - 1 - y;
-        let sy = bottom - 1 - (up as i64 * sh / height as i64) as i32;
+        let sy = super::draw::draw_dib_pick(y, (0, height), (top, bottom), true);
         let sy = sy.clamp(0, src.height - 1);
         if loaded != Some(sy) {
             src.get_row(0, sy, &mut line);

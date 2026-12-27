@@ -1,0 +1,5 @@
+misc.c:114: Tests skipped: One of the required interfaces is NULL
+misc: 1102 tests executed (0 marked as todo, 0 failures), 1 skipped.
+
+runfix: exit 0
+done

@@ -1,0 +1,191 @@
+; Windows 98 SE AVIVideo position signal probe.
+; Assemble with FASM. Run with the synthetic four-frame, 5 fps A:\SIG.AVI.
+format PE GUI 4.0
+entry start
+MCI_SEEK = 0807h
+MCI_SEEK_TO_START = 0100h
+macro win fn,[arg] {
+  reverse push arg
+  common call [fn]
+}
+macro mci command,flags,parms {
+  win Mci, [dev], command, flags, parms
+}
+macro mark flags,position,value {
+  mov [signal+4],position
+  mov [signal+12],value
+  mci 0875h,flags,signal
+}
+section '.text' code readable executable
+start:
+  win CreateWindowExA,0,static,0,80000000h,0,0,1,1,0,0,0,0
+  mov [signal],eax
+  call open_clip
+  mark 050000h,0,0CAFEh
+  mov [zero_rc],eax
+  call play_and_read
+  mov [zero_event],eax
+  call close_clip
+
+  call open_clip
+  mark 050000h,2,0CAFEh
+  mov [exact_rc],eax
+  mov [play+4],2
+  mci 0806h,6,play
+  call read_signal
+  mov [exact_event],eax
+  call close_clip
+
+  call open_clip
+  mov [play+4],2
+  mci 0806h,4,play
+  mci 0809h,0,seek
+  mov [pause_rc],eax
+  mov [status+8],2
+  mci 0814h,0100h,status
+  mov eax,[status+4]
+  mov [paused_pos],eax
+  mark 050000h,eax,0CAFEh
+  mov [pause_mark_rc],eax
+  mci 0855h,0,seek
+  mov [resume_rc],eax
+  win Sleep,1000
+  call read_signal
+  mov [resume_event],eax
+  call close_clip
+
+  call open_clip
+  mov [play+4],0
+  mci 0806h,4,play
+  win Sleep,430
+  mov [status+8],4
+  mci 0814h,0100h,status
+  mov eax,[status+4]
+  mov [behind_mode],eax
+  mov [status+8],2
+  mci 0814h,0100h,status
+  mov eax,[status+4]
+  mov [behind_pos],eax
+  mark 050000h,1,0CAFEh
+  mov [behind_rc],eax
+  win Sleep,1000
+  call read_signal
+  mov [behind_event],eax
+  mci MCI_SEEK,MCI_SEEK_TO_START,seek
+  mov [seek_rc],eax
+  call play_and_read
+  mov [behind_replay],eax
+  call close_clip
+
+  push [behind_replay]
+  push [seek_rc]
+  push [behind_event]
+  push [behind_rc]
+  push [behind_pos]
+  push [behind_mode]
+  push [resume_event]
+  push [resume_rc]
+  push [pause_mark_rc]
+  push [paused_pos]
+  push [pause_rc]
+  push [exact_event]
+  push [exact_rc]
+  push [zero_event]
+  push [zero_rc]
+  push format_str
+  push output
+  call [WPrintf]
+  add esp,68
+  win MessageBoxA,0,output,title,0
+  win ExitProcess,0
+
+open_clip:
+  win Mci,0,0803h,02200h,open
+  mov edx,[open+4]
+  mov [dev],edx
+  ret
+
+close_clip:
+  mci 0804h,0,play
+  ret
+
+play_and_read:
+  mci 0806h,2,play
+read_signal:
+  win Sleep,50
+  win PeekMessageA,msg,[signal],03CBh,03CBh,1
+  test eax,eax
+  jz .none
+  mov eax,[msg+12]
+  mov edx,[msg+8]
+  ret
+.none:
+  mov eax,-1
+  xor edx,edx
+  ret
+
+section '.data' data readable writeable
+static db 'STATIC',0
+avi db 'avivideo',0
+file_name db 'A:\SIG.AVI',0
+open dd 0,0,avi,file_name,0,0,0
+status dd 0,0,0,0,0
+signal dd 0,0,0,0
+seek dd 0,0
+seek_rc dd 0
+play dd 0,0,0
+dev dd 0
+msg rd 7
+zero_rc dd 0
+zero_event dd 0
+exact_rc dd 0
+exact_event dd 0
+pause_rc dd 0
+paused_pos dd 0
+pause_mark_rc dd 0
+resume_rc dd 0
+resume_event dd 0
+behind_pos dd 0
+behind_mode dd 0
+behind_rc dd 0
+behind_event dd 0
+behind_replay dd 0
+title db 'AVIVideo position signal boundaries',0
+format_str db 'zero initial: set = %X event = %X',13,10
+ db 'exact play from 2: set = %X event = %X',13,10
+ db 'pause = %X pos = %X set = %X resume = %X event = %X',13,10
+ db 'playing from 0: mode = %X cursor = %X set at 1 = %X event = %X',13,10
+ db 'seek to start = %X, replay event = %X',0
+output rb 400
+section '.idata' import data readable writeable
+ dd 0,0,0,RVA name_kernel,RVA ExitProcess
+ dd 0,0,0,RVA name_user,RVA CreateWindowExA
+ dd 0,0,0,RVA name_winmm,RVA Mci
+ dd 0,0,0,0,0
+ ExitProcess dd RVA imp_exit
+ Sleep dd RVA imp_sleep
+ dd 0
+ CreateWindowExA dd RVA imp_create
+ PeekMessageA dd RVA imp_peek
+ WPrintf dd RVA imp_printf
+ MessageBoxA dd RVA imp_box
+ dd 0
+ Mci dd RVA imp_mci
+ dd 0
+ name_kernel db 'KERNEL32.DLL',0
+ name_user db 'USER32.DLL',0
+ name_winmm db 'WINMM.DLL',0
+ imp_exit dw 0
+ db 'ExitProcess',0
+ imp_sleep dw 0
+ db 'Sleep',0
+ imp_create dw 0
+ db 'CreateWindowExA',0
+ imp_peek dw 0
+ db 'PeekMessageA',0
+ imp_printf dw 0
+ db 'wsprintfA',0
+ imp_box dw 0
+ db 'MessageBoxA',0
+ imp_mci dw 0
+ db 'mciSendCommandA',0

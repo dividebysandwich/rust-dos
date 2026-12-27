@@ -1,0 +1,9 @@
+GetVersion C0000A04
+RICHED32.DLL 7F9D0000
+outpost2: asked 5030C804 style 5000C804 client 226 lines 4
+no-hscroll: asked 5020C804 style 5000C804 client 226 lines 4
+hscroll+autohscroll: asked 5030C884 style 5010C884 client 226 lines 1
+autohscroll: asked 5020C884 style 5000C884 client 226 lines 1
+plain-multiline: asked 50000004 style 50000004 client 226 lines 4
+hscroll-only: asked 50100004 style 50000004 client 226 lines 4
+done

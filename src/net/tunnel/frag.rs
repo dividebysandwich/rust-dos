@@ -14,8 +14,8 @@ const MAX_PENDING: usize = 64;
 pub const MAX_COUNT: u8 = 4;
 
 /// `frame` cut into pieces of at most `MAX_FRAGMENT` bytes.
-pub fn split(frame: &[u8]) -> Vec<&[u8]> {
-    frame.chunks(MAX_FRAGMENT).collect()
+pub fn split(frame: &[u8]) -> std::slice::Chunks<'_, u8> {
+    frame.chunks(MAX_FRAGMENT)
 }
 
 struct Pending {
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn splits_and_joins_in_any_order() {
         let long = frame(1514);
-        let pieces = split(&long);
+        let pieces: Vec<_> = split(&long).collect();
         assert_eq!(pieces.len(), 2);
         assert!(pieces.iter().all(|p| p.len() <= MAX_FRAGMENT));
         let mut r = Reassembler::new();
@@ -117,32 +117,35 @@ mod tests {
     #[test]
     fn keeps_frames_of_different_senders_apart() {
         let (a, b) = (frame(2000), vec![9u8; 2000]);
+        let (mut a_pieces, mut b_pieces) = (split(&a), split(&b));
         let mut r = Reassembler::new();
-        assert_eq!(r.add(0, (1, 1), 0, 2, split(&a)[0]), None);
-        assert_eq!(r.add(0, (2, 1), 0, 2, split(&b)[0]), None);
-        assert_eq!(r.add(0, (2, 1), 1, 2, split(&b)[1]), Some(b));
-        assert_eq!(r.add(0, (1, 1), 1, 2, split(&a)[1]), Some(a));
+        assert_eq!(r.add(0, (1, 1), 0, 2, a_pieces.next().unwrap()), None);
+        assert_eq!(r.add(0, (2, 1), 0, 2, b_pieces.next().unwrap()), None);
+        assert_eq!(r.add(0, (2, 1), 1, 2, b_pieces.next().unwrap()), Some(b));
+        assert_eq!(r.add(0, (1, 1), 1, 2, a_pieces.next().unwrap()), Some(a));
     }
 
     #[test]
     fn drops_frames_with_lost_pieces() {
         let long = frame(1514);
-        let pieces = split(&long);
+        let mut pieces = split(&long);
+        let first = pieces.next().unwrap();
+        let second = pieces.next().unwrap();
         let mut r = Reassembler::new();
-        assert_eq!(r.add(0, 1u16, 0, 2, pieces[0]), None);
+        assert_eq!(r.add(0, 1u16, 0, 2, first), None);
         // The rest comes too late: the first piece is gone by then.
         r.expire(TIMEOUT_MS);
         assert_eq!(r.pending(), 0);
-        assert_eq!(r.add(TIMEOUT_MS, 1, 1, 2, pieces[1]), None);
+        assert_eq!(r.add(TIMEOUT_MS, 1, 1, 2, second), None);
         // Too many at once: the oldest is given up.
         let mut r = Reassembler::new();
         for key in 0..MAX_PENDING as u16 + 1 {
-            r.add(key as u64, key, 0, 2, pieces[0]);
+            r.add(key as u64, key, 0, 2, first);
         }
         assert_eq!(r.pending(), MAX_PENDING);
-        assert_eq!(r.add(100, 0, 1, 2, pieces[1]), None, "frame 0 was given up");
+        assert_eq!(r.add(100, 0, 1, 2, second), None, "frame 0 was given up");
         // Nonsense numbering.
-        assert_eq!(r.add(0, 500, 2, 2, pieces[0]), None);
-        assert_eq!(r.add(0, 500, 0, MAX_COUNT + 1, pieces[0]), None);
+        assert_eq!(r.add(0, 500, 2, 2, first), None);
+        assert_eq!(r.add(0, 500, 0, MAX_COUNT + 1, first), None);
     }
 }

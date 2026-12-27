@@ -1,0 +1,592 @@
+code page 932, 96 dots an inch
+a font is given as its face height/ascent/internal leading/average width/character set
+stock fonts
+  SYSTEM_FONT: "System" 18 8 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128
+  DEFAULT_GUI_FONT: "MS UI Gothic" -12 0 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128
+  ANSI_VAR_FONT: "MS Sans Serif" 12 9 weight 0 charset 0 pitch 02, gives MS Sans Serif 13/11/2/5/0
+  ANSI_FIXED_FONT: "Courier" 12 9 weight 0 charset 0 pitch 01, gives Courier 13/11/0/8/0
+  OEM_FIXED_FONT: "Terminal" 18 8 weight 0 charset 128 pitch 01, gives Terminal 18/16/0/8/128
+  SYSTEM_FIXED_FONT: "FixedSys" 18 8 weight 400 charset 128 pitch 01, gives FixedSys 18/16/0/8/128
+  DEVICE_DEFAULT_FONT: "" 0 0 weight 0 charset 128 pitch 01, gives ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128
+names, by character set, at heights -16, -11, -13, 14 and 0
+  "No Such Font" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "No Such Font" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "No Such Font" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "MS Gothic" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "MS Gothic" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "MS Gothic" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "‚l‚r ƒSƒVƒbƒN" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "‚l‚r ƒSƒVƒbƒN" 1: ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ƒSƒVƒbƒN 11/9/0/6/128; ‚l‚r ƒSƒVƒbƒN 13/11/0/7/128; ‚l‚r ƒSƒVƒbƒN 14/12/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128;
+  "‚l‚r ƒSƒVƒbƒN" 128: ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ƒSƒVƒbƒN 11/9/0/6/128; ‚l‚r ƒSƒVƒbƒN 13/11/0/7/128; ‚l‚r ƒSƒVƒbƒN 14/12/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128;
+  "Helv" 0: Helv 20/16/4/8/0; Helv 13/11/2/5/0; Helv 16/13/3/7/0; Helv 13/11/2/5/0; Helv 20/16/4/8/0;
+  "Helv" 1: Helv 20/16/4/8/0; Helv 13/11/2/5/0; Helv 16/13/3/7/0; Helv 13/11/2/5/0; Helv 20/16/4/8/0;
+  "Helv" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Helvetica" 0: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Helvetica" 1: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Helvetica" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Tms Rmn" 0: Tms Rmn 19/15/3/8/0; Tms Rmn 13/11/2/5/0; Tms Rmn 16/13/3/6/0; Tms Rmn 13/11/2/5/0; Tms Rmn 19/15/3/8/0;
+  "Tms Rmn" 1: Tms Rmn 19/15/3/8/0; Tms Rmn 13/11/2/5/0; Tms Rmn 16/13/3/6/0; Tms Rmn 13/11/2/5/0; Tms Rmn 19/15/3/8/0;
+  "Tms Rmn" 128: Tms Rmn 19/15/3/8/0; Tms Rmn 13/11/2/5/0; Tms Rmn 16/13/3/6/0; Tms Rmn 13/11/2/5/0; Tms Rmn 19/15/3/8/0;
+  "Times" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times" 1: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "MS Shell Dlg" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "MS Shell Dlg" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "MS Shell Dlg" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "MS Shell Dlg 2" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "MS Shell Dlg 2" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "MS Shell Dlg 2" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Tahoma" 0: Tahoma 19/16/3/7/0; Tahoma 13/11/2/5/0; Tahoma 16/13/3/6/0; Tahoma 14/12/2/5/0; Tahoma 19/16/3/7/0;
+  "Tahoma" 1: Tahoma 19/16/3/7/0; Tahoma 13/11/2/5/0; Tahoma 16/13/3/6/0; Tahoma 14/12/2/5/0; Tahoma 19/16/3/7/0;
+  "Tahoma" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Verdana" 0: Verdana 18/15/2/8/0; Verdana 13/11/2/6/0; Verdana 16/13/3/7/0; Verdana 14/12/2/6/0; Verdana 18/15/2/8/0;
+  "Verdana" 1: Verdana 18/15/2/8/0; Verdana 13/11/2/6/0; Verdana 16/13/3/7/0; Verdana 14/12/2/6/0; Verdana 18/15/2/8/0;
+  "Verdana" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Arial Black" 0: Arial Black 23/18/7/9/0; Arial Black 15/12/4/6/0; Arial Black 18/14/5/7/0; Arial Black 14/11/4/6/0; Arial Black 23/18/7/9/0;
+  "Arial Black" 1: Arial Black 23/18/7/9/0; Arial Black 15/12/4/6/0; Arial Black 18/14/5/7/0; Arial Black 14/11/4/6/0; Arial Black 23/18/7/9/0;
+  "Arial Black" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Comic Sans MS" 0: Comic Sans MS 23/18/7/7/0; Comic Sans MS 15/12/4/5/0; Comic Sans MS 18/14/5/6/0; Comic Sans MS 14/11/4/5/0; Comic Sans MS 23/18/7/7/0;
+  "Comic Sans MS" 1: Comic Sans MS 23/18/7/7/0; Comic Sans MS 15/12/4/5/0; Comic Sans MS 18/14/5/6/0; Comic Sans MS 14/11/4/5/0; Comic Sans MS 23/18/7/7/0;
+  "Comic Sans MS" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Impact" 0: Impact 20/17/4/7/0; Impact 15/13/4/5/0; Impact 17/14/4/5/0; Impact 14/12/4/4/0; Impact 20/17/4/7/0;
+  "Impact" 1: Impact 20/17/4/7/0; Impact 15/13/4/5/0; Impact 17/14/4/5/0; Impact 14/12/4/4/0; Impact 20/17/4/7/0;
+  "Impact" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Lucida Console" 0: Lucida Console 16/13/0/10/0; Lucida Console 11/9/0/7/0; Lucida Console 13/10/0/8/0; Lucida Console 14/11/0/8/0; Lucida Console 16/13/0/10/0;
+  "Lucida Console" 1: Lucida Console 16/13/0/10/0; Lucida Console 11/9/0/7/0; Lucida Console 13/10/0/8/0; Lucida Console 14/11/0/8/0; Lucida Console 16/13/0/10/0;
+  "Lucida Console" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Modern" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "Modern" 1: Modern 18/14/2/6/255; Modern 13/10/2/4/255; Modern 15/12/2/5/255; Modern 14/11/2/4/255; Modern 18/14/2/6/255;
+  "Modern" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Roman" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Roman" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "Roman" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Script" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Script" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "Script" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Symbol" 0: Symbol 19/15/3/8/2; Symbol 13/11/2/5/2; Symbol 16/13/3/6/2; Symbol 13/11/2/7/2; Symbol 19/15/3/8/2;
+  "Symbol" 1: Symbol 19/15/3/8/2; Symbol 13/11/2/5/2; Symbol 16/13/3/6/2; Symbol 13/11/2/7/2; Symbol 19/15/3/8/2;
+  "Symbol" 128: Symbol 19/15/3/8/2; Symbol 13/11/2/5/2; Symbol 16/13/3/6/2; Symbol 13/11/2/7/2; Symbol 19/15/3/8/2;
+  "Wingdings" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "Wingdings" 1: Wingdings 17/14/1/14/2; Wingdings 12/10/1/10/2; Wingdings 15/12/2/12/2; Wingdings 14/11/2/11/2; Wingdings 17/14/1/14/2;
+  "Wingdings" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Webdings" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "Webdings" 1: Webdings 19/15/3/16/2; Webdings 17/13/6/11/2; Webdings 18/13/5/13/2; Webdings 7/6/0/7/2; Webdings 19/15/3/16/2;
+  "Webdings" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Marlett" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "Marlett" 1: Marlett 16/16/0/15/2; Marlett 11/11/0/11/2; Marlett 13/13/0/12/2; Marlett 14/14/0/13/2; Marlett 16/16/0/15/2;
+  "Marlett" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Fixedsys" 0: FixedSys 15/12/3/8/0; FixedSys 15/12/3/8/0; FixedSys 15/12/3/8/0; FixedSys 15/12/3/8/0; FixedSys 15/12/3/8/0;
+  "Fixedsys" 1: FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128;
+  "Fixedsys" 128: FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128;
+  "Terminal" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
+  "Terminal" 1: Terminal 16/14/0/12/255; Terminal 10/8/0/6/128; Terminal 13/12/0/6/128; Terminal 13/12/0/6/128; Terminal 16/14/0/12/255;
+  "Terminal" 128: Terminal 16/14/0/10/128; Terminal 10/8/0/6/128; Terminal 13/12/0/6/128; Terminal 13/12/0/6/128; Terminal 16/14/0/10/128;
+  "Courier" 0: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
+  "Courier" 1: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
+  "Courier" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Small Fonts" 0: Small Fonts 20/16/4/8/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 20/16/4/8/0;
+  "Small Fonts" 1: Small Fonts 20/16/4/8/0; Small Fonts 11/9/0/7/128; Small Fonts 12/10/0/8/128; Small Fonts 12/10/2/6/0; Small Fonts 20/16/4/8/0;
+  "Small Fonts" 128: Small Fonts 16/14/0/10/128; Small Fonts 11/9/0/7/128; Small Fonts 12/10/0/8/128; Small Fonts 12/10/0/8/128; Small Fonts 16/14/0/10/128;
+  "MS Sans Serif" 0: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Sans Serif" 1: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Sans Serif" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "MS Serif" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; MS Serif 13/11/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Serif" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; MS Serif 13/11/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Serif" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "System" 0: System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0;
+  "System" 1: System 18/16/0/8/128; System 18/16/0/8/128; System 18/16/0/8/128; System 18/16/0/8/128; System 18/16/0/8/128;
+  "System" 128: System 18/16/0/8/128; System 18/16/0/8/128; System 18/16/0/8/128; System 18/16/0/8/128; System 18/16/0/8/128;
+  "Arial" 0: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Arial" 1: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Arial" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Times New Roman" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times New Roman" 1: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times New Roman" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Courier New" 0: Courier New 18/14/2/10/0; Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 14/11/3/7/0; Courier New 18/14/2/10/0;
+  "Courier New" 1: Courier New 18/14/2/10/0; Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 14/11/3/7/0; Courier New 18/14/2/10/0;
+  "Courier New" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Arial Cyr" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Arial Cyr" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 19/15/3/8/0;
+  "Arial Cyr" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "Arial Bold" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Arial Bold 19/15/3/8/0;
+  "Arial Bold" 1: Arial Bold 19/15/3/8/0; Arial Bold 14/11/3/5/0; Arial Bold 16/13/3/6/0; Arial Bold 14/11/3/5/0; Arial Bold 19/15/3/8/0;
+  "Arial Bold" 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  "@‚l‚r ƒSƒVƒbƒN" 0: @MS Serif 19/15/3/8/0; @MS Serif 13/11/2/5/0; @MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; @MS Serif 19/15/3/8/0;
+  "@‚l‚r ƒSƒVƒbƒN" 1: @‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; @‚l‚r ƒSƒVƒbƒN 11/9/0/6/128; @‚l‚r ƒSƒVƒbƒN 13/11/0/7/128; @‚l‚r ƒSƒVƒbƒN 14/12/0/7/128; @‚l‚r ƒSƒVƒbƒN 16/14/0/8/128;
+  "@‚l‚r ƒSƒVƒbƒN" 128: @‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; @‚l‚r ƒSƒVƒbƒN 11/9/0/6/128; @‚l‚r ƒSƒVƒbƒN 13/11/0/7/128; @‚l‚r ƒSƒVƒbƒN 14/12/0/7/128; @‚l‚r ƒSƒVƒbƒN 16/14/0/8/128;
+  "•W€ƒSƒVƒbƒN" 0: ‚l‚r ƒSƒVƒbƒN 16/16/0/8/128; ‚l‚r ƒSƒVƒbƒN 11/11/0/5/128; ‚l‚r ƒSƒVƒbƒN 13/13/0/6/128; ‚l‚r ƒSƒVƒbƒN 14/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/16/0/8/128;
+  "•W€ƒSƒVƒbƒN" 1: ‚l‚r ƒSƒVƒbƒN 16/16/0/8/128; ‚l‚r ƒSƒVƒbƒN 11/11/0/5/128; ‚l‚r ƒSƒVƒbƒN 13/13/0/6/128; ‚l‚r ƒSƒVƒbƒN 14/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/16/0/8/128;
+  "•W€ƒSƒVƒbƒN" 128: ‚l‚r ƒSƒVƒbƒN 16/16/0/8/128; ‚l‚r ƒSƒVƒbƒN 11/11/0/5/128; ‚l‚r ƒSƒVƒbƒN 13/13/0/6/128; ‚l‚r ƒSƒVƒbƒN 14/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/16/0/8/128;
+no such font, by output precision and character set, at -16 for pitch and family 00, 01, 10 and 20
+  "No Such Font" 0 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 0 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 0 2: Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Wingdings 17/14/1/14/2;
+  "No Such Font" 0 77: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 129: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 134: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 136: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 161: Times New Roman 19/15/3/6/161; Courier New 18/14/2/10/161; Times New Roman 19/15/3/6/161; Arial 18/15/2/7/161;
+  "No Such Font" 0 162: Times New Roman 19/15/3/6/162; Courier New 18/14/2/10/162; Times New Roman 19/15/3/6/162; Arial 18/15/2/7/162;
+  "No Such Font" 0 177: Times New Roman 19/15/3/6/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Arial 18/15/2/7/177;
+  "No Such Font" 0 178: Times New Roman 19/15/3/6/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Arial 18/15/2/7/178;
+  "No Such Font" 0 186: Times New Roman 19/15/3/6/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Arial 18/15/2/7/186;
+  "No Such Font" 0 204: Times New Roman 19/15/3/6/204; Courier New 18/14/2/10/204; Times New Roman 19/15/3/6/204; Arial 18/15/2/7/204;
+  "No Such Font" 0 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "No Such Font" 0 238: Times New Roman 19/15/3/6/238; Courier New 18/14/2/10/238; Times New Roman 19/15/3/6/238; Arial 18/15/2/7/238;
+  "No Such Font" 0 255: Times New Roman 19/15/3/6/255; Courier New 18/14/2/10/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "No Such Font" 1 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 1 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 1 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 2 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 2 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 2 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 3 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 3 1: Modern 18/14/2/6/255; Modern 18/14/2/6/255; Modern 18/14/2/6/255; Modern 18/14/2/6/255;
+  "No Such Font" 3 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 4 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 4 1: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "No Such Font" 4 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 4 2: Wingdings 17/14/1/14/2; Wingdings 17/14/1/14/2; Symbol 20/16/4/10/2; Wingdings 17/14/1/14/2;
+  "No Such Font" 4 77: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "No Such Font" 4 129: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "No Such Font" 4 134: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "No Such Font" 4 136: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "No Such Font" 4 161: Times New Roman 19/15/3/6/161; Courier New 18/14/2/10/161; Times New Roman 19/15/3/6/161; Arial 18/15/2/7/161;
+  "No Such Font" 4 162: Times New Roman 19/15/3/6/162; Courier New 18/14/2/10/162; Times New Roman 19/15/3/6/162; Arial 18/15/2/7/162;
+  "No Such Font" 4 177: Times New Roman 19/15/3/6/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Arial 18/15/2/7/177;
+  "No Such Font" 4 178: Times New Roman 19/15/3/6/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Arial 18/15/2/7/178;
+  "No Such Font" 4 186: Times New Roman 19/15/3/6/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Arial 18/15/2/7/186;
+  "No Such Font" 4 204: Times New Roman 19/15/3/6/204; Courier New 18/14/2/10/204; Times New Roman 19/15/3/6/204; Arial 18/15/2/7/204;
+  "No Such Font" 4 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "No Such Font" 4 238: Times New Roman 19/15/3/6/238; Courier New 18/14/2/10/238; Times New Roman 19/15/3/6/238; Arial 18/15/2/7/238;
+  "No Such Font" 4 255: Times New Roman 19/15/3/6/255; Courier New 18/14/2/10/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "No Such Font" 5 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 5 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 5 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 6 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 6 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 6 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 7 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 7 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 7 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "No Such Font" 8 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 8 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 8 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 0 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 0 2: Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Wingdings 17/14/1/14/2;
+  "" 0 77: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 129: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 134: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 136: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 161: Arial 18/15/2/7/161; Courier New 18/14/2/10/161; Times New Roman 19/15/3/6/161; Arial 18/15/2/7/161;
+  "" 0 162: Arial 18/15/2/7/162; Courier New 18/14/2/10/162; Times New Roman 19/15/3/6/162; Arial 18/15/2/7/162;
+  "" 0 177: Arial 18/15/2/7/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Arial 18/15/2/7/177;
+  "" 0 178: Arial 18/15/2/7/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Arial 18/15/2/7/178;
+  "" 0 186: Arial 18/15/2/7/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Arial 18/15/2/7/186;
+  "" 0 204: Arial 18/15/2/7/204; Courier New 18/14/2/10/204; Times New Roman 19/15/3/6/204; Arial 18/15/2/7/204;
+  "" 0 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "" 0 238: Arial 18/15/2/7/238; Courier New 18/14/2/10/238; Times New Roman 19/15/3/6/238; Arial 18/15/2/7/238;
+  "" 0 255: Arial 18/15/2/7/255; Terminal 16/14/0/12/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "" 1 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 1 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 1 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 2 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 2 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 2 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 3 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 3 1: Modern 18/14/2/6/255; Modern 18/14/2/6/255; Modern 18/14/2/6/255; Modern 18/14/2/6/255;
+  "" 3 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 4 0: Arial 18/15/2/7/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "" 4 1: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "" 4 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 4 2: Wingdings 17/14/1/14/2; Wingdings 17/14/1/14/2; Symbol 20/16/4/10/2; Wingdings 17/14/1/14/2;
+  "" 4 77: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "" 4 129: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "" 4 134: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "" 4 136: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; Arial 18/15/2/7/0;
+  "" 4 161: Arial 18/15/2/7/161; Courier New 18/14/2/10/161; Times New Roman 19/15/3/6/161; Arial 18/15/2/7/161;
+  "" 4 162: Arial 18/15/2/7/162; Courier New 18/14/2/10/162; Times New Roman 19/15/3/6/162; Arial 18/15/2/7/162;
+  "" 4 177: Arial 18/15/2/7/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Arial 18/15/2/7/177;
+  "" 4 178: Arial 18/15/2/7/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Arial 18/15/2/7/178;
+  "" 4 186: Arial 18/15/2/7/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Arial 18/15/2/7/186;
+  "" 4 204: Arial 18/15/2/7/204; Courier New 18/14/2/10/204; Times New Roman 19/15/3/6/204; Arial 18/15/2/7/204;
+  "" 4 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "" 4 238: Arial 18/15/2/7/238; Courier New 18/14/2/10/238; Times New Roman 19/15/3/6/238; Arial 18/15/2/7/238;
+  "" 4 255: Arial 18/15/2/7/255; Courier New 18/14/2/10/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "" 5 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 5 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 5 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 6 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 6 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 6 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 7 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "" 7 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 7 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+  "" 8 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 8 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 8 128: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; System 18/16/0/8/128;
+no such font, by pitch and family, at -16 for precision 0 and character sets 0 and 1, then precision 4
+  02: Times New Roman 19/15/3/6/0; MS Serif 19/15/3/8/0; Times New Roman 19/15/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  11: Courier New 18/14/2/10/0; ‚l‚r –¾’© 16/14/0/8/128; Courier New 18/14/2/10/0; ‚l‚r –¾’© 16/14/0/8/128;
+  12: Times New Roman 19/15/3/6/0; MS Serif 19/15/3/8/0; Times New Roman 19/15/3/6/0; ‚l‚r ‚o–¾’© 16/14/0/7/128;
+  21: Courier New 18/14/2/10/0; FixedSys 18/16/0/8/128; Courier New 18/14/2/10/0; FixedSys 18/16/0/8/128;
+  22: Arial 18/15/2/7/0; MS Sans Serif 20/16/4/8/0; Arial 18/15/2/7/0; Arial 18/15/2/7/0;
+  30: Courier New 18/14/2/10/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; Courier New 18/14/2/10/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  31: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128;
+  32: Courier New 18/14/2/10/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; Courier New 18/14/2/10/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128;
+  40: Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0;
+  41: Courier New 18/14/2/10/0; FixedSys 18/16/0/8/128; Courier New 18/14/2/10/0; FixedSys 18/16/0/8/128;
+  42: Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0;
+  50: Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2; Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2;
+  51: Courier New 18/14/2/10/0; FixedSys 18/16/0/8/128; Courier New 18/14/2/10/0; FixedSys 18/16/0/8/128;
+  52: Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2; Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2;
+no such font in character set 1, by pitch and family and height
+  00 -48: ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/20/128; ‚l‚r ‚oƒSƒVƒbƒN 47/40/0/20/128; ‚l‚r ‚oƒSƒVƒbƒN 46/40/0/19/128; ‚l‚r ‚oƒSƒVƒbƒN 45/39/0/19/128; ‚l‚r ‚oƒSƒVƒbƒN 44/38/0/18/128; ‚l‚r ‚oƒSƒVƒbƒN 43/37/0/18/128; ‚l‚r ‚oƒSƒVƒbƒN 42/36/0/18/128; ‚l‚r ‚oƒSƒVƒbƒN 41/35/0/17/128; ‚l‚r ‚oƒSƒVƒbƒN 40/34/0/17/128; ‚l‚r ‚oƒSƒVƒbƒN 39/34/0/16/128; ‚l‚r ‚oƒSƒVƒbƒN 38/33/0/16/128; ‚l‚r ‚oƒSƒVƒbƒN 37/32/0/15/128;
+  00 -36: ‚l‚r ‚oƒSƒVƒbƒN 36/31/0/15/128; ‚l‚r ‚oƒSƒVƒbƒN 35/30/0/15/128; ‚l‚r ‚oƒSƒVƒbƒN 34/29/0/14/128; ‚l‚r ‚oƒSƒVƒbƒN 33/28/0/14/128; MS Serif 35/27/3/16/0; ‚l‚r ‚oƒSƒVƒbƒN 31/27/0/13/128; ‚l‚r ‚oƒSƒVƒbƒN 30/26/0/13/128; ‚l‚r ‚oƒSƒVƒbƒN 29/25/0/12/128; Modern 32/25/4/11/255; ‚l‚r ‚oƒSƒVƒbƒN 27/23/0/11/128; ‚l‚r ‚oƒSƒVƒbƒN 26/22/0/11/128; ‚l‚r ‚oƒSƒVƒbƒN 25/21/0/10/128;
+  00 -24: MS Serif 27/21/3/12/0; ‚l‚r ‚oƒSƒVƒbƒN 23/20/0/10/128; ‚l‚r ‚oƒSƒVƒbƒN 22/19/0/9/128; ‚l‚r ‚oƒSƒVƒbƒN 21/18/0/9/128; ‚l‚r ‚oƒSƒVƒbƒN 20/17/0/8/128; ‚l‚r ‚oƒSƒVƒbƒN 19/16/0/8/128; System 18/16/0/8/128; ‚l‚r ‚oƒSƒVƒbƒN 17/15/0/7/128; MS Serif 19/15/3/8/0; ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; MS Serif 16/13/3/6/0;
+  00 -12: ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; MS Serif 13/11/2/5/0; ‚l‚r ‚oƒSƒVƒbƒN 10/9/0/4/128; Small Fonts 11/9/2/5/0; Small Fonts 10/8/2/4/0; Small Fonts 8/7/1/4/0; ‚l‚r ‚oƒSƒVƒbƒN 6/5/0/3/128; Small Fonts 6/5/1/3/0; Small Fonts 5/4/1/3/0; Small Fonts 3/2/0/1/0; Modern 2/2/0/1/255; Modern 1/1/0/1/255;
+  00 0: MS Serif 19/15/3/8/0; Modern 1/1/0/1/255; Modern 2/2/0/1/255; Small Fonts 3/2/0/1/0; ‚l‚r ‚oƒSƒVƒbƒN 4/3/0/2/128; Small Fonts 5/4/1/3/0; Small Fonts 6/5/1/3/0; ‚l‚r ‚oƒSƒVƒbƒN 7/6/0/3/128; Small Fonts 8/7/1/4/0; ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/4/128; Small Fonts 10/8/2/4/0; Small Fonts 11/9/2/5/0;
+  00 12: ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; MS Serif 13/11/2/5/0; ‚l‚r ‚oƒSƒVƒbƒN 14/12/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/6/128; MS Serif 16/13/3/6/0; ‚l‚r ‚oƒSƒVƒbƒN 17/15/0/7/128; System 18/16/0/8/128; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0; MS Serif 21/16/3/9/0; ‚l‚r ‚oƒSƒVƒbƒN 22/19/0/9/128; ‚l‚r ‚oƒSƒVƒbƒN 23/20/0/10/128;
+  00 24: MS Sans Serif 24/19/6/9/0; ‚l‚r ‚oƒSƒVƒbƒN 25/21/0/10/128; ‚l‚r ‚oƒSƒVƒbƒN 26/22/0/11/128; MS Serif 27/21/3/12/0; ‚l‚r ‚oƒSƒVƒbƒN 28/24/0/12/128; MS Sans Serif 29/23/5/12/0; ‚l‚r ‚oƒSƒVƒbƒN 30/26/0/13/128; ‚l‚r ‚oƒSƒVƒbƒN 31/27/0/13/128; Modern 32/25/4/11/255; ‚l‚r ‚oƒSƒVƒbƒN 33/28/0/14/128; ‚l‚r ‚oƒSƒVƒbƒN 34/29/0/14/128; MS Serif 35/27/3/16/0;
+  00 36: ‚l‚r ‚oƒSƒVƒbƒN 36/31/0/15/128; MS Sans Serif 37/29/5/16/0; ‚l‚r ‚oƒSƒVƒbƒN 38/33/0/16/128; ‚l‚r ‚oƒSƒVƒbƒN 39/34/0/16/128; ‚l‚r ‚oƒSƒVƒbƒN 40/34/0/17/128; ‚l‚r ‚oƒSƒVƒbƒN 41/35/0/17/128; ‚l‚r ‚oƒSƒVƒbƒN 42/36/0/18/128; ‚l‚r ‚oƒSƒVƒbƒN 43/37/0/18/128; ‚l‚r ‚oƒSƒVƒbƒN 44/38/0/18/128; ‚l‚r ‚oƒSƒVƒbƒN 45/39/0/19/128; ‚l‚r ‚oƒSƒVƒbƒN 46/40/0/19/128; ‚l‚r ‚oƒSƒVƒbƒN 47/40/0/20/128;
+  00 48: ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/20/128;
+  01 -48: ‚l‚r ƒSƒVƒbƒN 48/41/0/24/128; ‚l‚r ƒSƒVƒbƒN 47/40/0/24/128; ‚l‚r ƒSƒVƒbƒN 46/40/0/23/128; ‚l‚r ƒSƒVƒbƒN 45/39/0/23/128; ‚l‚r ƒSƒVƒbƒN 44/38/0/22/128; ‚l‚r ƒSƒVƒbƒN 43/37/0/22/128; ‚l‚r ƒSƒVƒbƒN 42/36/0/21/128; ‚l‚r ƒSƒVƒbƒN 41/35/0/21/128; ‚l‚r ƒSƒVƒbƒN 40/34/0/20/128; ‚l‚r ƒSƒVƒbƒN 39/34/0/20/128; ‚l‚r ƒSƒVƒbƒN 38/33/0/19/128; ‚l‚r ƒSƒVƒbƒN 37/32/0/19/128;
+  01 -36: ‚l‚r ƒSƒVƒbƒN 36/31/0/18/128; ‚l‚r ƒSƒVƒbƒN 35/30/0/18/128; ‚l‚r ƒSƒVƒbƒN 34/29/0/17/128; ‚l‚r ƒSƒVƒbƒN 33/28/0/17/128; ‚l‚r ƒSƒVƒbƒN 33/28/1/16/128; ‚l‚r ƒSƒVƒbƒN 31/27/0/16/128; ‚l‚r ƒSƒVƒbƒN 30/26/0/15/128; ‚l‚r ƒSƒVƒbƒN 29/25/0/15/128; ‚l‚r ƒSƒVƒbƒN 28/24/0/14/128; ‚l‚r ƒSƒVƒbƒN 27/23/0/14/128; ‚l‚r ƒSƒVƒbƒN 26/22/0/13/128; ‚l‚r ƒSƒVƒbƒN 25/21/0/13/128;
+  01 -24: ‚l‚r ƒSƒVƒbƒN 24/21/0/12/128; ‚l‚r ƒSƒVƒbƒN 23/20/0/12/128; Terminal 22/20/0/10/128; ‚l‚r ƒSƒVƒbƒN 21/18/0/11/128; Courier 20/16/0/12/0; ‚l‚r ƒSƒVƒbƒN 19/16/0/10/128; FixedSys 18/16/0/8/128; ‚l‚r ƒSƒVƒbƒN 17/15/0/9/128; Courier 16/13/0/9/0; ‚l‚r ƒSƒVƒbƒN 15/13/0/8/128; ‚l‚r ƒSƒVƒbƒN 14/12/0/7/128; Courier 13/11/0/8/0;
+  01 -12: FixedSys 15/12/3/8/0; Small Fonts 11/9/0/7/128; Small Fonts 10/8/0/6/128; ‚l‚r ƒSƒVƒbƒN 9/8/0/5/128; Small Fonts 8/7/0/5/128; ‚l‚r ƒSƒVƒbƒN 7/6/0/4/128; Small Fonts 6/5/0/4/128; Small Fonts 5/4/0/3/128; ‚l‚r ƒSƒVƒbƒN 4/3/0/2/128; Small Fonts 3/2/0/2/128; Small Fonts 3/2/0/2/128; ‚l‚r ƒSƒVƒbƒN 2/2/0/1/128;
+  01 0: Courier 16/13/0/9/0; ‚l‚r ƒSƒVƒbƒN 2/2/0/1/128; Small Fonts 3/2/0/2/128; Small Fonts 3/2/0/2/128; ‚l‚r ƒSƒVƒbƒN 4/3/0/2/128; Small Fonts 5/4/0/3/128; Small Fonts 6/5/0/4/128; ‚l‚r ƒSƒVƒbƒN 7/6/0/4/128; Small Fonts 8/7/0/5/128; ‚l‚r ƒSƒVƒbƒN 9/8/0/5/128; Small Fonts 10/8/0/6/128; Small Fonts 11/9/0/7/128;
+  01 12: Terminal 12/10/0/8/255; Courier 13/11/0/8/0; ‚l‚r ƒSƒVƒbƒN 14/12/0/7/128; FixedSys 15/12/3/8/0; Courier 16/13/0/9/0; ‚l‚r ƒSƒVƒbƒN 17/15/0/9/128; FixedSys 18/16/0/8/128; ‚l‚r ƒSƒVƒbƒN 19/16/0/10/128; Courier 20/16/0/12/0; ‚l‚r ƒSƒVƒbƒN 21/18/0/11/128; Terminal 22/20/0/10/128; ‚l‚r ƒSƒVƒbƒN 23/20/0/12/128;
+  01 24: ‚l‚r ƒSƒVƒbƒN 24/21/0/12/128; ‚l‚r ƒSƒVƒbƒN 25/21/0/13/128; ‚l‚r ƒSƒVƒbƒN 26/22/0/13/128; ‚l‚r ƒSƒVƒbƒN 27/23/0/14/128; ‚l‚r ƒSƒVƒbƒN 28/24/0/14/128; ‚l‚r ƒSƒVƒbƒN 29/25/0/15/128; ‚l‚r ƒSƒVƒbƒN 30/26/0/15/128; ‚l‚r ƒSƒVƒbƒN 31/27/0/16/128; ‚l‚r ƒSƒVƒbƒN 31/27/0/16/128; ‚l‚r ƒSƒVƒbƒN 33/28/0/17/128; ‚l‚r ƒSƒVƒbƒN 34/29/0/17/128; ‚l‚r ƒSƒVƒbƒN 35/30/0/18/128;
+  01 36: ‚l‚r ƒSƒVƒbƒN 36/31/0/18/128; ‚l‚r ƒSƒVƒbƒN 37/32/0/19/128; ‚l‚r ƒSƒVƒbƒN 38/33/0/19/128; ‚l‚r ƒSƒVƒbƒN 39/34/0/20/128; ‚l‚r ƒSƒVƒbƒN 40/34/0/20/128; ‚l‚r ƒSƒVƒbƒN 41/35/0/21/128; ‚l‚r ƒSƒVƒbƒN 42/36/0/21/128; ‚l‚r ƒSƒVƒbƒN 43/37/0/22/128; ‚l‚r ƒSƒVƒbƒN 44/38/0/22/128; ‚l‚r ƒSƒVƒbƒN 45/39/0/23/128; ‚l‚r ƒSƒVƒbƒN 46/40/0/23/128; ‚l‚r ƒSƒVƒbƒN 47/40/0/24/128;
+  01 48: ‚l‚r ƒSƒVƒbƒN 48/41/0/24/128;
+  10 -48: ‚l‚r ‚o–¾’© 48/41/0/20/128; ‚l‚r ‚o–¾’© 47/40/0/19/128; ‚l‚r ‚o–¾’© 46/40/0/19/128; ‚l‚r ‚o–¾’© 45/39/0/18/128; ‚l‚r ‚o–¾’© 44/38/0/18/128; ‚l‚r ‚o–¾’© 43/37/0/18/128; ‚l‚r ‚o–¾’© 42/36/0/17/128; ‚l‚r ‚o–¾’© 41/35/0/17/128; ‚l‚r ‚o–¾’© 40/34/0/16/128; ‚l‚r ‚o–¾’© 39/34/0/16/128; ‚l‚r ‚o–¾’© 38/33/0/16/128; ‚l‚r ‚o–¾’© 37/32/0/15/128;
+  10 -36: ‚l‚r ‚o–¾’© 36/31/0/15/128; ‚l‚r ‚o–¾’© 35/30/0/14/128; ‚l‚r ‚o–¾’© 34/29/0/14/128; ‚l‚r ‚o–¾’© 33/28/0/14/128; MS Serif 35/27/3/16/0; ‚l‚r ‚o–¾’© 31/27/0/13/128; ‚l‚r ‚o–¾’© 30/26/0/12/128; ‚l‚r ‚o–¾’© 29/25/0/12/128; ‚l‚r ‚o–¾’© 28/24/0/11/128; ‚l‚r ‚o–¾’© 27/23/0/11/128; ‚l‚r ‚o–¾’© 26/22/0/11/128; ‚l‚r ‚o–¾’© 25/21/0/10/128;
+  10 -24: MS Serif 27/21/3/12/0; ‚l‚r ‚o–¾’© 23/20/0/9/128; ‚l‚r ‚o–¾’© 22/19/0/9/128; ‚l‚r ‚o–¾’© 21/18/0/9/128; ‚l‚r ‚o–¾’© 20/17/0/8/128; ‚l‚r ‚o–¾’© 19/16/0/8/128; MS Serif 21/16/3/9/0; ‚l‚r ‚o–¾’© 17/15/0/7/128; MS Serif 19/15/3/8/0; ‚l‚r ‚o–¾’© 15/13/0/6/128; ‚l‚r ‚o–¾’© 14/12/0/6/128; MS Serif 16/13/3/6/0;
+  10 -12: ‚l‚r ‚o–¾’© 12/10/0/5/128; MS Serif 13/11/2/5/0; ‚l‚r ‚o–¾’© 10/9/0/4/128; MS Serif 11/9/2/5/0; MS Serif 10/8/2/4/0; ‚l‚r ‚o–¾’© 7/6/0/3/128; ‚l‚r ‚o–¾’© 6/5/0/2/128; ‚l‚r ‚o–¾’© 5/4/0/2/128; ‚l‚r ‚o–¾’© 4/3/0/2/128; ‚l‚r ‚o–¾’© 3/3/0/1/128; ‚l‚r ‚o–¾’© 2/2/0/1/128; ‚l‚r ‚o–¾’© 2/2/0/1/128;
+  10 0: MS Serif 19/15/3/8/0; ‚l‚r ‚o–¾’© 2/2/0/1/128; ‚l‚r ‚o–¾’© 2/2/0/1/128; ‚l‚r ‚o–¾’© 3/3/0/1/128; ‚l‚r ‚o–¾’© 4/3/0/2/128; ‚l‚r ‚o–¾’© 5/4/0/2/128; ‚l‚r ‚o–¾’© 6/5/0/2/128; ‚l‚r ‚o–¾’© 7/6/0/3/128; ‚l‚r ‚o–¾’© 8/7/0/3/128; ‚l‚r ‚o–¾’© 9/8/0/4/128; MS Serif 10/8/2/4/0; MS Serif 11/9/2/5/0;
+  10 12: ‚l‚r ‚o–¾’© 12/10/0/5/128; MS Serif 13/11/2/5/0; ‚l‚r ‚o–¾’© 14/12/0/6/128; ‚l‚r ‚o–¾’© 15/13/0/6/128; MS Serif 16/13/3/6/0; ‚l‚r ‚o–¾’© 17/15/0/7/128; ‚l‚r ‚o–¾’© 18/15/0/7/128; MS Serif 19/15/3/8/0; ‚l‚r ‚o–¾’© 20/17/0/8/128; MS Serif 21/16/3/9/0; ‚l‚r ‚o–¾’© 22/19/0/9/128; ‚l‚r ‚o–¾’© 23/20/0/9/128;
+  10 24: ‚l‚r ‚o–¾’© 24/21/0/10/128; ‚l‚r ‚o–¾’© 25/21/0/10/128; ‚l‚r ‚o–¾’© 26/22/0/11/128; MS Serif 27/21/3/12/0; ‚l‚r ‚o–¾’© 28/24/0/11/128; ‚l‚r ‚o–¾’© 29/25/0/12/128; ‚l‚r ‚o–¾’© 30/26/0/12/128; ‚l‚r ‚o–¾’© 31/27/0/13/128; ‚l‚r ‚o–¾’© 31/27/0/13/128; ‚l‚r ‚o–¾’© 33/28/0/14/128; ‚l‚r ‚o–¾’© 34/29/0/14/128; MS Serif 35/27/3/16/0;
+  10 36: ‚l‚r ‚o–¾’© 36/31/0/15/128; ‚l‚r ‚o–¾’© 37/32/0/15/128; ‚l‚r ‚o–¾’© 38/33/0/16/128; ‚l‚r ‚o–¾’© 39/34/0/16/128; ‚l‚r ‚o–¾’© 40/34/0/16/128; ‚l‚r ‚o–¾’© 41/35/0/17/128; ‚l‚r ‚o–¾’© 42/36/0/17/128; ‚l‚r ‚o–¾’© 43/37/0/18/128; ‚l‚r ‚o–¾’© 44/38/0/18/128; ‚l‚r ‚o–¾’© 45/39/0/18/128; ‚l‚r ‚o–¾’© 46/40/0/19/128; ‚l‚r ‚o–¾’© 47/40/0/19/128;
+  10 48: ‚l‚r ‚o–¾’© 48/41/0/20/128;
+  20 -48: Arial 55/45/7/21/0; Arial 53/43/6/21/0; Arial 52/42/6/20/0; Arial 50/40/5/20/0; Arial 50/40/6/19/0; Arial 49/39/6/19/0; Arial 47/38/5/19/0; Arial 47/38/6/18/0; Arial 45/36/5/18/0; Arial 44/35/5/17/0; Arial 43/34/5/17/0; Arial 42/34/5/16/0;
+  20 -36: Arial 41/33/5/16/0; Arial 40/32/5/15/0; Arial 39/32/5/15/0; Arial 38/31/5/15/0; MS Sans Serif 37/29/5/16/0; Arial 35/28/4/14/0; Arial 35/28/5/13/0; Arial 33/27/4/13/0; Arial 32/26/4/12/0; Arial 32/26/5/12/0; Arial 31/25/5/11/0; Arial 28/23/3/11/0;
+  20 -24: MS Sans Serif 29/23/5/12/0; Arial 26/21/3/10/0; Arial 25/20/3/10/0; Arial 24/19/3/9/0; Arial 23/19/3/9/0; Arial 22/18/3/8/0; MS Sans Serif 24/19/6/9/0; Arial 19/15/2/8/0; MS Sans Serif 20/16/4/8/0; Arial 17/14/2/7/0; Arial 16/13/2/6/0; MS Sans Serif 16/13/3/7/0;
+  20 -12: Arial 15/12/3/5/0; MS Sans Serif 13/11/2/5/0; Arial 13/10/3/4/0; Small Fonts 11/9/2/5/0; Small Fonts 10/8/2/4/0; Small Fonts 8/7/1/4/0; Arial 6/5/0/3/0; Small Fonts 6/5/1/3/0; Small Fonts 5/4/1/3/0; Small Fonts 3/2/0/1/0; Small Fonts 3/2/0/1/0; Arial 2/2/0/1/0;
+  20 0: MS Sans Serif 20/16/4/8/0; Arial 2/2/0/1/0; Small Fonts 3/2/0/1/0; Small Fonts 3/2/0/1/0; Arial 4/3/1/1/0; Small Fonts 5/4/1/3/0; Small Fonts 6/5/1/3/0; Arial 7/6/0/3/0; Small Fonts 8/7/1/4/0; Arial 7/6/0/3/0; Small Fonts 10/8/2/4/0; Small Fonts 11/9/2/5/0;
+  20 12: Arial 12/9/3/4/0; MS Sans Serif 13/11/2/5/0; Arial 14/11/3/5/0; Arial 15/12/3/5/0; MS Sans Serif 16/13/3/7/0; Arial 17/14/2/7/0; Arial 18/15/2/7/0; Arial 19/15/2/8/0; MS Sans Serif 20/16/4/8/0; Arial 21/17/3/8/0; Arial 22/18/3/8/0; Arial 23/19/3/9/0;
+  20 24: MS Sans Serif 24/19/6/9/0; Arial 25/20/3/10/0; Arial 26/21/3/10/0; Arial 27/21/3/11/0; Arial 28/23/3/11/0; MS Sans Serif 29/23/5/12/0; Arial 28/23/3/11/0; Arial 31/25/5/11/0; Arial 32/26/5/12/0; Arial 33/27/4/13/0; Arial 33/27/4/13/0; Arial 35/28/5/13/0;
+  20 36: Arial 36/29/4/14/0; MS Sans Serif 37/29/5/16/0; Arial 38/31/5/15/0; Arial 39/32/5/15/0; Arial 40/32/5/15/0; Arial 41/33/5/16/0; Arial 42/34/5/16/0; Arial 43/34/5/17/0; Arial 44/35/5/17/0; Arial 45/36/5/18/0; Arial 45/36/5/18/0; Arial 47/38/6/18/0;
+  20 48: Arial 47/38/5/19/0;
+no such font in character set 1, by pitch and family, bold at -11, -13 and -16, then by width at -16
+  00 bold: Arial 14/11/3/5/0; System 16/13/3/7/0; Arial 19/15/3/8/0;
+  00 widths 4, 5, 6, 7, 8, 9, 10 and 14: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/4/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/5/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/6/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; MS Serif 19/15/3/8/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/9/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/10/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/14/128;
+  01 bold: Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 18/13/2/10/0;
+  01 widths 4, 5, 6, 7, 8, 9, 10 and 14: ‚l‚r ƒSƒVƒbƒN 16/14/0/4/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/5/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/6/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/7/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; Courier 16/13/0/9/0; ‚l‚r ƒSƒVƒbƒN 16/14/0/10/128; ‚l‚r ƒSƒVƒbƒN 16/14/0/14/128;
+  10 bold: Times New Roman 13/11/2/5/0; Times New Roman 15/12/2/6/0; Times New Roman 19/15/3/7/0;
+  10 widths 4, 5, 6, 7, 8, 9, 10 and 14: ‚l‚r ‚o–¾’© 16/14/0/4/128; ‚l‚r ‚o–¾’© 16/14/0/5/128; ‚l‚r ‚o–¾’© 16/14/0/6/128; ‚l‚r ‚o–¾’© 16/14/0/7/128; MS Serif 19/15/3/8/0; ‚l‚r ‚o–¾’© 16/14/0/9/128; ‚l‚r ‚o–¾’© 16/14/0/10/128; ‚l‚r ‚o–¾’© 16/14/0/14/128;
+  20 bold: Arial 14/11/3/5/0; System 16/13/3/7/0; Arial 19/15/3/8/0;
+  20 widths 4, 5, 6, 7, 8, 9, 10 and 14: Arial 17/14/1/4/0; Arial 17/14/1/5/0; Arial 17/14/1/6/0; Arial 18/15/2/7/0; MS Sans Serif 20/16/4/8/0; Arial 17/14/1/9/0; Arial 17/14/1/10/0; Arial 18/15/2/14/0;
+sizes
+  ‚l‚r ƒSƒVƒbƒN, by height: height/ascent/average/widest
+    -48:48/41/24/48 -47:47/40/24/47 -46:46/40/23/46 -45:45/39/23/45 -44:44/38/22/44 -43:43/37/22/43 -42:42/36/21/42 -41:41/35/21/41 -40:40/34/20/40 -39:39/34/20/39 -38:38/33/19/38 -37:37/32/19/37 -36:36/31/18/36 -35:35/30/18/35 -34:34/29/17/34 -33:33/28/17/33 -32:33/28/16/32 -31:31/27/16/31 -30:30/26/15/30 -29:29/25/15/29 -28:28/24/14/28 -27:27/23/14/27 -26:26/22/13/26 -25:25/21/13/25 -24:24/21/12/24 -23:23/20/12/23 -22:22/19/11/22 -21:21/18/11/21 -20:20/17/10/20 -19:19/16/10/19 -18:18/15/9/18 -17:17/15/9/17 -16:16/14/8/16 -15:15/13/8/15 -14:14/12/7/14 -13:13/11/7/13 -12:12/10/6/12 -11:11/9/6/11 -10:10/9/5/10 -9:9/8/5/9 -8:8/7/4/8 -7:7/6/4/7 -6:6/5/3/6 -5:5/4/3/5 -4:4/3/2/4 -3:3/3/2/3 -2:2/2/1/2 -1:1/1/1/1 0:16/14/8/16 1:1/1/1/1 2:2/2/1/2 3:3/3/2/3 4:4/3/2/4 5:5/4/3/5 6:6/5/3/6 7:7/6/4/7 8:8/7/4/8 9:9/8/5/9 10:10/9/5/10 11:11/9/6/11 12:12/10/6/12 13:13/11/7/13 14:14/12/7/14 15:15/13/8/15 16:16/14/8/16 17:17/15/9/17 18:18/15/9/18 19:19/16/10/19 20:20/17/10/20 21:21/18/11/21 22:22/19/11/22 23:23/20/12/23 24:24/21/12/24 25:25/21/13/25 26:26/22/13/26 27:27/23/14/27 28:28/24/14/28 29:29/25/15/29 30:30/26/15/30 31:31/27/16/31 32:31/27/16/31 33:33/28/17/33 34:34/29/17/34 35:35/30/18/35 36:36/31/18/36 37:37/32/19/37 38:38/33/19/38 39:39/34/20/39 40:40/34/20/40 41:41/35/21/41 42:42/36/21/42 43:43/37/22/43 44:44/38/22/44 45:45/39/23/45 46:46/40/23/46 47:47/40/24/47 48:48/41/24/48
+  ‚l‚r ƒSƒVƒbƒN, at -16 by width: average/widest/half-width A/U+3042
+    1:1/2/1/2 2:2/4/2/4 3:3/6/3/6 4:4/8/4/8 5:5/10/5/10 6:6/12/6/12 7:7/14/7/14 8:8/16/8/16 9:9/18/9/18 10:10/20/10/20 11:11/22/11/22 12:12/24/12/24 13:13/26/13/26 14:14/28/14/28 15:15/30/15/30 16:16/32/16/32 17:17/34/17/34 18:18/36/18/36 19:19/38/19/38 20:20/40/20/40 21:21/42/21/42 22:22/44/22/44 23:23/46/23/46 24:24/48/24/48
+  ‚l‚r ƒSƒVƒbƒN, widths at -256 from 20h, then of the second bytes from 40h by first byte
+    00: 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128
+    81: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    82: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    83: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    84: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    88: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    98: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+  ‚l‚r ƒSƒVƒbƒN, other widths than those scaled and rounded, by size
+  ‚l‚r ‚oƒSƒVƒbƒN, by height: height/ascent/average/widest
+    -48:48/41/20/54 -47:47/40/20/53 -46:46/40/19/51 -45:45/39/19/50 -44:44/38/18/49 -43:43/37/18/48 -42:42/36/18/47 -41:41/35/17/46 -40:40/34/17/45 -39:39/34/16/44 -38:38/33/16/42 -37:37/32/15/41 -36:36/31/15/40 -35:35/30/15/39 -34:34/29/14/38 -33:33/28/14/37 -32:33/28/13/36 -31:31/27/13/35 -30:30/26/13/34 -29:29/25/12/32 -28:28/24/12/31 -27:27/23/11/30 -26:26/22/11/29 -25:25/21/10/28 -24:24/21/10/27 -23:23/20/10/26 -22:22/19/9/25 -21:21/18/9/23 -20:20/17/8/22 -19:19/16/8/21 -18:18/15/8/20 -17:17/15/7/19 -16:16/14/7/18 -15:15/13/6/17 -14:14/12/6/16 -13:13/11/5/15 -12:12/10/5/13 -11:11/9/5/12 -10:10/9/4/11 -9:9/8/4/10 -8:8/7/3/9 -7:7/6/3/8 -6:6/5/3/7 -5:5/4/2/6 -4:4/3/2/4 -3:3/3/1/3 -2:2/2/1/2 -1:1/1/0/32767 0:16/14/7/18 1:1/1/0/32767 2:2/2/1/2 3:3/3/1/3 4:4/3/2/4 5:5/4/2/6 6:6/5/3/7 7:7/6/3/8 8:8/7/3/9 9:9/8/4/10 10:10/9/4/11 11:11/9/5/12 12:12/10/5/13 13:13/11/5/15 14:14/12/6/16 15:15/13/6/17 16:16/14/7/18 17:17/15/7/19 18:18/15/8/20 19:19/16/8/21 20:20/17/8/22 21:21/18/9/23 22:22/19/9/25 23:23/20/10/26 24:24/21/10/27 25:25/21/10/28 26:26/22/11/29 27:27/23/11/30 28:28/24/12/31 29:29/25/12/32 30:30/26/13/34 31:31/27/13/35 32:31/27/13/35 33:33/28/14/37 34:34/29/14/38 35:35/30/15/39 36:36/31/15/40 37:37/32/15/41 38:38/33/16/42 39:39/34/16/44 40:40/34/17/45 41:41/35/17/46 42:42/36/18/47 43:43/37/18/48 44:44/38/18/49 45:45/39/19/50 46:46/40/19/51 47:47/40/20/53 48:48/41/20/54
+  ‚l‚r ‚oƒSƒVƒbƒN, at -16 by width: average/widest/half-width A/U+3042
+    1:1/2/1/2 2:2/5/3/4 3:3/8/4/6 4:4/10/6/8 5:5/13/7/10 6:6/15/8/12 7:7/18/10/15 8:8/20/11/17 9:9/23/13/19 10:10/26/14/21 11:11/28/16/24 12:12/31/17/25 13:13/33/18/27 14:14/36/20/30 15:15/38/22/32 16:16/41/23/34 17:17/44/24/36 18:18/46/26/39 19:19/48/27/40 20:20/51/28/42 21:21/54/30/45 22:22/56/32/47 23:23/59/33/49 24:24/61/34/51
+  ‚l‚r ‚oƒSƒVƒbƒN, widths at -256 from 20h, then of the second bytes from 40h by first byte
+    00: 78 56 128 128 128 128 152 52 78 78 128 128 52 128 52 128 128 128 128 128 128 128 128 128 128 128 52 52 128 128 128 116 171 162 163 170 166 145 141 174 164 63 139 153 138 190 164 181 158 181 160 154 151 164 162 190 154 151 145 86 129 86 106 78 106 122 127 128 127 128 78 118 128 54 56 118 54 188 128 130 127 127 89 118 90 128 122 166 118 122 117 60 60 60 106 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 140 134 114 123 120 132 134 129 112 128 164 158 145 160 153 163 144 167 138 159 134 170 151 163 165 142 135 154 154 154 118 165 153 148 166 126 163 132 140 157 164 155 116 169 130 156 170 164 133 143 131 168 145 143 151 144 64 59 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113
+    81: 170 170 170 170 170 128 128 128 256 256 128 128 128 128 128 128 256 256 191 191 188 179 256 256 256 256 256 246 256 128 256 256 256 256 256 256 256 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 128 128 128 256 256 256 256 256
+    82: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 175 175 175 175 175 175 175 175 175 175 256 256 256 256 256 256 256 183 199 190 194 182 162 198 197 70 155 193 161 239 197 206 182 206 194 190 158 197 183 251 167 166 166 256 256 256 256 256 256 147 154 144 154 144 76 148 159 64 64 152 64 240 159 155 155 154 97 146 86 159 131 199 133 127 130 256 256 256 256 191 241 206 242 154 181 192 231 206 242 256 256 216 231 151 209 242 251 204 229 196 226 196 196 246 251 256 256 236 246 236 236 221 231 206 244 245 231 231 196 226 231 241 256 256 256 256 256 256 246 246 246 256 256 256 256 256 256 256 256 256 228 256 251 251 206 216 256 216 251 186 221 206 191 221 256 216 221 256 256 256 219 246 256 256 256 256 256 256 256 256 256 256 256
+    83: 194 230 167 211 193 241 190 229 207 239 211 236 246 247 206 241 238 246 204 228 256 256 230 230 231 247 234 251 206 226 196 236 233 246 188 221 236 227 246 166 181 241 233 211 238 181 256 256 256 196 221 221 206 226 226 242 242 242 236 244 244 231 171 250 184 230 206 251 208 246 161 186 207 191 256 218 221 196 241 256 256 206 221 246 186 199 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    84: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    88: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    98: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+  ‚l‚r ‚oƒSƒVƒbƒN, other widths than those scaled and rounded, by size
+    9:815B=8 9:82AE=8 9:82B0=8 9:82B7=8 9:82B8=8 9:82BC=8 9:82C3=8 9:82D0=8 9:82D1=8 9:82D2=8 9:82DE=8 9:82DF=8
+    9:82E4=8 9:82F1=8 9:8340=8 9:8343=8 9:8346=8 9:8348=8 9:834A=8 9:834C=8 9:8351=8 9:835B=8 9:8361=8 9:8366=8
+    9:836B=8 9:8384=8 9:8386=8 9:8387=8 9:8389=8 9:8394=8 11:82BF=10 11:82E6=10 11:82E9=10 11:82EC=10 11:8363=10 11:8372=10
+    11:8373=10 11:838D=10 11:8393=10 12:00B9=8 13:00B1=7 13:00B4=7 13:00BA=6 13:00C0=6 13:00C6=7 13:00CD=7 13:00D8=6 13:82AE=10
+    13:82B0=12 13:82B8=12 13:82C3=11 13:82DE=12 13:82DF=12 13:82E4=12 13:82F0=10 13:8340=9 13:8343=10 13:8346=9 13:8348=10 13:834A=10
+    13:835B=12 13:8360=11 13:836A=11 13:836B=10 13:8384=12 13:8389=10 15:00B0=9 15:00B4=8 15:00BA=7 15:00BE=9 15:00C0=7 15:00C5=9
+    15:00C6=8 15:00D8=7 15:82AE=11 15:82B0=14 15:82B4=12 15:82B8=14 15:82C3=13 15:82C7=12 15:82DE=14 15:82DF=14 15:82E4=14 15:82F0=12
+    15:8346=10 15:8348=11 15:835B=14 15:835D=12 15:8360=13 15:836A=13 15:8375=12 15:8376=12 15:8384=14 15:8389=11 16:00BA=9 16:00C0=9
+    20:00B9=13
+  MS UI Gothic, by height: height/ascent/average/widest
+    -48:48/41/20/54 -47:47/40/20/53 -46:46/40/19/51 -45:45/39/19/50 -44:44/38/18/49 -43:43/37/18/48 -42:42/36/18/47 -41:41/35/17/46 -40:40/34/17/45 -39:39/34/16/44 -38:38/33/16/42 -37:37/32/15/41 -36:36/31/15/40 -35:35/30/15/39 -34:34/29/14/38 -33:33/28/14/37 -32:33/28/13/36 -31:31/27/13/35 -30:30/26/13/34 -29:29/25/12/32 -28:28/24/12/31 -27:27/23/11/30 -26:26/22/11/29 -25:25/21/10/28 -24:24/21/10/27 -23:23/20/10/26 -22:22/19/9/25 -21:21/18/9/23 -20:20/17/8/22 -19:19/16/8/21 -18:18/15/8/20 -17:17/15/7/19 -16:16/14/7/18 -15:15/13/6/17 -14:14/12/6/16 -13:13/11/5/15 -12:12/10/5/13 -11:11/9/5/12 -10:10/9/4/11 -9:9/8/4/10 -8:8/7/3/9 -7:7/6/3/8 -6:6/5/3/7 -5:5/4/2/6 -4:4/3/2/4 -3:3/3/1/3 -2:2/2/1/2 -1:1/1/0/32767 0:16/14/7/18 1:1/1/0/32767 2:2/2/1/2 3:3/3/1/3 4:4/3/2/4 5:5/4/2/6 6:6/5/3/7 7:7/6/3/8 8:8/7/3/9 9:9/8/4/10 10:10/9/4/11 11:11/9/5/12 12:12/10/5/13 13:13/11/5/15 14:14/12/6/16 15:15/13/6/17 16:16/14/7/18 17:17/15/7/19 18:18/15/8/20 19:19/16/8/21 20:20/17/8/22 21:21/18/9/23 22:22/19/9/25 23:23/20/10/26 24:24/21/10/27 25:25/21/10/28 26:26/22/11/29 27:27/23/11/30 28:28/24/12/31 29:29/25/12/32 30:30/26/13/34 31:31/27/13/35 32:31/27/13/35 33:33/28/14/37 34:34/29/14/38 35:35/30/15/39 36:36/31/15/40 37:37/32/15/41 38:38/33/16/42 39:39/34/16/44 40:40/34/17/45 41:41/35/17/46 42:42/36/18/47 43:43/37/18/48 44:44/38/18/49 45:45/39/19/50 46:46/40/19/51 47:47/40/20/53 48:48/41/20/54
+  MS UI Gothic, at -16 by width: average/widest/half-width A/U+3042
+    1:1/2/1/2 2:2/5/3/3 3:3/8/4/5 4:4/10/6/7 5:5/13/7/9 6:6/15/8/11 7:7/18/10/13 8:8/20/11/15 9:9/23/13/16 10:10/26/14/18 11:11/28/16/20 12:12/31/17/22 13:13/33/18/24 14:14/36/20/26 15:15/38/22/28 16:16/41/23/29 17:17/44/24/31 18:18/46/26/33 19:19/48/27/35 20:20/51/28/37 21:21/54/30/39 22:22/56/32/41 23:23/59/33/42 24:24/61/34/44
+  MS UI Gothic, widths at -256 from 20h, then of the second bytes from 40h by first byte
+    00: 78 56 128 128 128 128 152 52 78 78 128 128 52 128 52 128 128 128 128 128 128 128 128 128 128 128 52 52 128 128 128 116 171 162 163 170 166 145 141 174 164 63 139 153 138 190 164 181 158 181 160 154 151 164 162 190 154 151 145 86 129 86 106 78 106 122 127 128 127 128 78 118 128 54 56 118 54 188 128 130 127 127 89 118 90 128 122 166 118 122 117 60 60 60 106 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 140 134 114 123 120 132 134 129 112 128 164 158 145 160 153 163 144 167 138 159 134 170 151 163 165 142 135 154 154 154 118 165 153 148 166 126 163 132 140 157 164 155 116 169 130 156 170 164 133 143 131 168 145 143 151 144 64 59 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113 113
+    81: 170 170 170 170 170 128 128 128 256 256 128 128 128 128 128 128 256 256 191 191 188 179 256 256 256 256 256 209 256 128 256 256 256 256 256 256 256 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 128 128 128 256 256 256 256 256
+    82: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 175 175 175 175 175 175 175 175 175 175 256 256 256 256 256 256 256 183 199 190 194 182 162 198 197 70 155 193 161 239 197 206 182 206 194 190 158 197 183 251 167 166 166 256 256 256 256 256 256 147 154 144 154 144 76 148 159 64 64 152 64 240 159 155 155 154 97 146 86 159 131 199 133 127 130 256 256 256 256 163 209 169 209 121 153 161 201 169 209 209 213 193 205 129 161 209 213 177 197 177 197 185 185 217 217 217 217 191 204 201 201 195 201 161 201 209 201 209 161 189 219 201 217 227 209 219 219 219 209 213 213 209 209 209 209 209 209 219 219 219 193 227 209 209 195 177 217 169 219 153 193 177 161 195 227 195 177 217 219 219 193 209 256 256 256 256 256 256 256 256 256 256 256
+    83: 150 193 145 185 150 190 153 193 169 196 183 205 209 213 177 197 201 209 177 197 209 213 209 213 196 209 209 213 193 205 177 185 201 201 148 188 205 196 209 181 185 205 191 185 209 169 217 217 213 167 181 189 173 193 193 209 209 209 209 213 209 193 153 209 177 193 169 209 169 209 129 161 177 150 209 193 185 149 193 209 209 181 191 201 148 169 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    84: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    88: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    98: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+  MS UI Gothic, other widths than those scaled and rounded, by size
+  ‚l‚r –¾’©, by height: height/ascent/average/widest
+    -48:48/41/24/48 -47:47/40/24/47 -46:46/40/23/46 -45:45/39/23/45 -44:44/38/22/44 -43:43/37/22/43 -42:42/36/21/42 -41:41/35/21/41 -40:40/34/20/40 -39:39/34/20/39 -38:38/33/19/38 -37:37/32/19/37 -36:36/31/18/36 -35:35/30/18/35 -34:34/29/17/34 -33:33/28/17/33 -32:33/28/16/32 -31:31/27/16/31 -30:30/26/15/30 -29:29/25/15/29 -28:28/24/14/28 -27:27/23/14/27 -26:26/22/13/26 -25:25/21/13/25 -24:24/21/12/24 -23:23/20/12/23 -22:22/19/11/22 -21:21/18/11/21 -20:20/17/10/20 -19:19/16/10/19 -18:18/15/9/18 -17:17/15/9/17 -16:16/14/8/16 -15:15/13/8/15 -14:14/12/7/14 -13:13/11/7/13 -12:12/10/6/12 -11:11/9/6/11 -10:10/9/5/10 -9:9/8/5/9 -8:8/7/4/8 -7:7/6/4/7 -6:6/5/3/6 -5:5/4/3/5 -4:4/3/2/4 -3:3/3/2/3 -2:2/2/1/2 -1:1/1/1/1 0:16/14/8/16 1:1/1/1/1 2:2/2/1/2 3:3/3/2/3 4:4/3/2/4 5:5/4/3/5 6:6/5/3/6 7:7/6/4/7 8:8/7/4/8 9:9/8/5/9 10:10/9/5/10 11:11/9/6/11 12:12/10/6/12 13:13/11/7/13 14:14/12/7/14 15:15/13/8/15 16:16/14/8/16 17:17/15/9/17 18:18/15/9/18 19:19/16/10/19 20:20/17/10/20 21:21/18/11/21 22:22/19/11/22 23:23/20/12/23 24:24/21/12/24 25:25/21/13/25 26:26/22/13/26 27:27/23/14/27 28:28/24/14/28 29:29/25/15/29 30:30/26/15/30 31:31/27/16/31 32:31/27/16/31 33:33/28/17/33 34:34/29/17/34 35:35/30/18/35 36:36/31/18/36 37:37/32/19/37 38:38/33/19/38 39:39/34/20/39 40:40/34/20/40 41:41/35/21/41 42:42/36/21/42 43:43/37/22/43 44:44/38/22/44 45:45/39/23/45 46:46/40/23/46 47:47/40/24/47 48:48/41/24/48
+  ‚l‚r –¾’©, at -16 by width: average/widest/half-width A/U+3042
+    1:1/2/1/2 2:2/4/2/4 3:3/6/3/6 4:4/8/4/8 5:5/10/5/10 6:6/12/6/12 7:7/14/7/14 8:8/16/8/16 9:9/18/9/18 10:10/20/10/20 11:11/22/11/22 12:12/24/12/24 13:13/26/13/26 14:14/28/14/28 15:15/30/15/30 16:16/32/16/32 17:17/34/17/34 18:18/36/18/36 19:19/38/19/38 20:20/40/20/40 21:21/42/21/42 22:22/44/22/44 23:23/46/23/46 24:24/48/24/48
+  ‚l‚r –¾’©, widths at -256 from 20h, then of the second bytes from 40h by first byte
+    00: 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128
+    81: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    82: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    83: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    84: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    88: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    98: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+  ‚l‚r –¾’©, other widths than those scaled and rounded, by size
+  ‚l‚r ‚o–¾’©, by height: height/ascent/average/widest
+    -48:48/41/20/52 -47:47/40/19/51 -46:46/40/19/50 -45:45/39/18/49 -44:44/38/18/47 -43:43/37/18/46 -42:42/36/17/45 -41:41/35/17/44 -40:40/34/16/43 -39:39/34/16/42 -38:38/33/16/41 -37:37/32/15/40 -36:36/31/15/39 -35:35/30/14/38 -34:34/29/14/37 -33:33/28/14/36 -32:33/28/13/35 -31:31/27/13/33 -30:30/26/12/32 -29:29/25/12/31 -28:28/24/11/30 -27:27/23/11/29 -26:26/22/11/28 -25:25/21/10/27 -24:24/21/10/26 -23:23/20/9/25 -22:22/19/9/24 -21:21/18/9/23 -20:20/17/8/22 -19:19/16/8/20 -18:18/15/7/19 -17:17/15/7/18 -16:16/14/7/17 -15:15/13/6/16 -14:14/12/6/15 -13:13/11/5/14 -12:12/10/5/13 -11:11/9/5/12 -10:10/9/4/11 -9:9/8/4/10 -8:8/7/3/9 -7:7/6/3/8 -6:6/5/2/6 -5:5/4/2/5 -4:4/3/2/4 -3:3/3/1/3 -2:2/2/1/2 -1:1/1/0/32767 0:16/14/7/17 1:1/1/0/32767 2:2/2/1/2 3:3/3/1/3 4:4/3/2/4 5:5/4/2/5 6:6/5/2/6 7:7/6/3/8 8:8/7/3/9 9:9/8/4/10 10:10/9/4/11 11:11/9/5/12 12:12/10/5/13 13:13/11/5/14 14:14/12/6/15 15:15/13/6/16 16:16/14/7/17 17:17/15/7/18 18:18/15/7/19 19:19/16/8/20 20:20/17/8/22 21:21/18/9/23 22:22/19/9/24 23:23/20/9/25 24:24/21/10/26 25:25/21/10/27 26:26/22/11/28 27:27/23/11/29 28:28/24/11/30 29:29/25/12/31 30:30/26/12/32 31:31/27/13/33 32:31/27/13/33 33:33/28/14/36 34:34/29/14/37 35:35/30/14/38 36:36/31/15/39 37:37/32/15/40 38:38/33/16/41 39:39/34/16/42 40:40/34/16/43 41:41/35/17/44 42:42/36/17/45 43:43/37/18/46 44:44/38/18/47 45:45/39/18/49 46:46/40/19/50 47:47/40/19/51 48:48/41/20/52
+  ‚l‚r ‚o–¾’©, at -16 by width: average/widest/half-width A/U+3042
+    1:1/2/1/2 2:2/5/3/4 3:3/7/4/5 4:4/10/6/8 5:5/12/7/10 6:6/15/9/11 7:7/17/11/14 8:8/20/12/16 9:9/22/13/18 10:10/25/15/19 11:11/27/17/22 12:12/29/18/24 13:13/32/19/26 14:14/35/21/28 15:15/37/23/30 16:16/39/24/32 17:17/42/25/34 18:18/44/27/36 19:19/46/29/38 20:20/49/30/40 21:21/52/32/42 22:22/54/33/44 23:23/57/35/46 24:24/59/36/48
+  ‚l‚r ‚o–¾’©, widths at -256 from 20h, then of the second bytes from 40h by first byte
+    00: 78 78 118 128 128 128 157 78 78 78 128 128 78 128 78 128 128 128 128 128 128 128 128 128 128 128 78 78 128 128 128 128 186 170 159 179 177 153 153 182 185 74 99 171 150 205 170 196 144 196 154 129 160 177 170 223 168 160 144 85 128 85 78 78 78 116 128 119 128 121 65 121 128 62 62 126 62 180 128 128 128 128 94 106 90 128 122 154 120 122 116 62 56 62 128 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 147 135 123 124 134 146 136 141 112 136 170 157 150 141 166 167 151 153 137 160 138 167 167 152 166 138 147 163 150 163 116 170 160 152 166 137 170 134 153 170 157 166 115 160 136 166 163 166 142 147 120 170 151 147 153 157 61 58 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112 112
+    81: 170 170 170 170 170 128 128 128 256 256 128 128 128 128 128 128 256 256 166 205 167 180 256 256 256 256 256 256 256 128 256 256 256 256 256 256 256 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 128 128 128 256 256 256 256 256
+    82: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 159 159 159 159 159 159 159 159 159 159 256 256 256 256 256 256 256 206 183 195 208 184 176 205 220 92 92 206 173 256 214 213 174 213 186 176 184 219 197 250 187 199 168 256 256 256 256 256 256 136 147 136 147 139 99 143 157 75 75 146 75 224 157 147 147 147 106 120 108 157 139 200 147 144 128 256 256 256 256 193 226 192 244 130 158 180 230 205 256 242 243 203 229 165 206 234 251 193 222 193 226 199 199 256 256 256 256 236 246 232 243 231 231 219 256 256 231 241 180 216 231 243 256 256 243 248 256 256 256 256 256 256 256 256 256 256 256 242 251 251 211 256 256 244 194 224 256 214 239 176 201 196 164 203 252 221 205 244 242 252 219 242 256 256 256 256 256 256 256 256 256 256 256
+    83: 192 228 171 199 181 205 206 241 207 241 225 237 227 231 191 226 226 239 203 221 244 246 231 231 210 231 238 243 193 219 201 233 247 242 188 217 236 231 256 151 181 249 233 206 236 179 250 250 250 168 218 216 216 242 242 256 256 256 226 236 236 238 156 221 173 241 202 237 203 241 153 180 196 156 251 213 201 179 206 247 246 201 221 226 178 196 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    84: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    88: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+    98: 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256 256
+  ‚l‚r ‚o–¾’©, other widths than those scaled and rounded, by size
+    9:82A4=8 9:82AD=8 9:82B0=8 9:82BC=8 9:82DA=8 9:82DB=8 9:82DC=8 9:82E0=8 9:8348=8 9:8355=8 9:8387=8 9:838B=8
+    9:8391=8 11:00DF=3 11:82C1=8 11:82EB=10 11:8353=10 11:8380=10 11:8393=10 13:00A7=6 13:00B1=7 13:00B7=7 13:00B8=6 13:00C9=6
+    13:00CC=7 13:00CE=7 13:00DC=7 13:00DD=7 13:82A4=7 13:82B0=12 13:82B2=10 13:82C1=10 13:82DA=12 13:82DB=12 13:82DC=10 13:82E0=9
+    13:82F0=10 13:8348=10 13:835D=10 13:835F=11 13:8363=10 13:836A=11 13:8387=7 13:838B=12 14:00B8=8 14:00C9=8 15:00A7=7 15:00B7=8
+    15:00CC=8 15:00DC=8 15:82A0=12 15:82AD=9 15:82B0=14 15:82B2=12 15:82B4=12 15:82C1=12 15:82DA=14 15:82DB=14 15:82F0=12 15:8348=11
+    15:834F=12 15:8350=12 15:835D=12 15:835F=13 15:8363=12 15:836A=13 15:837A=12 15:8387=8 15:838B=14 15:8394=12 16:00A7=9
+outline metrics from otmfsSelection to otmptUnderscorePosition, and the names
+  ‚l‚r ƒSƒVƒbƒN -256 400 0: 1, overhang 0, panose 02 0B 06 09 07 02 05 08 02 04
+    64 0 1 0 0 256 220 -36 0 128 64 0 220 256 -35 220 -36 0 25 128 128 0 92 128 128 0 220 13 66 19 -17
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | Microsoft:‚l‚r ƒSƒVƒbƒN:1997
+  ‚l‚r ƒSƒVƒbƒN -24 700 1: 1, overhang 1, panose 02 0B 06 09 07 02 05 08 02 04
+    64 0 1 0 0 256 21 -3 0 12 6 0 21 24 -3 21 -3 0 25 12 12 0 9 12 12 0 21 1 6 2 -2
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | Microsoft:‚l‚r ƒSƒVƒbƒN:1997
+  ‚l‚r ‚oƒSƒVƒbƒN -256 400 0: 1, overhang 0, panose 02 0B 06 00 07 02 05 08 02 04
+    64 0 1 0 0 256 220 -36 0 128 64 -31 220 255 -35 220 -36 0 25 128 128 0 92 128 128 0 220 13 66 19 -17
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | Microsoft:‚l‚r ‚oƒSƒVƒbƒN:1997
+  ‚l‚r ‚oƒSƒVƒbƒN -24 700 1: 1, overhang 1, panose 02 0B 06 00 07 02 05 08 02 04
+    64 0 1 0 0 256 21 -3 0 12 6 -3 21 24 -3 21 -3 0 25 12 12 0 9 12 12 0 21 1 6 2 -2
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | Microsoft:‚l‚r ‚oƒSƒVƒbƒN:1997
+  MS UI Gothic -256 400 0: 1, overhang 0, panose 02 0B 06 00 07 02 05 08 02 04
+    64 0 1 0 0 256 220 -36 0 128 64 -31 220 255 -35 220 -36 0 25 128 128 0 92 128 128 0 220 13 66 19 -17
+    MS UI Gothic | MS UI Gothic | •W€ | Microsoft:MS UI Gothic:1997
+  MS UI Gothic -24 700 1: 1, overhang 1, panose 02 0B 06 00 07 02 05 08 02 04
+    64 0 1 0 0 256 21 -3 0 12 6 -3 21 24 -3 21 -3 0 25 12 12 0 9 12 12 0 21 1 6 2 -2
+    MS UI Gothic | MS UI Gothic | •W€ | Microsoft:MS UI Gothic:1997
+  ‚l‚r –¾’© -256 400 0: 1, overhang 0, panose 02 02 06 09 04 02 05 08 03 04
+    64 0 1 0 0 256 220 -36 0 128 64 0 220 256 -35 220 -36 0 25 128 128 0 92 128 128 0 220 13 66 12 -24
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | Microsoft:‚l‚r –¾’©:1997
+  ‚l‚r –¾’© -24 700 1: 1, overhang 1, panose 02 02 06 09 04 02 05 08 03 04
+    64 0 1 0 0 256 21 -3 0 12 6 0 21 24 -3 21 -3 0 25 12 12 0 9 12 12 0 21 1 6 1 -2
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | Microsoft:‚l‚r –¾’©:1997
+  ‚l‚r ‚o–¾’© -256 400 0: 1, overhang 0, panose 02 02 06 00 04 02 05 08 03 04
+    64 0 1 0 0 256 220 -36 0 128 64 -21 220 255 -35 220 -36 0 25 128 128 0 92 128 128 0 220 13 66 12 -24
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | Microsoft:‚l‚r ‚o–¾’©:1997
+  ‚l‚r ‚o–¾’© -24 700 1: 1, overhang 1, panose 02 02 06 00 04 02 05 08 03 04
+    64 0 1 0 0 256 21 -3 0 12 6 -2 21 24 -3 21 -3 0 25 12 12 0 9 12 12 0 21 1 6 1 -2
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | Microsoft:‚l‚r ‚o–¾’©:1997
+ABC widths
+  ‚l‚r ƒSƒVƒbƒN -16: 48=1 0/7/1; 20=1 0/8/0; B1=1 0/7/1; 82A0=1 1/13/2; 8D91=1 0/14/2; 8141=1 0/3/13; 8140=1 0/16/0; 81=1 2/2/4; 8100=1 6/4/6; A082=1 6/4/6; 80=1 2/2/4;
+  ‚l‚r ƒSƒVƒbƒN -48: 48=1 2/20/2; 20=1 0/0/24; B1=1 1/21/2; 82A0=1 7/37/4; 8D91=1 4/39/5; 8141=1 5/12/31; 8140=1 0/0/48; 81=1 9/6/9; 8100=1 19/10/19; A082=1 19/10/19; 80=1 9/6/9;
+  ‚l‚r ‚oƒSƒVƒbƒN -16: 48=1 1/8/1; 20=1 0/1/4; B1=1 0/9/1; 82A0=1 0/13/2; 8D91=1 0/14/2; 8141=1 0/3/8; 8140=1 0/1/10; 81=1 1/3/3; 8100=1 6/4/6; A082=1 6/4/6; 80=1 1/3/3;
+  ‚l‚r ‚oƒSƒVƒbƒN -48: 48=1 3/24/4; 20=1 0/0/15; B1=1 2/26/2; 82A0=1 4/38/3; 8D91=1 4/39/5; 8141=1 5/12/15; 8140=1 0/0/32; 81=1 8/6/7; 8100=1 19/10/19; A082=1 19/10/19; 80=1 8/6/7;
+  MS UI Gothic -16: 48=1 1/8/1; 20=1 0/1/4; B1=1 0/9/1; 82A0=1 0/12/1; 8D91=1 0/14/2; 8141=1 0/3/8; 8140=1 0/1/10; 81=1 1/3/3; 8100=1 6/4/6; A082=1 6/4/6; 80=1 1/3/3;
+  MS UI Gothic -48: 48=1 3/24/4; 20=1 0/0/15; B1=1 2/26/2; 82A0=1 4/33/2; 8D91=1 4/39/5; 8141=1 5/12/15; 8140=1 0/0/32; 81=1 8/6/7; 8100=1 19/10/19; A082=1 19/10/19; 80=1 8/6/7;
+  ‚l‚r –¾’© -16: 48=1 0/7/1; 20=1 0/8/0; B1=1 0/7/1; 82A0=1 1/13/2; 8D91=1 1/14/1; 8141=1 0/3/13; 8140=1 0/16/0; 81=1 2/3/3; 8100=1 6/4/6; A082=1 6/4/6; 80=1 2/3/3;
+  ‚l‚r –¾’© -48: 48=1 1/22/1; 20=1 0/0/24; B1=1 1/21/2; 82A0=1 6/38/4; 8D91=1 5/41/2; 8141=1 4/11/33; 8140=1 0/0/48; 81=1 8/7/9; 8100=1 19/10/19; A082=1 19/10/19; 80=1 8/7/9;
+  ‚l‚r ‚o–¾’© -16: 48=1 0/10/2; 20=1 0/1/4; B1=1 0/9/1; 82A0=1 0/13/1; 8D91=1 1/14/1; 8141=1 0/3/8; 8140=1 -3/1/13; 81=1 1/3/3; 8100=1 6/4/6; A082=1 6/4/6; 80=1 1/3/3;
+  ‚l‚r ‚o–¾’© -48: 48=1 2/30/3; 20=1 0/0/15; B1=1 2/26/1; 82A0=1 2/38/2; 8D91=1 5/41/2; 8141=1 4/11/17; 8140=1 0/0/32; 81=1 6/8/7; 8100=1 19/10/19; A082=1 19/10/19; 80=1 6/8/7;
+bold
+  ‚l‚r ƒSƒVƒbƒN -12: overhang 1 average 7 widest 13, H 8 15 22 29, GetTextExtentExPoint 8 15 22 29, DrawText 29, 8D91 82A0: 27, B1 B2 B3: 22
+  ‚l‚r ‚oƒSƒVƒbƒN -12: overhang 1 average 6 widest 14, H 10 19 28 37, GetTextExtentExPoint 10 19 28 37, DrawText 37, 8D91 82A0: 26, B1 B2 B3: 26
+  MS UI Gothic -12: overhang 1 average 6 widest 14, H 10 19 28 37, GetTextExtentExPoint 10 19 28 37, DrawText 37, 8D91 82A0: 25, B1 B2 B3: 26
+  ‚l‚r –¾’© -12: overhang 1 average 7 widest 13, H 8 15 22 29, GetTextExtentExPoint 8 15 22 29, DrawText 29, 8D91 82A0: 27, B1 B2 B3: 22
+  ‚l‚r ‚o–¾’© -12: overhang 1 average 6 widest 14, H 11 21 31 41, GetTextExtentExPoint 11 21 31 41, DrawText 41, 8D91 82A0: 26, B1 B2 B3: 25
+  MS Sans Serif -11: overhang 1 average 6 widest 12, H 10 19 28 37, GetTextExtentExPoint 10 19 28 37, DrawText 37, 8D91 82A0: 17, B1 B2 B3: 16
+  System 0: overhang 1 average 9 widest 17, H 13 25 37 49, GetTextExtentExPoint 13 25 37 49, DrawText 49, 8D91 82A0: 35, B1 B2 B3: 31
+  Courier 13: overhang 1 average 9 widest 9, H 10 19 28 37, GetTextExtentExPoint 10 19 28 37, DrawText 37, 8D91 82A0: 37, B1 B2 B3: 28
+  Arial -16: overhang 0 average 8 widest 43, H 12 24 36 48, GetTextExtentExPoint 12 24 36 48, DrawText 48, 8D91 82A0: 24, B1 B2 B3: 19
+  Courier New -16: overhang 0 average 10 widest 12, H 10 20 30 40, GetTextExtentExPoint 10 20 30 40, DrawText 40, 8D91 82A0: 40, B1 B2 B3: 30
+dialogs of 400 by 400 units
+  ‚l‚r ‚oƒSƒVƒbƒN 9: 700 by 600
+  ‚l‚r ƒSƒVƒbƒN 9: 600 by 600
+  MS UI Gothic 9: 700 by 600
+  MS Sans Serif 8: 600 by 650
+  MS Sans Serif 10: 800 by 800
+  System 10: 800 by 900
+  MS Shell Dlg 8: 600 by 650
+  Helv 8: 600 by 650
+names in character set 128 at -16, by pitch and family
+  "No Such Font": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "MS Sans Serif": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "Arial": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "MS Gothic": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "Tms Rmn": [00] Tms Rmn 19/15/3/8/0; [01] Tms Rmn 19/15/3/8/0; [02] Tms Rmn 19/15/3/8/0; [10] Tms Rmn 19/15/3/8/0; [11] Tms Rmn 19/15/3/8/0; [12] Tms Rmn 19/15/3/8/0; [20] Tms Rmn 19/15/3/8/0; [21] Tms Rmn 19/15/3/8/0; [22] Tms Rmn 19/15/3/8/0; [30] Tms Rmn 19/15/3/8/0; [31] Tms Rmn 19/15/3/8/0; [32] Tms Rmn 19/15/3/8/0; [40] Tms Rmn 19/15/3/8/0; [41] Tms Rmn 19/15/3/8/0; [50] Tms Rmn 19/15/3/8/0;
+no such font in character set 128, pitch and family 20 then 22, by height, then bold
+  20 400: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/4/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/6/128; [-16] System 18/16/0/8/128; [-18] System 18/16/0/8/128; [-20] System 18/16/0/8/128; [-24] System 18/16/0/8/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/13/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/20/128; [0] System 18/16/0/8/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [16] System 18/16/0/8/128; [24] System 18/16/0/8/128;
+  22 400: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/4/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/6/128; [-16] System 18/16/0/8/128; [-18] System 18/16/0/8/128; [-20] System 18/16/0/8/128; [-24] System 18/16/0/8/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/13/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/20/128; [0] System 18/16/0/8/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [16] System 18/16/0/8/128; [24] System 18/16/0/8/128;
+  20 700: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/5/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/6/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/6/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/7/128; [-16] System 18/16/0/9/128; [-18] System 18/16/0/9/128; [-20] System 18/16/0/9/128; [-24] System 18/16/0/9/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/14/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/21/128; [0] System 18/16/0/9/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [16] System 18/16/0/9/128; [24] System 18/16/0/9/128;
+  22 700: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/5/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/6/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/6/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/7/128; [-16] System 18/16/0/9/128; [-18] System 18/16/0/9/128; [-20] System 18/16/0/9/128; [-24] System 18/16/0/9/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/14/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/21/128; [0] System 18/16/0/9/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [16] System 18/16/0/9/128; [24] System 18/16/0/9/128;
+no such font, bold at -16, by pitch and family: character set 1 with precision 4, then 128 with 0
+  00: Arial 19/15/3/8/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  01: Courier New 18/13/2/10/0; ‚l‚r ƒSƒVƒbƒN 16/14/0/9/128;
+  02: Arial 19/15/3/8/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  10: Times New Roman 19/15/3/7/0; ‚l‚r ‚o–¾’© 16/14/0/8/128;
+  11: ‚l‚r –¾’© 16/14/0/9/128; ‚l‚r –¾’© 16/14/0/9/128;
+  12: Times New Roman 19/15/3/7/0; ‚l‚r ‚o–¾’© 16/14/0/8/128;
+  20: Arial 19/15/3/8/0; System 18/16/0/9/128;
+  21: FixedSys 18/16/0/9/128; FixedSys 18/16/0/9/128;
+  22: Arial 19/15/3/8/0; System 18/16/0/9/128;
+  30: Courier New 18/13/2/10/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  31: Courier New 18/13/2/10/0; ‚l‚r ƒSƒVƒbƒN 16/14/0/9/128;
+  32: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  40: Comic Sans MS 23/18/7/8/0; System 18/16/0/9/128;
+  41: FixedSys 18/16/0/9/128; FixedSys 18/16/0/9/128;
+  50: Marlett 16/16/0/16/2; System 18/16/0/9/128;
+fonts of windows
+  caption: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  small caption: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  menu: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  status: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  message: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  icon title: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+extended dialogs of 400 by 400 units
+  ‚l‚r ‚oƒSƒVƒbƒN 9 0: 700 by 600
+    its font: "‚l‚r ‚oƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 32, gives ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128;
+  ‚l‚r ‚oƒSƒVƒbƒN 9 1: 700 by 600
+    its font: "‚l‚r ‚oƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 32, gives ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128;
+  ‚l‚r ‚oƒSƒVƒbƒN 9 128: 700 by 600
+    its font: "‚l‚r ‚oƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 32, gives ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128;
+  ‚l‚r ƒSƒVƒbƒN 9 0: 600 by 600
+    its font: "‚l‚r ƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 31, gives ‚l‚r ƒSƒVƒbƒN 12/10/0/6/128;
+  ‚l‚r ƒSƒVƒbƒN 9 1: 600 by 600
+    its font: "‚l‚r ƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 31, gives ‚l‚r ƒSƒVƒbƒN 12/10/0/6/128;
+  ‚l‚r ƒSƒVƒbƒN 9 128: 600 by 600
+    its font: "‚l‚r ƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 31, gives ‚l‚r ƒSƒVƒbƒN 12/10/0/6/128;
+  MS UI Gothic 9 0: 700 by 600
+    its font: "MS UI Gothic" -12 weight 400 charset 128 pitch 32, gives MS UI Gothic 12/10/0/5/128;
+  MS UI Gothic 9 1: 700 by 600
+    its font: "MS UI Gothic" -12 weight 400 charset 128 pitch 32, gives MS UI Gothic 12/10/0/5/128;
+  MS UI Gothic 9 128: 700 by 600
+    its font: "MS UI Gothic" -12 weight 400 charset 128 pitch 32, gives MS UI Gothic 12/10/0/5/128;
+  MS Sans Serif 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 10 0: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 22, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 1: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 22, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 128: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 22, gives MS Sans Serif 16/13/3/7/0;
+  System 10 0: 800 by 900
+    its font: "System" -13 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128;
+  System 10 1: 800 by 900
+    its font: "System" -13 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128;
+  System 10 128: 800 by 900
+    its font: "System" -13 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128;
+  MS Shell Dlg 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+fonts listed by name and character set: name, full name, style, script
+  "‚l‚r ƒSƒVƒbƒN" 1
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ƒSƒVƒbƒN" 128
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚oƒSƒVƒbƒN" 1
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚oƒSƒVƒbƒN" 128
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "MS UI Gothic" 1
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "MS UI Gothic" 128
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r –¾’©" 1
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r –¾’©" 128
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚o–¾’©" 1
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚o–¾’©" 128
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "" 128
+    System |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    @System |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    FixedSys |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    @FixedSys |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    Terminal |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    @Terminal |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    Small Fonts |  | - | -: charset 128 weight 400 italic 0 height 3 type 1
+    @Small Fonts |  | - | -: charset 128 weight 400 italic 0 height 3 type 1
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r ƒSƒVƒbƒN | @‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r ‚oƒSƒVƒbƒN | @‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @MS UI Gothic | @MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r –¾’© | @‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r ‚o–¾’© | @‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "System" 1
+    System |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    System |  | - | -: charset 0 weight 700 italic 0 height 16 type 1
+  "Small Fonts" 1
+    Small Fonts |  | - | -: charset 0 weight 400 italic 0 height 3 type 1
+    Small Fonts |  | - | -: charset 128 weight 400 italic 0 height 3 type 1
+where an edit control's characters are, text 82A0 82A2 H 8D91 824F i i
+  ‚l‚r ƒSƒVƒbƒN 400 128: 0 8 16 24 32 40 48 56 64 72 80 -1
+  ‚l‚r ƒSƒVƒbƒN 700 128: 0 17 17 34 34 43 60 60 77 77 86 -1
+  ‚l‚r ‚oƒSƒVƒbƒN 400 128: 0 7 15 22 30 40 47 56 63 67 70 -1
+  ‚l‚r ‚oƒSƒVƒbƒN 700 128: 0 8 16 24 32 43 51 60 68 72 76 -1
+  MS UI Gothic 400 128: 0 7 13 20 26 36 43 52 59 63 66 -1
+  MS UI Gothic 700 128: 0 8 14 22 28 39 47 56 64 68 72 -1
+  Arial 400 0: 1 5 9 13 22 33 45 49 53 65 69 -1
+  Arial 700 0: 1 5 9 13 22 34 46 50 54 66 70 -1
+characters of one and two bytes by GetCharWidth, GetCharWidth32, GetCharABCWidths and GetGlyphOutline
+  ‚l‚r ƒSƒVƒbƒN -16: 48=1 8, 0 -99, abc 8, outline 0 8; B1=1 8, 0 -99, abc 8, outline 0 8; 81=1 8, 0 -99, abc 8, outline 0 8; 82A0=1 16, 0 -99, abc 16, outline 0 16; 8141=1 16, 0 -99, abc 16, outline 0 16; 8100=1 16, 0 -99, abc 16, outline 0 16; A082=1 16, 0 -99, abc 16, outline 0 16; 10048=1 8, 0 -99, abc 8, outline 0 8;
+  ‚l‚r ‚oƒSƒVƒbƒN -16: 48=1 10, 0 -99, abc 10, outline 0 10; B1=1 10, 0 -99, abc 10, outline 0 10; 81=1 7, 0 -99, abc 7, outline 0 7; 82A0=1 15, 0 -99, abc 15, outline 0 15; 8141=1 11, 0 -99, abc 11, outline 0 11; 8100=1 16, 0 -99, abc 16, outline 0 16; A082=1 16, 0 -99, abc 16, outline 0 16; 10048=1 10, 0 -99, abc 10, outline 0 10;
+  Arial -16: 48=1 10, 0 -99, abc 10, outline 0 10; B1=1 10, 0 -99, abc 10, outline 0 10; 81=1 7, 0 -99, abc 7, outline 0 7; 82A0=1 15, 0 -99, abc 15, outline 0 15; 8141=1 11, 0 -99, abc 11, outline 0 11; 8100=1 16, 0 -99, abc 16, outline 0 16; A082=1 16, 0 -99, abc 16, outline 0 16; 10048=1 10, 0 -99, abc 10, outline 0 10;
+  System 0: 48=1 11, 0 -99, abc 65436, outline -1 367; B1=1 10, 0 -99, abc 65436, outline -1 367; 81=1 8, 0 -99, abc 65436, outline -1 367; 82A0=1 8, 0 -99, abc 65436, outline -1 367; 8141=1 8, 0 -99, abc 65436, outline -1 367; 8100=1 8, 0 -99, abc 65436, outline -1 367; A082=1 8, 0 -99, abc 65436, outline -1 367; 10048=1 11, 0 -99, abc 65436, outline -1 367;
+characters of two bytes that aren't 256 wide at -256, but for the rows 81h to 84h
+  ‚l‚r ƒSƒVƒbƒN: 0 characters
+  ‚l‚r ‚oƒSƒVƒbƒN: 0 characters
+  MS UI Gothic: 0 characters
+  ‚l‚r ‚o–¾’©: 0 characters
+done

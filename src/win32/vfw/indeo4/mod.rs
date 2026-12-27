@@ -1,9 +1,10 @@
-//! Indeo Video Interactive 4 (IV41), the codec of Intel's that Windows
-//! 98 installs (IR41_32.AX and IR41_32.DLL): a picture in YVU9 (a luma
-//! plane, and two chroma planes of a quarter of its width and height),
-//! each plane cut into tiles of macroblocks, coded as transformed and
-//! quantized blocks with motion compensation from the frame before. The
-//! luma plane can be split into four Haar wavelet bands ("scalability").
+//! Indeo Video Interactive 4 (IV41), the codec of Intel's that games
+//! install as IR41_32.DLL, and that Windows 98 SE has as IR41_32.AX: a
+//! picture in YVU9 (a luma plane, and two chroma planes of a quarter of
+//! its width and height), each plane cut into tiles of macroblocks, coded
+//! as transformed and quantized blocks with motion compensation from the
+//! frame before. The luma plane can be split into four Haar wavelet bands
+//! ("scalability").
 //!
 //! The decoder follows FFmpeg's (libavcodec/indeo4.c and ivi.c, LGPL 2.1
 //! or later):
@@ -1548,8 +1549,29 @@ mod tests {
     }
 
     #[test]
-    fn the_predefined_codebooks_build() {
-        assert_eq!(static_vlcs().len(), 16);
+    fn the_header_selects_the_codebook_and_leaves_the_next_bits_for_the_decoder() {
+        // With no selector, 0101 starts with macroblock symbol 0
+        // (one bit) or block symbol 5 (0 followed by 101).
+        for (blocks, symbol, used) in [(false, 0, 1), (true, 5, 4)] {
+            let mut bits = Bits::new(&[0b1010]);
+            let table = read_huffman(&mut bits, false, blocks).unwrap();
+            assert_eq!(table.read(&mut bits).unwrap(), symbol);
+            assert_eq!(bits.count(), used);
+        }
+
+        // Block table 1 takes two bits after the leading zero. The
+        // selector 1 (low bit first), code 011 and next code 000.
+        let mut bits = Bits::new(&[0b0011_0001, 0]);
+        let table = read_huffman(&mut bits, true, true).unwrap();
+        assert_eq!(table.read(&mut bits).unwrap(), 3);
+        assert_eq!(table.read(&mut bits).unwrap(), 0);
+        assert_eq!(bits.count(), 9);
+    }
+
+    #[test]
+    fn a_custom_codebook_with_no_rows_is_refused() {
+        let mut bits = Bits::new(&[7]);
+        assert!(read_huffman(&mut bits, true, false).is_err());
     }
 
     /// A writer of bits, from the low bit of each byte up.

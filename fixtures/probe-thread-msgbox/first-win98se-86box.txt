@@ -1,0 +1,41 @@
+main fg=main active=main focus=main
+nothing first
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+GetMessage first
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+thread timer first
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+box owned by main first, closed by a message
+box up fg=box active=box focus=other
+before fg=main active=none focus=none
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+box owned by main first, closed by Enter
+box up fg=box active=box focus=other
+before fg=main active=none focus=none
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+box with no owner first
+box up fg=box active=box focus=other
+before fg=main active=none focus=none
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+main window disabled and enabled first
+before fg=main active=none focus=none
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+hidden window shown with ShowWindow
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+hidden window shown with SetWindowPos
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+box with no owner first, closed by Enter
+box up fg=box active=box focus=other
+before fg=main active=none focus=none
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+done

@@ -462,21 +462,16 @@ impl Setup {
     }
 
     /// Whether a host can take vertices through this transform: none
-    /// of blended matrices, a back lit by itself, coordinates the card
-    /// makes or puts through a matrix, point sizes and clip planes of
-    /// the program's. It allocates nothing, so a draw asks it before
-    /// it asks the host (`Host::transforms`, which may compile a
-    /// program) and before `hosted` builds the transform.
+    /// of blended matrices, a back lit by itself, point sizes and clip
+    /// planes of the program's. It allocates nothing, so a draw asks
+    /// it before it asks the host (`Host::transforms`, which may
+    /// compile a program) and before `hosted` builds the transform.
     pub fn hostable(&self) -> bool {
         self.two_sided == 0
             && self.blend == 0
             && self.point_size.is_none()
             && self.user.is_empty()
             && self.slots.len() <= SLOTS
-            && self
-                .slots
-                .iter()
-                .all(|s| s.generate == 0 && s.matrix.is_none())
             && self.fvf.words <= u8::MAX as usize
     }
 
@@ -507,6 +502,7 @@ impl Setup {
             lights: self.lighting.as_ref().map(|lighting| {
                 Box::new(lighting.hosted(&self.normals[0], self.normalize))
             }),
+            coords: self.hosted_coords(),
             layout: gpu::Layout {
                 words: self.fvf.words as u8,
                 normal: self.fvf.normal,
@@ -515,6 +511,29 @@ impl Setup {
                 sets,
             },
         })
+    }
+
+    /// How a host makes the coordinates of the slots, or None when
+    /// every slot takes its set as it is.
+    fn hosted_coords(&self) -> Option<Box<gpu::Coords>> {
+        let made = |s: &Slot| s.generate != 0 || s.matrix.is_some();
+        if !self.slots.iter().any(made) {
+            return None;
+        }
+        let mut generate = [0; SLOTS];
+        let mut matrices = [None; SLOTS];
+        for (i, slot) in self.slots.iter().enumerate() {
+            generate[i] = slot.generate;
+            matrices[i] = slot.matrix;
+        }
+        let normals = &self.normals[0];
+        Some(Box::new(gpu::Coords {
+            generate,
+            matrices,
+            normals: std::array::from_fn(|i| normals[i / 3][i % 3]),
+            normalize: self.normalize,
+            local_viewer: self.local_viewer,
+        }))
     }
 
     /// Whether the triangle of `v` shows its back, which has colours

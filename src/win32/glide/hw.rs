@@ -20,7 +20,9 @@
 //! one, which a swap moves to the next one (leftOverlayBuf). Textures
 //! take the memory below the buffers, above where the desktop's picture
 //! ends. Closing gives the display back (`display::give_back`): the
-//! desktop's mode, repainted, or text mode.
+//! mode of the DirectDraw program that has exclusive mode again, where
+//! it is its own and fits, or else the desktop's mode, repainted, or
+//! text mode.
 //! The linear frame buffer is the tiled aperture of BAR1 from the
 //! buffers' start (lfbMemoryConfig), rows of 4096 bytes, as 3dfx's
 //! library had it; writes through the pixel pipeline and in other
@@ -31,6 +33,7 @@ use super::state;
 use crate::cpu::Cpu;
 use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::{self as b, render3d};
+use crate::voodoo::float_triangle::{FloatTriangle, MAX_WRITES};
 use crate::voodoo::regs::*;
 use crate::win32::ddraw::display;
 use crate::win32::memory::{MEM_MAPPED, PAGE, PAGE_READWRITE, SHARED, SYSTEM, USER, WRITABLE};
@@ -120,13 +123,21 @@ pub fn write_f(cpu: &mut Cpu, chips: u32, reg: usize, value: f32) {
     write(cpu, chips, reg, value.to_bits());
 }
 
-/// Float registers written one after another, `(chips, reg, value)` each
-/// as `write_f` writes it, in one call into the bus
-/// (`Bus::voodoo_write_run`): a triangle's parameters and its command.
-pub fn write_f_run<const N: usize>(cpu: &mut Cpu, writes: &FixedVec<(u32, usize, f32), N>) {
+/// Draw a triangle: handed to a Banshee or Voodoo3 whole, or where that
+/// could be told from its register writes (`voodoo::float_triangle`),
+/// written.
+pub fn triangle(cpu: &mut Cpu, t: &FloatTriangle) {
+    if !cpu.bus.voodoo_float_triangle(t) {
+        write_triangle(cpu, t);
+    }
+}
+
+/// A triangle's register writes, each as `write_f` makes it, in one call
+/// into the bus (`Bus::voodoo_write_run`).
+pub(super) fn write_triangle(cpu: &mut Cpu, t: &FloatTriangle) {
     let banshee = banshee(cpu);
-    let mut run = FixedVec::<(u32, u32), N>::new((0, 0));
-    for &(chips, reg, value) in writes.iter() {
+    let mut run = FixedVec::<(u32, u32), MAX_WRITES>::new((0, 0));
+    for (reg, chips, value) in t.writes() {
         run.push((offset_on(banshee, chips, reg), value.to_bits()));
     }
     cpu.bus.voodoo_write_run(&run);
@@ -188,6 +199,28 @@ pub fn lfb_write(cpu: &mut Cpu, offset: u32, value: u32, mask: u32) {
         (0x40_0000, 0x3F_FFFC)
     };
     cpu.bus.voodoo_write(base + (offset & span), value, mask);
+}
+
+/// Write whole dwords of the linear frame buffer from byte `offset` on,
+/// one after another, as `lfb_write` writes each with every byte. A run
+/// that would wrap at the end of the window goes a dword at a time.
+pub fn lfb_write_run(cpu: &mut Cpu, offset: u32, data: &[u32]) {
+    let (base, span) = if banshee(cpu) {
+        (0x100_0000, 0xFF_FFFC)
+    } else {
+        (0x40_0000, 0x3F_FFFC)
+    };
+    let Some(last) = (4 * data.len() as u32).checked_sub(4) else {
+        return;
+    };
+    let start = offset & span;
+    if start + last > span {
+        for (i, &value) in (0..).zip(data) {
+            lfb_write(cpu, offset.wrapping_add(4 * i), value, u32::MAX);
+        }
+        return;
+    }
+    cpu.bus.voodoo_lfb_write_run(base + start, data);
 }
 
 /// Write a dword of texture unit `tmu`'s texture space on a Voodoo
@@ -812,6 +845,15 @@ fn reopen_banshee(cpu: &mut Cpu) -> bool {
     true
 }
 
+/// A DOS program that had the screen ended while Glide has the display
+/// of a Banshee or Voodoo3: the mode is set and the overlay shows the
+/// front buffer again. With no room for that, the display is given back.
+pub fn display_again(cpu: &mut Cpu) {
+    if state(cpu).screen.open {
+        reopen_banshee(cpu);
+    }
+}
+
 /// Point the overlay at the front buffer of the open display, over the
 /// picture of a mode with `pitch` bytes a row, and the aperture at the
 /// buffers (`set_aperture`).
@@ -884,8 +926,10 @@ pub fn close_display(cpu: &mut Cpu) {
     s.open = false;
 }
 
-/// Give the display back (`display::give_back`): the desktop's mode,
-/// repainted, or text mode, and the card's memory DirectDraw's again.
+/// Give the display back (`display::give_back`): the mode of the
+/// DirectDraw program that has exclusive mode again, or the desktop's
+/// mode, repainted, or text mode, and the card's memory DirectDraw's
+/// again.
 fn close_banshee(cpu: &mut Cpu) {
     display::give_back(cpu);
 }

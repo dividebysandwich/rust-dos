@@ -12,8 +12,11 @@
 //! its attributes changes nothing, and renaming one copies it. The
 //! directories on the way to the files show while the drive hasn't them,
 //! and are made on the drive when a file or directory is made in them.
-//! So does a directory shown with no files, C:\WINDOWS\FONTS, which
-//! every Windows has and setups copy their fonts into.
+//! So does a directory shown on its own, with system files or none,
+//! C:\WINDOWS\FONTS, which every Windows has and setups copy their
+//! fonts into. A directory of the drive with a long name can have system
+//! files too, as C:\Program Files\Accessories has WordPad and
+//! C:\Program Files\Internet Explorer has Internet Explorer.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +33,13 @@ pub(super) struct SystemFiles {
     /// (`show_system_dir`), named as in `dirs`: taking their files away
     /// leaves them shown.
     own_dirs: BTreeSet<String>,
+    /// The long names in capitals of the directories of `dirs` that have
+    /// one, with the DOS names they have there (`set_long_system_files`):
+    /// "C:\PROGRAM FILES\ACCESSORIES" and "C:\PROGRA~1\ACCESS~1".
+    long_dirs: BTreeMap<String, String>,
+    /// Programs that DOS's EXEC and the shell find by their full paths in
+    /// capitals while no directory shows them (`set_exec_programs`).
+    exec_programs: BTreeMap<String, Bytes>,
 }
 
 impl SystemFiles {
@@ -41,6 +51,25 @@ impl SystemFiles {
                 .dirs
                 .keys()
                 .any(|dir| dir == path || dir.starts_with(&format!("{}\\", path)))
+    }
+
+    /// `path`, fully qualified in capitals, in the DOS names `dirs` has:
+    /// each folder that it gives by the long name of one of `long_dirs` by
+    /// its DOS name, so "C:\PROGRAM FILES\ACCESS~1\A.TXT" is
+    /// "C:\PROGRA~1\ACCESS~1\A.TXT".
+    fn in_dos_names(&self, path: String) -> String {
+        let mut names: Vec<String> = path.split('\\').map(str::to_string).collect();
+        for (long, short) in &self.long_dirs {
+            let known = long.split('\\').zip(short.split('\\'));
+            for (name, (long, short)) in names.iter_mut().zip(known) {
+                if name == long {
+                    *name = short.to_string();
+                } else if name != short {
+                    break;
+                }
+            }
+        }
+        names.join("\\")
     }
 }
 
@@ -101,6 +130,68 @@ impl DiskController {
         self.host_dirs.forget();
     }
 
+    /// `set_system_files` for a directory of the drive whose path `dir`
+    /// has long names, "C:\Program Files\Accessories": its files show by
+    /// those names and by the DOS names the drive gives them. Where the
+    /// drive doesn't have the directory, none show. This takes away the
+    /// files that the directory of that long name showed before, at the
+    /// DOS names it had then.
+    pub fn set_long_system_files(&mut self, dir: &str, files: Vec<(String, Bytes)>) {
+        let long = dir.to_ascii_uppercase();
+        if let Some(before) = self.system_files.long_dirs.remove(&long) {
+            self.set_system_files(&before, Vec::new());
+        }
+        if files.is_empty() {
+            return;
+        }
+        let Some(short) = self.dos_names_of(dir) else {
+            return;
+        };
+        self.set_system_files(&short, files);
+        self.system_files.long_dirs.insert(long, short);
+    }
+
+    /// The path in capitals of the directory `dir`, fully qualified and
+    /// given by its long names, in the DOS names the drive has for them.
+    /// None when the drive doesn't have it.
+    fn dos_names_of(&self, dir: &str) -> Option<String> {
+        let (drive, rest) = dir.split_once('\\')?;
+        let mut path = drive.to_ascii_uppercase();
+        for name in rest.split('\\') {
+            let names = self.long_names(&format!("{path}\\"))?;
+            let (_, short) = names
+                .iter()
+                .find(|(long, _)| long.eq_ignore_ascii_case(name))?;
+            path = format!("{path}\\{}", short.to_ascii_uppercase());
+        }
+        self.real_is_directory(&path).then_some(path)
+    }
+
+    /// Programs (full path, contents) that DOS's EXEC and the shell's
+    /// search find and nothing else does: no directory lists them, and
+    /// opening one fails as for a file that isn't there. In place of those
+    /// set before; none takes them away. The built-in Windows' own
+    /// programs are such while it waits to start on demand
+    /// (`win32::dll_files::sync`), so that `C:\WINDOWS\NOTEPAD` starts it
+    /// on a machine that is otherwise plain DOS.
+    pub fn set_exec_programs(&mut self, programs: Vec<(String, Bytes)>) {
+        self.system_files.exec_programs = programs
+            .into_iter()
+            .map(|(path, data)| (path.to_ascii_uppercase(), data))
+            .collect();
+    }
+
+    /// The program `dos_path` names that only DOS's EXEC finds
+    /// (`set_exec_programs`).
+    pub(super) fn exec_program(&self, dos_path: &str) -> Option<Bytes> {
+        let programs = &self.system_files.exec_programs;
+        if programs.is_empty() {
+            return None;
+        }
+        let path = self.qualify_path(dos_path)?;
+        programs.get(&path.to_ascii_uppercase()).cloned()
+    }
+
     /// Show the directory `dir`, fully qualified, while `shown`, with no
     /// files of its own: a folder every Windows has, which setups copy
     /// into without making it, as Age of Empires II's copies its fonts to
@@ -110,7 +201,7 @@ impl DiskController {
     /// leaves the directory.
     pub fn show_system_dir(&mut self, dir: &str, shown: bool) {
         let dir = dir.trim_end_matches('\\').to_ascii_uppercase();
-        let SystemFiles { dirs, own_dirs } = &mut self.system_files;
+        let SystemFiles { dirs, own_dirs, .. } = &mut self.system_files;
         if shown {
             dirs.entry(dir.clone()).or_default();
             own_dirs.insert(dir);
@@ -134,6 +225,7 @@ impl DiskController {
         let Some(path) = self.qualify_path(dos_path) else {
             return false;
         };
+        let path = self.system_files.in_dos_names(path);
         self.system_files
             .leads_to_files(path.trim_end_matches('\\'))
     }
@@ -145,7 +237,7 @@ impl DiskController {
         if shown.dirs.is_empty() {
             return None;
         }
-        let path = self.qualify_path(dos_path)?;
+        let path = shown.in_dos_names(self.qualify_path(dos_path)?);
         let path = path.trim_end_matches('\\');
         let found = if let Some((dir, name)) = split(path)
             && let Some(data) = shown.dirs.get(dir).and_then(|files| files.get(name))
@@ -188,7 +280,7 @@ impl DiskController {
 
     /// Whether `dos_path` names a system file or directory the drive
     /// hasn't.
-    pub(crate) fn is_system_entry(&self, dos_path: &str) -> bool {
+    pub fn is_system_entry(&self, dos_path: &str) -> bool {
         self.shown(dos_path).is_some()
     }
 
@@ -267,6 +359,7 @@ impl DiskController {
         let Some(dir) = self.qualify_directory(spec) else {
             return listed;
         };
+        let dir = shown.in_dos_names(dir);
         let dir = dir.trim_end_matches('\\');
         let pattern = spec.rsplit(['\\', '/', ':']).next().unwrap_or("");
         let files = shown.dirs.get(dir);

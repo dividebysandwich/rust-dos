@@ -1,0 +1,137 @@
+GetVersion C0000A04
+_chkesp found, ordinal 176 is it
+MSVCRT.DLL 6.00.8397.0
+equal CMP: returned, registers kept, ESP kept, flags 044 before, 044 after
+ZF set, other arithmetic bits set: returned, registers kept, ESP kept, flags 8D5 before, 8D5 after
+handler 1: caller SP=EC BP=01 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=E4 BP=09 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=DC BP=11 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=D4 BP=19 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=CC BP=21 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=C4 BP=29 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=BC BP=31 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=B4 BP=39 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=AC BP=41 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=A4 BP=49 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=9C BP=51 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=94 BP=59 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=8C BP=61 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=84 BP=69 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=7C BP=71 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=74 BP=79 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=6C BP=81 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=64 BP=89 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=5C BP=91 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=54 BP=99 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=4C BP=A1 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=44 BP=A9 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=3C BP=B1 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=34 BP=B9 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=2C BP=C1 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=24 BP=C9 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=1C BP=D1 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=14 BP=D9 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=0C BP=E1 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=04 BP=E9 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=FC BP=F1 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=F4 BP=F9 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 000 after
+handler 1: caller SP=EC BP=01 in=891 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, sweep: returned, registers kept, ESP kept, flags 891 before, 004 after
+handler 1: caller SP=E0 BP=FE in=000 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, fixed stack: returned, registers kept, ESP kept, flags 000 before, 004 after
+handler 1: caller SP=E0 BP=FE in=001 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, fixed stack: returned, registers kept, ESP kept, flags 001 before, 004 after
+handler 1: caller SP=E0 BP=FC in=000 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, varied caller EBP: returned, registers kept, ESP kept, flags 000 before, 004 after
+handler 1: caller SP=E0 BP=00 in=000 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, varied caller EBP: returned, registers kept, ESP kept, flags 000 before, 004 after
+handler 1: caller SP=E0 BP=04 in=000 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, varied caller EBP: returned, registers kept, ESP kept, flags 000 before, 004 after
+handler 1: caller SP=E0 BP=FE in=894 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+ZF clear, fixed stack: returned, registers kept, ESP kept, flags 894 before, 004 after
+handler 1: caller SP=E0 BP=FE in=095 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+unequal CMP: returned, registers kept, ESP kept, flags 095 before, 004 after
+handler 1: caller SP=E0 BP=FE in=004 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=004
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+handler changed context: ECX changed to 89ABCDEF
+handler changed context: returned, registers changed, ESP kept, flags 004 before, 891 after
+filter 1: caller SP=E8 BP=FE in=004 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+filter continued: returned, registers kept, ESP kept, flags 004 before, 000 after
+filter 1: caller SP=E8 BP=FE in=004 code=80000003 in_chk=1 ip_delta=0 SP=-28 BP=-8 flags=000
+  reg_mask=3F ax_marker=0 bx_marker=0 cx_marker=0 slots=ISBDAPR
+filter changed context: ECX changed to 89ABCDEF
+filter changed context: returned, registers changed, ESP kept, flags 004 before, 891 after
+done

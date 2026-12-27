@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Square Soft, Inc/FINAL FANTASY VIII/FF8.exe": "1bf2869b42e08033232f4287fbdd51c6",
+   "Program Files/Square Soft, Inc/FINAL FANTASY VIII/binkw32.dll": "201df74c4c338e73c06dfb5da4e43e01",
+   "Program Files/Square Soft, Inc/FINAL FANTASY VIII/ff8input.cfg": "8ce246f3c0bc56ad5a72767ef37c006e",
+   "REGISTRY.REG": "cd87832fa0ea4adcc68d0dfb54afac6b"
+  },
+  "disc": {
+   ".": "835d75a25f2043789eea605250ff2652",
+   "Final Fantasy VIII (USA) (Disc 1).bin": "806061c5cb4471ead381d12ccaaaa509"
+  }
+ }
+}

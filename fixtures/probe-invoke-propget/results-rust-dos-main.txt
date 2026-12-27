@@ -1,0 +1,72 @@
+P.TLB was there
+GetTypeInfoOfGuid: 00000000
+Errors (VARIANT), flags 2, 0 args:
+    outer get_Errors
+  = 00000000, result vt 9 the inner object, argerr 65535
+Errors (VARIANT), flags 2, 1 args:
+  = 8002000E, result vt 0, argerr 65535
+Errors (VARIANT), flags 2, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+Errors (VARIANT), flags 3, 0 args:
+    outer get_Errors
+  = 00000000, result vt 9 the inner object, argerr 65535
+Errors (VARIANT), flags 3, 1 args:
+  = 8002000E, result vt 0, argerr 65535
+Errors (VARIANT), flags 3, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+Errors (VARIANT), flags 1, 0 args:
+  = 80020003, result vt 0, argerr 65535
+Errors (VARIANT), flags 1, 1 args:
+  = 80020003, result vt 0, argerr 65535
+Errors (VARIANT), flags 1, 2 args:
+  = 80020003, result vt 0, argerr 65535
+Obj (IDispatch*), flags 2, 0 args:
+    outer get_Obj
+  = 00000000, result vt 9 the inner object, argerr 65535
+Obj (IDispatch*), flags 2, 1 args:
+  = 8002000E, result vt 0, argerr 65535
+Obj (IDispatch*), flags 2, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+Obj (IDispatch*), flags 3, 0 args:
+    outer get_Obj
+  = 00000000, result vt 9 the inner object, argerr 65535
+Obj (IDispatch*), flags 3, 1 args:
+  = 8002000E, result vt 0, argerr 65535
+Obj (IDispatch*), flags 3, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+Obj (IDispatch*), flags 1, 0 args:
+  = 80020003, result vt 0, argerr 65535
+Obj (IDispatch*), flags 1, 1 args:
+  = 80020003, result vt 0, argerr 65535
+Obj (IDispatch*), flags 1, 2 args:
+  = 80020003, result vt 0, argerr 65535
+Num (long), flags 2, 0 args:
+    outer get_Num
+  = 00000000, result vt 3 value 42, argerr 65535
+Num (long), flags 2, 1 args:
+  = 8002000E, result vt 0, argerr 65535
+Num (long), flags 2, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+Num (long), flags 3, 0 args:
+    outer get_Num
+  = 00000000, result vt 3 value 42, argerr 65535
+Num (long), flags 3, 1 args:
+  = 8002000E, result vt 0, argerr 65535
+Num (long), flags 3, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+Num (long), flags 1, 0 args:
+  = 80020003, result vt 0, argerr 65535
+Num (long), flags 1, 1 args:
+  = 80020003, result vt 0, argerr 65535
+Num (long), flags 1, 2 args:
+  = 80020003, result vt 0, argerr 65535
+Errors (VARIANT), flags 2, 1 args, no result:
+  = 8002000E, result vt 0, argerr 65535
+Obj (IDispatch*), flags 3, 1 args, no result:
+  = 8002000E, result vt 0, argerr 65535
+Item (method, long), flags 1, 1 args:
+    outer Item(5)
+  = 00000000, result vt 3 value 205, argerr 65535
+Item (method, long), flags 1, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+done

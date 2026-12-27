@@ -1,8 +1,9 @@
-//! ToadForce, a PCI display adapter that never existed: rust-dos defines
-//! its registers, its memory, its command ring and its capabilities, and
-//! this module is the card. `docs/toadforce-spec.md` is its interface as
-//! a guest sees it, which the code and its tests follow chapter by
-//! chapter, and `docs/toadforce.md` says why it is shaped this way.
+//! ToadForce, an AGP display adapter that never existed: rust-dos
+//! defines its registers, its memory, its command ring and its
+//! capabilities, and this module is the card. `docs/toadforce-spec.md` is
+//! its interface as a guest sees it, which the code and its tests follow
+//! chapter by chapter, and `docs/toadforce.md` says why it is shaped this
+//! way.
 //!
 //! The card is three windows and an interrupt line:
 //!
@@ -44,10 +45,11 @@ pub mod regs;
 pub const SETUP_MARK: &str = "toadforce-opengl-setup";
 
 /// Why OpenGL doesn't draw the ToadForce after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the OpenGL renderer on this \
-    graphics driver last time, so the software renderer draws. A new graphics driver or a \
-    new rust-dos tries OpenGL again, as does a start with renderer=opengl";
+    graphics driver last time. A start with renderer=opengl tries it again (as does a new \
+    graphics driver or a new rust-dos)";
 
 use command::Command;
 pub use display::{Change, Live};
@@ -147,8 +149,12 @@ pub struct ToadForce {
 
 /// The version of the card's saved state, which a saved state's `TOAD`
 /// section and a recording (`capture`) carry. A change to what
-/// `state_fields!` below saves takes a new one.
-pub const STATE_VERSION: u16 = 5;
+/// `state_fields!` below saves takes a new one. 6 added the AGP command
+/// register (`pci::Config`).
+pub const STATE_VERSION: u16 = 6;
+/// The versions of the `TOAD` section a saved state loads from, the last
+/// the card's own: 5's card loads with its AGP command register at reset.
+pub const STATE_LOADS: [u16; 2] = [5, STATE_VERSION];
 
 /// How long a queued command waits at most, in nanoseconds of the
 /// emulated clock: well under a frame, so that a picture drawn straight
@@ -311,6 +317,14 @@ impl ToadForce {
     pub fn set_host(&mut self, host: Option<Box<dyn gpu::Host>>, memory: &mut [u8]) {
         self.gpu.settle(memory, None, gpu::Cause::Other);
         self.gpu.set_host(host, self.memory);
+        self.tell_screen();
+    }
+
+    /// Tell the host renderer the size of the picture the card shows
+    /// (`gpu::Host::screen`).
+    fn tell_screen(&mut self) {
+        let shown = self.display.shown();
+        self.gpu.screen(shown.map(|s| (s.width, s.height)));
     }
 
     /// Whether the host renderer has pixels card memory hasn't, which
@@ -378,11 +392,18 @@ impl ToadForce {
         self.gpu.settled(memory)
     }
 
+    /// The same into `copy`, which holds `memory`'s bytes: changed only
+    /// where the host has newer pixels.
+    pub fn settle_into(&self, memory: &[u8], copy: &mut [u8]) {
+        self.gpu.settle_into(memory, copy);
+    }
+
     /// Card memory was replaced, by a loaded state: the host renderer
     /// drops what it has. A recording ends, as the state the card
     /// jumped to isn't in it and a replay would go on from the old one.
     pub fn forget(&mut self) {
         self.gpu.forget();
+        self.tell_screen();
         self.record_end();
         // What the drivers gave back while the state's queue was filled
         // isn't known: all of card memory may be in use by it.
@@ -685,7 +706,12 @@ impl ToadForce {
             | regs::PALETTE..regs::PALETTE_END
             | regs::GAMMA..regs::GAMMA_END => {
                 match self.display.write(offset, value, self.memory, live) {
-                    Ok(change) => fx.display = fx.display.max(change),
+                    Ok(change) => {
+                        if change == Change::Mode {
+                            self.tell_screen();
+                        }
+                        fx.display = fx.display.max(change);
+                    }
                     Err(error) => self.latch(error, regs::AT_REGISTER),
                 }
             }
@@ -707,6 +733,7 @@ impl ToadForce {
         self.error = 0;
         self.error_at = 0;
         self.display.reset(live);
+        self.tell_screen();
         fx.display = Change::Mode;
     }
 

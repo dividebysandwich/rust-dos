@@ -1,0 +1,377 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-02-04 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "video.scanout",
+     "activity.flips",
+     "activity.frames_drawn"
+    ],
+    "/api/stats": [
+     "core"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "t030"
+  },
+  {
+   "ms": 90000,
+   "shot": "t090"
+  },
+  {
+   "ms": 150000,
+   "shot": "t150"
+  },
+  {
+   "ms": 175000,
+   "shot": "t175-neighbourhood",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 512,
+     "y": 352
+    }
+   ]
+  },
+  {
+   "ms": 220000,
+   "shot": "t220"
+  },
+  {
+   "ms": 225000,
+   "shot": "t225-lot",
+   "input": [
+    {
+     "type": "key",
+     "key": "3"
+    }
+   ]
+  },
+  {
+   "ms": 230000,
+   "shot": "t230-ok",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 366
+    }
+   ]
+  },
+  {
+   "ms": 240000,
+   "shot": "t240-ok",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 366
+    }
+   ]
+  },
+  {
+   "ms": 250000,
+   "shot": "t250-ok",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 366
+    }
+   ]
+  },
+  {
+   "ms": 255000,
+   "shot": "t255"
+  },
+  {
+   "ms": 260000,
+   "shot": "t260-ok",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 366
+    }
+   ]
+  },
+  {
+   "ms": 263000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 423
+    }
+   ]
+  },
+  {
+   "ms": 264000,
+   "shot": "t264",
+   "input": [
+    {
+     "type": "key",
+     "key": "1"
+    }
+   ]
+  },
+  {
+   "ms": 268000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 290
+    }
+   ]
+  },
+  {
+   "ms": 270000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 196,
+     "y": 120
+    }
+   ]
+  },
+  {
+   "ms": 271000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 462,
+     "y": 343
+    }
+   ]
+  },
+  {
+   "ms": 272000,
+   "shot": "t272",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 82,
+     "y": 121
+    }
+   ]
+  },
+  {
+   "ms": 277000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 366
+    }
+   ]
+  },
+  {
+   "ms": 280000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 366,
+     "y": 220
+    }
+   ]
+  },
+  {
+   "ms": 281000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 366,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "ms": 290000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 110,
+     "y": 557
+    }
+   ]
+  },
+  {
+   "ms": 300000,
+   "shot": "t300-live"
+  },
+  {
+   "ms": 320000,
+   "shot": "t320",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 95,
+     "y": 455
+    }
+   ]
+  },
+  {
+   "ms": 322000,
+   "shot": "t322-buy",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 326000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 330000,
+   "shot": "t330-buy-scroll",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 334000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 338000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 136,
+     "y": 478
+    }
+   ]
+  },
+  {
+   "ms": 340000,
+   "shot": "t340-build",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 1000
+    }
+   ]
+  },
+  {
+   "ms": 342000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 800
+    }
+   ]
+  },
+  {
+   "ms": 344000,
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 1000
+    }
+   ]
+  },
+  {
+   "ms": 346000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 40,
+     "y": 444
+    }
+   ]
+  },
+  {
+   "ms": 350000,
+   "shot": "t350-live"
+  },
+  {
+   "ms": 390000,
+   "shot": "t390"
+  },
+  {
+   "ms": 414000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 366
+    }
+   ]
+  },
+  {
+   "ms": 420000,
+   "shot": "t420"
+  },
+  {
+   "ms": 470000,
+   "shot": "t470"
+  }
+ ]
+}

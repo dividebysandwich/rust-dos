@@ -1,0 +1,4 @@
+control ok=1 changed=0 before-original=0 near-original=1 after-original=0 posted-before-return=0 status=00100010 timer=1 post=0
+cancel ok=1 changed=1 before-original=0 near-original=0 after-original=1 posted-before-return=1 status=00080008 timer=0 post=1
+replace ok=1 changed=1 before-original=0 near-original=0 after-original=1 posted-before-return=0 status=00100010 timer=1 post=0
+done

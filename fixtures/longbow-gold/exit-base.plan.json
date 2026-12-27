@@ -1,0 +1,34 @@
+{
+  "cycles": 100000,
+  "start_time": "1997-08-03 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "installed", "how": "overlay"},
+    "D": {"arg": "disc2", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "windows": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_s3"],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": ["program", "shell_idle", "video.width", "video.height"],
+        "/api/stats": ["win32_calls.calls"]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 10000,
+      "shot": "base",
+      "input": [{"type": "mouse", "action": "click", "x": 392, "y": 371}]
+    },
+    {
+      "ms": 12000,
+      "shot": "confirm",
+      "input": [{"type": "mouse", "action": "click", "x": 294, "y": 270}]
+    },
+    {"ms": 18000, "shot": "after-exit"}
+  ]
+}

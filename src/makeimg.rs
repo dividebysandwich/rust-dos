@@ -528,9 +528,34 @@ pub fn write(path: &Path, plan: &Plan, overwrite: bool) -> Result<(), String> {
     write_as(path, plan, Format::Raw, overwrite)
 }
 
+/// `write` where `hostfs` has the files, which has no way to make a file
+/// only if there is none.
+fn write_there(path: &Path, plan: &Plan, overwrite: bool) -> Result<(), String> {
+    let shown = path.display();
+    if !overwrite && crate::hostfs::exists(path) {
+        return Err(format!("File {shown} already exists. Use -force to overwrite."));
+    }
+    let mut file = crate::hostfs::File::create(path)
+        .map_err(|e| format!("Cannot open file {shown} for writing: {e}"))?;
+    let put = |sector: u64, bytes: &[u8]| {
+        file.seek(SeekFrom::Start(sector * SECTOR))?;
+        file.write_all(bytes)
+    };
+    lay_out(plan, put)
+        .and_then(|()| file.set_len(plan.bytes))
+        .map_err(|e| format!("Disk full or cannot allocate image size: {e}"))
+}
+
 /// `write`, as a file of `format`.
 pub fn write_as(path: &Path, plan: &Plan, format: Format, overwrite: bool) -> Result<(), String> {
     let shown = path.display();
+    if crate::hostfs::has_scheme(path) {
+        // On a drive with a view of its own (`hostfs::add_layer`).
+        return match format {
+            Format::Raw => write_there(path, plan, overwrite),
+            _ => Err(format!("{shown}: a VHD can't be made there")),
+        };
+    }
     let mut options = OpenOptions::new();
     options.write(true);
     if overwrite {

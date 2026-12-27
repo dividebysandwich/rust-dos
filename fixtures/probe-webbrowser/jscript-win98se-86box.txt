@@ -1,0 +1,102 @@
+CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+SetClientSite hr=0x00000000
+DoVerb(INPLACEACTIVATE) hr=0x00000000
+advise E2: hr=0x00000000 cookie=1
+=== 15 page with script: Navigate "C:\u005CWBJS\u005Cdates.htm"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
+E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBJS\u005Cdates.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBJS\u005Cdates.htm"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
+-- pump
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBJS\u005Cdates.htm"+text(3 units, fnv1a=B4CB16B3)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "dates"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "C:\u005CWBJS\u005Cdates.htm"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 50 [1]vt=0x0003 10000
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "JS Title"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBJS\u005Cdates.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBJS/dates.htm" Name hr=0x00000000 "dates"
+15 body innerText hr=0x00000000, line by line:
+15 page: "engine = JScript 5.0.3715"
+15 page: "getYear in 1899 = 1899"
+15 page: "getYear in 1900 = 0"
+15 page: "getYear in 1998 = 98"
+15 page: "getYear in 1999 = 99"
+15 page: "getYear in 2001 = 2001"
+15 page: "getFullYear of year 98 = 1998"
+15 page: "getDate of day 0 of March 2001 = 28"
+15 page: "December 24, 2001 18:30:00 = 2001/12/24 18:30"
+15 page: "24 Dec 2001 = 2001/12/24 0:0"
+15 page: "12/24/2001 6:30 PM = 2001/12/24 18:30"
+15 page: "12/24/98 = 1998/12/24 0:0"
+15 page: "12-24-2001 = 2001/12/24 0:0"
+15 page: "2001/12/24 = 2001/12/24 0:0"
+15 page: "2001-12-24 = NaN/NaN/NaN NaN:NaN"
+15 page: "bad = NaN/NaN/NaN NaN:NaN"
+15 page: "String(new Date(2001,11,24,18,30,0)) = Mon Dec 24 18:30:00 PST 2001"
+15 page: "navigator.appName = Microsoft Internet Explorer"
+15 page: "navigator.appVersion = 4.0 (compatible; MSIE 5.0; Windows 98; DigExt)"
+15 page: "navigator.userAgent = Mozilla/4.0 (compatible; MSIE 5.0; Windows 98; DigExt)"
+15 page: "navigator.appCodeName = Mozilla"
+15 page: "navigator.platform = Win32"
+15 page: "document.title before the title element = []"
+15 page: "document.title after the title element = [JS Title]"
+15 page: "typeof document.location = object"
+15 page: "document.location = file:///C:/WBJS/dates.htm"
+15 page: "String(document.location) = file:///C:/WBJS/dates.htm"
+15 page: "location.href = file:///C:/WBJS/dates.htm"
+15 page: "end = end"
+15 cscript.exe: found at C:\WINDOWS\COMMAND\CSCRIPT.EXE
+15 cscript: wait=0
+15 cscript: 465 bytes of output, line by line:
+15 cscript: engine = JScript 5.0
+15 cscript: getYear in 1899 = 1899
+15 cscript: getYear in 1900 = 0
+15 cscript: getYear in 1998 = 98
+15 cscript: getYear in 1999 = 99
+15 cscript: getYear in 2001 = 2001
+15 cscript: getFullYear of year 98 = 1998
+15 cscript: getDate of day 0 of March 2001 = 28
+15 cscript: December 24, 2001 18:30:00 = 2001/12/24 18:30
+15 cscript: 24 Dec 2001 = 2001/12/24 0:0
+15 cscript: 12/24/2001 6:30 PM = 2001/12/24 18:30
+15 cscript: 12/24/98 = 1998/12/24 0:0
+15 cscript: 12-24-2001 = 2001/12/24 0:0
+15 cscript: 2001/12/24 = 2001/12/24 0:0
+15 cscript: 2001-12-24 = NaN/NaN/NaN NaN:NaN
+15 cscript: bad = NaN/NaN/NaN NaN:NaN
+done

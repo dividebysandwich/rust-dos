@@ -435,8 +435,10 @@ pub(super) fn returned(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         }
         0x47 => {
             restore(&mut ctx, &[ESI]);
+            // The path and its NUL, as DOS writes them: the rest of the
+            // client's 64 bytes stays as it was.
             if let Some(to) = ptr(cpu, Seg::DS, ESI).filter(|_| !failed) {
-                copy(cpu, tlb, to, 0x40);
+                copy_until(cpu, tlb, to, 0x40, 0);
             }
         }
         0x4B => restore(&mut ctx, &[EDX, EBX]),

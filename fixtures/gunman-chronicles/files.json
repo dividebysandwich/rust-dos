@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "Sierra/Gunman/gunman.exe": "756e12ad1c707b1a81f3e6b5859bb7e9",
+   "Sierra/Gunman/sw.dll": "8fbd2b4eb575157c59efea08dbb5654b",
+   "Sierra/Gunman/hw.dll": "7a23d78c232131cdd0a269f441fd8fbd",
+   "Sierra/Gunman/language.inf": "f18b042000fcc00cdd3d23213d95d117"
+  },
+  "disc": {
+   ".": "00c43df27efa8396e8e98e70e78327e3",
+   "GUNMAN.mdf": "2c51383282db1c09540f5a4a5ec45261"
+  }
+ }
+}

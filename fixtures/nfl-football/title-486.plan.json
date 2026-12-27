@@ -1,0 +1,80 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "trio486": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped"
+    ],
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp",
+     "activity.presents"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "s4000"
+  },
+  {
+   "ms": 5000,
+   "shot": "s5000"
+  },
+  {
+   "ms": 6000,
+   "shot": "s6000"
+  },
+  {
+   "ms": 7000,
+   "shot": "s7000"
+  },
+  {
+   "ms": 8000,
+   "shot": "s8000"
+  },
+  {
+   "ms": 9000,
+   "shot": "s9000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s10000"
+  },
+  {
+   "ms": 12000,
+   "shot": "s12000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s15000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s20000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s30000"
+  }
+ ]
+}

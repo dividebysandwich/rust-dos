@@ -856,10 +856,10 @@ mod tests {
         let amp15 = [0, 4, 7, 11, 14, 18, 21, 25, 28, 32, 35, 39, 42, 46, 49, 53];
         let amp2 = [0, 1, 1, 2, 2, 3, 3, 4];
         for env in 0..16 {
-            assert_eq!(enveloped(15, env), amp15[env as usize]);
+            assert_eq!(enveloped(15, env), amp15[env as usize], "envelope {env}");
         }
         for env in 0..8 {
-            assert_eq!(enveloped(2, env), amp2[env as usize]);
+            assert_eq!(enveloped(2, env), amp2[env as usize], "envelope {env}");
         }
     }
 
@@ -878,7 +878,7 @@ mod tests {
     }
 
     #[test]
-    fn state_round_trip() {
+    fn restored_chip_resumes_the_envelope_and_tone_at_the_same_step() {
         let mut chip = Saa1099::new();
         write(&mut chip, 0x00, 0x9F);
         write(&mut chip, 0x02, 0x9F);
@@ -896,9 +896,13 @@ mod tests {
         copy.load(&mut rust_dos_savestate::Reader::new(&w.buf))
             .unwrap();
         assert_eq!(copy.envelope_registers(), [0x86, 0x00]);
-        assert_eq!(
-            (0..5000).map(|_| chip.step()).collect::<Vec<_>>(),
-            (0..5000).map(|_| copy.step()).collect::<Vec<_>>()
-        );
+        // After 777 steps the tones are low and the triangle has
+        // advanced twice. At level 2, amplitudes Fh and 9h give 7/64
+        // and 4/64 of full scale (32767).
+        assert_eq!(chip.step(), (3583, 2047));
+        assert_eq!(copy.step(), (3583, 2047));
+        for step in 1..5000 {
+            assert_eq!(copy.step(), chip.step(), "step {step}");
+        }
     }
 }

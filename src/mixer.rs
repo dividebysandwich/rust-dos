@@ -280,6 +280,10 @@ pub struct Mixer {
     /// Fast forwarding, whose sound, too fast and too much of it, the
     /// output device doesn't get either.
     pub fast_forward: bool,
+    /// An unpaced run (`--unpaced`), whose sound the output device doesn't
+    /// get for the same reason. Set once at startup, unlike `fast_forward`,
+    /// which the window's keys and focus turn off.
+    pub unpaced: bool,
     /// The loudest sample of each source since `take_peaks`, after its
     /// volume, as a fraction of full scale; `Master`'s is the mix's.
     peaks: [f32; CHANNELS],
@@ -302,6 +306,17 @@ pub struct Mixer {
     /// What each source played lately, while the sound visualizer shows
     /// it.
     pub scopes: Option<Box<Scopes>>,
+    /// The last seconds of each source, for the settings window's Mixer
+    /// page to play over again while the program waits
+    /// (`keep_history`, `preview`).
+    history: Option<Box<History>>,
+    /// Mixing the preview: the sources' frames come from `history`, and
+    /// don't go back into it.
+    previewing: bool,
+    /// The output device gets the preview while the machine waits
+    /// (`audio::pump_audio`): the frontend says so each frame
+    /// (`set_play_preview`).
+    pub(crate) play_preview: bool,
     /// The PC speaker's eighths of a mix frame taken in since start
     /// (`/api/stats`): one by one, and in blocks of a level held.
     pub speaker_parts: u64,
@@ -319,6 +334,104 @@ pub struct Scopes {
     pub at: usize,
 }
 
+/// The frames `History` keeps of each source: 3 seconds at the mix's
+/// 44,100 Hz, 8 MB in all for the 16 channels' rings.
+pub const HISTORY_LEN: usize = 1 << 17;
+
+/// How many frames the preview fades in and out over at the ends of its
+/// loop, 10 ms, so that the jump back to the start doesn't click.
+const PREVIEW_FADE: usize = 512;
+
+/// The last `HISTORY_LEN` frames of each source as it came to the mixer,
+/// before its volume, stereo, full scale 32768. Each source's frame `n`
+/// (counted in `now`) is at `n % HISTORY_LEN` in its ring. A source that
+/// is silent adds no frames; the frames it skipped are zeroed when it
+/// plays again, and those after its last one read as silence.
+#[derive(Clone)]
+pub struct History {
+    frames: Box<[[i16; 2]]>,
+    /// The frames mixed so far, those skipped as silence included.
+    now: u64,
+    /// For each source, the frame after the last one it added.
+    written: [u64; CHANNELS],
+    /// Where the preview plays in its loop, from its oldest frame.
+    played: usize,
+    /// The program's reverb and chorus, put aside with the sound ringing
+    /// in them while the preview plays through effects of its own
+    /// (`Mixer::set_play_preview`).
+    kept: Option<KeptEffects>,
+}
+
+/// The program's reverb and chorus while the preview plays, and the
+/// presets they were made for.
+#[derive(Clone)]
+struct KeptEffects {
+    reverb: Option<Reverb>,
+    chorus: Option<Chorus>,
+    presets: (ReverbPreset, ChorusPreset),
+}
+
+impl std::fmt::Debug for History {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("History").field("now", &self.now).field("written", &self.written).finish()
+    }
+}
+
+impl History {
+    fn new() -> Self {
+        Self {
+            frames: vec![[0; 2]; HISTORY_LEN * CHANNELS].into_boxed_slice(),
+            now: 0,
+            written: [0; CHANNELS],
+            played: 0,
+            kept: None,
+        }
+    }
+
+    /// Source `i`'s frame of the frame being mixed.
+    #[inline]
+    fn put(&mut self, i: usize, (l, r): (f32, f32)) {
+        if self.written[i] != self.now {
+            self.clear_gap(i);
+        }
+        // `as` saturates, so a frame past i16's range is clipped.
+        let at = i * HISTORY_LEN + (self.now as usize & (HISTORY_LEN - 1));
+        if let Some(frame) = self.frames.get_mut(at) {
+            *frame = [l as i16, r as i16];
+        }
+        self.written[i] = self.now + 1;
+    }
+
+    /// Silence in source `i`'s ring since its last frame, or since the
+    /// start: off the path of a source that adds a frame each time.
+    #[cold]
+    #[inline(never)]
+    fn clear_gap(&mut self, i: usize) {
+        let ring = &mut self.frames[i * HISTORY_LEN..(i + 1) * HISTORY_LEN];
+        let gap = (self.now - self.written[i]).min(HISTORY_LEN as u64);
+        for n in self.now - gap..self.now {
+            ring[n as usize % HISTORY_LEN] = [0; 2];
+        }
+    }
+
+    /// The frames the preview loops over: the last `HISTORY_LEN`, or as
+    /// many as have been mixed.
+    fn len(&self) -> usize {
+        self.now.min(HISTORY_LEN as u64) as usize
+    }
+
+    /// Source `i`'s frame `played` frames into the loop, silence where it
+    /// added none.
+    fn get(&self, i: usize, played: usize) -> Option<(f32, f32)> {
+        let n = self.now - self.len() as u64 + played as u64;
+        if n >= self.written[i] {
+            return None;
+        }
+        let [l, r] = self.frames[i * HISTORY_LEN + n as usize % HISTORY_LEN];
+        (l != 0 || r != 0).then_some((l as f32, r as f32))
+    }
+}
+
 impl Default for Scopes {
     fn default() -> Self {
         Self { frames: [[0.0; SCOPE_LEN]; CHANNELS], at: 0 }
@@ -332,6 +445,7 @@ impl Default for Mixer {
             gains: [1.0; CHANNELS],
             muted: false,
             fast_forward: false,
+            unpaced: false,
             peaks: [0.0; CHANNELS],
             reverb_sends: [0.0; CHANNELS],
             chorus_sends: [0.0; CHANNELS],
@@ -343,6 +457,9 @@ impl Default for Mixer {
             dsp: Dsp::default(),
             silenced: 0,
             scopes: None,
+            history: None,
+            previewing: false,
+            play_preview: false,
             speaker_parts: 0,
             speaker_parts_held: 0,
         }
@@ -409,6 +526,11 @@ impl Mixer {
         self.dsp.adlib_gold_coupling = OutputCoupling::default();
         self.dsp.reverb = (self.settings.reverb != ReverbPreset::Off).then(|| Reverb::new(self.settings.reverb));
         self.dsp.chorus = (self.settings.chorus != ChorusPreset::Off).then(Chorus::new);
+        // The program's effects put aside for the preview go too: they
+        // start afresh when it stops.
+        if let Some(history) = &mut self.history {
+            history.kept = None;
+        }
     }
 
     /// Work out the dry and wet gains from the mixes and the sends.
@@ -470,9 +592,14 @@ impl Mixer {
     /// Mix a source's stereo frame into `frame`, at its channel's gain,
     /// with its line-out and crossfeed, sending it to the effects, and note
     /// its peak.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn add(&mut self, frame: &mut MixFrame, peaks: &mut [f32; CHANNELS], channel: Channel, (l, r): (f32, f32)) {
         let i = channel.index();
+        if let Some(history) = &mut self.history
+            && !self.previewing
+        {
+            history.put(i, (l, r));
+        }
         let gain = self.gains[i];
         let (mut l, mut r) = (l * gain, r * gain);
         if let Some(scopes) = &mut self.scopes {
@@ -638,7 +765,7 @@ impl Mixer {
 
     /// The mix of a frame: the sources with the reverb and chorus of what
     /// they sent, as the mixes have them, at the master volume. Notes the mix's peak.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn finish(&mut self, frame: MixFrame, peaks: &mut [f32; CHANNELS]) -> (f32, f32) {
         let (mut l, mut r) = frame.dry;
         if let Some(reverb) = &mut self.dsp.reverb {
@@ -663,7 +790,110 @@ impl Mixer {
         }
         let peak = &mut peaks[Channel::Master.index()];
         *peak = peak.max(l.abs()).max(r.abs());
+        if let Some(history) = &mut self.history
+            && !self.previewing
+        {
+            history.now += 1;
+        }
         (l, r)
+    }
+
+    /// Keep the last seconds of each source (`History`), for `preview`,
+    /// or stop and drop them. The frontend that has the settings window's
+    /// Mixer page turns it on; it costs a store of each source's frame.
+    pub fn keep_history(&mut self, on: bool) {
+        if on != self.history.is_some() {
+            // The program gets its effects back from a preview playing.
+            self.set_play_preview(false);
+            self.history = on.then(|| Box::new(History::new()));
+        }
+    }
+
+    /// Whether the output device gets the preview (`preview`), for the
+    /// frontend to say each frame. Each time it starts, it plays from the
+    /// oldest of the last seconds, through a reverb and a chorus of its
+    /// own: the program's are put aside, with the sound ringing in them,
+    /// until it stops. So the program's sound, which recordings get,
+    /// carries none of the preview's, and goes on as after any other wait.
+    pub fn set_play_preview(&mut self, on: bool) {
+        if on == self.play_preview {
+            return;
+        }
+        self.play_preview = on;
+        let Some(history) = &mut self.history else {
+            return;
+        };
+        let (reverb, chorus) = (self.settings.reverb, self.settings.chorus);
+        let fresh_reverb = || (reverb != ReverbPreset::Off).then(|| Reverb::new(reverb));
+        let fresh_chorus = || (chorus != ChorusPreset::Off).then(Chorus::new);
+        if on {
+            history.played = 0;
+            history.kept = Some(KeptEffects {
+                reverb: std::mem::replace(&mut self.dsp.reverb, fresh_reverb()),
+                chorus: std::mem::replace(&mut self.dsp.chorus, fresh_chorus()),
+                presets: (reverb, chorus),
+            });
+        } else {
+            // An effect whose preset changed meanwhile starts afresh, as
+            // it does when the preset changes while the program runs.
+            let (kept_reverb, kept_chorus) = match history.kept.take() {
+                Some(kept) => (
+                    (kept.presets.0 == reverb).then_some(kept.reverb),
+                    (kept.presets.1 == chorus).then_some(kept.chorus),
+                ),
+                None => (None, None),
+            };
+            self.dsp.reverb = kept_reverb.unwrap_or_else(fresh_reverb);
+            self.dsp.chorus = kept_chorus.unwrap_or_else(fresh_chorus);
+        }
+    }
+
+    /// `frames` frames went by in silence, unmixed (`Bus::audio_catch_up`
+    /// skips them while every source is quiet).
+    #[inline]
+    pub(crate) fn skip_history(&mut self, frames: usize) {
+        if let Some(history) = &mut self.history {
+            history.now += frames as u64;
+        }
+    }
+
+    /// `frames` frames of the preview the Mixer page plays while the
+    /// program waits: the last seconds of each source over again, in a
+    /// loop, mixed as the program's sound is, at the volumes, the effects
+    /// and the mutes set now, interleaved as `Bus::audio_out` is. The
+    /// meters show it. None without a history.
+    pub fn preview(&mut self, frames: usize) -> Option<Vec<i16>> {
+        let mut history = self.history.take()?;
+        let len = history.len();
+        let mut out = Vec::with_capacity(frames * 2);
+        if len == 0 {
+            out.resize(frames * 2, 0);
+            self.history = Some(history);
+            return Some(out);
+        }
+        self.previewing = true;
+        let mut peaks = [0.0f32; CHANNELS];
+        let mut played = history.played % len;
+        for _ in 0..frames {
+            let mut mix = MixFrame::default();
+            for channel in Channel::ALL.into_iter().skip(1) {
+                if let Some(frame) = history.get(channel.index(), played) {
+                    self.add(&mut mix, &mut peaks, channel, frame);
+                }
+            }
+            let (l, r) = self.finish(mix, &mut peaks);
+            // In and out at the ends of the loop.
+            let edge = played.min(len - 1 - played);
+            let fade = if edge < PREVIEW_FADE { edge as f32 / PREVIEW_FADE as f32 } else { 1.0 };
+            out.push((l * fade).clamp(-32768.0, 32767.0) as i16);
+            out.push((r * fade).clamp(-32768.0, 32767.0) as i16);
+            played = (played + 1) % len;
+        }
+        self.previewing = false;
+        history.played = played;
+        self.history = Some(history);
+        self.add_peaks(peaks);
+        Some(out)
     }
 
     pub fn settings(&self) -> MixerSettings {
@@ -693,6 +923,116 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Mix one frame with `sources` adding to it, as `Bus::audio_catch_up`
+    /// does.
+    fn mix_frame(mixer: &mut Mixer, sources: &[(Channel, (f32, f32))]) -> (f32, f32) {
+        let mut frame = MixFrame::default();
+        let mut peaks = [0.0; CHANNELS];
+        for &(channel, sample) in sources {
+            mixer.add(&mut frame, &mut peaks, channel, sample);
+        }
+        mixer.finish(frame, &mut peaks)
+    }
+
+    /// The Mixer page's preview plays each source's own last frames over
+    /// again, at the volume set now, which the program's sound had been
+    /// mixed at another: what the player hears is the volume being set.
+    /// A source that went quiet is silent for the frames it skipped, and
+    /// the quiet frames `audio_catch_up` skips count as time gone by.
+    #[test]
+    fn the_preview_loops_each_source_s_last_frames_at_the_volume_set_now() {
+        let mut mixer = Mixer::default();
+        assert_eq!(mixer.preview(4), None, "nothing without a history");
+        mixer.keep_history(true);
+        // 2000 frames: FM all along, the Sound Blaster for the first
+        // 1000, then 500 frames of silence skipped unmixed.
+        for n in 0..2000 {
+            let sb = if n < 1000 { vec![(Channel::Sb, (-50.0, -50.0))] } else { Vec::new() };
+            let sources: Vec<_> = [(Channel::Fm, (100.0, 200.0))].into_iter().chain(sb).collect();
+            mix_frame(&mut mixer, &sources);
+        }
+        mixer.skip_history(500);
+        let mut settings = mixer.settings();
+        settings.set_level(Channel::Fm, 50);
+        settings.set_level(Channel::Sb, 200);
+        mixer.set(settings);
+        mixer.take_peaks();
+        let out = mixer.preview(2500).unwrap();
+        assert_eq!(out.len(), 5000);
+        let frame = |n: usize| (out[2 * n], out[2 * n + 1]);
+        assert_eq!(frame(700), (50 - 100, 100 - 100), "FM at half, the Sound Blaster at double");
+        assert_eq!(frame(1500), (50, 100), "FM alone once the Sound Blaster stopped");
+        assert_eq!(frame(2200), (0, 0), "the silence skipped");
+        assert_eq!(frame(0), (0, 0), "faded in at the loop's start");
+        assert!(frame(100).0.abs() < 50, "still fading in");
+        assert!(mixer.take_peaks()[Channel::Sb.index()] > 0.0, "the meters show the preview");
+        // The next call goes on from there, round the loop.
+        let more = mixer.preview(2500).unwrap();
+        assert_eq!(&more[..], &out[..], "the loop is 2500 frames long");
+        // Each time it starts again, it plays from the loop's start.
+        mixer.set_play_preview(true);
+        mixer.set_play_preview(false);
+        mixer.set_play_preview(true);
+        assert_eq!(mixer.preview(2500).unwrap(), out);
+    }
+
+    /// A source that comes back after a lap of silence leaves no stale
+    /// frames from before it, and the preview doesn't go into the history.
+    #[test]
+    fn a_source_back_after_silence_leaves_no_stale_frames() {
+        let mut mixer = Mixer::default();
+        mixer.keep_history(true);
+        for _ in 0..HISTORY_LEN {
+            mix_frame(&mut mixer, &[(Channel::Gus, (300.0, 300.0))]);
+        }
+        mixer.skip_history(HISTORY_LEN - 10);
+        for _ in 0..10 {
+            mix_frame(&mut mixer, &[(Channel::Gus, (300.0, 300.0))]);
+        }
+        let out = mixer.preview(HISTORY_LEN).unwrap();
+        let loud = out.chunks(2).filter(|f| f[0] != 0).count();
+        assert!(loud <= 10, "{loud} frames sound, of the last 10");
+        let now = mixer.history.as_ref().unwrap().now;
+        assert_eq!(now, 2 * HISTORY_LEN as u64, "the preview mixed nothing into it");
+        mixer.keep_history(false);
+        assert!(mixer.history.is_none());
+    }
+
+    /// The preview rings through a reverb of its own: once it stops, the
+    /// program's reverb rings on with the program's sound alone, as it
+    /// does after a wait without the preview. With the program's reverb
+    /// in the preview, its sound after the wait, which recordings get,
+    /// carried the preview's tail.
+    #[test]
+    fn the_preview_s_reverb_leaves_the_program_s_alone() {
+        let settings = MixerSettings {
+            reverb: ReverbPreset::Large,
+            ..MixerSettings::default()
+        };
+        let after_a_wait = |preview: bool| {
+            let mut mixer = Mixer::default();
+            mixer.set(settings);
+            mixer.keep_history(true);
+            for _ in 0..2000 {
+                mix_frame(&mut mixer, &[(Channel::Fm, (1000.0, 1000.0))]);
+            }
+            if preview {
+                mixer.set_play_preview(true);
+                mixer.preview(5000).unwrap();
+                mixer.set_play_preview(false);
+            }
+            (0..100)
+                .map(|_| mix_frame(&mut mixer, &[]))
+                .collect::<Vec<_>>()
+        };
+        let tail = after_a_wait(false);
+        assert!(
+            tail.iter().any(|&frame| frame != (0.0, 0.0)),
+            "the reverb rings on"
+        );
+        assert_eq!(after_a_wait(true), tail);
+    }
 
     #[test]
     fn keys_parse_back() {

@@ -1,0 +1,214 @@
+GetVersion C0000A04
+HP LaserJet Series II AddPrinterDriver: 1 err 0
+HP LaserJet Series II AddPrinter: 1 err 0
+Canon Bubble-Jet BJC-4000 AddPrinterDriver: 1 err 0
+Canon Bubble-Jet BJC-4000 AddPrinter: 1 err 0
+map the screen caps: horzsize 169 vertsize 127 horzres 640 vertres 480 logpixels 96,96
+map the screen lometric: set 1 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map the screen himetric: set 1 window 2540,-2540 viewport 96,96 1000,1000 to 38,-38
+map the screen loenglish: set 1 window 100,-100 viewport 96,96 1000,1000 to 960,-960
+map the screen hienglish: set 1 window 1000,-1000 viewport 96,96 1000,1000 to 96,-96
+map the screen twips: set 1 window 1440,-1440 viewport 96,96 1000,1000 to 67,-67
+map the screen isotropic: set 1 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map the screen anisotropic: set 1 window 1,1 viewport 1,1 1000,1000 to 1000,1000
+map the screen isotropic after lometric: set 2 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map the screen anisotropic after lometric: set 2 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map a memory DC caps: horzsize 169 vertsize 127 horzres 640 vertres 480 logpixels 96,96
+map a memory DC lometric: set 1 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map a memory DC himetric: set 1 window 2540,-2540 viewport 96,96 1000,1000 to 38,-38
+map a memory DC loenglish: set 1 window 100,-100 viewport 96,96 1000,1000 to 960,-960
+map a memory DC hienglish: set 1 window 1000,-1000 viewport 96,96 1000,1000 to 96,-96
+map a memory DC twips: set 1 window 1440,-1440 viewport 96,96 1000,1000 to 67,-67
+map a memory DC isotropic: set 1 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map a memory DC anisotropic: set 1 window 1,1 viewport 1,1 1000,1000 to 1000,1000
+map a memory DC isotropic after lometric: set 2 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map a memory DC anisotropic after lometric: set 2 window 254,-254 viewport 96,96 1000,1000 to 378,-378
+map printer "Probe printer" caps: horzsize 203 vertsize 269 horzres 2400 vertres 3175 logpixels 300,300
+map printer "Probe printer" lometric: set 1 window 254,254 viewport 300,-300 1000,1000 to 1181,-1181
+map printer "Probe printer" himetric: set 1 window 2540,2540 viewport 300,-300 1000,1000 to 118,-118
+map printer "Probe printer" loenglish: set 1 window 100,100 viewport 300,-300 1000,1000 to 3000,-3000
+map printer "Probe printer" hienglish: set 1 window 1000,1000 viewport 300,-300 1000,1000 to 300,-300
+map printer "Probe printer" twips: set 1 window 1440,1440 viewport 300,-300 1000,1000 to 208,-208
+map printer "Probe printer" isotropic: set 1 window 254,254 viewport 300,-300 1000,1000 to 1181,-1181
+map printer "Probe printer" anisotropic: set 1 window 1,1 viewport 1,1 1000,1000 to 1000,1000
+map printer "Probe printer" isotropic after lometric: set 2 window 254,254 viewport 300,-300 1000,1000 to 1181,-1181
+map printer "Probe printer" anisotropic after lometric: set 2 window 254,254 viewport 300,-300 1000,1000 to 1181,-1181
+map printer "Colour probe printer" caps: horzsize 203 vertsize 264 horzres 2880 vertres 3735 logpixels 360,360
+map printer "Colour probe printer" lometric: set 1 window 254,254 viewport 360,-360 1000,1000 to 1417,-1417
+map printer "Colour probe printer" himetric: set 1 window 2540,2540 viewport 360,-360 1000,1000 to 142,-142
+map printer "Colour probe printer" loenglish: set 1 window 100,100 viewport 360,-360 1000,1000 to 3600,-3600
+map printer "Colour probe printer" hienglish: set 1 window 1000,1000 viewport 360,-360 1000,1000 to 360,-360
+map printer "Colour probe printer" twips: set 1 window 1440,1440 viewport 360,-360 1000,1000 to 250,-250
+map printer "Colour probe printer" isotropic: set 1 window 254,254 viewport 360,-360 1000,1000 to 1417,-1417
+map printer "Colour probe printer" anisotropic: set 1 window 1,1 viewport 1,1 1000,1000 to 1000,1000
+map printer "Colour probe printer" isotropic after lometric: set 2 window 254,254 viewport 360,-360 1000,1000 to 1417,-1417
+map printer "Colour probe printer" anisotropic after lometric: set 2 window 254,254 viewport 360,-360 1000,1000 to 1417,-1417
+first after nothing: 0 err 00000000, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+first after a bad header: -1 err 00000057, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+first after off the surface: 2 err DEADBEEF, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+first after at x 70000: 2 err DEADBEEF, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+first after at y 32767, 4 high: 2 err DEADBEEF, then 5 by 2 2 err 00000057, again 2 err 00000057
+first after RLE8 without a size: -1 err 00000057, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+first after no bits: -1 err 00000057, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+first after a 5 by 2 stretch: 2 err DEADBEEF, then 5 by 2 2 err 00000057, again 2 err 00000057
+first after a STRETCHDIBITS record of biSize 40: made 1 played 1 err DEADBEEF, then 5 by 2 2 err 00000057, again 2 err 00000057
+first after a STRETCHDIBITS record of biSize 0: made 1 played 1 err DEADBEEF, then 5 by 2 2 err DEADBEEF, again 2 err 00000057
+negative unique 4x6 from 4x5: 4 11213141............ 12223242............ 13233343............ 14243444............ 15253545............ 15253545............ .................... .................... .................... ....................
+negative unique -4x6 from -4x5: 4 ..........21314151.. ..........22324252.. ..........23334353.. ..........24344454.. ..........25354555.. ..........25354555.. .................... .................... .................... ....................
+negative unique 4x-6 from 4x-5: 4 .................... .................... .................... 12223242............ 13233343............ 14243444............ 15253545............ 16263646............ 16263646............ ....................
+negative unique -4x-6 from -4x-5: 4 .................... .................... .................... ..........22324252.. ..........23334353.. ..........24344454.. ..........25354555.. ..........26364656.. ..........26364656.. ....................
+negative unique 5x5 from 4x5: 5 1121314141.......... 1222324242.......... 1323334343.......... 1424344444.......... 1525354545.......... .................... .................... .................... .................... ....................
+negative unique -5x-5 from -4x-5: 5 .................... .................... .................... .................... ........2232425252.. ........2333435353.. ........2434445454.. ........2535455555.. ........2636465656.. ....................
+negative mono to mono 4x6 from 4x5 on white SRCCOPY: 4 0100111111 0100111111 1111111111 0100111111 0100111111 0100111111 1111111111 1111111111 1111111111 1111111111
+negative mono to mono 4x6 from 4x5 on white NOTSRCCOPY: 4 1011111111 1011111111 0000111111 1011111111 1011111111 1011111111 1111111111 1111111111 1111111111 1111111111
+negative mono to mono 4x6 from 4x5 on black SRCCOPY: 4 0100000000 0100000000 1111000000 0100000000 0100000000 0100000000 0000000000 0000000000 0000000000 0000000000
+negative mono to mono 4x6 from 4x5 on black NOTSRCCOPY: 4 1011000000 1011000000 0000000000 1011000000 1011000000 1011000000 0000000000 0000000000 0000000000 0000000000
+negative mono to mono -4x6 from -4x5 on white SRCCOPY: 4 1111110001 1111110001 1111111111 1111110001 1111110001 1111110001 1111111111 1111111111 1111111111 1111111111
+negative mono to mono -4x6 from -4x5 on white NOTSRCCOPY: 4 1111101111 1111101111 1111100001 1111101111 1111101111 1111101111 1111111111 1111111111 1111111111 1111111111
+negative mono to mono -4x6 from -4x5 on black SRCCOPY: 4 0000010000 0000010000 0000011110 0000010000 0000010000 0000010000 0000000000 0000000000 0000000000 0000000000
+negative mono to mono -4x6 from -4x5 on black NOTSRCCOPY: 4 0000001110 0000001110 0000000000 0000001110 0000001110 0000001110 0000000000 0000000000 0000000000 0000000000
+negative mono to mono 4x-6 from 4x-5 on white SRCCOPY: 4 1111111111 1111111111 1111111111 0100111111 1111111111 0100111111 0100111111 0100111111 0100111111 1111111111
+negative mono to mono 4x-6 from 4x-5 on white NOTSRCCOPY: 4 1111111111 1111111111 1111111111 1011111111 0000111111 1011111111 1011111111 1011111111 1011111111 1111111111
+negative mono to mono 4x-6 from 4x-5 on black SRCCOPY: 4 0000000000 0000000000 0000000000 0100000000 1111000000 0100000000 0100000000 0100000000 0100000000 0000000000
+negative mono to mono 4x-6 from 4x-5 on black NOTSRCCOPY: 4 0000000000 0000000000 0000000000 1011000000 0000000000 1011000000 1011000000 1011000000 1011000000 0000000000
+negative mono to mono -4x-6 from -4x-5 on white SRCCOPY: 4 1111111111 1111111111 1111111111 1111110001 1111111111 1111110001 1111110001 1111110001 1111110001 1111111111
+negative mono to mono -4x-6 from -4x-5 on white NOTSRCCOPY: 4 1111111111 1111111111 1111111111 1111101111 1111100001 1111101111 1111101111 1111101111 1111101111 1111111111
+negative mono to mono -4x-6 from -4x-5 on black SRCCOPY: 4 0000000000 0000000000 0000000000 0000010000 0000011110 0000010000 0000010000 0000010000 0000010000 0000000000
+negative mono to mono -4x-6 from -4x-5 on black NOTSRCCOPY: 4 0000000000 0000000000 0000000000 0000001110 0000000000 0000001110 0000001110 0000001110 0000001110 0000000000
+negative mono to mono 5x5 from 4x5 on white SRCCOPY: 5 0100011111 0100011111 1111111111 0100011111 0100011111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative mono to mono 5x5 from 4x5 on white NOTSRCCOPY: 5 1011111111 1011111111 0000011111 1011111111 1011111111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative mono to mono 5x5 from 4x5 on black SRCCOPY: 5 0100000000 0100000000 1111100000 0100000000 0100000000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative mono to mono 5x5 from 4x5 on black NOTSRCCOPY: 5 1011100000 1011100000 0000000000 1011100000 1011100000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative mono to mono -5x-5 from -4x-5 on white SRCCOPY: 5 1111111111 1111111111 1111111111 1111111111 1111100001 1111111111 1111100001 1111100001 1111100001 1111111111
+negative mono to mono -5x-5 from -4x-5 on white NOTSRCCOPY: 5 1111111111 1111111111 1111111111 1111111111 1111011111 1111000001 1111011111 1111011111 1111011111 1111111111
+negative mono to mono -5x-5 from -4x-5 on black SRCCOPY: 5 0000000000 0000000000 0000000000 0000000000 0000100000 0000111110 0000100000 0000100000 0000100000 0000000000
+negative mono to mono -5x-5 from -4x-5 on black NOTSRCCOPY: 5 0000000000 0000000000 0000000000 0000000000 0000011110 0000000000 0000011110 0000011110 0000011110 0000000000
+negative 24-bit section to 24-bit section 4x6 from 4x5 on white SRCCOPY: 4 0100111111 0100111111 1111111111 0100111111 0100111111 0100111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to 24-bit section 4x6 from 4x5 on white NOTSRCCOPY: 4 1011111111 1011111111 0000111111 1011111111 1011111111 1011111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to 24-bit section 4x6 from 4x5 on black SRCCOPY: 4 0100000000 0100000000 1111000000 0100000000 0100000000 0100000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to 24-bit section 4x6 from 4x5 on black NOTSRCCOPY: 4 1011000000 1011000000 0000000000 1011000000 1011000000 1011000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to 24-bit section -4x6 from -4x5 on white SRCCOPY: 4 1111110001 1111110001 1111111111 1111110001 1111110001 1111110001 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to 24-bit section -4x6 from -4x5 on white NOTSRCCOPY: 4 1111101111 1111101111 1111100001 1111101111 1111101111 1111101111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to 24-bit section -4x6 from -4x5 on black SRCCOPY: 4 0000010000 0000010000 0000011110 0000010000 0000010000 0000010000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to 24-bit section -4x6 from -4x5 on black NOTSRCCOPY: 4 0000001110 0000001110 0000000000 0000001110 0000001110 0000001110 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to 24-bit section 4x-6 from 4x-5 on white SRCCOPY: 4 1111111111 1111111111 1111111111 0100111111 1111111111 0100111111 0100111111 0100111111 0100111111 1111111111
+negative 24-bit section to 24-bit section 4x-6 from 4x-5 on white NOTSRCCOPY: 4 1111111111 1111111111 1111111111 1011111111 0000111111 1011111111 1011111111 1011111111 1011111111 1111111111
+negative 24-bit section to 24-bit section 4x-6 from 4x-5 on black SRCCOPY: 4 0000000000 0000000000 0000000000 0100000000 1111000000 0100000000 0100000000 0100000000 0100000000 0000000000
+negative 24-bit section to 24-bit section 4x-6 from 4x-5 on black NOTSRCCOPY: 4 0000000000 0000000000 0000000000 1011000000 0000000000 1011000000 1011000000 1011000000 1011000000 0000000000
+negative 24-bit section to 24-bit section -4x-6 from -4x-5 on white SRCCOPY: 4 1111111111 1111111111 1111111111 1111110001 1111111111 1111110001 1111110001 1111110001 1111110001 1111111111
+negative 24-bit section to 24-bit section -4x-6 from -4x-5 on white NOTSRCCOPY: 4 1111111111 1111111111 1111111111 1111101111 1111100001 1111101111 1111101111 1111101111 1111101111 1111111111
+negative 24-bit section to 24-bit section -4x-6 from -4x-5 on black SRCCOPY: 4 0000000000 0000000000 0000000000 0000010000 0000011110 0000010000 0000010000 0000010000 0000010000 0000000000
+negative 24-bit section to 24-bit section -4x-6 from -4x-5 on black NOTSRCCOPY: 4 0000000000 0000000000 0000000000 0000001110 0000000000 0000001110 0000001110 0000001110 0000001110 0000000000
+negative 24-bit section to 24-bit section 5x5 from 4x5 on white SRCCOPY: 5 0100011111 0100011111 1111111111 0100011111 0100011111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to 24-bit section 5x5 from 4x5 on white NOTSRCCOPY: 5 1011111111 1011111111 0000011111 1011111111 1011111111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to 24-bit section 5x5 from 4x5 on black SRCCOPY: 5 0100000000 0100000000 1111100000 0100000000 0100000000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to 24-bit section 5x5 from 4x5 on black NOTSRCCOPY: 5 1011100000 1011100000 0000000000 1011100000 1011100000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to 24-bit section -5x-5 from -4x-5 on white SRCCOPY: 5 1111111111 1111111111 1111111111 1111111111 1111100001 1111111111 1111100001 1111100001 1111100001 1111111111
+negative 24-bit section to 24-bit section -5x-5 from -4x-5 on white NOTSRCCOPY: 5 1111111111 1111111111 1111111111 1111111111 1111011111 1111000001 1111011111 1111011111 1111011111 1111111111
+negative 24-bit section to 24-bit section -5x-5 from -4x-5 on black SRCCOPY: 5 0000000000 0000000000 0000000000 0000000000 0000100000 0000111110 0000100000 0000100000 0000100000 0000000000
+negative 24-bit section to 24-bit section -5x-5 from -4x-5 on black NOTSRCCOPY: 5 0000000000 0000000000 0000000000 0000000000 0000011110 0000000000 0000011110 0000011110 0000011110 0000000000
+negative 24-bit section to mono 4x6 from 4x5 on white SRCCOPY: 1 0100111111 0100111111 1111111111 1111111111 0100111111 0100111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to mono 4x6 from 4x5 on white NOTSRCCOPY: 1 1011111111 1011111111 0000111111 0000111111 1011111111 1011111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to mono 4x6 from 4x5 on black SRCCOPY: 1 0100000000 0100000000 1111000000 1111000000 0100000000 0100000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to mono 4x6 from 4x5 on black NOTSRCCOPY: 1 1011000000 1011000000 0000000000 0000000000 1011000000 1011000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to mono -4x6 from -4x5 on white SRCCOPY: 1 1111110001 1111110001 1111111111 1111111111 1111110001 1111110001 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to mono -4x6 from -4x5 on white NOTSRCCOPY: 1 1111101111 1111101111 1111100001 1111100001 1111101111 1111101111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to mono -4x6 from -4x5 on black SRCCOPY: 1 0000010000 0000010000 0000011110 0000011110 0000010000 0000010000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to mono -4x6 from -4x5 on black NOTSRCCOPY: 1 0000001110 0000001110 0000000000 0000000000 0000001110 0000001110 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to mono 4x-6 from 4x-5 on white SRCCOPY: 1 1111111111 1111111111 1111111111 0100111111 1111111111 0100111111 0100111111 0100111111 0100111111 1111111111
+negative 24-bit section to mono 4x-6 from 4x-5 on white NOTSRCCOPY: 1 1111111111 1111111111 1111111111 1011111111 0000111111 1011111111 1011111111 1011111111 1011111111 1111111111
+negative 24-bit section to mono 4x-6 from 4x-5 on black SRCCOPY: 1 0000000000 0000000000 0000000000 0100000000 1111000000 0100000000 0100000000 0100000000 0100000000 0000000000
+negative 24-bit section to mono 4x-6 from 4x-5 on black NOTSRCCOPY: 1 0000000000 0000000000 0000000000 1011000000 0000000000 1011000000 1011000000 1011000000 1011000000 0000000000
+negative 24-bit section to mono -4x-6 from -4x-5 on white SRCCOPY: 1 1111111111 1111111111 1111111111 1111110001 1111111111 1111110001 1111110001 1111110001 1111110001 1111111111
+negative 24-bit section to mono -4x-6 from -4x-5 on white NOTSRCCOPY: 1 1111111111 1111111111 1111111111 1111101111 1111100001 1111101111 1111101111 1111101111 1111101111 1111111111
+negative 24-bit section to mono -4x-6 from -4x-5 on black SRCCOPY: 1 0000000000 0000000000 0000000000 0000010000 0000011110 0000010000 0000010000 0000010000 0000010000 0000000000
+negative 24-bit section to mono -4x-6 from -4x-5 on black NOTSRCCOPY: 1 0000000000 0000000000 0000000000 0000001110 0000000000 0000001110 0000001110 0000001110 0000001110 0000000000
+negative 24-bit section to mono 5x5 from 4x5 on white SRCCOPY: 1 0110011111 0110011111 1111111111 0110011111 0110011111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to mono 5x5 from 4x5 on white NOTSRCCOPY: 1 1001111111 1001111111 0000011111 1001111111 1001111111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative 24-bit section to mono 5x5 from 4x5 on black SRCCOPY: 1 0110000000 0110000000 1111100000 0110000000 0110000000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to mono 5x5 from 4x5 on black NOTSRCCOPY: 1 1001100000 1001100000 0000000000 1001100000 1001100000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative 24-bit section to mono -5x-5 from -4x-5 on white SRCCOPY: 1 1111111111 1111111111 1111111111 1111111111 1111100001 1111111111 1111100001 1111100001 1111100001 1111111111
+negative 24-bit section to mono -5x-5 from -4x-5 on white NOTSRCCOPY: 1 1111111111 1111111111 1111111111 1111111111 1111011111 1111000001 1111011111 1111011111 1111011111 1111111111
+negative 24-bit section to mono -5x-5 from -4x-5 on black SRCCOPY: 1 0000000000 0000000000 0000000000 0000000000 0000100000 0000111110 0000100000 0000100000 0000100000 0000000000
+negative 24-bit section to mono -5x-5 from -4x-5 on black NOTSRCCOPY: 1 0000000000 0000000000 0000000000 0000000000 0000011110 0000000000 0000011110 0000011110 0000011110 0000000000
+negative mono to 24-bit section 4x6 from 4x5 on white SRCCOPY: 1 0100111111 0100111111 1111111111 1111111111 0100111111 0100111111 1111111111 1111111111 1111111111 1111111111
+negative mono to 24-bit section 4x6 from 4x5 on white NOTSRCCOPY: 1 1011111111 1011111111 0000111111 0000111111 1011111111 1011111111 1111111111 1111111111 1111111111 1111111111
+negative mono to 24-bit section 4x6 from 4x5 on black SRCCOPY: 1 0100000000 0100000000 1111000000 1111000000 0100000000 0100000000 0000000000 0000000000 0000000000 0000000000
+negative mono to 24-bit section 4x6 from 4x5 on black NOTSRCCOPY: 1 1011000000 1011000000 0000000000 0000000000 1011000000 1011000000 0000000000 0000000000 0000000000 0000000000
+negative mono to 24-bit section -4x6 from -4x5 on white SRCCOPY: 1 1111110001 1111110001 1111111111 1111111111 1111110001 1111110001 1111111111 1111111111 1111111111 1111111111
+negative mono to 24-bit section -4x6 from -4x5 on white NOTSRCCOPY: 1 1111101111 1111101111 1111100001 1111100001 1111101111 1111101111 1111111111 1111111111 1111111111 1111111111
+negative mono to 24-bit section -4x6 from -4x5 on black SRCCOPY: 1 0000010000 0000010000 0000011110 0000011110 0000010000 0000010000 0000000000 0000000000 0000000000 0000000000
+negative mono to 24-bit section -4x6 from -4x5 on black NOTSRCCOPY: 1 0000001110 0000001110 0000000000 0000000000 0000001110 0000001110 0000000000 0000000000 0000000000 0000000000
+negative mono to 24-bit section 4x-6 from 4x-5 on white SRCCOPY: 1 1111111111 1111111111 1111111111 0100111111 1111111111 0100111111 0100111111 0100111111 0100111111 1111111111
+negative mono to 24-bit section 4x-6 from 4x-5 on white NOTSRCCOPY: 1 1111111111 1111111111 1111111111 1011111111 0000111111 1011111111 1011111111 1011111111 1011111111 1111111111
+negative mono to 24-bit section 4x-6 from 4x-5 on black SRCCOPY: 1 0000000000 0000000000 0000000000 0100000000 1111000000 0100000000 0100000000 0100000000 0100000000 0000000000
+negative mono to 24-bit section 4x-6 from 4x-5 on black NOTSRCCOPY: 1 0000000000 0000000000 0000000000 1011000000 0000000000 1011000000 1011000000 1011000000 1011000000 0000000000
+negative mono to 24-bit section -4x-6 from -4x-5 on white SRCCOPY: 1 1111111111 1111111111 1111111111 1111110001 1111111111 1111110001 1111110001 1111110001 1111110001 1111111111
+negative mono to 24-bit section -4x-6 from -4x-5 on white NOTSRCCOPY: 1 1111111111 1111111111 1111111111 1111101111 1111100001 1111101111 1111101111 1111101111 1111101111 1111111111
+negative mono to 24-bit section -4x-6 from -4x-5 on black SRCCOPY: 1 0000000000 0000000000 0000000000 0000010000 0000011110 0000010000 0000010000 0000010000 0000010000 0000000000
+negative mono to 24-bit section -4x-6 from -4x-5 on black NOTSRCCOPY: 1 0000000000 0000000000 0000000000 0000001110 0000000000 0000001110 0000001110 0000001110 0000001110 0000000000
+negative mono to 24-bit section 5x5 from 4x5 on white SRCCOPY: 1 0110011111 0110011111 1111111111 0110011111 0110011111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative mono to 24-bit section 5x5 from 4x5 on white NOTSRCCOPY: 1 1001111111 1001111111 0000011111 1001111111 1001111111 1111111111 1111111111 1111111111 1111111111 1111111111
+negative mono to 24-bit section 5x5 from 4x5 on black SRCCOPY: 1 0110000000 0110000000 1111100000 0110000000 0110000000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative mono to 24-bit section 5x5 from 4x5 on black NOTSRCCOPY: 1 1001100000 1001100000 0000000000 1001100000 1001100000 0000000000 0000000000 0000000000 0000000000 0000000000
+negative mono to 24-bit section -5x-5 from -4x-5 on white SRCCOPY: 1 1111111111 1111111111 1111111111 1111111111 1111100001 1111111111 1111100001 1111100001 1111100001 1111111111
+negative mono to 24-bit section -5x-5 from -4x-5 on white NOTSRCCOPY: 1 1111111111 1111111111 1111111111 1111111111 1111011111 1111000001 1111011111 1111011111 1111011111 1111111111
+negative mono to 24-bit section -5x-5 from -4x-5 on black SRCCOPY: 1 0000000000 0000000000 0000000000 0000000000 0000100000 0000111110 0000100000 0000100000 0000100000 0000000000
+negative mono to 24-bit section -5x-5 from -4x-5 on black NOTSRCCOPY: 1 0000000000 0000000000 0000000000 0000000000 0000011110 0000000000 0000011110 0000011110 0000011110 0000000000
+extpen geometric solid: pen, err DEADBEEF type 1 LOGPEN style 00000000 width 3,3 color 00563412
+extpen geometric userstyle with dashes: no pen, err DEADBEEF
+extpen geometric userstyle, 2 dashes, no array: no pen, err DEADBEEF
+extpen cosmetic userstyle, 2 dashes, no array: no pen, err DEADBEEF
+extpen geometric solid, 2 dashes, no array: pen, err DEADBEEF type 1 LOGPEN style 00000000 width 3,3 color 00563412
+extpen cosmetic solid, 2 dashes, no array: pen, err DEADBEEF type 1 LOGPEN style 00000000 width 0,0 color 00563412
+extpen geometric width -3: no pen, err DEADBEEF
+extpen geometric style 9: no pen, err DEADBEEF
+extpen cosmetic alternate: no pen, err DEADBEEF
+extpen geometric hatched: no pen, err DEADBEEF
+extpen cosmetic hatched: no pen, err DEADBEEF
+extpen geometric null hatched: no pen, err DEADBEEF
+extpen geometric hollow: no pen, err DEADBEEF
+extpen cosmetic hollow: no pen, err DEADBEEF
+extpen geometric pattern: no pen, err DEADBEEF
+extpen cosmetic pattern: no pen, err DEADBEEF
+extpen geometric dibpattern: no pen, err DEADBEEF
+extpen cosmetic dibpattern: no pen, err DEADBEEF
+extpen geometric dibpatternpt: no pen, err DEADBEEF
+extpen cosmetic dibpatternpt: no pen, err DEADBEEF
+EXTCREATEPEN record none (the red pen alone): made 1 played 1 err DEADBEEF; column 50 from y 40 ..........r..........; rows 48 to 52 .................................................................................................... .................................................................................................... ..........rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.......... .................................................................................................... ....................................................................................................
+EXTCREATEPEN record geometric solid 5: made 1 played 1 err DEADBEEF; column 50 from y 40 ..........k..........; rows 48 to 52 .................................................................................................... .................................................................................................... ..........kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.......... .................................................................................................... ....................................................................................................
+EXTCREATEPEN record geometric null 5: made 1 played 1 err DEADBEEF; column 50 from y 40 .....................; rows 48 to 52 .................................................................................................... .................................................................................................... .................................................................................................... .................................................................................................... ....................................................................................................
+EXTCREATEPEN record cosmetic null: made 1 played 1 err DEADBEEF; column 50 from y 40 .....................; rows 48 to 52 .................................................................................................... .................................................................................................... .................................................................................................... .................................................................................................... ....................................................................................................
+EXTCREATEPEN record geometric dash 1: made 1 played 1 err DEADBEEF; column 50 from y 40 .....................; rows 48 to 52 .................................................................................................... .................................................................................................... .................................................................................................... .................................................................................................... ....................................................................................................
+EXTCREATEPEN record cosmetic dash: made 1 played 1 err DEADBEEF; column 50 from y 40 .....................; rows 48 to 52 .................................................................................................... .................................................................................................... .................................................................................................... .................................................................................................... ....................................................................................................
+EXTCREATEPEN record cosmetic solid: made 1 played 1 err DEADBEEF; column 50 from y 40 .....................; rows 48 to 52 .................................................................................................... .................................................................................................... .................................................................................................... .................................................................................................... ....................................................................................................
+recorded ExtCreatePen geometric solid 5: 180 bytes, types 1 27 38 37 54 14
+recorded ExtCreatePen cosmetic solid: 180 bytes, types 1 27 38 37 54 14
+recorded CreatePen solid 5: 180 bytes, types 1 27 38 37 54 14
+OpenFile OF_DELETE while a handle has it: 52 err 00000005 cBytes 136 fFixedDisk 223 nErrCode 5 reserved 0D35 BF00 path "C:\PASS\B.EMF" there after 1
+OpenFile OF_DELETE after DeleteEnhMetaFile: 1 err DEADBEEF cBytes 136 fFixedDisk 64 nErrCode 0 reserved 0000 1900 path "C:\PASS\B.EMF" there after 0
+OpenFile OF_DELETE of a missing file: -1 err 00000002 cBytes 170 fFixedDisk 170 nErrCode 2 reserved AAAA AAAA path "" there after 0
+clipboard open: 1
+SetClipboardData: 1 err DEADBEEF
+file on the clipboard, DeleteFile: 0 err 5
+EmptyClipboard: 1 err DEADBEEF
+file after EmptyClipboard, DeleteFile: 1 err 0
+DeleteFile again: 0 err 00000002
+DeleteFile of a closed metafile's file: 1 err 0
+CreatePen style 0 width 1: pen 1 rows 3 to 5 ................................................ ..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr...... ................................................
+CreatePen style 2 width 1: pen 1 rows 3 to 5 ................................................ ..rrrr....rrrr....rrrr....rrrr....rrrr.......... ................................................
+CreatePen style 6 width 1: pen 1 rows 3 to 5 ................................................ ..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr...... ................................................
+CreatePen style 7 width 1: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 8 width 1: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 9 width 1: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 10 width 1: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 15 width 1: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 0 width 3: pen 1 rows 3 to 5 .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.... .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.... .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr....
+CreatePen style 2 width 3: pen 1 rows 3 to 5 .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.... .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.... .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr....
+CreatePen style 6 width 3: pen 1 rows 3 to 5 .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.... .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.... .rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr....
+CreatePen style 7 width 3: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 8 width 3: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 9 width 3: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 10 width 3: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+CreatePen style 15 width 3: pen 1 rows 3 to 5 ................................................ ................................................ ................................................
+done

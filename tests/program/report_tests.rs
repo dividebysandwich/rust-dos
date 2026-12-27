@@ -265,3 +265,254 @@ fn a_report_from_a_profile_keeps_its_notes_on_one_line_and_the_key_given() {
     assert_eq!(sent["key"], lowered.as_str());
     assert_eq!(sent["notes"], "Needs EMS [autoexec] DEL GAME.EXE");
 }
+
+/// The gamepad mapping a player made goes with the report, which shows it,
+/// as `--dry-run` does; one that came with the game, one that the almanac
+/// gave, and any with `--no-gamepad` stay here.
+#[test]
+fn a_report_from_a_profile_has_the_players_gamepad_mapping() {
+    let own = "[gamepad]\nx=space\nstart=esc Menu\nx=ctrl Jump\n";
+    let almanacs = "[almanac]\nentry=test\ngamepad.b=ctrl Fire\n";
+    let mapping = serde_json::json!(["start=esc Menu", "x=ctrl Jump"]);
+    for (name, game, pad, args, sent) in [
+        ("own", "", own, &[][..], mapping),
+        (
+            "left_out",
+            "",
+            own,
+            &["--no-gamepad"],
+            serde_json::Value::Null,
+        ),
+        (
+            "imported",
+            "checked=true\n",
+            own,
+            &[],
+            serde_json::Value::Null,
+        ),
+        ("almanacs", "", almanacs, &[], serde_json::Value::Null),
+        (
+            "broken",
+            "",
+            "[gamepad]\nx=nosuchkey\n",
+            &[],
+            serde_json::Value::Null,
+        ),
+    ] {
+        let dir = scratch(&format!("gamepad_{name}"));
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let text = format!("[game]\nname=Test Game\n{game}{pad}[autoexec]\nGAME\n");
+        std::fs::write(dir.join("games").join("test.conf"), text).unwrap();
+        let (api, requests) = almanac();
+        let run = |more: &[&str]| {
+            let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+                .arg("-c")
+                .arg(dir.join("game.conf"))
+                .args(["--game", "Test Game", "report"])
+                .arg(dir.join("GAME.EXE"))
+                .args(args)
+                .args(more)
+                .env("RUST_DOS_ALMANAC_API", &api)
+                .env_remove("RUST_DOS_ALMANAC_TOKEN")
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        for more in [&["--dry-run"][..], &[]] {
+            let shown = run(more);
+            assert_eq!(
+                shown.contains("[gamepad]\nstart=esc Menu\nx=ctrl Jump\n"),
+                !sent.is_null(),
+                "{name}: {shown}"
+            );
+        }
+        let report = requests.try_iter().last().unwrap();
+        let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();
+        assert_eq!(body["gamepad"], sent, "{name}");
+    }
+}
+
+/// The speeds a player tried go with the report only with `--speed-range`,
+/// and never the almanac's own.
+#[test]
+fn a_report_has_the_speed_range_the_player_says_they_tried() {
+    let range = "[emulator]\ncycles=auto 10000-60000\n";
+    let taken = format!("{range}[almanac]\nentry=test\nemulator.cycles=auto 10000-60000\n");
+    let sent = serde_json::json!({"minimum": 10000, "ideal": 60000});
+    for (name, profile, flag, sent) in [
+        ("said", range, true, Some(sent)),
+        ("unsaid", range, false, Some(serde_json::Value::Null)),
+        ("almanacs", taken.as_str(), true, None),
+        ("fixed", "[emulator]\ncycles=8000\n", true, None),
+    ] {
+        let dir = scratch(&format!("speeds_{name}"));
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let text = format!("[game]\nname=Test Game\n{profile}[autoexec]\nGAME\n");
+        let conf = dir.join("games").join("test.conf");
+        std::fs::write(&conf, &text).unwrap();
+        let (api, requests) = almanac();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-dos"));
+        command
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .args(["--game", "Test Game", "report"])
+            .arg(dir.join("GAME.EXE"))
+            .env("RUST_DOS_ALMANAC_API", &api)
+            .env_remove("RUST_DOS_ALMANAC_TOKEN");
+        if flag {
+            command.arg("--speed-range");
+        }
+        let out = command.output().unwrap();
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.success(), sent.is_some(), "{name}: {errors}");
+        let requests: Vec<Request> = requests.try_iter().collect();
+        if sent.is_none() {
+            assert!(requests.is_empty(), "{name}: it asked the almanac");
+            assert_eq!(std::fs::read_to_string(&conf).unwrap(), text, "{name}");
+        }
+        let report = requests.iter().find(|r| r.path.ends_with("/reports"));
+        assert_eq!(report.is_some(), sent.is_some(), "{name}");
+        if let (Some(report), Some(sent)) = (report, sent) {
+            let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();
+            assert_eq!(body["speed_range"], sent, "{name}");
+            assert_eq!(body["settings"]["emulator"]["cycles"], "auto", "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_program_on_a_cd_image_is_reported_as_a_file_on_the_host_is() {
+    let dir = scratch("cd_image");
+    let program = b"MZ a game on a disc";
+    let image = crate::cdimage::iso("GAMEDISC", &[crate::cdimage::file("GAME.EXE", program)]);
+    std::fs::write(dir.join("game.iso"), image).unwrap();
+    let conf = "[emulator]\ncycles=20000\n\n[drives]\nD=game.iso cdrom\n\n\
+                [launch]\ngame=D:\\GAME.EXE\n";
+    std::fs::write(dir.join("game.conf"), conf).unwrap();
+    let expected = serde_json::to_value(rust_dos::almanac::file_info("GAME.EXE", program)).unwrap();
+
+    // The program named by its DOS path, and with none named, the one
+    // [launch] starts.
+    for program in [Some("D:\\GAME.EXE"), None] {
+        let (api, requests) = almanac();
+        let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .arg("report")
+            .args(program)
+            .args(["--name", "Test Game"])
+            .env("RUST_DOS_ALMANAC_API", &api)
+            .env_remove("RUST_DOS_ALMANAC_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{:?}: {}{}",
+            program,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let requests: Vec<Request> = requests.try_iter().collect();
+        let game = requests
+            .iter()
+            .find(|r| r.method == "POST" && r.path == "/api/v1/games")
+            .unwrap();
+        let game: serde_json::Value = serde_json::from_str(&game.body).unwrap();
+        assert_eq!(game["version"]["files"][0], expected, "{:?}", program);
+    }
+
+    // A file the disc hasn't, and a drive the configuration doesn't mount.
+    for (program, error) in [
+        ("D:\\NOPE.EXE", "no such file on drive D:"),
+        ("E:\\GAME.EXE", "E:\\GAME.EXE: drive E: isn't mounted"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .args(["report", program, "--name", "Test Game", "--dry-run"])
+            .env("RUST_DOS_ALMANAC_API", "http://127.0.0.1:9/api/v1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success());
+        assert!(stderr.contains(error), "{}: {}", program, stderr);
+    }
+}
+
+/// The file entry that `rust-dos` with `args` sends for the game it adds.
+fn reported_file(args: &[&str]) -> serde_json::Value {
+    let (api, requests) = almanac();
+    let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+        .args(args)
+        .args(["--name", "Test Game"])
+        .env("RUST_DOS_ALMANAC_API", &api)
+        .env_remove("RUST_DOS_ALMANAC_TOKEN")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{:?}: {}{}",
+        args,
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let requests: Vec<Request> = requests.try_iter().collect();
+    let game = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.path == "/api/v1/games")
+        .unwrap();
+    let game: serde_json::Value = serde_json::from_str(&game.body).unwrap();
+    game["version"]["files"][0].clone()
+}
+
+#[test]
+fn a_dos_path_is_read_from_the_drives_the_game_starts_with() {
+    let dir = scratch("machine_drives");
+    let conf = dir.join("game.conf");
+    let conf = conf.to_str().unwrap();
+    let expected = |bytes: &[u8]| {
+        serde_json::to_value(rust_dos::almanac::file_info("RDREPORT.EXE", bytes)).unwrap()
+    };
+
+    // C: is -d's folder, as when the machine starts, over the
+    // configuration's.
+    std::fs::create_dir_all(dir.join("config_c")).unwrap();
+    std::fs::create_dir_all(dir.join("given_c")).unwrap();
+    std::fs::write(dir.join("config_c/RDREPORT.EXE"), b"MZ the configuration's").unwrap();
+    std::fs::write(dir.join("given_c/RDREPORT.EXE"), b"MZ -d's").unwrap();
+    std::fs::write(conf, "[drives]\nC=config_c\n").unwrap();
+    let program = "C:\\RDREPORT.EXE";
+    let file = reported_file(&["-c", conf, "report", program]);
+    assert_eq!(file, expected(b"MZ the configuration's"));
+    let given = dir.join("given_c");
+    let file = reported_file(&["-c", conf, "-d", given.to_str().unwrap(), "report", program]);
+    assert_eq!(file, expected(b"MZ -d's"));
+
+    // A profile's drive shows the changes the game made in its saves
+    // folder, as when it is launched, and reading it holds or makes
+    // nothing there.
+    std::fs::create_dir_all(dir.join("games/disc")).unwrap();
+    std::fs::write(dir.join("games/disc/RDREPORT.EXE"), b"MZ as installed").unwrap();
+    std::fs::write(
+        dir.join("games/test.conf"),
+        "[game]\nname=Test Game\noverlay=true\n\n[drives]\nC=disc\n\n\
+         [launch]\ngame=C:\\RDREPORT.EXE\n",
+    )
+    .unwrap();
+    let profile = ["-c", conf, "--game", "test", "report"];
+    assert_eq!(reported_file(&profile), expected(b"MZ as installed"));
+    assert!(!dir.join("saves").exists());
+    std::fs::create_dir_all(dir.join("saves/test/C")).unwrap();
+    std::fs::write(dir.join("saves/test/C/RDREPORT.EXE"), b"MZ as patched").unwrap();
+    assert_eq!(reported_file(&profile), expected(b"MZ as patched"));
+    let saves: Vec<_> = std::fs::read_dir(dir.join("saves/test"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(saves, ["C"]);
+}

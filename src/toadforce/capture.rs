@@ -219,6 +219,43 @@ impl Recording {
 }
 
 #[cfg(test)]
+impl Recording {
+    /// Draw the recording again in software with `workers` threads
+    /// beside the caller's, as the card that made it would, from its
+    /// state and memory at the start. `seen` is called with card memory
+    /// after each run of commands, settled: what a program would read
+    /// back there.
+    pub fn play(&self, workers: usize, mut seen: impl FnMut(usize, &[u8])) {
+        use crate::savestate::{Reader, State};
+        let mut card = super::ToadForce::new(self.memory.len() as u32, 1);
+        card.load(&mut Reader::new(&self.state)).expect("the recording's state");
+        card.fix_workers(workers);
+        let mut memory = self.memory.clone();
+        let live = super::Live {
+            ns: 0,
+            vga: crate::video::crt::CrtTiming::VGA_400,
+        };
+        let mut runs = 0;
+        for event in &self.events {
+            match event {
+                Event::Patch(at, bytes) => {
+                    let range = (*at, *at + bytes.len() as u32);
+                    card.settle(&mut memory, Some(range));
+                    memory[*at as usize..range.1 as usize].copy_from_slice(bytes);
+                    card.wrote(range.0, range.1 - range.0);
+                }
+                Event::Run(words) => {
+                    card.submit(words, &mut memory, live);
+                    card.settle(&mut memory, None);
+                    seen(runs, &memory);
+                    runs += 1;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

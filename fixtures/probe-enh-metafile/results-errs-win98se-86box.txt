@@ -1,0 +1,136 @@
+GetVersion C0000A04, printer "Probe printer"
+errs mono to mono first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to mono first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to screen-format first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to 8-bit section first G: G1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first S: S1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first H: H1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first T: T1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first U: U1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first B: B1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first X: X1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to 8-bit section first P: P1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs mono to a window first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs mono to a window first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to mono first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to screen-format first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to 8-bit section first G: G1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first S: S1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first H: H1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first T: T1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first U: U1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first B: B1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first X: X1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to 8-bit section first P: P1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs screen-format to a window first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs screen-format to a window first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to mono first G: G1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first S: S1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first H: H1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first T: T1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first U: U1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first B: B1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first X: X1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to mono first P: P1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs 8-bit section to screen-format first G: G5/0 G5/0 S5/0 H5/0 T1/0 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first S: S5/0 G5/0 S5/0 H5/0 T1/0 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first H: H5/0 G5/0 S5/0 H5/0 T1/0 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first T: T1/0 G5/0 S5/0 H5/0 T1/87 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first U: U1/0 G5/0 S5/0 H5/0 T1/87 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first B: B1/0 G5/0 S5/0 H5/0 T1/87 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first X: X5/0 G5/0 S5/0 H5/0 T1/0 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to screen-format first P: P5/0 G5/0 S5/0 H5/0 T1/0 U1/87 B1/87 X5/0 P5/0
+errs 8-bit section to 8-bit section first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to 8-bit section first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs 8-bit section to a window first G: G5/0 G5/0 S12/0 H5/0 T1/0 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first S: S12/0 G5/0 S12/0 H5/0 T1/0 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first H: H5/0 G5/0 S12/0 H5/0 T1/0 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first T: T1/0 G5/0 S12/0 H5/0 T1/87 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first U: U1/0 G5/0 S12/0 H5/0 T1/87 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first B: B1/0 G5/0 S12/0 H5/0 T1/87 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first X: X12/0 G5/0 S12/0 H5/0 T1/0 U1/87 B1/87 X12/0 P5/0
+errs 8-bit section to a window first P: P5/0 G5/0 S12/0 H5/0 T1/0 U1/87 B1/87 X12/0 P5/0
+errs a window to mono first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to mono first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first G: G1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first S: S1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first H: H1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first T: T1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first U: U1/0 G1/0 S1/0 H1/0 T1/87 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first B: B1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first X: X1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to screen-format first P: P1/0 G1/0 S1/0 H1/0 T1/0 U1/87 B1/0 X1/0 P1/0
+errs a window to 8-bit section first G: G1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first S: S1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first H: H1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first T: T1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first U: U1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first B: B1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first X: X1/0 G1/0 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to 8-bit section first P: P1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/87
+errs a window to a window first G: G1/87 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first S: S1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first H: H1/87 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first T: T1/87 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first U: U1/87 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first B: B1/87 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first X: X1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs a window to a window first P: P1/0 G1/87 S1/0 H1/87 T1/87 U1/87 B1/87 X1/0 P1/0
+errs page 0 from mono: G1/0 S0/87 H1/87 T1/87 U1/87 B1/87 X0/87 P0/87
+errs page 0 from screen-format: G1/0 S0/87 H1/87 T1/87 U1/87 B1/87 X0/87 P0/87
+errs page 0 from 8-bit section: G5/0 S5/87 H5/87 T1/87 U1/87 B1/87 X5/87 P5/87
+errs page 1 from mono: G1/0 S0/87 H1/87 T1/87 U1/87 B1/87 X0/87 P0/87
+errs page 1 from screen-format: G1/0 S0/87 H1/87 T1/87 U1/87 B1/87 X0/87 P0/87
+errs page 1 from 8-bit section: G5/0 S5/87 H5/87 T1/87 U1/87 B1/87 X5/87 P5/87
+done

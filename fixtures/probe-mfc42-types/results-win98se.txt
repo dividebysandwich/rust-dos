@@ -1,0 +1,12 @@
+depth=0 wnd=1 parent=1 entries=1 command=0
+depth=1 wnd=0 parent=1 entries=1 command=0
+class Leaf result=1 calls=1,0,0,0
+class Parent result=1 calls=1,1,0,0
+class Root result=1 calls=1,1,1,0
+class Other result=0 calls=1,1,1,1
+subclass=1
+detach=1
+button exists=1 nc=0
+subclass=1
+button exists=0 nc=0
+done

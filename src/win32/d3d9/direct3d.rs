@@ -169,7 +169,7 @@ pub fn check_format_conversion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     hr!(d8direct3d::d3d_of(cpu, this));
     hr!(d8direct3d::check_device(cpu, adapter, devtype));
-    Some(if src == dst && d8resource::target_format(src) {
+    Some(if src == dst && d8resource::window_format(src) {
         D3D_OK
     } else {
         D3DERR_NOTAVAILABLE

@@ -1,0 +1,71 @@
+Parent task=050F instance=04F7 version=05005F03
+GetProcAddress USER #275 = 0000:0000
+GetProcAddress GDI #105 = 0000:0000
+GetProcAddress GDI #129 = 0000:0000
+GetProcAddress GDI #130 = 0000:0000
+GetProcAddress GDI #131 = 0000:0000
+Parent WinExec SELFP2 starts
+BootApp task=050F ss=04F7 bp=241C sslim=293F ds=04F7 module=0527 file=0005
+BootApp MyAlloc seg=0002 dx:ax=0536:0000 before=0000 flags=1C12 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=053E:0000 before=0000 flags=0C53 minalloc=0100
+LoadAppSeg seg=0003 file=0005 task=050F ss=04F7 bp=2380 handle=053E sel=053F lim=00FF read=0020
+LoadAppSeg seg=0002 file=0005 task=050F ss=04F7 bp=2380 handle=0536 sel=0537 lim=005F read=0044
+Parent WinExec SELFP2 = 0001
+Parent module=0000
+Parent after 0 yields: module=0000
+Parent WinExec SELFPE starts
+BootApp task=050F ss=04F7 bp=241C sslim=293F ds=04F7 module=0527 file=0005
+BootApp MyAlloc seg=0002 dx:ax=0546:0000 before=0000 flags=1C12 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=054E:0000 before=0000 flags=0C53 minalloc=0100
+LoadAppSeg seg=0003 file=0005 task=050F ss=04F7 bp=2380 handle=054E sel=054F lim=14FF read=0020
+LoadAppSeg seg=0002 file=0005 task=050F ss=04F7 bp=2380 handle=0546 sel=0547 lim=005F read=0044
+Parent WinExec SELFPE = 0008
+Parent module=0000
+Parent after 0 yields: module=0000
+Parent WinExec SELFP16 starts
+BootApp task=050F ss=04F7 bp=241C sslim=293F ds=04F7 module=0527 file=0005
+BootApp MyAlloc seg=0002 dx:ax=0556:0000 before=0000 flags=1C12 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=055E:0000 before=0000 flags=0C53 minalloc=0100
+LoadAppSeg seg=0003 file=0005 task=050F ss=04F7 bp=2380 handle=055E sel=055F lim=14FF read=0020
+LoadAppSeg seg=0002 file=0005 task=050F ss=04F7 bp=2380 handle=0556 sel=0557 lim=005F read=0044
+Entry task=0567 pdb=056F cs=0557 ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=055E bp=0000
+Entry2 sp0=1500 sslim=14FF ss=055F ds=055F dslim=14FF es=056F data=4744
+Parent WinExec SELFP16 = 055E
+Parent module=0527
+Task 0567 instance=055E ss:sp=055F:14FC stacktop=0000 stackbottom=0000
+Segment 1 flags=0D46 minalloc=05A1 handle=052F found=1 owner=0527 type=3 size=000005C0 locks=0
+Segment 2 flags=1C16 minalloc=0044 handle=0556 found=1 owner=0567 type=0 size=00000060 locks=0
+  its owner 0567 found=1 type=4 owner=0567 size=00000200
+Segment 3 flags=0C57 minalloc=0100 handle=055E found=1 owner=0567 type=0 size=00001500 locks=0
+  its owner 0567 found=1 type=4 owner=0567 size=00000200
+Parent after 100 yields: module=0000
+Parent WinExec SELFP16 starts
+BootApp task=050F ss=04F7 bp=240C sslim=293F ds=04F7 module=0527 file=0005
+BootApp MyAlloc seg=0002 dx:ax=056E:0000 before=0000 flags=1C12 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=0576:0000 before=0000 flags=0C53 minalloc=0100
+LoadAppSeg seg=0003 file=0005 task=050F ss=04F7 bp=2370 handle=0576 sel=0577 lim=14FF read=0020
+LoadAppSeg seg=0002 file=0005 task=050F ss=04F7 bp=2370 handle=056E sel=056F lim=005F read=0044
+Entry task=0567 pdb=055F cs=056F ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=0576 bp=0000
+Entry2 sp0=1500 sslim=14FF ss=0577 ds=0577 dslim=14FF es=055F data=4744
+Parent WinExec SELFP16 = 0576
+Parent module=0527
+Task 0567 instance=0576 ss:sp=0577:14FC stacktop=0000 stackbottom=0000
+Segment 1 flags=0D46 minalloc=05A1 handle=052F found=1 owner=0527 type=3 size=000005C0 locks=0
+Segment 2 flags=1C16 minalloc=0044 handle=056E found=1 owner=0567 type=0 size=00000060 locks=0
+  its owner 0567 found=1 type=4 owner=0567 size=00000200
+Segment 3 flags=0C57 minalloc=0100 handle=0576 found=1 owner=0567 type=0 size=00001500 locks=0
+  its owner 0567 found=1 type=4 owner=0567 size=00000200
+Parent LoadModule SELFP16 starts
+Entry task=0587 pdb=058F cs=056F ax=0000 bx=1400 cx=0400 dx=0000 si=0576 di=057E bp=0000
+Entry2 sp0=1500 sslim=14FF ss=057F ds=057F dslim=14FF es=058F data=4744
+Parent LoadModule SELFP16 = 057E
+Parent module=0527
+Task 0567 instance=0576 ss:sp=0577:14FC stacktop=0000 stackbottom=0000
+Task 0587 instance=057E ss:sp=057F:14FC stacktop=0000 stackbottom=0000
+Segment 1 flags=0D46 minalloc=05A1 handle=052F found=1 owner=0527 type=3 size=000005C0 locks=0
+Segment 2 flags=1C16 minalloc=0044 handle=056E found=1 owner=0567 type=0 size=00000060 locks=0
+  its owner 0567 found=1 type=4 owner=0567 size=00000200
+Segment 3 flags=0C57 minalloc=0100 handle=0576 found=1 owner=0567 type=0 size=00001500 locks=0
+  its owner 0567 found=1 type=4 owner=0567 size=00000200
+Parent after 100 yields: module=0000 tasks=0
+done

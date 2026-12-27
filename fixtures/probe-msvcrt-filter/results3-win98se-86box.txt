@@ -1,0 +1,13 @@
+GetVersion c0000a04
+A 00401000 B 004010d3; MSVCRT at start 00000000; filter at start 00000000
+5. LoadLibrary(CRTDLL.DLL) = 7fc00000, malloc 7fc0b98e; MSVCRT 00000000; filter 00000000
+5. B set, FreeLibrary(CRTDLL.DLL): filter 004010d3
+6. LoadLibrary(CRTDLL.DLL) = 7fc00000, malloc 7fc0b98e; filter 00401000
+6. then LoadLibrary(MSVCRT.DLL) = 78000000; filter 7800b322
+6. both freed: MSVCRT 00000000; filter 00401000
+7. LoadLibrary(MSVCRT20.DLL) = 7fc30000; MSVCRT 00000000; filter 7fc39e61
+7. after FreeLibrary: MSVCRT 00000000; filter 7fc39e61
+8. LoadLibrary(MSVCRT40.DLL) = 79660000; MSVCRT 00000000; filter 796692e0
+8. after FreeLibrary: MSVCRT 00000000; filter 796692e0
+9. LoadLibraryEx(MSVCRT.DLL, as data) = 8295f001; MSVCRT 00000000; filter 00401000
+done

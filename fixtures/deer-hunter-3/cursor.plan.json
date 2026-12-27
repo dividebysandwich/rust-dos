@@ -1,0 +1,23 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {"arg": "game", "how": "overlay"},
+  "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none", "toadforce_gl": false,
+   "renderer": ["video.voodoo.renderer", "software"],
+   "answers": {"/api/status": ["video.width", "video.height"]}
+  }
+ },
+ "stops": [
+  {"ms": 12000, "shot": "hardware-prompt",
+   "input": [{"type": "mouse", "action": "click", "x": 445, "y": 134}]},
+  {"ms": 42000, "shot": "menu",
+   "input": [{"type": "mouse", "action": "move", "x": 300, "y": 380}]},
+  {"ms": 43000, "shot": "cursor"}
+ ]
+}

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- build.sh fills in the release's version and date. -->
+<component type="desktop-application">
+  <id>io.github.dividebysandwich.rust-dos</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Rust-DOS</name>
+  <summary>Run DOS and Windows 3.x/9x games</summary>
+  <developer id="io.github.dividebysandwich">
+    <name>dividebysandwich</name>
+  </developer>
+  <description>
+    <p>
+      Rust-DOS is an emulator for PC games, from the early DOS days to the
+      Windows 95 and 98 years. DOS games run on its built-in DOS, and
+      Windows games on its built-in Windows, so neither needs a copy of
+      the original system. It can also boot a real one from a disk image.
+    </p>
+    <p>
+      Games start from folders, zip archives, CD and floppy images and
+      GOG installs. Ctrl+F12 opens the settings.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.dividebysandwich.rust-dos.desktop</launchable>
+  <url type="homepage">https://rust-dos.com</url>
+  <url type="bugtracker">https://github.com/dividebysandwich/rust-dos/issues</url>
+  <url type="vcs-browser">https://github.com/dividebysandwich/rust-dos</url>
+  <provides>
+    <binary>rust-dos</binary>
+    <binary>rust-dos-relay</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

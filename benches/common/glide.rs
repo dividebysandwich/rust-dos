@@ -31,6 +31,7 @@ const GLIDE: &[&str] = &[
     "_grDepthBufferMode@4",
     "_grDepthBufferFunction@4",
     "_grDrawTriangle@12",
+    "_grConstantColorValue@4",
 ];
 
 // The data's layout: the hardware description grSstQueryHardware fills
@@ -50,12 +51,20 @@ const VERTEX: u32 = 60;
 /// program, past opening Glide and some triangles, with the card drawing
 /// on the emulator's thread.
 pub fn drawing(name: &str) -> Box<Cpu> {
+    drawing_with(name, false)
+}
+
+/// `drawing`, and with `colour_changes` the program sets the constant
+/// colour (grConstantColorValue, which writes color0 and color1) before
+/// each triangle: a mode register written between every two triangles,
+/// which the triangles drawn with iterated colour don't show.
+fn drawing_with(name: &str, colour_changes: bool) -> Box<Cpu> {
     // The workers' threads aren't counted, and when they run is up to
     // the host: without them the count repeats exactly.
     // SAFETY: the benchmark's process is single-threaded here.
     unsafe { std::env::set_var("RUST_DOS_VOODOO_THREADS", "0") };
     let dir = scratch(name);
-    let (program, data) = program();
+    let (program, data) = program(colour_changes);
     std::fs::write(dir.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(dir);
     bios::install(
@@ -119,7 +128,16 @@ fn gpu_only_jobs(cpu: &Cpu) -> u64 {
 /// `voodoo_renderer=opengl`. The recording is emptied before the slice
 /// counted, as the display empties it each frame.
 pub fn drawing_recorded(name: &str) -> Box<Cpu> {
-    let mut cpu = drawing(name);
+    recorded(drawing(name))
+}
+
+/// `drawing_recorded`, with the constant colour set before each
+/// triangle (`drawing_with`).
+pub fn drawing_recorded_colour_changes(name: &str) -> Box<Cpu> {
+    recorded(drawing_with(name, true))
+}
+
+fn recorded(mut cpu: Box<Cpu>) -> Box<Cpu> {
     let card = cpu.bus.voodoo.as_mut().unwrap();
     card.set_mirror(true);
     card.set_software_picture(false);
@@ -173,8 +191,9 @@ fn peek(cpu: &Cpu, lin: u32) -> u32 {
 
 /// The program and where its data is: Glide opened at 640x480, iterated
 /// colour, a depth buffer with the less-than test, then a triangle of 8
-/// pixels a side drawn over and over.
-fn program() -> (Vec<u8>, u32) {
+/// pixels a side drawn over and over, with `colour_changes` each after
+/// setting the constant colour to one of two values in turn.
+fn program(colour_changes: bool) -> (Vec<u8>, u32) {
     let mut data = vec![0u8; DATA_SIZE];
     let corners = [(100.0, 100.0), (108.0, 100.0), (100.0, 108.0)];
     for (i, &(x, y)) in corners.iter().enumerate() {
@@ -238,6 +257,15 @@ fn program() -> (Vec<u8>, u32) {
         let mut again = a.create_label();
         a.set_label(&mut again)?;
         let vertex = |i: u32| at(VERTICES + VERTEX * i) as u32;
+        if colour_changes {
+            // The count's low bit picks the colour: 0 or FF000000h.
+            a.mov(eax, dword_ptr(at(COUNT)))?;
+            a.and(eax, 1)?;
+            a.neg(eax)?;
+            a.and(eax, 0xFF00_0000u32 as i32)?;
+            a.push(eax)?;
+            a.call(dword_ptr(import("_grConstantColorValue@4")))?;
+        }
         call(
             &mut a,
             "_grDrawTriangle@12",

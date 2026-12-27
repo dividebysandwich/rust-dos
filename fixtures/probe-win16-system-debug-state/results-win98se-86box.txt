@@ -1,0 +1,19 @@
+ordinal=name
+entry known=00 high-zero=1 other-zero=1
+queue-set=1
+after-queue known=00 high-zero=1 other-zero=1
+task-locked known=00 high-zero=1 other-zero=1
+task-unlocked known=00 high-zero=1 other-zero=1
+normal-window known=00 high-zero=1 other-zero=1
+owned-system-modal=1
+system-modal-window known=02 high-zero=1 other-zero=1
+after-system-modal-window known=00 high-zero=1 other-zero=1
+task-modal-dialog known=08 high-zero=1 other-zero=1
+dialog-observed=1
+after-dialog known=00 high-zero=1 other-zero=1
+before-menu known=00 high-zero=1 other-zero=1
+menu-init known=01 high-zero=1 other-zero=1
+menu-idle known=01 high-zero=1 other-zero=1
+menu-observed=1
+after-menu known=00 high-zero=1 other-zero=1
+done

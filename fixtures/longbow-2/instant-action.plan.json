@@ -1,0 +1,37 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-06-01 12:00:00",
+  "drives": {
+    "C": {"arg": "install", "how": "overlay"},
+    "D": {"arg": "disc1", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "builtin": {
+      "window": "none",
+      "toadforce_gl": false,
+      "answers": {
+        "/api/status": [
+          "shell_idle", "video.voodoo.triangles", "video.voodoo.bus_writes"
+        ],
+        "/api/stats": ["win32_calls.calls"]
+      },
+      "renderer": ["video.voodoo.opengl", false]
+    }
+  },
+  "stops": [
+    {"ms": 4000, "input": [{"type": "key", "key": "esc", "hold_ms": 150}]},
+    {"ms": 6000, "input": [{"type": "key", "key": "esc", "hold_ms": 150}]},
+    {"ms": 10000, "shot": "welcome", "input": [
+      {"type": "mouse", "action": "click"}
+    ]},
+    {"ms": 11000, "shot": "base", "input": [
+      {"type": "mouse", "action": "click", "dx": -88, "dy": -80}
+    ]},
+    {"ms": 55000, "shot": "cockpit", "input": [
+      {"type": "key", "key": "f5", "hold_ms": 150}
+    ]},
+    {"ms": 65000, "shot": "chase"},
+    {"ms": 75000, "shot": "flight"}
+  ],
+  "click_settle_ms": 50
+}

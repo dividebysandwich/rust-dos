@@ -1,0 +1,182 @@
+screen=00000000
+device=00000000
+viewport=00000000
+light 3 mesh turn 0 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+light 3 mesh turn 1 defb defb defb defb defb defb defb 0000 0000
+light 3 mesh turn 2 8410 8410 8410 8410 8410 8410 8410 0000 0000
+light 3 mesh turn 3 defb defb defb defb defb defb defb 0000 0000
+light 1 mesh turn 0 ef5d ef5d ef5d ef5d ef5d ef5d ef5d 0000 0000
+light 1 mesh turn 1 ce79 c618 d6ba c618 d6ba ce79 c618 0000 0000
+light 1 mesh turn 2 7bcf 630c 8c71 630c 8c71 7bcf 630c 0000 0000
+light 1 mesh turn 3 ce79 d6ba c618 d6ba c618 ce79 d6ba 0000 0000
+light 4 mesh turn 0 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+light 4 mesh turn 1 defb defb defb defb defb defb defb 0000 0000
+light 4 mesh turn 2 8410 8410 8410 8410 8410 8410 8410 0000 0000
+light 4 mesh turn 3 defb defb defb defb defb defb defb 0000 0000
+parallel point aside b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 0000 0000
+parallel point behind 0000 0000 0000 0000 0000 0000 0000 0000 0000
+parallel point, mesh away from its frame ffff ffff ffff ffff ffff ffff ffff 0000 0000
+parallel point beside the frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+normals 0 scale 0 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+normals 0 scale 1 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+normals 0 scale 2 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+normals 0 scale 3 ffff ffff ffff ffff ffff ffff ffff ffff ffff
+normals 1 scale 0 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 0000 0000
+normals 1 scale 1 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 0000 0000
+normals 1 scale 2 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 0000 0000
+normals 1 scale 3 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6 b5b6
+light on a sibling, scene 8410 8410 8410 8410 8410 8410 8410 0000 0000
+light on a sibling, body 8410 8410 8410 8410 8410 8410 8410 0000 0000
+light on a child, body 8410 8410 8410 8410 8410 8410 8410 0000 0000
+light on the body, sibling 8410 8410 8410 8410 8410 8410 8410 0000 0000
+light on a frame among the visuals 0000 0000 0000 0000 0000 0000 0000 0000 0000
+lights over one ffff ffff ffff ffff ffff ffff ffff 0000 0000
+lights over one, gray 8410 8410 8410 8410 8410 8410 8410 0000 0000
+set=00000000 color=ff4080c0
+light set to 4080c0 4418 4418 4418 4418 4418 4418 4418 0000 0000
+from the parent above the part f800 f800 f800 f800 f800 f800 f800 0000 0000
+render other=00000000
+clear=00000000
+clear after another scene 001f 001f 001f 001f 001f 001f 001f 001f 001f
+quality 88 light at corner 0 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+quality 88 light at corner 1 528a 528a 528a 528a 528a 528a 528a 0000 0000
+quality 88 light at corner 2 39c7 39c7 39c7 39c7 39c7 39c7 39c7 0000 0000
+quality 88 light at corner 3 528a 528a 528a 528a 528a 528a 528a 0000 0000
+quality 89 light at corner 0 9cf3 c618 8410 8410 7bcf a514 a514 0000 0000
+quality 89 light at corner 1 528a 528a 9492 4a49 528a 738e 4a69 0000 0000
+quality 89 light at corner 2 9cf3 7bcf 8410 8410 c618 7bef 7bef 0000 0000
+quality 89 light at corner 3 528a 528a 4a49 9492 528a 4a69 738e 0000 0000
+render mode 0=00000000 get=0
+half red in mode 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+render mode 1=00000000 get=1
+half red in mode 1 800f 800f 800f 800f 800f 800f 800f 001f 001f
+render mode 4=00000000 get=4
+half red in mode 4 800f 800f 800f 800f 800f 800f 800f 001f 001f
+render mode 8=00000000 get=8
+half red in mode 8 800f 800f 800f 800f 800f 800f 800f 001f 001f
+render mode 16=00000000 get=16
+half red in mode 16 800f 800f 800f 800f 800f 800f 800f 001f 001f
+render mode 32=00000000 get=32
+half red in mode 32 800f 800f 800f 800f 800f 800f 800f 001f 001f
+render mode 33=00000000 get=33
+half red in mode 33 800f 800f 800f 800f 800f 800f 800f 001f 001f
+texture=00000000
+tilted, mapping 0 f800 f800 f800 001f 07e0 f800 f800 0000 0000
+perspective=0
+tilted, mapping 4 ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+perspective=1
+tilted, mapping 0 again f800 f800 f800 001f 07e0 f800 f800 0000 0000
+perspective=0
+texture quality 0 ffff f800 07e0 001f ffff 07e0 001f f800 ffff
+mag=1 min=1
+texture quality 1 7bef f800 07e0 001f ffff 7be0 780f 9ae0 bdff
+mag=2 min=2
+texture quality 2 ffff f800 07e0 001f ffff 07e0 001f f800 ffff
+mag=3 min=3
+texture quality 3 7bef f800 07e0 001f ffff 7be0 780f 9ae0 bdff
+mag=4 min=4
+texture quality 4 ffff f800 07e0 001f ffff 07e0 001f f800 ffff
+mag=5 min=5
+texture quality 5 7bef f800 07e0 001f ffff 7be0 780f 9ae0 bdff
+mag=6 min=6
+from a frame without a texture f81f f81f f81f f81f f81f f81f f81f f81f f81f
+decal=00000000
+decal f800 0000 0000 0000 0000 0000 0000 0000 0000
+size=00000000
+decal of 6 by 6 f800 0000 0000 0000 f800 0000 0000 0000 ffff
+origin=00000000
+decal with its origin in the middle ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+scale=00000000
+decal without scaling ffff 0000 0000 0000 0000 0000 0000 0000 0000
+Frame3 GetTexture=00000000 third=1
+quality 2, red f800 f800 f800 f800 f800 f800 f800 0000 0000
+quality 2, green palette f800 f800 f800 f800 f800 f800 f800 0000 0000
+quality 2, palette changed f800 f800 f800 f800 f800 f800 f800 0000 0000
+quality 2, blue, both changed f800 f800 f800 f800 f800 f800 f800 0000 0000
+then quality 0, yellow palette 001f 001f 001f 001f 001f 001f 001f 0000 0000
+quality 0, both changed 001f 001f 001f 001f 001f 001f 001f 0000 0000
+then quality 2 again ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+then quality 0 again ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+second, quality 0, red ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+second, quality 2, green palette 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+second, quality 0 again 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+second, quality 1, white pixels 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+second, quality 2, white pixels ffff ffff ffff ffff ffff ffff ffff 0000 0000
+third, black 0000 0000 0000 0000 0000 0000 0000 f81f f81f
+third, transparent 0000 0000 0000 0000 0000 0000 0000 f81f f81f
+third, transparent, pixels changed f81f f81f f81f f81f f81f f81f f81f f81f f81f
+third, transparent, both changed f81f f81f f81f f81f f81f f81f f81f f81f f81f
+third, transparent, quality 2 f81f f81f f81f f81f f81f f81f f81f f81f f81f
+name=00000000 n=0 first=00
+name without a buffer=00000000 n=0
+name without a size=80070057
+position=00000000 8.19615 7 2.5359
+in the scene=00000000 8.19615 7 2.5359
+in its parent=00000000 4 5 6
+in its child=00000000 -4 -5 -6
+in itself=88760316 -4 -5 -6
+near square f800 f800 f800 f800 f800 f800 f800 0000 0000
+clear target=00000000
+far square, target cleared 0000 0000 0000 0000 0000 0000 0000 0000 0000
+far square 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+clear depth=00000000
+depth cleared 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+clear none=00000000
+nothing cleared 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+umbra=0.4 penumbra=0.5
+range=256 attenuation=1 0 0
+spot 0 corner 0 ffff 0000 0000 0000 0000 0000 0000 0000 0000
+spot 0 corner 1 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+spot 0 corner 2 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 0 corner 3 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 0 corner 4 ce79 ce79 ce79 ce79 ce79 ce79 ce79 0000 0000
+spot 0 corner 5 7bcf 7bcf 7bcf 7bcf 7bcf 7bcf 7bcf 0000 0000
+spot 0 corner 6 18e3 18e3 18e3 18e3 18e3 18e3 18e3 0000 0000
+spot 0 corner 7 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 0 corner 8 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 0 corner 9 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 0 corner 10 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 0 corner 11 0000 0000 0000 0000 0000 0000 0000 0000 0000
+umbra=00000000 penumbra=00000000
+now umbra=0.8 penumbra=1.2
+spot 1 corner 0 ffff 0000 0000 0000 0000 0000 0000 0000 0000
+spot 1 corner 1 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+spot 1 corner 2 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 1 corner 3 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 1 corner 4 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 1 corner 5 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 1 corner 6 f7be f7be f7be f7be f7be f7be f7be 0000 0000
+spot 1 corner 7 f7be f7be f7be f7be f7be f7be f7be 0000 0000
+spot 1 corner 8 f7be f7be f7be f7be f7be f7be f7be 0000 0000
+spot 1 corner 9 f79e f79e f79e f79e f79e f79e f79e 0000 0000
+spot 1 corner 10 c618 c618 c618 c618 c618 c618 c618 0000 0000
+spot 1 corner 11 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+umbra=00000000 penumbra=00000000
+now umbra=0.2 penumbra=1
+spot 2 corner 0 f79e 0000 0000 0000 0000 0000 0000 0000 0000
+spot 2 corner 1 ef7d ef7d ef7d ef7d ef7d ef7d ef7d 0000 0000
+spot 2 corner 2 e73c e73c e73c e73c e73c e73c e73c 0000 0000
+spot 2 corner 3 defb defb defb defb defb defb defb 0000 0000
+spot 2 corner 4 d6ba d6ba d6ba d6ba d6ba d6ba d6ba 0000 0000
+spot 2 corner 5 ce79 ce79 ce79 ce79 ce79 ce79 ce79 0000 0000
+spot 2 corner 6 c618 c618 c618 c618 c618 c618 c618 0000 0000
+spot 2 corner 7 bdd7 bdd7 bdd7 bdd7 bdd7 bdd7 bdd7 0000 0000
+spot 2 corner 8 a514 a514 a514 a514 a514 a514 a514 0000 0000
+spot 2 corner 9 7bef 7bef 7bef 7bef 7bef 7bef 7bef 0000 0000
+spot 2 corner 10 39c7 39c7 39c7 39c7 39c7 39c7 39c7 0000 0000
+spot 2 corner 11 0841 0841 0841 0841 0841 0841 0841 0000 0000
+umbra=00000000 penumbra=00000000
+now umbra=0.4 penumbra=0.4
+spot 3 corner 0 ffff 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 1 ffff ffff ffff ffff ffff ffff ffff 0000 0000
+spot 3 corner 2 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 3 corner 3 ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+spot 3 corner 4 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 5 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 6 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 7 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 8 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 9 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 10 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spot 3 corner 11 0000 0000 0000 0000 0000 0000 0000 0000 0000
+done

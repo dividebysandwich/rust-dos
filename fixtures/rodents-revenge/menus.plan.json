@@ -1,0 +1,162 @@
+{
+ "cycles": 60000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "win16": {
+   "window": "none",
+   "toadforce_gl": false,
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s10000"
+  },
+  {
+   "ms": 11000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 198,
+     "y": 73
+    }
+   ]
+  },
+  {
+   "ms": 13000,
+   "shot": "s13000"
+  },
+  {
+   "ms": 14000,
+   "input": [
+    {
+     "type": "key",
+     "key": "right"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "s16000"
+  },
+  {
+   "ms": 17000,
+   "input": [
+    {
+     "type": "key",
+     "key": "right"
+    }
+   ]
+  },
+  {
+   "ms": 19000,
+   "shot": "s19000"
+  },
+  {
+   "ms": 20000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "s23000"
+  },
+  {
+   "ms": 24000,
+   "input": [
+    {
+     "type": "key",
+     "key": "f2"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "s25000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "down"
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "s28000"
+  },
+  {
+   "ms": 35000,
+   "shot": "s35000"
+  }
+ ]
+}

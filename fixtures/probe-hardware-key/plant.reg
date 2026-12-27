@@ -1,0 +1,10 @@
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Hardware\Description\System\CentralProcessor\0]
+"VendorIdentifier"="planted vendor"
+"Identifier"="planted name"
+"Update Status"=dword:000000aa
+"Planted"="here"
+
+[HKEY_LOCAL_MACHINE\Hardware\Planted]
+"Planted"="here"

@@ -267,12 +267,13 @@ impl Client {
         let Phase::Joined { token, .. } = self.phase else { return };
         self.seq = self.seq.wrapping_add(1);
         let pieces = frag::split(frame);
-        for (i, piece) in pieces.iter().enumerate() {
+        let count = pieces.len() as u8;
+        for (i, piece) in pieces.enumerate() {
             let data = Message::Data {
                 source: 0,
                 seq: self.seq,
                 fragment: i as u8,
-                count: pieces.len() as u8,
+                count,
                 payload: piece.to_vec(),
             };
             out.push(wire::encode(token, &data));

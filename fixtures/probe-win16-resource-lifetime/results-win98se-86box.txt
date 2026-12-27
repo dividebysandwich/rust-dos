@@ -1,0 +1,43 @@
+1 initial=A flags=0101 handle-matches-seg=0 size=32
+two loads same=1 byte=X
+first free==handle=1 flags=0100 size=32
+after first free=X
+final free=0 flags=0100 size=32
+reload byte=X
+free locked=0 flags=0101 size=32
+reload after locked free=X
+2 initial=A flags=0000 handle-matches-seg=0 size=32
+two loads same=1 byte=X
+first free==handle=1 flags=0000 size=32
+after first free=X
+final free=0 flags=0000 size=0
+reload byte=A
+free locked=0 flags=0000 size=0
+reload after locked free=A
+3 initial=A flags=0000 handle-matches-seg=0 size=32
+two loads same=1 byte=X
+first free==handle=1 flags=0000 size=32
+after first free=X
+final free=0 flags=0000 size=0
+reload byte=A
+free locked=0 flags=0000 size=0
+reload after locked free=A
+4 initial=A flags=0000 handle-matches-seg=0 size=32
+two loads same=1 byte=X
+first free==handle=1 flags=0000 size=32
+after first free=X
+final free=0 flags=0000 size=0
+reload byte=A
+free locked=0 flags=0000 size=0
+reload after locked free=A
+5 initial=A flags=0101 handle-matches-seg=0 size=32
+two loads same=1 byte=X
+first free==handle=1 flags=0100 size=32
+after first free=X
+final free=0 flags=0100 size=32
+reload byte=X
+free locked=0 flags=0101 size=32
+reload after locked free=X
+free nonresource=0 flags=0000 size=0
+free null=0
+done

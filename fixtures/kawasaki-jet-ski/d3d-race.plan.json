@@ -1,0 +1,171 @@
+{
+ "cycles": 60000,
+ "start_time": "1998-06-25 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.emulated_ns",
+     "activity.flips",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "30e65036cf846ec6b2416903",
+     "label": "launcher",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "launcher",
+    "ms": 500,
+    "limit_ms": 25000
+   },
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 599,
+     "y": 371
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1ed91997b4ce6b71c6d69248",
+     "label": "renderer",
+     "timeout_ms": 25000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "renderer",
+    "ms": 500,
+    "limit_ms": 52000
+   },
+   "shot": "renderer",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 538,
+     "y": 409
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "fullscreen",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "fullscreen",
+    "ms": 1500,
+    "limit_ms": 85000
+   },
+   "shot": "startup",
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "00434BA7",
+     "label": "notice-input",
+     "timeout_ms": 230000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "notice-input",
+    "ms": 8000,
+    "limit_ms": 325000
+   },
+   "shot": "notice",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00434DB3",
+     "label": "menu-cursor",
+     "timeout_ms": 50000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu-cursor",
+    "ms": 3500,
+    "limit_ms": 380000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "0045052D",
+     "label": "race-music",
+     "timeout_ms": 110000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "race-music",
+    "ms": 6000,
+    "limit_ms": 500000
+   },
+   "shot": "start-race",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 3500
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "race-music",
+    "ms": 12000,
+    "limit_ms": 510000
+   },
+   "shot": "drive"
+  }
+ ]
+}

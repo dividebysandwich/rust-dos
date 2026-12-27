@@ -107,19 +107,24 @@ pub fn decode(data: &[u8]) -> Result<(Header, Vec<u8>), String> {
 
 /// The settings of the hardware a state is of, as configuration text:
 /// the processor, the memory, the sound, the display adapter, its
-/// monitor and the identity a ToadForce reports, the network card, and
-/// the speed. What differs from the defaults is written, and whether
-/// there is a network card, a ToadForce's identity and the processor
-/// always: the model the machine has, set or derived
-/// (`Settings::cpu_model`), as the default depends on the display
-/// adapter and on the rust-dos that saved the state. Another adapter
-/// reports no ToadForce identity, so its state has none.
+/// monitor and the identity a ToadForce reports, the network card, the
+/// built-in Windows, and the speed. What differs from the defaults is
+/// written, and whether there is a network card or the built-in Windows,
+/// a ToadForce's identity and the processor always: the model the
+/// machine has, set or derived (`Settings::cpu_model`), as the default
+/// depends on the display adapter and on the rust-dos that saved the
+/// state. Another adapter reports no ToadForce identity, so its state has
+/// none.
 pub fn machine_text(settings: &Settings) -> String {
     use crate::win32::identity::ToadForceIdentity;
     let mut hardware =
         Settings { cpu: Some(settings.cpu_model()), ..with_machine(&Settings::default(), settings) };
     let mut baseline = Settings::default();
     baseline.network.ne2000 = !hardware.network.ne2000;
+    baseline.win32 = match hardware.win32 {
+        crate::config::Win32Mode::Off => crate::config::Win32Mode::On,
+        _ => crate::config::Win32Mode::Off,
+    };
     if hardware.machine.is_toadforce() {
         baseline.toadforce_identity = match hardware.toadforce_identity {
             ToadForceIdentity::Own => ToadForceIdentity::GeForce4Mx,
@@ -128,17 +133,18 @@ pub fn machine_text(settings: &Settings) -> String {
     } else {
         hardware.toadforce_identity = baseline.toadforce_identity;
     }
-    crate::config::update_text("", &baseline, &hardware, &[], None)
+    crate::config::values_text(&baseline, &hardware)
 }
 
 /// `settings` with the hardware settings `text` (see `machine_text`) has.
 /// A state saved before they recorded the network card keeps the card
-/// `settings` have. One saved before they always recorded the processor
-/// has no `cpu` for the 486, the default then whatever the display
-/// adapter. A ToadForce state saved before they recorded its identity is
-/// of a ToadForce that reported its own, the only identity then. A state
-/// of another adapter keeps the identity `settings` have, which its
-/// program never saw.
+/// `settings` have, and one saved before they recorded the built-in
+/// Windows keeps whether `settings` have it. One saved before they always
+/// recorded the processor has no `cpu` for the 486, the default then
+/// whatever the display adapter. A ToadForce state saved before they
+/// recorded its identity is of a ToadForce that reported its own, the
+/// only identity then. A state of another adapter keeps the identity
+/// `settings` have, which its program never saw.
 pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
     let config = crate::config::parse(text, Path::new("."), None);
     let mut from = Settings::from_config(&config);
@@ -156,6 +162,9 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
         (from.network.ne2000, from.network.nic_base, from.network.nic_irq) =
             (network.ne2000, network.nic_base, network.nic_irq);
     }
+    if !recorded.contains_key("emulator.builtin_windows") {
+        from.win32 = settings.win32;
+    }
     with_machine(settings, &from)
 }
 
@@ -164,10 +173,12 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
 /// they are the same. The memory isn't among them: a `memsize` that isn't
 /// set gives a size that depends on the CPU, the display adapter and the
 /// rust-dos that saved the state, so `memory_difference` compares the
-/// sizes themselves.
+/// sizes themselves. What a state saved before they recorded it leaves to
+/// the machine (`machine_settings`: the network card, the built-in
+/// Windows) is no difference, as a plain load keeps the machine's.
 pub fn machine_differences(text: &str, settings: &Settings) -> Vec<String> {
     // Both as this rust-dos writes them, whatever wrote the state's.
-    let state = entries(&machine_text(&machine_settings(text, &Settings::default())));
+    let state = entries(&machine_text(&machine_settings(text, settings)));
     let now = entries(&machine_text(settings));
     let mut keys: Vec<&String> =
         state.keys().chain(now.keys()).filter(|k| *k != "emulator.memsize").collect();
@@ -204,7 +215,11 @@ fn entries(text: &str) -> std::collections::BTreeMap<String, String> {
         } else if let Some((key, value)) = line.split_once('=')
             && !line.starts_with(['#', ';'])
         {
-            out.insert(format!("{}.{}", section, key.trim().to_ascii_lowercase()), value.trim().to_string());
+            // A state saved before a setting was renamed names it by its
+            // old name (`config::OLD_NAMES`).
+            let key = key.trim().to_ascii_lowercase();
+            let key = crate::config::renamed(&section, &key);
+            out.insert(format!("{section}.{key}"), value.trim().to_string());
         }
     }
     out
@@ -218,8 +233,16 @@ fn entries(text: &str) -> std::collections::BTreeMap<String, String> {
 /// a load doesn't set a `memsize` nobody chose; otherwise it is the
 /// state's size. `cpu` stays unset the same way where the state's model is
 /// the default for the state's display adapter (`default_cpu`).
-pub fn loaded_settings(header: &Header, settings: &Settings) -> Settings {
+///
+/// A state doesn't put the network card in, which would give its programs
+/// the host's network: one that has it needs the player's `ne2000`.
+pub fn loaded_settings(header: &Header, settings: &Settings) -> Result<Settings, String> {
     let mut hardware = machine_settings(&header.machine, settings);
+    if hardware.network.ne2000 && !settings.network.ne2000 {
+        return Err("the state has a network card, and this machine's is off: turn on ne2000 \
+                    under [network] (the settings window's Network page) and load it again"
+            .to_string());
+    }
     if settings.cpu.is_none() && hardware.cpu == Some(crate::config::default_cpu(hardware.machine)) {
         hardware.cpu = None;
     }
@@ -229,7 +252,7 @@ pub fn loaded_settings(header: &Header, settings: &Settings) -> Settings {
     if hardware.memory_mb() != header.memsize {
         hardware.memsize = Some(header.memsize);
     }
-    hardware
+    Ok(hardware)
 }
 
 /// `base` with the hardware settings of `from`.
@@ -242,6 +265,9 @@ fn with_machine(base: &Settings, from: &Settings) -> Settings {
         // What the built-in Windows reported to the state's program, which
         // the bus doesn't save (`Bus::toadforce_identity`).
         toadforce_identity: from.toadforce_identity,
+        // Whether the state's Windows programs run on the built-in Windows,
+        // with its system files on C: (`win32::dll_files`).
+        win32: from.win32,
         cycles: from.cycles,
         cpu: from.cpu,
         memsize: from.memsize,
@@ -502,21 +528,21 @@ machine=svga_s3
         assert_eq!(saved.memory_mb(), 128);
         let header = Header { machine: machine_text(&saved), memsize: 16, ..Default::default() };
         assert!(!header.machine.contains("memsize"), "{}", header.machine);
-        let loaded = loaded_settings(&header, &Settings::default());
+        let loaded = loaded_settings(&header, &Settings::default()).unwrap();
         // The default CPU for the card, which stays unset.
         assert_eq!((loaded.cpu, loaded.cpu_model()), (None, CpuModel::PentiumIII));
         assert_eq!((loaded.memsize, loaded.memory_mb()), (Some(16), 16));
         // Into a machine with a `memsize` of its own too.
         let set = Settings { memsize: Some(64), ..Default::default() };
-        assert_eq!(loaded_settings(&header, &set).memory_mb(), 16);
+        assert_eq!(loaded_settings(&header, &set).unwrap().memory_mb(), 16);
 
         // A state with the size the settings give keeps them as they are:
         // not set, or set.
         let header = Header { memsize: 128, ..header };
-        assert_eq!(loaded_settings(&header, &Settings::default()).memsize, None);
-        assert_eq!(loaded_settings(&header, &Settings::default()).memory_mb(), 128);
+        assert_eq!(loaded_settings(&header, &Settings::default()).unwrap().memsize, None);
+        assert_eq!(loaded_settings(&header, &Settings::default()).unwrap().memory_mb(), 128);
         let set = Settings { memsize: Some(128), ..Default::default() };
-        assert_eq!(loaded_settings(&header, &set).memsize, Some(128));
+        assert_eq!(loaded_settings(&header, &set).unwrap().memsize, Some(128));
 
         // A size set for a bigger CPU is cut to what the state's takes,
         // so saving the settings writes no more than it takes.
@@ -524,7 +550,7 @@ machine=svga_s3
         let header = Header { machine: machine_text(&on_486), memsize: 128, ..Default::default() };
         let pentium_iii =
             Settings { cpu: Some(CpuModel::PentiumIII), memsize: Some(512), ..Default::default() };
-        let loaded = loaded_settings(&header, &pentium_iii);
+        let loaded = loaded_settings(&header, &pentium_iii).unwrap();
         assert_eq!((loaded.cpu, loaded.memsize), (Some(CpuModel::I486), Some(128)));
     }
 
@@ -538,11 +564,11 @@ machine=svga_s3
         assert!(text.contains("cpu=pentium_iii"), "{}", text);
         assert_eq!(machine_differences(&text, &derived), Vec::<String>::new());
         let header = Header { machine: text, memsize: 128, ..Default::default() };
-        let loaded = loaded_settings(&header, &Settings::default());
+        let loaded = loaded_settings(&header, &Settings::default()).unwrap();
         assert_eq!((loaded.machine, loaded.cpu), (Adapter::ToadForce, None));
         // Into a machine whose `cpu` is set, it is set to the state's.
         let set = Settings { cpu: Some(CpuModel::PentiumII), ..Default::default() };
-        assert_eq!(loaded_settings(&header, &set).cpu, Some(CpuModel::PentiumIII));
+        assert_eq!(loaded_settings(&header, &set).unwrap().cpu, Some(CpuModel::PentiumIII));
         // A ToadForce state saved before the CPU followed the card had a
         // 486 and no `cpu` line: it loads as a 486, and a strict load into
         // a machine with the derived Pentium III names the difference. It
@@ -553,7 +579,7 @@ machine=svga_s3
             memsize: 128,
             ..Default::default()
         };
-        let loaded = loaded_settings(&old, &Settings::default());
+        let loaded = loaded_settings(&old, &Settings::default()).unwrap();
         assert_eq!(loaded.cpu, Some(CpuModel::I486));
         let differences = machine_differences(&old.machine, &derived);
         assert_eq!(differences.len(), 2, "{differences:?}");
@@ -575,8 +601,66 @@ machine=svga_s3
         // A state without one takes it out.
         let loaded = machine_settings(&machine_text(&Settings::default()), &settings);
         assert!(!loaded.network.ne2000);
-        // A state from before the card was recorded keeps this machine's.
+        // A state from before the card was recorded keeps this machine's,
+        // and a strict load doesn't count it as a difference.
         assert!(machine_settings("[emulator]\nmemsize=8\n", &settings).network.ne2000);
+        let old: String = machine_text(&settings)
+            .lines()
+            .filter(|l| !l.starts_with("ne2000="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert!(machine_settings(&old, &settings).network.ne2000);
+        assert_eq!(machine_differences(&old, &settings), Vec::<String>::new());
+    }
+
+    /// A state doesn't switch the network card on: the load says which
+    /// setting does.
+    #[test]
+    fn a_state_with_a_network_card_needs_one_here() {
+        let mut card = Settings::default();
+        card.network.ne2000 = true;
+        let header = header(&crate::cpu::Cpu::new(".".into()), &card, None);
+        let why = loaded_settings(&header, &Settings::default()).unwrap_err();
+        assert!(why.contains("ne2000") && why.contains("[network]"), "{why}");
+        assert!(loaded_settings(&header, &card).unwrap().network.ne2000);
+    }
+
+    #[test]
+    fn the_built_in_windows_comes_back() {
+        use crate::config::Win32Mode;
+        let on = Settings { win32: Win32Mode::On, ..Default::default() };
+        let off = Settings { win32: Win32Mode::Off, ..Default::default() };
+        let auto = Settings::default();
+        // Recorded every way, so a state brings it into a machine with
+        // another.
+        assert!(machine_text(&on).contains("builtin_windows=true"), "{}", machine_text(&on));
+        assert!(machine_text(&off).contains("builtin_windows=false"), "{}", machine_text(&off));
+        assert!(machine_text(&auto).contains("builtin_windows=auto"), "{}", machine_text(&auto));
+        assert_eq!(machine_settings(&machine_text(&on), &off).win32, Win32Mode::On);
+        assert_eq!(machine_settings(&machine_text(&off), &on).win32, Win32Mode::Off);
+        assert_eq!(machine_settings(&machine_text(&auto), &off).win32, Win32Mode::Auto);
+        let header = Header { machine: machine_text(&on), memsize: 16, ..Default::default() };
+        assert_eq!(loaded_settings(&header, &off).unwrap().win32, Win32Mode::On);
+        // A strict load names it.
+        let differences = machine_differences(&machine_text(&on), &off);
+        let named = "emulator.builtin_windows: the state has true, this machine has false";
+        assert_eq!(differences, [named]);
+        // A state saved before 1.11.0 names it `win32`.
+        let before_rename = machine_text(&on).replace("builtin_windows=", "win32=");
+        assert!(before_rename.contains("win32=true"), "{before_rename}");
+        assert_eq!(machine_settings(&before_rename, &off).win32, Win32Mode::On);
+        assert_eq!(machine_differences(&before_rename, &on), Vec::<String>::new());
+        // A state from before it was recorded keeps this machine's, and
+        // isn't a difference either way.
+        let old: String = machine_text(&off)
+            .lines()
+            .filter(|l| !l.starts_with("builtin_windows="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert_eq!(machine_settings(&old, &on).win32, Win32Mode::On);
+        assert_eq!(machine_settings(&old, &off).win32, Win32Mode::Off);
+        assert_eq!(machine_differences(&old, &on), Vec::<String>::new());
+        assert_eq!(machine_differences(&old, &off), Vec::<String>::new());
     }
 
     #[test]

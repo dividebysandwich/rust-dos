@@ -1,0 +1,22 @@
+open HKLM\Software\Microsoft\Internet Explorer: 0
+query Version: 0 type 1 size 15 "5.00.2614.3500" hex:35,2e,30,30,2e,32,36,31,34,2e,33,35,30,30,00
+value 0: "ChannelLocale" type 1 size 5 "0000" hex:30,30,30,30,00
+value 1: "Build" type 1 size 11 "52614.3500" hex:35,32,36,31,34,2e,33,35,30,30,00
+value 2: "Version" type 1 size 15 "5.00.2614.3500" hex:35,2e,30,30,2e,32,36,31,34,2e,33,35,30,30,00
+value 3: "" type 1 size 1 "" hex:00
+value 4: "IntegratedBrowser" type 4 size 4 hex:01,00,00,00
+value 5: "MkEnabled" type 1 size 4 "Yes" hex:59,65,73,00
+value 6: end 259
+subkey 0: end 259
+windows ProductId: 0 size 24 masked "#####-OEM-#######-#####"
+ProductID is ProductId: n/a
+dll SHLWAPI.DLL: present version 5.0.2614.3500 load ok
+dll WININET.DLL: present version 5.0.2614.3500 load ok
+dll MSXML.DLL: present version 5.0.2614.3500 load ok
+dll SHFOLDER.DLL: present version 5.0.2614.3500 load ok
+dll SHDOCVW.DLL: absent load fails
+dll URLMON.DLL: absent load fails
+dll MSHTML.DLL: absent load fails
+dll COMCTL32.DLL: present version 4.70.0.1146 load ok
+dll SHELL32.DLL: present version 4.0.0.950 load ok
+done

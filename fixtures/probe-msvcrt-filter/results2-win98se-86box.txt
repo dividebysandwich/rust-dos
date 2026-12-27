@@ -1,0 +1,16 @@
+GetVersion c0000a04
+A 00401000 B 0040101e; MSVCRT at start 00000000; filter at start 00000000
+1. LoadLibrary(CRTDLL.DLL) = 7fc00000; MSVCRT 00000000; filter 00401000
+1. after FreeLibrary(CRTDLL.DLL), A set before it: filter 00401000
+2. LoadLibrary(MSVCRT.DLL) = 78000000; filter 7800b322
+2. B set, FreeLibrary: MSVCRT 00000000; filter 00401000
+3. LoadLibrary(MSVCRT.DLL) = 78000000; filter 7800b322
+3. FreeLibrary: MSVCRT 00000000; filter 00401000
+4. LoadLibrary(MSVCRT.DLL) = 78000000; filter 7800b322
+code c0000005 params 0 magic 00000000, A returns -1: A called 1 times with c0000005; MSVCRT's filter returned -1
+code c0000005 params 0 magic 00000000, A returns 1: A called 1 times with c0000005; MSVCRT's filter returned 1
+code c0000094 params 0 magic 00000000, A returns 0: A called 1 times with c0000094; MSVCRT's filter returned 0
+code e0001234 params 0 magic 00000000, A returns 1: A called 1 times with e0001234; MSVCRT's filter returned 1
+code e06d7363 params 2 magic 19930520, A returns -1: A called 1 times with e06d7363; MSVCRT's filter returned -1
+code e06d7363 params 3 magic 12345678, A returns 0: A called 1 times with e06d7363; MSVCRT's filter returned 0
+done

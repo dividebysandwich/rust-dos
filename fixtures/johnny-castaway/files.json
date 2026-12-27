@@ -1,0 +1,18 @@
+{
+ "args": {
+  "c": {
+   "WINDOWS": null
+  },
+  "install": {
+   "INSTALL.EX$": "646993ada8a83eeb1762cebc6bdc3c45",
+   "INSTALL.INS": "a853fb593630aedd0e73800c8c385576",
+   "LOGO.BMP": "d1a285b9608b11250f9a41bc4cd54146",
+   "RESOURCE.00$": "a39402e06b7eeb1fc8804de4b09447b5",
+   "RESOURCE.001": "7263a351a1fdf3f1ce6b5969146b4764",
+   "RESOURCE.MAP": "e393fd8719300501156fd7b482b864ad",
+   "SCRANTIC.SC$": "47e30dc929f947e84a24f8fbd3cb00a7",
+   "SETUP.EXE": "6c1e7ec88b7f43d541c36e8d572860ba",
+   "SLOGO.BMP": "fb13bcbc92896ebe19e5fffbf024dbc4"
+  }
+ }
+}

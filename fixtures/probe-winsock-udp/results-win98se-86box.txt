@@ -1,0 +1,801 @@
+wsudp: Winsock UDP probe
+GetVersion C0000A04
+main WSAStartup(0101): ret 0 err 0
+main: wVersion 0101 wHighVersion 0202
+== 1 WSAStartup
+1 wsock32 WSAStartup(0101): ret 0 err 0
+1 wsock32 WSAStartup(0101): wVersion 0101 wHighVersion 0202
+1 wsock32 WSAStartup(0101): szDescription "Microsoft wsock32.dll, ver2.2, 32bit of Apr 22 1999, at 20:29:32."
+1 wsock32 WSAStartup(0101): szSystemStatus "On Win95."
+1 wsock32 WSAStartup(0101): iMaxSockets 32767 iMaxUdpDg 65467 lpVendorInfo nonnull
+1 wsock32 WSACleanup: ret 0 err 0
+1 wsock32 WSAStartup(0202): ret 0 err 0
+1 wsock32 WSAStartup(0202): wVersion 0202 wHighVersion 0202
+1 wsock32 WSAStartup(0202): szDescription "Microsoft wsock32.dll, ver2.2, 32bit of Apr 22 1999, at 20:29:32."
+1 wsock32 WSAStartup(0202): szSystemStatus "On Win95."
+1 wsock32 WSAStartup(0202): iMaxSockets 32767 iMaxUdpDg 65467 lpVendorInfo nonnull
+1 wsock32 WSACleanup: ret 0 err 0
+1 wsock32 WSAStartup(0002): ret 0 err 0
+1 wsock32 WSAStartup(0002): wVersion 0002 wHighVersion 0202
+1 wsock32 WSAStartup(0002): szDescription "Microsoft wsock32.dll, ver2.2, 32bit of Apr 22 1999, at 20:29:32."
+1 wsock32 WSAStartup(0002): szSystemStatus "On Win95."
+1 wsock32 WSAStartup(0002): iMaxSockets 32767 iMaxUdpDg 65467 lpVendorInfo nonnull
+1 wsock32 WSACleanup: ret 0 err 0
+1 wsock32 WSAStartup(0001): ret 0 err 0
+1 wsock32 WSAStartup(0001): wVersion 0001 wHighVersion 0202
+1 wsock32 WSAStartup(0001): szDescription "Microsoft wsock32.dll, ver2.2, 32bit of Apr 22 1999, at 20:29:32."
+1 wsock32 WSAStartup(0001): szSystemStatus "On Win95."
+1 wsock32 WSAStartup(0001): iMaxSockets 32767 iMaxUdpDg 65467 lpVendorInfo nonnull
+1 wsock32 WSACleanup: ret 0 err 0
+1 wsock32 WSAStartup(0303): ret 10092 err 10092
+1 LoadLibrary WS2_32: ok
+1 WS2_32 WSAStartup in WSOCK32 is the same function: no
+1 WS2_32 WSAStartup(0101): ret 0
+1 WS2_32 WSAStartup(0101): wVersion 0101 wHighVersion 0202
+1 WS2_32 WSAStartup(0101): szDescription "WinSock 2.0"
+1 WS2_32 WSAStartup(0101): szSystemStatus "Running"
+1 WS2_32 WSAStartup(0101): iMaxSockets 32767 iMaxUdpDg 65467 lpVendorInfo nonnull
+1 WS2_32 WSACleanup: ret 0
+1 WS2_32 WSAStartup(0202): ret 0
+1 WS2_32 WSAStartup(0202): wVersion 0202 wHighVersion 0202
+1 WS2_32 WSAStartup(0202): szDescription "WinSock 2.0"
+1 WS2_32 WSAStartup(0202): szSystemStatus "Running"
+1 WS2_32 WSAStartup(0202): iMaxSockets 0 iMaxUdpDg 0 lpVendorInfo nonnull
+1 WS2_32 WSACleanup: ret 0
+1 WSAStartup: section took 1532 ms
+== 2 host names
+2 gethostname: ret 0 err 0 len 7
+2 gethostname(len 3): ret -1 err 10014
+2 own address: found
+2 own address is 10.0.2.15
+2 gethostbyname(own): h_name "<own name>" h_addrtype 2 h_length 4
+2 gethostbyname(own): addr own
+2 gethostbyname(own): 1 addresses
+2 gethostbyname(own): aliases 0
+2 gethostbyname(""): h_name "<own name>" h_addrtype 2 h_length 4
+2 gethostbyname(""): addr own
+2 gethostbyname(""): 1 addresses
+2 gethostbyname(""): aliases 0
+2 gethostbyname("localhost"): h_name "<own name>" h_addrtype 2 h_length 4
+2 gethostbyname("localhost"): addr 127.0.0.1
+2 gethostbyname("localhost"): 1 addresses
+2 gethostbyname("localhost"): aliases 0
+2 gethostbyname("127.0.0.1"): h_name "127.0.0.1" h_addrtype 2 h_length 4
+2 gethostbyname("127.0.0.1"): addr 127.0.0.1
+2 gethostbyname("127.0.0.1"): 1 addresses
+2 gethostbyname("127.0.0.1"): aliases 0
+2 gethostbyname("LOCALHOST"): h_name "<own name>" h_addrtype 2 h_length 4
+2 gethostbyname("LOCALHOST"): addr 127.0.0.1
+2 gethostbyname("LOCALHOST"): 1 addresses
+2 gethostbyname("LOCALHOST"): aliases 0
+2 gethostbyaddr(127.0.0.1): h_name "127.0.0.1" h_addrtype 2 h_length 4
+2 gethostbyaddr(127.0.0.1): addr 127.0.0.1
+2 gethostbyaddr(127.0.0.1): 1 addresses
+2 gethostbyaddr(own): h_name "<own name, other case>" h_addrtype 2 h_length 4
+2 gethostbyaddr(own): addr own
+2 gethostbyaddr(own): 1 addresses
+2 inet_addr("255.255.255.255") FFFFFFFF inet_addr("x") FFFFFFFF inet_addr("") 00000000
+2 host names: section took 1073 ms
+== 3 result buffers
+3 host then serv then proto: sp ok pp ok
+3 after: hp h_name same yes, h_length same yes, addr same yes
+3 hp==sp 0 hp==pp 0 sp==pp 0
+3 sp s_name "echo" port 7 proto "udp"
+3 pp p_name "udp" p_proto 17
+3 serv then host: sp s_name same yes, port same yes, sp==hp 0
+3 serv then host: sp s_name now "echo" port 7
+3 proto then serv: pp p_name now "udp" p_proto same yes, pp==sp 0
+3 proto then host: pp p_name now "udp" p_proto same yes, pp==hp 0
+3 inet_ntoa(1.2.3.4) "1.2.3.4": ==hp 0 ==sp 0 ==pp 0 ==hp->h_name 0
+3 after inet_ntoa: hp h_name "<own name>"
+3 after inet_ntoa: sp s_name "echo"
+3 second inet_ntoa(5.6.7.8) "5.6.7.8": same buffer 1, first now "5.6.7.8"
+3 inet_ntoa buffer after gethostbyname: "5.6.7.8"
+3 result buffers: section took 337 ms
+== 4 protocols and services
+4 getprotobyname("ip"): p_name "ip" aliases [ IP ] p_proto 0
+4 getprotobyname("icmp"): p_name "icmp" aliases [ ICMP ] p_proto 1
+4 getprotobyname("ggp"): p_name "ggp" aliases [ GGP ] p_proto 3
+4 getprotobyname("tcp"): p_name "tcp" aliases [ TCP ] p_proto 6
+4 getprotobyname("egp"): p_name "egp" aliases [ EGP ] p_proto 8
+4 getprotobyname("pup"): p_name "pup" aliases [ PUP ] p_proto 12
+4 getprotobyname("udp"): p_name "udp" aliases [ UDP ] p_proto 17
+4 getprotobyname("hmp"): p_name "hmp" aliases [ HMP ] p_proto 20
+4 getprotobyname("xns-idp"): p_name "xns-idp" aliases [ XNS-IDP ] p_proto 22
+4 getprotobyname("rdp"): p_name "rdp" aliases [ RDP ] p_proto 27
+4 getprotobyname("rvd"): p_name "rvd" aliases [ RVD ] p_proto 66
+4 getprotobyname("raw"): NULL err 11004
+4 getprotobyname("UDP"): p_name "udp" aliases [ UDP ] p_proto 17
+4 getprotobyname("nope"): NULL err 11004
+4 getprotobynumber(0): p_name "ip" aliases [ IP ] p_proto 0
+4 getprotobynumber(1): p_name "icmp" aliases [ ICMP ] p_proto 1
+4 getprotobynumber(3): p_name "ggp" aliases [ GGP ] p_proto 3
+4 getprotobynumber(6): p_name "tcp" aliases [ TCP ] p_proto 6
+4 getprotobynumber(8): p_name "egp" aliases [ EGP ] p_proto 8
+4 getprotobynumber(12): p_name "pup" aliases [ PUP ] p_proto 12
+4 getprotobynumber(17): p_name "udp" aliases [ UDP ] p_proto 17
+4 getprotobynumber(20): p_name "hmp" aliases [ HMP ] p_proto 20
+4 getprotobynumber(22): p_name "xns-idp" aliases [ XNS-IDP ] p_proto 22
+4 getprotobynumber(27): p_name "rdp" aliases [ RDP ] p_proto 27
+4 getprotobynumber(66): p_name "rvd" aliases [ RVD ] p_proto 66
+4 getprotobynumber(255): NULL err 11004
+4 getprotobynumber(99): NULL err 11004
+4 getservbyname("echo","udp"): s_name "echo" aliases [ ] port 7 proto "udp"
+4 getservbyname("echo","tcp"): s_name "echo" aliases [ ] port 7 proto "tcp"
+4 getservbyname("echo",NULL): s_name "echo" aliases [ ] port 7 proto "tcp"
+4 getservbyname("echo","UDP"): s_name "echo" aliases [ ] port 7 proto "udp"
+4 getservbyname("domain","udp"): s_name "domain" aliases [ nameserver ] port 53 proto "udp"
+4 getservbyname("domain","tcp"): s_name "domain" aliases [ nameserver ] port 53 proto "tcp"
+4 getservbyname("domain",NULL): s_name "domain" aliases [ nameserver ] port 53 proto "tcp"
+4 getservbyname("domain","UDP"): s_name "domain" aliases [ nameserver ] port 53 proto "udp"
+4 getservbyname("tftp","udp"): s_name "tftp" aliases [ ] port 69 proto "udp"
+4 getservbyname("tftp","tcp"): NULL err 11004
+4 getservbyname("tftp",NULL): s_name "tftp" aliases [ ] port 69 proto "udp"
+4 getservbyname("tftp","UDP"): s_name "tftp" aliases [ ] port 69 proto "udp"
+4 getservbyname("http","udp"): NULL err 11004
+4 getservbyname("http","tcp"): NULL err 11004
+4 getservbyname("http",NULL): NULL err 11004
+4 getservbyname("http","UDP"): NULL err 11004
+4 getservbyname("ftp","udp"): NULL err 11004
+4 getservbyname("ftp","tcp"): s_name "ftp" aliases [ ] port 21 proto "tcp"
+4 getservbyname("ftp",NULL): s_name "ftp" aliases [ ] port 21 proto "tcp"
+4 getservbyname("ftp","UDP"): NULL err 11004
+4 getservbyname("ECHO","udp"): s_name "echo" aliases [ ] port 7 proto "udp"
+4 getservbyname("ECHO","tcp"): s_name "echo" aliases [ ] port 7 proto "tcp"
+4 getservbyname("ECHO",NULL): s_name "echo" aliases [ ] port 7 proto "tcp"
+4 getservbyname("ECHO","UDP"): s_name "echo" aliases [ ] port 7 proto "udp"
+4 getservbyport(7,"udp"): s_name "echo" aliases [ ] port 7 proto "udp"
+4 getservbyport(7,"tcp"): s_name "echo" aliases [ ] port 7 proto "tcp"
+4 getservbyport(53,NULL): s_name "domain" aliases [ nameserver ] port 53 proto "tcp"
+4 getservbyport(69,"udp"): s_name "tftp" aliases [ ] port 69 proto "udp"
+4 getservbyport(7,NULL) unswapped: NULL err 11004
+4 protocols and services: section took 1192 ms
+== 5 WSACancelAsyncRequest
+5 window: ok
+5 WSAAsyncGetHostByName #1: handle nonzero err 0
+5 cancel #1 at once: ret -1 err 10022
+5 after 2 s of messages: 1 async messages
+5   msg: wParam==#1 1, error 0, buflen 40, 0 ms
+5 cancel #1 again: ret -1 err 10022
+5 WSAAsyncGetHostByName #2: handle nonzero err 0, ==#1 0
+5   msg: wParam==#2 1 ==#1 0, error 0, buflen 40, after 16 ms
+5 #2 result: h_name "<own name>" h_length 4
+5 cancel #2 after its message: ret -1 err 10022
+5 cancel 0: ret 0 err 0
+5 cancel 0x1234: ret -1 err 10022
+5 WSAAsyncGetServByName: handle nonzero err 0
+5 cancel servbyname at once: ret -1 err 10022
+5 servbyname after cancel: 1 messages
+5 WSAAsyncGetHostByName buflen 8: handle nonzero err 0
+5   msg: wParam==handle 1, error 10055, buflen 40
+5 WSACancelAsyncRequest: section took 3328 ms
+== 6 bind
+6 socket(AF_INET,SOCK_DGRAM,0): ok err 0
+6 socket(...,IPPROTO_UDP): ok err 0
+6 socket(SOCK_DGRAM,IPPROTO_TCP): INVALID err 10047
+6 socket(SOCK_RAW,IPPROTO_ICMP): ok err 0
+6 getsockname before bind: ret -1 err 10022 namelen 16
+6 getpeername before bind: ret -1 err 10057 namelen 16
+6 bind 0.0.0.0:0: ret 0 err 0
+6 getsockname after bind: ret 0 family 2 addr 0.0.0.0 port nonzero namelen 16
+6 getpeername unconnected: ret -1 err 10057 namelen 16
+6 bind again 0.0.0.0:0: ret -1 err 10022
+6 bind again 0.0.0.0:fixed: ret -1 err 10022
+6 bind again, namelen 8: ret -1 err 10022
+6 second socket, same port, no SO_REUSEADDR: ret -1 err 10048
+6 second socket, 127.0.0.1 on a port bound to 0.0.0.0: ret 0 err 0
+6 setsockopt SO_REUSEADDR on second only: ret 0 err 0
+6 second socket with SO_REUSEADDR, first without: ret 0 err 0
+6 SO_REUSEADDR on both: first bind fixed port: ret 0 err 0
+6 SO_REUSEADDR on both: second bind same port: ret 0 err 0
+6 3 datagrams to the shared port: first socket got 0, second 3
+6 bind 127.0.0.1:0: ret 0 err 0
+6 getsockname 127.0.0.1:0: ret 0 family 2 addr 127.0.0.1 port nonzero namelen 16
+6 bind own:0: ret 0 err 0
+6 getsockname own:0: ret 0 family 2 addr own port nonzero namelen 16
+6 bind dead(.77):0: ret -1 err 10049
+6 bind subnet-bcast:0: ret -1 err 10049
+6 bind 127.0.0.2:0: ret 0 err 0
+6 bind family 0: ret -1 err 10047
+6 bind namelen 15: ret -1 err 10014
+6 bind namelen 16 after that: ret 0 err 0
+6 bind: section took 1026 ms
+== 7 socket options
+7 default getsockopt SO_DEBUG: ret 0 err 0 optlen 4 value 00000000
+7 default getsockopt SO_ACCEPTCONN: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 default getsockopt SO_REUSEADDR: ret 0 err 0 optlen 4 value 00000000
+7 default getsockopt SO_KEEPALIVE: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 default getsockopt SO_DONTROUTE: ret 0 err 0 optlen 4 value 00000000
+7 default getsockopt SO_BROADCAST: ret 0 err 0 optlen 4 value 00000000
+7 default getsockopt SO_USELOOPBACK: ret -1 err 10042 optlen 4 value 00000000
+7 default getsockopt SO_LINGER: ret -1 err 10042 optlen 4 onoff 43690 linger 43690 (bytes AAAAAAAA)
+7 default getsockopt SO_DONTLINGER: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 default getsockopt SO_OOBINLINE: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 default getsockopt SO_SNDBUF: ret 0 err 0 optlen 4 value 00002000
+7 default getsockopt SO_RCVBUF: ret 0 err 0 optlen 4 value 00002000
+7 default getsockopt SO_SNDLOWAT: ret -1 err 10042 optlen 4 value 00000000
+7 default getsockopt SO_RCVLOWAT: ret -1 err 10042 optlen 4 value 00000000
+7 default getsockopt SO_SNDTIMEO: ret 0 err 0 optlen 4 value FFFFFFFF
+7 default getsockopt SO_RCVTIMEO: ret 0 err 0 optlen 4 value FFFFFFFF
+7 default getsockopt SO_ERROR: ret 0 err 0 optlen 4 value 00000000
+7 default getsockopt SO_TYPE: ret 0 err 0 optlen 4 value 00000002
+7 default getsockopt unknown 0x7777: ret -1 err 10042 optlen 4 value 00000000
+7 default getsockopt TCP_NODELAY: ret -1 err 10042 optlen 4 value 00000000
+7 default getsockopt IP_TTL(7): ret 0 err 0 optlen 4 value 00000020
+7 default getsockopt IP_MULTICAST_TTL(3): ret 0 err 0 optlen 4 value 00000001
+7 default getsockopt IP_MULTICAST_LOOP(4): ret 0 err 0 optlen 4 value 00000001
+7 default getsockopt level 0x1234 SO_BROADCAST: ret -1 err 10022 optlen 4 value 00000000
+7 setsockopt SO_DEBUG=1: ret 0 err 0
+7 setsockopt SO_ACCEPTCONN=1: ret -1 err 10042
+7 setsockopt SO_REUSEADDR=1: ret 0 err 0
+7 setsockopt SO_KEEPALIVE=1: ret -1 err 10042
+7 setsockopt SO_DONTROUTE=1: ret 0 err 0
+7 setsockopt SO_BROADCAST=1: ret 0 err 0
+7 setsockopt SO_USELOOPBACK=1: ret -1 err 10042
+7 setsockopt SO_LINGER {1,5}: ret -1 err 10042
+7 setsockopt SO_DONTLINGER=1: ret -1 err 10042
+7 setsockopt SO_OOBINLINE=1: ret -1 err 10042
+7 setsockopt SO_SNDBUF=16384: ret 0 err 0
+7 setsockopt SO_RCVBUF=16384: ret 0 err 0
+7 setsockopt SO_SNDLOWAT=100: ret -1 err 10042
+7 setsockopt SO_RCVLOWAT=100: ret -1 err 10042
+7 setsockopt SO_SNDTIMEO=1000: ret 0 err 0
+7 setsockopt SO_RCVTIMEO=1000: ret 0 err 0
+7 setsockopt SO_ERROR=1: ret 0 err 0
+7 setsockopt SO_TYPE=1: ret -1 err 10042
+7 setsockopt unknown 0x7777=1: ret -1 err 10042
+7 setsockopt TCP_NODELAY=1: ret -1 err 10042
+7 setsockopt IP_TTL(7)=33: ret 0 err 0
+7 setsockopt IP_MULTICAST_TTL(3)=5: ret 0 err 0
+7 setsockopt IP_MULTICAST_LOOP(4)=0: ret -1 err 10042
+7 setsockopt level 0x1234 SO_BROADCAST=1: ret -1 err 10022
+7 after set getsockopt SO_DEBUG: ret 0 err 0 optlen 4 value 00000002
+7 after set getsockopt SO_ACCEPTCONN: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 after set getsockopt SO_REUSEADDR: ret 0 err 0 optlen 4 value 00000020
+7 after set getsockopt SO_KEEPALIVE: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 after set getsockopt SO_DONTROUTE: ret 0 err 0 optlen 4 value 00000004
+7 after set getsockopt SO_BROADCAST: ret 0 err 0 optlen 4 value 00000001
+7 after set getsockopt SO_USELOOPBACK: ret -1 err 10042 optlen 4 value 00000000
+7 after set getsockopt SO_LINGER: ret -1 err 10042 optlen 4 onoff 43690 linger 43690 (bytes AAAAAAAA)
+7 after set getsockopt SO_DONTLINGER: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 after set getsockopt SO_OOBINLINE: ret -1 err 10042 optlen 4 value AAAAAAAA
+7 after set getsockopt SO_SNDBUF: ret 0 err 0 optlen 4 value 00004000
+7 after set getsockopt SO_RCVBUF: ret 0 err 0 optlen 4 value 00004000
+7 after set getsockopt SO_SNDLOWAT: ret -1 err 10042 optlen 4 value 00000000
+7 after set getsockopt SO_RCVLOWAT: ret -1 err 10042 optlen 4 value 00000000
+7 after set getsockopt SO_SNDTIMEO: ret 0 err 0 optlen 4 value 000003E8
+7 after set getsockopt SO_RCVTIMEO: ret 0 err 0 optlen 4 value 000003E8
+7 after set getsockopt SO_ERROR: ret 0 err 0 optlen 4 value 00000001
+7 after set getsockopt SO_TYPE: ret 0 err 0 optlen 4 value 00000002
+7 after set getsockopt unknown 0x7777: ret -1 err 10042 optlen 4 value 00000000
+7 after set getsockopt TCP_NODELAY: ret -1 err 10042 optlen 4 value 00000000
+7 after set getsockopt IP_TTL(7): ret 0 err 0 optlen 4 value 00000021
+7 after set getsockopt IP_MULTICAST_TTL(3): ret 0 err 0 optlen 4 value 00000005
+7 after set getsockopt IP_MULTICAST_LOOP(4): ret 0 err 0 optlen 4 value 00000001
+7 after set getsockopt level 0x1234 SO_BROADCAST: ret -1 err 10022 optlen 4 value 00000000
+7 setsockopt SO_BROADCAST optlen 0: ret -1 err 10014
+7 after optlen 0 getsockopt SO_BROADCAST: ret 0 err 0 optlen 4 value 00000000
+7 setsockopt SO_BROADCAST optlen 2: ret -1 err 10014
+7 after optlen 2 getsockopt SO_BROADCAST: ret 0 err 0 optlen 4 value 00000000
+7 setsockopt SO_BROADCAST value 0x10000: ret 0 err 0
+7 after 0x10000 getsockopt SO_BROADCAST: ret 0 err 0 optlen 4 value 00000001
+7 setsockopt SO_BROADCAST NULL optval: ret -1 err 10014
+7 getsockopt SO_BROADCAST optlen 2: ret -1 err 10014 optlen 2 bytes AAAAAAAA
+7 getsockopt SO_RCVBUF optlen 8: ret 0 err 0 optlen 4
+7 setsockopt SO_RCVBUF=0: ret 0 err 0
+7 after RCVBUF 0 getsockopt SO_RCVBUF: ret 0 err 0 optlen 4 value 00000000
+7 setsockopt SO_RCVBUF=1000000: ret 0 err 0
+7 after RCVBUF 1000000 getsockopt SO_RCVBUF: ret 0 err 0 optlen 4 value 0000FF00
+7 unbound getsockopt SO_SNDBUF: ret 0 err 0 optlen 4 value 00002000
+7 unbound getsockopt SO_RCVBUF: ret 0 err 0 optlen 4 value 00002000
+7 unbound getsockopt SO_TYPE: ret 0 err 0 optlen 4 value 00000002
+7 WS2_32 getsockopt SO_MAX_MSG_SIZE: ret 0 err 0 optlen 4 value 65527
+7 WS2_32 getsockopt SO_PROTOCOL_INFOA: ret 0 err 0 optlen 1024
+7 WS2_32 protocol info: dwServiceFlags1 00020609 dwProviderFlags 00000008
+7 WS2_32 protocol info: iVersion 1 iAddressFamily 2 iMaxSockAddr 16 iMinSockAddr 16 iSocketType 2 iProtocol 17
+7 WS2_32 protocol info: iNetworkByteOrder 0 dwMessageSize 1 szProtocol "MS.w95.spi.udp"
+7 WS2_32 getsockopt IPPROTO_IP 4 (ws2 IP_TTL): ret 0 err 0 optlen 4 value 00000020
+7 WS2_32 getsockopt SO_RCVBUF: ret 0 err 0 optlen 4 value 8192
+7 socket options: section took 1610 ms
+== 8 ioctlsocket
+8 FIONBIO on: ret 0 err 0
+8 FIONBIO off: ret 0 err 0
+8 FIONREAD empty: ret 0 err 0 value 0
+8 sendto 600: ret 600 err 0
+8 sendto 5: ret 5 err 0
+8 FIONREAD with 600+5 queued: ret 0 err 0 value 600
+8 recv: 600 err 0
+8 FIONREAD after one recv: ret 0 err 0 value 5
+8 recv: 5 err 0
+8 FIONREAD after both: ret 0 err 0 value 0
+8 FIONREAD with 5+600 queued: ret 0 err 0 value 5
+8 SIOCATMARK: ret -1 err 10022 value 1431655765
+8 ioctlsocket unknown 0x40047863: ret -1 err 10022 value 55555555
+8 ioctlsocket FIONBIO with IOC_OUT bit only (0x8004667E): ret 0 err 0
+8 FIONREAD on an unbound socket: ret 0 err 0 value 0
+8 FIONBIO on an unbound socket: ret 0 err 0
+8 ioctlsocket: section took 955 ms
+== 9 loopback traffic
+9 bind rA 0.0.0.0:PA: ret 0 err 0
+9 bind rL 127.0.0.1:PL: ret 0 err 0
+9 bind rO own:PO: ret 0 err 0
+9 sendto 127.0.0.1:PA: ret 64 err 0
+9   rA: got 64 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 sendto own:PA: ret 64 err 0
+9   rA: got 64 bytes from own port =sender's (fromlen 16)
+9 sendto 127.0.0.1:PL: ret 64 err 0
+9   rL: got 64 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 sendto own:PL: ret 64 err 0
+9   rL: nothing within 500 ms
+9 sendto 127.0.0.1:PO: ret 64 err 0
+9   rO: nothing within 500 ms
+9 sendto own:PO: ret 64 err 0
+9   rO: got 64 bytes from own port =sender's (fromlen 16)
+9 sendto 127.0.0.2:PA: ret 64 err 0
+9   rA: got 64 bytes from 127.0.0.2 port =sender's (fromlen 16)
+9 sendto 0.0.0.0:PA: ret 64 err 0
+9   rA: nothing within 500 ms
+9 sendto 127.0.0.1:0: ret 64 err 0
+9 from socket bound 127.0.0.1: sendto own:PA: ret 64 err 0
+9   rA: got 64 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 from socket bound 127.0.0.1: sendto 127.0.0.1:PA: ret 64 err 0
+9   rA: got 64 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 sendto from an unbound socket: ret 64 err 0
+9   rA: got 64 bytes from 127.0.0.1 port nonzero (fromlen 16)
+9 unbound sender's getsockname after sendto: ret 0 family 2 addr 0.0.0.0 port nonzero namelen 16
+9 recvfrom 100-byte datagram into 10: ret -1 err 10040, first 10 bytes match 1, byte 10 untouched 1, from 127.0.0.1 fromlen 16
+9 next recv: 30 err 0 (30 = the next datagram, so the rest was dropped)
+9 recv MSG_PEEK: 50 err 0
+9 recv MSG_PEEK into 10: -1 err 10040
+9 FIONREAD after peeks: 50
+9 recv after peeks: 50 err 0
+9 readable after that: 0
+9 sendto MSG_OOB: ret -1 err 10045
+9   rA: nothing within 300 ms
+9 sendto MSG_DONTROUTE: ret 21 err 0
+9   rA: got 21 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 sendto flag 0x8: ret -1 err 10045
+9   rA: nothing within 300 ms
+9 recv MSG_OOB with a datagram queued: -1 err 10045
+9 recv MSG_DONTROUTE: -1 err 10045
+9 recv flag 0x8: -1 err 10045
+9 sendto 0 bytes: ret 0 err 0
+9 FIONREAD after a 0-byte datagram: ret 0 value 0
+9 readable after a 0-byte datagram: 1
+9   rA: got 0 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9   rA next (7 sent): got 7 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 sendto NULL buffer 0 bytes: ret 0 err 0
+9   rA: got 0 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 sendto tolen 8: ret -1 err 10014
+9 sendto tolen 17: ret 8 err 0
+9 sendto NULL address: ret -1 err 10057
+9 sendto family 0: ret -1 err 10047
+9   rA: got 8 bytes from 127.0.0.1 port =sender's (fromlen 16)
+9 recvfrom fromlen 4: -1 err 10014 fromlen 4
+9 next recv: 9
+9 recvfrom NULL from: 9 err 0
+9 loopback traffic: section took 6373 ms
+== 10 datagram sizes
+10 sendto 127.0.0.1 1472 bytes: ret 1472 err 0
+10   received 1472 err 0, then 0 more datagrams
+10 sendto 127.0.0.1 1473 bytes: ret 1473 err 0
+10   received 1473 err 0, then 0 more datagrams
+10 sendto 127.0.0.1 2000 bytes: ret 2000 err 0
+10   received 2000 err 0, then 0 more datagrams
+10 sendto 127.0.0.1 8192 bytes: ret 8192 err 0
+10   received 8192 err 0, then 0 more datagrams
+10 sendto 127.0.0.1 32768 bytes: ret 32768 err 0
+10   nothing received within 500 ms
+10 sendto 127.0.0.1 65467 bytes: ret 65467 err 0
+10   nothing received within 500 ms
+10 sendto 127.0.0.1 65468 bytes: ret 65468 err 0
+10   nothing received within 500 ms
+10 sendto 127.0.0.1 65507 bytes: ret 65507 err 0
+10   nothing received within 500 ms
+10 sendto 127.0.0.1 65508 bytes: ret 65508 err 0
+10   nothing received within 500 ms
+10 sendto 255.255.255.255 1472 bytes: ret 1472 err 0
+10   received 1472 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 1473 bytes: ret 1473 err 0
+10   received 1473 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 2000 bytes: ret 2000 err 0
+10   received 2000 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 8192 bytes: ret 8192 err 0
+10   received 8192 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 32768 bytes: ret 32768 err 0
+10   received 32768 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 65467 bytes: ret 65467 err 0
+10   received 65467 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 65468 bytes: ret 65468 err 0
+10   received 65468 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 65507 bytes: ret 65507 err 0
+10   received 65507 err 0, then 0 more datagrams
+10 sendto 255.255.255.255 65508 bytes: ret 65508 err 0
+10   received 65508 err 0, then 0 more datagrams
+10 rcvbuf default sendto 127.0.0.1 8192 bytes: ret 8192 err 0
+10   received 8192 err 0, then 0 more datagrams
+10 rcvbuf default sendto 127.0.0.1 8193 bytes: ret 8193 err 0
+10   received 8193 err 0, then 0 more datagrams
+10 rcvbuf default sendto 127.0.0.1 9000 bytes: ret 9000 err 0
+10   received 9000 err 0, then 0 more datagrams
+10 rcvbuf default sendto 127.0.0.1 16384 bytes: ret 16384 err 0
+10   nothing received within 500 ms
+10 rcvbuf default sendto 127.0.0.1 32768 bytes: ret 32768 err 0
+10   nothing received within 500 ms
+10 rcvbuf default sendto 127.0.0.1 65507 bytes: ret 65507 err 0
+10   nothing received within 500 ms
+10 rcvbuf default sendto own 8192 bytes: ret 8192 err 0
+10   received 8192 err 0, then 0 more datagrams
+10 rcvbuf default sendto own 8193 bytes: ret 8193 err 0
+10   received 8193 err 0, then 0 more datagrams
+10 rcvbuf default sendto own 9000 bytes: ret 9000 err 0
+10   received 9000 err 0, then 0 more datagrams
+10 rcvbuf default sendto own 16384 bytes: ret 16384 err 0
+10   nothing received within 500 ms
+10 rcvbuf default sendto own 32768 bytes: ret 32768 err 0
+10   nothing received within 500 ms
+10 rcvbuf default sendto own 65507 bytes: ret 65507 err 0
+10   nothing received within 500 ms
+10 receiver SO_RCVBUF=0xFF00: ret 0 err 0
+10 rcvbuf FF00 sendto 127.0.0.1 8192 bytes: ret 8192 err 0
+10   received 8192 err 0, then 0 more datagrams
+10 rcvbuf FF00 sendto 127.0.0.1 8193 bytes: ret 8193 err 0
+10   received 8193 err 0, then 0 more datagrams
+10 rcvbuf FF00 sendto 127.0.0.1 9000 bytes: ret 9000 err 0
+10   received 9000 err 0, then 0 more datagrams
+10 rcvbuf FF00 sendto 127.0.0.1 16384 bytes: ret 16384 err 0
+10   nothing received within 500 ms
+10 rcvbuf FF00 sendto 127.0.0.1 32768 bytes: ret 32768 err 0
+10   nothing received within 500 ms
+10 rcvbuf FF00 sendto 127.0.0.1 65507 bytes: ret 65507 err 0
+10   nothing received within 500 ms
+10 rcvbuf FF00 sendto own 8192 bytes: ret 8192 err 0
+10   received 8192 err 0, then 0 more datagrams
+10 rcvbuf FF00 sendto own 8193 bytes: ret 8193 err 0
+10   received 8193 err 0, then 0 more datagrams
+10 rcvbuf FF00 sendto own 9000 bytes: ret 9000 err 0
+10   received 9000 err 0, then 0 more datagrams
+10 rcvbuf FF00 sendto own 16384 bytes: ret 16384 err 0
+10   nothing received within 500 ms
+10 rcvbuf FF00 sendto own 32768 bytes: ret 32768 err 0
+10   nothing received within 500 ms
+10 rcvbuf FF00 sendto own 65507 bytes: ret 65507 err 0
+10   nothing received within 500 ms
+10 sendto 127.0.0.1 65527 bytes: ret 65527 err 0
+10 sendto 127.0.0.1 65528 bytes: ret -1 err 10022
+10 sendto 127.0.0.1 65535 bytes: ret -1 err 10022
+10 sendto 127.0.0.1 65536 bytes: ret -1 err 10022
+10 sendto 127.0.0.1 70000 bytes: ret -1 err 10022
+10 receiver's SO_RCVBUF 8192
+10 burst of 32 x 1024 over loopback: 32 sent, FIONREAD 1024, 9 received, 9216 bytes
+10 burst of 64 x 1400 over loopback: 64 sent, FIONREAD 1400, 6 received, 8400 bytes
+10 burst of 64 x 1400 to 255.255.255.255: 64 sent, FIONREAD 1400, 6 received, 8400 bytes
+10 burst of 16 x 8192 over loopback: 16 sent, FIONREAD 8192, 2 received, 16384 bytes
+10 datagram sizes: section took 23180 ms
+== 11 broadcasts
+11 SO_BROADCAST on sender: ret 0 err 0
+11 sendto 255.255.255.255:PR: ret 40 err 0
+11   r (0.0.0.0:PR): got 40 bytes from own port =sender's (fromlen 16)
+11 sendto subnet-bcast:PR: ret 40 err 0
+11   r (0.0.0.0:PR): got 40 bytes from own port =sender's (fromlen 16)
+11 sendto 255.255.255.255 to its own port: ret 40 err 0
+11   sender itself: got 40 bytes from own port =sender's (fromlen 16)
+11 sendto subnet-bcast to its own port: ret 40 err 0
+11   sender itself: got 40 bytes from own port =sender's (fromlen 16)
+11 sendto 255.255.255.255:PO: ret 40 err 0
+11   rO (own:PO): got 40 bytes from own port =sender's (fromlen 16)
+11 sendto subnet-bcast:PO: ret 40 err 0
+11   rO (own:PO): got 40 bytes from own port =sender's (fromlen 16)
+11 sendto 255.255.255.255:PL: ret 40 err 0
+11   rL (127.0.0.1:PL): nothing within 1000 ms
+11 sendto 127.255.255.255:PR: ret 40 err 0
+11   r: got 40 bytes from 127.0.0.1 port =sender's (fromlen 16)
+11 without SO_BROADCAST: sendto 255.255.255.255:PR: ret -1 err 10013
+11   r: nothing within 1000 ms
+11 without SO_BROADCAST: sendto subnet-bcast:PR: ret 40 err 0
+11   r: got 40 bytes from own port nonzero (fromlen 16)
+11 SO_BROADCAST off again: ret 0 err 0
+11 after off: sendto 255.255.255.255:PR: ret -1 err 10013
+11   r: nothing within 1000 ms
+11 unbound socket with SO_BROADCAST: sendto 255.255.255.255:PR: ret 40 err 0
+11   r: got 40 bytes from own port nonzero (fromlen 16)
+11 socket bound 127.0.0.1 with SO_BROADCAST: sendto 255.255.255.255:PR: ret 40 err 0
+11   r: nothing within 1000 ms
+11 broadcasts: section took 6445 ms
+== 12 ARP to a missing host
+12 FIONBIO on: ret 0 err 0
+12 nonblocking sends 0-9 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 10-19 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 20-29 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 30-39 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 40-49 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 50-59 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 60-69 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 70-79 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 80-89 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking sends 90-99 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 nonblocking: 100 ok, 0 WSAEWOULDBLOCK, 0 other (last err 0); longest 173 us, total 4 ms, wall 168 ms
+12 nonblocking then loopback datagram: ret 33 err 0, took 0 ms
+12 nonblocking   loopback datagram arrived after 1 ms (33 bytes)
+12 nonblocking then broadcast: ret 34 err 0, took 0 ms
+12 nonblocking   broadcast arrived after 0 ms (34 bytes)
+12 nonblocking then to own address: ret 35 err 0, took 0 ms
+12 nonblocking   own-address datagram arrived after 0 ms (35 bytes)
+12 nonblocking: anything for the sending socket (an answer): no
+12 blocking sends 0-9 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 10-19 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 20-29 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 30-39 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 40-49 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 50-59 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 60-69 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 70-79 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 80-89 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking sends 90-99 (ms, W=WSAEWOULDBLOCK E=error): 0 0 0 0 0 0 0 0 0 0
+12 blocking: 100 ok, 0 WSAEWOULDBLOCK, 0 other (last err 0); longest 68 us, total 4 ms, wall 168 ms
+12 blocking then loopback datagram: ret 33 err 0, took 0 ms
+12 blocking   loopback datagram arrived after 0 ms (33 bytes)
+12 blocking then broadcast: ret 34 err 0, took 0 ms
+12 blocking   broadcast arrived after 0 ms (34 bytes)
+12 blocking then to own address: ret 35 err 0, took 0 ms
+12 blocking   own-address datagram arrived after 0 ms (35 bytes)
+12 blocking: anything for the sending socket (an answer): no
+12 waiting 10 s
+12 blocking: one more send after 10 s: ret 100 err 0, 1 ms
+12 nonblocking: one more send after 10 s: ret 100 err 0, 0 ms
+12 anything for the senders: nonblocking no, blocking no
+12 ARP to a missing host: section took 13289 ms
+== 13 connected UDP
+13 getsockname before connect (unbound): ret -1 err 10022 namelen 16
+13 connect 127.0.0.1:PA (unbound socket): ret 0 err 0
+13 getsockname after connect: ret 0 family 2 addr 0.0.0.0 port nonzero namelen 16
+13 getpeername: ret 0 err 0 addr 127.0.0.1 port PA
+13 send() on connected: ret 20 err 0
+13   rA: got 20 bytes from 127.0.0.1 port =sender's (fromlen 16)
+13 sendto 127.0.0.1:PL on connected: ret -1 err 10056
+13   rL: nothing within 500 ms
+13   rA: nothing within 300 ms
+13 sendto the connected address itself: ret -1 err 10056
+13   rA: nothing within 500 ms
+13 sendto NULL address on connected: ret 23 err 0
+13   rA: got 23 bytes from 127.0.0.1 port =sender's (fromlen 16)
+13 other port sends to c: ret 31 err 0
+13 PA sends to c: ret 32 err 0
+13 PA sends to c via own address: ret 34 err 0
+13   c got 32 err 0 from 127.0.0.1 port PA
+13 connect 0.0.0.0:0: ret 0 err 0
+13 getpeername after connect 0.0.0.0:0: ret -1 err 10057 namelen 16
+13 send() after connect 0.0.0.0:0: ret -1 err 10057
+13   rA: nothing within 300 ms
+13 other port sends to c after connect 0.0.0.0:0: ret 35 err 0
+13   c: got 35 bytes from 127.0.0.1 port nonzero (fromlen 16)
+13 reconnect to 127.0.0.1:PL: ret 0 err 0
+13 getpeername after reconnect: ret 0 family 2 addr 127.0.0.1 port nonzero namelen 16
+13 connect 0.0.0.0:PA: ret 0 err 0
+13 getpeername after connect 0.0.0.0:PA: ret 0 family 2 addr 0.0.0.0 port nonzero namelen 16
+13 connect 127.0.0.1:0: ret 0 err 0
+13 getpeername after connect 127.0.0.1:0: ret 0 family 2 addr 127.0.0.1 port 0 namelen 16
+13 connect family 0: ret -1 err 10047
+13 getpeername after connect family 0: ret 0 family 2 addr 127.0.0.1 port 0 namelen 16
+13 connect 255.255.255.255:PA without SO_BROADCAST: ret 0 err 0
+13   send: ret 25 err 0
+13   send with SO_BROADCAST: ret 26 err 0
+13   rA: got 25 bytes from own port nonzero (fromlen 16)
+13 send() on an unconnected unbound socket: ret -1 err 10057
+13 send() on an unconnected bound socket: ret -1 err 10057
+13 recv() on an unconnected bound socket with a datagram: 36 err 0
+13 recv() on an unbound nonblocking socket: -1 err 10022
+13 recvfrom() on an unbound nonblocking socket: -1 err 10022
+13 connected UDP: section took 4033 ms
+== 14 shutdown
+14 shutdown(SD_SEND) unconnected bound: ret 0 err 0
+14   sendto after SD_SEND: ret -1 err 10058
+14   t: nothing within 300 ms
+14   s still receives: got 40 bytes from 127.0.0.1 port nonzero (fromlen 16)
+14 shutdown(SD_RECEIVE) unconnected bound: ret 0 err 0
+14   datagram to it: ret 41 err 0
+14   FIONREAD: ret 0 err 0 value 41
+14   readable: 1
+14   recv after SD_RECEIVE: -1 err 10058
+14   sendto after SD_RECEIVE: ret 42 err 0
+14   o: got 42 bytes from 127.0.0.1 port nonzero (fromlen 16)
+14 shutdown(SD_BOTH): ret 0 err 0
+14   sendto after SD_BOTH: ret -1 err 10058
+14   recv after SD_BOTH: -1 err 10058
+14 shutdown on a fresh unbound socket: ret 0 err 0
+14 shutdown how=3: ret -1 err 10022
+14 shutdown(SD_SEND) connected: ret 0 err 0
+14   send after: ret -1 err 10058
+14 shutdown: section took 812 ms
+== 15 select
+15 readfds empty socket, timeout 0: ret 0 err 0 isset 0
+15 readfds after a datagram, timeout 0: ret 1 err 0 isset 1
+15 writefds fresh unbound socket: ret 1 err 0 isset 1
+15 writefds bound socket: ret 1 err 0 isset 1
+15 exceptfds bound socket with data: ret 0 err 0 isset 0
+15 all three with the same socket: ret 2 err 0 isset r 1 w 1 e 0
+15 all sets NULL, timeout 0: ret -1 err 10022
+15 empty readfds, timeout 0: ret -1 err 10022
+15 a closed socket in readfds: ret -1 err 10038
+15 socket 0x7FFF in readfds: ret -1 err 10038
+15 the same socket twice in readfds: ret 2 err 0 count 2
+15 timeout NULL with data there: ret 1 err 0 isset 1, 0 ms
+15 timeout 300 ms, no data: ret 0 err 0, elapsed 300 ms
+15 tv_usec 2000000, no data: ret 0 err 0, elapsed 2500 ms
+15 tv_sec 1, no data: ret 0 err 0, elapsed 1500 ms
+15 tv_usec 1000000, no data: ret 0 err 0, elapsed 1501 ms
+15 select: section took 6386 ms
+== 15b select with tv_sec -1
+15b select with tv_sec -1: TIMEOUT after 5000 ms, thread left behind
+15b select with tv_sec -1: section took 5025 ms
+== 16 blocking and async receives
+16 blocking recvfrom: 13 err 0 after 501 ms (about 500 expected)
+16 nonblocking recvfrom with no data: -1 err 10035
+16 SO_RCVTIMEO 300: ret 0 err 0
+16 blocking recv with SO_RCVTIMEO 300 and no data: -1 err 10060 after 300 ms
+16 WSAAsyncSelect(FD_READ|FD_WRITE): ret 0 err 0
+16 FIONBIO off after WSAAsyncSelect: ret -1 err 10022
+16 after 500 ms: 1 messages
+16   wParam==socket 1 FD_WRITE error 0 at 33 ms
+16 after one datagram: 1 messages
+16   wParam==socket 1 FD_READ error 0 at 558 ms
+16 after a second datagram, no recv yet: 0 messages
+16 recv: 11 err 0
+16 after the first recv (one datagram left): 1 messages
+16   wParam==socket 1 FD_READ error 0 at 1608 ms
+16 recv: 12 err 0
+16 after the second recv (none left): 0 messages
+16 recv with none left: -1 err 10035
+16 after that: 0 messages
+16 sendto from the async socket: ret 13 err 0
+16 after a sendto: 0 messages
+16 WSAAsyncSelect(FD_READ) again: ret 0 err 0
+16 after re-selecting FD_READ: 0 messages
+16 WSAAsyncSelect(0,0): ret 0 err 0
+16 FIONBIO off after WSAAsyncSelect(0,0): ret 0 err 0
+16 after a datagram with no events selected: 0 messages
+16 WSAAsyncSelect on an unbound socket: ret 0 err 0
+16 unbound socket after 500 ms: 1 messages
+16   wParam==socket 1 FD_WRITE error 0 at 16 ms
+16 blocking and async receives: section took 5386 ms
+== 17 closed sockets and WSACleanup
+17 closesocket: ret 0 err 0
+17 closesocket again: ret -1 err 10038
+17 sendto on closed: ret -1 err 10038
+17 recv on closed: ret -1 err 10038
+17 bind on closed: ret -1 err 10038
+17 getsockname on closed: ret -1 err 10038
+17 setsockopt on closed: ret -1 err 10038
+17 ioctlsocket on closed: ret -1 err 10038
+17 closesocket(INVALID_SOCKET): ret -1 err 10038
+17 WSACleanup #1: ret 0 err 0
+17   then socket(): INVALID err 10093
+17 gethostname after cleanup: ret -1 err 10093
+17 gethostbyname after cleanup: NULL err 10093
+17 WSACleanup once more: ret -1 err 10093
+17 WSAGetLastError after cleanup works: 10093
+17 closed sockets and WSACleanup: section took 262 ms
+== 18 start again
+18 WSAStartup(0101) again: ret 0 err 0
+18 start again: section took 34 ms
+== 18a loopback size limit
+18a receiver SO_RCVBUF 8192
+18a rcvbuf 8192, to 127.0.0.1: 9000 arrives 1, 16384 arrives 0
+18a rcvbuf 8192, to 127.0.0.1: largest that arrives 12280 (checked again: 12280 arrives 1, 12281 arrives 0), 13 steps
+18a rcvbuf 8192, to own: 9000 arrives 1, 16384 arrives 0
+18a rcvbuf 8192, to own: largest that arrives 12280 (checked again: 12280 arrives 1, 12281 arrives 0), 13 steps
+18a receiver SO_RCVBUF=0xFF00: ret 0 err 0
+18a rcvbuf FF00, to 127.0.0.1: 9000 arrives 1, 16384 arrives 0
+18a rcvbuf FF00, to 127.0.0.1: largest that arrives 12280 (checked again: 12280 arrives 1, 12281 arrives 0), 13 steps
+18a rcvbuf FF00, to own: 9000 arrives 1, 16384 arrives 0
+18a rcvbuf FF00, to own: largest that arrives 12280 (checked again: 12280 arrives 1, 12281 arrives 0), 13 steps
+18a loopback size limit: section took 45893 ms
+== 18b ports
+18b socket 1 bound to 0.0.0.0:0: ret 0 err 0 port 1061
+18b socket 2 bound to 0.0.0.0:0: ret 0 err 0 port 1062
+18b socket 3 bound to 0.0.0.0:0: ret 0 err 0 port 1063
+18b socket 4 bound to 0.0.0.0:0: ret 0 err 0 port 1064
+18b socket 5 bound to 0.0.0.0:0: ret 0 err 0 port 1065
+18b unbound socket's first sendto: ret 1 err 0, then port 1066
+18b a socket bound after closing those five: port 1067
+18b ports: section took 132 ms
+== 18c WS2_32 versions
+18c WS2_32 WSAStartup(0303): ret 0 wVersion 0202 wHighVersion 0202 iMaxSockets 0 iMaxUdpDg 0
+18c   WSACleanup: ret 0
+18c WS2_32 WSAStartup(0001): ret 0 wVersion 0001 wHighVersion 0202 iMaxSockets 32767 iMaxUdpDg 65467
+18c   WSACleanup: ret 0
+18c WS2_32 WSAStartup(0002): ret 0 wVersion 0002 wHighVersion 0202 iMaxSockets 0 iMaxUdpDg 0
+18c   WSACleanup: ret 0
+18c WS2_32 WSAStartup(0201): ret 0 wVersion 0101 wHighVersion 0202 iMaxSockets 32767 iMaxUdpDg 65467
+18c   WSACleanup: ret 0
+18c WS2_32 versions: section took 148 ms
+== 18d buffer sizes and time-outs
+18d setsockopt SO_SNDBUF=0: ret 0 err 0, reads back 0
+18d setsockopt SO_SNDBUF=1000000: ret 0 err 0, reads back 1000000
+18d sendto 100 bytes with SO_SNDBUF 0: ret 100 err 0
+18d setsockopt SO_RCVTIMEO=0: ret 0 err 0, reads back 0
+18d blocking recv with SO_RCVTIMEO 0, no data: still waiting after 2 s (guard)
+18d   after closesocket from another thread: recv ret -1 err 10038 after 2009 ms
+18d setsockopt SO_SNDTIMEO=0xFFFFFFFF: ret 0 err 0, reads back FFFFFFFF
+18d setsockopt SO_RCVTIMEO=0xFFFFFFFF: ret 0 err 0, reads back FFFFFFFF
+18d buffer sizes and time-outs: section took 2140 ms
+== 18e two sockets on one port
+18e REUSEADDR, 0.0.0.0 then own: bind 0.0.0.0:P first: ret 0 err 0
+18e REUSEADDR, 0.0.0.0 then own: bind own:P second: ret 0 err 0
+18e REUSEADDR, 0.0.0.0 then own, unicast to own:P: 0.0.0.0 socket got 0, own socket got 1
+18e REUSEADDR, 0.0.0.0 then own, unicast to 127.0.0.1:P: 0.0.0.0 socket got 1, own socket got 0
+18e REUSEADDR, own then 0.0.0.0: bind own:P first: ret 0 err 0
+18e REUSEADDR, own then 0.0.0.0: bind 0.0.0.0:P second: ret 0 err 0
+18e REUSEADDR, own then 0.0.0.0, unicast to own:P: own socket got 1, 0.0.0.0 socket got 0
+18e REUSEADDR, own then 0.0.0.0, unicast to 127.0.0.1:P: own socket got 0, 0.0.0.0 socket got 1
+18e no REUSEADDR, 0.0.0.0 then 127.0.0.1: bind 0.0.0.0:P first: ret 0 err 0
+18e no REUSEADDR, 0.0.0.0 then 127.0.0.1: bind 127.0.0.1:P second: ret 0 err 0
+18e no REUSEADDR, 0.0.0.0 then 127.0.0.1, unicast to own:P: 0.0.0.0 socket got 1, 127.0.0.1 socket got 0
+18e no REUSEADDR, 0.0.0.0 then 127.0.0.1, unicast to 127.0.0.1:P: 0.0.0.0 socket got 0, 127.0.0.1 socket got 1
+18e no REUSEADDR, 0.0.0.0 then own: bind 0.0.0.0:P first: ret 0 err 0
+18e no REUSEADDR, 0.0.0.0 then own: bind own:P second: ret 0 err 0
+18e no REUSEADDR, 0.0.0.0 then own, unicast to own:P: 0.0.0.0 socket got 0, own socket got 1
+18e no REUSEADDR, 0.0.0.0 then own, unicast to 127.0.0.1:P: 0.0.0.0 socket got 1, own socket got 0
+18e two sockets on one port: section took 4219 ms
+== 18f loopback and subnet broadcasts
+18f SO_BROADCAST 0: sendto 127.255.255.255: ret 20 err 0
+18f   0.0.0.0 receiver: got 20 bytes from 127.0.0.1 port =sender's (fromlen 16)
+18f SO_BROADCAST 0: sendto subnet-bcast: ret 21 err 0
+18f   0.0.0.0 receiver: got 21 bytes from own port =sender's (fromlen 16)
+18f SO_BROADCAST 1: sendto 127.255.255.255: ret 20 err 0
+18f   0.0.0.0 receiver: got 20 bytes from 127.0.0.1 port =sender's (fromlen 16)
+18f SO_BROADCAST 1: sendto subnet-bcast: ret 21 err 0
+18f   0.0.0.0 receiver: got 21 bytes from own port =sender's (fromlen 16)
+18f loopback and subnet broadcasts: section took 165 ms
+== 18g gethostbyaddr
+18g gethostbyaddr(10.0.2.77, 4, AF_INET): NULL err 11004
+18g   took 4532 ms
+18g gethostbyaddr(127.0.0.2, 4, AF_INET): NULL err 11004
+18g   took 4532 ms
+18g gethostbyaddr(subnet-bcast, 4, AF_INET): NULL err 11004
+18g   took 4532 ms
+18g gethostbyaddr(127.0.0.1, 3, 0): NULL err 11004
+18g gethostbyaddr(10.0.2.77, 3, 0): NULL err 11004
+18g gethostbyaddr(10.0.2.77, 4, 0): NULL err 11004
+18g gethostbyaddr: section took 27249 ms
+== 18h SO_MAX_MSG_SIZE through WSOCK32
+18h WSOCK32 at 1.1: getsockopt SO_MAX_MSG_SIZE: ret 0 err 0 optlen 4 value 0000FFF7
+18h WSOCK32 WSAStartup(0202): ret 0 wVersion 0202
+18h WSOCK32 with a 2.2 start too: getsockopt SO_MAX_MSG_SIZE: ret 0 err 0 optlen 4 value 0000FFF7
+18h both WSACleanup: ret 0 err 0
+18h WSOCK32 WSAStartup(0202) alone: ret 0 wVersion 0202
+18h WSOCK32 at 2.2 alone: getsockopt SO_MAX_MSG_SIZE: ret 0 err 0 optlen 4 value 0000FFF7
+18h WSOCK32 WSAStartup(0101) again: ret 0 err 0
+18h SO_MAX_MSG_SIZE through WSOCK32: section took 136 ms
+== 18i SO_PROTOCOL_INFOA
+18i getsockopt SO_PROTOCOL_INFOA optlen 372: ret 0 err 0 optlen after 372, byte after the struct AA
+18i getsockopt SO_PROTOCOL_INFOA optlen 100: ret -1 err 10014 optlen after 372, byte after the struct AA
+18i getsockopt SO_PROTOCOL_INFOA optlen 1024: ret 0 err 0 optlen after 1024, byte after the struct AA
+18i dwServiceFlags1 00020609 dwServiceFlags2 00000000 dwServiceFlags3 00000000 dwServiceFlags4 00000000 dwProviderFlags 00000008
+18i ProviderId {FF017DE0-CAE9-11CF-8A99-00AA0062C609}
+18i dwCatalogEntryId nonzero
+18i ProtocolChain ChainLen 1, entries: 0 0 0 0 0 0 0, entry 0 == dwCatalogEntryId 0
+18i iVersion 1 iAddressFamily 2 iMaxSockAddr 16 iMinSockAddr 16 iSocketType 2 iProtocol 17
+18i iProtocolMaxOffset 0 iNetworkByteOrder 0 iSecurityScheme 0 dwMessageSize 00000001 dwProviderReserved 00000000
+18i szProtocol "MS.w95.spi.udp"
+18i SO_PROTOCOL_INFOA: section took 183 ms
+== 18j sendto on a connected socket
+18j connect 127.0.0.1:PR: ret 0 err 0
+18j connected: sendto NULL to, tolen 16: ret 17 err 0
+18j   receiver: got 17 bytes from 127.0.0.1 port =sender's (fromlen 16)
+18j connected: sendto the peer's address, tolen 0: ret -1 err 10014
+18j   receiver: nothing within 500 ms
+18j connected: sendto another address, tolen 0: ret -1 err 10014
+18j   receiver: nothing within 500 ms
+18j sendto on a connected socket: section took 2116 ms
+== 18k after the last WSACleanup
+18k WSACleanup #1: ret 0 err 0
+18k WSACleanup #2: ret -1 err 10093
+18k gethostbyname("localhost"): NULL err 10093
+18k getservbyname("echo","udp"): NULL err 10093
+18k getprotobyname("udp"): NULL err 10093
+18k inet_addr("1.2.3.4"): 04030201 err 0
+18k inet_ntoa(1.2.3.4): nonnull "1.2.3.4" err 0
+18k after the last WSACleanup: section took 132 ms
+total 165465 ms
+done

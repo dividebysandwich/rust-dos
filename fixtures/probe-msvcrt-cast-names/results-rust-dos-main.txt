@@ -1,0 +1,57 @@
+GetVersion C0000A04
+MSVCRT.DLL loaded, __RTDynamicCast found
+its file version is 6.0.8168.0
+the target's name is D's, the next page can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it differs at 10, the next page can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it differs at 69, the page's last byte: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it differs at 70, in the page that can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it is D's and ends with the page: single found, multiple found, virtual found
+it differs at 10 and ends with the page: single 0, multiple 0, virtual 0
+it is the start of D's and ends with the page: single 0, multiple 0, virtual 0
+it is D's and goes on in the next page: single found, multiple found, virtual found
+it differs at 80, in the next page: single 0, multiple 0, virtual 0
+it differs at 0 only: single 0, multiple 0, virtual 0
+D's name runs into the page, the target's is the same: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+D's name runs into the page, the target's differs at 10: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+D's name runs into the page, the target's differs at 69: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+the target is D's own descriptor, its name can't be read: single found, multiple found, virtual E06D7363 "Access violation - no RTTI data!"
+both names have 5,000 characters: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+both have 5,000 and differ in the last: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+to a reference, both have 5,000 characters: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+the target is D's own descriptor, its name runs into the page: single found, multiple found, virtual E06D7363 "Access violation - no RTTI data!"
+the same to a reference: single found, multiple found, virtual E06D7363 "Access violation - no RTTI data!"
+another descriptor of B to cast from: single found, multiple found, virtual found
+a type that isn't a base to cast from: single found, multiple found, virtual found
+the name cast from is B's and runs into the page: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+the name cast from differs at 4 and runs into the page: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+the same to a reference: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+D ambiguous, another descriptor of B to cast from: single found, multiple found, virtual found
+D ambiguous, a type that isn't a base: single found, multiple 0, virtual 0
+D ambiguous, the name cast from differs at 4 and runs into the page: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+D ambiguous, B's name and the one cast from have 5,000 characters: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+D ambiguous, they differ in the last: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+to a reference, the target's name is D's: single found, multiple found, virtual found
+to a reference, it differs at 10, in readable memory: single E06D7363 "Bad dynamic_cast!", multiple E06D7363 "Bad dynamic_cast!", virtual E06D7363 "Bad dynamic_cast!"
+to a reference, it differs at 10, the next page can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+to a reference, it is D's, the next page can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+type_info, the same name: == 1, != 0, before 0
+type_info, the other's differs at 0 only: == 1, != 0, before 0
+type_info, the other's is greater at 10: == 0, != 1, before 1
+type_info, the other's is less at 10: == 0, != 1, before 0
+type_info, the other's has 0xE9 at 10: == 0, != 1, before 1
+type_info, the other's is greater at 10, the next page can't be read: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, this one's is greater at 10, the next page can't be read: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, the other's is greater at 69, the page's last byte: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, this one's is greater at 69, the page's last byte: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, the same name, the next page can't be read: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, one descriptor, its name can't be read: == C0000005 at 1, != C0000005 at 1, before C0000005 at 1
+type_info, both have 5,000 characters and differ in the last: == 0, != 1, before 1
+type_info, both have the same 5,000 characters: == 1, != 0, before 0
+type_info, the other's is the start of this one's: == 0, != 1, before 0
+type_info, this one's is the start of the other's: == 0, != 1, before 1
+type_info, the same name, this one's runs into the page: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, both run into a page, this one's first: == C0000005 at 8192, != C0000005 at 8192, before C0000005 at 8192
+type_info, both run into a page, the other's first: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, both run into a page at the same character: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
+type_info, the same the other way round: == C0000005 at 8192, != C0000005 at 8192, before C0000005 at 8192
+done

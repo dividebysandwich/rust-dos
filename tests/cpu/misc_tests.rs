@@ -107,42 +107,39 @@ fn test_lea_loads_offset_only() {
 }
 
 #[test]
-fn test_pusha_popa_order() {
+fn pusha_saves_the_original_sp_and_popa_skips_its_slot() {
+    use Register::{AX, BP, BX, CX, DI, DX, SI, SP};
+
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-
-    // 1. Setup specific values in ALL general registers
-    cpu.set_reg16(Register::AX, 0xAAAA);
-    cpu.set_reg16(Register::CX, 0xCCCC);
-    cpu.set_reg16(Register::DX, 0xDDDD);
-    cpu.set_reg16(Register::BX, 0xBBBB);
-    cpu.set_reg16(Register::SP, 0x1000); // Stack Pointer
-    cpu.set_reg16(Register::BP, 0x5555);
-    cpu.set_reg16(Register::SI, 0x1111);
-    cpu.set_reg16(Register::DI, 0x2222);
-
-    // 2. PUSHA (60)
-    // Pushes in order: AX, CX, DX, BX, SP(original), BP, SI, DI
+    cpu.set_ss(0);
+    // The eight words at increasing addresses after PUSHA.
+    let frame = [
+        (DI, 0x2222),
+        (SI, 0x1111),
+        (BP, 0x5555),
+        (SP, 0x1000),
+        (BX, 0xBBBB),
+        (DX, 0xDDDD),
+        (CX, 0xCCCC),
+        (AX, 0xAAAA),
+    ];
+    for (reg, value) in frame {
+        cpu.set_reg16(reg, value);
+    }
     run_cpu_code(&mut cpu, &[0x60]);
+    assert_eq!(cpu.sp(), 0x0FF0);
+    for (i, (reg, value)) in frame.into_iter().enumerate() {
+        assert_eq!(cpu.bus.read_16(0x0FF0 + 2 * i), value, "PUSHA {reg:?}");
+        if reg != SP {
+            cpu.set_reg16(reg, 0);
+        }
+    }
 
-    // 3. Corrupt registers to ensure POPA actually restores them
-    cpu.set_reg16(Register::AX, 0);
-    cpu.set_reg16(Register::DI, 0);
-
-    // 4. POPA (61)
-    // Pops in reverse order: DI, SI, BP, SP(skip), BX, DX, CX, AX
+    cpu.bus.write_16(0x0FF6, 0xDEAD);
     run_cpu_code(&mut cpu, &[0x61]);
-
-    // 5. Verify ALL restored correctly
-    assert_eq!(cpu.get_reg16(Register::AX), 0xAAAA, "POPA failed to restore AX");
-    assert_eq!(cpu.get_reg16(Register::CX), 0xCCCC, "POPA failed to restore CX");
-    assert_eq!(cpu.get_reg16(Register::DX), 0xDDDD, "POPA failed to restore DX");
-    assert_eq!(cpu.get_reg16(Register::BX), 0xBBBB, "POPA failed to restore BX");
-    assert_eq!(cpu.get_reg16(Register::BP), 0x5555, "POPA failed to restore BP");
-    assert_eq!(cpu.get_reg16(Register::SI), 0x1111, "POPA failed to restore SI");
-    assert_eq!(cpu.get_reg16(Register::DI), 0x2222, "POPA failed to restore DI");
-    
-    // SP should be back to 0x1000 (POPA does not pop SP value, but increments SP)
-    assert_eq!(cpu.get_reg16(Register::SP), 0x1000, "POPA failed to restore SP");
+    for (reg, value) in frame {
+        assert_eq!(cpu.get_reg16(reg), value, "POPA {reg:?}");
+    }
 }
 
 #[test]

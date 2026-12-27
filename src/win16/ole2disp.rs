@@ -721,7 +721,7 @@ fn read_variant(cpu: &Cpu, at: u32, depth: u32) -> Result<Val, u32> {
         VT_R8 => Val::Real(f64::from_bits(b)),
         VT_DATE => Val::Date(f64::from_bits(b)),
         VT_CY => Val::Cy(b as i64),
-        VT_BOOL => Val::Bool(b as u16 != 0),
+        VT_BOOL => Val::Bool(b as u16 as i16),
         VT_ERROR => Val::Error(b as u32),
         VT_BSTR => Val::Str(units(&bstr_bytes(cpu, b as u32))),
         VT_DISPATCH | VT_UNKNOWN => Val::Iface(vt & !VT_BYREF, b as u32),
@@ -795,6 +795,8 @@ fn store(cpu: &mut Cpu, heap: &mut Heap, dest: u32, out: Out) -> Result<(), Stop
             }
             (vt, p as u64)
         }
+        // OLE 2's VARIANTs have no VT_DECIMAL (`valid_vt`).
+        Out::Dec(_) => return Err(Stop::Fail(DISP_E_BADVARTYPE)),
     };
     clear(cpu, heap, dest);
     super::write_16(cpu, dest, vt);
@@ -960,7 +962,7 @@ fn var_from(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
         VT_R8 => Val::Real(f64::from_bits(qword())),
         VT_DATE => Val::Date(f64::from_bits(qword())),
         VT_CY => Val::Cy(qword() as i64),
-        VT_BOOL => Val::Bool(args[0] as u16 != 0),
+        VT_BOOL => Val::Bool(args[0] as u16 as i16),
         _ => {
             if args[0] == 0 {
                 return Ok(E_INVALIDARG);
@@ -1000,6 +1002,7 @@ fn var_from(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
             }
         },
         Ok(Out::Iface(..)) => Ok(DISP_E_TYPEMISMATCH),
+        Ok(Out::Dec(_)) => Ok(DISP_E_BADVARTYPE),
         Err(e) => Ok(e),
     }
 }

@@ -1,0 +1,5 @@
+FindWindow Progman: 1
+Progman -> SHELLDLL_DefView (), style 56010000
+SHELLDLL_DefView -> SysListView32 (), style 56002A40
+ListView item count > 0: 1
+SysListView32 -> SysHeader32 (), style 400000C2

@@ -1,0 +1,5 @@
+version=6.0.8447.0
+rectangle=55,50,95,60
+rectangle=5,16,111,123
+rectangle=70,90,30,30
+done

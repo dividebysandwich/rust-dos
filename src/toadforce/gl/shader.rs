@@ -29,7 +29,7 @@ use crate::render::program::Locations;
 use crate::toadforce::level1::states::STAGES;
 use crate::toadforce::raster::combine::{DITHER, Op};
 use crate::toadforce::raster::pipeline::{Arg, DrawState, Fog, Reg, SLOTS, Step};
-use crate::toadforce::raster::sample::Tex;
+use crate::toadforce::raster::sample::{Address, Tex};
 use glow::HasContext;
 use std::fmt::Write;
 
@@ -117,6 +117,82 @@ void main() {
 }
 ";
 
+/// The outputs of `VERTEX` that go linearly over the screen, and how
+/// it sets them.
+const LINEAR_OUT: &str = "noperspective out vec4 v_stw[4];
+noperspective out float v_q;
+noperspective out float v_z;
+";
+const LINEAR_SET: &str = "    v_stw[0] = a_tex0 * a_pos.w;
+    v_stw[1] = a_tex1 * a_pos.w;
+    v_stw[2] = a_tex2 * a_pos.w;
+    v_stw[3] = a_tex3 * a_pos.w;
+    v_q = a_pos.w;
+    v_z = a_pos.z;
+";
+
+/// `VERTEX` for a host's `caps`. OpenGL ES has no `noperspective`: the
+/// fragment shader is `fragment_tnl`'s there, which makes those values
+/// from what goes with perspective correction and `gl_FragCoord.w`, so
+/// the depth goes to it times w. For a key with `edge` no plane of the
+/// host's cuts at a depth.
+pub fn vertex(key: &Key, caps: Caps) -> String {
+    if !caps.es {
+        return VERTEX.to_string();
+    }
+    let text = VERTEX
+        .replacen(LINEAR_OUT, "out float v_zw;\n", 1)
+        .replacen(LINEAR_SET, "    v_zw = a_pos.z * w;\n", 1);
+    if key.edge {
+        at_the_end(&text, "    gl_Position.z = 0.0;\n")
+    } else {
+        text
+    }
+}
+
+/// How `VERTEX_TNL` has the near and the far plane cut.
+const PLANES: &str = "    gl_ClipDistance[0] = c.z;
+    gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
+";
+
+/// `VERTEX_TNL` for a host's `caps`. Without `caps.clamp` it has no clip
+/// distances: the host's own planes cut, at the depths 0 and 1. For a key
+/// with `edge` those aren't the card's planes, and since the shader writes
+/// the depth, the position's z is free to put them there (`CUT`).
+pub fn vertex_tnl(key: &Key, caps: Caps) -> String {
+    if caps.clamp {
+        // OpenGL ES's extension wants the array's size.
+        let size = if caps.es {
+            "out highp float gl_ClipDistance[2];\n"
+        } else {
+            ""
+        };
+        return size.to_string() + VERTEX_TNL;
+    }
+    let text = VERTEX_TNL.replacen(PLANES, "", 1);
+    if key.edge {
+        at_the_end(&text, CUT)
+    } else {
+        text
+    }
+}
+
+/// A position's z that has the host cut at the card's near plane, clip z
+/// 0, and at its far one, clip z w, or for a draw without that far beyond
+/// it. The triangle has to be cut there and not past it: the host rounds
+/// the corners of what is left to a part of a pixel, and cut elsewhere a
+/// floor under the eye gets depths hundreds of steps of 24 bits off,
+/// which is more than a depth bias.
+const CUT: &str = "    gl_Position.z = c.z * (u_z.z != 0.0 ? 2.0 : 1.0 / 1024.0) - w;
+";
+
+/// `text` with `line` as the last of its `main`, which is its last
+/// function.
+fn at_the_end(text: &str, line: &str) -> String {
+    let end = text.rfind('}').expect("a shader has a main");
+    format!("{}{line}{}", &text[..end], &text[end..])
+}
+
 /// The vertex shader of a program that transforms: a vertex as the
 /// program gave it, through `u_all` to the clip coordinates that put
 /// it on the screen where `geometry::Setup::project` does. The host
@@ -153,6 +229,16 @@ void main() {
 /// it is and not infinitely far, and whether normals are made of
 /// length 1 after `u_normals` took them to camera space. The powers
 /// are the host's `pow`, where the card has its own series.
+///
+/// A slot whose coordinates are made, from the vertex's place or
+/// normal in camera space (`u_tgen`, the `D3DTSS_TCI_` mode), or that
+/// go through a texture matrix (`u_tmat`, of `u_tcount` numbers, 0 for
+/// none), has them as `geometry::coordinates` makes them. `u_tnum` is
+/// the numbers of each slot's set, and `u_tflags` whether normals are
+/// made of length 1 and whether the eye is where it is, for them.
+/// Every draw the host transforms takes its position from `u_all`
+/// here, so passes over the same vertices meet the same depths, as
+/// a game's multipass drawing with an equal depth test expects.
 pub const VERTEX_TNL: &str = "
 uniform vec2 u_scale;
 uniform float u_bias;
@@ -176,6 +262,11 @@ uniform vec4 u_lmisc;
 uniform ivec4 u_lsrc;
 uniform ivec4 u_lflags;
 uniform mat3 u_normals;
+uniform ivec4 u_tgen;
+uniform ivec4 u_tcount;
+uniform ivec4 u_tnum;
+uniform ivec2 u_tflags;
+uniform mat4 u_tmat[4];
 in vec4 a_pos;
 in vec4 a_diffuse;
 in vec4 a_specular;
@@ -285,6 +376,56 @@ void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
     v_diffuse = floor(clamp(vec4(d, m_diffuse.a), 0.0, 1.0) * 255.0 + 0.5);
     v_specular = floor(clamp(vec4(s, 1.0), 0.0, 1.0) * 255.0 + 0.5);
 }
+// `geometry::coordinates` for slot `i`, from its set `set`, the
+// vertex at `e` in camera space with the normal `n` there.
+vec4 coordinates(int i, vec4 set, vec3 e, vec3 n) {
+    int g = u_tgen[i];
+    int numbers = u_tnum[i];
+    vec4 c = vec4(0.0);
+    if (g == 0) {
+        for (int k = 0; k < 4; k++) {
+            if (k < numbers) {
+                c[k] = set[k];
+            }
+        }
+    } else if (g == 1) {
+        c = vec4(n, 0.0);
+        numbers = 3;
+    } else if (g == 2) {
+        c = vec4(e, 0.0);
+        numbers = 3;
+    } else {
+        vec3 sight = u_tflags.y != 0 ? unit(e) : vec3(0.0, 0.0, 1.0);
+        vec3 r = sight - 2.0 * dot(n, sight) * n;
+        if (g == 3) {
+            c = vec4(r, 0.0);
+            numbers = 3;
+        } else {
+            float z = 1.0 - r.z;
+            float m = 2.0 * sqrt(r.x * r.x + r.y * r.y + z * z);
+            c = m > 0.0 ? vec4(r.xy / m + 0.5, 0.0, 0.0) : vec4(0.5, 0.5, 0.0, 0.0);
+            numbers = 2;
+        }
+    }
+    int count = u_tcount[i];
+    if (count > 0) {
+        if (numbers < 4) {
+            c[numbers] = 1.0;
+        }
+        c = u_tmat[i] * c;
+        vec4 out_ = vec4(0.0, 0.0, 0.0, 1.0);
+        for (int k = 0; k < 4; k++) {
+            if (k < count) {
+                out_[k] = c[k];
+            }
+        }
+        return out_;
+    }
+    if (numbers < 4) {
+        c.w = 1.0;
+    }
+    return c;
+}
 void main() {
     vec4 c = u_all * vec4(a_pos.xyz, 1.0);
     float w = c.w;
@@ -299,8 +440,9 @@ void main() {
     gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
     v_diffuse = a_diffuse.zyxw;
     v_specular = a_specular.zyxw;
+    bool made = u_tgen != ivec4(0) || u_tcount != ivec4(0);
     vec3 e = vec3(0.0);
-    if (u_lights >= 0 || u_vfog.w != 0.0) {
+    if (u_lights >= 0 || u_vfog.w != 0.0 || made) {
         e = (u_eye * vec4(a_pos.xyz, 1.0)).xyz;
     }
     if (u_lights >= 0) {
@@ -329,6 +471,18 @@ void main() {
     v_tex[1] = a_tex1;
     v_tex[2] = a_tex2;
     v_tex[3] = a_tex3;
+    if (made) {
+        vec3 n = u_normals * a_normal;
+        if (u_tflags.x != 0) {
+            n = unit(n);
+        }
+        vec4 sets[4] = vec4[4](a_tex0, a_tex1, a_tex2, a_tex3);
+        for (int i = 0; i < 4; i++) {
+            if (u_tgen[i] != 0 || u_tcount[i] != 0) {
+                v_tex[i] = coordinates(i, sets[i], e, n);
+            }
+        }
+    }
     v_zw = u_z.x * w + u_z.y * c.z;
 }
 ";
@@ -356,10 +510,21 @@ const MAIN_TNL: &str = "void main() {
 /// 1 / w from the host's own, and the coordinates times it and the
 /// depth from what the host interpolates with perspective correction
 /// times it.
-pub fn fragment_tnl(key: &Key) -> String {
-    fragment(key)
+pub fn fragment_tnl(key: &Key, caps: Caps) -> String {
+    steps_text(key, caps)
         .replacen(LINEAR, LINEAR_TNL, 1)
         .replacen(MAIN, MAIN_TNL, 1)
+}
+
+/// The fragment shader of `key` for `vertex`.
+pub fn fragment(key: &Key, caps: Caps) -> String {
+    let text = steps_text(key, caps);
+    if caps.es {
+        return text
+            .replacen(LINEAR, LINEAR_TNL, 1)
+            .replacen(MAIN, MAIN_TNL, 1);
+    }
+    text
 }
 
 /// `sample.rs` in GLSL, for the samples the shader takes itself. A
@@ -474,6 +639,83 @@ pub struct Key {
     /// The draw's steps with what is the host's fixed state taken out.
     pub steps: Vec<Step>,
     pub native: Native,
+    /// The host pixels a side of a cell of the dither's matrix, where
+    /// more than one: a scaled target's (`scale.rs`), else 0.
+    pub cell: u32,
+    /// The shader has the host's depth clamp and clip distances to do
+    /// (`Special::edge`).
+    pub edge: bool,
+}
+
+/// What the renderer has of the host, which the shaders and the state
+/// go by: found once, when it starts (`es::caps`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Caps {
+    /// The context is OpenGL ES 3.0 or later, and not desktop OpenGL.
+    pub es: bool,
+    /// It clamps depth and cuts at clip distances. The two are of use
+    /// together only: with the clamp on, a host cuts at no depth.
+    pub clamp: bool,
+    /// Its textures have a border colour.
+    pub border: bool,
+    /// It draws into a colour and a depth buffer of two sizes. OpenGL ES
+    /// allows them, and a driver may refuse them all the same.
+    pub mixed: bool,
+    /// A whole depth buffer takes the depth and the stencil uploaded to it
+    /// (`ToadForceGl::check_depths`). Without it both are drawn.
+    pub uploads: bool,
+    /// It writes and copies a part of a depth buffer, and copies one into
+    /// a larger one (`ToadForceGl::check_depths`).
+    pub parts: bool,
+    /// Without `parts`: it still copies a part of a buffer that has no
+    /// stencil, as ANGLE on Direct3D 11 does.
+    pub copies: bool,
+}
+
+impl Caps {
+    /// Desktop OpenGL 3.2's.
+    pub const DESKTOP: Caps = Caps {
+        es: false,
+        clamp: true,
+        border: true,
+        mixed: true,
+        uploads: true,
+        parts: true,
+        copies: true,
+    };
+
+    /// The `#extension` lines of `vertex_tnl`.
+    pub fn extensions(self) -> &'static str {
+        match self.es && self.clamp {
+            true => "#extension GL_EXT_clip_cull_distance : require\n",
+            false => "",
+        }
+    }
+}
+
+/// Which samples the host's own filter can take (`native`).
+#[derive(Clone, Copy, Debug)]
+pub struct Filters {
+    /// It has anisotropic filtering.
+    pub anisotropic: bool,
+    /// `Caps::border`.
+    pub border: bool,
+}
+
+/// What a run needs of its program beyond its state (`set_key`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Special {
+    /// Its vertices have a depth outside 0 to 1.
+    pub outside: bool,
+    /// On a host without `Caps::clamp`: some of its pixels may have a
+    /// depth, less the bias, outside the buffer's range, or be outside
+    /// the near or the far plane. The program has the host cut at those
+    /// and writes the clamped depth, which keeps the host from testing
+    /// depth before the shader runs.
+    pub edge: bool,
+    /// The host pixels a side of one of the card's, for a state that
+    /// dithers.
+    pub cell: u32,
 }
 
 /// The stages whose texture the host's own filter samples (`native`),
@@ -489,13 +731,19 @@ impl Native {
 
 /// Whether the host's own filter samples `tex`: a cube map, whose
 /// face the host picks, and an anisotropic sample where the host has
-/// the filter (`anisotropic`).
-pub fn native(tex: &Tex, anisotropic: bool) -> bool {
-    tex.texture.cube || (anisotropic && tex.anisotropy > 1)
+/// the filter, and the border where the sample needs one.
+pub fn native(tex: &Tex, filters: Filters) -> bool {
+    tex.texture.cube
+        || (filters.anisotropic && tex.anisotropy > 1 && (filters.border || !bordered(tex)))
+}
+
+/// Whether `tex` has a border on a side.
+pub fn bordered(tex: &Tex) -> bool {
+    tex.address.contains(&Address::Border)
 }
 
 /// Make `key` the key of the program that draws `state`, for vertices
-/// that have a depth outside 0 to 1 where `outside` says so. The room
+/// that have a depth outside 0 to 1 where `special` says so. The room
 /// of its list is used again.
 ///
 /// With the depth test on (`Step::Depth`'s `ranged`) the card leaves
@@ -505,15 +753,17 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
 /// draw, so the vertices nearly every draw has, whose depths are all
 /// inside the range and so are those of their pixels, get the program
 /// without one.
-pub fn set_key(key: &mut Key, state: &DrawState, anisotropic: bool, outside: bool) {
+pub fn set_key(key: &mut Key, state: &DrawState, filters: Filters, special: Special) {
+    key.cell = if special.cell > 1 { special.cell } else { 0 };
+    key.edge = special.edge;
     key.native = Native::default();
     for (stage, tex) in state.tex.iter().enumerate() {
-        if tex.as_ref().is_some_and(|tex| native(tex, anisotropic)) {
+        if tex.as_ref().is_some_and(|tex| native(tex, filters)) {
             key.native.0 |= 1 << stage;
         }
     }
     key.steps.clear();
-    key.steps.extend(steps_key(&state.steps, outside));
+    key.steps.extend(steps_key(&state.steps, special.outside));
 }
 
 fn steps_key(steps: &[Step], outside: bool) -> impl Iterator<Item = Step> {
@@ -600,8 +850,9 @@ fn fails(func: u32, value: &str, reference: &str) -> Option<String> {
     Some(format!("{value} {op} {reference}"))
 }
 
-/// The fragment shader of `key`.
-pub fn fragment(key: &Key) -> String {
+/// The fragment shader of `key` with `noperspective` inputs, which
+/// `fragment` and `fragment_tnl` finish.
+fn steps_text(key: &Key, caps: Caps) -> String {
     let steps = &key.steps;
     let mut head = String::from(
         "
@@ -743,6 +994,13 @@ uniform ivec4 u_tb{stage};"
             } => {
                 let kind = if cube { "samplerCube" } else { "sampler2D" };
                 let _ = writeln!(head, "uniform {kind} u_tex{stage};");
+                // OpenGL ES's textures have no bias of their own.
+                let bias = if caps.es {
+                    let _ = writeln!(head, "uniform vec2 u_tl{stage};");
+                    format!(", u_tl{stage}.x")
+                } else {
+                    String::new()
+                };
                 let at = if cube { "xyz" } else { "xy" };
                 let _ = write!(body, "    {{\n        vec4 c = v_tex[{slot}];\n");
                 let _ = match projected {
@@ -756,12 +1014,12 @@ uniform ivec4 u_tb{stage};"
                     let _ = writeln!(head, "uniform {kind} u_key{stage};");
                     let _ = writeln!(
                         body,
-                        "        if (texture(u_key{stage}, at).r > 0.5) discard;"
+                        "        if (texture(u_key{stage}, at{bias}).r > 0.5) discard;"
                     );
                 }
                 let _ = writeln!(
                     body,
-                    "        tex = ivec4(texture(u_tex{stage}, at) * 255.0 + 0.5);"
+                    "        tex = ivec4(texture(u_tex{stage}, at{bias}) * 255.0 + 0.5);"
                 );
                 if bumped == Some(true) {
                     body.push_str("        tex.rgb = ivec3(vec3(tex.rgb) * lum + 0.5);\n");
@@ -771,11 +1029,12 @@ uniform ivec4 u_tb{stage};"
             Step::Bump { stage, luminance } => {
                 let _ = writeln!(head, "uniform vec4 u_bump{stage};");
                 let _ = writeln!(head, "uniform vec2 u_lum{stage};");
-                // The offsets are signed bytes where red and green are.
+                // The offsets are where red and green are, each kept 128
+                // above its signed value.
                 let _ = write!(
                     body,
                     "    {{
-        vec2 d = vec2(tex.rg - 256 * (tex.rg / 128)) / 128.0;
+        vec2 d = vec2(tex.rg - 128) / 128.0;
         bump = vec2(u_bump{stage}.x * d.x + u_bump{stage}.z * d.y,
                     u_bump{stage}.y * d.x + u_bump{stage}.w * d.y);
 "
@@ -879,11 +1138,15 @@ uniform ivec4 u_tb{stage};"
             }
             Step::Dither => {
                 let matrix: Vec<String> = DITHER.iter().map(|d| d.to_string()).collect();
+                let cell = match key.cell {
+                    0 => String::new(),
+                    cell => format!(" / {cell}"),
+                };
                 let _ = write!(
                     body,
                     "    {{
         const int matrix[16] = int[16]({});
-        ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+        ivec2 p = ivec2(gl_FragCoord.xy){cell} & 3;
         int d = matrix[p.y * 4 + p.x];
         ivec2 five = min((cur.rb + d / 2) >> 3, 31);
         int six = min((cur.g + d / 4) >> 2, 63);
@@ -896,8 +1159,8 @@ uniform ivec4 u_tb{stage};"
             }
             // A colour that goes to a 5-6-5 target as it is, without a
             // blend, is rounded here to the nearest the target holds
-            // (`span::pack`), so it doesn't hang on how the host
-            // rounds. The host rounds what it blends.
+            // (`span::pack`). What the host blends keeps the 8 bits a
+            // channel of its copy until it is read back.
             Step::Write { .. } => body.push_str(
                 "    if (u_pack != 0) {
         ivec2 five = (cur.rb * 31 + 127) / 255;
@@ -909,7 +1172,14 @@ uniform ivec4 u_tb{stage};"
             ),
         }
     }
-    body.push_str("    o_color = vec4(cur) / 255.0;\n}\n");
+    body.push_str("    o_color = vec4(cur) / 255.0;\n");
+    if key.edge {
+        // As the vertex shader takes the bias off, for a host that
+        // clamps.
+        head.push_str("uniform float u_bias;\n");
+        body.push_str("    gl_FragDepth = clamp(v_z - u_bias, 0.0, 1.0);\n");
+    }
+    body.push_str("}\n");
     head + &body
 }
 
@@ -935,6 +1205,13 @@ pub struct Uniforms {
     pub lsrc: Option<glow::UniformLocation>,
     pub lflags: Option<glow::UniformLocation>,
     pub normals: Option<glow::UniformLocation>,
+    /// The texture coordinates the host makes: `u_tgen`, `u_tcount`,
+    /// `u_tnum`, `u_tflags` and `u_tmat`.
+    pub tgen: Option<glow::UniformLocation>,
+    pub tcount: Option<glow::UniformLocation>,
+    pub tnum: Option<glow::UniformLocation>,
+    pub tflags: Option<glow::UniformLocation>,
+    pub tmat: Option<glow::UniformLocation>,
     /// The depth bias, as a part of the depth buffer's range.
     pub bias: Option<glow::UniformLocation>,
     pub factor: Option<glow::UniformLocation>,
@@ -980,6 +1257,11 @@ impl Locations for Uniforms {
                 lsrc: at("u_lsrc"),
                 lflags: at("u_lflags"),
                 normals: at("u_normals"),
+                tgen: at("u_tgen"),
+                tcount: at("u_tcount"),
+                tnum: at("u_tnum"),
+                tflags: at("u_tflags"),
+                tmat: at("u_tmat"),
                 bias: at("u_bias"),
                 factor: at("u_factor"),
                 alpha_ref: at("u_alpha_ref"),
@@ -1003,6 +1285,11 @@ mod tests {
     use crate::toadforce::level1::states::*;
     use crate::toadforce::level1::{Level1, Target, Texture, Viewport};
     use crate::toadforce::raster::pipeline;
+
+    const FILTERS: Filters = Filters {
+        anisotropic: false,
+        border: true,
+    };
 
     /// `steps_key`'s steps as a list, to compare.
     fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
@@ -1066,14 +1353,14 @@ mod tests {
 
         let made = |state: &DrawState| {
             let mut key = Key::default();
-            set_key(&mut key, state, false, false);
+            set_key(&mut key, state, FILTERS, Special::default());
             key
         };
         assert!(made(&textured).native.has(0) && !made(&plain).native.has(0));
         assert!(made(&textured).steps.len() > made(&plain).steps.len());
         let mut key = Key::default();
         for state in [&textured, &plain, &textured] {
-            set_key(&mut key, state, false, false);
+            set_key(&mut key, state, FILTERS, Special::default());
             assert_eq!(key, made(state));
         }
     }
@@ -1091,10 +1378,13 @@ mod tests {
         };
         let steps = [ranged, Step::Colours { specular: false }];
         let program = |outside: bool| {
-            fragment(&Key {
-                steps: steps_key(&steps, outside),
-                native: Native::default(),
-            })
+            fragment(
+                &Key {
+                    steps: steps_key(&steps, outside),
+                    ..Key::default()
+                },
+                Caps::DESKTOP,
+            )
         };
         assert_eq!(steps_key(&steps, false), steps_key(&steps[1..], true));
         assert!(!program(false).contains("discard"));
@@ -1105,12 +1395,52 @@ mod tests {
     fn a_transforming_programs_fragment_makes_the_linear_inputs() {
         let key = Key {
             steps: vec![Step::Colours { specular: false }],
-            native: Native::default(),
+            ..Key::default()
         };
-        let (plain, tnl) = (fragment(&key), fragment_tnl(&key));
+        let caps = Caps::DESKTOP;
+        let (plain, tnl) = (fragment(&key, caps), fragment_tnl(&key, caps));
         assert!(plain.contains(LINEAR) && plain.contains(MAIN));
         assert!(!tnl.contains("noperspective"));
         assert!(tnl.contains(LINEAR_TNL) && tnl.contains(MAIN_TNL));
+    }
+
+    /// Desktop OpenGL gets the shaders as they are written here. OpenGL
+    /// ES gets none of what it lacks, and a depth written or a pixel
+    /// dropped only for a run that needs it.
+    #[test]
+    fn each_host_gets_the_shaders_it_takes() {
+        let key = |edge| Key {
+            steps: vec![Step::Colours { specular: false }],
+            edge,
+            ..Key::default()
+        };
+        assert_eq!(vertex(&key(false), Caps::DESKTOP), VERTEX);
+        assert_eq!(vertex_tnl(&key(false), Caps::DESKTOP), VERTEX_TNL);
+        let es = |clamp| Caps {
+            es: true,
+            clamp,
+            border: false,
+            mixed: true,
+            uploads: true,
+            parts: true,
+            copies: true,
+        };
+        for (edge, clamp) in [(false, false), (true, false), (false, true)] {
+            let (key, caps) = (key(edge), es(clamp));
+            let screen = [vertex(&key, caps), fragment(&key, caps)];
+            let tnl = [vertex_tnl(&key, caps), fragment_tnl(&key, caps)];
+            for text in screen.iter().chain(&tnl) {
+                assert!(!text.contains("noperspective"), "{text}");
+            }
+            for [vertex, fragment] in [&screen, &tnl] {
+                assert!(vertex.contains("v_zw =") && fragment.contains("in float v_zw"));
+                assert_eq!(vertex.contains("gl_Position.z = "), edge);
+                assert_eq!(fragment.contains("gl_FragDepth"), edge);
+            }
+            assert_eq!(tnl[0].contains(CUT), edge);
+            assert_eq!(tnl[0].contains("gl_ClipDistance"), clamp);
+            assert_eq!(!caps.extensions().is_empty(), clamp);
+        }
     }
 
     #[test]
@@ -1132,10 +1462,11 @@ mod tests {
             scale: 1,
             to: Reg::Temp,
         };
-        let source = fragment(&Key {
+        let key = Key {
             steps: vec![step],
-            native: Native::default(),
-        });
+            ..Key::default()
+        };
+        let source = fragment(&key, Caps::DESKTOP);
         assert!(source.contains("ivec4 a = tex;"));
         assert!(source.contains("ivec4 b = ivec4((255 - dif).a);"));
         // An argument the operation doesn't read is nothing.

@@ -1,0 +1,10 @@
+#include <windows.h>
+
+101 BITMAP "rle.bmp"
+102 BITMAP "rle16.bmp"
+
+119 DIALOGEX 0, 0, 40, 20
+STYLE WS_POPUP
+BEGIN
+    CONTROL 101, 1000, "Static", SS_BITMAP | WS_CHILD | WS_VISIBLE, 0, 0, 16, 4
+END

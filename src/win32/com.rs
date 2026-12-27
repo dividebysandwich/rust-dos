@@ -22,6 +22,7 @@ pub const S_FALSE: u32 = 1;
 pub const E_NOTIMPL: u32 = 0x8000_4001;
 pub const E_NOINTERFACE: u32 = 0x8000_4002;
 pub const E_POINTER: u32 = 0x8000_4003;
+pub const E_HANDLE: u32 = 0x8007_0006;
 pub const E_OUTOFMEMORY: u32 = 0x8007_000E;
 pub const E_INVALIDARG: u32 = 0x8007_0057;
 pub const CLASS_E_NOAGGREGATION: u32 = 0x8004_0110;
@@ -148,9 +149,14 @@ pub fn interface_of(cpu: &mut Cpu, dll: usize, this: u32) -> Option<(usize, u32)
     }
     crate::idle::reads_also(cpu, this, 8);
     let vtable = cpu.bus.guest_read_32(this);
-    let index =
-        (0..stubs::DLLS[dll].vtables.len()).find(|&i| stubs::vtable_address(dll, i) == vtable)?;
+    let index = vtable_index(dll, vtable)?;
     Some((index, cpu.bus.guest_read_32(this + 4)))
+}
+
+/// The place in the DLL `dll`'s list of its vtable at `address`, if
+/// one of its vtables is there.
+pub(crate) fn vtable_index(dll: usize, address: u32) -> Option<usize> {
+    stubs::vtable_at(dll, address)
 }
 
 /// Store `value` at the pointer `out` the program passed; false if it
@@ -174,7 +180,9 @@ pub struct Class {
     pub create: fn(&mut Cpu, &Guid, u32) -> u32,
 }
 
-/// The classes of the built-in DLLs.
+/// The classes of the built-in DLLs. A class factory keeps its class's
+/// place in this list (ole32.rs), also in saved states, so new classes
+/// go in a list of their own at its end.
 pub static CLASSES: &[&[Class]] = &[
     super::dinput::CLASSES,
     super::ddraw::CLASSES,
@@ -185,7 +193,23 @@ pub static CLASSES: &[&[Class]] = &[
     super::dinput::CLASSES8,
     super::dshow::CLASSES,
     super::dpnet::CLASSES,
+    super::dxdiagn::CLASSES,
+    super::oleaut32::CLASSES,
+    super::msxml::CLASSES,
+    super::shell32::URL_CLASSES,
+    super::shdocvw::CLASSES,
+    super::dpnet::NAT_CLASSES,
 ];
+
+/// Whether a DLL that a setup registers as the server of `class` makes its
+/// objects in place of the built-in one: MSXML's classes, whose
+/// registrations MSXML 3 takes over (Etherlords II's setup registers its
+/// MSXML3.DLL as the server of Microsoft.XMLDOM's class), as it does on
+/// Windows. While the registry names the built-in DLL, or nothing, the
+/// built-in class makes them.
+pub fn yields_to_registry(class: &Class) -> bool {
+    class.dll == super::msxml::DLL.name || class.dll == super::shdocvw::DLL.name
+}
 
 /// The class with CLSID `clsid`, and its place in the list of all.
 pub fn find_class(clsid: &Guid) -> Option<(usize, &'static Class)> {

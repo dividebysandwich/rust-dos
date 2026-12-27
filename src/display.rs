@@ -17,12 +17,12 @@ mod stage;
 
 use crate::config::{AspectRatio, Filter, Settings};
 use crate::video::mono::Monochrome;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
-use rust_dos::render::host::{ToadForcePicture, toadforce_on_gl, voodoo_on_gl};
+use rust_dos::render::host::{Card, ToadForcePicture, no_opengl};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;
@@ -84,9 +84,10 @@ pub struct Display<'a> {
     hidden: bool,
     aspect: AspectRatio,
     filter: Filter,
+    upscaler: Upscaler,
     shader: Shader,
     crt: CrtSettings,
-    /// Current tint; xBRZ applies it before filtering and uses it for captures.
+    /// Current tint; the upscaler applies it before filtering and uses it for captures.
     monochrome: Monochrome,
     /// What draws the picture, for the log.
     renderer: String,
@@ -96,20 +97,23 @@ pub struct Display<'a> {
     /// again whatever the picture: frames that show nothing new aren't
     /// uploaded or drawn, and those that do upload the rows that changed.
     shown: Vec<u8>,
+    /// The pixels that Windows' cursor had in the picture last shown
+    /// (`Frame::cursor_pixels`).
+    shown_cursor: Vec<u32>,
     redraw: bool,
-    /// Why SDL's renderer, which has no OpenGL, doesn't draw the 3dfx
-    /// card although the settings ask for it, once said; and whether the
-    /// last picture shown was the card's OpenGL drew, which the texture
-    /// of `shown` isn't.
-    voodoo_said: bool,
+    /// Whether `shown` is out of date: while a ToadForce's picture
+    /// shows from the host renderer's copy, `shown` isn't compared, and
+    /// it isn't kept up. The next frame that is presented is drawn whole.
+    shown_stale: bool,
+    /// Whether the last picture shown was the one OpenGL drew for the 3dfx
+    /// card, which the texture of `shown` isn't.
     voodoo_shown: bool,
     /// The ToadForce's picture the host renderer shows from its own
     /// copy at the next `present` (`show_toadforce`), with the card's
     /// gamma ramp.
     toadforce_picture: Option<ToadForcePicture>,
-    /// Why SDL's renderer doesn't draw the ToadForce with OpenGL, once
-    /// said.
-    toadforce_said: bool,
+    /// The one the window has now, if it shows one.
+    toadforce_shown: Option<ToadForcePicture>,
     /// The layer over the picture last shown (a manual's page), by its
     /// generation.
     layer_shown: Option<u64>,
@@ -174,9 +178,10 @@ impl<'a> Display<'a> {
         let frame = (video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let size = Self::window_size(settings);
         let mut warning = None;
-        let (out, renderer) = match GlScreen::open(video, title, size, hidden) {
+        let (out, renderer) = match GlScreen::open(video, title, size, hidden, settings.gl_api) {
             Ok(mut gl) => {
-                if let Err(problem) = gl.select(settings.shader, settings.filter) {
+                let looks = (settings.upscaler, settings.shader);
+                if let Err(problem) = gl.select(looks.0, looks.1, settings.filter) {
                     warning = Some(problem);
                 }
                 gl.set_color_mask(settings.monochrome == Monochrome::Off);
@@ -204,11 +209,16 @@ impl<'a> Display<'a> {
                     sdl3::render::create_renderer(window, None).map_err(|e| e.to_string())?;
                 let creator = textures.get_or_init(|| canvas.texture_creator());
                 let texture = create_texture(creator, frame, settings.filter)?;
-                if settings.shader != Shader::None {
+                let wanted = if settings.shader != Shader::None {
+                    Some(format!("shader={}", settings.shader.name()))
+                } else if settings.upscaler != Upscaler::None {
+                    Some(format!("upscaler={}", settings.upscaler.name()))
+                } else {
+                    None
+                };
+                if let Some(wanted) = wanted {
                     warning = Some(format!(
-                        "shader={} needs OpenGL 3, which isn't available ({})",
-                        settings.shader.name(),
-                        reason
+                        "{wanted} needs OpenGL 3, which isn't available ({reason})"
                     ));
                 }
                 let name = &canvas.renderer_name;
@@ -224,17 +234,19 @@ impl<'a> Display<'a> {
             hidden,
             aspect: settings.aspect,
             filter: settings.filter,
+            upscaler: settings.upscaler,
             shader: settings.shader,
             crt: settings.crt,
             monochrome: settings.monochrome,
             renderer,
             warning,
             shown: Vec::new(),
+            shown_stale: false,
+            shown_cursor: Vec::new(),
             redraw: true,
-            voodoo_said: false,
             voodoo_shown: false,
             toadforce_picture: None,
-            toadforce_said: false,
+            toadforce_shown: None,
             layer_shown: None,
             refresh_hz: None,
             #[cfg(feature = "vr")]
@@ -254,9 +266,23 @@ impl<'a> Display<'a> {
         self.out.window()
     }
 
+    /// Change the window's title.
+    pub fn set_title(&mut self, title: &str) {
+        // Only a NUL in it fails, and metadata has no control characters.
+        let _ = self.out.window_mut().set_title(title);
+    }
+
     /// What draws the picture: OpenGL and its version, or SDL's renderer.
     pub fn renderer(&self) -> &str {
         &self.renderer
+    }
+
+    /// The OpenGL the window got, or None where SDL's renderer draws.
+    pub fn gl_context(&self) -> Option<rust_dos::render::context::WindowGl> {
+        match &self.out {
+            Output::Gl(gl) => Some(gl.context()),
+            Output::Sdl { .. } => None,
+        }
     }
 
     /// Why the shader the settings asked for at the start isn't shown.
@@ -320,22 +346,34 @@ impl<'a> Display<'a> {
             gl.set_crt(settings.crt);
             gl.set_scale_lines(settings.voodoo.scale_shader);
         }
-        if (settings.shader, settings.filter) != (self.shader, self.filter) {
+        let looks = (settings.upscaler, settings.shader);
+        if (looks, settings.filter) != ((self.upscaler, self.shader), self.filter) {
+            // Only the one chosen now is worth an error, which ends the
+            // host's `apply` before the settings after the picture's.
+            let new_upscaler = settings.upscaler != self.upscaler;
             let new_shader = settings.shader != self.shader;
-            self.shader = settings.shader;
+            (self.upscaler, self.shader) = looks;
             self.filter = settings.filter;
             match &mut self.out {
                 Output::Gl(gl) => {
-                    if let Err(e) = gl.select(self.shader, self.filter)
-                        && new_shader
+                    let selected = gl.select(self.upscaler, self.shader, self.filter);
+                    let failed = new_upscaler && gl.upscaler() != self.upscaler
+                        || new_shader && gl.active() != self.shader;
+                    if let Err(e) = selected
+                        && failed
                     {
                         problem = Some(e);
                     }
                 }
                 Output::Sdl { texture, .. } => {
                     set_scale_mode(texture, self.filter);
-                    if new_shader && self.shader != Shader::None {
-                        problem = Some("CRT shaders need OpenGL 3, which isn't available here".to_string());
+                    if new_upscaler && self.upscaler != Upscaler::None
+                        || new_shader && self.shader != Shader::None
+                    {
+                        problem = Some(
+                            "CRT shaders and upscalers need OpenGL 3, which isn't available here"
+                                .to_string(),
+                        );
                     }
                 }
             }
@@ -377,12 +415,12 @@ impl<'a> Display<'a> {
         Ok(())
     }
 
-    /// Where `renderer` (`Settings::voodoo_renderer`) asks for OpenGL in
-    /// a run that is `deterministic` or not, draw what the 3dfx card
-    /// recorded with OpenGL (`CardsGl::run_voodoo`, which the libretro
-    /// core runs the card by too); true if its picture is the one to show
-    /// (`present`'s `voodoo`). Otherwise the card stops recording, and its
-    /// own rasterizer draws. The renderer's setup is marked in the user's
+    /// Where `renderer` (`Settings::voodoo_renderer`) asks for OpenGL,
+    /// draw what the 3dfx card recorded with OpenGL
+    /// (`CardsGl::run_voodoo`, which the libretro core runs the card by
+    /// too); true if its picture is the one to show (`present`'s
+    /// `voodoo`). Otherwise the card stops recording, and its own
+    /// rasterizer draws. The renderer's setup is marked in the user's
     /// folder (`setup_guard`), so that `auto` leaves a driver that
     /// crashed in it alone at the next start.
     pub fn run_voodoo(
@@ -390,13 +428,15 @@ impl<'a> Display<'a> {
         bus: &mut Bus,
         renderer: Renderer,
         settings: &VoodooSettings,
-        deterministic: bool,
     ) -> bool {
         match &mut self.out {
             Output::Gl(gl) => {
+                if gl.cards().wants_compiler(bus, renderer) {
+                    let shared = gl.share();
+                    gl.cards().set_compiler(bus, shared);
+                }
                 let dir = rust_dos::config::user_dir();
-                let run =
-                    gl.cards().run_voodoo(bus, renderer, settings, deterministic, dir.as_deref());
+                let run = gl.cards().run_voodoo(bus, renderer, settings, dir.as_deref());
                 // The frame `present` gets does not change with the
                 // card's picture, which the software renderer no longer
                 // draws into it.
@@ -404,15 +444,7 @@ impl<'a> Display<'a> {
                 run.shown
             }
             Output::Sdl { .. } => {
-                if voodoo_on_gl(renderer, deterministic)
-                    && bus.voodoo.is_some()
-                    && !std::mem::replace(&mut self.voodoo_said, true)
-                {
-                    bus.log_string(&format!(
-                        "[3DFX] renderer={}: there is no OpenGL 3 here; the software renderer draws",
-                        renderer.name()
-                    ));
-                }
+                no_opengl(bus, Card::Voodoo, renderer);
                 false
             }
         }
@@ -420,31 +452,18 @@ impl<'a> Display<'a> {
 
     /// Have the window's OpenGL draw a ToadForce's triangles
     /// (`CardsGl::run_toadforce`, which the libretro core runs the card
-    /// by too), with `renderer` `auto` or `opengl`, or the card's own
-    /// rasteriser with `software`, and whatever the setting where the
-    /// run asks for `software`: a deterministic run does, as the GPU's
-    /// pixels depend on the host's GPU, unless
-    /// `RUST_DOS_TOADFORCE_GL_DETERMINISTIC` is set. Called every frame:
-    /// a new machine's card gets the renderer, and a changed setting
-    /// takes effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, software: bool) {
+    /// by too), where `renderer` asks for it (`host::toadforce_on_gl`),
+    /// or the card's own rasteriser otherwise. Called every frame: a new
+    /// machine's card gets the renderer, and a changed setting takes
+    /// effect. OpenGL draws at `scale` times the card's resolution
+    /// (`toadforce_scale`).
+    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, scale: u32) {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                self.redraw |= gl.cards().run_toadforce(bus, renderer, software, dir.as_deref());
+                self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
-            Output::Sdl { .. } => {
-                // `auto` settles for the software renderer without a word.
-                if bus.toadforce()
-                    && renderer == Renderer3d::OpenGl
-                    && toadforce_on_gl(renderer, software)
-                    && !std::mem::replace(&mut self.toadforce_said, true)
-                {
-                    bus.log_string(
-                        "[TOADFORCE] renderer=opengl: there is no OpenGL 3 here; the software renderer draws",
-                    );
-                }
-            }
+            Output::Sdl { .. } => no_opengl(bus, Card::ToadForce, renderer),
         }
     }
 
@@ -462,7 +481,8 @@ impl<'a> Display<'a> {
         };
         // The frame `present` gets doesn't change with the card's
         // picture.
-        self.redraw |= self.toadforce_picture.is_some();
+        self.redraw |=
+            self.toadforce_picture.is_some() && self.toadforce_picture != self.toadforce_shown;
         self.toadforce_picture.is_some()
     }
 
@@ -482,7 +502,13 @@ impl<'a> Display<'a> {
     /// Present a persistent composition, comparing only rows that may
     /// have changed since the last presentation. Keep its pixels in place
     /// so the next composition can restore just its dirty rows.
-    /// For xBRZ, `base` keeps overlays out of native edge detection.
+    /// For an upscaler, `base` keeps overlays out of native edge detection.
+    ///
+    /// With a card's picture (`voodoo`), `frame` outside `candidates`
+    /// must be `voodoo`'s, as the composition restores it, so that only
+    /// those rows are searched for what is drawn over the picture
+    /// (`overlay::band`). A monochrome look tints every row of `frame`,
+    /// so then all are.
     pub fn present_rows(
         &mut self,
         frame: &Frame,
@@ -496,11 +522,17 @@ impl<'a> Display<'a> {
         let voodoo = voodoo.filter(|_| layer.is_none());
         let layer_changed = layer.map(|l| l.generation) != self.layer_shown;
         self.layer_shown = layer.map(|l| l.generation);
-        // The prepared input owns xBRZ damage, including hidden base and
-        // coverage-only changes. Give it a turn even with no RGBA damage.
-        let xbrz = matches!(&self.out, Output::Gl(gl) if gl.active() == Shader::Xbrz);
+        // The prepared input owns an upscaler's damage, including hidden
+        // base and coverage-only changes. Give it a turn even with no RGBA
+        // damage.
+        let upscales = matches!(&self.out, Output::Gl(gl) if gl.upscaler() != Upscaler::None);
+        // Over a card's picture that `frame` doesn't have, a cursor can
+        // move without changing a colour in `frame`.
+        let cursor_changed = voodoo.is_some() && self.shown_cursor != frame.cursor_pixels;
         let rows = if self.redraw
             || layer_changed
+            || cursor_changed
+            || self.shown_stale
             || self.shown.len() != frame.rgba.len()
             || self.voodoo_shown && voodoo.is_none()
         {
@@ -508,7 +540,7 @@ impl<'a> Display<'a> {
         } else {
             match video::changed_rows_in(&self.shown, &frame.rgba, row_bytes, candidates.clone()) {
                 Some(rows) => rows,
-                None if xbrz => 0..0,
+                None if upscales => 0..0,
                 None => {
                     // The 3D scene is drawn every frame all the same.
                     #[cfg(feature = "vr")]
@@ -520,10 +552,17 @@ impl<'a> Display<'a> {
             }
         };
         self.redraw = false;
+        self.shown_cursor.clone_from(&frame.cursor_pixels);
         let updated = rows.start * row_bytes..rows.end * row_bytes;
         let display = display_size(frame.width, frame.height, self.aspect);
+        let mut keep_shown = true;
         let shown = match &mut self.out {
             Output::Gl(gl) => {
+                let over = if self.monochrome == Monochrome::Off {
+                    candidates.clone()
+                } else {
+                    0..frame.height as usize
+                };
                 #[cfg(feature = "gl")]
                 let rows = PresentRows {
                     changed: rows,
@@ -531,17 +570,22 @@ impl<'a> Display<'a> {
                 };
                 let toadforce = self.toadforce_picture.take();
                 self.voodoo_shown = voodoo.is_some_and(|base| {
-                    gl.present_card(frame, base, toadforce.as_ref(), display)
+                    gl.present_card(frame, base, toadforce.as_ref(), over, display)
                 });
+                keep_shown = toadforce.is_none() || !self.voodoo_shown;
+                self.toadforce_shown = toadforce.filter(|_| self.voodoo_shown);
                 if !self.voodoo_shown
                     && let Err(error) =
                         gl.present(frame, base, rows, display, layer, self.monochrome)
                 {
-                    let warning = format!("xBRZ couldn't prepare this frame: {error}");
+                    let name = self.upscaler.describe();
+                    let warning = format!("{name} couldn't prepare this frame: {error}");
                     eprintln!("[DISPLAY] {warning}");
                     self.warning = Some(warning);
-                    self.shader = Shader::None;
-                    gl.select(Shader::None, self.filter)?;
+                    self.upscaler = Upscaler::None;
+                    // A look that doesn't compile was reported when it was
+                    // chosen, and the picture is plain without it.
+                    let _ = gl.select(Upscaler::None, self.shader, self.filter);
                     gl.present(
                         frame,
                         None,
@@ -589,10 +633,17 @@ impl<'a> Display<'a> {
                 Ok(())
             }
         };
-        if self.shown.len() == frame.rgba.len() {
-            self.shown[updated.clone()].copy_from_slice(&frame.rgba[updated]);
+        if !keep_shown {
+            // The next frame is drawn whole whatever `shown` holds.
+            self.shown_stale = true;
         } else {
-            self.shown.clone_from(&frame.rgba);
+            // A stale `shown` drew the whole frame, so `updated` is all of it.
+            if self.shown.len() == frame.rgba.len() {
+                self.shown[updated.clone()].copy_from_slice(&frame.rgba[updated]);
+            } else {
+                self.shown.clone_from(&frame.rgba);
+            }
+            self.shown_stale = false;
         }
         shown
     }
@@ -622,12 +673,15 @@ impl<'a> Display<'a> {
     /// one, unless `plain` asks for the picture as the window scales it
     /// (the debug server's `shader=true`). Drawing it again and reading
     /// it back takes time, so only captures that show the shader ask for
-    /// it.
+    /// it. Where OpenGL shows a ToadForce's picture this frame
+    /// (`show_toadforce`), it is that picture, with what `frame` has over
+    /// `base`.
     pub fn shaded(&mut self, frame: &Frame, base: &Frame, plain: bool) -> Option<Frame> {
         match &mut self.out {
             Output::Gl(gl) => gl.capture(
                 frame,
                 base,
+                self.toadforce_picture.as_ref(),
                 self.monochrome,
                 display_size(frame.width, frame.height, self.aspect),
                 plain,

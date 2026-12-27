@@ -1,0 +1,88 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn",
+     "activity.bursts"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  },
+  "toadforce-lfb": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn",
+     "activity.bursts",
+     "video.vbe.mode",
+     "video.vbe.lfb"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  }
+ ]
+}

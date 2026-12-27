@@ -1,0 +1,290 @@
+win32 GetVersion=C0000A04
+GetTickCount 14022 step=4
+GetTickCount 14026 step=4
+GetTickCount 14027 step=1
+GetTickCount 14032 step=5
+GetTickCount 14036 step=4
+GetTickCount 14037 step=1
+GetTickCount 14042 step=5
+GetTickCount 14051 step=9
+GetTickCount 14052 step=1
+GetTickCount 14057 step=5
+GetTickCount 14060 step=3
+GetTickCount 14062 step=2
+GetTickCount 14068 step=6
+GetTickCount 14069 step=1
+GetTickCount 14070 step=1
+GetTickCount 14072 step=2
+GetTickCount 14076 step=4
+GetTickCount 14077 step=1
+GetTickCount 14082 step=5
+GetTickCount 14087 step=5
+GetTickCount 14088 step=1
+GetTickCount 14092 step=4
+GetTickCount 14098 step=6
+GetTickCount 14102 step=4
+GetTickCount 14111 step=9
+GetTickCount 14112 step=1
+GetTickCount 14117 step=5
+GetTickCount 14120 step=3
+GetTickCount 14122 step=2
+GetTickCount 14128 step=6
+GetTickCount 14132 step=4
+GetTickCount 14137 step=5
+GetTickCount 14142 step=5
+GetTickCount 14147 step=5
+GetTickCount 14152 step=5
+GetTickCount 14155 step=3
+GetTickCount 14157 step=2
+GetTickCount 14162 step=5
+GetTickCount 14165 step=3
+GetTickCount 14167 step=2
+GetTickCount min_step=1
+timeGetTime 14536 step=1
+timeGetTime 14537 step=1
+timeGetTime 14538 step=1
+timeGetTime 14539 step=1
+timeGetTime 14540 step=1
+timeGetTime 14541 step=1
+timeGetTime 14542 step=1
+timeGetTime 14543 step=1
+timeGetTime 14544 step=1
+timeGetTime 14545 step=1
+timeGetTime 14546 step=1
+timeGetTime 14547 step=1
+timeGetTime 14548 step=1
+timeGetTime 14549 step=1
+timeGetTime 14550 step=1
+timeGetTime 14551 step=1
+timeGetTime 14552 step=1
+timeGetTime 14553 step=1
+timeGetTime 14554 step=1
+timeGetTime 14555 step=1
+timeGetTime 14556 step=1
+timeGetTime 14557 step=1
+timeGetTime 14558 step=1
+timeGetTime 14559 step=1
+timeGetTime 14560 step=1
+timeGetTime 14561 step=1
+timeGetTime 14562 step=1
+timeGetTime 14563 step=1
+timeGetTime 14564 step=1
+timeGetTime 14565 step=1
+timeGetTime 14566 step=1
+timeGetTime 14567 step=1
+timeGetTime 14570 step=3
+timeGetTime 14571 step=1
+timeGetTime 14572 step=1
+timeGetTime 14573 step=1
+timeGetTime 14574 step=1
+timeGetTime 14575 step=1
+timeGetTime 14576 step=1
+timeGetTime 14577 step=1
+timeGetTime min_step=1
+over timeGetTime 2000: GetTickCount 2000
+GetTickCount_period1 16578 step=1
+GetTickCount_period1 16580 step=2
+GetTickCount_period1 16581 step=1
+GetTickCount_period1 16582 step=1
+GetTickCount_period1 16583 step=1
+GetTickCount_period1 16584 step=1
+GetTickCount_period1 16585 step=1
+GetTickCount_period1 16586 step=1
+GetTickCount_period1 16587 step=1
+GetTickCount_period1 16588 step=1
+GetTickCount_period1 16589 step=1
+GetTickCount_period1 16590 step=1
+GetTickCount_period1 16591 step=1
+GetTickCount_period1 16592 step=1
+GetTickCount_period1 16593 step=1
+GetTickCount_period1 16594 step=1
+GetTickCount_period1 16595 step=1
+GetTickCount_period1 16596 step=1
+GetTickCount_period1 16597 step=1
+GetTickCount_period1 16598 step=1
+GetTickCount_period1 16599 step=1
+GetTickCount_period1 16600 step=1
+GetTickCount_period1 16601 step=1
+GetTickCount_period1 16602 step=1
+GetTickCount_period1 16603 step=1
+GetTickCount_period1 16604 step=1
+GetTickCount_period1 16605 step=1
+GetTickCount_period1 16606 step=1
+GetTickCount_period1 16607 step=1
+GetTickCount_period1 16608 step=1
+GetTickCount_period1 16609 step=1
+GetTickCount_period1 16610 step=1
+GetTickCount_period1 16611 step=1
+GetTickCount_period1 16612 step=1
+GetTickCount_period1 16613 step=1
+GetTickCount_period1 16614 step=1
+GetTickCount_period1 16615 step=1
+GetTickCount_period1 16616 step=1
+GetTickCount_period1 16617 step=1
+GetTickCount_period1 16618 step=1
+GetTickCount_period1 min_step=1
+timeGetTime_period1 16619 step=1
+timeGetTime_period1 16620 step=1
+timeGetTime_period1 16621 step=1
+timeGetTime_period1 16622 step=1
+timeGetTime_period1 16623 step=1
+timeGetTime_period1 16624 step=1
+timeGetTime_period1 16625 step=1
+timeGetTime_period1 16626 step=1
+timeGetTime_period1 16627 step=1
+timeGetTime_period1 16628 step=1
+timeGetTime_period1 16629 step=1
+timeGetTime_period1 16630 step=1
+timeGetTime_period1 16631 step=1
+timeGetTime_period1 16632 step=1
+timeGetTime_period1 16633 step=1
+timeGetTime_period1 16634 step=1
+timeGetTime_period1 16635 step=1
+timeGetTime_period1 16636 step=1
+timeGetTime_period1 16637 step=1
+timeGetTime_period1 16638 step=1
+timeGetTime_period1 16639 step=1
+timeGetTime_period1 16640 step=1
+timeGetTime_period1 16641 step=1
+timeGetTime_period1 16642 step=1
+timeGetTime_period1 16643 step=1
+timeGetTime_period1 16644 step=1
+timeGetTime_period1 16645 step=1
+timeGetTime_period1 16646 step=1
+timeGetTime_period1 16647 step=1
+timeGetTime_period1 16648 step=1
+timeGetTime_period1 16649 step=1
+timeGetTime_period1 16650 step=1
+timeGetTime_period1 16651 step=1
+timeGetTime_period1 16652 step=1
+timeGetTime_period1 16653 step=1
+timeGetTime_period1 16654 step=1
+timeGetTime_period1 16655 step=1
+timeGetTime_period1 16656 step=1
+timeGetTime_period1 16657 step=1
+timeGetTime_period1 16658 step=1
+timeGetTime_period1 min_step=1
+win16:
+GetTickCount 16753 step=4 mm=16753
+GetTickCount 16758 step=5 mm=16758
+GetTickCount 16763 step=5 mm=16763
+GetTickCount 16788 step=25 mm=16788
+GetTickCount 16793 step=5 mm=16793
+GetTickCount 16798 step=5 mm=16798
+GetTickCount 16803 step=5 mm=16803
+GetTickCount 16808 step=5 mm=16808
+GetTickCount 16813 step=5 mm=16813
+GetTickCount 16818 step=5 mm=16818
+GetTickCount 16823 step=5 mm=16823
+GetTickCount 16852 step=29 mm=16852
+GetTickCount 16853 step=1 mm=16853
+GetTickCount 16858 step=5 mm=16858
+GetTickCount 16863 step=5 mm=16863
+GetTickCount 16868 step=5 mm=16868
+GetTickCount 16873 step=5 mm=16873
+GetTickCount 16878 step=5 mm=16878
+GetTickCount 16883 step=5 mm=16883
+GetTickCount 16888 step=5 mm=16888
+GetTickCount 16893 step=5 mm=16893
+GetTickCount 16898 step=5 mm=16898
+GetTickCount 16903 step=5 mm=16903
+GetTickCount 16908 step=5 mm=16908
+GetTickCount 16913 step=5 mm=16913
+GetTickCount 16918 step=5 mm=16918
+GetTickCount 16923 step=5 mm=16923
+GetTickCount 16928 step=5 mm=16928
+GetTickCount 16933 step=5 mm=16933
+GetTickCount 16938 step=5 mm=16938
+GetTickCount 16943 step=5 mm=16943
+GetTickCount 16948 step=5 mm=16948
+GetTickCount 16953 step=5 mm=16953
+GetTickCount 16958 step=5 mm=16958
+GetTickCount 16963 step=5 mm=16963
+GetTickCount 16968 step=5 mm=16968
+GetTickCount 16973 step=5 mm=16973
+GetTickCount 16978 step=5 mm=16978
+GetTickCount 16983 step=5 mm=16983
+GetTickCount 16988 step=5 mm=16988
+GetCurrentTime 16993 step=5 mm=16993
+GetCurrentTime 16998 step=5 mm=16998
+GetCurrentTime 17003 step=5 mm=17003
+GetCurrentTime 17008 step=5 mm=17008
+GetCurrentTime 17013 step=5 mm=17013
+GetCurrentTime 17018 step=5 mm=17018
+GetCurrentTime 17023 step=5 mm=17023
+GetCurrentTime 17028 step=5 mm=17028
+GetCurrentTime 17033 step=5 mm=17033
+GetCurrentTime 17038 step=5 mm=17038
+GetCurrentTime 17043 step=5 mm=17043
+GetCurrentTime 17048 step=5 mm=17048
+GetCurrentTime 17053 step=5 mm=17053
+GetCurrentTime 17058 step=5 mm=17058
+GetCurrentTime 17063 step=5 mm=17063
+GetCurrentTime 17068 step=5 mm=17068
+GetCurrentTime 17073 step=5 mm=17073
+GetCurrentTime 17078 step=5 mm=17078
+GetCurrentTime 17083 step=5 mm=17083
+GetCurrentTime 17088 step=5 mm=17088
+GetCurrentTime 17093 step=5 mm=17093
+GetCurrentTime 17098 step=5 mm=17098
+GetCurrentTime 17103 step=5 mm=17103
+GetCurrentTime 17108 step=5 mm=17108
+GetCurrentTime 17113 step=5 mm=17113
+GetCurrentTime 17118 step=5 mm=17118
+GetCurrentTime 17123 step=5 mm=17123
+GetCurrentTime 17128 step=5 mm=17128
+GetCurrentTime 17133 step=5 mm=17133
+GetCurrentTime 17138 step=5 mm=17138
+GetCurrentTime 17143 step=5 mm=17143
+GetCurrentTime 17148 step=5 mm=17148
+GetCurrentTime 17153 step=5 mm=17153
+GetCurrentTime 17158 step=5 mm=17158
+GetCurrentTime 17163 step=5 mm=17163
+GetCurrentTime 17168 step=5 mm=17168
+GetCurrentTime 17173 step=5 mm=17173
+GetCurrentTime 17178 step=5 mm=17178
+GetCurrentTime 17183 step=5 mm=17183
+GetCurrentTime 17188 step=5 mm=17188
+GetSystemMSecCount 17193 step=5 mm=17193
+GetSystemMSecCount 17198 step=5 mm=17198
+GetSystemMSecCount 17203 step=5 mm=17203
+GetSystemMSecCount 17208 step=5 mm=17208
+GetSystemMSecCount 17213 step=5 mm=17213
+GetSystemMSecCount 17218 step=5 mm=17218
+GetSystemMSecCount 17223 step=5 mm=17223
+GetSystemMSecCount 17228 step=5 mm=17228
+GetSystemMSecCount 17233 step=5 mm=17233
+GetSystemMSecCount 17238 step=5 mm=17238
+GetSystemMSecCount 17243 step=5 mm=17243
+GetSystemMSecCount 17248 step=5 mm=17248
+GetSystemMSecCount 17253 step=5 mm=17253
+GetSystemMSecCount 17258 step=5 mm=17258
+GetSystemMSecCount 17263 step=5 mm=17263
+GetSystemMSecCount 17268 step=5 mm=17268
+GetSystemMSecCount 17273 step=5 mm=17273
+GetSystemMSecCount 17278 step=5 mm=17278
+GetSystemMSecCount 17283 step=5 mm=17283
+GetSystemMSecCount 17288 step=5 mm=17288
+GetSystemMSecCount 17293 step=5 mm=17293
+GetSystemMSecCount 17298 step=5 mm=17298
+GetSystemMSecCount 17303 step=5 mm=17303
+GetSystemMSecCount 17308 step=5 mm=17308
+GetSystemMSecCount 17313 step=5 mm=17313
+GetSystemMSecCount 17318 step=5 mm=17318
+GetSystemMSecCount 17323 step=5 mm=17323
+GetSystemMSecCount 17328 step=5 mm=17328
+GetSystemMSecCount 17333 step=5 mm=17333
+GetSystemMSecCount 17338 step=5 mm=17338
+GetSystemMSecCount 17343 step=5 mm=17343
+GetSystemMSecCount 17348 step=5 mm=17348
+GetSystemMSecCount 17353 step=5 mm=17353
+GetSystemMSecCount 17358 step=5 mm=17358
+GetSystemMSecCount 17363 step=5 mm=17363
+GetSystemMSecCount 17368 step=5 mm=17368
+GetSystemMSecCount 17373 step=5 mm=17373
+GetSystemMSecCount 17378 step=5 mm=17378
+GetSystemMSecCount 17383 step=5 mm=17383
+GetSystemMSecCount 17388 step=5 mm=17388
+over timeGetTime 2000: GetTickCount 2000 GetCurrentTime 2000
+done
+done

@@ -84,16 +84,17 @@ fn explodes_coded_literals_checked_against_an_independent_decoder() {
 #[test]
 fn the_code_tables_are_complete() {
     let codes = crate::explode::codes();
-    for (code, symbols) in [
-        (&codes.literal, 256),
-        (&codes.length, 16),
-        (&codes.distance, 64),
+    for (name, code, symbols) in [
+        ("literal", &codes.literal, 256),
+        ("length", &codes.length, 16),
+        ("distance", &codes.distance, 64),
     ] {
         assert_eq!(
             code.counts[1..].iter().map(|&c| c as usize).sum::<usize>(),
-            symbols
+            symbols,
+            "{name}"
         );
-        assert!(code.complete());
+        assert!(code.complete(), "{name}");
     }
 }
 
@@ -815,12 +816,23 @@ fn lists_and_expands_an_installshield_3_archive() {
         MembershipKind::NoFileGroups
     );
     // A split archive of one part reads; other parts don't.
-    assert!(open_archive(write::archive(&files, 3, 1, 1)).is_ok());
+    let split = open_archive(write::archive(&files, 3, 1, 1)).unwrap();
+    assert_eq!(
+        split.read("SETUP.INI").unwrap(),
+        b"[Setup]\r\nName=Game\r\n"
+    );
+    assert_eq!(
+        split.read("DATA/SUB/TEXT.TXT").unwrap(),
+        b"text and more text ".repeat(300)
+    );
     for (flags, parts, part) in [(3, 2, 1), (3, 1, 2), (0, 2, 1)] {
-        assert!(matches!(
-            open_archive(write::archive(&files, flags, parts, part)),
-            Err(Error::Unsupported(_))
-        ));
+        assert!(
+            matches!(
+                open_archive(write::archive(&files, flags, parts, part)),
+                Err(Error::Unsupported(_))
+            ),
+            "flags {flags}, part {part} of {parts}"
+        );
     }
 }
 

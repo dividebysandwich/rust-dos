@@ -1,0 +1,10 @@
+{
+  "args": {
+    "watcom": {
+      "WATCOM/BINNT/WCC386.EXE": "8b4a9698532ac271fc6fbc597f8b26d3",
+      "WATCOM/BINNT/WCL386.EXE": "db090d50805062058caaeaced62067a0",
+      "SAMPLE.C": "f31e30b43ace103a5e369aa54da69aaa",
+      "WATCOM/BINNT/WCCD386.DLL": "a70909284192dab1a4ebab5804c1ee38"
+    }
+  }
+}

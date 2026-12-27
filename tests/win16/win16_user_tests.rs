@@ -4,7 +4,10 @@
 
 use crate::win16;
 
-use win16::{CODE, Code, program, program_named, run, run_with, run_with_prompts};
+use rust_dos_ne as ne;
+use win16::{
+    CODE, Code, program, program_named, program_with_resources, run, run_with, run_with_prompts,
+};
 
 /// ExitWindows's code for restarting Windows.
 const EW_RESTARTWINDOWS: u16 = 0x42;
@@ -29,6 +32,9 @@ const DEF_WINDOW_PROC: u16 = 107;
 const SET_WINDOWS_HOOK_EX: u16 = 291;
 const POST_QUIT_MESSAGE: u16 = 6;
 const GET_DLG_ITEM_INT: u16 = 95;
+const GET_SYSTEM_DEBUG_STATE: u16 = 231;
+const GET_SYS_COLOR: u16 = 180;
+const SET_SYS_COLORS: u16 = 181;
 const GET_MESSAGE: u16 = 108;
 const PEEK_MESSAGE: u16 = 109;
 const POST_MESSAGE: u16 = 110;
@@ -51,6 +57,70 @@ const BS_GROUPBOX: u32 = 0x0007;
 
 /// SBM_GETRANGE as Windows 3.1 numbers it.
 const SBM_GETRANGE16: u16 = 0x0403;
+
+#[test]
+fn get_system_debug_state_ordinal_returns_zero_when_idle() {
+    // Stock Windows 98 SE returns zero in DX:AX before creating a window.
+    let mut code = Code::new();
+    code.call("USER", GET_SYSTEM_DEBUG_STATE)
+        .emit(&[
+            0x09, 0xC2, // or dx,ax
+            0xB0, 0x01, // mov al,1
+            0x74, 0x02, // jz end
+            0xB0, 0x02, // mov al,2
+        ])
+        .exit_al();
+    let (exit, log) = run_with("user_debug_state", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// SetSysColors takes 16-bit indices, and ignores one past the last color.
+/// A palette's color becomes the default palette's (Windows for Workgroups
+/// 3.11 keeps the COLORREF). Iron Helix gives the 20 system colors values
+/// of its own this way, so that its dialogs can be read in its palette. The
+/// colors are Windows 98 SE's (fixtures/probe-win16-sys-colors).
+#[test]
+fn set_sys_colors_changes_the_colors_it_names() {
+    let mut code = Code::new();
+    code.push(5);
+    let indices_at = code.here() + 2;
+    code.push_far(0);
+    let colors_at = code.here() + 2;
+    code.push_far(0).call("USER", SET_SYS_COLORS);
+    // It returns 1, and GetSysColor gives each color: BL counts the ones
+    // that aren't as expected.
+    code.emit(&[0x48, 0x8B, 0xD8]); // dec ax; mov bx,ax
+    for (index, color) in [(15, 0x80_u32), (5, 0x12_3456), (2, 0x8080), (18, 0)] {
+        code.emit(&[0x53]) // push bx
+            .push(index)
+            .call("USER", GET_SYS_COLOR)
+            .emit(&[0x5B]); // pop bx
+        let [a, b, c, d] = color.to_le_bytes();
+        code.emit(&[
+            0x3D, a, b, // cmp ax,low
+            0x75, 0x06, // jne count
+            0x81, 0xFA, c, d, // cmp dx,high
+            0x74, 0x02, // je next
+            0xFE, 0xC3, // count: inc bl
+        ]);
+    }
+    code.emit(&[0x8A, 0xC3]).exit_al(); // mov al,bl
+    let indices = code.here();
+    for index in [15u16, 60, 5, 2, 18] {
+        code.emit(&index.to_le_bytes());
+    }
+    code.patch(indices_at, indices);
+    let colors = code.here();
+    // The last two are PALETTEINDEX(3) and PALETTERGB(1, 2, 3).
+    for color in [0x80_u32, 0x01_0203, 0x12_3456, 0x0100_0003, 0x0203_0201] {
+        code.emit(&color.to_le_bytes());
+    }
+    code.patch(colors_at, colors);
+    let (exit, log) = run("user_set_sys_colors", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
 
 /// A program's code, and the strings that go after it.
 #[derive(Default)]
@@ -411,6 +481,101 @@ fn a_superclass_of_listbox_takes_windows_3_1s_list_box_messages() {
     assert_eq!(exit, 1, "{log}");
 }
 
+#[test]
+fn a_superclass_of_scrollbar_is_a_scroll_bar_control() {
+    // A class of the program's own made from SCROLLBAR, as Delphi makes
+    // TScrollBar: GetClassInfo, its window procedure passing every
+    // message on to SCROLLBAR's with CallWindowProc. Its window is a
+    // scroll bar control, whose range SetScrollRange and GetScrollRange
+    // with SB_CTL set and read. Exit code 1 when GetScrollRange gives 3
+    // and 90; 2 and 3 are calls that failed, 4 no window. SetScrollPos
+    // comes between the two, so that a minimum GetScrollRange doesn't
+    // get can't be read back from the 3 that SetScrollRange's call left
+    // on the 32-bit stack.
+    const CS_GLOBALCLASS: u16 = 0x4000;
+    const SET_SCROLL_POS: u16 = 62;
+    // The WNDCLASS at 20h, SCROLLBAR's procedure kept at 40h.
+    const WC: u8 = 0x20;
+    const BASE: u8 = 0x40;
+    let mut p = Program::default();
+    p.code.push(0);
+    p.push_string(b"SCROLLBAR\0");
+    p.code
+        .emit(&[0x1E]) // push ds
+        .push(WC as u16)
+        .call("USER", GET_CLASS_INFO)
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the next
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21])
+        .emit(&[0xA1, WC + 2, 0x00, 0xA3, BASE, 0x00]) // the procedure
+        .emit(&[0xA1, WC + 4, 0x00, 0xA3, BASE + 2, 0x00])
+        .emit(&[0xC7, 0x06, WC, 0x00])
+        .emit(&CS_GLOBALCLASS.to_le_bytes())
+        .emit(&[0x89, 0x3E, WC + 10, 0x00]); // mov [WC+10],di: the instance
+    let proc_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 2, 0x00, 0x00, 0x00]) // its procedure
+        .emit(&[0x8C, 0x0E, WC + 4, 0x00]); // mov [WC+4],cs
+    let name_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 22, 0x00, 0x00, 0x00]) // its name
+        .emit(&[0x8C, 0x0E, WC + 24, 0x00])
+        .emit(&[0x1E])
+        .push(WC as u16)
+        .call("USER", REGISTER_CLASS)
+        .emit(&[0x0B, 0xC0, 0x75, 0x06])
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    p.create_window(b"TSCROLL\0", POPUP, [0, 0, 100, 12], false, 0);
+    p.code
+        .emit(&[0x8B, 0xF0]) // mov si,ax
+        .emit(&[0x0B, 0xC0, 0x75, 0x06])
+        .emit(&[0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21])
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .push(3)
+        .push(90)
+        .push(0) // no redraw
+        .call("USER", SET_SCROLL_RANGE)
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .push(50)
+        .push(0) // no redraw
+        .call("USER", SET_SCROLL_POS)
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .emit(&[0x1E]) // push ds
+        .push(0x20)
+        .emit(&[0x1E]) // push ds
+        .push(0x22)
+        .call("USER", GET_SCROLL_RANGE)
+        .emit(&[
+            0xA1, 0x20, 0x00, // mov ax,[20h]
+            0x8B, 0x16, 0x22, 0x00, // mov dx,[22h]
+        ]);
+    exit_with_range(&mut p.code);
+    // The window procedure: CallWindowProc(SCROLLBAR's procedure, hwnd,
+    // msg, wParam, lParam).
+    let proc = p.code.here();
+    p.code
+        .emit(&[0x55, 0x8B, 0xEC]) // push bp; mov bp,sp
+        .emit(&[0xFF, 0x36, BASE + 2, 0x00]) // push word [BASE+2]
+        .emit(&[0xFF, 0x36, BASE, 0x00])
+        .emit(&[
+            0xFF, 0x76, 0x0E, // push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam)
+            0xFF, 0x76, 0x06, // push [bp+6]
+        ])
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[0x5D, 0xCA, 0x0A, 0x00]); // pop bp; retf 0Ah
+    p.code.patch(proc_at, proc);
+    let name = p.code.here();
+    p.code.emit(b"TSCROLL\0");
+    p.code.patch(name_at, name);
+    let (exit, log) = run("scrollbar_superclass", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
 /// Where the subclass tests keep a buffer in their data segment.
 const BUFFER: u16 = 0x20;
 
@@ -611,6 +776,144 @@ fn a_subclassed_combo_box_gives_back_the_selected_items_text() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// SendMessage(SI, msg, wParam, lParam).
+fn send(p: &mut Program, msg: u16, wp: u16, lp: u32) {
+    p.code
+        .emit(&[0x56])
+        .push(msg)
+        .push(wp)
+        .push((lp >> 16) as u16)
+        .push(lp as u16)
+        .call("USER", SEND_MESSAGE);
+}
+
+/// Windows 3.1's numbers of the list box's and combo box's messages.
+const LB_ADDSTRING16: u16 = 0x0401;
+const LB_SETSEL16: u16 = 0x0406;
+const LB_SETCURSEL16: u16 = 0x0407;
+const LB_GETCURSEL16: u16 = 0x0409;
+const LB_GETSELCOUNT16: u16 = 0x0411;
+const LB_SETTOPINDEX16: u16 = 0x0418;
+const LB_GETTOPINDEX16: u16 = 0x040F;
+const LB_GETITEMDATA16: u16 = 0x041A;
+const LB_SETITEMDATA16: u16 = 0x041B;
+const LB_SETCARETINDEX16: u16 = 0x041F;
+const LB_GETCARETINDEX16: u16 = 0x0420;
+const CB_ADDSTRING16: u16 = 0x0403;
+const CB_GETCURSEL16: u16 = 0x0407;
+const CB_SETCURSEL16: u16 = 0x040E;
+const LBS_EXTENDEDSEL: u32 = 0x0800;
+
+/// A list box (`style`) with the items "a", "b" and "c", its window in SI.
+fn list_of_three(p: &mut Program, class: &'static [u8], style: u32, add: u16) {
+    p.create_window(class, POPUP | style, [0, 0, 100, 40], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(p, add, 0, b"a\0");
+    send_string(p, add, 0, b"b\0");
+    send_string(p, add, 0, b"c\0");
+}
+
+#[test]
+fn lb_setcursel_ffff_from_win16_clears_the_selection() {
+    // NFL Football for Windows (#4017) clears the other list of its Open
+    // dialog with LB_SETCURSEL FFFFh. On Windows 98 SE a Win16 program's
+    // FFFFh is -1: the list box returns LB_ERR and has no selection
+    // (fixtures/probe-win16-listbox-index). Exit code 1, or which check
+    // failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 1, 0);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, LB_SETCURSEL16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 3);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setcursel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn cb_setcursel_ffff_from_win16_clears_the_selection() {
+    // As LB_SETCURSEL: CB_SETCURSEL FFFFh empties a drop-down list's
+    // selection on Windows 98 SE (fixtures/probe-win16-listbox-index).
+    // Exit code 1, or which check failed.
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETCURSEL16, 1, 0);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_SETCURSEL16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 3);
+    send(&mut p, CB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_setcursel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_with_ffff_in_lparam_selects_every_item() {
+    // Windows 3.1's LB_SETSEL takes the index in lParam's low word, and
+    // FFFFh there is every item, on Windows 98 SE
+    // (fixtures/probe-win16-listbox-index). Exit code 1, or which check
+    // failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    expect_ax(&mut p.code, 0, 2);
+    send(&mut p, LB_GETSELCOUNT16, 0, 0);
+    expect_ax(&mut p.code, 3, 3);
+    send(&mut p, LB_SETSEL16, 0, 0xFFFF);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, LB_GETSELCOUNT16, 0, 0);
+    expect_ax(&mut p.code, 0, 5);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_list_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE, for a Win16 program's FFFFh and a Win32 one's -1
+    // alike (fixtures/probe-win16-listbox-index): LB_SETITEMDATA gives
+    // every item the data and returns 1, LB_SETTOPINDEX returns LB_ERR
+    // and keeps the top item, and LB_SETCARETINDEX returns 0, takes the
+    // caret off every item and scrolls back to the first. Exit code 1, or
+    // which check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, LB_GETITEMDATA16, 2, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, LB_SETTOPINDEX16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 5);
+    send(&mut p, LB_SETCARETINDEX16, 2, 0);
+    expect_ax(&mut p.code, 0, 6);
+    send(&mut p, LB_SETCARETINDEX16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0, 7);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 8);
+    // The caret at the last item scrolled the list; -1 scrolls it back.
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_index_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
 #[test]
 fn a_subclassed_edit_control_replaces_and_gives_back_a_line() {
     // EM_REPLACESEL's string and EM_GETLINE's buffer, whose first word
@@ -642,6 +945,124 @@ fn a_subclassed_edit_control_replaces_and_gives_back_a_line() {
     p.code.emit(&[0xB0, 0x01]).exit_al();
     pass_on_procedure(&mut p, proc_at);
     let (exit, log) = run("edit_subclass_line", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn em_setsel_takes_the_selection_in_lparam() {
+    // Windows 3.1's EM_SETSEL (WM_USER+1) takes the start and the end in
+    // lParam's two words, and wParam says whether to leave the caret out
+    // of view. Through a 16-bit window procedure, as Delphi's TMemo
+    // inserts a line: select 2 to 4 of "hello!" and replace it with
+    // "XY". Exit code 1, or which check failed.
+    const EM_GETSEL16: u16 = 0x0400;
+    const EM_SETSEL16: u16 = 0x0401;
+    const EM_REPLACESEL16: u16 = 0x0412;
+    const EM_GETLINE16: u16 = 0x0414;
+    let mut p = Program::default();
+    p.create_window(b"EDIT\0", POPUP, [0, 0, 200, 20], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    let proc_at = subclass(&mut p);
+    send_string(&mut p, EM_REPLACESEL16, 0, b"hello!\0");
+    p.code
+        .emit(&[0x56]) // push si
+        .push(EM_SETSEL16)
+        .push(1) // don't scroll
+        .push(4) // the end
+        .push(2) // the start
+        .call("USER", SEND_MESSAGE);
+    send_string(&mut p, EM_REPLACESEL16, 0, b"XY\0");
+    // The caret is after "XY": EM_GETSEL gives MAKELONG(4, 4).
+    p.code
+        .emit(&[0x56])
+        .push(EM_GETSEL16)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", SEND_MESSAGE);
+    expect_ax(&mut p.code, 4, 2);
+    p.code.emit(&[0x92]); // xchg ax,dx
+    expect_ax(&mut p.code, 4, 3);
+    let [at_lo, at_hi] = BUFFER.to_le_bytes();
+    p.code.emit(&[0xC7, 0x06, at_lo, at_hi, 16, 0]); // mov word [BUFFER],16
+    send_buffer(&mut p, EM_GETLINE16, 0);
+    expect_ax(&mut p.code, 6, 4);
+    expect_buffer(&mut p.code, b"heXYo!", 5);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    pass_on_procedure(&mut p, proc_at);
+    let (exit, log) = run("edit_setsel16", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_posted_em_setsel_keeps_its_selection_in_lparam() {
+    // PostMessage(EM_SETSEL) queues Win32's message. PeekMessage gives
+    // it back as Windows 3.1's, the selection in lParam's words, and
+    // DispatchMessage takes it from there: select 2 to 4 of "hello!"
+    // and replace it with "XY". Exit code 1, or which check failed.
+    const EM_GETSEL16: u16 = 0x0400;
+    const EM_SETSEL16: u16 = 0x0401;
+    const EM_REPLACESEL16: u16 = 0x0412;
+    const EM_GETLINE16: u16 = 0x0414;
+    // Where the MSG goes, after BUFFER's 16 bytes.
+    const MSG: u16 = 0x40;
+    let expect_word = |code: &mut Code, at: u16, value: u16, fail: u8| {
+        let [at_lo, at_hi] = at.to_le_bytes();
+        let [v_lo, v_hi] = value.to_le_bytes();
+        code.emit(&[0x81, 0x3E, at_lo, at_hi, v_lo, v_hi]) // cmp word [at],value
+            .emit(&[0x74, 0x06])
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    };
+    let expect_nonzero = |code: &mut Code, fail: u8| {
+        code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the next
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    };
+    let mut p = Program::default();
+    p.create_window(b"EDIT\0", POPUP, [0, 0, 200, 20], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, EM_REPLACESEL16, 0, b"hello!\0");
+    p.code
+        .emit(&[0x56]) // push si
+        .push(EM_SETSEL16)
+        .push(0)
+        .push(4) // the end
+        .push(2) // the start
+        .call("USER", POST_MESSAGE);
+    expect_nonzero(&mut p.code, 2);
+    // PeekMessage(DS:MSG, SI, 0, 0, PM_REMOVE): a posted message comes
+    // before the edit control's WM_PAINT.
+    p.code
+        .emit(&[0x1E])
+        .push(MSG)
+        .emit(&[0x56])
+        .push(0)
+        .push(0)
+        .push(1)
+        .call("USER", PEEK_MESSAGE);
+    expect_nonzero(&mut p.code, 3);
+    expect_word(&mut p.code, MSG + 2, EM_SETSEL16, 4);
+    expect_word(&mut p.code, MSG + 6, 2, 5);
+    expect_word(&mut p.code, MSG + 8, 4, 6);
+    p.code
+        .emit(&[0x1E])
+        .push(MSG)
+        .call("USER", DISPATCH_MESSAGE);
+    send_string(&mut p, EM_REPLACESEL16, 0, b"XY\0");
+    p.code
+        .emit(&[0x56])
+        .push(EM_GETSEL16)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", SEND_MESSAGE);
+    expect_ax(&mut p.code, 4, 7);
+    let [at_lo, at_hi] = BUFFER.to_le_bytes();
+    p.code.emit(&[0xC7, 0x06, at_lo, at_hi, 16, 0]); // mov word [BUFFER],16
+    send_buffer(&mut p, EM_GETLINE16, 0);
+    expect_ax(&mut p.code, 6, 8);
+    expect_buffer(&mut p.code, b"heXYo!", 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("edit_setsel16_posted", p.build());
     assert_eq!(exit, 1, "{log}");
 }
 
@@ -1392,6 +1813,80 @@ const D_COM: [u8; 15] = [
     0xCD, 0x21, // int 21h
 ];
 
+/// The owner-drawn item of the menu a window gets from its class points to
+/// its text in the module's resource, as LoadMenu's do on Windows 98 SE
+/// (fixtures/probe-menu-template-data). Its data was 1 before, and a
+/// program that takes it for that pointer, as Chessmaster 4000 Turbo does,
+/// ended with a protection fault.
+#[test]
+fn a_class_menus_owner_drawn_item_points_to_its_text() {
+    const RT_MENU: u16 = 4;
+    const WC: u8 = 0x20;
+    // One item on the bar: MF_OWNERDRAW | MF_END, the ID 101, "One".
+    let menu = b"\0\0\0\0\x80\x01\x65\0One\0";
+    let mut p = Program::default();
+    p.code.emit(&[0x89, 0x3E, WC + 10, 0x00]); // mov [WC+10],di: the instance
+    let proc_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 2, 0x00, 0x00, 0x00]) // its procedure
+        .emit(&[0x8C, 0x0E, WC + 4, 0x00]) // mov [WC+4],cs
+        .emit(&[0xC7, 0x06, WC + 18, 0x00, 0x01, 0x00]); // its menu, 1
+    let name_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 22, 0x00, 0x00, 0x00]) // its name
+        .emit(&[0x8C, 0x0E, WC + 24, 0x00])
+        .emit(&[0x1E])
+        .push(WC as u16)
+        .call("USER", REGISTER_CLASS)
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the next
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    p.push_string(b"ODMENU\0");
+    p.push_string(b"\0");
+    p.code.push((POPUP >> 16) as u16).push(POPUP as u16);
+    for v in [0, 0, 200, 100, 0, 0] {
+        p.code.push(v);
+    }
+    p.code
+        .emit(&[0x57]) // push di: the instance
+        .push(0)
+        .push(0)
+        .call("USER", CREATE_WINDOW)
+        .emit(&[0xB0, 3]) // the owner was never asked
+        .exit_al();
+    // The window procedure ends the program with the first letter of the
+    // text that WM_MEASUREITEM's itemData points to.
+    let proc = p.code.here();
+    p.code
+        .emit(&[0x55, 0x8B, 0xEC]) // push bp; mov bp,sp
+        .emit(&[0x83, 0x7E, 0x0C, 0x2C]) // cmp word [bp+0Ch],WM_MEASUREITEM
+        .emit(&[0x75, 0x0E]) // jne default
+        .emit(&[0xC4, 0x5E, 0x06]) // les bx,[bp+6]
+        .emit(&[0x26, 0xC4, 0x5F, 0x0A]) // les bx,es:[bx+0Ah]
+        .emit(&[0x26, 0x8A, 0x07]) // mov al,es:[bx]
+        .exit_al()
+        .emit(&[
+            0xFF, 0x76, 0x0E, // default: push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam)
+            0xFF, 0x76, 0x06, // push [bp+6]
+        ])
+        .call("USER", DEF_WINDOW_PROC)
+        .emit(&[0x5D, 0xCA, 0x0A, 0x00]); // pop bp; retf 0Ah
+    p.code.patch(proc_at, proc);
+    let name = p.code.here();
+    p.code.emit(b"ODMENU\0");
+    p.code.patch(name_at, name);
+    p.place_strings();
+    let exe = program_with_resources(
+        &p.code,
+        CODE,
+        &[(ne::ResId::Int(RT_MENU), ne::ResId::Int(1), menu)],
+    );
+    let (exit, log) = run("class_menu_owner_drawn", exe);
+    assert_eq!(exit, b'O', "{log}");
+}
+
 /// A program whose top-level window, of the class NOEND, refuses
 /// WM_QUERYENDSESSION when its lParam is 0, as Windows 3.1's and
 /// Windows 98's are for a 16-bit ExitWindows. It ends with 2 or 3 when
@@ -1856,5 +2351,674 @@ fn the_desktops_instance_is_users_dgroup() {
     code.patch(name_at, name);
     code.emit(b"USER.EXE\0");
     let (exit, log) = run("desktop_instance", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// A Windows 3.1 dialog with 8-point Helv uses seven pixels for
+/// four horizontal dialog units. With six, Invention Studio's
+/// heading wraps outside its control. Windows 98 SE uses six for the
+/// same template in a program made for Windows 4.0
+/// (fixtures/probe-dialog-units).
+#[test]
+fn win31_dialog_uses_bold_font_to_size_its_controls() {
+    const CREATE_DIALOG_INDIRECT: u16 = 219;
+    const GET_DLG_ITEM: u16 = 91;
+    const GET_CLIENT_RECT: u16 = 33;
+    let mut p = Program::default();
+    p.code.emit(&[0x57]); // push di: instance
+    p.push_string(&[
+        0x40, 0, 0xC0, 0x80, // WS_POPUP | WS_CAPTION | DS_SETFONT
+        1, 10, 0, 10, 0, 227, 0, 174, 0, // one control, dialog bounds
+        0, 0, 0, 8, 0, b'H', b'e', b'l', b'v', 0, // 8-point Helv
+        65, 0, 5, 0, 158, 0, 25, 0, 9, 0, // control bounds and ID
+        0, 0, 0, 0x50, 0x82, 0, 0, // visible child, STATIC
+    ]);
+    p.code
+        .push(0) // no owner
+        .push(0)
+        .push(0) // no dialog procedure
+        .call("USER", CREATE_DIALOG_INDIRECT)
+        .emit(&[0x50]) // push ax: dialog
+        .push(9)
+        .call("USER", GET_DLG_ITEM)
+        .emit(&[0x50, 0x1E]) // push ax: control, push ds
+        .push(0x80)
+        .call("USER", GET_CLIENT_RECT)
+        .emit(&[0xA1, 0x84, 0x00]) // mov ax,[84h]: right
+        .exit_al();
+    let mut exe = p.build();
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    for (version, width) in [(0x030Au16, 277u16), (0x0400, 237)] {
+        exe[ne + 0x3E..ne + 0x40].copy_from_slice(&version.to_le_bytes());
+        let (exit, log) = run(&format!("dialog_units_{version:x}"), exe.clone());
+        assert_eq!(exit, width as u8, "version {version:x}: {log}");
+    }
+}
+
+/// IsDialogMessage sends WM_GETDLGCODE with lParam pointing to MSG. When
+/// the target is a 16-bit subclassed control, lParam must be thunked to a
+/// 16:16 pointer to a MSG16 (and back to a 32-bit MSG in CallWindowProc),
+/// otherwise dereferencing lParam as LPMSG faults with #GP.
+#[test]
+fn win16_wm_getdlgcode_thunks_msg_pointer() {
+    const IS_DIALOG_MESSAGE: u16 = 90;
+    const GWL_WNDPROC: u16 = 0xFFFC;
+    const WM_GETDLGCODE: u16 = 0x0087;
+    const WM_KEYDOWN: u16 = 0x0100;
+    const VK_DOWN: u16 = 0x0028;
+
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP, [0, 0, 200, 100], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax (dialog)
+    p.create_window(b"EDIT\0", CHILD | WS_TABSTOP, [10, 10, 100, 20], true, 1);
+    p.code.emit(&[0x8B, 0xF8]); // mov di,ax (edit)
+    p.code.emit(&[0x57]).push(GWL_WNDPROC).emit(&[0x0E]); // push di; push -4; push cs
+    let proc_at = p.code.here() + 1;
+    p.code
+        .push(0)
+        .call("USER", SET_WINDOW_LONG)
+        .emit(&[
+            0xA3,
+            0x40,
+            0x00, // mov [40h],ax
+            0x89,
+            0x16,
+            0x42,
+            0x00, // mov [42h],dx
+            0x33,
+            0xC0, // xor ax,ax
+            0xA3,
+            0x44,
+            0x00, // mov [44h],ax (observed message)
+            0xA3,
+            0x46,
+            0x00, // mov [46h],ax (observed wParam)
+            0x89,
+            0x3E,
+            0x50,
+            0x00, // mov [50h],di (MSG16.hwnd)
+            0xC7,
+            0x06,
+            0x52,
+            0x00, // mov word [52h],WM_KEYDOWN
+            WM_KEYDOWN as u8,
+            (WM_KEYDOWN >> 8) as u8,
+            0xC7,
+            0x06,
+            0x54,
+            0x00, // mov word [54h],VK_DOWN
+            VK_DOWN as u8,
+            (VK_DOWN >> 8) as u8,
+            0xA3,
+            0x56,
+            0x00, // mov [56h],ax (lParam low)
+            0xA3,
+            0x58,
+            0x00, // mov [58h],ax (lParam high)
+            0xA3,
+            0x5A,
+            0x00, // mov [5Ah],ax (time low)
+            0xA3,
+            0x5C,
+            0x00, // mov [5Ch],ax (time high)
+            0xA3,
+            0x5E,
+            0x00, // mov [5Eh],ax (pt.x)
+            0xA3,
+            0x60,
+            0x00, // mov [60h],ax (pt.y)
+            0x56, // push si (dialog)
+            0x1E, // push ds
+        ])
+        .push(0x0050)
+        .call("USER", IS_DIALOG_MESSAGE)
+        .emit(&[
+            0x81,
+            0x3E,
+            0x44,
+            0x00, // cmp word [44h],WM_KEYDOWN
+            WM_KEYDOWN as u8,
+            (WM_KEYDOWN >> 8) as u8,
+            0x75,
+            0x0C, // jne fail2 (+12)
+            0x81,
+            0x3E,
+            0x46,
+            0x00, // cmp word [46h],VK_DOWN
+            VK_DOWN as u8,
+            (VK_DOWN >> 8) as u8,
+            0x75,
+            0x08, // jne fail3 (+8)
+            0xB0,
+            0x01, // mov al,1
+            0xEB,
+            0x06, // jmp exit (+6)
+            // fail2:
+            0xB0,
+            0x02, // mov al,2
+            0xEB,
+            0x02, // jmp exit (+2)
+            // fail3:
+            0xB0,
+            0x03, // mov al,3
+        ])
+        .exit_al();
+
+    let proc = p.code.here();
+    p.code
+        .emit(&[
+            0x55, // push bp
+            0x8B, 0xEC, // mov bp,sp
+            0xFF, 0x36, 0x42, 0x00, // push [42h] (old proc seg)
+            0xFF, 0x36, 0x40, 0x00, // push [40h] (old proc off)
+            0xFF, 0x76, 0x0E, // push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam high)
+            0xFF, 0x76, 0x06, // push [bp+6] (lParam low)
+        ])
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[
+            0x52, // push dx
+            0x50, // push ax
+            0x81,
+            0x7E,
+            0x0C, // cmp word [bp+0Ch],WM_GETDLGCODE
+            WM_GETDLGCODE as u8,
+            (WM_GETDLGCODE >> 8) as u8,
+            0x75,
+            0x19, // jne done (+25)
+            0x8B,
+            0x46,
+            0x08, // mov ax,[bp+8]
+            0x0B,
+            0x46,
+            0x06, // or ax,[bp+6]
+            0x74,
+            0x11, // jz done (+17)
+            0xC4,
+            0x5E,
+            0x06, // les bx,[bp+6]
+            0x26,
+            0x8B,
+            0x47,
+            0x02, // mov ax,es:[bx+2] (MSG16.message)
+            0xA3,
+            0x44,
+            0x00, // mov [44h],ax
+            0x26,
+            0x8B,
+            0x47,
+            0x04, // mov ax,es:[bx+4] (MSG16.wParam)
+            0xA3,
+            0x46,
+            0x00, // mov [46h],ax
+            // done:
+            0x58, // pop ax
+            0x5A, // pop dx
+            0x5D, // pop bp
+            0xCA,
+            0x0A,
+            0x00, // retf 0Ah
+        ]);
+    p.code.patch(proc_at, proc);
+    let (exit, log) = run("wm_getdlgcode_msg16", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): CB_SETITEMDATA
+    // FFFFh gives every item the data and returns 1, CB_GETITEMHEIGHT
+    // FFFFh gives the selection field's height, and CB_SETITEMHEIGHT
+    // FFFFh sets it and returns 0. Exit code 1, or which check failed.
+    const CB_GETITEMDATA16: u16 = 0x0410;
+    const CB_SETITEMDATA16: u16 = 0x0411;
+    const CB_SETITEMHEIGHT16: u16 = 0x0413;
+    const CB_GETITEMHEIGHT16: u16 = 0x0414;
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_GETITEMDATA16, 1, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 30);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 30, 5);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 256);
+    expect_ax(&mut p.code, 0xFFFF, 6);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFE, 0);
+    expect_ax(&mut p.code, 16, 7);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_index_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL with
+    // TRUE moves the caret and the anchor to the item, and with FALSE, or
+    // for every item, leaves the caret. Exit code 1, or which check failed.
+    const LB_GETANCHORINDEX16: u16 = 0x041E;
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 2);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 2);
+    send(&mut p, LB_GETANCHORINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 5);
+    send(&mut p, LB_SETSEL16, 0, 1);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 3);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_caret", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_single_selection_list_refuses_lb_setsel_and_a_top_index_past_the_end() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL
+    // returns LB_ERR in a single-selection list and keeps the selection,
+    // and so does LB_SETTOPINDEX with the count. Exit code 1, or which
+    // check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 0, 0);
+    send(&mut p, LB_SETSEL16, 1, 1);
+    expect_ax(&mut p.code, 0xFFFF, 2);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0, 3);
+    send(&mut p, LB_SETTOPINDEX16, 3, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_single_setsel", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn functions_new_in_windows_3_1_do_what_windows_98_does() {
+    // As Windows 98 SE answers (fixtures/probe-win16-user-31). DX has the
+    // high word of GetMessageExtraInfo's long. Exit code 1, or which
+    // check failed.
+    const CLIP_CURSOR: u16 = 16;
+    const OPEN_CLIPBOARD: u16 = 137;
+    const LOAD_MENU_INDIRECT: u16 = 220;
+    const GET_OPEN_CLIPBOARD_WINDOW: u16 = 248;
+    const GET_MENU_ITEM_COUNT: u16 = 263;
+    const GET_MENU_ITEM_ID: u16 = 264;
+    const GET_MESSAGE_EXTRA_INFO: u16 = 288;
+    const GET_CLIP_CURSOR: u16 = 309;
+    const SCROLL_WINDOW_EX: u16 = 319;
+    const ENABLE_HARDWARE_INPUT: u16 = 331;
+    const GET_PRIORITY_CLIPBOARD_FORMAT: u16 = 402;
+    const DLG_DIR_SELECT_EX: u16 = 422;
+    const PUSH_BUFFER: [u8; 4] = [0x1E, 0x68, BUFFER as u8, (BUFFER >> 8) as u8];
+    // A popup of New (101), a separator and Exit (102), then Help (103).
+    const TEMPLATE: &[u8] =
+        b"\0\0\0\0\x10\0Game\0\0\0\x65\0New\0\0\0\0\0\0\x80\0\x66\0Exit\0\x80\0\x67\0Help\0";
+    let mut p = Program::default();
+    p.create_window(b"LISTBOX\0", POPUP, [0, 0, 100, 100], false, 7);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+
+    p.code.push(0).call("USER", ENABLE_HARDWARE_INPUT);
+    expect_ax(&mut p.code, 1, 2);
+    p.code.push(1).call("USER", ENABLE_HARDWARE_INPUT);
+    expect_ax(&mut p.code, 0, 3);
+
+    p.push_string(TEMPLATE);
+    p.code
+        .call("USER", LOAD_MENU_INDIRECT)
+        .emit(&[0x8B, 0xF8, 0x57]) // mov di,ax; push di
+        .call("USER", GET_MENU_ITEM_COUNT);
+    expect_ax(&mut p.code, 2, 4);
+    p.code
+        .emit(&[0x57]) // push di
+        .push(1)
+        .call("USER", GET_MENU_ITEM_ID);
+    expect_ax(&mut p.code, 103, 5);
+
+    p.code.call("USER", GET_OPEN_CLIPBOARD_WINDOW);
+    expect_ax(&mut p.code, 0, 6);
+    p.code
+        .emit(&[0x56]) // push si
+        .call("USER", OPEN_CLIPBOARD)
+        .call("USER", GET_OPEN_CLIPBOARD_WINDOW)
+        .emit(&[0x2B, 0xC6]); // sub ax,si
+    expect_ax(&mut p.code, 0, 7);
+    p.push_string(b"\x01\0");
+    p.code.push(1).call("USER", GET_PRIORITY_CLIPBOARD_FORMAT);
+    expect_ax(&mut p.code, 0, 8);
+
+    p.code
+        .call("USER", GET_MESSAGE_EXTRA_INFO)
+        .emit(&[0x0B, 0xC2]); // or ax,dx
+    expect_ax(&mut p.code, 0, 9);
+
+    // A clip past the screen's edges comes back as it was given.
+    p.push_string(b"\xEC\xFF\xE2\xFF\xDC\0\x82\0");
+    p.code
+        .call("USER", CLIP_CURSOR)
+        .emit(&PUSH_BUFFER)
+        .call("USER", GET_CLIP_CURSOR);
+    expect_buffer(&mut p.code, b"\xEC\xFF\xE2\xFF\xDC\0\x82\0", 10);
+
+    // The strip on the left that a scroll by 5 uncovers. The list box's
+    // client area is 98 by 98 at most.
+    p.code.emit(&[0x56]).push(5).push(0); // push si
+    p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
+    p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
+    p.code
+        .push(0)
+        .emit(&PUSH_BUFFER)
+        .push(0)
+        .call("USER", SCROLL_WINDOW_EX);
+    expect_ax(&mut p.code, 2, 11);
+    expect_buffer(&mut p.code, b"\x0A\0\x0A\0\x0F\0\x28\0", 12);
+
+    // No such list box in the list box: nothing is written.
+    p.code
+        .emit(&[0x56]) // push si
+        .emit(&PUSH_BUFFER)
+        .push(8)
+        .push(7)
+        .call("USER", DLG_DIR_SELECT_EX);
+    expect_ax(&mut p.code, 0, 13);
+    expect_buffer(&mut p.code, b"\x0A\0", 14);
+    // One with nothing selected gives an empty string. Windows writes to
+    // the buffer too, but the probe's log doesn't say what.
+    p.create_window(b"LISTBOX\0", CHILD, [0, 0, 50, 50], true, 8);
+    p.code
+        .emit(&[0x56]) // push si
+        .emit(&PUSH_BUFFER)
+        .push(8)
+        .push(8)
+        .call("USER", DLG_DIR_SELECT_EX);
+    expect_ax(&mut p.code, 0, 15);
+    expect_buffer(&mut p.code, b"\0\0", 16);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_functions", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn null_pointers_to_windows_3_1_functions_are_left_alone() {
+    // A null buffer: the program goes on, and the interrupt vectors at
+    // linear address 0 stay as they are. Exit code 1, or which check
+    // failed.
+    const ZERO_SELECTOR: u16 = 183; // KERNEL's __0000H
+    const DLG_DIR_SELECT_EX: u16 = 422;
+    const DLG_DIR_SELECT_COMBO_BOX_EX: u16 = 423;
+    let mut p = Program::default();
+    p.create_window(b"LISTBOX\0", POPUP, [0, 0, 100, 100], false, 7);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    p.create_window(b"LISTBOX\0", CHILD, [0, 0, 50, 50], true, 8);
+    p.create_window(b"COMBOBOX\0", CHILD, [0, 50, 50, 50], true, 9);
+
+    let zero = p.code.here() + 1;
+    p.code.emit(&[
+        0xBF, 0xFF, 0xFF, // mov di,__0000H
+        0x8E, 0xC7, // mov es,di
+        0x26, 0x66, 0xFF, 0x36, 0x00, 0x00, // push dword es:[0]
+        0x26, 0x66, 0xFF, 0x36, 0x04, 0x00, // push dword es:[4]
+    ]);
+    let kernel = p.code.module("KERNEL");
+    let target = ne::Target::Ordinal {
+        module: kernel,
+        ordinal: ZERO_SELECTOR,
+    };
+    p.code.fixup(zero, ne::ADDR_OFFSET, target);
+
+    for (ordinal, id, fail) in [
+        (DLG_DIR_SELECT_EX, 8, 3),
+        (DLG_DIR_SELECT_COMBO_BOX_EX, 9, 4),
+    ] {
+        p.code
+            .emit(&[0x56]) // push si
+            .push(0)
+            .push(0)
+            .push(8)
+            .push(id)
+            .call("USER", ordinal);
+        expect_ax(&mut p.code, 0, fail);
+    }
+
+    p.code.emit(&[0x8E, 0xC7]); // mov es,di
+    for (at, fail) in [(4, 5), (0, 6)] {
+        p.code
+            .emit(&[0x66, 0x58]) // pop eax
+            .emit(&[0x26, 0x66, 0x3B, 0x06, at, 0x00]) // cmp eax,es:[at]
+            .emit(&[0x74, 0x06]) // je over the next
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    }
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_null_pointers", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// GetMessageExtraInfo gives what DI and SI had at the keybd_event or
+/// mouse_event of the last message, as on Windows 98 SE
+/// (fixtures/probe-win16-user-31), and 0 after one without any. Exit code
+/// 1, or which check failed.
+#[test]
+fn a_message_has_the_extra_information_of_its_event() {
+    const SET_CAPTURE: u16 = 18;
+    const SET_FOCUS: u16 = 22;
+    const PEEK_MESSAGE: u16 = 109;
+    const GET_MESSAGE_EXTRA_INFO: u16 = 288;
+    const KEYBD_EVENT: u16 = 289;
+    const MOUSE_EVENT: u16 = 299;
+    const WM_KEYDOWN: u16 = 0x0100;
+    const WM_KEYUP: u16 = 0x0101;
+    const WM_LBUTTONDOWN: u16 = 0x0201;
+    let mut p = Program::default();
+    p.create_window(b"LISTBOX\0", POPUP, [0, 0, 100, 100], false, 7);
+    p.code
+        .emit(&[0x50, 0x50]) // push ax; push ax
+        .call("USER", SET_FOCUS)
+        .call("USER", SET_CAPTURE);
+    // A key down with 5678:1234, its release with nothing and a button
+    // with 0:4321.
+    for (ax, event, si, di, msg, fail) in [
+        (0x0041, KEYBD_EVENT, 0x1234, 0x5678, WM_KEYDOWN, 2),
+        (0x8041, KEYBD_EVENT, 0, 0, WM_KEYUP, 5),
+        (0x0002, MOUSE_EVENT, 0x4321, 0, WM_LBUTTONDOWN, 8),
+    ] {
+        let bx: u16 = if event == KEYBD_EVENT { 0x1E } else { 0 };
+        for (mov, v) in [(0xB8, ax), (0xBB, bx), (0xB9, 0u16), (0xBE, si), (0xBF, di)] {
+            let [lo, hi] = v.to_le_bytes();
+            p.code.emit(&[mov, lo, hi]); // mov ax, bx, cx, si, di
+        }
+        p.code
+            .call("USER", event)
+            .emit(&[0x1E]) // push ds
+            .push(BUFFER)
+            .push(0) // any window
+            .push(msg)
+            .push(msg)
+            .push(1) // PM_REMOVE
+            .call("USER", PEEK_MESSAGE);
+        expect_ax(&mut p.code, 1, fail);
+        p.code.call("USER", GET_MESSAGE_EXTRA_INFO).emit(&[0x52]); // push dx
+        expect_ax(&mut p.code, si, fail + 1);
+        p.code.emit(&[0x58]); // pop ax
+        expect_ax(&mut p.code, di, fail + 2);
+    }
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_extra_info", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// GetClipCursor and SPI_GETWORKAREA with a selector that isn't there
+/// give 0, as on Windows 98 SE (fixtures/probe-win16-user-31). Exit code
+/// 1, or which check failed.
+#[test]
+fn a_rectangle_with_a_bad_selector_gives_0() {
+    const GET_CLIP_CURSOR: u16 = 309;
+    const SYSTEM_PARAMETERS_INFO: u16 = 483;
+    const SPI_GETWORKAREA: u16 = 48;
+    const BAD: u16 = 0xFFF7;
+    let mut p = Program::default();
+    p.code.push(BAD).push(0).call("USER", GET_CLIP_CURSOR);
+    expect_ax(&mut p.code, 0, 2);
+    p.code.push(SPI_GETWORKAREA).push(0).push(BAD).push(0).push(0);
+    p.code.call("USER", SYSTEM_PARAMETERS_INFO);
+    expect_ax(&mut p.code, 0, 3);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_bad_selector", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// A program that calls USER's `ordinal` with a null pointer.
+fn null_pointer(test: &str, ordinal: u16) {
+    let mut p = Program::default();
+    p.code.push(0).push(0).call("USER", ordinal);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    run(test, p.build());
+}
+
+/// Windows 98 SE ends a program that gives GetClipCursor a null pointer
+/// (fixtures/probe-win16-user-31).
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_null_rectangle_for_get_clip_cursor_ends_the_program() {
+    null_pointer("user_31_null_rect", 309);
+}
+
+/// The same for LoadMenuIndirect.
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_null_template_for_load_menu_indirect_ends_the_program() {
+    null_pointer("user_31_null_menu", 220);
+}
+
+/// And for LoadMenuIndirect with a selector that isn't there.
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_bad_selector_for_load_menu_indirect_ends_the_program() {
+    let mut p = Program::default();
+    p.code.push(0xFFF7).push(0).call("USER", 220);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    run("user_31_bad_menu", p.build());
+}
+
+/// SetWindowWord(GWL_STYLE) changes the style's low half alone, as on
+/// Windows 98 (fixtures/probe-window-word): the window stays a child.
+/// Chessmaster 4000 Turbo's lists do this as they are created, and the
+/// game then asks for their parent. Another window has its menu in place of
+/// an ID, and the window procedure stays.
+#[test]
+fn set_window_word_changes_the_styles_low_half() {
+    const GET_PARENT: u16 = 46;
+    const GET_WINDOW_WORD: u16 = 133;
+    const SET_WINDOW_WORD: u16 = 134;
+    const CREATE_MENU: u16 = 151;
+    const GET_MENU: u16 = 157;
+    const SET_MENU: u16 = 158;
+    const GWL_WNDPROC: u16 = 0xFFFC;
+    const GWL_ID: u16 = 0xFFF4;
+    const GWL_STYLE: u16 = 0xFFF0;
+    const PUSH_SI: u8 = 0x56;
+    const PUSH_DI: u8 = 0x57;
+    fn get(p: &mut Program, window: u8, index: u16) {
+        p.code.emit(&[window]).push(index).call("USER", GET_WINDOW_WORD);
+    }
+    fn set(p: &mut Program, window: u8, index: u16, value: u16) {
+        p.code.emit(&[window]).push(index).push(value).call("USER", SET_WINDOW_WORD);
+    }
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP, [0, 0, 100, 60], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    p.create_window(b"STATIC\0", CHILD | 0x0002, [0, 0, 50, 20], true, 0x1234);
+    p.code.emit(&[0x8B, 0xF8]); // mov di,ax
+    set(&mut p, PUSH_DI, GWL_STYLE, 0x0001);
+    expect_ax(&mut p.code, 0x0002, 2);
+    get(&mut p, PUSH_DI, GWL_STYLE);
+    expect_ax(&mut p.code, 0x0001, 3);
+    p.code
+        .emit(&[PUSH_DI])
+        .call("USER", GET_PARENT)
+        .emit(&[0x2B, 0xC6]); // sub ax,si
+    expect_ax(&mut p.code, 0, 4);
+    set(&mut p, PUSH_DI, GWL_ID, 0x0077);
+    expect_ax(&mut p.code, 0x1234, 5);
+    get(&mut p, PUSH_DI, GWL_ID);
+    expect_ax(&mut p.code, 0x0077, 6);
+    set(&mut p, PUSH_SI, GWL_ID, 0x0077);
+    get(&mut p, PUSH_SI, GWL_ID);
+    expect_ax(&mut p.code, 0, 7);
+    // With a menu from SetMenu, the word is that menu. A number that is
+    // none takes it away.
+    p.code
+        .call("USER", CREATE_MENU)
+        .emit(&[0x50, PUSH_SI, 0x50]) // push ax: kept, then the arguments
+        .call("USER", SET_MENU);
+    get(&mut p, PUSH_SI, GWL_ID);
+    p.code.emit(&[0x59, 0x51, 0x2B, 0xC1]); // pop cx; push cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 10);
+    set(&mut p, PUSH_SI, GWL_ID, 0x0077);
+    p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 11);
+    p.code.emit(&[PUSH_SI]).call("USER", GET_MENU);
+    expect_ax(&mut p.code, 0, 12);
+    // Its offset is the same before and after.
+    get(&mut p, PUSH_DI, GWL_WNDPROC);
+    p.code.emit(&[0x50]); // push ax
+    set(&mut p, PUSH_DI, GWL_WNDPROC, 0x0099);
+    expect_ax(&mut p.code, 0, 8);
+    get(&mut p, PUSH_DI, GWL_WNDPROC);
+    p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_window_word", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// In a program for Windows 4.0 SetWindowWord(GWL_STYLE) replaces the whole
+/// style (fixtures/probe-window-word): the high word, WS_POPUP here, goes.
+#[test]
+fn set_window_word_replaces_the_style_for_a_program_for_windows_4() {
+    const SET_WINDOW_WORD: u16 = 134;
+    const GET_WINDOW_LONG: u16 = 135;
+    const GWL_STYLE: u16 = 0xFFF0;
+    const PUSH_DI: u8 = 0x57;
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP | 0x0002, [0, 0, 50, 20], false, 0);
+    p.code
+        .emit(&[0x8B, 0xF8, PUSH_DI]) // mov di,ax
+        .push(GWL_STYLE)
+        .push(0x0001)
+        .call("USER", SET_WINDOW_WORD);
+    expect_ax(&mut p.code, 0x0002, 2);
+    p.code
+        .emit(&[PUSH_DI])
+        .push(GWL_STYLE)
+        .call("USER", GET_WINDOW_LONG);
+    expect_ax(&mut p.code, 0x0001, 3);
+    p.code
+        .emit(&[PUSH_DI])
+        .push(GWL_STYLE)
+        .call("USER", GET_WINDOW_LONG)
+        // The high half, without what USER adds to a top-level window.
+        .emit(&[0x8B, 0xC2, 0x25, 0x00, 0x80]); // mov ax,dx; and ax,8000h
+    expect_ax(&mut p.code, 0, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let mut exe = p.build();
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    exe[ne + 0x3E..ne + 0x40].copy_from_slice(&0x0400u16.to_le_bytes());
+    let (exit, log) = run("user_window_word_40", exe);
     assert_eq!(exit, 1, "{log}");
 }

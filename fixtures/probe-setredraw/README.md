@@ -27,8 +27,8 @@ with a Pentium II at 350 MHz and 128 MB, from a copy of an installed
 disk image. The program ran from the `run=` line of `WIN.INI`. Its log
 is `results-win98se-86box.txt`, with CRLF turned into LF.
 
-The same program ran on the built-in Windows 98 SE (`win32=true`,
-`win32_version=98se`) of rust-dos at 491d6f877, a commit of #3040 that
+The same program ran on the built-in Windows 98 SE (`builtin_windows=true`,
+`windows_version=98se`) of rust-dos at 491d6f877, a commit of #3040 that
 doesn't change the controls, from `C:\YODAPRB`.
 
 ## Results

@@ -1,0 +1,101 @@
+group 0 sibling 0 mode 0
+down P queried 0
+up P queried 0
+group 0 sibling 0 mode 1
+down P queried 1
+up P queried 1
+group 0 sibling 0 mode 2
+down C queried 1
+up C queried 1
+group 0 sibling 1 mode 0
+down B queried 0
+up B queried 0
+group 0 sibling 1 mode 1
+down B queried 1
+up B queried 1
+group 0 sibling 1 mode 2
+down C queried 1
+up C queried 1
+group 1 sibling 0 mode 0
+down P queried 0
+up P queried 0
+group 1 sibling 0 mode 1
+down P queried 1
+up P queried 1
+group 1 sibling 0 mode 2
+down C queried 1
+up C queried 0
+group 1 sibling 1 mode 0
+down B queried 0
+up B queried 0
+group 1 sibling 1 mode 1
+down B queried 1
+up B queried 1
+group 1 sibling 1 mode 2
+down C queried 1
+up C queried 0
+lower 0 claim 0 read 0 result B order 1
+up B queried 1
+lower 0 claim 0 read 1 result B order 1
+up B queried 1
+lower 0 claim 0 read 2 result B order 1
+up B queried 1
+lower 0 claim 0 read 3 result B order 1
+up B queried 1
+peek B order 1
+lower 0 claim 0 read 4 result B order 1
+up B queried 1
+peek B order 1
+lower 0 claim 0 read 5 result B order 1
+up B queried 1
+lower 0 claim 1 read 0 result C order 1
+up C queried 1
+lower 0 claim 1 read 1 result - order 1
+down C queried 1
+up C queried 1
+lower 0 claim 1 read 2 result T order 11
+down C queried 1
+up C queried 1
+lower 0 claim 1 read 3 result T order 11
+down C queried 1
+up C queried 1
+peek - order 1
+lower 0 claim 1 read 4 result - order 1
+down C queried 1
+up C queried 1
+peek C order 1
+lower 0 claim 1 read 5 result C order 1
+up C queried 1
+lower 1 claim 0 read 0 result P order 12
+up P queried 1
+lower 1 claim 0 read 1 result - order 12
+down P queried 1
+up P queried 1
+lower 1 claim 0 read 2 result T order 1212
+down P queried 1
+up P queried 1
+lower 1 claim 0 read 3 result T order 1212
+down P queried 1
+up P queried 1
+peek - order 12
+lower 1 claim 0 read 4 result - order 12
+down P queried 1
+up P queried 1
+peek P order 12
+lower 1 claim 0 read 5 result P order 12
+up P queried 1
+lower 1 claim 1 read 0 result B order 12
+up B queried 1
+lower 1 claim 1 read 1 result B order 12
+up B queried 1
+lower 1 claim 1 read 2 result B order 12
+up B queried 1
+lower 1 claim 1 read 3 result B order 12
+up B queried 1
+peek B order 12
+lower 1 claim 1 read 4 result B order 12
+up B queried 1
+peek B order 12
+lower 1 claim 1 read 5 result B order 12
+up B queried 1
+done

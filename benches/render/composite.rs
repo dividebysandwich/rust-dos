@@ -19,7 +19,12 @@ use rust_dos::video::shader::Glsl;
 use rust_dos::voodoo::gl::VoodooGl;
 use rust_dos::voodoo::mirror::{Command, Frame as Recording, Layout, Snapshot};
 use std::hint::black_box;
+use std::ops::Range;
 use std::rc::Rc;
+
+/// The rows compared for what is drawn over the picture: all of them, as
+/// the display passes them while a message or the settings window shows.
+const ROWS: Range<usize> = 0..HEIGHT as usize;
 
 pub fn composite(c: &mut Criterion) {
     let Some(context) = context() else {
@@ -59,10 +64,10 @@ fn voodoo(c: &mut Criterion, gl: &glow::Context) {
     );
     for (name, top, rows) in OVER {
         let (screen, base) = frames(top, rows);
-        assert!(renderer.composite(gl, &screen, &base).is_some());
+        assert!(renderer.composite(gl, &screen, &base, ROWS).is_some());
         c.bench_function(&format!("render/composite/voodoo/{name}"), |b| {
             b.iter(|| {
-                black_box(renderer.composite(gl, &screen, &base));
+                black_box(renderer.composite(gl, &screen, &base, ROWS));
                 // SAFETY: this thread owns the current context.
                 unsafe { gl.finish() };
             })
@@ -99,10 +104,10 @@ fn toadforce(c: &mut Criterion, gl: &Rc<glow::Context>) {
     );
     for (name, top, rows) in OVER {
         let (screen, base) = frames(top, rows);
-        assert!(host.composite(&surface, None, &screen, &base).is_some());
+        assert!(host.composite(&surface, None, &screen, &base, ROWS).is_some());
         c.bench_function(&format!("render/composite/toadforce/{name}"), |b| {
             b.iter(|| {
-                black_box(host.composite(&surface, None, &screen, &base));
+                black_box(host.composite(&surface, None, &screen, &base, ROWS));
                 // SAFETY: this thread owns the current context.
                 unsafe { gl.finish() };
             })

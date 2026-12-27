@@ -1,0 +1,140 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "shot": "s042000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 132,
+     "y": 150
+    }
+   ]
+  },
+  {
+   "ms": 47000,
+   "shot": "s047000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 600,
+     "y": 430
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "s052000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 600,
+     "y": 430
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "s056000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 600,
+     "y": 430
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 64000,
+   "shot": "s064000"
+  },
+  {
+   "ms": 68000,
+   "shot": "s068000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 10000
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "s072000"
+  },
+  {
+   "ms": 78000,
+   "shot": "s078000"
+  },
+  {
+   "ms": 84000,
+   "shot": "s084000"
+  }
+ ]
+}

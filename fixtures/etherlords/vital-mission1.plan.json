@@ -1,0 +1,155 @@
+{
+ "cycles": 150000,
+ "start_time": "2001-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 40000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "intro-later",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 512,
+     "y": 268
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "new-game",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 512,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 82000,
+   "shot": "campaigns",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 375,
+     "y": 340
+    }
+   ]
+  },
+  {
+   "ms": 84000,
+   "shot": "vital-chosen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 829,
+     "y": 622
+    }
+   ]
+  },
+  {
+   "ms": 114000,
+   "shot": "campaign-text",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 829,
+     "y": 622
+    }
+   ]
+  },
+  {
+   "ms": 159000,
+   "shot": "mission-briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 820,
+     "y": 632
+    }
+   ]
+  },
+  {
+   "ms": 200000,
+   "shot": "loading-200s"
+  },
+  {
+   "ms": 240000,
+   "shot": "loading-240s"
+  },
+  {
+   "ms": 280000,
+   "shot": "mission-map"
+  },
+  {
+   "ms": 320000,
+   "shot": "mission-map-later"
+  }
+ ]
+}

@@ -449,19 +449,29 @@ static void test_selectors(void)
     ok(GetSelectorLimit(alias) == 0x1ffffL, "limit %lx after setting 1ffff\n",
        GetSelectorLimit(alias));
 
+    /* FreeSelector frees one selector for each 64 KB of the limit, and
+     * the ones after this one aren't its own. */
+    SetSelectorLimit(alias, 15);
     ok(FreeSelector(alias) == 0, "FreeSelector(%x) failed\n", alias);
 
-    /* A selector of no particular block. */
+    /* A selector of no particular block. Its descriptor is empty, as on
+     * Windows 98 SE (fixtures/probe-win16-allocselector): it takes a
+     * base, and has no limit until PrestoChangoSelector makes it a copy
+     * of another. */
     alias = AllocSelector(0);
     ok(alias != 0, "AllocSelector(0) failed\n");
     if (alias)
     {
+        WORD code_alias;
         SetSelectorBase(alias, base);
         SetSelectorLimit(alias, 255);
         ok(GetSelectorBase(alias) == base, "base %lx after setting %lx\n",
            GetSelectorBase(alias), base);
-        ok(GetSelectorLimit(alias) == 255, "limit %lx after setting 255\n",
+        ok(GetSelectorLimit(alias) == 0, "an empty descriptor's limit %lx\n",
            GetSelectorLimit(alias));
+        code_alias = AllocDStoCSAlias(sel);
+        PrestoChangoSelector(code_alias, alias);
+        FreeSelector(code_alias);
         q = (BYTE FAR *)MAKELP(alias, 0);
         ok(q[1] == 0x99 && q[255] == 255, "new selector reads %x %x\n", q[1],
            q[255]);
@@ -504,8 +514,9 @@ static void test_free_clears_es(void)
     es_ = es_after((FARPROC)GlobalFree, (WORD)h, sel);
     ok(es_ == 0, "ES is %x after GlobalFree freed %x\n", es_, sel);
 
-    sel = AllocSelector(0);
-    ok(sel != 0, "AllocSelector(0) failed\n");
+    /* A copy of the stack's: AllocSelector(0)'s can't be loaded. */
+    sel = AllocSelector(SELECTOROF((WORD FAR *)&es_));
+    ok(sel != 0, "AllocSelector failed\n");
     if (!sel) return;
     SetSelectorLimit(sel, 15);
     es_ = es_after((FARPROC)FreeSelector, sel, sel);
@@ -552,6 +563,17 @@ static void test_dos_alloc(void)
     }
 
     ok(GlobalDosFree(sel) == 0, "GlobalDosFree(%x) failed\n", sel);
+
+    /* A block of whole 32-byte units, as Windows 98 SE gives it. */
+    r = GlobalDosAlloc(13);
+    ok(r != 0, "GlobalDosAlloc(13) failed\n");
+    if (!r) return;
+    sel = LOWORD(r);
+    ok(GetSelectorLimit(sel) == 31, "selector's limit %lx\n",
+       GetSelectorLimit(sel));
+    ok(GlobalSize((HGLOBAL)sel) == 32, "GlobalSize %lx\n",
+       GlobalSize((HGLOBAL)sel));
+    GlobalDosFree(sel);
 }
 
 static void test_free_space(void)

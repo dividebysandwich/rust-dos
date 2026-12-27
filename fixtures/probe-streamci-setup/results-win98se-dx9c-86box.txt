@@ -1,0 +1,935 @@
+GetVersionExA 4.10.2222 " A "
+DirectX Version "4.09.00.0904"
+C:\WINDOWS\SYSTEM\STREAMCI.DLL: there
+C:\WINDOWS\SYSTEM\KSPROXY.AX: there
+C:\WINDOWS\INF\MPE.INF: there
+C:\WINDOWS\INF\STREAMIP.INF: there
+C:\WINDOWS\INF\SLIP.INF: there
+C:\WINDOWS\INF\CCDECODE.INF: there
+C:\WINDOWS\INF\NABTSFEC.INF: there
+C:\WINDOWS\INF\WSTCODEC.INF: there
+C:\WINDOWS\INF\BDA.INF: there
+C:\WINDOWS\INF\KS.INF: there
+C:\WINDOWS\SYSTEM32\DRIVERS\MPE.SYS: there
+C:\WINDOWS\SYSTEM32\DRIVERS\SWENUM.SYS: there
+C:\WINDOWS\SYSTEM32\DRIVERS\CCDECODE.SYS: there
+first snapshot: 53954 lines
+lines that name a codec's device ID or STREAMCI:
+  HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+  HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} [FriendlyName] = "WST Decoder" (type 1, 12 bytes)
+  HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} [CLSID] = "{70BC06E0-5666-11D3-A184-00105AEF9F33}" (type 1, 39 bytes)
+  HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} [FilterData] = type 3, 160 bytes: 02 00 00 00 00 00 60 00 02 00 00 00 00 00 00 00 30 70 69 33 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 30 74 79 33 00 00 00 00 60 00 00 00 70 00 00 00 31 70 69 33 08 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 30 74 79 33 00 00 00 00 80 00 00 00 90 00 00 00 E1 76 2A F7 0A EB D0 11 AC E4 00 00 C0 CC 16 BA E3 76 2A F7 0A EB D0 11 AC E4 00 00 C0 CC 16 BA 76 69 64 73 00 00 10 00 80 00 00 AA 00 38 9B 71 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+  HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33} [] = "World Standard Teletext Decoder" (type 1, 32 bytes)
+  HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}\InprocServer32 (key)
+  HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}\InprocServer32 [] = "C:\WINDOWS\SYSTEM\WSTDECOD.DLL" (type 1, 31 bytes)
+  HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}\InprocServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\MEDIA\0004 [MatchingDeviceId] = "SW\{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\MEDIA\0005 [MatchingDeviceId] = "SW\{D84D449B-62FB-4ebb-B969-5183ED3DFB51}" (type 1, 42 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\MEDIA\0006 [MatchingDeviceId] = "SW\{03884CB6-E89A-4deb-B69E-8DC621686E6A}" (type 1, 42 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\MEDIA\0007 [MatchingDeviceId] = "SW\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}" (type 1, 42 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\MEDIA\0008 [MatchingDeviceId] = "SW\{07DAD662-22F1-11d1-A9F4-00C04FBBDE8F}" (type 1, 42 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\MEDIA\0009 [MatchingDeviceId] = "SW\{70BC06E0-5666-11d3-A184-00105AEF9F33}" (type 1, 42 bytes)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\GLOBAL (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\GLOBAL\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}\GLOBAL (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}\GLOBAL\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}\GLOBAL (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}\GLOBAL\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}\GLOBAL (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}\GLOBAL (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33} (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}\GLOBAL (key)
+  HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL] = type 3, 1 bytes: 00
+  HKLM\System\CurrentControlSet\Control\InstalledFiles [streamci.dll] = type 3, 8 bytes: 97 26 C0 B2 00 50 00 00
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL" (type 1, 106 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Control (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Control [Linked] = dword 00000001
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters [FriendlyName] = "BDA MPE Filter" (type 1, 15 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL" (type 1, 106 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Control (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Control [Linked] = dword 00000001
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [FriendlyName] = "BDA Slip De-Framer" (type 1, 19 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL" (type 1, 106 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Control (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Control [Linked] = dword 00000001
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters [FriendlyName] = "BDA IP Sink" (type 1, 12 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL" (type 1, 106 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Control (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Control [Linked] = dword 00000001
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters [FriendlyName] = "CC Decoder" (type 1, 11 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL" (type 1, 106 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Control (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Control [Linked] = dword 00000001
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters [FriendlyName] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL" (type 1, 106 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Control (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Control [Linked] = dword 00000001
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters (key)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters [FriendlyName] = "WST Codec" (type 1, 10 bytes)
+  HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000002#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2} [DeviceInstance] = "SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL" (type 1, 49 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC} (key)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL (key)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [HardwareID] = "SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Driver] = "Media\0004" (type 1, 11 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [DeviceDesc] = "BDA MPE Filter" (type 1, 15 bytes)
+  HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51} (key)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL (key)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [HardwareID] = "SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}" (type 1, 42 bytes)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Serial] = type 3, 8 bytes: 02 00 00 00 00 00 00 00
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Driver] = "Media\0005" (type 1, 11 bytes)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [DeviceDesc] = "BDA IPSink" (type 1, 11 bytes)
+  HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A} (key)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL (key)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [HardwareID] = "SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}" (type 1, 42 bytes)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Driver] = "Media\0006" (type 1, 11 bytes)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [DeviceDesc] = "BDA Slip De-Framer" (type 1, 19 bytes)
+  HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E} (key)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL (key)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [HardwareID] = "SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}" (type 1, 42 bytes)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Driver] = "Media\0007" (type 1, 11 bytes)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [DeviceDesc] = "Closed Caption Decoder" (type 1, 23 bytes)
+  HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F} (key)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL (key)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [HardwareID] = "SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}" (type 1, 42 bytes)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Driver] = "Media\0008" (type 1, 11 bytes)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [DeviceDesc] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+  HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL (key)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [HardwareID] = "SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}" (type 1, 42 bytes)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Driver] = "Media\0009" (type 1, 11 bytes)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [DeviceDesc] = "World Standard Teletext Codec" (type 1, 30 bytes)
+  HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+  file C:\WINDOWS\SYSTEM\STREAMCI.DLL, 20480 bytes, written 01BE8E1AC2B6B400
+LoadLibraryA streamci.dll: loaded, err 0
+  file C:\WINDOWS\SYSTEM\STREAMCI.DLL
+  export table: name "streamci.dll", ordinal base 1, 4 functions, 4 names
+    ordinal 1: StreamingDeviceClassInstaller
+    ordinal 2: StreamingDeviceSetup
+    ordinal 3: StreamingDeviceSetupA
+    ordinal 4: StreamingDeviceSetupW
+  imports SETUPAPI.dll
+  imports ole32.dll
+  imports MSVCRT.dll
+  imports ADVAPI32.dll
+  imports KERNEL32.dll
+  file version 5.0.2020.1
+    removed: HKLM\Software\Microsoft\Windows\CurrentVersion\Welcome\Default [User] = dword 00000005
+    removed: HKLM\Software\Description\Microsoft\Rpc\UuidPersistentData [LastTimeAllocated] = type 3, 8 bytes: A0 58 C5 D8 29 F6 F1 01
+    added: HKLM\Software\Microsoft\Windows\CurrentVersion\Welcome\Default [User] = dword 00000006
+    added: HKLM\Software\Description\Microsoft\Rpc\UuidPersistentData [LastTimeAllocated] = type 3, 8 bytes: E0 42 63 B7 76 FD F1 01
+as the boot left it
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (53954 lines)
+as the boot left it
+  command "{D84D449B-62FB-4ebb-B969-5183ED3DFB51},GLOBAL,{71985F4A-1CA1-11d3-9CC8-00C04F7971E0},C:\WINDOWS\INF\streamip.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (53954 lines)
+as the boot left it
+  command "{03884CB6-E89A-4deb-B69E-8DC621686E6A},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\slip.inf,VBIcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C67D234B00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6975D2900
+as the boot left it
+  command "{562370a8-f8dd-11d2-bc64-00a0c95ec22e},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\CCDECODE.inf,CCDECODE.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (53954 lines)
+as the boot left it
+  command "{07DAD662-22F1-11d1-A9F4-00C04FBBDE8F},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\NABTSFEC.inf,NABTSFEC.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (53954 lines)
+as the boot left it
+  command "{70BC06E0-5666-11d3-A184-00105AEF9F33},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\WSTCODEC.inf,WSTCODEC.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (53954 lines)
+deleting the keys that name the codecs' device IDs
+  delete HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33}: 0
+  delete HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}: 0
+  delete HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}: 0
+  delete HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}: 0
+  delete HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}: 0
+  delete HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}: 0
+  delete HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}: 0
+  delete HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}: 0
+  delete HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL: 0
+  delete HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL: 0
+  delete HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL: 0
+  delete HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL: 0
+  delete HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL: 0
+  delete HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL: 0
+  delete HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}: 0
+  delete HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}: 0
+  delete HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}: 0
+  delete HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}: 0
+  delete HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}: 0
+  delete HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}: 0
+    removed: HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} [FriendlyName] = "WST Decoder" (type 1, 12 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} [CLSID] = "{70BC06E0-5666-11D3-A184-00105AEF9F33}" (type 1, 39 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{083863F1-70DE-11d0-BD40-00A0C911CE86}\Instance\{70BC06E0-5666-11D3-A184-00105AEF9F33} [FilterData] = type 3, 160 bytes: 02 00 00 00 00 00 60 00 02 00 00 00 00 00 00 00 30 70 69 33 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 30 74 79 33 00 00 00 00 60 00 00 00 70 00 00 00 31 70 69 33 08 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 30 74 79 33 00 00 00 00 80 00 00 00 90 00 00 00 E1 76 2A F7 0A EB D0 11 AC E4 00 00 C0 CC 16 BA E3 76 2A F7 0A EB D0 11 AC E4 00 00 C0 CC 16 BA 76 69 64 73 00 00 10 00 80 00 00 AA 00 38 9B 71 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    removed: HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+    removed: HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33} [] = "World Standard Teletext Decoder" (type 1, 32 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}\InprocServer32 (key)
+    removed: HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}\InprocServer32 [] = "C:\WINDOWS\SYSTEM\WSTDECOD.DLL" (type 1, 31 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{70BC06E0-5666-11D3-A184-00105AEF9F33}\InprocServer32 [ThreadingModel] = "Both" (type 1, 5 bytes)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\GLOBAL\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}\GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}\GLOBAL\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}\GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}\GLOBAL\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}\GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}\GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33} (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}\GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL" (type 1, 106 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Control (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters [FriendlyName] = "BDA MPE Filter" (type 1, 15 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&GLOBAL\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL" (type 1, 106 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Control (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [FriendlyName] = "BDA Slip De-Framer" (type 1, 19 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL" (type 1, 106 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Control (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters [FriendlyName] = "BDA IP Sink" (type 1, 12 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL" (type 1, 106 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Control (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters [FriendlyName] = "CC Decoder" (type 1, 11 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL" (type 1, 106 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Control (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters [FriendlyName] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL" (type 1, 106 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Control (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters (key)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters [FriendlyName] = "WST Codec" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC} (key)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL (key)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [HardwareID] = "SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Driver] = "Media\0004" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [DeviceDesc] = "BDA MPE Filter" (type 1, 15 bytes)
+    removed: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51} (key)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL (key)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [HardwareID] = "SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}" (type 1, 42 bytes)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Serial] = type 3, 8 bytes: 02 00 00 00 00 00 00 00
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Driver] = "Media\0005" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [DeviceDesc] = "BDA IPSink" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A} (key)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL (key)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [HardwareID] = "SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}" (type 1, 42 bytes)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Driver] = "Media\0006" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [DeviceDesc] = "BDA Slip De-Framer" (type 1, 19 bytes)
+    removed: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E} (key)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL (key)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [HardwareID] = "SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}" (type 1, 42 bytes)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Driver] = "Media\0007" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [DeviceDesc] = "Closed Caption Decoder" (type 1, 23 bytes)
+    removed: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F} (key)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL (key)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [HardwareID] = "SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}" (type 1, 42 bytes)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Driver] = "Media\0008" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [DeviceDesc] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+    removed: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL (key)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [HardwareID] = "SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}" (type 1, 42 bytes)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Driver] = "Media\0009" (type 1, 11 bytes)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [DeviceDesc] = "World Standard Teletext Codec" (type 1, 30 bytes)
+    removed: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+from no keys
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\Software\CLASSES\CLSID\{FD0A5AF3-B41D-11d2-9C95-00C04F7971E0} [] = "IBDA_DeviceControl" (type 1, 19 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{FD0A5AF3-B41D-11d2-9C95-00C04F7971E0}\InprocServer32 [] = "C:\WINDOWS\SYSTEM\BDAPLGIN.AX" (type 1, 30 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{0DED49D5-A8B7-4d5d-97A1-12B0C195874D} [] = "IBDA_PinControl" (type 1, 16 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{0DED49D5-A8B7-4d5d-97A1-12B0C195874D}\InprocServer32 [] = "C:\WINDOWS\SYSTEM\BDAPLGIN.AX" (type 1, 30 bytes)
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6975D2900
+    removed: file C:\WINDOWS\SYSTEM.INI, 1771 bytes, written 01DD91C6785E9700
+    removed: file C:\WINDOWS\WIN386.SWP, 79691776 bytes, written 01DD91C67D234B00
+    removed: file C:\WINDOWS\INF\mpe.PNF, 6204 bytes, written 01DD8A7995CE8B00
+    added: HKLM\Software\CLASSES\CLSID\{FD0A5AF3-B41D-11d2-9C95-00C04F7971E0} [] = "BDA Device Control Plug-in" (type 1, 27 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{FD0A5AF3-B41D-11d2-9C95-00C04F7971E0}\InprocServer32 [] = "BdaPlgin.ax" (type 1, 12 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{0DED49D5-A8B7-4d5d-97A1-12B0C195874D} [] = "BDA Device Control Plug-in" (type 1, 27 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{0DED49D5-A8B7-4d5d-97A1-12B0C195874D}\InprocServer32 [] = "BdaPlgin.ax" (type 1, 12 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [DevLoader] = "*ntkern" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [NTMPDriver] = "MPE.sys" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [InfPath] = "MPE.INF" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [InfSection] = "MPE" (type 1, 4 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [DriverDesc] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0014 [MatchingDeviceId] = "SW\{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\GLOBAL\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC} (key)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL (key)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [HardwareID] = "SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Driver] = "Media\0014" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [DeviceDesc] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6B2C83400
+    added: file C:\WINDOWS\SYSTEM.INI, 1733 bytes, written 01DD91C6B2C83400
+    added: file C:\WINDOWS\WIN386.SWP, 83886080 bytes, written 01DD91C6B2C83400
+    added: file C:\WINDOWS\INF\mpe.PNF, 6204 bytes, written 01DD91C6B2C83400
+from no keys
+  command "{D84D449B-62FB-4ebb-B969-5183ED3DFB51},GLOBAL,{71985F4A-1CA1-11d3-9CC8-00C04F7971E0},C:\WINDOWS\INF\streamip.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [] = "BDA Receiver Component" (type 1, 23 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [FriendlyName] = "BDA Receiver Component" (type 1, 23 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0} [RefCount] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\NTKern [NextLUID] = type 3, 8 bytes: 03 00 00 00 00 00 00 00
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6B2C83400
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C67D234B00
+    removed: file C:\WINDOWS\INF\streamip.PNF, 8580 bytes, written 01DD8A7995CE8B00
+    added: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [] = "BDA Receiver Components" (type 1, 24 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [FriendlyName] = "BDA Receiver Components" (type 1, 24 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [DevLoader] = "*ntkern" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [NTMPDriver] = "StreamIP.sys" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [InfPath] = "STREAMIP.INF" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [InfSection] = "StreamIP.Device" (type 1, 16 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [DriverDesc] = "BDA IPSink" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0015 [MatchingDeviceId] = "SW\{D84D449B-62FB-4ebb-B969-5183ED3DFB51}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}\GLOBAL\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0} [RefCount] = dword 00000002
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\##.#0000000000000000#{71985f4a-1ca1-11d3-9cc8-00c04f7971e0}\#{d84d449b-62fb-4ebb-b969-5183ed3dfb51}&GLOBAL\Device Parameters [FriendlyName] = "BDA IP Sink" (type 1, 12 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2} [DeviceInstance] = "SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL" (type 1, 49 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2}\#GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2}\#GLOBAL [SymbolicLink] = "\\.\0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2}\GLOBAL" (type 1, 67 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2}\#GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2}\#GLOBAL\Control [Linked] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{3F4DC8E2-4050-11D3-8F4B-00C04F7971E2}\##.#0000000000000003#{3f4dc8e2-4050-11d3-8f4b-00c04f7971e2}\#GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\NTKern [NextLUID] = type 3, 8 bytes: 04 00 00 00 00 00 00 00
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51} (key)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL (key)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [HardwareID] = "SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Serial] = type 3, 8 bytes: 03 00 00 00 00 00 00 00
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Driver] = "Media\0015" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [DeviceDesc] = "BDA IPSink" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{D84D449B-62FB-4EBB-B969-5183ED3DFB51}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6BEB3F600
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6BEB3F600
+    added: file C:\WINDOWS\INF\streamip.PNF, 8580 bytes, written 01DD91C6B8BE1500
+from no keys
+  command "{03884CB6-E89A-4deb-B69E-8DC621686E6A},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\slip.inf,VBIcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [] = "BDA Receiver Components" (type 1, 24 bytes)
+    removed: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [FriendlyName] = "BDA Receiver Components" (type 1, 24 bytes)
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} [RefCount] = dword 00000002
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6BEB3F600
+    removed: file C:\WINDOWS\INF\slip.PNF, 6796 bytes, written 01DD8A7995CE8B00
+    added: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [] = "BDA Receiver Component" (type 1, 23 bytes)
+    added: HKLM\Software\CLASSES\CLSID\{DA4E3DA0-D07D-11d0-BD50-00A0C911CE86}\Instance\{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0} [FriendlyName] = "BDA Receiver Component" (type 1, 23 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [DevLoader] = "*NTKERN" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [NTMPDriver] = "SLIP.sys" (type 1, 9 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [InfPath] = "SLIP.INF" (type 1, 9 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [InfSection] = "SLIP" (type 1, 5 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [DriverDesc] = "BDA Slip De-Framer" (type 1, 19 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0016 [MatchingDeviceId] = "SW\{03884CB6-E89A-4deb-B69E-8DC621686E6A}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{03884cb6-e89a-4deb-b69e-8dc621686e6a}\GLOBAL\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} [RefCount] = dword 00000003
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [FriendlyName] = "BDA Slip De-Framer" (type 1, 19 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{03884cb6-e89a-4deb-b69e-8dc621686e6a}&GLOBAL\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A} (key)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL (key)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [HardwareID] = "SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Driver] = "Media\0016" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [DeviceDesc] = "BDA Slip De-Framer" (type 1, 19 bytes)
+    added: HKLM\Enum\SW\{03884CB6-E89A-4DEB-B69E-8DC621686E6A}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6BFE52300
+    added: file C:\WINDOWS\INF\slip.PNF, 6796 bytes, written 01DD91C6BFE52300
+from no keys
+  command "{562370a8-f8dd-11d2-bc64-00a0c95ec22e},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\CCDECODE.inf,CCDECODE.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f} [RefCount] = dword 00000003
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6BFE52300
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6BEB3F600
+    removed: file C:\WINDOWS\INF\CCDECODE.PNF, 7028 bytes, written 01DD8A7996FFB800
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [DevLoader] = "*NTKERN" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [NTMPDriver] = "CCDECODE.sys" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [InfPath] = "CCDECODE.INF" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [InfSection] = "CCDECODE" (type 1, 9 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [DriverDesc] = "Closed Caption Decoder" (type 1, 23 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0017 [MatchingDeviceId] = "SW\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f} [RefCount] = dword 00000004
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{562370a8-f8dd-11d2-bc64-00a0c95ec22e}&GLOBAL\Device Parameters [FriendlyName] = "CC Decoder" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E} (key)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL (key)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [HardwareID] = "SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Driver] = "Media\0017" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [DeviceDesc] = "Closed Caption Decoder" (type 1, 23 bytes)
+    added: HKLM\Enum\SW\{562370A8-F8DD-11D2-BC64-00A0C95EC22E}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6C5DB0400
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6C70C3100
+    added: file C:\WINDOWS\INF\CCDECODE.PNF, 7028 bytes, written 01DD91C6C5DB0400
+from no keys
+  command "{07DAD662-22F1-11d1-A9F4-00C04FBBDE8F},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\NABTSFEC.inf,NABTSFEC.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f} [RefCount] = dword 00000004
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6C5DB0400
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6C70C3100
+    removed: file C:\WINDOWS\INF\NABTSFEC.PNF, 7020 bytes, written 01DD8A799830E500
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [DevLoader] = "*NTKERN" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [NTMPDriver] = "NABTSFEC.sys" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [InfPath] = "NABTSFEC.INF" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [InfSection] = "NABTSFEC" (type 1, 9 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [DriverDesc] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0018 [MatchingDeviceId] = "SW\{07DAD662-22F1-11d1-A9F4-00C04FBBDE8F}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f} [RefCount] = dword 00000005
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{07dad662-22f1-11d1-a9f4-00c04fbbde8f}&GLOBAL\Device Parameters [FriendlyName] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F} (key)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL (key)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [HardwareID] = "SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Driver] = "Media\0018" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [DeviceDesc] = "NABTS/FEC VBI Codec" (type 1, 20 bytes)
+    added: HKLM\Enum\SW\{07DAD662-22F1-11D1-A9F4-00C04FBBDE8F}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6CD021200
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6CD021200
+    added: file C:\WINDOWS\INF\NABTSFEC.PNF, 7020 bytes, written 01DD91C6CD021200
+from no keys
+  command "{70BC06E0-5666-11d3-A184-00105AEF9F33},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\WSTCODEC.inf,WSTCODEC.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f} [RefCount] = dword 00000005
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6CD021200
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6CD021200
+    removed: file C:\WINDOWS\INF\WSTCODEC.PNF, 6744 bytes, written 01DD8A799830E500
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [DevLoader] = "*NTKERN" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [NTMPDriver] = "WSTCODEC.SYS" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [InfPath] = "WSTCODEC.INF" (type 1, 13 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [InfSection] = "WSTCODEC" (type 1, 9 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [DriverDesc] = "World Standard Teletext Codec" (type 1, 30 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0019 [MatchingDeviceId] = "SW\{70BC06E0-5666-11d3-A184-00105AEF9F33}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{70bc06e0-5666-11d3-a184-00105aef9f33}\GLOBAL\{07dad660-22f1-11d1-a9f4-00c04fbbde8f} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f} [RefCount] = dword 00000006
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\##.#0000000000000000#{07dad660-22f1-11d1-a9f4-00c04fbbde8f}\#{70bc06e0-5666-11d3-a184-00105aef9f33}&GLOBAL\Device Parameters [FriendlyName] = "WST Codec" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33} (key)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL (key)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [HardwareID] = "SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Driver] = "Media\0019" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [DeviceDesc] = "World Standard Teletext Codec" (type 1, 30 bytes)
+    added: HKLM\Enum\SW\{70BC06E0-5666-11D3-A184-00105AEF9F33}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6D2F7F300
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6D2F7F300
+    added: file C:\WINDOWS\INF\WSTCODEC.PNF, 6744 bytes, written 01DD91C6D2F7F300
+once more
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6D2F7F300
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6D2F7F300
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6DA1F0100
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6DA1F0100
+once more
+  command "{D84D449B-62FB-4ebb-B969-5183ED3DFB51},GLOBAL,{71985F4A-1CA1-11d3-9CC8-00C04F7971E0},C:\WINDOWS\INF\streamip.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+once more
+  command "{03884CB6-E89A-4deb-B69E-8DC621686E6A},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\slip.inf,VBIcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+once more
+  command "{562370a8-f8dd-11d2-bc64-00a0c95ec22e},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\CCDECODE.inf,CCDECODE.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+once more
+  command "{07DAD662-22F1-11d1-A9F4-00C04FBBDE8F},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\NABTSFEC.inf,NABTSFEC.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+once more
+  command "{70BC06E0-5666-11d3-A184-00105AEF9F33},GLOBAL,{07DAD660-22F1-11d1-A9F4-00C04FBBDE8F},C:\WINDOWS\INF\WSTCODEC.inf,WSTCODEC.Interface.Install"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+an empty command
+  command ""
+  returned, EAX 00000001, stack left 0, last error 8
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6DA1F0100
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6FDE24700
+the device ID only
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC}"
+  returned, EAX 00000001, stack left 0, last error 8
+    no change (54016 lines)
+no section
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+an inf that isn't there
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\NOPE.INF,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C6FDE24700
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C70FC3EA00
+a section the inf doesn't have
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,NoSuchSection"
+  returned, EAX 00000001, stack left 0, last error 0
+    no change (54016 lines)
+a device ID that isn't a GUID
+  command "{8E60217D},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 4660
+    removed: file C:\WINDOWS\WIN386.SWP, 83886080 bytes, written 01DD91C6B2C83400
+    added: file C:\WINDOWS\WIN386.SWP, 79691776 bytes, written 01DD91C71CE0D900
+an interface class that isn't a GUID
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},GLOBAL,{FD0A5AF4},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 4660
+    no change (54016 lines)
+another reference string
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC},OTHER,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} [RefCount] = dword 00000003
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C70FC3EA00
+    removed: file C:\WINDOWS\WIN386.SWP, 79691776 bytes, written 01DD91C71CE0D900
+    removed: file C:\WINDOWS\INF\mpe.PNF, 6204 bytes, written 01DD91C6B2C83400
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [DevLoader] = "*ntkern" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [NTMPDriver] = "MPE.sys" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [DriverUsesSWEnumToLoad] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [OkToHibernate] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [DontSuspendIfStreamsAreRunning] = type 3, 1 bytes: 01
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [InfPath] = "MPE.INF" (type 1, 8 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [InfSection] = "MPE" (type 1, 4 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [ProviderName] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [DriverDate] = " 5-28-2004" (type 1, 11 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [DriverDesc] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\MEDIA\0020 [MatchingDeviceId] = "SW\{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\OTHER (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}\OTHER\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} (key)
+    added: HKLM\System\CurrentControlSet\Control\ASD\Prob\{CF2524C0-29AE-11CF-97EA-00AA0034319D} [SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER] = type 3, 1 bytes: 00
+    added: HKLM\System\CurrentControlSet\Control\ASD\Prob\{9B4E7760-3196-11CF-97EA-00AA0034319D} [SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER] = type 3, 1 bytes: 00
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0} [RefCount] = dword 00000004
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER [SymbolicLink] = "\\.\0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER" (type 1, 105 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER\Device Parameters [FriendlyName] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\##.#0000000000000000#{fd0a5af4-b41d-11d2-9c95-00c04f7971e0}\#{8e60217d-a2ee-47f8-b0c5-0f44c55f66dc}&OTHER\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER (key)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [HardwareID] = "SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [ClassGUID] = "{4d36e96c-e325-11ce-bfc1-08002be10318}" (type 1, 39 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [Class] = "Media" (type 1, 6 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [Driver] = "Media\0020" (type 1, 11 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [Mfg] = "Microsoft" (type 1, 10 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [DeviceDesc] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{8E60217D-A2EE-47F8-B0C5-0F44C55F66DC}\OTHER [ConfigFlags] = type 3, 4 bytes: 00 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C728CC9B00
+    added: file C:\WINDOWS\WIN386.SWP, 83886080 bytes, written 01DD91C728CC9B00
+    added: file C:\WINDOWS\INF\mpe.PNF, 6204 bytes, written 01DD91C728CC9B00
+spaces after the commas
+  command "{8E60217D-A2EE-47f8-B0C5-0F44C55F66DC}, GLOBAL, {FD0A5AF4-B41D-11d2-9C95-00C04F7971E0}, C:\WINDOWS\INF\mpe.inf, BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 4660
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C728CC9B00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C6DA1F0100
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C72EC27C00
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C72EC27C00
+new: the MPE line's inf and section, class X
+  command "{0D51C1A0-0001-4C11-9A00-000000000001},GLOBAL,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C72EC27C00
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000001} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000001}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000001}\GLOBAL\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [DeviceInstance] = "ROOT\SWENUM\0000" (type 1, 17 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Device Parameters [FriendlyName] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001} (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [HardwareID] = "SW\{0D51C1A0-0001-4C11-9A00-000000000001}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [Class] = "Unknown" (type 1, 8 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [DeviceDesc] = "Unknown Device" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 40 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C734B85D00
+new: an inf that isn't there
+  command "{0D51C1A0-0001-4C11-9A00-000000000002},GLOBAL,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\NOPE.INF,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2773024 bytes, written 01DD91C734B85D00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C72EC27C00
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000002} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000002}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000002}\GLOBAL\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\Control [Linked] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000001}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002} (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [HardwareID] = "SW\{0D51C1A0-0001-4C11-9A00-000000000002}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [Class] = "Unknown" (type 1, 8 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [DeviceDesc] = "Unknown Device" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 40 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C73BDF6B00
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C73BDF6B00
+new: a section the inf doesn't have
+  command "{0D51C1A0-0001-4C11-9A00-000000000003},GLOBAL,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\mpe.inf,NoSuchSection"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C73BDF6B00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C73BDF6B00
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000003} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000003}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000003}\GLOBAL\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000002}&GLOBAL\Control [Linked] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL\Device Parameters (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000002}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003} (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [HardwareID] = "SW\{0D51C1A0-0001-4C11-9A00-000000000003}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [Class] = "Unknown" (type 1, 8 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [DeviceDesc] = "Unknown Device" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 40 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C741D54C00
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C741D54C00
+new: four fields, no section
+  command "{0D51C1A0-0001-4C11-9A00-000000000004},GLOBAL,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\mpe.inf"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C741D54C00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C741D54C00
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000004} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000004}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000004}\GLOBAL\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000003}&GLOBAL\Control [Linked] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL\Device Parameters (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000003}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004} (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [HardwareID] = "SW\{0D51C1A0-0001-4C11-9A00-000000000004}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [Class] = "Unknown" (type 1, 8 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [DeviceDesc] = "Unknown Device" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 40 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C747CB2D00
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C748FC5A00
+new: three fields, no inf
+  command "{0D51C1A0-0001-4C11-9A00-000000000005},GLOBAL,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D}"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL\Control [Linked] = dword 00000001
+    removed: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C747CB2D00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C748FC5A00
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000005} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000005}\GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000005}\GLOBAL\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000004}&GLOBAL\Control [Linked] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL [SymbolicLink] = "\\.\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL\Control [Linked] = dword 00000001
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000004}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005} (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [HardwareID] = "SW\{0D51C1A0-0001-4C11-9A00-000000000005}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [Class] = "Unknown" (type 1, 8 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [DeviceDesc] = "Unknown Device" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 40 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C74EF23B00
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C74EF23B00
+new: two fields
+  command "{0D51C1A0-0001-4C11-9A00-000000000006},GLOBAL"
+  returned, EAX 00000001, stack left 0, last error 8
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL\Control [Linked] = dword 00000001
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C74EF23B00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C74EF23B00
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000005}&GLOBAL\Control [Linked] = dword 00000000
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C756194900
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C756194900
+new: a sixth field
+  command "{0D51C1A0-0001-4C11-9A00-000000000007},GLOBAL,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\mpe.inf,BDAcodec,more"
+  returned, EAX 00000001, stack left 0, last error 4660
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C756194900
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C75D405700
+new: the reference string in lower case
+  command "{0D51C1A0-0001-4C11-9A00-000000000008},global,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 0
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000000
+    removed: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C75D405700
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000008} (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000008}\global (key)
+    added: HKLM\System\CurrentControlSet\Services\Class\System\0001\Devices\{0d51c1a0-0001-4c11-9a00-000000000008}\global\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global [SymbolicLink] = "\\.\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\{0d51c1a0-0001-4c11-9a00-000000000008}&global" (type 1, 106 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Control (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Control [Linked] = dword 00000001
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Device Parameters (key)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Device Parameters [CLSID] = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}" (type 1, 39 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Device Parameters [FriendlyName] = "BDA MPE Filter" (type 1, 15 bytes)
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Device Parameters [Merit] = type 3, 4 bytes: 00 00 60 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000005}\GLOBAL [Capabilities] = type 3, 4 bytes: B0 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008} (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008}\GLOBAL (key)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008}\GLOBAL [Capabilities] = type 3, 4 bytes: 14 00 00 00
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008}\GLOBAL [HardwareID] = "SW\{0D51C1A0-0001-4C11-9A00-000000000008}" (type 1, 42 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008}\GLOBAL [Class] = "Unknown" (type 1, 8 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008}\GLOBAL [DeviceDesc] = "Unknown Device" (type 1, 15 bytes)
+    added: HKLM\Enum\SW\{0D51C1A0-0001-4C11-9A00-000000000008}\GLOBAL [ConfigFlags] = type 3, 4 bytes: 40 00 00 00
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C760D3DE00
+new: an empty reference string
+  command "{0D51C1A0-0001-4C11-9A00-000000000009},,{6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\WINDOWS\INF\mpe.inf,BDAcodec"
+  returned, EAX 00000001, stack left 0, last error 4660
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000001
+    removed: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Control [Linked] = dword 00000001
+    removed: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C760D3DE00
+    removed: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C756194900
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d} [RefCount] = dword 00000000
+    added: HKLM\System\CurrentControlSet\Control\DeviceClasses\{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\##.#0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}\#{0d51c1a0-0001-4c11-9a00-000000000008}&global\Control [Linked] = dword 00000000
+    added: file C:\WINDOWS\SYSTEM.DAT, 2777120 bytes, written 01DD91C767FAEC00
+    added: file C:\WINDOWS\USER.DAT, 106528 bytes, written 01DD91C767FAEC00
+new: the BDA receivers' class
+  command "{0D51C1A0-0001-4C11-9A00-00000000000D},GLOBAL,{FD0A5AF4-B41D-11d2-9C95-00C04F7971E0},C:\WINDOWS\INF\mpe.inf,BDAcodec"

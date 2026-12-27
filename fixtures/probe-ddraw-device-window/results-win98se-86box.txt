@@ -1,0 +1,153 @@
+version C0000A04
+Welcome window closed
+  1 WM_SIZE w 00000000 l 00F00140 iconic 0
+  2 WM_MOVE w 00000000 l 00000000 iconic 0
+  3 WM_SHOWWINDOW w 00000001 l 00000000 iconic 0
+  4 WM_WINDOWPOSCHANGING w 00000000 l 0063F966 iconic 0
+  5 WM_WINDOWPOSCHANGING w 00000000 l 0063F84A iconic 0
+  6 WM_ACTIVATEAPP w 00000001 l FFFE977B iconic 0
+  7 WM_NCACTIVATE w 00000001 l 00000000 iconic 0
+  8 WM_ACTIVATE w 00000001 l 00000000 iconic 0
+  9 WM_SETFOCUS w 00000000 l 00000000 iconic 0
+  10 WM_WINDOWPOSCHANGED w 00000000 l 0063F9A2 iconic 0
+== 291h, then another program takes the activation
+  11 WM_WINDOWPOSCHANGING w 00000000 l 0063F94E iconic 0
+SetCooperativeLevel 291h:
+  12 WM_WINDOWPOSCHANGING w 00000000 l 0063F7F2 iconic 0
+  13 WM_NCACTIVATE w 00000000 l 00000188 iconic 0
+  14 WM_ACTIVATE w 00000000 l 00000188 iconic 0
+  15 WM_WINDOWPOSCHANGING w 00000000 l 0063F730 iconic 0
+  16 WM_KILLFOCUS w 00000188 l 00000000 iconic 0
+  17 WM_WINDOWPOSCHANGING w 00000000 l 0063F3BA iconic 0
+  18 WM_NCACTIVATE w 00000001 l 00000188 iconic 0
+  19 WM_ACTIVATE w 00000001 l 00000188 iconic 0
+  20 WM_SETFOCUS w 00000188 l 00000000 iconic 0
+  21 WM_KILLFOCUS w 00000180 l 00000000 iconic 0
+  22 WM_SETFOCUS w 00000180 l 00000000 iconic 0
+  23 WM_WINDOWPOSCHANGED w 00000000 l 0063F82E iconic 0
+  24 WM_WINDOWPOSCHANGING w 00000000 l 0063F87E iconic 0
+  25 WM_NCACTIVATE w 00000000 l 00000188 iconic 0
+  26 WM_ACTIVATE w 00000000 l 00000188 iconic 0
+  27 WM_KILLFOCUS w 00000188 l 00000000 iconic 0
+  28 WM_WINDOWPOSCHANGING w 00000000 l 0063F4DA iconic 0
+  29 WM_NCACTIVATE w 00000001 l 00000188 iconic 0
+  30 WM_ACTIVATE w 00000001 l 00000188 iconic 0
+  31 WM_SETFOCUS w 00000188 l 00000000 iconic 0
+  32 WM_KILLFOCUS w 00000180 l 00000000 iconic 0
+  33 WM_SETFOCUS w 00000180 l 00000000 iconic 0
+SetCooperativeLevel 00000000
+program's window 00000180, device window 00000188
+  window 00000188 class "DirectDrawDeviceWnd" visible 1
+  window 00000180 class "DDDEV" visible 1
+after 291h: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-640,480 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+SendMessage device window WM_MOUSEACTIVATE (HTCLIENT, WM_LBUTTONDOWN):
+WM_MOUSEACTIVATE 1
+after WM_MOUSEACTIVATE: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-640,480 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+SetDisplayMode 800x600x16:
+  34 WM_WINDOWPOSCHANGING w 00000000 l 0063F09E iconic 0
+  35 WM_DISPLAYCHANGE w 00000010 l 02580320 iconic 0
+SetDisplayMode 00000000
+primary 00000000
+after SetDisplayMode: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-800,600 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+CreateProcess NOTEPAD:
+  36 WM_NCACTIVATE w 00000000 l 00000000 iconic 0
+  37 WM_ACTIVATE w 00000000 l 00000000 iconic 0
+  38 WM_DISPLAYCHANGE w 00000008 l 01E00280 iconic 0
+  39 WM_KILLFOCUS w 00000000 l 00000000 iconic 0
+  40 WM_WINDOWPOSCHANGING w 00000000 l 0063F5D0 iconic 1
+  41 WM_WINDOWPOSCHANGED w 00000000 l 0063F60C iconic 1
+  42 WM_MOVE w 00000000 l 0BB80BB8 iconic 1
+  43 WM_SIZE w 00000001 l 00000000 iconic 1
+  44 WM_ACTIVATEAPP w 00000000 l FFFEB557 iconic 1
+Notepad in front: foreground class "Notepad"
+  program's window: foreground 0 active 0 focus 0 iconic 1 visible 1 rect 3000,3000-3160,3024 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 0 rect 0,0-640,480 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+Restore, Notepad in front: 8876024B
+close Notepad:
+  45 WM_NCACTIVATE w 00200001 l 00000000 iconic 1
+  46 WM_ACTIVATE w 00200001 l 00000000 iconic 1
+Notepad closed: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 0 iconic 1 visible 1 rect 3000,3000-3160,3024 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 0 rect 0,0-640,480 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+Restore, Notepad closed: 8876024B
+SetForegroundWindow the program's window:
+SetForegroundWindow 0
+program's window in front: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 0 iconic 1 visible 1 rect 3000,3000-3160,3024 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 0 rect 0,0-640,480 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+Restore, program's window in front: 8876024B
+ShowWindow SW_RESTORE the program's window:
+  47 WM_QUERYOPEN w 00000000 l 00000000 iconic 1
+  48 WM_WINDOWPOSCHANGING w 00000000 l 0063F8FC iconic 0
+  49 WM_WINDOWPOSCHANGED w 00000000 l 0063F938 iconic 0
+  50 WM_MOVE w 00000000 l 00000000 iconic 0
+  51 WM_SIZE w 00000000 l 00F00140 iconic 0
+  52 WM_SETFOCUS w 00000000 l 00000000 iconic 0
+  53 WM_ACTIVATE w 00000001 l 00000000 iconic 0
+  54 WM_WINDOWPOSCHANGING w 00000000 l 0063EF8A iconic 0
+  55 WM_DISPLAYCHANGE w 00000010 l 02580320 iconic 0
+  56 WM_WINDOWPOSCHANGING w 00000000 l 0063F772 iconic 0
+  57 WM_ACTIVATEAPP w 00000001 l FFFE8C37 iconic 0
+  58 WM_WINDOWPOSCHANGING w 00000000 l 0063F776 iconic 0
+program's window restored: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-800,600 topmost 1 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+Restore, program's window restored: 00000000
+SetCooperativeLevel DDSCL_NORMAL:
+SetCooperativeLevel 00000000
+  59 WM_DISPLAYCHANGE w 00000008 l 01E00280 iconic 0
+released: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc the class's (window's 004011B0, class's 004011B0)
+  device window: none
+== 295h, then SetDisplayMode
+  60 WM_WINDOWPOSCHANGING w 00000000 l 0063FA12 iconic 0
+  61 WM_WINDOWPOSCHANGING w 00000000 l 0063F8B6 iconic 0
+  62 WM_NCACTIVATE w 00000000 l 00000194 iconic 0
+  63 WM_ACTIVATE w 00000000 l 00000194 iconic 0
+  64 WM_WINDOWPOSCHANGING w 00000000 l 0063F7F4 iconic 0
+  65 WM_KILLFOCUS w 00000194 l 00000000 iconic 0
+  66 WM_WINDOWPOSCHANGING w 00000000 l 0063F47E iconic 0
+  67 WM_NCACTIVATE w 00000001 l 00000194 iconic 0
+  68 WM_ACTIVATE w 00000001 l 00000194 iconic 0
+  69 WM_SETFOCUS w 00000194 l 00000000 iconic 0
+  70 WM_KILLFOCUS w 00000180 l 00000000 iconic 0
+  71 WM_SETFOCUS w 00000180 l 00000000 iconic 0
+  72 WM_NCACTIVATE w 00000000 l 00000194 iconic 0
+  73 WM_ACTIVATE w 00000000 l 00000194 iconic 0
+  74 WM_KILLFOCUS w 00000194 l 00000000 iconic 0
+  75 WM_WINDOWPOSCHANGING w 00000000 l 0063F59E iconic 0
+  76 WM_NCACTIVATE w 00000001 l 00000194 iconic 0
+  77 WM_ACTIVATE w 00000001 l 00000194 iconic 0
+  78 WM_SETFOCUS w 00000194 l 00000000 iconic 0
+  79 WM_KILLFOCUS w 00000180 l 00000000 iconic 0
+  80 WM_SETFOCUS w 00000180 l 00000000 iconic 0
+SetCooperativeLevel 295h 00000000
+after 295h: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-640,480 topmost 0 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+  81 WM_DISPLAYCHANGE w 00000010 l 02580320 iconic 0
+SetDisplayMode 800x600x16 00000000
+after SetDisplayMode: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-640,480 topmost 0 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+  82 WM_DISPLAYCHANGE w 00000008 l 01E00280 iconic 0
+RestoreDisplayMode 00000000
+after RestoreDisplayMode: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc in DDRAW (window's BAAB8159, class's 004011B0)
+  device window: foreground 0 active 0 focus 0 iconic 0 visible 1 rect 0,0-640,480 topmost 0 proc in DDRAW (window's BAAB87FB, class's BAAB87FB)
+released: foreground class "DDDEV"
+  program's window: foreground 1 active 1 focus 1 iconic 0 visible 1 rect 0,0-320,240 topmost 0 proc the class's (window's 004011B0, class's 004011B0)
+  device window: none
+  83 WM_WINDOWPOSCHANGING w 00000000 l 0063FA3C iconic 0
+  84 WM_WINDOWPOSCHANGED w 00000000 l 0063FA78 iconic 0
+  85 WM_NCACTIVATE w 00000000 l 00000000 iconic 0
+  86 WM_ACTIVATE w 00000000 l 00000000 iconic 0
+  87 WM_ACTIVATEAPP w 00000000 l FFFE977B iconic 0
+  88 WM_KILLFOCUS w 00000000 l 00000000 iconic 0
+done

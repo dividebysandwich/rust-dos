@@ -1,0 +1,20 @@
+ABSRW: DS=0507 SS=0507 buf at 0507:023E
+INT 25h D: count form: CF=0 AX=0003 SP moved by 0, top word 0507
+  buf 00-0F: CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC
+  buf 10-17: CC CC CC CC CC CC CC CC  1FE: CC CC  200: CC
+INT 25h D: packet form: CF=0 AX=0003 SP moved by 0, top word 0507
+  buf 00-0F: CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC
+  buf 10-17: CC CC CC CC CC CC CC CC  1FE: CC CC  200: CC
+INT 25h C: count form: CF=0 AX=0002 SP moved by 0, top word 0507
+  buf 00-0F: CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC
+  buf 10-17: CC CC CC CC CC CC CC CC  1FE: CC CC  200: CC
+INT 25h C: packet form: CF=0 AX=0002 SP moved by 0, top word 0507
+  buf 00-0F: CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC
+  buf 10-17: CC CC CC CC CC CC CC CC  1FE: CC CC  200: CC
+INT 25h Z: count form: CF=0 AX=0019 SP moved by 0, top word 0507
+  buf 00-0F: CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC
+  buf 10-17: CC CC CC CC CC CC CC CC  1FE: CC CC  200: CC
+INT 26h Z: count form: CF=0 AX=0019 SP moved by 0, top word 0507
+  buf 00-0F: CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC
+  buf 10-17: CC CC CC CC CC CC CC CC  1FE: CC CC  200: CC
+done

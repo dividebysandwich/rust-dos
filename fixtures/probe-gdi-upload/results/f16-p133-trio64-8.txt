@@ -1,0 +1,49 @@
+interface=win16
+desktop=640x480 bpp=8 rastercaps=efb9 sizepalette=256
+bench passes=6097 ms=2000
+fail_rgb8_start_past rep=0 calls=20000 ms=140 ns_per_call=7000 returned=0 pixel=00ffffff
+fail_rgb8_start_past rep=1 calls=20000 ms=140 ns_per_call=7000 returned=0 pixel=00ffffff
+fail_rgb24_start_past rep=0 calls=20000 ms=138 ns_per_call=6900 returned=0 pixel=00ffffff
+fail_rgb24_start_past rep=1 calls=20000 ms=138 ns_per_call=6900 returned=0 pixel=00ffffff
+fail_rle8_start_past rep=0 calls=20000 ms=136 ns_per_call=6800 returned=0 pixel=00ffffff
+fail_rle8_start_past rep=1 calls=20000 ms=136 ns_per_call=6800 returned=0 pixel=00ffffff
+fail_rgb8_narrower rep=0 calls=20000 ms=159 ns_per_call=7950 returned=0 pixel=00187be7
+fail_rgb8_narrower rep=1 calls=20000 ms=159 ns_per_call=7950 returned=0 pixel=00187be7
+fail_rgb24_narrower rep=0 calls=20000 ms=157 ns_per_call=7850 returned=0 pixel=00187be7
+fail_rgb24_narrower rep=1 calls=20000 ms=157 ns_per_call=7850 returned=0 pixel=00187be7
+fail_rle8_narrower rep=0 calls=20000 ms=156 ns_per_call=7800 returned=0 pixel=00187be7
+fail_rle8_narrower rep=1 calls=20000 ms=155 ns_per_call=7750 returned=0 pixel=00187be7
+fail_rgb8_shorter rep=0 calls=20000 ms=139 ns_per_call=6950 returned=0 pixel=00000000
+fail_rgb8_shorter rep=1 calls=20000 ms=139 ns_per_call=6950 returned=0 pixel=00000000
+fail_rgb24_shorter rep=0 calls=20000 ms=136 ns_per_call=6800 returned=0 pixel=00000000
+fail_rgb24_shorter rep=1 calls=20000 ms=136 ns_per_call=6800 returned=0 pixel=00000000
+fail_rle8_shorter rep=0 calls=20000 ms=135 ns_per_call=6750 returned=0 pixel=00000000
+fail_rle8_shorter rep=1 calls=20000 ms=135 ns_per_call=6750 returned=0 pixel=00000000
+fail_rgb8_bitmap16 rep=0 calls=20000 ms=203 ns_per_call=10150 returned=0 pixel=ffffffff
+fail_rgb8_bitmap16 rep=1 calls=20000 ms=202 ns_per_call=10100 returned=0 pixel=ffffffff
+fail_rgb24_bitmap16 rep=0 calls=20000 ms=200 ns_per_call=10000 returned=0 pixel=ffffffff
+fail_rgb24_bitmap16 rep=1 calls=20000 ms=200 ns_per_call=10000 returned=0 pixel=ffffffff
+fail_rle8_bitmap16 rep=0 calls=20000 ms=199 ns_per_call=9950 returned=0 pixel=ffffffff
+fail_rle8_bitmap16 rep=1 calls=20000 ms=199 ns_per_call=9950 returned=0 pixel=ffffffff
+check_after_sizes rep=0 calls=208 ms=506 ns_per_call=2432692 returned=158 pixel=00ffffff
+check_after_sizes rep=1 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+fail_rgb8_lines8000 rep=0 calls=7120 ms=500 ns_per_call=70224 returned=0 pixel=00ffffff
+fail_rgb8_lines8000 rep=1 calls=7116 ms=500 ns_per_call=70264 returned=0 pixel=00ffffff
+check_after_rgb8_lines8000 rep=0 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+check_after_rgb8_lines8000 rep=1 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+fail_rgb24_lines8000 rep=0 calls=20000 ms=388 ns_per_call=19400 returned=0 pixel=00ffffff
+fail_rgb24_lines8000 rep=1 calls=20000 ms=387 ns_per_call=19350 returned=0 pixel=00ffffff
+check_after_rgb24_lines8000 rep=0 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+check_after_rgb24_lines8000 rep=1 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+fail_rle8_lines8000 rep=0 calls=7232 ms=500 ns_per_call=69137 returned=0 pixel=00ffffff
+fail_rle8_lines8000 rep=1 calls=7228 ms=500 ns_per_call=69175 returned=0 pixel=00ffffff
+check_after_rle8_lines8000 rep=0 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+check_after_rle8_lines8000 rep=1 calls=208 ms=505 ns_per_call=2427884 returned=158 pixel=00ffffff
+fail_rle8_linesffff rep=0 calls=3464 ms=500 ns_per_call=144341 returned=0 pixel=00ffffff
+fail_rle8_linesffff rep=1 calls=3460 ms=500 ns_per_call=144508 returned=0 pixel=00ffffff
+check_after_rle8_linesffff rep=0 calls=208 ms=509 ns_per_call=2447115 returned=158 pixel=00ffffff
+check_after_rle8_linesffff rep=1 calls=204 ms=500 ns_per_call=2450980 returned=158 pixel=00ffffff
+enc_runs28_again rep=0 calls=204 ms=500 ns_per_call=2450980 returned=158 pixel=00ffffff
+enc_runs28_again rep=1 calls=204 ms=500 ns_per_call=2450980 returned=158 pixel=00ffffff
+bench passes=6099 ms=2000
+done

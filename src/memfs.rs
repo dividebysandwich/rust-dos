@@ -3,7 +3,9 @@
 //! images, whose trees point at the files' sectors on the disc.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 
 /// The contents of a file: built into the program, or made at startup.
 pub type Bytes = Cow<'static, [u8]>;
@@ -15,6 +17,8 @@ pub enum Node {
     Bytes(Bytes),
     /// A file on the CD image of the drive.
     Extent(crate::cdrom::Extent),
+    /// A file whose contents are fetched when it is first read.
+    Fetched(Rc<Fetched>),
 }
 
 impl Node {
@@ -24,7 +28,78 @@ impl Node {
         match self {
             Node::Bytes(data) => data.len() as u64,
             Node::Extent(extent) => extent.size as u64,
+            Node::Fetched(file) => file.len(),
         }
+    }
+}
+
+/// Fetches a file's contents by its key, or None if it can't.
+pub type Fetch = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
+
+/// A file whose contents come from elsewhere the first time it is read,
+/// and stay in memory from then on: the browser version's server
+/// directories, whose files are downloaded as programs open them. Its
+/// size and DOS time and date are known before that, so listings don't
+/// fetch it.
+pub struct Fetched {
+    size: u64,
+    pub time: u16,
+    pub date: u16,
+    /// What `fetch` is asked for: the file's path on the server.
+    key: String,
+    fetch: Fetch,
+    data: OnceCell<Bytes>,
+}
+
+impl Fetched {
+    pub fn new(key: &str, size: u64, time: u16, date: u16, fetch: Fetch) -> Self {
+        Fetched {
+            size,
+            time,
+            date,
+            key: key.to_string(),
+            fetch,
+            data: OnceCell::new(),
+        }
+    }
+
+    /// The contents, fetched now if they haven't been. A fetch that fails
+    /// is tried again at the next read.
+    ///
+    /// The contents are leaked, to stay in memory as long as the program
+    /// runs, so that each open handle shares them: with `Bytes::Owned`,
+    /// each read of the contents would copy the whole file. Their memory
+    /// isn't given back when the drive is unmounted, which the browser
+    /// version does only when the user ejects it.
+    pub fn data(&self) -> Option<Bytes> {
+        if let Some(data) = self.data.get() {
+            return Some(data.clone());
+        }
+        let fetched = (self.fetch)(&self.key)?;
+        let data: &'static [u8] = Box::leak(fetched.into_boxed_slice());
+        Some(self.data.get_or_init(|| Bytes::Borrowed(data)).clone())
+    }
+
+    /// The contents, if they were fetched already.
+    pub fn fetched(&self) -> Option<&[u8]> {
+        self.data.get().map(|data| &data[..])
+    }
+
+    /// The size the fetched contents have, or before then the size the
+    /// file was listed with.
+    #[allow(clippy::len_without_is_empty)]
+    pub fn len(&self) -> u64 {
+        self.data.get().map_or(self.size, |data| data.len() as u64)
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+impl std::fmt::Debug for Fetched {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Fetched({}, {} bytes)", self.key, self.size)
     }
 }
 
@@ -137,12 +212,21 @@ impl MemFs {
     /// looked for again cut to 8.3, as DOS's calls name a file: DOS cuts
     /// "MM_SLIDER.GXA" to MM_SLIDE.GXA (`fat::canonical_name`).
     pub fn resolve_cut(&self, components: &[&str], cut: bool) -> String {
+        self.resolve_names(components, cut, true)
+    }
+
+    /// Resolve an ordinary DOS path without consulting the long names.
+    pub(crate) fn resolve_short(&self, components: &[&str]) -> String {
+        self.resolve_names(components, true, false)
+    }
+
+    fn resolve_names(&self, components: &[&str], cut: bool, use_long: bool) -> String {
         let mut path = String::new();
         for component in components {
             let upper = Self::join(&path, &component.to_ascii_uppercase());
             let known = |p: &String| self.files.contains_key(p) || self.is_dir(p);
             let long = || {
-                if self.long.is_empty() {
+                if !use_long || self.long.is_empty() {
                     None
                 } else {
                     self.find_long(&path, component)
@@ -176,6 +260,29 @@ impl MemFs {
             .into_iter()
             .map(|(child, _)| Self::join(dir, child))
             .find(same)
+    }
+
+    /// The entries of the directory `dir` that `resolve` finds by their
+    /// long names, as (DOS name, long name): of the entries whose long
+    /// names are the same but for case, the first, as `find_long` takes
+    /// it, where that long name is no entry's DOS name in any case. One
+    /// pass, for a directory of thousands of entries.
+    pub fn found_by_long_name(&self, dir: &str) -> Vec<(String, String)> {
+        let entries = self.list(dir);
+        let dos_names: HashSet<&str> = entries.iter().map(|&(name, _)| name).collect();
+        let mut seen = HashSet::new();
+        let mut found = Vec::new();
+        for (name, _) in entries {
+            let Some(long) = self.long_name(&Self::join(dir, name)) else {
+                continue;
+            };
+            if seen.insert(long.to_lowercase())
+                && !dos_names.contains(long.to_ascii_uppercase().as_str())
+            {
+                found.push((name.to_string(), long.to_string()));
+            }
+        }
+        found
     }
 
     /// The path of the entry `name` of the directory `dir`.
@@ -224,6 +331,28 @@ impl MemFs {
 mod tests {
     use super::*;
 
+    /// A fetched file is fetched once, and each read after that shares
+    /// the same bytes instead of copying them.
+    #[test]
+    fn fetched_contents_are_shared() {
+        let count = Rc::new(std::cell::Cell::new(0));
+        let fetch: Fetch = {
+            let count = count.clone();
+            Rc::new(move |_: &str| {
+                count.set(count.get() + 1);
+                Some(vec![7; 1000])
+            })
+        };
+        let file = Fetched::new("BIG.DAT", 1000, 0, 0x21, fetch);
+        let (first, second) = (file.data().unwrap(), file.data().unwrap());
+        assert!(
+            matches!(first, Bytes::Borrowed(_)),
+            "a read copies the file"
+        );
+        assert_eq!(first.as_ptr(), second.as_ptr());
+        assert_eq!(count.get(), 1);
+    }
+
     #[test]
     fn files_make_their_directories() {
         let mut fs = MemFs::new();
@@ -262,6 +391,61 @@ mod tests {
         assert_eq!(fs.dir_record("DATA\\LEVELS\\ONE.LVL"), None);
         assert!(fs.is_dir("DATA") && fs.is_dir("SOUND"));
         assert_eq!(MemFs::new().dir_record(""), None);
+    }
+
+    /// `found_by_long_name` gives what `resolve` finds by a long name:
+    /// not a long name that is a DOS name, of its own entry or another
+    /// one, and only the first of two the same but for case.
+    #[test]
+    fn found_by_long_name_is_what_resolve_finds() {
+        let mut fs = MemFs::new();
+        let entries = [
+            ("DATA_1\\GAME_01", Some("GAME.EXE")),
+            ("INSTALL_", Some("taken.txt")),
+            // The Kelvin sign is "k" in lower case.
+            ("KELVIN_1", Some("\u{212A}elvin.txt")),
+            ("KELVIN_2", Some("kelvin.TXT")),
+            ("NOLONG.TXT", None),
+            ("README.TXT", Some("ReadMe.txt")),
+            ("SETUP_44", Some("SETUP.EXE")),
+            ("SETUP_45", Some("Setup.exe")),
+            ("TAKEN.TXT", Some("Taken Before.txt")),
+        ];
+        for (path, long) in entries {
+            fs.insert(path, &b""[..]);
+            if let Some(long) = long {
+                fs.set_long_name(path, long);
+            }
+        }
+        fs.set_long_name("DATA_1", "Data");
+        let found = |dir: &str| -> Vec<(String, String)> {
+            let mut found = fs.found_by_long_name(dir);
+            found.sort();
+            found
+        };
+        let pair = |dos: &str, long: &str| (dos.to_string(), long.to_string());
+        assert_eq!(
+            found(""),
+            [
+                pair("DATA_1", "Data"),
+                pair("KELVIN_1", "\u{212A}elvin.txt"),
+                pair("SETUP_44", "SETUP.EXE"),
+                pair("TAKEN.TXT", "Taken Before.txt"),
+            ]
+        );
+        assert_eq!(found("DATA_1"), [pair("GAME_01", "GAME.EXE")]);
+        // Each entry with a long name: resolve finds it by that name just
+        // when found_by_long_name lists it, or when it is its DOS name.
+        for (path, long) in entries.iter().filter_map(|&(p, l)| Some((p, l?))) {
+            let (dir, name) = path.rsplit_once('\\').unwrap_or(("", path));
+            let mut components: Vec<&str> = dir.split('\\').filter(|c| !c.is_empty()).collect();
+            components.push(long);
+            let listed = found(dir).contains(&pair(name, long));
+            let own_dos_name = long.to_ascii_uppercase() == name;
+            let resolved = fs.resolve_cut(&components, true) == path;
+            assert_eq!(resolved, listed || own_dos_name, "{path} {long}");
+        }
+        assert_eq!(fs.resolve_cut(&["data"], true), "DATA_1");
     }
 
     /// A tree without long names, as a CD without Joliet's: DOS's calls

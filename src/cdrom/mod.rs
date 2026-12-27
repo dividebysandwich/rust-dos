@@ -7,7 +7,6 @@ pub mod b6t;
 pub mod ccd;
 #[cfg(feature = "chd")]
 pub mod chd;
-pub mod copylok;
 pub mod cue;
 #[cfg(feature = "cdaudio")]
 pub mod decoded;
@@ -16,7 +15,9 @@ pub mod folder;
 pub mod image;
 pub mod iso9660;
 pub mod mds;
+pub mod protection;
 pub mod timing;
+pub mod udf;
 
 /// Bytes of user data in a data sector.
 pub const DATA_SECTOR: usize = 2048;
@@ -55,6 +56,69 @@ pub fn edc(data: &[u8]) -> u32 {
     data.iter().fold(0, |e, &b| {
         (e >> 8) ^ EDC_TABLE[((e ^ b as u32) & 0xFF) as usize]
     })
+}
+
+/// Multiplication by x in GF(2^8) with the polynomial x^8 + x^4 + x^3 +
+/// x^2 + 1 that the sector's ECC uses (ECMA-130, Annex A).
+const ECC_F: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = ((i << 1) ^ if i & 0x80 != 0 { 0x11D } else { 0 }) as u8;
+        i += 1;
+    }
+    table
+};
+
+/// The inverse of `ECC_F[i] ^ i`, multiplication by x + 1.
+const ECC_B: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i ^ ECC_F[i] as usize] = i as u8;
+        i += 1;
+    }
+    table
+};
+
+/// One of the two Reed-Solomon product codes of a Mode 1 sector over the
+/// bytes from its header on (`src`), into `dest`: the P parity (86
+/// columns of 24 bytes) or the Q parity (52 diagonals of 43 bytes).
+fn ecc_code(
+    src: &[u8],
+    major: usize,
+    minor: usize,
+    major_mult: usize,
+    minor_inc: usize,
+    dest: &mut [u8],
+) {
+    let size = major * minor;
+    for m in 0..major {
+        let mut index = (m >> 1) * major_mult + (m & 1);
+        let (mut a, mut b) = (0u8, 0u8);
+        for _ in 0..minor {
+            let byte = src[index];
+            index += minor_inc;
+            if index >= size {
+                index -= size;
+            }
+            a ^= byte;
+            b ^= byte;
+            a = ECC_F[a as usize];
+        }
+        a = ECC_B[(ECC_F[a as usize] ^ b) as usize];
+        dest[m] = a;
+        dest[m + major] = a ^ b;
+    }
+}
+
+/// Store the P and Q parity (ECMA-130, 14.5) of the Mode 1 sector `raw`,
+/// whose header, data and EDC are in place, as a pressed disc keeps them.
+pub fn fill_mode1_ecc(raw: &mut [u8; RAW_SECTOR]) {
+    let (head, p) = raw.split_at_mut(0x81C);
+    ecc_code(&head[12..], 86, 24, 2, 86, &mut p[..172]);
+    let (head, q) = raw.split_at_mut(0x8C8);
+    ecc_code(&head[12..], 52, 43, 86, 88, &mut q[..104]);
 }
 
 /// Whether a drive can't read this whole data sector: its sync and header
@@ -182,6 +246,24 @@ pub(crate) fn mode1_sector(lba: u32, fill: u8) -> [u8; RAW_SECTOR] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode1_ecc_is_a_pressed_disc_s() {
+        // Sector 0 and sector 5 of a pressed CD-ROM, both of zero data,
+        // as a drive read them: the first and last bytes of their EDC,
+        // P parity and Q parity.
+        for (lba, edc, p, q_end) in [
+            (0, [0xC5, 0x13, 0x68, 0x2B], [0x00, 0xF7, 0x00, 0xF5], [0x00, 0xC1, 0x00, 0x12]),
+            (5, [0x13, 0xE0, 0xBA, 0x68], [0x00, 0xF7, 0x06, 0xF5], [0x75, 0xC1, 0x9F, 0x12]),
+        ] {
+            let mut raw = mode1_sector(lba, 0);
+            fill_mode1_ecc(&mut raw);
+            assert_eq!(raw[2064..2068], edc, "EDC of {lba}");
+            assert_eq!(raw[2076..2080], p, "P of {lba}");
+            assert_eq!(raw[0x8C8..0x8CC], [0x00, 0x41, 0x00, 0x00], "Q of {lba}");
+            assert_eq!(raw[RAW_SECTOR - 4..], q_end, "Q's end of {lba}");
+        }
+    }
 
     #[test]
     fn addresses() {

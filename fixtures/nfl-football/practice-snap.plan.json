@@ -1,0 +1,269 @@
+{
+ "cycles": 100000,
+ "start_time": "1995-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "depth8": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped"
+    ],
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp",
+     "activity.presents"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 13,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "shot": "file",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 40,
+     "y": 48
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "newgame",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 425,
+     "y": 205
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "team",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 427,
+     "y": 142
+    },
+    {
+     "type": "wait_frame",
+     "hash": "f3cf3390822ca56ae69c7f1d",
+     "label": "camp",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "camp",
+    "ms": 500,
+    "limit_ms": 60000
+   },
+   "shot": "camp",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 77,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "camp",
+    "ms": 1500,
+    "limit_ms": 61000
+   },
+   "shot": "gamemenu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 110,
+     "y": 83
+    },
+    {
+     "type": "wait_frame",
+     "hash": "b83a8d779b726f9d4b9e39b4",
+     "label": "offense",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "offense",
+    "ms": 500,
+    "limit_ms": 90000
+   },
+   "shot": "offense",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 128
+    },
+    {
+     "type": "wait_frame",
+     "hash": "43d5a7a931931dafa308b90e",
+     "label": "defense",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "defense",
+    "ms": 500,
+    "limit_ms": 120000
+   },
+   "shot": "defense",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 128
+    },
+    {
+     "type": "wait_frame",
+     "hash": "d59479acd9dd7e856deee406",
+     "label": "presnap",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 500,
+    "limit_ms": 150000
+   },
+   "shot": "presnap",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 200,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 1500,
+    "limit_ms": 151000
+   },
+   "shot": "play01"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 2500,
+    "limit_ms": 152000
+   },
+   "shot": "play02"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 3500,
+    "limit_ms": 153000
+   },
+   "shot": "play03"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 4500,
+    "limit_ms": 154000
+   },
+   "shot": "play04"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 5500,
+    "limit_ms": 155000
+   },
+   "shot": "play05"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 6500,
+    "limit_ms": 156000
+   },
+   "shot": "play06"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 7500,
+    "limit_ms": 157000
+   },
+   "shot": "play07"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 8500,
+    "limit_ms": 158000
+   },
+   "shot": "play08"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 9500,
+    "limit_ms": 159000
+   },
+   "shot": "play09"
+  },
+  {
+   "after": {
+    "wait": "presnap",
+    "ms": 10500,
+    "limit_ms": 160000
+   },
+   "shot": "play10"
+  }
+ ]
+}

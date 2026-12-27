@@ -88,6 +88,8 @@ pub static POSTS: &[Post] = &[
     super::kernel::post_yield,
     super::misc::post_mmio_open,
     super::misc::post_mmio_close,
+    super::kernel::post_win_exec,
+    super::freed::post,
 ];
 
 pub const POST_PLAIN: u16 = 0;
@@ -101,6 +103,8 @@ pub const POST_SEND16_RET: u16 = 7;
 pub const POST_YIELD: u16 = 8;
 pub const POST_MMIO_OPEN: u16 = 9;
 pub const POST_MMIO_CLOSE: u16 = 10;
+pub const POST_WIN_EXEC: u16 = 11;
+pub const POST_FREED: u16 = 12;
 
 /// The thens, by their place. Append only.
 pub static THENS: &[Then] = &[
@@ -127,9 +131,15 @@ pub static THENS: &[Then] = &[
     super::misc::then_io_proc,
     super::ole2::then_server,
     super::mcidrv::then,
+    super::task::then_exec_booted,
+    super::icm::then,
+    super::module::then_library_booted,
+    super::olesvr::then_released,
+    super::freed::then_wep,
 ];
 
-// Place 0 is then_keep, and 13 then_block, which no call names now.
+// Place 13 is then_block, which no call names now.
+pub const THEN_KEEP: u16 = 0;
 pub const THEN_PROC: u16 = 1;
 pub const THEN_TASK: u16 = 2;
 pub const THEN_MESSAGE: u16 = 3;
@@ -151,6 +161,11 @@ pub const THEN_OLE_BLOCKS: u16 = 19;
 pub const THEN_IO_PROC: u16 = 20;
 pub const THEN_OLE_SERVER: u16 = 21;
 pub const THEN_MCI_DRIVER: u16 = 22;
+pub const THEN_EXEC_BOOTED: u16 = 23;
+pub const THEN_LIBRARY_BOOTED: u16 = 25;
+pub const THEN_OLESVR: u16 = 26;
+pub const THEN_ICM: u16 = 24;
+pub const THEN_WEP: u16 = 27;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -356,6 +371,17 @@ pub fn win16_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     }
     if let Some(value) = result {
         resume16(cpu, ctx, value);
+        // A device that finished a block while the 32-bit code ran
+        // queued its 16-bit callback then. Windows 3.1 calls it at
+        // interrupt time, as the block gets WHDR_DONE, so the task makes
+        // it before its own code can see the block done: WAIL16.DLL
+        // reads timeGetTime until its test block is done, frees the
+        // header, and its callback reads the header (#3745). A call
+        // made changes the queue and where the task goes on, which an
+        // idle proof can't follow.
+        if super::interrupt_calls16(cpu) {
+            crate::idle::not_pure(cpu);
+        }
     }
     None
 }
@@ -463,6 +489,24 @@ pub fn call16_regs(
     crate::win32::system::load_context(cpu, &ctx16);
 }
 
+/// A fault in 16-bit code. In a library's WEP, or 16-bit code it calls, it
+/// ends the WEP alone, as on Windows 98 SE
+/// (fixtures/probe-win16-freed-library, cases 42, 54 and 55): FreeLibrary
+/// goes on, and this gives true.
+pub fn leave_wep(cpu: &mut Cpu) -> bool {
+    let wep = matches!(
+        frames(cpu).last(),
+        Some(Frame::To16 {
+            then: THEN_WEP,
+            ..
+        })
+    );
+    if wep {
+        call_return16(cpu);
+    }
+    wep
+}
+
 /// KERNEL's `CallReturn16`: 16-bit code 32-bit code (or the system)
 /// called returned.
 pub fn call_return16(cpu: &mut Cpu) {
@@ -483,6 +527,11 @@ pub fn call_return16(cpu: &mut Cpu) {
     if let Some(eax) = result {
         ctx.gpr[EAX] = eax;
         crate::win32::system::load_context(cpu, &ctx);
+        // The task's queued calls are made: a hold for the CD that they
+        // interrupted goes on.
+        if then == THEN_CALLS16 {
+            crate::win32::thread::hold_after_calls(cpu);
+        }
     }
 }
 

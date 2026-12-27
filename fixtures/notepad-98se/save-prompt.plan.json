@@ -1,0 +1,105 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-01-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "notepad",
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "b"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "c"
+    }
+   ]
+  },
+  {
+   "ms": 7000,
+   "shot": "typed",
+   "input": [
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "f4"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "save-prompt",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "cancelled",
+   "input": [
+    {
+     "type": "key",
+     "key": "x"
+    }
+   ]
+  },
+  {
+   "ms": 11000,
+   "shot": "typed-after"
+  }
+ ]
+}

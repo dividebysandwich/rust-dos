@@ -5,7 +5,8 @@
 use iced_x86::Register;
 use rust_dos::cpu::Cpu;
 use rust_dos::interrupts::int10;
-use rust_dos::video::{self, Frame};
+use rust_dos::video::adapter::{Adapter, VideoSetup};
+use rust_dos::video::{self, Frame, bios};
 use std::path::PathBuf;
 
 /// INT 10h with the given registers.
@@ -102,6 +103,145 @@ fn teletype_keeps_the_cells_attribute() {
     int10(&mut cpu, 0x0958, 0x001E, 1, 0); // 'X', yellow on blue
     int10(&mut cpu, 0x0E59, 0, 0, 0); // 'Y' over it
     assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'Y', 0x1E));
+}
+
+/// Mode 3 with each row's cells holding a letter of its own ('A' for row
+/// 0), attribute 1Eh, and 'Z' in the memory just past the 25th row.
+fn lettered_rows() -> Box<Cpu> {
+    let mut cpu = machine(0x03);
+    for offset in 0..4096u32 {
+        let row = (offset / 160) as u8;
+        let byte = if offset % 2 == 1 { 0x1E } else { b'A' + row };
+        cpu.bus.write_8(0xB8000 + offset as usize, byte);
+    }
+    cpu
+}
+
+/// The character and attribute at `col`, `row`.
+fn cell(cpu: &Cpu, col: usize, row: usize) -> (u8, u8) {
+    let at = 0xB8000 + row * 160 + col * 2;
+    (cpu.bus.read_8(at), cpu.bus.read_8(at + 1))
+}
+
+/// The character and attribute in the first column of `row`.
+fn row_start(cpu: &Cpu, row: usize) -> (u8, u8) {
+    cell(cpu, 0, row)
+}
+
+#[test]
+fn scrolling_by_the_windows_height_or_more_clears_only_the_window() {
+    // AX=0619h over the 25-row screen: every row is cleared, none takes
+    // the memory past the page.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0619, 0x0700, 0x0000, 0x184F);
+    for row in 0..25 {
+        assert_eq!(row_start(&cpu, row), (b' ', 0x07), "row {row}");
+    }
+    // Rows 10 to 12 scrolled up or down by 5: they are cleared, and the
+    // rows around them stay.
+    for ah in [0x06, 0x07] {
+        let mut cpu = lettered_rows();
+        int10(&mut cpu, ah << 8 | 5, 0x0700, 0x0A00, 0x0C4F);
+        for row in 0..25 {
+            let want = if (10..=12).contains(&row) {
+                (b' ', 0x07)
+            } else {
+                (b'A' + row as u8, 0x1E)
+            };
+            assert_eq!(row_start(&cpu, row), want, "AH={ah:02X}h, row {row}");
+        }
+    }
+    // Columns 5 to 9 of rows 10 to 12, up by 5: only those cells are
+    // cleared, and the columns beside them and the rows above keep theirs.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0605, 0x0700, 0x0A05, 0x0C09);
+    for row in 8..=13 {
+        for col in 3..=11 {
+            let want = if (10..=12).contains(&row) && (5..=9).contains(&col) {
+                (b' ', 0x07)
+            } else {
+                (b'A' + row as u8, 0x1E)
+            };
+            assert_eq!(cell(&cpu, col, row), want, "row {row}, column {col}");
+        }
+    }
+}
+
+#[test]
+fn scrolling_a_window_moves_its_rows_within_it() {
+    // Rows 10 to 12 up by 1: 11 and 12 move up, 12 is cleared.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0601, 0x0700, 0x0A00, 0x0C4F);
+    let rows: Vec<_> = (9..=13).map(|row| row_start(&cpu, row).0).collect();
+    assert_eq!(rows, [b'J', b'L', b'M', b' ', b'N']);
+    // And down by 2: 10 moves to 12, 10 and 11 are cleared.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0702, 0x0700, 0x0A00, 0x0C4F);
+    let rows: Vec<_> = (9..=13).map(|row| row_start(&cpu, row).0).collect();
+    assert_eq!(rows, [b'J', b' ', b' ', b'K', b'N']);
+}
+
+#[test]
+fn teletype_backspace_moves_the_cursor_and_writes_nothing() {
+    // 'X' in yellow on blue, then BS: the cursor goes back over it, and
+    // the cell keeps its character and colour. In column 0 BS stays.
+    let mut cpu = machine(0x03);
+    int10(&mut cpu, 0x0E58, 0, 0, 0);
+    cpu.bus.write_8(0xB8001, 0x1E);
+    int10(&mut cpu, 0x0E08, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "the cursor's column");
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'X', 0x1E));
+    int10(&mut cpu, 0x0E08, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "column 0 stays");
+    // AH=13h writes its string's BS the same way.
+    int10(&mut cpu, 0x0E59, 0, 0, 0);
+    cpu.bus.write_8(0x20000, 0x08);
+    cpu.set_es(0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    int10(&mut cpu, 0x1301, 0x0007, 1, 0x0001);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "AH=13h's cursor");
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'Y', 0x1E));
+}
+
+#[test]
+fn teletype_keeps_an_attribute_of_00h() {
+    // A cell cleared to black on black takes the character in black on
+    // black: the IBM BIOS writes it through AH=0Ah.
+    let mut cpu = machine(0x03);
+    cpu.bus.write_8(0xB8001, 0x00);
+    int10(&mut cpu, 0x0E41, 0, 0, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x00));
+    // A line feed on the bottom row scrolls the screen up in the
+    // attribute of the cell at the cursor there, 00h too, which the IBM
+    // BIOS reads with AH=08h.
+    let row_24 = 0xB8000 + 24 * 160;
+    cpu.bus.write_8(row_24 + 1, 0x00);
+    int10(&mut cpu, 0x0200, 0, 0, 0x1800);
+    int10(&mut cpu, 0x0E0A, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0451), 24, "the cursor's row");
+    assert_eq!(cpu.bus.read_8(row_24 + 1), 0x00);
+    assert_eq!(cpu.bus.read_8(row_24 + 79 * 2 + 1), 0x00);
+    // AH=13h's line feed scrolls through the teletype as well.
+    cpu.bus.write_8(row_24 + 1, 0x1E);
+    cpu.bus.write_8(0x20000, 0x0A);
+    cpu.set_es(0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    int10(&mut cpu, 0x1300, 0x0007, 1, 0x1800);
+    assert_eq!(cpu.bus.read_8(row_24 + 79 * 2 + 1), 0x1E);
+}
+
+#[test]
+fn the_shell_after_a_graphics_mode_has_light_grey_cells() {
+    // A program ends in mode 13h, black on black left in the text
+    // memory. The shell's text screen is blank in light grey, as a mode
+    // set leaves it, so what the teletype writes there, keeping the
+    // cell's attribute, shows.
+    let mut cpu = machine(0x13);
+    cpu.bus.vga.vram_text[..4].copy_from_slice(&[b'Z', 0x00, b'Z', 0x00]);
+    cpu.load_shell();
+    int10(&mut cpu, 0x0E41, 0, 0, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x07));
+    assert_eq!((cpu.bus.read_8(0xB8002), cpu.bus.read_8(0xB8003)), (b' ', 0x07));
 }
 
 #[test]
@@ -365,6 +505,197 @@ fn the_bios_writes_text_in_graphics_modes() {
     let mut cpu = machine(0x12);
     int10(&mut cpu, 0x0E41, 0x000F, 0, 0);
     assert_eq!((read(&mut cpu, 3, 2), read(&mut cpu, 2, 2)), (15, 0));
+}
+
+/// A machine in `mode` with the registers the probe in
+/// `fixtures/probe-vga-int10-registers` sets before each call.
+fn scrambled(mode: u8) -> Box<Cpu> {
+    let mut cpu = machine(mode);
+    cpu.bus.vga.sequencer_index = 0x00;
+    cpu.bus.vga.sequencer_regs[2] = 0x08;
+    cpu.bus.vga.graphics_index = 0x07;
+    for (index, value) in [(0, 0x05), (1, 0x0A), (3, 0x1B), (4, 0x02), (5, 0x02), (8, 0x3C)] {
+        cpu.bus.vga.graphics_regs[index] = value;
+    }
+    cpu
+}
+
+/// What the probe stores after each call: the sequencer's and the
+/// graphics controller's index, the Map Mask, Set/Reset, Enable
+/// Set/Reset, Data Rotate, Read Map Select, Mode and Bit Mask.
+fn registers(cpu: &Cpu) -> [u8; 9] {
+    let vga = &cpu.bus.vga;
+    let gc = &vga.graphics_regs;
+    [
+        vga.sequencer_index,
+        vga.graphics_index,
+        vga.sequencer_regs[2],
+        gc[0],
+        gc[1],
+        gc[3],
+        gc[4],
+        gc[5],
+        gc[8],
+    ]
+}
+
+/// What IBM's VGA BIOS left in the probe's results.txt.
+const UNTOUCHED: [u8; 9] = [0x00, 0x07, 0x08, 0x05, 0x0A, 0x1B, 0x02, 0x02, 0x3C];
+const CHARACTER: [u8; 9] = [0x02, 0x03, 0x0F, 0x05, 0x0A, 0x00, 0x02, 0x02, 0x3C];
+const SCROLL: [u8; 9] = [0x02, 0x05, 0x0F, 0x05, 0x0A, 0x1B, 0x02, 0x00, 0x3C];
+const CLEAR: [u8; 9] = [0x02, 0x07, 0x0F, 0x05, 0x0A, 0x1B, 0x02, 0x02, 0x3C];
+/// The card keeps four bits of IBM's FFh in the Map Mask.
+const PIXEL: [u8; 9] = [0x02, 0x08, 0x0F, 0x05, 0x0A, 0x00, 0x02, 0x02, 0xFF];
+const READ_PIXEL: [u8; 9] = [0x00, 0x04, 0x08, 0x05, 0x0A, 0x1B, 0x03, 0x02, 0x3C];
+const READ: [u8; 9] = [0x00, 0x05, 0x08, 0x05, 0x0A, 0x1B, 0x02, 0x00, 0x3C];
+
+#[test]
+fn planar_bios_calls_leave_the_registers_ibms_bios_leaves() {
+    // The probe's tests 0-6, 8-16, 18, 36-42, 44-46, 56 and 57: the mode, AX,
+    // BX, CX, DX and the registers after the call.
+    #[rustfmt::skip]
+    let calls = [
+        (0x12, 0x0941, 0x0007, 1, 0, CHARACTER),
+        (0x12, 0x0A41, 0x0007, 1, 0, CHARACTER),
+        (0x12, 0x0E41, 0x0007, 0, 0, CHARACTER),
+        (0x12, 0x0601, 0, 0, 0x1D4F, SCROLL),
+        (0x12, 0x0701, 0, 0, 0x1D4F, SCROLL),
+        (0x0D, 0x0941, 0x0007, 1, 0, CHARACTER),
+        (0x0D, 0x0A41, 0x0007, 1, 0, CHARACTER),
+        (0x0D, 0x0E41, 0x0007, 0, 0, CHARACTER),
+        (0x0D, 0x0601, 0, 0, 0x1827, SCROLL),
+        (0x0D, 0x0701, 0, 0, 0x1827, SCROLL),
+        (0x0E, 0x0941, 0x0007, 1, 0, CHARACTER),
+        (0x10, 0x0941, 0x0007, 1, 0, CHARACTER),
+        (0x11, 0x0941, 0x0007, 1, 0, CHARACTER),
+        (0x12, 0x0941, 0x0087, 1, 0, CHARACTER),
+        (0x12, 0x0600, 0, 0, 0x1D4F, CLEAR),
+        (0x12, 0x0E0D, 0x0007, 0, 0, UNTOUCHED),
+        (0x12, 0x061E, 0, 0, 0x1D4F, CLEAR),
+        (0x12, 0x061F, 0, 0, 0x1D4F, SCROLL),
+        (0x12, 0x0700, 0, 0, 0x1D4F, CLEAR),
+        (0x0D, 0x0600, 0, 0, 0x1827, CLEAR),
+        (0x12, 0x0600, 0, 0x0101, 0x0505, CLEAR),
+        (0x12, 0x0601, 0, 0, 0x004F, CLEAR),
+        (0x12, 0x0701, 0, 0, 0x004F, CLEAR),
+        (0x12, 0x0800, 0, 0, 0, READ),
+        (0x0D, 0x0800, 0, 0, 0, READ),
+        (0x12, 0x0601, 0, 0x0A00, 0x054F, SCROLL),
+        (0x12, 0x0601, 0, 0x000A, 0x0505, SCROLL),
+        (0x12, 0x0C0F, 0, 5, 5, PIXEL),
+        (0x12, 0x0D00, 0, 5, 5, READ_PIXEL),
+    ];
+    for (mode, ax, bx, cx, dx, expected) in calls {
+        let mut cpu = scrambled(mode);
+        int10(&mut cpu, ax, bx, cx, dx);
+        let call = format!("mode {mode:02X}h, AX={ax:04X}h, BX={bx:04X}h, DX={dx:04X}h");
+        assert_eq!(registers(&cpu), expected, "{call}");
+    }
+
+    // Test 17, AH=13h.
+    let mut cpu = scrambled(0x12);
+    cpu.set_reg16(Register::ES, 0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    cpu.bus.write_8(0x20000, b'A');
+    int10(&mut cpu, 0x1301, 0x0007, 1, 0);
+    assert_eq!(registers(&cpu), CHARACTER, "AH=13h");
+
+    // Test 21, a line feed that scrolls.
+    let mut cpu = scrambled(0x12);
+    int10(&mut cpu, 0x0200, 0, 0, 0x1D00);
+    int10(&mut cpu, 0x0E0A, 0x0007, 0, 0);
+    assert_eq!(registers(&cpu), SCROLL, "a line feed on the bottom row");
+
+    // Tests 19, 20, 58 and 59 in mode 13h. The CGA's modes have no planes
+    // either.
+    for mode in [0x04, 0x13] {
+        for ax in [0x0941, 0x0601, 0x0800, 0x0C01, 0x0D00] {
+            let mut cpu = scrambled(mode);
+            let before = registers(&cpu);
+            int10(&mut cpu, ax, 0, 1, 0x1827);
+            assert_eq!(registers(&cpu), before, "mode {mode:02X}h, AX={ax:04X}h");
+        }
+    }
+}
+
+#[test]
+fn planar_characters_and_pixels_go_to_the_page_in_bh() {
+    // The probe's tests 7, 22-34 and 47-50: page `BH` starts at BH times
+    // BDA 044Ch in 16 bits on every BIOS, whether the mode has that page
+    // or not, and AH=0Eh draws on the page shown. The mode, the page
+    // shown, AX, BX and where the first byte that isn't 0 is in plane 0.
+    #[rustfmt::skip]
+    let calls = [
+        (0x0D, 0, 0x0941, 0x010F, 0x2000),
+        (0x12, 0, 0x0941, 0x0007, 0x00A0),
+        (0x12, 0, 0x0941, 0x0107, 0xA0A0),
+        (0x12, 0, 0x0941, 0x0707, 0x60A0),
+        (0x12, 0, 0x0A41, 0x0007, 0x00A0),
+        (0x12, 0, 0x0A41, 0x0107, 0xA0A0),
+        (0x12, 0, 0x0A41, 0x0707, 0x60A0),
+        (0x10, 0, 0x0941, 0x0207, 0x00A0),
+        (0x10, 0, 0x0A41, 0x0207, 0x00A0),
+        (0x10, 0, 0x0941, 0x0107, 0x80A0),
+        (0x0D, 0, 0x0A41, 0x0107, 0x2000),
+        (0x0D, 0, 0x0E41, 0x0107, 0x0000),
+        (0x0D, 1, 0x0E41, 0x0007, 0x2000),
+        (0x0D, 0, 0x1301, 0x0107, 0x2000),
+        (0x0D, 0, 0x0C0F, 0x0100, 0x2000),
+        (0x12, 0, 0x0C0F, 0x0100, 0xA000),
+        (0x12, 0, 0x0C0F, 0x0700, 0x6000),
+        (0x12, 0, 0x1301, 0x0107, 0xA0A0),
+    ];
+    for (mode, shown, ax, bx, expected) in calls {
+        let mut cpu = machine(mode);
+        int10(&mut cpu, 0x0500 | shown, 0, 0, 0);
+        cpu.set_reg16(Register::ES, 0x2000);
+        cpu.set_reg16(Register::BP, 0);
+        cpu.bus.write_8(0x20000, b'A');
+        int10(&mut cpu, ax, bx, 1, 0);
+        let first = (0..0x10000).find(|&at| cpu.bus.vga.vram_graphics[at] != 0);
+        assert_eq!(first, Some(expected), "mode {mode:02X}h, AX={ax:04X}h, BX={bx:04X}h");
+    }
+}
+
+#[test]
+fn a_page_past_the_first_wraps_at_64_kb() {
+    // The probe's test 54, also with an ET4000's bigger planes.
+    for adapter in [Adapter::Svga, Adapter::Et4000] {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        bios::install(&mut cpu.bus, VideoSetup { adapter, ..Default::default() });
+        int10(&mut cpu, 0x0012, 0, 0, 0);
+        int10(&mut cpu, 0x0200, 0x0100, 0, 0x1C00);
+        int10(&mut cpu, 0x0941, 0x0107, 1, 0);
+        let first = cpu.bus.vga.vram_graphics.iter().position(|&b| b != 0);
+        assert_eq!(first, Some(0x2CA0), "{adapter:?}");
+    }
+}
+
+#[test]
+fn planar_reads_and_text_strings_use_the_page_in_bh() {
+    // The probe's tests 35 and 53: AH=08h.
+    for mode in [0x0D, 0x12] {
+        let mut cpu = machine(mode);
+        int10(&mut cpu, 0x0941, 0x0107, 1, 0);
+        int10(&mut cpu, 0x0800, 0x0100, 0, 0);
+        assert_eq!(cpu.get_al(), b'A', "mode {mode:02X}h");
+        int10(&mut cpu, 0x0800, 0x0000, 0, 0);
+        assert_eq!(cpu.get_al(), 0, "mode {mode:02X}h");
+    }
+    // Test 51: AH=0Dh.
+    let mut cpu = machine(0x0D);
+    int10(&mut cpu, 0x0C0F, 0x0100, 0, 0);
+    int10(&mut cpu, 0x0D00, 0x0100, 0, 0);
+    assert_eq!(cpu.get_al(), 0x0F);
+    int10(&mut cpu, 0x0D00, 0x0000, 0, 0);
+    assert_eq!(cpu.get_al(), 0x00);
+    // Test 52: AH=13h in a text mode.
+    let mut cpu = machine(0x03);
+    cpu.set_reg16(Register::ES, 0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    cpu.bus.write_8(0x20000, b'A');
+    int10(&mut cpu, 0x1301, 0x0107, 1, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB9000)), (b' ', b'A'));
 }
 
 #[test]

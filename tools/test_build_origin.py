@@ -373,12 +373,50 @@ class Arguments(unittest.TestCase):
             (2, {"manifest": "[package]\nname = \"app-sound\"\n"}),
             (2, {"workspace": ""}),
             (2, {"workspace": "members = [\"parts/*\"]\n"}),
-            (2, {"workspace": "members = [\"crates/*\"]\nexclude = [\"old\"]\n"}),
         ):
             with self.subTest(options), tempfile.TemporaryDirectory() as folder:
                 code, text = self.run_main(folder, **options)
                 self.assertEqual(code, expected, text)
                 self.assertNotIn("PASS", text)
+
+    def test_an_excluded_folder_and_a_vendored_path_dependency(self):
+        # A member that the workspace's exclude names isn't a package; a
+        # path dependency of the root outside the workspace, as a crate
+        # copied into vendor/, is one, built from the worktree.
+        manifest = ("[package]\nname = \"app\"\n[dependencies]\n"
+                    "codec = { path = \"vendor/codec\" }\n")
+        workspace = "members = [\"crates/*\"]\nexclude = [\"crates/sound\", \"vendor/codec\"]\n"
+        with tempfile.TemporaryDirectory() as folder:
+            (pathlib.Path(folder) / "vendor" / "codec").mkdir(parents=True)
+            (pathlib.Path(folder) / "vendor" / "codec" / "Cargo.toml").write_text(
+                "[package]\nname = \"codec\"\n", encoding="utf-8")
+            code, text = self.run_main(folder, manifest=manifest, workspace=workspace)
+            self.assertEqual(code, 0, text)
+            self.assertEqual(build_origin.read_packages(pathlib.Path(folder)),
+                             {"app": ("", "app"), "codec": ("vendor/codec", "codec")})
+
+    def test_path_dependencies_of_members_and_of_vendored_crates(self):
+        # A member names a crate in vendor/, which names another one there
+        # and, as its tests can, the root.
+        crates = {
+            "crates/midi": ("midi", "synth = { path = \"../../vendor/synth\" }"),
+            "vendor/synth": ("synth", "font = { path = \"../font\" }\napp = { path = \"../..\" }"),
+            "vendor/font": ("font", ""),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            for path, (name, dependencies) in crates.items():
+                crate = pathlib.Path(folder, path)
+                crate.mkdir(parents=True)
+                (crate / "Cargo.toml").write_text(
+                    f"[package]\nname = \"{name}\"\n[dependencies]\n{dependencies}\n",
+                    encoding="utf-8")
+            workspace = "members = [\"crates/*\"]\nexclude = [\"vendor/synth\", \"vendor/font\"]\n"
+            code, text = self.run_main(folder, workspace=workspace)
+            self.assertEqual(code, 0, text)
+            packages = build_origin.read_packages(pathlib.Path(folder))
+        self.assertEqual({name: path for name, (path, _) in packages.items()}, {
+            "app": "", "app-sound": "crates/sound", "midi": "crates/midi",
+            "synth": "vendor/synth", "font": "vendor/font"})
 
     def test_text_that_the_output_cannot_take(self):
         error = "error: " + chr(0x141)

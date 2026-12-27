@@ -1,0 +1,335 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc2",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "prompt",
+   "input": [
+    {
+     "type": "type",
+     "text": "MGSVR\n"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "6f2e93427848c46f088fc9b0",
+     "label": "license-page",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "license-page",
+    "ms": 500,
+    "limit_ms": 50000
+   },
+   "shot": "license",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 243,
+     "y": 494
+    },
+    {
+     "type": "wait_frame",
+     "hash": "f72998d92d3758760b38013c",
+     "label": "video-message",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "video-message",
+    "ms": 500,
+    "limit_ms": 80000
+   },
+   "shot": "message",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004538F9",
+     "label": "film-start",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film-start",
+    "ms": 2000,
+    "limit_ms": 120000
+   },
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004520B1",
+     "label": "title-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "title-open",
+    "ms": 3000,
+    "limit_ms": 160000
+   },
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00402641",
+     "label": "mode-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "mode-open",
+    "ms": 3000,
+    "limit_ms": 180000
+   },
+   "shot": "mode",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004D64D4",
+     "label": "weapon-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "weapon-open",
+    "ms": 3000,
+    "limit_ms": 200000
+   },
+   "shot": "weapon",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004D64D4",
+     "label": "kind-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "kind-open",
+    "ms": 3000,
+    "limit_ms": 220000
+   },
+   "shot": "kind",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004D64D4",
+     "label": "level-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level-open",
+    "ms": 3000,
+    "limit_ms": 240000
+   },
+   "shot": "level",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004024E6",
+     "label": "brief-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "brief-open",
+    "ms": 3000,
+    "limit_ms": 260000
+   },
+   "shot": "brief",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "0044CEEB",
+     "label": "play-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 1600,
+    "limit_ms": 280000
+   },
+   "shot": "run",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 3000,
+    "limit_ms": 281000
+   },
+   "shot": "corner",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 4600,
+    "limit_ms": 282000
+   },
+   "shot": "seen-1"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 5600,
+    "limit_ms": 283000
+   },
+   "shot": "seen-2"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 6600,
+    "limit_ms": 284000
+   },
+   "shot": "alert-1"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 7600,
+    "limit_ms": 285000
+   },
+   "shot": "alert-2"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 8600,
+    "limit_ms": 286000
+   },
+   "shot": "alert-3"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 10600,
+    "limit_ms": 287000
+   },
+   "shot": "alert-4"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 12600,
+    "limit_ms": 288000
+   },
+   "shot": "alert-5"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 14600,
+    "limit_ms": 289000
+   },
+   "shot": "alert-6"
+  },
+  {
+   "after": {
+    "wait": "play-open",
+    "ms": 18600,
+    "limit_ms": 290000
+   },
+   "shot": "alert-7"
+  }
+ ]
+}

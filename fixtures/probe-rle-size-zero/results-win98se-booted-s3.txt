@@ -1,0 +1,50 @@
+GetVersion c0000a04
+page committed
+IsBadReadPtr after the page: 1
+== RLE8 at the page end, biSizeImage 16
+CreateDIBitmap: made, GetDIBits 4 rows: 00 f8 f8 07
+SetDIBits: 4, rows 01 02 03 04
+SetDIBitsToDevice: 4, rows 303030 606060 909090 c0c0c0
+StretchDIBits: 4, rows 303030 606060 909090 c0c0c0
+CreateDIBPatternBrushPt: made
+== RLE8 at the page end, biSizeImage 0
+CreateDIBitmap: failed
+SetDIBits: 0, rows 07 07 07 07
+SetDIBitsToDevice: 0, rows 111111 111111 111111 111111
+StretchDIBits: -1, rows 111111 111111 111111 111111
+CreateDIBPatternBrushPt: failed
+== RLE8 mid-page, biSizeImage 0
+CreateDIBitmap: failed
+SetDIBits: 0, rows 07 07 07 07
+SetDIBitsToDevice: 0, rows 111111 111111 111111 111111
+StretchDIBits: -1, rows 111111 111111 111111 111111
+CreateDIBPatternBrushPt: failed
+== RLE4 mid-page, biSizeImage 16
+CreateDIBitmap: made, GetDIBits 4 rows: 00 f8 f8 07
+SetDIBits: 4, rows 01 02 03 04
+SetDIBitsToDevice: 4, rows 303030 606060 909090 c0c0c0
+StretchDIBits: 4, rows 303030 606060 909090 c0c0c0
+CreateDIBPatternBrushPt: made
+== RLE4 mid-page, biSizeImage 0
+CreateDIBitmap: failed
+SetDIBits: 0, rows 07 07 07 07
+SetDIBitsToDevice: 0, rows 111111 111111 111111 111111
+StretchDIBits: -1, rows 111111 111111 111111 111111
+CreateDIBPatternBrushPt: failed
+== resource 101, 1080 bytes
+LoadBitmapA ...
+LoadBitmapA: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+LoadImageA: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+LoadImageA LR_CREATEDIBSECTION: 16x4 8 bits, GetDIBits 4 rows: 01 02 03 04
+CreateDialogParamA ...
+dialog made
+STM_GETIMAGE: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+CreateMappedBitmap ...
+CreateMappedBitmap: 16x4 8 bits, GetDIBits 4 rows: 00 00 00 e8
+CreateMappedBitmap 102: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+LoadBitmapA 102: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+== C:\RLESZ\RLE.BMP, 1094 bytes
+LoadImageA LR_LOADFROMFILE: 16x4 8 bits, GetDIBits 4 rows: 00 f8 f8 07
+LoadImageA LR_LOADFROMFILE LR_CREATEDIBSECTION: 16x4 8 bits, GetDIBits 4 rows: 01 02 03 04
+OleLoadPicture: 800a01e1
+done

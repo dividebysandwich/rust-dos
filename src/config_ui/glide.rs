@@ -31,24 +31,30 @@ impl ConfigUi {
             self.info("Nothing was downloaded");
             return;
         }
-        let Some(dest) = overlay.path() else {
-            self.error("There is no directory for rust-dos's files to download the overlay into");
-            return;
-        };
+        match self.start_glide_download(overlay) {
+            Ok(()) => self.info(format!(
+                "Downloading 3dfx's {} from the Internet Archive...",
+                overlay.driver
+            )),
+            Err(e) => self.error(e),
+        }
+    }
+
+    /// Download `overlay` on a thread of its own.
+    pub(super) fn start_glide_download(
+        &mut self,
+        overlay: &'static crate::voodoo::overlay::Overlay,
+    ) -> Result<(), String> {
+        let dest = overlay.path().ok_or(
+            "There is no directory for rust-dos's files to download the overlay into",
+        )?;
         let (done, result) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new().name("glide-overlay".to_string()).spawn(move || {
             let _ = done.send(overlay.download(&dest).map(|()| dest));
         });
-        match spawned {
-            Ok(_) => {
-                self.glide_download = Some(result);
-                self.info(format!(
-                    "Downloading 3dfx's {} from the Internet Archive...",
-                    overlay.driver
-                ));
-            }
-            Err(e) => self.error(format!("The download didn't start: {}", e)),
-        }
+        spawned.map_err(|e| format!("The download didn't start: {}", e))?;
+        self.glide_download = Some(result);
+        Ok(())
     }
 
     /// The download's result, once it has one: Z: gets the overlay.
@@ -60,6 +66,9 @@ impl ConfigUi {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("the download stopped".to_string()),
         };
         self.glide_download = None;
+        if self.glide_box_download(&outcome, host) {
+            return;
+        }
         match outcome {
             Ok(path) => {
                 self.changed(Item::VoodooOverlay, host);

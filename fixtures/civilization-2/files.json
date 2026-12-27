@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "MPS/CIV2/CIV2.EXE": "cacedc7ceeac4ec0a99a27c249d23a55",
+   "MPS/CIV2/CIV2ART.DLL": "c6f137d812ec0d631d98cf2076f9675c",
+   "MPS/CIV2/INTRO.DLL": "36f0dab7dd81e97dae62e354d169ae04",
+   "REGISTRY.REG": "1854b0163434939630885edc66356600"
+  },
+  "disc": {
+   ".": "62357efd65801f991ab0c94790470a41",
+   "Civilization_II.bin": "d59b02ec50576330e1cf5a94deeb411a"
+  }
+ }
+}

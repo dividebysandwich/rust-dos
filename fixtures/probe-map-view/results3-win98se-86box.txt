@@ -1,0 +1,377 @@
+GetVersion c0000a04
+steps:
+ walk at the start: 127 regions
+  + 80000000 size 1000 alloc 80000000 reserved
+  + 80001000 size 1000 alloc 80001000 committed
+  + 80002000 size 1000 alloc 80002000 committed
+  + 80003000 size 1000 alloc 80003000 committed
+  + 80004000 size 3000 alloc 80004000 committed
+  + 80007000 size d000 alloc 80004000 reserved
+  + 80014000 size 1000 alloc 80014000 committed
+  + 80015000 size 1000 alloc 80015000 committed
+  + 80016000 size 1000 alloc 80016000 committed
+  + 80017000 size 1000 alloc 80017000 committed
+  + 80018000 size 1000 alloc 80018000 committed
+  + 80019000 size 1000 alloc 80019000 committed
+  + 8001a000 size 98000 alloc 8001a000 committed
+  + 800b2000 size 1000 alloc 800b2000 committed
+  + 800b3000 size 206000 alloc 800b3000 committed
+  + 802b9000 size 30000 alloc 802b9000 committed
+  + 802e9000 size c1000 alloc 802e9000 committed
+  + 803aa000 size 1000 alloc 802e9000 reserved
+  + 803ab000 size 1b000 alloc 802e9000 committed
+  + 803c6000 size 1000 alloc 802e9000 reserved
+  + 803c7000 size 5000 alloc 802e9000 committed
+  + 803cc000 size 1000 alloc 802e9000 reserved
+  + 803cd000 size d000 alloc 802e9000 committed
+  + 803da000 size 7000 alloc 802e9000 reserved
+  + 803e1000 size 2000 alloc 802e9000 committed
+  + 803e3000 size 1000 alloc 802e9000 reserved
+  + 803e4000 size 3000 alloc 802e9000 committed
+  + 803e7000 size 7d000 alloc 802e9000 reserved
+  + 80464000 size 14000 alloc 802e9000 committed
+  + 80478000 size 3000 alloc 802e9000 reserved
+  + 8047b000 size 8000 alloc 802e9000 committed
+  + 80483000 size 9d000 alloc 802e9000 reserved
+  + 80520000 size 8000 alloc 802e9000 committed
+  + 80528000 size 51000 alloc 802e9000 reserved
+  + 80579000 size 3000 alloc 802e9000 committed
+  + 8057c000 size 1000 alloc 802e9000 reserved
+  + 8057d000 size b2000 alloc 802e9000 committed
+  + 8062f000 size 10ba000 alloc 802e9000 reserved
+  + 816e9000 size 10000 alloc 816e9000 reserved
+  + 816f9000 size 2000 alloc 816e9000 committed
+  + 816fb000 size 10000 alloc 816e9000 reserved
+  + 8170b000 size f000 alloc 8170b000 committed
+  + 8171a000 size f0000 alloc 8170b000 reserved
+  + 8180a000 size 1000 alloc 8170b000 committed
+  + 8180b000 size 1000 alloc 8180b000 committed
+  + 8180c000 size 3fe000 alloc 8180b000 reserved
+  + 81c0a000 size 1000 alloc 8180b000 committed
+  + 81c0b000 size 1000 alloc 81c0b000 committed
+  + 81c0c000 size 3000 alloc 81c0b000 reserved
+  + 81c0f000 size 1000 alloc 81c0f000 committed
+  + 81c10000 size 6000 alloc 81c0f000 reserved
+  + 81c16000 size 1000 alloc 81c0f000 committed
+  + 81c17000 size 3000 alloc 81c17000 committed
+  + 81c1a000 size 3000 alloc 81c1a000 committed
+  + 81c1d000 size 2b000 alloc 81c1d000 committed
+  + 81c48000 size 9000 alloc 81c48000 committed
+  + 81c51000 size 1000 alloc 81c51000 committed
+  + 81c52000 size 1000 alloc 81c52000 committed
+  + 81c53000 size 7e000 alloc 81c52000 reserved
+  + 81cd1000 size 1000 alloc 81c52000 committed
+  + 81cd2000 size 11000 alloc 81cd2000 committed
+  + 81ce3000 size f000 alloc 81cd2000 reserved
+  + 81cf2000 size 3000 alloc 81cd2000 committed
+  + 81cf5000 size 1fc000 alloc 81cd2000 reserved
+  + 81ef1000 size 1000 alloc 81cd2000 committed
+  + 81ef2000 size 6000 alloc 81ef2000 committed
+  + 81ef8000 size 79000 alloc 81ef2000 reserved
+  + 81f71000 size 1000 alloc 81ef2000 committed
+  + 81f72000 size 11000 alloc 81f72000 committed
+  + 81f83000 size f000 alloc 81f72000 reserved
+  + 81f92000 size 3000 alloc 81f72000 committed
+  + 81f95000 size 1fc000 alloc 81f72000 reserved
+  + 82191000 size 1000 alloc 81f72000 committed
+  + 82192000 size 1000 alloc 82192000 committed
+  + 82193000 size f000 alloc 82192000 reserved
+  + 821a2000 size 1000 alloc 82192000 committed
+  + 821a3000 size 1fe000 alloc 82192000 reserved
+  + 823a1000 size 1000 alloc 82192000 committed
+  + 823a2000 size 1000 alloc 823a2000 committed
+  + 823a3000 size 5000 alloc 823a3000 committed
+  + 823a8000 size 1000 alloc 823a8000 committed
+  + 823a9000 size 1000 alloc 823a9000 committed
+  + 823aa000 size 1000 alloc 823aa000 committed
+  + 823ab000 size 1fe000 alloc 823aa000 reserved
+  + 825a9000 size 1000 alloc 823aa000 committed
+  + 825aa000 size 1000 alloc 825aa000 committed
+  + 825ab000 size 1000 alloc 825ab000 committed
+  + 825ac000 size 1000 alloc 825ac000 committed
+  + 825ad000 size 1000 alloc 825ad000 committed
+  + 825ae000 size 1000 alloc 825ae000 committed
+  + 825af000 size 1000 alloc 825af000 committed
+  + 825b0000 size 1000 alloc 825b0000 committed
+  + 825b1000 size 1000 alloc 825b1000 committed
+  + 825b2000 size 1000 alloc 825b2000 committed
+  + 825b3000 size 1000 alloc 825b3000 committed
+  + 825b4000 size 11000 alloc 825b4000 committed
+  + 825c5000 size 5000 alloc 825c5000 committed
+  + 825ca000 size 4000 alloc 825ca000 committed
+  + 825ce000 size 7000 alloc 825ce000 committed
+  + 825d9000 size 1000 alloc 825d9000 committed
+  + 825de000 size 1000 alloc 825de000 committed
+  + 825df000 size 3000 alloc 825df000 committed
+  + 825e2000 size fc000 alloc 825df000 reserved
+  + 826de000 size 1000 alloc 825df000 committed
+  + 826df000 size 49000 alloc 826df000 committed
+  + 82728000 size 3000 alloc 82728000 committed
+  + 8272b000 size fc000 alloc 82728000 reserved
+  + 82827000 size 1000 alloc 82728000 committed
+  + bfe80000 size c000 alloc bfe80000 committed
+  + bfe8c000 size 1000 alloc bfe80000 committed
+  + bfe8d000 size 3000 alloc bfe80000 committed
+  + bfe90000 size 68000 alloc bfe90000 committed
+  + bfef8000 size 1000 alloc bfe90000 committed
+  + bfef9000 size 23000 alloc bfe90000 committed
+  + bff20000 size 1f000 alloc bff20000 committed
+  + bff3f000 size 2000 alloc bff20000 committed
+  + bff41000 size 1000 alloc bff20000 committed
+  + bff42000 size 1000 alloc bff20000 committed
+  + bff43000 size 3000 alloc bff20000 committed
+  + bff50000 size d000 alloc bff50000 committed
+  + bff5d000 size 1000 alloc bff50000 committed
+  + bff5e000 size 3000 alloc bff50000 committed
+  + bff70000 size 56000 alloc bff70000 committed
+  + bffc6000 size 3000 alloc bff70000 reserved
+  + bffc9000 size 4000 alloc bff70000 committed
+  + bffcd000 size 16000 alloc bff70000 committed
+  + bffe3000 size 1c000 alloc bff70000 reserved
+ walk after a write to the log: 136 regions
+  + 8170b000 size 10000 alloc 8170b000 committed
+  + 8171b000 size ef000 alloc 8170b000 reserved
+  + 825d5000 size 1000 alloc 825d5000 committed
+  + 825d6000 size 3000 alloc 825d5000 reserved
+  + 825da000 size 1000 alloc 825da000 committed
+  + 82828000 size 17000 alloc 82828000 reserved
+  + 8283f000 size 1000 alloc 82828000 committed
+  + 82840000 size 4000 alloc 82828000 reserved
+  + 82844000 size 1000 alloc 82828000 committed
+  + 82845000 size 3000 alloc 82828000 committed
+  + 82848000 size 10000 alloc 82828000 reserved
+  - 8170b000 size f000 alloc 8170b000 committed
+  - 8171a000 size f0000 alloc 8170b000 reserved
+ CreateFileMappingA(bad handle) = 00000000, last error 57
+ walk after the failed CreateFileMappingA: 136 regions
+ CreateFileMappingA(one page) = 00000008
+ walk after CreateFileMappingA: 136 regions
+ first view: mapping 00000008, view 825db000
+ walk after MapViewOfFile: 137 regions
+  + 825db000 size 1000 alloc 825db000 committed
+  page before 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+last error:
+ a view let go: mapping 0000000c, view 825dc000
+  FlushViewOfFile(page before 825da000) = 0, last error 1e7
+  FlushViewOfFile(free arena be000000) = 0, last error 1e7
+  FlushViewOfFile(private 00760000) = 0, last error 1e7
+  FlushViewOfFile(old view 825dc000) = 0, last error 1e7
+  FlushViewOfFile(view 825db000) = -2123259120, last error dead
+  VirtualAlloc(free arena be000000, MEM_COMMIT, 4) = 00000000, last error 8
+     after be000000: VirtualQuery = 28, base be000000, alloc 82858000, alloc prot 0, size 1df0000, state 10000, prot 825dc000, type 20000; IsBadReadPtr 1, IsBadWritePtr 1
+commit:
+ one-page view: mapping 0000000c, view 825dc000
+ SEC_RESERVE view: mapping 00000010, view 825dd000
+  VirtualAlloc(SEC_RESERVE view, first commit 825dd000, MEM_COMMIT, 4) = 825dd000, last error dead
+     after 825dd000: VirtualQuery = 28, base 825dd000, alloc 825dd000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(page before 825da000, MEM_COMMIT, 2) = 825da000, last error dead
+     after 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(page before 825da000, MEM_COMMIT, 1) = 825da000, last error dead
+     after 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(one-page view 825dc000, MEM_COMMIT, 2) = 00000000, last error 8
+     after 825dc000: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(one-page view 825dc000, MEM_COMMIT, 1) = 00000000, last error 8
+     after 825dc000: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(SEC_RESERVE view 825dd000, MEM_COMMIT, 2) = 825dd000, last error dead
+     after 825dd000: VirtualQuery = 28, base 825dd000, alloc 825dd000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(SEC_RESERVE view 825dd000, MEM_COMMIT, 1) = 825dd000, last error dead
+     after 825dd000: VirtualQuery = 28, base 825dd000, alloc 825dd000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(private 00760000, MEM_COMMIT, 2) = 00760000, last error dead
+     after 00760000: VirtualQuery = 28, base 00760000, alloc 00760000, alloc prot 4, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(private 00760000, MEM_COMMIT, 1) = 00760000, last error dead
+     after 00760000: VirtualQuery = 28, base 00760000, alloc 00760000, alloc prot 4, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+fit:
+ views 825dc000 to 8287d000, two-page hole at 3, one-page at 8
+ let go 82859000 and 8285a000, and 8285e000
+ one page: mapping 00000018, view 82859000
+Ex:
+ one page: mapping 0000000c, view 825dc000
+ MapViewOfFileEx(at 825dc000) = 00000000, last error 8
+child:
+ walk before the child: 140 regions
+  + bfdf0000 size a000 alloc bfdf0000 committed
+  + bfdfa000 size 1000 alloc bfdf0000 committed
+  + bfdfb000 size 5000 alloc bfdf0000 committed
+child:
+ walk at the child's start: 145 regions
+  + 80000000 size 1000 alloc 80000000 reserved
+  + 80001000 size 1000 alloc 80001000 committed
+  + 80002000 size 1000 alloc 80002000 committed
+  + 80003000 size 1000 alloc 80003000 committed
+  + 80004000 size 3000 alloc 80004000 committed
+  + 80007000 size d000 alloc 80004000 reserved
+  + 80014000 size 1000 alloc 80014000 committed
+  + 80015000 size 1000 alloc 80015000 committed
+  + 80016000 size 1000 alloc 80016000 committed
+  + 80017000 size 1000 alloc 80017000 committed
+  + 80018000 size 1000 alloc 80018000 committed
+  + 80019000 size 1000 alloc 80019000 committed
+  + 8001a000 size 98000 alloc 8001a000 committed
+  + 800b2000 size 1000 alloc 800b2000 committed
+  + 800b3000 size 206000 alloc 800b3000 committed
+  + 802b9000 size 30000 alloc 802b9000 committed
+  + 802e9000 size c1000 alloc 802e9000 committed
+  + 803aa000 size 1000 alloc 802e9000 reserved
+  + 803ab000 size 1b000 alloc 802e9000 committed
+  + 803c6000 size 1000 alloc 802e9000 reserved
+  + 803c7000 size 5000 alloc 802e9000 committed
+  + 803cc000 size 1000 alloc 802e9000 reserved
+  + 803cd000 size d000 alloc 802e9000 committed
+  + 803da000 size 7000 alloc 802e9000 reserved
+  + 803e1000 size 2000 alloc 802e9000 committed
+  + 803e3000 size 1000 alloc 802e9000 reserved
+  + 803e4000 size 3000 alloc 802e9000 committed
+  + 803e7000 size 7d000 alloc 802e9000 reserved
+  + 80464000 size 14000 alloc 802e9000 committed
+  + 80478000 size 3000 alloc 802e9000 reserved
+  + 8047b000 size 8000 alloc 802e9000 committed
+  + 80483000 size 9d000 alloc 802e9000 reserved
+  + 80520000 size 8000 alloc 802e9000 committed
+  + 80528000 size 51000 alloc 802e9000 reserved
+  + 80579000 size 3000 alloc 802e9000 committed
+  + 8057c000 size 1000 alloc 802e9000 reserved
+  + 8057d000 size b2000 alloc 802e9000 committed
+  + 8062f000 size 10ba000 alloc 802e9000 reserved
+  + 816e9000 size 10000 alloc 816e9000 reserved
+  + 816f9000 size 2000 alloc 816e9000 committed
+  + 816fb000 size 10000 alloc 816e9000 reserved
+  + 8170b000 size 11000 alloc 8170b000 committed
+  + 8171c000 size ee000 alloc 8170b000 reserved
+  + 8180a000 size 1000 alloc 8170b000 committed
+  + 8180b000 size 1000 alloc 8180b000 committed
+  + 8180c000 size 3fe000 alloc 8180b000 reserved
+  + 81c0a000 size 1000 alloc 8180b000 committed
+  + 81c0b000 size 1000 alloc 81c0b000 committed
+  + 81c0c000 size 3000 alloc 81c0b000 reserved
+  + 81c0f000 size 1000 alloc 81c0f000 committed
+  + 81c10000 size 6000 alloc 81c0f000 reserved
+  + 81c16000 size 1000 alloc 81c0f000 committed
+  + 81c17000 size 3000 alloc 81c17000 committed
+  + 81c1a000 size 3000 alloc 81c1a000 committed
+  + 81c1d000 size 2b000 alloc 81c1d000 committed
+  + 81c48000 size 9000 alloc 81c48000 committed
+  + 81c51000 size 1000 alloc 81c51000 committed
+  + 81c52000 size 1000 alloc 81c52000 committed
+  + 81c53000 size 7e000 alloc 81c52000 reserved
+  + 81cd1000 size 1000 alloc 81c52000 committed
+  + 81cd2000 size 11000 alloc 81cd2000 committed
+  + 81ce3000 size f000 alloc 81cd2000 reserved
+  + 81cf2000 size 3000 alloc 81cd2000 committed
+  + 81cf5000 size 1fc000 alloc 81cd2000 reserved
+  + 81ef1000 size 1000 alloc 81cd2000 committed
+  + 81ef2000 size 6000 alloc 81ef2000 committed
+  + 81ef8000 size 79000 alloc 81ef2000 reserved
+  + 81f71000 size 1000 alloc 81ef2000 committed
+  + 81f72000 size 11000 alloc 81f72000 committed
+  + 81f83000 size f000 alloc 81f72000 reserved
+  + 81f92000 size 3000 alloc 81f72000 committed
+  + 81f95000 size 1fc000 alloc 81f72000 reserved
+  + 82191000 size 1000 alloc 81f72000 committed
+  + 82192000 size 1000 alloc 82192000 committed
+  + 82193000 size f000 alloc 82192000 reserved
+  + 821a2000 size 1000 alloc 82192000 committed
+  + 821a3000 size 1fe000 alloc 82192000 reserved
+  + 823a1000 size 1000 alloc 82192000 committed
+  + 823a2000 size 1000 alloc 823a2000 committed
+  + 823a3000 size 5000 alloc 823a3000 committed
+  + 823a8000 size 1000 alloc 823a8000 committed
+  + 823a9000 size 1000 alloc 823a9000 committed
+  + 823aa000 size 1000 alloc 823aa000 committed
+  + 823ab000 size 1fe000 alloc 823aa000 reserved
+  + 825a9000 size 1000 alloc 823aa000 committed
+  + 825aa000 size 1000 alloc 825aa000 committed
+  + 825ab000 size 1000 alloc 825ab000 committed
+  + 825ac000 size 1000 alloc 825ac000 committed
+  + 825ad000 size 1000 alloc 825ad000 committed
+  + 825ae000 size 1000 alloc 825ae000 committed
+  + 825af000 size 1000 alloc 825af000 committed
+  + 825b0000 size 1000 alloc 825b0000 committed
+  + 825b1000 size 1000 alloc 825b1000 committed
+  + 825b2000 size 1000 alloc 825b2000 committed
+  + 825b3000 size 1000 alloc 825b3000 committed
+  + 825b4000 size 11000 alloc 825b4000 committed
+  + 825c5000 size 5000 alloc 825c5000 committed
+  + 825ca000 size 4000 alloc 825ca000 committed
+  + 825ce000 size 7000 alloc 825ce000 committed
+  + 825d9000 size 1000 alloc 825d9000 committed
+  + 825da000 size 1000 alloc 825da000 committed
+  + 825db000 size 1000 alloc 825db000 committed
+  + 825dc000 size 1000 alloc 825dc000 committed
+  + 825dd000 size 1000 alloc 825dd000 committed
+  + 825de000 size 1000 alloc 825de000 committed
+  + 825df000 size 3000 alloc 825df000 committed
+  + 825e2000 size fc000 alloc 825df000 reserved
+  + 826de000 size 1000 alloc 825df000 committed
+  + 826df000 size 49000 alloc 826df000 committed
+  + 82728000 size 3000 alloc 82728000 committed
+  + 8272b000 size fc000 alloc 82728000 reserved
+  + 82827000 size 1000 alloc 82728000 committed
+  + 82858000 size 1000 alloc 82858000 committed
+  + 82859000 size 3000 alloc 82858000 reserved
+  + 8285c000 size 17000 alloc 8285c000 reserved
+  + 82873000 size 1000 alloc 8285c000 committed
+  + 82874000 size 4000 alloc 8285c000 reserved
+  + 82878000 size 1000 alloc 8285c000 committed
+  + 82879000 size 3000 alloc 8285c000 committed
+  + 8287c000 size 10000 alloc 8285c000 reserved
+  + 8288c000 size 1000 alloc 8288c000 committed
+  + 8288d000 size 100000 alloc 8288c000 reserved
+  + 8298d000 size 1000 alloc 8288c000 committed
+  + bfdf0000 size a000 alloc bfdf0000 committed
+  + bfdfa000 size 1000 alloc bfdf0000 committed
+  + bfdfb000 size 5000 alloc bfdf0000 committed
+  + bfe80000 size c000 alloc bfe80000 committed
+  + bfe8c000 size 1000 alloc bfe80000 committed
+  + bfe8d000 size 3000 alloc bfe80000 committed
+  + bfe90000 size 68000 alloc bfe90000 committed
+  + bfef8000 size 1000 alloc bfe90000 committed
+  + bfef9000 size 23000 alloc bfe90000 committed
+  + bff20000 size 1f000 alloc bff20000 committed
+  + bff3f000 size 2000 alloc bff20000 committed
+  + bff41000 size 1000 alloc bff20000 committed
+  + bff42000 size 1000 alloc bff20000 committed
+  + bff43000 size 3000 alloc bff20000 committed
+  + bff50000 size d000 alloc bff50000 committed
+  + bff5d000 size 1000 alloc bff50000 committed
+  + bff5e000 size 3000 alloc bff50000 committed
+  + bff70000 size 56000 alloc bff70000 committed
+  + bffc6000 size 3000 alloc bff70000 reserved
+  + bffc9000 size 4000 alloc bff70000 committed
+  + bffcd000 size 16000 alloc bff70000 committed
+  + bffe3000 size 1c000 alloc bff70000 reserved
+ walk after the child's CreateFileMappingA: 145 regions
+ child's view: mapping 00000008, view 825d5000
+ walk after the child's view: 146 regions
+  + 825d5000 size 1000 alloc 825d5000 committed
+  child's page before 825d4000: VirtualQuery = 28, base 825d4000, alloc 825ce000, alloc prot 4, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+ the child has exited; the page before its view was 825d4000
+  child's page 825d4000: VirtualQuery = 28, base 825d4000, alloc 825ce000, alloc prot 4, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+ walk after the child: 143 regions
+  + 8170b000 size 12000 alloc 8170b000 committed
+  + 8171d000 size ed000 alloc 8170b000 reserved
+  + 825d6000 size 1000 alloc 825d6000 committed
+  + 825dd000 size 1000 alloc 825dd000 committed
+  + 82828000 size 1000 alloc 82828000 committed
+  + 82829000 size 3000 alloc 82828000 reserved
+  + 8282c000 size 1c000 alloc 8282c000 reserved
+  + 82848000 size 1000 alloc 8282c000 committed
+  + 82849000 size 3000 alloc 8282c000 committed
+  + 8284c000 size 10000 alloc 8282c000 reserved
+  + 8288c000 size 1000 alloc 8288c000 committed
+  + 8288d000 size 100000 alloc 8288c000 reserved
+  + 8298d000 size 1000 alloc 8288c000 committed
+  - 8170b000 size 10000 alloc 8170b000 committed
+  - 8171b000 size ef000 alloc 8170b000 reserved
+  - 825d5000 size 1000 alloc 825d5000 committed
+  - 825d6000 size 3000 alloc 825d5000 reserved
+  - 82828000 size 17000 alloc 82828000 reserved
+  - 8283f000 size 1000 alloc 82828000 committed
+  - 82840000 size 4000 alloc 82828000 reserved
+  - 82844000 size 1000 alloc 82828000 committed
+  - 82845000 size 3000 alloc 82828000 committed
+  - 82848000 size 10000 alloc 82828000 reserved
+unmap:
+ UnmapViewOfFile(page before) = 0, last error 1e7
+  page before 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  page before, every view gone 825da000: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+done

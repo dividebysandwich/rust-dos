@@ -1,0 +1,3 @@
+CreateProcessA accepted the long CD path
+  -fD:\LUCASL~5\THEGUN~5\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\ -x1D:\LUCASL~5\THEGUN~5\ -q10009
+The Gungan Frontier Setup window opened

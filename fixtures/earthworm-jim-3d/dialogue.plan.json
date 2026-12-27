@@ -1,0 +1,234 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  },
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "00401096",
+     "code": "E9 65 5E 04 00",
+     "label": "menu",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 5000,
+    "limit_ms": 70000
+   },
+   "shot": "menu"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 8000,
+    "limit_ms": 73000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00401244",
+     "code": "E9 C7 DF 07 00",
+     "label": "intro",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "intro",
+    "ms": 2000,
+    "limit_ms": 110000
+   },
+   "shot": "intro"
+  },
+  {
+   "after": {
+    "wait": "intro",
+    "ms": 4000,
+    "limit_ms": 112000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004010C8",
+     "code": "E9 43 AF 07 00",
+     "label": "pick",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pick",
+    "ms": 2000,
+    "limit_ms": 150000
+   },
+   "shot": "pick"
+  },
+  {
+   "after": {
+    "wait": "pick",
+    "ms": 3000,
+    "limit_ms": 151000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00401217",
+     "code": "E9 04 DA 00 00",
+     "label": "dialogue",
+     "timeout_ms": 300000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pick",
+    "ms": 7000,
+    "limit_ms": 158000
+   },
+   "shot": "comic-1"
+  },
+  {
+   "after": {
+    "wait": "pick",
+    "ms": 20000,
+    "limit_ms": 171000
+   },
+   "shot": "comic-2"
+  },
+  {
+   "after": {
+    "wait": "pick",
+    "ms": 32000,
+    "limit_ms": 183000
+   },
+   "shot": "comic-3"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 3000,
+    "limit_ms": 203000
+   },
+   "shot": "dialogue-003"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 15000,
+    "limit_ms": 215000
+   },
+   "shot": "dialogue-015"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 30000,
+    "limit_ms": 230000
+   },
+   "shot": "dialogue-030"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 45000,
+    "limit_ms": 245000
+   },
+   "shot": "dialogue-045"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 60000,
+    "limit_ms": 260000
+   },
+   "shot": "dialogue-060"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 75000,
+    "limit_ms": 275000
+   },
+   "shot": "dialogue-075"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 90000,
+    "limit_ms": 290000
+   },
+   "shot": "dialogue-090"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 105000,
+    "limit_ms": 305000
+   },
+   "shot": "dialogue-105"
+  },
+  {
+   "after": {
+    "wait": "dialogue",
+    "ms": 120000,
+    "limit_ms": 320000
+   },
+   "shot": "dialogue-120"
+  }
+ ]
+}

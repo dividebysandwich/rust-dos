@@ -1,0 +1,18 @@
+map=0,0,0,0,0,10,77
+list count=2 first=0 last=0
+reversed=1,1
+links=1,1 payload=1,1
+list data=0,0 block=1 free=1
+chain=1 linked=1
+dc self=1 empty=1
+attach=1 both=1 same=1
+mode old=2 new=1
+detach=1 empty=1
+borrow=1
+attach=1 handle=1 same=1
+delete=1 empty=1 second=0
+writable=1 cap=261
+released=root len=4
+append=root! len=5
+concat=prefix root!
+done

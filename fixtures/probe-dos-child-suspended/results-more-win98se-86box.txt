@@ -1,0 +1,90 @@
+GetVersion C0000A04
+case N: ResumeThread and SuspendThread at once
+  CreateProcessA("C:\DSP\DSPW.COM N", flags 00000020)
+  ResumeThread gave FFFFFFFF, last error 24301
+  SuspendThread gave 00000000, last error 24301
+  ResumeThread again gave 00000001, last error 24301
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 396 ms
+  file 2 appeared after 1544 ms
+  the process: wait 00000000 after 1813 ms, exit code 00000000, the thread's FFFFFFFF
+case O: ResumeThread and SuspendThread at once
+  CreateProcessA("C:\DSP\DSPW.COM O", flags 00000024)
+  ResumeThread gave FFFFFFFF, last error 24301
+  SuspendThread gave 00000000, last error 24301
+  ResumeThread again gave 00000001, last error 24301
+  at once: file 1 there, file 2 absent
+  file 2 appeared after 510 ms
+  the process: wait 00000000 after 546 ms, exit code 00000000, the thread's FFFFFFFF
+case P: ResumeThread and SuspendThread at once
+  CreateProcessA("C:\DSP\DSPW.COM P", flags 0000002C)
+  ResumeThread gave FFFFFFFF, last error 24301
+  SuspendThread gave 00000000, last error 24301
+  ResumeThread again gave 00000001, last error 24301
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 371 ms
+  file 2 appeared after 2376 ms
+  the process: wait 00000000 after 2401 ms, exit code 00000000, the thread's FFFFFFFF
+case Q: the exit code of DSPX.COM
+  CreateProcessA("C:\DSP\DSPX.COM", flags 00000020)
+  the process: wait 00000000 after 162 ms, exit code 0000002A, the thread's FFFFFFFF
+case R: the exit code of DSPX.COM through COMMAND.COM /C
+  CreateProcessA("C:\WINDOWS\COMMAND.COM /C C:\DSP\DSPX.COM", flags 00000020)
+  the process: wait 00000000 after 79 ms, exit code 00000000, the thread's FFFFFFFF
+case S: WinExec("C:\DSP\DSPW.COM S", SW_SHOWNORMAL)
+  WinExec gave 9382 after 20 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 99 ms
+  file 2 appeared after 2048 ms
+case T: ShellExecuteA("open", "C:\DSP\DSPW.COM", "T")
+  ShellExecuteA gave 9030 after 78 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 77 ms
+  file 2 appeared after 2086 ms
+case U: a batch file
+  CreateProcessA("C:\DSP\R.BAT", flags 00000020)
+  CreateProcessA returned after 53 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 95 ms
+  file 2 appeared after 2049 ms
+  the process: wait 00000102 after 17059 ms, exit code 00000103, the thread's 00000103
+case V: a DOS .EXE
+  CreateProcessA("C:\DSP\DSPE.EXE V", flags 00000020)
+  CreateProcessA returned after 51 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 115 ms
+  file 2 appeared after 2030 ms
+  the process: wait 00000000 after 2039 ms, exit code 00000000, the thread's FFFFFFFF
+case W: the handles at once
+  CreateProcessA("C:\DSP\DSPW.COM W", flags 00000020)
+  GetExitCodeThread gave 1, code 00000103
+  a wait of 0 ms on the thread gave 00000102
+  WaitForInputIdle(0) gave 00000102, last error 24301
+  at once: file 1 there, file 2 absent
+  file 2 appeared after 2037 ms
+  the process: wait 00000000 after 2045 ms, exit code 00000000, the thread's FFFFFFFF
+case X: the handles at once, then TerminateProcess
+  CreateProcessA("C:\DSP\DSPW.COM X", flags 00000020)
+  GetExitCodeThread gave 1, code 00000103
+  a wait of 0 ms on the thread gave 00000102
+  WaitForInputIdle(0) gave 00000102, last error 24301
+  TerminateProcess gave 1, last error 24301
+  at once: file 1 there, file 2 absent
+  file 2 didn't appear in 4000 ms
+  the process: wait 00000000 after 4129 ms, exit code 00000007, the thread's FFFFFFFF
+case Y: the program's file deleted at once
+  CreateProcessA("C:\DSP\DSPD.COM Y", flags 00000020)
+  DeleteFileA gave 1, last error 24301, after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 didn't appear in 6000 ms
+  file 2 didn't appear in 6000 ms
+  the process: wait 00000102 after 21093 ms, exit code 00000103, the thread's 00000103
+DOSSCR.EXE:
+  CreateProcessA("C:\DSP\DOSSCR.EXE", flags 00000020)
+  it ended: wait 00000000
+case Z: ExitWindowsEx(EWX_LOGOFF) at once
+  CreateProcessA("C:\DSP\DSPW.COM Z", flags 00000020)
+  ExitWindowsEx gave 1, last error 0, after 2519 ms
+  at once: file 1 there, file 2 there
+  the process: wait 00000000 after 2589 ms, exit code 00000000, the thread's FFFFFFFF
+done

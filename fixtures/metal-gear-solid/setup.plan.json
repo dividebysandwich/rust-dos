@@ -1,0 +1,171 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc1",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 12000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 417
+    },
+    {
+     "type": "wait_address",
+     "lin": "0043D179",
+     "label": "welcome",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "welcome",
+    "ms": 1000,
+    "limit_ms": 45000
+   },
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 615,
+     "y": 504
+    },
+    {
+     "type": "wait_frame",
+     "hash": "64ce1062602e768e6ade9c96",
+     "label": "install-type",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "install-type",
+    "ms": 500,
+    "limit_ms": 80000
+   },
+   "shot": "type",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 615,
+     "y": 504
+    },
+    {
+     "type": "wait_frame",
+     "hash": "91bc0a95821d7a39d9ef0c57",
+     "label": "folder",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "folder",
+    "ms": 500,
+    "limit_ms": 115000
+   },
+   "shot": "folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 275,
+     "y": 378
+    },
+    {
+     "type": "wait_frame",
+     "hash": "daf5289367bd09cc50e2096d",
+     "label": "readme",
+     "timeout_ms": 200000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "readme",
+    "ms": 500,
+    "limit_ms": 320000
+   },
+   "shot": "readme",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 610,
+     "y": 35
+    },
+    {
+     "type": "wait_frame",
+     "hash": "6abbb2ca0f09b7b68a0f2515",
+     "label": "last-page",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "last-page",
+    "ms": 500,
+    "limit_ms": 355000
+   },
+   "shot": "last-page",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 620,
+     "y": 492
+    },
+    {
+     "type": "wait_address",
+     "lin": "0043E292",
+     "label": "menu-back",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu-back",
+    "ms": 2000,
+    "limit_ms": 390000
+   },
+   "shot": "menu-installed"
+  }
+ ]
+}

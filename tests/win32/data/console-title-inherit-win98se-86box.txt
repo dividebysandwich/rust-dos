@@ -1,0 +1,49 @@
+parent initial title: 0 1 []
+parent alloc: 1 0
+parent set: 1 4660
+parent after set title: 11 4660 [ParentTitle]
+default title: 5 4660 [CHILD]
+child set: 1 4660
+default child exit: 0
+parent after default title: 13 4660 [title-default]
+parent while child suspended title: 13 4660 [title-default]
+suspended title: 16 4660 [InheritedStartup]
+child set: 1 4660
+suspended child exit: 0
+parent after suspended title: 15 4660 [title-suspended]
+new title: 5 4660 [CHILD]
+child set: 1 4660
+new child exit: 0
+parent after new title: 15 4660 [title-suspended]
+detach title: 0 1 []
+child set: 0 1
+detach child exit: 0
+parent after detach title: 15 4660 [title-suspended]
+both: 0 87
+parent stdout replaced title: 15 4660 [title-suspended]
+redirected attached alloc: 0 1
+parent free: 1 0
+parent stdout after free equals redirect: 1 0
+no-parent-console title: 5 4660 [CHILD]
+child set: 1 4660
+no-parent-console child exit: 0
+startup-title title: 12 4660 [StartupTitle]
+child set: 1 4660
+startup-title child exit: 0
+redirected-gui title: 0 1 []
+GUI detached free: 0 1
+GUI stdout after free equals previous: 1 0
+GUI alloc: 1 0
+GUI stdout after alloc equals previous: 1 0
+GUI stdout after alloc is console: 0 6
+GUI after alloc title: 6 4660 [SHARE2]
+redirected-gui child exit: 0
+new-console-gui title: 0 1 []
+GUI detached free: 0 1
+GUI stdout after free equals previous: 1 0
+GUI alloc: 1 0
+GUI stdout after alloc equals previous: 1 0
+GUI stdout after alloc is console: 0 6
+GUI after alloc title: 10 4660 [GuiStartup]
+new-console-gui child exit: 0
+done

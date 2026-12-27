@@ -1,0 +1,49 @@
+rgb=1
+create=00000000 present=1
+originalFirst=1
+add key=10 hr=00000000 refs=3
+add key=20 hr=00000000 refs=3
+delete key=10 hr=00000000 refs=3
+penultimate=1
+before=0
+callback key=20 first=1 second=0
+final=0
+after=1
+rgb=2
+create=00000000 present=1
+create=00000000 present=1
+originalFirst=1
+add key=10 hr=00000000 refs=3
+add key=20 hr=00000000 refs=3
+penultimate=1
+before=0
+callback key=20 first=1 second=0
+callback key=10 first=1 second=0
+final=0
+after=2
+mode=00000000
+hal=00000000
+create=00000000 present=1
+originalFirst=1
+add key=10 hr=00000000 refs=3
+add key=20 hr=00000000 refs=3
+penultimate=1
+before=0
+callback key=20 first=1 second=0
+callback key=10 first=1 second=0
+final=0
+after=2
+rgb=3
+create=00000000 present=1
+create=00000000 present=1
+originalFirst=0
+add key=10 hr=00000000 refs=3
+add key=20 hr=00000000 refs=3
+delete key=20 hr=00000000 refs=3
+delete key=20 hr=00000000 refs=3
+penultimate=1
+before=0
+callback key=10 first=1 second=0
+final=0
+after=1
+done

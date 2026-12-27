@@ -1,0 +1,1456 @@
+GetVersion C0000A04
+desktop 16 bits
+rule10 first in the process
+rule8 down 8-bit section 0,16 from 0,8: 1 11001100000000001111111111111111
+rule8 down 8-bit section 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule8 down 8-bit section 0,16 from -2,8: 1 11001100110000001111111111111111
+rule8 down 8-bit section 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000111111111111111111
+rule7 8-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000000011111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11000000000000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from -2,8: 1 00001100110000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00000000001100111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100000000000000000000000000
+rule7 8-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100001111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000000011111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11001100000000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from -2,8: 1 11001100110000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00000011001100111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100110000000011111100000000
+rule7 24-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100111111111111111111111111
+rule10 1-bit across bottom-up around -1 from 0: 1 at -1 1100110011000000
+rule10 1-bit across bottom-up around -1 from -2: 1 at -1 0011110011000000
+rule10 1-bit across bottom-up around -1 from -4: 1 at -1 0011001111001100
+rule10 1-bit across bottom-up around 0 from 0: 1 at 256 1100110011000000
+rule10 1-bit across bottom-up around 0 from -2: 1 at 256 0011110011000000
+rule10 1-bit across bottom-up around 0 from -4: 1 at 256 0011001111001100
+rule10 1-bit across bottom-up around 255 from 0: 1 at 256 1100110011000000
+rule10 1-bit across bottom-up around 255 from -2: 1 at 256 0011110011000000
+rule10 1-bit across bottom-up around 255 from -4: 1 at 256 0011001111001100
+rule10 1-bit across bottom-up around 1 from 0: 1 at 256 1100110011000000
+rule10 1-bit across bottom-up around 1 from -2: 1 at 256 0011110011000000
+rule10 1-bit across bottom-up around 1 from -4: 1 at 256 0011001111001100
+rule10 1-bit across top-down around -1 from 0: 1 at -1 1100110011000000
+rule10 1-bit across top-down around -1 from -2: 1 at -1 0011110011000000
+rule10 1-bit across top-down around -1 from -4: 1 at -1 0011001111001100
+rule10 1-bit across top-down around 0 from 0: 1 at 256 1100110011000000
+rule10 1-bit across top-down around 0 from -2: 1 at 256 0011110011000000
+rule10 1-bit across top-down around 0 from -4: 1 at 256 0011001111001100
+rule10 1-bit across top-down around 255 from 0: 1 at 256 1100110011000000
+rule10 1-bit across top-down around 255 from -2: 1 at 256 0011110011000000
+rule10 1-bit across top-down around 255 from -4: 1 at 256 0011001111001100
+rule10 1-bit across top-down around 1 from 0: 1 at 256 1100110011000000
+rule10 1-bit across top-down around 1 from -2: 1 at 256 0011110011000000
+rule10 1-bit across top-down around 1 from -4: 1 at 256 0011001111001100
+rule10 1-bit down bottom-up around -1 from 0: 1 at -1 1100110000000000
+rule10 1-bit down bottom-up around -1 from -2: 1 at -1 1100110011000000
+rule10 1-bit down bottom-up around -1 from -4: 1 at -1 1100110011001100
+rule10 1-bit down bottom-up around 0 from 0: 1 at 256 1100110011000000
+rule10 1-bit down bottom-up around 0 from -2: 1 at 256 1100110011000000
+rule10 1-bit down bottom-up around 0 from -4: 1 at 256 1100110011001100
+rule10 1-bit down bottom-up around 255 from 0: 1 at 256 1100110011000000
+rule10 1-bit down bottom-up around 255 from -2: 1 at 256 1100110011000000
+rule10 1-bit down bottom-up around 255 from -4: 1 at 256 1100110011001100
+rule10 1-bit down bottom-up around 1 from 0: 1 at 256 1100110011000000
+rule10 1-bit down bottom-up around 1 from -2: 1 at 256 1100110011000000
+rule10 1-bit down bottom-up around 1 from -4: 1 at 256 1100110011001100
+rule10 1-bit down top-down around -1 from 0: 1 at -1 1100110011000000
+rule10 1-bit down top-down around -1 from -2: 1 at -1 1100110011000000
+rule10 1-bit down top-down around -1 from -4: 1 at -1 1100110011001100
+rule10 1-bit down top-down around 0 from 0: 1 at 256 1100110011000000
+rule10 1-bit down top-down around 0 from -2: 1 at 256 1100110011000000
+rule10 1-bit down top-down around 0 from -4: 1 at 256 1100110011001100
+rule10 1-bit down top-down around 255 from 0: 1 at 256 1100110011000000
+rule10 1-bit down top-down around 255 from -2: 1 at 256 1100110011000000
+rule10 1-bit down top-down around 255 from -4: 1 at 256 1100110011001100
+rule10 1-bit down top-down around 1 from 0: 1 at 256 1100110011000000
+rule10 1-bit down top-down around 1 from -2: 1 at 256 1100110011000000
+rule10 1-bit down top-down around 1 from -4: 1 at 256 1100110011001100
+rule10 4-bit across bottom-up around -1 from 0: 1 at -1 1100110000110011
+rule10 4-bit across bottom-up around -1 from -2: 1 at -1 0000110011000011
+rule10 4-bit across bottom-up around -1 from -4: 1 at -1 0000000011001100
+rule10 4-bit across bottom-up around 0 from 0: 1 at 256 1100110000110011
+rule10 4-bit across bottom-up around 0 from -2: 1 at 256 0000110011000011
+rule10 4-bit across bottom-up around 0 from -4: 1 at 256 0000000011001100
+rule10 4-bit across bottom-up around 255 from 0: 1 at 256 1100110000110011
+rule10 4-bit across bottom-up around 255 from -2: 1 at 256 0000110011000011
+rule10 4-bit across bottom-up around 255 from -4: 1 at 256 0000000011001100
+rule10 4-bit across bottom-up around 1 from 0: 1 at 256 1100110000110011
+rule10 4-bit across bottom-up around 1 from -2: 1 at 256 0000110011000011
+rule10 4-bit across bottom-up around 1 from -4: 1 at 256 0000000011001100
+rule10 4-bit across top-down around -1 from 0: 1 at -1 1100110000110011
+rule10 4-bit across top-down around -1 from -2: 1 at -1 0000110011000011
+rule10 4-bit across top-down around -1 from -4: 1 at -1 0000000011001100
+rule10 4-bit across top-down around 0 from 0: 1 at 256 1100110000110011
+rule10 4-bit across top-down around 0 from -2: 1 at 256 0000110011000011
+rule10 4-bit across top-down around 0 from -4: 1 at 256 0000000011001100
+rule10 4-bit across top-down around 255 from 0: 1 at 256 1100110000110011
+rule10 4-bit across top-down around 255 from -2: 1 at 256 0000110011000011
+rule10 4-bit across top-down around 255 from -4: 1 at 256 0000000011001100
+rule10 4-bit across top-down around 1 from 0: 1 at 256 1100110000110011
+rule10 4-bit across top-down around 1 from -2: 1 at 256 0000110011000011
+rule10 4-bit across top-down around 1 from -4: 1 at 256 0000000011001100
+rule10 4-bit down bottom-up around -1 from 0: 1 at -1 1100110000001100
+rule10 4-bit down bottom-up around -1 from -2: 1 at -1 1100110011001100
+rule10 4-bit down bottom-up around -1 from -4: 1 at -1 1100110011001100
+rule10 4-bit down bottom-up around 0 from 0: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 0 from -2: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 0 from -4: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 255 from 0: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 255 from -2: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 255 from -4: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 1 from 0: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 1 from -2: 1 at 256 1100110011001100
+rule10 4-bit down bottom-up around 1 from -4: 1 at 256 1100110011001100
+rule10 4-bit down top-down around -1 from 0: 1 at -1 1100110011001100
+rule10 4-bit down top-down around -1 from -2: 1 at -1 1100110011001100
+rule10 4-bit down top-down around -1 from -4: 1 at -1 1100110011001100
+rule10 4-bit down top-down around 0 from 0: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 0 from -2: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 0 from -4: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 255 from 0: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 255 from -2: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 255 from -4: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 1 from 0: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 1 from -2: 1 at 256 1100110011001100
+rule10 4-bit down top-down around 1 from -4: 1 at 256 1100110011001100
+rule10 8-bit across bottom-up around -1 from 0: 1 at -1 1100110000000000
+rule10 8-bit across bottom-up around -1 from -2: 1 at -1 0000110011000000
+rule10 8-bit across bottom-up around -1 from -4: 1 at -1 0000000011001100
+rule10 8-bit across bottom-up around 0 from 0: 1 at 256 1100110000000000
+rule10 8-bit across bottom-up around 0 from -2: 1 at 256 0000110011000000
+rule10 8-bit across bottom-up around 0 from -4: 1 at 256 0000000011001100
+rule10 8-bit across bottom-up around 255 from 0: 1 at 256 1100110000000000
+rule10 8-bit across bottom-up around 255 from -2: 1 at 256 0000110011000000
+rule10 8-bit across bottom-up around 255 from -4: 1 at 256 0000000011001100
+rule10 8-bit across bottom-up around 1 from 0: 1 at 256 1100110000000000
+rule10 8-bit across bottom-up around 1 from -2: 1 at 256 0000110011000000
+rule10 8-bit across bottom-up around 1 from -4: 1 at 256 0000000011001100
+rule10 8-bit across top-down around -1 from 0: 1 at -1 1100110000000000
+rule10 8-bit across top-down around -1 from -2: 1 at -1 0000110011000000
+rule10 8-bit across top-down around -1 from -4: 1 at -1 0000000011001100
+rule10 8-bit across top-down around 0 from 0: 1 at 256 1100110000000000
+rule10 8-bit across top-down around 0 from -2: 1 at 256 0000110011000000
+rule10 8-bit across top-down around 0 from -4: 1 at 256 0000000011001100
+rule10 8-bit across top-down around 255 from 0: 1 at 256 1100110000000000
+rule10 8-bit across top-down around 255 from -2: 1 at 256 0000110011000000
+rule10 8-bit across top-down around 255 from -4: 1 at 256 0000000011001100
+rule10 8-bit across top-down around 1 from 0: 1 at 256 1100110000000000
+rule10 8-bit across top-down around 1 from -2: 1 at 256 0000110011000000
+rule10 8-bit across top-down around 1 from -4: 1 at 256 0000000011001100
+rule10 8-bit down bottom-up around -1 from 0: 1 at -1 1100110000000000
+rule10 8-bit down bottom-up around -1 from -2: 1 at -1 1100110011000000
+rule10 8-bit down bottom-up around -1 from -4: 1 at -1 1100110011001100
+rule10 8-bit down bottom-up around 0 from 0: 1 at 256 1100110011000000
+rule10 8-bit down bottom-up around 0 from -2: 1 at 256 1100110011000000
+rule10 8-bit down bottom-up around 0 from -4: 1 at 256 1100110011001100
+rule10 8-bit down bottom-up around 255 from 0: 1 at 256 1100110011000000
+rule10 8-bit down bottom-up around 255 from -2: 1 at 256 1100110011000000
+rule10 8-bit down bottom-up around 255 from -4: 1 at 256 1100110011001100
+rule10 8-bit down bottom-up around 1 from 0: 1 at 256 1100110011000000
+rule10 8-bit down bottom-up around 1 from -2: 1 at 256 1100110011000000
+rule10 8-bit down bottom-up around 1 from -4: 1 at 256 1100110011001100
+rule10 8-bit down top-down around -1 from 0: 1 at -1 1100110011000000
+rule10 8-bit down top-down around -1 from -2: 1 at -1 1100110011000000
+rule10 8-bit down top-down around -1 from -4: 1 at -1 1100110011001100
+rule10 8-bit down top-down around 0 from 0: 1 at 256 1100110011000000
+rule10 8-bit down top-down around 0 from -2: 1 at 256 1100110011000000
+rule10 8-bit down top-down around 0 from -4: 1 at 256 1100110011001100
+rule10 8-bit down top-down around 255 from 0: 1 at 256 1100110011000000
+rule10 8-bit down top-down around 255 from -2: 1 at 256 1100110011000000
+rule10 8-bit down top-down around 255 from -4: 1 at 256 1100110011001100
+rule10 8-bit down top-down around 1 from 0: 1 at 256 1100110011000000
+rule10 8-bit down top-down around 1 from -2: 1 at 256 1100110011000000
+rule10 8-bit down top-down around 1 from -4: 1 at 256 1100110011001100
+rule10 24-bit across bottom-up around -1 from 0: 1 at -1 1100110000000000
+rule10 24-bit across bottom-up around -1 from -2: 1 at -1 1100110011000000
+rule10 24-bit across bottom-up around -1 from -4: 1 at -1 1100110011001100
+rule10 24-bit across bottom-up around 0 from 0: 1 at 256 1100110000000000
+rule10 24-bit across bottom-up around 0 from -2: 1 at 256 0000110011000000
+rule10 24-bit across bottom-up around 0 from -4: 1 at 256 0000110011001100
+rule10 24-bit across bottom-up around 255 from 0: 1 at 256 1100110011001100
+rule10 24-bit across bottom-up around 255 from -2: 1 at 256 0000110011001100
+rule10 24-bit across bottom-up around 255 from -4: 1 at 256 0000110011001100
+rule10 24-bit across bottom-up around 1 from 0: 1 at 256 1100110011001100
+rule10 24-bit across bottom-up around 1 from -2: 1 at 256 0000110011001100
+rule10 24-bit across bottom-up around 1 from -4: 1 at 256 0000110011001100
+rule10 24-bit across top-down around -1 from 0: 1 at -1 1100110000000000
+rule10 24-bit across top-down around -1 from -2: 1 at -1 1100110011000000
+rule10 24-bit across top-down around -1 from -4: 1 at -1 1100110011001100
+rule10 24-bit across top-down around 0 from 0: 1 at 256 1100110000000000
+rule10 24-bit across top-down around 0 from -2: 1 at 256 0000110011000000
+rule10 24-bit across top-down around 0 from -4: 1 at 256 0000110011001100
+rule10 24-bit across top-down around 255 from 0: 1 at 256 1100110011001100
+rule10 24-bit across top-down around 255 from -2: 1 at 256 0000110011001100
+rule10 24-bit across top-down around 255 from -4: 1 at 256 0000110011001100
+rule10 24-bit across top-down around 1 from 0: 1 at 256 1100110011001100
+rule10 24-bit across top-down around 1 from -2: 1 at 256 0000110011001100
+rule10 24-bit across top-down around 1 from -4: 1 at 256 0000110011001100
+rule10 24-bit down bottom-up around -1 from 0: 1 at -1 1100110000000011
+rule10 24-bit down bottom-up around -1 from -2: 1 at -1 1100110011000011
+rule10 24-bit down bottom-up around -1 from -4: 1 at -1 1100110011001100
+rule10 24-bit down bottom-up around 0 from 0: 1 at 256 1100110011000000
+rule10 24-bit down bottom-up around 0 from -2: 1 at 256 1100110011000000
+rule10 24-bit down bottom-up around 0 from -4: 1 at 256 1100110011001100
+rule10 24-bit down bottom-up around 255 from 0: 1 at 256 1100110011000000
+rule10 24-bit down bottom-up around 255 from -2: 1 at 256 1100110011000000
+rule10 24-bit down bottom-up around 255 from -4: 1 at 256 1100110011001100
+rule10 24-bit down bottom-up around 1 from 0: 1 at 256 1100110011000000
+rule10 24-bit down bottom-up around 1 from -2: 1 at 256 1100110011000000
+rule10 24-bit down bottom-up around 1 from -4: 1 at 256 1100110011001100
+rule10 24-bit down top-down around -1 from 0: 1 at -1 1100110000000011
+rule10 24-bit down top-down around -1 from -2: 1 at -1 1100110011000011
+rule10 24-bit down top-down around -1 from -4: 1 at -1 1100110011001100
+rule10 24-bit down top-down around 0 from 0: 1 at 256 1100110000000000
+rule10 24-bit down top-down around 0 from -2: 1 at 256 1100110011000000
+rule10 24-bit down top-down around 0 from -4: 1 at 256 1100110011001100
+rule10 24-bit down top-down around 255 from 0: 1 at 256 1100110011000000
+rule10 24-bit down top-down around 255 from -2: 1 at 256 1100110011000000
+rule10 24-bit down top-down around 255 from -4: 1 at 256 1100110011001100
+rule10 24-bit down top-down around 1 from 0: 1 at 256 1100110011000000
+rule10 24-bit down top-down around 1 from -2: 1 at 256 1100110011000000
+rule10 24-bit down top-down around 1 from -4: 1 at 256 1100110011001100
+rule10 32-bit across bottom-up around -1 from 0: 1 at -1 1100110000000000
+rule10 32-bit across bottom-up around -1 from -2: 1 at -1 0000110011000000
+rule10 32-bit across bottom-up around -1 from -4: 1 at -1 0000110011001100
+rule10 32-bit across bottom-up around 0 from 0: 1 at 256 1100110000000000
+rule10 32-bit across bottom-up around 0 from -2: 1 at 256 0000110011000000
+rule10 32-bit across bottom-up around 0 from -4: 1 at 256 0000110011001100
+rule10 32-bit across bottom-up around 255 from 0: 1 at 256 1100110011001100
+rule10 32-bit across bottom-up around 255 from -2: 1 at 256 0000110011001100
+rule10 32-bit across bottom-up around 255 from -4: 1 at 256 0000110011001100
+rule10 32-bit across bottom-up around 1 from 0: 1 at 256 1100110011001100
+rule10 32-bit across bottom-up around 1 from -2: 1 at 256 0000110011001100
+rule10 32-bit across bottom-up around 1 from -4: 1 at 256 0000110011001100
+rule10 32-bit across top-down around -1 from 0: 1 at -1 1100110011001100
+rule10 32-bit across top-down around -1 from -2: 1 at -1 0000110011001100
+rule10 32-bit across top-down around -1 from -4: 1 at -1 0000110011001100
+rule10 32-bit across top-down around 0 from 0: 1 at 256 1100110000000000
+rule10 32-bit across top-down around 0 from -2: 1 at 256 0000110011000000
+rule10 32-bit across top-down around 0 from -4: 1 at 256 0000110011001100
+rule10 32-bit across top-down around 255 from 0: 1 at 256 1100110011001100
+rule10 32-bit across top-down around 255 from -2: 1 at 256 0000110011001100
+rule10 32-bit across top-down around 255 from -4: 1 at 256 0000110011001100
+rule10 32-bit across top-down around 1 from 0: 1 at 256 1100110011001100
+rule10 32-bit across top-down around 1 from -2: 1 at 256 0000110011001100
+rule10 32-bit across top-down around 1 from -4: 1 at 256 0000110011001100
+rule10 32-bit down bottom-up around -1 from 0: 1 at -1 1100110000110000
+rule10 32-bit down bottom-up around -1 from -2: 1 at -1 1100110011000000
+rule10 32-bit down bottom-up around -1 from -4: 1 at -1 1100110011001100
+rule10 32-bit down bottom-up around 0 from 0: 1 at 256 1100110000000000
+rule10 32-bit down bottom-up around 0 from -2: 1 at 256 1100110011000000
+rule10 32-bit down bottom-up around 0 from -4: 1 at 256 1100110011001100
+rule10 32-bit down bottom-up around 255 from 0: 1 at 256 1100110011000000
+rule10 32-bit down bottom-up around 255 from -2: 1 at 256 1100110011000000
+rule10 32-bit down bottom-up around 255 from -4: 1 at 256 1100110011001100
+rule10 32-bit down bottom-up around 1 from 0: 1 at 256 1100110011000000
+rule10 32-bit down bottom-up around 1 from -2: 1 at 256 1100110011000000
+rule10 32-bit down bottom-up around 1 from -4: 1 at 256 1100110011001100
+rule10 32-bit down top-down around -1 from 0: 1 at -1 1100110011000000
+rule10 32-bit down top-down around -1 from -2: 1 at -1 1100110011000000
+rule10 32-bit down top-down around -1 from -4: 1 at -1 1100110011001100
+rule10 32-bit down top-down around 0 from 0: 1 at 256 1100110000000000
+rule10 32-bit down top-down around 0 from -2: 1 at 256 1100110011000000
+rule10 32-bit down top-down around 0 from -4: 1 at 256 1100110011001100
+rule10 32-bit down top-down around 255 from 0: 1 at 256 1100110011000000
+rule10 32-bit down top-down around 255 from -2: 1 at 256 1100110011000000
+rule10 32-bit down top-down around 255 from -4: 1 at 256 1100110011001100
+rule10 32-bit down top-down around 1 from 0: 1 at 256 1100110011000000
+rule10 32-bit down top-down around 1 from -2: 1 at 256 1100110011000000
+rule10 32-bit down top-down around 1 from -4: 1 at 256 1100110011001100
+rule11 8-bit section on black 0,16 from 0,0,8,0: 1 00000000000000000000000000000000
+rule11 8-bit section on black 0,16 from 10,0,4,1: 1 00000000000000000000000000000000
+rule11 8-bit section on black 0,16 from -8,0,4,1: 1 00000000000000000000000000000000
+rule11 8-bit section on black 0,8 from 0,4,8,1: 1 00000000000000000000000000000000
+rule11 8-bit section on white 0,16 from 0,0,8,0: 1 11111111111111111111111111111111
+rule11 8-bit section on white 0,16 from 10,0,4,1: 1 00000000000000001111111111111111
+rule11 8-bit section on white 0,16 from -8,0,4,1: 1 00000000000000001111111111111111
+rule11 8-bit section on white 0,8 from 0,4,8,1: 1 11111111111111111111111111111111
+rule11 24-bit section on black 0,16 from 0,0,8,0: 1 00000000000000000000000000000000
+rule11 24-bit section on black 0,16 from 10,0,4,1: 1 11110000111111110000000000000000
+rule11 24-bit section on black 0,16 from -8,0,4,1: 1 11110000111111110000000000000000
+rule11 24-bit section on black 0,8 from 0,4,8,1: 1 00000000000000000000000000000000
+rule11 24-bit section on white 0,16 from 0,0,8,0: 1 11111111111111111111111111111111
+rule11 24-bit section on white 0,16 from 10,0,4,1: 1 11110000111111111111111111111111
+rule11 24-bit section on white 0,16 from -8,0,4,1: 1 11110000111111111111111111111111
+rule11 24-bit section on white 0,8 from 0,4,8,1: 1 11111111111111111111111111111111
+rule11 1-bit section on black 0,16 from 0,0,8,0: 1 00000000000000000000000000000000
+rule11 1-bit section on black 0,16 from 10,0,4,1: 1 11110000111111110000000000000000
+rule11 1-bit section on black 0,16 from -8,0,4,1: 1 11110000111111110000000000000000
+rule11 1-bit section on black 0,8 from 0,4,8,1: 1 00000000000000000000000000000000
+rule11 1-bit section on white 0,16 from 0,0,8,0: 1 11111111111111111111111111111111
+rule11 1-bit section on white 0,16 from 10,0,4,1: 1 11110000111111111111111111111111
+rule11 1-bit section on white 0,16 from -8,0,4,1: 1 11110000111111111111111111111111
+rule11 1-bit section on white 0,8 from 0,4,8,1: 1 11111111111111111111111111111111
+rule11 mono on black 0,16 from 0,0,8,0: 1 00000000000000000000000000000000
+rule11 mono on black 0,16 from 10,0,4,1: 0 00000000000000000000000000000000
+rule11 mono on black 0,8 from 0,4,8,1: 1 00000000000000000000000000000000
+rule11 mono on white 0,16 from 0,0,8,0: 1 11111111111111111111111111111111
+rule11 mono on white 0,16 from 10,0,4,1: 0 11111111111111111111111111111111
+rule11 mono on white 0,8 from 0,4,8,1: 1 11111111111111111111111111111111
+rule12 8-bit section to screen-format 0,16 from 0,8: 1 11001100111111111111111111111111
+rule12 8-bit section to screen-format 0,16 from -2,8: 1 11111110011011111111111111111111
+rule12 8-bit section to screen-format BLACKONWHITE 0,4 from 0,8: 1 00111111111111111111111111111111
+rule12 8-bit section to 24-bit section 0,16 from 0,8: 1 11001100111100111111111111111111
+rule12 8-bit section to 24-bit section 0,16 from -2,8: 1 00111100110000111111111111111111
+rule12 8-bit section to 24-bit section BLACKONWHITE 0,4 from 0,8: 1 00011111111111111111111111111111
+rule12 8-bit section to 1-bit section 0,16 from 0,8: 1 11001100000000001111111111111111
+rule12 8-bit section to 1-bit section 0,16 from -2,8: 1 00001100110000001111111111111111
+rule12 8-bit section to 1-bit section BLACKONWHITE 0,4 from 0,8: 1 00001111111111111111111111111111
+rule12 8-bit section to 8-bit section 0,16 from 0,8: 1 11001100111111111111111111111111
+rule12 8-bit section to 8-bit section 0,16 from -2,8: 1 00000100110000000000000000000000
+rule12 8-bit section to 8-bit section BLACKONWHITE 0,4 from 0,8: 1 00000000000000000000000000000000
+rule12 24-bit section to screen-format 0,16 from 0,8: 1 11001100001100001111111111111111
+rule12 24-bit section to screen-format 0,16 from -2,8: 1 11111100110000001111111111111111
+rule12 24-bit section to screen-format BLACKONWHITE 0,4 from 0,8: 1 00001111111111111111111111111111
+rule12 24-bit section to 24-bit section 0,16 from 0,8: 1 11001100110000001111111111111111
+rule12 24-bit section to 24-bit section 0,16 from -2,8: 1 11111100110000001111111111111111
+rule12 24-bit section to 24-bit section BLACKONWHITE 0,4 from 0,8: 1 00001111111111111111111111111111
+rule12 24-bit section to 1-bit section 0,16 from 0,8: 1 11001100110000001111111111111111
+rule12 24-bit section to 1-bit section 0,16 from -2,8: 1 00111100110000001111111111111111
+rule12 24-bit section to 1-bit section BLACKONWHITE 0,4 from 0,8: 1 00001111111111111111111111111111
+rule12 24-bit section to 8-bit section 0,16 from 0,8: 1 11001100000000110000000000000000
+rule12 24-bit section to 8-bit section 0,16 from -2,8: 1 00111100110000110000000000000000
+rule12 24-bit section to 8-bit section BLACKONWHITE 0,4 from 0,8: 1 00000000000000000000000000000000
+rule12 white 8-bit section to mono WHITEONBLACK 0,4 from 0,8: 1 00001111111111111111111111111111
+rule13 mono to mono NOTSRCCOPY across 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to mono SRCINVERT across 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to mono SRCAND across 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to mono SRCCOPY down 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to mono SRCCOPY down 7,-8 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to mono SRCCOPY down 0,8 from 7,-8: 1 00000101111111111111111111111111
+rule13 mono to mono SRCCOPY down 0,8 from 0,8: 1 10101111111111111111111111111111
+rule13 mono to mono SRCCOPY across 7,-8 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to screen-format SRCCOPY across 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to 24-bit section SRCCOPY across 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to 1-bit section SRCCOPY across 0,16 from 0,8: 0 11111111111111111111111111111111
+rule13 mono to 24-bit section SRCCOPY across 7,-8 from 0,8: 0 11111111111111111111111111111111
+rule13 first: failing StretchBlt into a bottom-up section: 0, then StretchDIBits err 0
+rule13 first: inside StretchBlt into a bottom-up section: 1, then StretchDIBits err 87
+rule13 first: failing StretchBlt into a top-down section: 0, then StretchDIBits err 0
+rule13 first: inside StretchBlt into a top-down section: 1, then StretchDIBits err 87
+rule13 first: failing StretchBlt into a bitmap: 0, then StretchDIBits err 0
+rule13 first: inside StretchBlt into a bitmap: 1, then StretchDIBits err 0
+rule13 first: failing StretchBlt into a monochrome bitmap: 0, then StretchDIBits err 0
+rule13 first: inside StretchBlt into a monochrome bitmap: 1, then StretchDIBits err 0
+rule14 within mono NOTSRCCOPY StretchBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within mono NOTSRCCOPY BitBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within mono SRCINVERT BitBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within mono SRCAND BitBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within mono SRCPAINT BitBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within 1-bit section NOTSRCCOPY BitBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within 1-bit section SRCINVERT StretchBlt 2,5 from 0,5: 1,1011000000000000
+rule14 within screen-format NOTSRCCOPY BitBlt 2,5 from 0,5: 1,1001001000000000
+rule14 within 24-bit section NOTSRCCOPY BitBlt 2,5 from 0,5: 1,1001001000000000
+rule15 StretchDIBits 24-bit to 1-bit section 5 to 5 at 1: - 10 20 30 40
+rule15 StretchDIBits 24-bit to 1-bit section 5 to 4 at 1: - 10 20 30 -
+rule15 StretchDIBits 24-bit to mono 5 to 5 at 1: - 10 20 30 40
+rule15 StretchDIBits 24-bit to mono 5 to 4 at 1: 10 - 20 30 40
+mono gen rule15 24 to 1 5x2 to 5x2 at 1 target down: 11 21 31 41 51 10 20 30 40 50
+mono gen rule15 24 to 1 5x2 to 5x2 at 1 source down: 11 21 31 41 51 10 20 30 40 50
+mono gen rule15 24 to 1 5x2 to 5x2 at 1 both down: - 10 20 30 40 - - - - -
+mono gen rule15 24 to mono 5x2 to 5x2 at 1 target down: 11 21 31 41 51 10 20 30 40 50
+mono gen rule15 24 to 1 5 to 5 at 1 clipped: - 10 - - -
+mono gen rule15 24 to mono 5 to 5 at 1 clipped: - 10 - - -
+rule16 mono to window 5 to 4: 1 2 3 4 -
+rule16 window to mono 5 to 4: 1 2 3 4 -
+rule16 StretchDIBits 1-bit to mono 5x1 to 4x1: 10 - 20 30 40
+rule16 StretchDIBits 1-bit to mono 4x2 to 3x1: - - - - - 10 20 30
+rule16 StretchDIBits 1-bit to mono 5x1 to 5x1: 10 20 30 40 50
+mono gen rule4 24 to 1 5 to 5 at 1 BLACKONWHITE: - 10 20 30 40
+mono gen rule4 24 to 1 5 to 5 at 1 WHITEONBLACK: - 10 20 30 40
+mono gen rule4 24 to 1 5 to 5 at 1 HALFTONE: - 10 20 30 40
+mono gen rule4 24 to 1 5 to 4 at 1 BLACKONWHITE: - 10 20 30 -
+mono gen rule4 24 to 1 5 to 5 at 1 SRCINVERT: - 10 20 30 40
+mono gen rule4 24 to 1 5 to 5 at 1 SRCAND: - - - - -
+mono gen rule4 24 to 1 5x2 to 5x4 at 1: 1011 2021 3031 4041 5051 1213 2223 3233 4243 5253
+mono gen rule4 24 to 1 5x4 to 5x2 at 1: - - - - - 10 20 30 40 50 - - - - - 11 21 31 41 51
+mono gen rule4 24 to 1 5 to 4 both back at 5: - - 20 30 -
+mono gen rule4 24 to 1 4 to 4 at 3 BitBlt: - - - 30
+mono gen rule4 24 to 1 3 to 3 at 1 from 1: - - 10 20 -
+rule within 1-bit section StretchBlt 2,5 from 0,5: 1,1011000000000000
+rule within 1-bit section BitBlt 2,5 from 0,5: 1,1011000000000000
+rule within 1-bit section StretchBlt 0,5 from 2,5: 1,1100000000000000
+rule within mono BitBlt 2,5 from 0,5: 1,1011000000000000
+rule4 stock: fresh 0, write white 1 1, another DC 1, it writes black 1, first 0
+rule4 stock from screen-format black: 1 0
+rule4 stock into it from screen-format black: 4 to 1 1 0, 1 to 4 1 0, target back 1 1, both back 1 0
+rule4 stock from screen-format white: 1 1
+rule4 stock into it from screen-format white: 4 to 1 1 1, 1 to 4 1 1, target back 1 0, both back 1 1
+rule4 stock from 24-bit section black: 1 0
+rule4 stock into it from 24-bit section black: 4 to 1 1 0, 1 to 4 1 0, target back 1 1, both back 1 1
+rule4 stock from 24-bit section white: 1 1
+rule4 stock into it from 24-bit section white: 4 to 1 1 1, 1 to 4 1 1, target back 1 0, both back 1 0
+rule4 stock from mono black: 1 0
+rule4 stock into it from mono black: 4 to 1 1 0, 1 to 4 1 0, target back 1 1, both back 1 0
+rule4 stock from mono white: 1 1
+rule4 stock into it from mono white: 4 to 1 1 1, 1 to 4 1 1, target back 1 0, both back 1 1
+rule4 stock from it 0,0,4,1 from 0,0,1,1: 1 11110000
+rule4 stock from it 0,0,2,1 from 0,0,2,1: 1 10000000
+rule4 stock from it 0,0,8,1 from 0,0,4,1: 0 00000000
+rule4 stock from it 1,0,-1,1 from 0,0,1,1: 1 01000000
+rule4 stock from it 1,0,-1,1 from 1,0,-1,1: 1 10000000
+rule4 stock from it 0,0,1,1 from 0,0,1,1: 1 10000000
+rule4 stock from it 2,0,1,1 from 0,0,1,1: 1 00100000
+rule5 past mono 0,0,8,1 from 0,0,8,1: 1 1111000000000000
+rule5 past mono 0,0,16,1 from 0,0,8,1: 0 0000000000000000
+rule5 past mono 0,0,4,1 from 0,0,8,1: 0 0000000000000000
+rule5 past mono 0,0,8,1 from -2,0,8,1: 1 0011110000000000
+rule5 past mono 7,0,-8,1 from 0,0,8,1: 0 0000000000000000
+rule5 past mono 0,0,2,1 from 2,0,4,1: 0 0000000000000000
+rule5 past mono 0,0,8,2 from 0,0,4,2: 0 0000000000000000
+rule5 past screen-format 0,0,8,1 from 0,0,8,1: 1 1111000000000000
+rule5 past screen-format 0,0,16,1 from 0,0,8,1: 0 0000000000000000
+rule5 past screen-format 0,0,4,1 from 0,0,8,1: 0 0000000000000000
+rule5 past screen-format 0,0,8,1 from -2,0,8,1: 1 0011110000000000
+rule5 past screen-format 7,0,-8,1 from 0,0,8,1: 0 0000000000000000
+rule5 past screen-format 0,0,2,1 from 2,0,4,1: 0 0000000000000000
+rule5 past screen-format 0,0,8,2 from 0,0,4,2: 0 0000000000000000
+rule5 past 24-bit section 0,0,8,1 from 0,0,8,1: 1 1111000000000000
+rule5 past 24-bit section 0,0,16,1 from 0,0,8,1: 1 1111111111111111
+rule5 past 24-bit section 0,0,4,1 from 0,0,8,1: 1 1111000000000000
+rule5 past 24-bit section 0,0,8,1 from -2,0,8,1: 1 0011000000000000
+rule5 past 24-bit section 7,0,-8,1 from 0,0,8,1: 1 1111111100000000
+rule5 past 24-bit section 0,0,2,1 from 2,0,4,1: 1 1000000000000000
+rule5 past 24-bit section 0,0,8,2 from 0,0,4,2: 1 1111111100000000
+rule5 past 1-bit section 0,0,8,1 from 0,0,8,1: 1 1111000000000000
+rule5 past 1-bit section 0,0,16,1 from 0,0,8,1: 1 1111111111110000
+rule5 past 1-bit section 0,0,4,1 from 0,0,8,1: 1 1110000000000000
+rule5 past 1-bit section 0,0,8,1 from -2,0,8,1: 1 0011110000000000
+rule5 past 1-bit section 7,0,-8,1 from 0,0,8,1: 1 0011111100000000
+rule5 past 1-bit section 0,0,2,1 from 2,0,4,1: 1 1100000000000000
+rule5 past 1-bit section 0,0,8,2 from 0,0,4,2: 1 1111111100000000
+rule within mono StretchBlt 8,-5 from 4,-5: 1,1011101100000000
+rule within 1-bit section StretchBlt 8,-5 from 4,-5: 1,1011101100000000
+rule7 1-bit width 4 pattern 5 0,16 from 0,8: 1 11001100111100000000000000000000
+rule7 1-bit width 4 pattern 5 7,-8 from 0,8: 1 00110101000000000000000000000000
+rule7 1-bit width 4 pattern 5 0,12 from 0,6: 1 11001100111100000000000000000000
+rule7 1-bit width 4 pattern 5 0,4 from 0,8: 1 00100000000000000000000000000000
+rule7 1-bit width 4 pattern 5 0,24 from 0,8: 1 11100011100011111100000000000000
+rule7 1-bit width 4 pattern 5 0,16 from 2,8: 1 11001111111100000000000000000000
+rule7 1-bit width 4 pattern 5 0,16 from -2,8: 1 11001100110000000000000000000000
+rule7 1-bit width 4 pattern 5 15,-16 from 0,8: 1 00001111001100110000000000000000
+rule7 1-bit width 4 pattern 5 0,32 from 0,16: 1 11001100111100000000111111111100
+rule7 1-bit width 4 pattern 5 0,10 from 0,5: 1 11001100110000000000000000000000
+rule7 1-bit width 4 pattern 9 0,16 from 0,8: 1 11000011111100000000000000000000
+rule7 1-bit width 4 pattern 9 7,-8 from 0,8: 1 00111001000000000000000000000000
+rule7 1-bit width 4 pattern 9 0,12 from 0,6: 1 11000011111100000000000000000000
+rule7 1-bit width 4 pattern 9 0,4 from 0,8: 1 00100000000000000000000000000000
+rule7 1-bit width 4 pattern 9 0,24 from 0,8: 1 11100000011111111100000000000000
+rule7 1-bit width 4 pattern 9 0,16 from 2,8: 1 00111111111100000000000000000000
+rule7 1-bit width 4 pattern 9 0,16 from -2,8: 1 11001100001100000000000000000000
+rule7 1-bit width 4 pattern 9 15,-16 from 0,8: 1 00001111110000110000000000000000
+rule7 1-bit width 4 pattern 9 0,32 from 0,16: 1 11000011111100000000111111111100
+rule7 1-bit width 4 pattern 9 0,10 from 0,5: 1 11000011110000000000000000000000
+rule7 1-bit width 5 pattern B 0,16 from 0,8: 1 11110011001100000000000000000000
+rule7 1-bit width 5 pattern B 7,-8 from 0,8: 1 00101011000000000000000000000000
+rule7 1-bit width 5 pattern B 0,12 from 0,6: 1 11110011001100000000000000000000
+rule7 1-bit width 5 pattern B 0,4 from 0,8: 1 10000000000000000000000000000000
+rule7 1-bit width 5 pattern B 0,24 from 0,8: 1 11111100011100011100000000000000
+rule7 1-bit width 5 pattern B 0,16 from 2,8: 1 00110011111100000000000000000000
+rule7 1-bit width 5 pattern B 0,16 from -2,8: 1 11001111001100000000000000000000
+rule7 1-bit width 5 pattern B 15,-16 from 0,8: 1 00001100110011110000000000000000
+rule7 1-bit width 5 pattern B 0,32 from 0,16: 1 11110011001100000000111111111100
+rule7 1-bit width 5 pattern B 0,10 from 0,5: 1 11110011000000000000000000000000
+rule7 1-bit width 7 pattern 2D 0,16 from 0,8: 1 11001111001100000000000000000000
+rule7 1-bit width 7 pattern 2D 7,-8 from 0,8: 1 00101101000000000000000000000000
+rule7 1-bit width 7 pattern 2D 0,12 from 0,6: 1 11001111001100000000000000000000
+rule7 1-bit width 7 pattern 2D 0,4 from 0,8: 1 01000000000000000000000000000000
+rule7 1-bit width 7 pattern 2D 0,24 from 0,8: 1 11100011111100011100000000000000
+rule7 1-bit width 7 pattern 2D 0,16 from 2,8: 1 11110011001100000000000000000000
+rule7 1-bit width 7 pattern 2D 0,16 from -2,8: 1 11001100111100110000000000000000
+rule7 1-bit width 7 pattern 2D 15,-16 from 0,8: 1 00001100111100110000000000000000
+rule7 1-bit width 7 pattern 2D 0,32 from 0,16: 1 11001111001100000000111111111100
+rule7 1-bit width 7 pattern 2D 0,10 from 0,5: 1 11001111000000000000000000000000
+rule7 1-bit width 8 pattern A5 0,16 from 0,8: 1 11001100001100110000000000000000
+rule7 1-bit width 8 pattern A5 7,-8 from 0,8: 1 10100101000000000000000000000000
+rule7 1-bit width 8 pattern A5 0,12 from 0,6: 1 11001100001100000000000000000000
+rule7 1-bit width 8 pattern A5 0,4 from 0,8: 1 00000000000000000000000000000000
+rule7 1-bit width 8 pattern A5 0,24 from 0,8: 1 11100011100000011100011100000000
+rule7 1-bit width 8 pattern A5 0,16 from 2,8: 1 11000011001100000000000000000000
+rule7 1-bit width 8 pattern A5 0,16 from -2,8: 1 11001100110000110000000000000000
+rule7 1-bit width 8 pattern A5 15,-16 from 0,8: 1 11001100001100110000000000000000
+rule7 1-bit width 8 pattern A5 0,32 from 0,16: 1 11001100001100110000111111111100
+rule7 1-bit width 8 pattern A5 0,10 from 0,5: 1 11001100000000000000000000000000
+rule7 1-bit width 9 pattern 135 0,16 from 0,8: 1 11001100111100000000000000000000
+rule7 1-bit width 9 pattern 135 7,-8 from 0,8: 1 00110101000000000000000000000000
+rule7 1-bit width 9 pattern 135 0,12 from 0,6: 1 11001100111100000000000000000000
+rule7 1-bit width 9 pattern 135 0,4 from 0,8: 1 00100000000000000000000000000000
+rule7 1-bit width 9 pattern 135 0,24 from 0,8: 1 11100011100011111100000000000000
+rule7 1-bit width 9 pattern 135 0,16 from 2,8: 1 11001111000011000000000000000000
+rule7 1-bit width 9 pattern 135 0,16 from -2,8: 1 11001100110011110000000000000000
+rule7 1-bit width 9 pattern 135 15,-16 from 0,8: 1 00001111001100110000000000000000
+rule7 1-bit width 9 pattern 135 0,32 from 0,16: 1 11001100111100001100111111111100
+rule7 1-bit width 9 pattern 135 0,10 from 0,5: 1 11001100110000000000000000000000
+rule7 1-bit width 12 pattern 9A5 0,16 from 0,8: 1 11001100001100110000000000000000
+rule7 1-bit width 12 pattern 9A5 7,-8 from 0,8: 1 10100101000000000000000000000000
+rule7 1-bit width 12 pattern 9A5 0,12 from 0,6: 1 11001100001100000000000000000000
+rule7 1-bit width 12 pattern 9A5 0,4 from 0,8: 1 00000000000000000000000000000000
+rule7 1-bit width 12 pattern 9A5 0,24 from 0,8: 1 11100011100000011100011100000000
+rule7 1-bit width 12 pattern 9A5 0,16 from 2,8: 1 11000011001111000000000000000000
+rule7 1-bit width 12 pattern 9A5 0,16 from -2,8: 1 11001100110000110000000000000000
+rule7 1-bit width 12 pattern 9A5 15,-16 from 0,8: 1 11001100001100110000000000000000
+rule7 1-bit width 12 pattern 9A5 0,32 from 0,16: 1 11001100001100111100001111111100
+rule7 1-bit width 12 pattern 9A5 0,10 from 0,5: 1 11001100000000000000000000000000
+rule7 4-bit width 4 pattern 5 0,16 from 0,8: 1 11001100000000110000000000000000
+rule7 4-bit width 4 pattern 5 7,-8 from 0,8: 1 10000101000000000000000000000000
+rule7 4-bit width 4 pattern 5 0,12 from 0,6: 1 11001100000000000000000000000000
+rule7 4-bit width 4 pattern 5 0,4 from 0,8: 1 00000000000000000000000000000000
+rule7 4-bit width 4 pattern 5 0,24 from 0,8: 1 11100011100000000000011100000000
+rule7 4-bit width 4 pattern 5 0,16 from 2,8: 1 11000000000000110000000000000000
+rule7 4-bit width 4 pattern 5 0,16 from -2,8: 1 00001100110000110000000000000000
+rule7 4-bit width 4 pattern 5 15,-16 from 0,8: 1 11000000001100110000000000000000
+rule7 4-bit width 4 pattern 5 0,32 from 0,16: 1 11001100000000110000000000000011
+rule7 4-bit width 4 pattern 5 0,10 from 0,5: 1 11001100000000000000000000000000
+rule7 4-bit width 5 pattern B 0,16 from 0,8: 1 11110011000000110000000000000000
+rule7 4-bit width 5 pattern B 7,-8 from 0,8: 1 10001011000000000000000000000000
+rule7 4-bit width 5 pattern B 0,12 from 0,6: 1 11110011000000000000000000000000
+rule7 4-bit width 5 pattern B 0,4 from 0,8: 1 10000000000000000000000000000000
+rule7 4-bit width 5 pattern B 0,24 from 0,8: 1 11111100011100000000011100000000
+rule7 4-bit width 5 pattern B 0,16 from 2,8: 1 00110000000000110000000000000000
+rule7 4-bit width 5 pattern B 0,16 from -2,8: 1 00001111001100110000000000000000
+rule7 4-bit width 5 pattern B 15,-16 from 0,8: 1 11000000110011110000000000000000
+rule7 4-bit width 5 pattern B 0,32 from 0,16: 1 11110011000000110000000000000011
+rule7 4-bit width 5 pattern B 0,10 from 0,5: 1 11110011000000000000000000000000
+rule7 8-bit width 4 pattern 5 0,16 from 0,8: 1 11001100000000000000000000000000
+rule7 8-bit width 4 pattern 5 7,-8 from 0,8: 1 00000101000000000000000000000000
+rule7 8-bit width 4 pattern 5 0,12 from 0,6: 1 11001100000000000000000000000000
+rule7 8-bit width 4 pattern 5 0,4 from 0,8: 1 00000000000000000000000000000000
+rule7 8-bit width 4 pattern 5 0,24 from 0,8: 1 11100011100000000000000000000000
+rule7 8-bit width 4 pattern 5 0,16 from 2,8: 1 11000000000000000000000000000000
+rule7 8-bit width 4 pattern 5 0,16 from -2,8: 1 00001100110000000000000000000000
+rule7 8-bit width 4 pattern 5 15,-16 from 0,8: 1 00000000001100110000000000000000
+rule7 8-bit width 4 pattern 5 0,32 from 0,16: 1 11001100000000000000000000000000
+rule7 8-bit width 4 pattern 5 0,10 from 0,5: 1 11001100000000000000000000000000
+rule7 down 1-bit height 4 pattern 5 0,16 from 0,8: 1 11001100000000000000000000000000
+rule7 down 1-bit height 4 pattern 5 7,-8 from 0,8: 1 00000101000000000000000000000000
+rule7 down 1-bit height 4 pattern 5 0,4 from 0,8: 1 00000000000000000000000000000000
+rule7 down 1-bit height 4 pattern 5 0,16 from -2,8: 1 11001100110000000000000000000000
+rule7 down 1-bit height 5 pattern B 0,16 from 0,8: 1 11110011000000110000000000000000
+rule7 down 1-bit height 5 pattern B 7,-8 from 0,8: 1 10001011000000000000000000000000
+rule7 down 1-bit height 5 pattern B 0,4 from 0,8: 1 10000000000000000000000000000000
+rule7 down 1-bit height 5 pattern B 0,16 from -2,8: 1 11111111001100110000000000000000
+rule7 1-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100111100001111111111111111
+rule7 1-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 00110101111111111111111111111111
+rule7 1-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100111111111111111111111111
+rule7 1-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00101111111111111111111111111111
+rule7 1-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100011111100000011111111
+rule7 1-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11001111111100001111111111111111
+rule7 1-bit width 4 pattern 5 on white 0,16 from -2,8: 1 11001100110000001111111111111111
+rule7 1-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00001111001100111111111111111111
+rule7 1-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100111100000000111111111100
+rule7 1-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100111111111111111111111111
+rule7 4-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000111111111111111111
+rule7 4-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 10000101111111111111111111111111
+rule7 4-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 4-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 4-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000011111111111
+rule7 4-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11000000000000111111111111111111
+rule7 4-bit width 4 pattern 5 on white 0,16 from -2,8: 1 00001100110000111111111111111111
+rule7 4-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 11000000001100111111111111111111
+rule7 4-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100000000110000000000000011
+rule7 4-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100001111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000000011111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11000000000000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from -2,8: 1 00001100110000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00000000001100111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100000000000000000000000000
+rule7 8-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100001111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000000011111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11001100000000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from -2,8: 1 00111100110000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00000011001100111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100000000001100111100000000
+rule7 24-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100111111111111111111111111
+rule7 32-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000011001111111111111111
+rule7 32-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 01000101111111111111111111111111
+rule7 32-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 32-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 32-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000011100011111111
+rule7 32-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11001100000011001111111111111111
+rule7 32-bit width 4 pattern 5 on white 0,16 from -2,8: 1 11001100110011001111111111111111
+rule7 32-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00110011001100111111111111111111
+rule7 32-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100110011000011000000000011
+rule7 32-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100001111111111111111111111
+rule8 mono BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 mono BitBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 mono StretchBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 mono StretchBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 mono StretchBlt 7,-8 from 7,-8: 1 10101111111111111111111111111111
+rule8 mono BitBlt 0,8 from 2,8: 1 10111111111111111111111111111111
+rule8 mono StretchBlt 7,-8 from 5,-8: 1 11101011111111111111111111111111
+rule8 screen-format BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 screen-format BitBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 screen-format StretchBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 screen-format StretchBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 screen-format StretchBlt 7,-8 from 7,-8: 1 10101111111111111111111111111111
+rule8 screen-format BitBlt 0,8 from 2,8: 1 10111111111111111111111111111111
+rule8 screen-format StretchBlt 7,-8 from 5,-8: 1 11101011111111111111111111111111
+rule8 8-bit section BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 8-bit section BitBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 8-bit section StretchBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 8-bit section StretchBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 8-bit section StretchBlt 7,-8 from 7,-8: 1 10100000111111111111111111111111
+rule8 8-bit section BitBlt 0,8 from 2,8: 1 10111111111111111111111111111111
+rule8 8-bit section StretchBlt 7,-8 from 5,-8: 1 00101000111111111111111111111111
+rule8 24-bit section BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 24-bit section BitBlt 0,8 from -2,8: 1 11100011111111111111111111111111
+rule8 24-bit section StretchBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 24-bit section StretchBlt 0,8 from -2,8: 1 11100011111111111111111111111111
+rule8 24-bit section StretchBlt 7,-8 from 7,-8: 1 10101000111111111111111111111111
+rule8 24-bit section BitBlt 0,8 from 2,8: 1 10111111111111111111111111111111
+rule8 24-bit section StretchBlt 7,-8 from 5,-8: 1 01101000111111111111111111111111
+rule8 1-bit section BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 1-bit section BitBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 1-bit section StretchBlt 0,8 from 0,8: 1 10101111111111111111111111111111
+rule8 1-bit section StretchBlt 0,8 from -2,8: 1 11101011111111111111111111111111
+rule8 1-bit section StretchBlt 7,-8 from 7,-8: 1 10101100111111111111111111111111
+rule8 1-bit section BitBlt 0,8 from 2,8: 1 10111111111111111111111111111111
+rule8 1-bit section StretchBlt 7,-8 from 5,-8: 1 10101000111111111111111111111111
+rule8 down 8-bit section 0,16 from 0,8: 1 11001100000000001111111111111111
+rule8 down 8-bit section 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule8 down 8-bit section 0,16 from -2,8: 1 11001100110000001111111111111111
+rule8 down 8-bit section 0,4 from 0,8: 1 00001111111111111111111111111111
+mono gen rule9 mono to mono 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 mono to mono 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 mono to screen-format 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 mono to screen-format 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 mono to 24-bit section 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 mono to 24-bit section 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 mono to 1-bit section 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 mono to 1-bit section 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 screen-format to mono 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 screen-format to mono 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 screen-format to screen-format 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 screen-format to screen-format 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 screen-format to 24-bit section 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 screen-format to 24-bit section 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 screen-format to 1-bit section 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 screen-format to 1-bit section 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 24-bit section to mono 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 24-bit section to mono 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 24-bit section to screen-format 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 24-bit section to screen-format 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 24-bit section to 24-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 24-bit section to 24-bit section 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 24-bit section to 1-bit section 5 to 4 both back at 5: - - 20 30 -
+mono gen rule9 24-bit section to 1-bit section 5 to 4 at 1: - 10 20 30 -
+mono gen rule9 1-bit section to mono 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 1-bit section to mono 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 1-bit section to screen-format 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 1-bit section to screen-format 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 1-bit section to 24-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 1-bit section to 24-bit section 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 1-bit section to 1-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 1-bit section to 1-bit section 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 8-bit section to mono 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 8-bit section to mono 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 8-bit section to screen-format 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 8-bit section to screen-format 5 to 4 at 1: 1020 - 30 40 -
+mono gen rule9 8-bit section to 24-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 8-bit section to 24-bit section 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 8-bit section to 1-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 8-bit section to 1-bit section 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 32-bit section to mono 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 32-bit section to mono 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 32-bit section to screen-format 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule9 32-bit section to screen-format 5 to 4 at 1: 10 - 20 30 40
+mono gen rule9 32-bit section to 24-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 32-bit section to 24-bit section 5 to 4 at 1: 10 20 30 40 -
+mono gen rule9 32-bit section to 1-bit section 5 to 4 both back at 5: 20 30 40 50 -
+mono gen rule9 32-bit section to 1-bit section 5 to 4 at 1: 10 20 30 40 -
+rule6 past 1-bit section filled 00: 8 to 16 1 1111111111110000, 8 to 4 1 1110000000000000
+rule6 past 1-bit section filled FF: 8 to 16 1 1111111111110000, 8 to 4 1 1110000000000000
+rule6 past 1-bit section filled 0F: 8 to 16 1 1111111111110000, 8 to 4 1 1110000000000000
+rule6 past 8-bit section filled 00: 8 to 16 1 1111111100000000, 8 to 4 1 1100000000000000
+rule6 past 8-bit section filled 01: 8 to 16 1 1111111100000000, 8 to 4 1 1100000000000000
+rule6 past 24-bit section filled 00: 8 to 16 1 1111111100110000, 8 to 4 1 1100000000000000
+rule6 past 24-bit section filled FF: 8 to 16 1 1111111100110000, 8 to 4 1 1100000000000000
+rule6 past 32-bit section filled 00: 8 to 16 1 1111111100001100, 8 to 4 1 1100000000000000
+rule6 past 32-bit section filled FF: 8 to 16 1 1111111100001100, 8 to 4 1 1100000000000000
+mono gen rule6 24-bit section to mono 5 to 4 both back at 5: 20 - 30 40 50
+mono gen rule6 24-bit section to 1-bit section 4 to 4 both back at 5: - 10 20 30 -
+rule3 stock two DCs, b read first: b FFFFFFFF, a set FFFFFF, b FFFFFFFF, a FFFFFF
+rule3 stock a set black, then b: a set 0, b FFFFFFFF, b set FFFFFFFF, b FFFFFFFF, a 0, new FFFFFFFF
+rule3 stock b set black first: b set FFFFFFFF, b FFFFFFFF, a 0, a set FFFFFF, a FFFFFF, b FFFFFFFF
+rule3 stock from white screen-format: stock 1 FFFFFFFF, 1 by 1 mono 1 FFFFFF
+rule3 stock into it from white screen-format: 4 to 1 1 FFFFFFFF, 1 to 4 1 FFFFFFFF, 1 to 1 1 FFFFFFFF
+mono gen rule3 24 to 1 1 to 1 at 1: -
+mono gen rule3 24 to 1 1 to 2 at 1: -
+mono gen rule3 24 to 1 1 to 3 at 1: 102030
+mono gen rule3 24 to 1 1 to 4 at 1: 10203040
+mono gen rule3 24 to 1 1 to 5 at 1: 1020304050
+mono gen rule3 24 to 1 1 to 6 at 1: 102030405060
+mono gen rule3 24 to 1 1 to 7 at 1: 10203040506070
+mono gen rule3 24 to 1 2 to 1 at 1: - -
+mono gen rule3 24 to 1 2 to 2 at 1: - 10
+mono gen rule3 24 to 1 2 to 3 at 1: - 10
+mono gen rule3 24 to 1 2 to 4 at 1: 1020 3040
+mono gen rule3 24 to 1 2 to 5 at 1: 102030 4050
+mono gen rule3 24 to 1 2 to 6 at 1: 102030 405060
+mono gen rule3 24 to 1 2 to 7 at 1: 10203040 506070
+mono gen rule3 24 to 1 3 to 1 at 1: - - 10
+mono gen rule3 24 to 1 3 to 2 at 1: - 10 -
+mono gen rule3 24 to 1 3 to 3 at 1: - 10 20
+mono gen rule3 24 to 1 3 to 4 at 1: - 10 20
+mono gen rule3 24 to 1 3 to 5 at 1: 1020 3040 50
+mono gen rule3 24 to 1 3 to 6 at 1: 1020 3040 5060
+mono gen rule3 24 to 1 3 to 7 at 1: 102030 4050 6070
+mono gen rule3 24 to 1 4 to 1 at 1: - - - 10
+mono gen rule3 24 to 1 4 to 2 at 1: - 10 - 20
+mono gen rule3 24 to 1 4 to 3 at 1: - 10 20 -
+mono gen rule3 24 to 1 4 to 4 at 1: - 10 20 30
+mono gen rule3 24 to 1 4 to 5 at 1: - 10 20 30
+mono gen rule3 24 to 1 4 to 6 at 1: 1020 30 4050 60
+mono gen rule3 24 to 1 4 to 7 at 1: 1020 3040 50 6070
+mono gen rule3 24 to 1 5 to 1 at 1: - - - - 10
+mono gen rule3 24 to 1 5 to 2 at 1: - - 10 - 20
+mono gen rule3 24 to 1 5 to 3 at 1: - 10 - 20 30
+mono gen rule3 24 to 1 5 to 4 at 1: - 10 20 30 -
+mono gen rule3 24 to 1 5 to 5 at 1: - 10 20 30 40
+mono gen rule3 24 to 1 5 to 6 at 1: - 10 20 30 40
+mono gen rule3 24 to 1 5 to 7 at 1: 1020 30 40 5060 70
+mono gen rule3 24 to 1 6 to 1 at 1: - - - - - 10
+mono gen rule3 24 to 1 6 to 2 at 1: - - 10 - - 20
+mono gen rule3 24 to 1 6 to 3 at 1: - 10 - 20 - 30
+mono gen rule3 24 to 1 6 to 4 at 1: - 10 20 - 30 40
+mono gen rule3 24 to 1 6 to 5 at 1: - 10 20 30 40 -
+mono gen rule3 24 to 1 6 to 6 at 1: - 10 20 30 40 50
+mono gen rule3 24 to 1 6 to 7 at 1: - 10 20 30 40 50
+mono gen rule3 24 to 1 7 to 1 at 1: - - - - - - 10
+mono gen rule3 24 to 1 7 to 2 at 1: - - - 10 - - 20
+mono gen rule3 24 to 1 7 to 3 at 1: - - 10 - 20 - 30
+mono gen rule3 24 to 1 7 to 4 at 1: - 10 - 20 30 - 40
+mono gen rule3 24 to 1 7 to 5 at 1: - 10 20 30 - 40 50
+mono gen rule3 24 to 1 7 to 6 at 1: - 10 20 30 40 50 -
+mono gen rule3 24 to 1 7 to 7 at 1: - 10 20 30 40 50 60
+mono gen rule3 24 to 1 1 to 1 at 2: -
+mono gen rule3 24 to 1 1 to 2 at 2: -
+mono gen rule3 24 to 1 1 to 3 at 2: 203040
+mono gen rule3 24 to 1 1 to 4 at 2: 20304050
+mono gen rule3 24 to 1 1 to 5 at 2: 2030405060
+mono gen rule3 24 to 1 1 to 6 at 2: 203040506070
+mono gen rule3 24 to 1 2 to 1 at 2: - -
+mono gen rule3 24 to 1 2 to 2 at 2: - -
+mono gen rule3 24 to 1 2 to 3 at 2: - -
+mono gen rule3 24 to 1 2 to 4 at 2: 2030 4050
+mono gen rule3 24 to 1 2 to 5 at 2: 203040 5060
+mono gen rule3 24 to 1 2 to 6 at 2: 203040 506070
+mono gen rule3 24 to 1 3 to 1 at 2: - - 20
+mono gen rule3 24 to 1 3 to 2 at 2: - - -
+mono gen rule3 24 to 1 3 to 3 at 2: - - 20
+mono gen rule3 24 to 1 3 to 4 at 2: - - 20
+mono gen rule3 24 to 1 3 to 5 at 2: 2030 4050 60
+mono gen rule3 24 to 1 3 to 6 at 2: 2030 4050 6070
+mono gen rule3 24 to 1 4 to 1 at 2: - - - 20
+mono gen rule3 24 to 1 4 to 2 at 2: - 20 - 30
+mono gen rule3 24 to 1 4 to 3 at 2: - - 20 -
+mono gen rule3 24 to 1 4 to 4 at 2: - - 20 30
+mono gen rule3 24 to 1 4 to 5 at 2: - - 20 30
+mono gen rule3 24 to 1 4 to 6 at 2: 2030 40 5060 70
+mono gen rule3 24 to 1 5 to 1 at 2: - - - - 20
+mono gen rule3 24 to 1 5 to 2 at 2: - - 20 - 30
+mono gen rule3 24 to 1 5 to 3 at 2: - 20 - 30 40
+mono gen rule3 24 to 1 5 to 4 at 2: - - 20 30 -
+mono gen rule3 24 to 1 5 to 5 at 2: - - 20 30 40
+mono gen rule3 24 to 1 5 to 6 at 2: - - 20 30 40
+mono gen rule3 24 to 1 6 to 1 at 2: - - - - - 20
+mono gen rule3 24 to 1 6 to 2 at 2: - - 20 - - 30
+mono gen rule3 24 to 1 6 to 3 at 2: - 20 - 30 - 40
+mono gen rule3 24 to 1 6 to 4 at 2: - 20 30 - 40 50
+mono gen rule3 24 to 1 6 to 5 at 2: - - 20 30 40 -
+mono gen rule3 24 to 1 6 to 6 at 2: - - 20 30 40 50
+mono gen rule3 24 to 1 7 to 1 at 2: - - - - - - 20
+mono gen rule3 24 to 1 7 to 2 at 2: - - - 20 - - 30
+mono gen rule3 24 to 1 7 to 3 at 2: - - 20 - 30 - 40
+mono gen rule3 24 to 1 7 to 4 at 2: - 20 - 30 40 - 50
+mono gen rule3 24 to 1 7 to 5 at 2: - 20 30 40 - 50 60
+mono gen rule3 24 to 1 7 to 6 at 2: - - 20 30 40 50 -
+mono gen rule3 24 to 1 1 to 1 at 3: -
+mono gen rule3 24 to 1 1 to 2 at 3: -
+mono gen rule3 24 to 1 1 to 3 at 3: 304050
+mono gen rule3 24 to 1 1 to 4 at 3: 30405060
+mono gen rule3 24 to 1 1 to 5 at 3: 3040506070
+mono gen rule3 24 to 1 2 to 1 at 3: - -
+mono gen rule3 24 to 1 2 to 2 at 3: - -
+mono gen rule3 24 to 1 2 to 3 at 3: - -
+mono gen rule3 24 to 1 2 to 4 at 3: 3040 5060
+mono gen rule3 24 to 1 2 to 5 at 3: 304050 6070
+mono gen rule3 24 to 1 3 to 1 at 3: - - 30
+mono gen rule3 24 to 1 3 to 2 at 3: - - -
+mono gen rule3 24 to 1 3 to 3 at 3: - - -
+mono gen rule3 24 to 1 3 to 4 at 3: - - -
+mono gen rule3 24 to 1 3 to 5 at 3: 3040 5060 70
+mono gen rule3 24 to 1 4 to 1 at 3: - - - 30
+mono gen rule3 24 to 1 4 to 2 at 3: - 30 - 40
+mono gen rule3 24 to 1 4 to 3 at 3: - - - -
+mono gen rule3 24 to 1 4 to 4 at 3: - - - 30
+mono gen rule3 24 to 1 4 to 5 at 3: - - - 30
+mono gen rule3 24 to 1 5 to 1 at 3: - - - - 30
+mono gen rule3 24 to 1 5 to 2 at 3: - - 30 - 40
+mono gen rule3 24 to 1 5 to 3 at 3: - 30 - 40 50
+mono gen rule3 24 to 1 5 to 4 at 3: - - - 30 -
+mono gen rule3 24 to 1 5 to 5 at 3: - - - 30 40
+mono gen rule3 24 to 1 6 to 1 at 3: - - - - - 30
+mono gen rule3 24 to 1 6 to 2 at 3: - - 30 - - 40
+mono gen rule3 24 to 1 6 to 3 at 3: - 30 - 40 - 50
+mono gen rule3 24 to 1 6 to 4 at 3: - 30 40 - 50 60
+mono gen rule3 24 to 1 6 to 5 at 3: - - - 30 40 -
+mono gen rule3 24 to 1 7 to 1 at 3: - - - - - - 30
+mono gen rule3 24 to 1 7 to 2 at 3: - - - 30 - - 40
+mono gen rule3 24 to 1 7 to 3 at 3: - - 30 - 40 - 50
+mono gen rule3 24 to 1 7 to 4 at 3: - 30 - 40 50 - 60
+mono gen rule3 24 to 1 7 to 5 at 3: - 30 40 50 - 60 70
+rule2 within mono 0,1,5,2 from 1,0,5,2: 1, 10110000 01101000 00000000 00000000
+rule2 within mono 1,0,5,2 from 0,1,5,2: 1, 10110100 00000000 00000000 00000000
+rule2 within mono 0,0,5,1 from 2,0,5,1: 1, 11000000 01101000 00000000 00000000
+rule2 within mono 0,1,5,1 from 0,0,5,1: 1, 10110000 10110000 00000000 00000000
+mono gen rule2 24 to 1 width 1 at 0: 00
+mono gen rule2 24 to 1 width 2 at 0: 00 10
+mono gen rule2 24 to 1 width 3 at 0: 00 10 20
+mono gen rule2 24 to 1 width 4 at 0: 00 10 20 30
+mono gen rule2 24 to 1 width 5 at 0: 00 10 20 30 40
+mono gen rule2 24 to 1 width 7 at 0: 00 10 20 30 40 50 60
+mono gen rule2 24 to 1 width 8 at 0: 00 10 20 30 40 50 60 70
+mono gen rule2 24 to 1 width 9 at 0: 00 10 20 30 40 50 60 70 80
+mono gen rule2 24 to 1 width 1 at 1: -
+mono gen rule2 24 to 1 width 2 at 1: - 10
+mono gen rule2 24 to 1 width 3 at 1: - 10 20
+mono gen rule2 24 to 1 width 4 at 1: - 10 20 30
+mono gen rule2 24 to 1 width 5 at 1: - 10 20 30 40
+mono gen rule2 24 to 1 width 7 at 1: - 10 20 30 40 50 60
+mono gen rule2 24 to 1 width 8 at 1: 10 20 30 40 50 60 70 80
+mono gen rule2 24 to 1 width 9 at 1: 10 20 30 40 50 60 70 80 90
+mono gen rule2 24 to 1 width 1 at 2: -
+mono gen rule2 24 to 1 width 2 at 2: - -
+mono gen rule2 24 to 1 width 3 at 2: - - 20
+mono gen rule2 24 to 1 width 4 at 2: - - 20 30
+mono gen rule2 24 to 1 width 5 at 2: - - 20 30 40
+mono gen rule2 24 to 1 width 7 at 2: 20 30 40 50 60 70 80
+mono gen rule2 24 to 1 width 8 at 2: 20 30 40 50 60 70 80 90
+mono gen rule2 24 to 1 width 9 at 2: 20 30 40 50 60 70 80 90 A0
+mono gen rule2 24 to 1 width 1 at 3: -
+mono gen rule2 24 to 1 width 2 at 3: - -
+mono gen rule2 24 to 1 width 3 at 3: - - -
+mono gen rule2 24 to 1 width 4 at 3: - - - 30
+mono gen rule2 24 to 1 width 5 at 3: - - - 30 40
+mono gen rule2 24 to 1 width 7 at 3: 30 40 50 60 70 80 90
+mono gen rule2 24 to 1 width 8 at 3: 30 40 50 60 70 80 90 A0
+mono gen rule2 24 to 1 width 9 at 3: 30 40 50 60 70 80 90 A0 B0
+mono gen rule2 24 to 1 width 1 at 4: -
+mono gen rule2 24 to 1 width 2 at 4: - -
+mono gen rule2 24 to 1 width 3 at 4: - - -
+mono gen rule2 24 to 1 width 4 at 4: - - - -
+mono gen rule2 24 to 1 width 5 at 4: 40 50 60 70 80
+mono gen rule2 24 to 1 width 7 at 4: 40 50 60 70 80 90 A0
+mono gen rule2 24 to 1 width 8 at 4: 40 50 60 70 80 90 A0 B0
+mono gen rule2 24 to 1 width 9 at 4: 40 50 60 70 80 90 A0 B0 C0
+mono gen rule2 24 to 1 width 1 at 5: -
+mono gen rule2 24 to 1 width 2 at 5: - -
+mono gen rule2 24 to 1 width 3 at 5: - - -
+mono gen rule2 24 to 1 width 4 at 5: 50 60 70 80
+mono gen rule2 24 to 1 width 5 at 5: 50 60 70 80 90
+mono gen rule2 24 to 1 width 7 at 5: 50 60 70 80 90 A0 B0
+mono gen rule2 24 to 1 width 8 at 5: 50 60 70 80 90 A0 B0 C0
+mono gen rule2 24 to 1 width 9 at 5: 50 60 70 80 90 A0 B0 C0 D0
+mono gen rule2 24 to 1 width 1 at 6: -
+mono gen rule2 24 to 1 width 2 at 6: - -
+mono gen rule2 24 to 1 width 3 at 6: 60 70 80
+mono gen rule2 24 to 1 width 4 at 6: 60 70 80 90
+mono gen rule2 24 to 1 width 5 at 6: 60 70 80 90 A0
+mono gen rule2 24 to 1 width 7 at 6: 60 70 80 90 A0 B0 C0
+mono gen rule2 24 to 1 width 8 at 6: 60 70 80 90 A0 B0 C0 D0
+mono gen rule2 24 to 1 width 9 at 6: 60 70 80 90 A0 B0 C0 D0 E0
+mono gen rule2 24 to 1 width 1 at 7: -
+mono gen rule2 24 to 1 width 2 at 7: 70 80
+mono gen rule2 24 to 1 width 3 at 7: 70 80 90
+mono gen rule2 24 to 1 width 4 at 7: 70 80 90 A0
+mono gen rule2 24 to 1 width 5 at 7: 70 80 90 A0 B0
+mono gen rule2 24 to 1 width 7 at 7: 70 80 90 A0 B0 C0 D0
+mono gen rule2 24 to 1 width 8 at 7: 70 80 90 A0 B0 C0 D0 E0
+mono gen rule2 24 to 1 width 9 at 7: 70 80 90 A0 B0 C0 D0 E0 F0
+mono gen rule2 24 to 1 width 1 at 8: 80
+mono gen rule2 24 to 1 width 2 at 8: 80 90
+mono gen rule2 24 to 1 width 3 at 8: 80 90 A0
+mono gen rule2 24 to 1 width 4 at 8: 80 90 A0 B0
+mono gen rule2 24 to 1 width 5 at 8: 80 90 A0 B0 C0
+mono gen rule2 24 to 1 width 7 at 8: 80 90 A0 B0 C0 D0 E0
+mono gen rule2 24 to 1 width 8 at 8: 80 90 A0 B0 C0 D0 E0 F0
+mono gen rule2 24 to 1 width 1 at 9: -
+mono gen rule2 24 to 1 width 2 at 9: - 90
+mono gen rule2 24 to 1 width 3 at 9: - 90 A0
+mono gen rule2 24 to 1 width 4 at 9: - 90 A0 B0
+mono gen rule2 24 to 1 width 5 at 9: - 90 A0 B0 C0
+mono gen rule2 24 to 1 width 7 at 9: - 90 A0 B0 C0 D0 E0
+mono gen rule2 24 to 1 width 1 at 10: -
+mono gen rule2 24 to 1 width 2 at 10: - -
+mono gen rule2 24 to 1 width 3 at 10: - - A0
+mono gen rule2 24 to 1 width 4 at 10: - - A0 B0
+mono gen rule2 24 to 1 width 5 at 10: - - A0 B0 C0
+mono gen rule2 24 to 1 width 1 at 11: -
+mono gen rule2 24 to 1 width 2 at 11: - -
+mono gen rule2 24 to 1 width 3 at 11: - - -
+mono gen rule2 24 to 1 width 4 at 11: - - - B0
+mono gen rule2 24 to 1 width 5 at 11: - - - B0 C0
+mono gen rule2 24 to 1 width 1 at 12: -
+mono gen rule2 24 to 1 width 2 at 12: - -
+mono gen rule2 24 to 1 width 3 at 12: - - -
+mono gen rule2 24 to 1 width 4 at 12: - - - -
+mono gen rule2 24 to 1 width 1 at 13: -
+mono gen rule2 24 to 1 width 2 at 13: - -
+mono gen rule2 24 to 1 width 3 at 13: - - -
+mono gen rule2 24 to 1 width 1 at 14: -
+mono gen rule2 24 to 1 width 2 at 14: - -
+mono gen rule2 24 to 1 width 1 at 15: -
+mono gen rule2 24 to 1 5 to 6 at 1: - 10 20 30 40
+mono gen rule2 24 to 1 3 to 5 at 2: 2030 4050 60
+mono gen rule2 24 to 1 5 to 3 at 9: - 90 - A0 B0
+mono gen rule2 24 to 1 5 to 5 at 1 target back: 50 40 30 20 10
+mono gen rule2 24 to 1 5x2 to 5x2 at 1,1: - 11 21 31 41 - 12 22 32 42
+rule2 within mono 1,0,3,1 from 0,0,5,1: 1, 11000000 01101000 00000000 00000000
+rule2 within mono 0,0,5,1 from 1,0,3,1: 1, 01111000 01101000 00000000 00000000
+rule2 within mono 2,0,5,1 from 0,0,5,1: 1, 10110000 01101000 00000000 00000000
+rule2 within mono 0,1,5,2 from 0,0,5,2: 1, 10110000 01101000 00000000 00000000
+rule2 within mono 0,0,5,2 from 0,1,5,2: 1, 01101000 00000000 00000000 00000000
+rule2 within mono 1,1,5,2 from 0,0,5,2: 1, 10110000 01101000 00000000 00000000
+rule2 within mono 5,1,5,1 from 0,0,5,1: 1, 10110000 01101101 00000000 00000000
+rule2 within mono 6,0,5,1 from 0,0,5,1: 1, 10110010 01101000 00000000 00000000
+rule2 within mono 0,2,5,2 from 0,0,5,2: 1, 10110000 01101000 10110000 01101000
+rule2 within mono 4,0,5,1 from 0,0,5,1: 1, 10110000 01101000 00000000 00000000
+rule2 within mono 5,0,5,1 from 0,0,5,1: 1, 10110101 01101000 00000000 00000000
+rule2 stock shared: same object 1, b after a set white FFFFFFFF, a after b set black FFFFFF, new DC after FFFFFF
+rule2 stock into it 8 wide from white mono: 1, get 1???????, BitBlt 8 from it 1 10000000, StretchBlt 8 1 10000000, both back 8 1 01000000, 4 to 8 0 00000000, target back 8 0 00000000
+rule2 stock into it 8 wide from black mono: 1, get 0???????, both back 8 1 00000000
+rule2 stock from screen-format FFFFFF bk FFFFFF: 1, get 0
+rule2 stock from screen-format 000000 bk FFFFFF: 1, get 0
+rule2 stock from screen-format 0000FF bk 0000FF: 1, get 0
+rule2 stock from 24-bit section FFFFFF bk FFFFFF: 1, get FFFFFF
+rule2 stock from 24-bit section 000000 bk FFFFFF: 1, get 0
+rule2 stock from 24-bit section 0000FF bk 0000FF: 1, get FFFFFF
+rule2 stock from mono FFFFFF bk FFFFFF: 1, get FFFFFF
+rule2 stock from mono 000000 bk FFFFFF: 1, get 0
+rule2 stock from mono 0000FF bk 0000FF: 1, get 0
+mono gen 3 to 3 both back: 10 20 -
+mono gen 8 to 8 both back: 10 20 30 40 50 60 70 -
+mono gen 5x3 to 5x3 both back across: 10 20 30 40 - 11 21 31 41 - 12 22 32 42 -
+mono gen 5x3 to 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen 5x3 to 5x5 both back across: 1011 2021 3031 4041 5051 12 22 32 42 52 1314 2324 3334 4344 5354
+mono gen 5x3 to 5x3 both back across, target back down: 13 23 33 43 53 12 22 32 42 52 11 21 31 41 51
+mono gen 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen BitBlt 5 back: 10 20 30 40 -
+mono gen BitBlt 5x3 back down: 01 11 21 31 41 02 12 22 32 42 - - - - -
+mono gen BitBlt 5 mirrored by the mapping: B0 C0 D0 E0 -
+mono gen StretchBlt 5 to 5 mirrored by the mapping: B0 C0 D0 E0 -
+mono gen StretchBlt 5 to 3 mirrored by the mapping: D0 E0 - F0 -
+mono gen 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen 5 to 5 both back SRCPAINT: 10 20 30 40 -
+mono gen 5 to 5 both back MERGECOPY: 10 20 30 40 -
+mono gen BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+mono gen 5 to 5 both back mono to colour: 10 20 30 40 -
+mono gen 5 to 5 both back colour to mono: 10 20 30 40 -
+mono gen 5 to 5 both back 1-bit DIB sections: 10 20 30 40 -
+mono gen 5 to 5 both back mono to 1-bit DIB section: 10 20 30 40 50
+mono gen pair mono to mono 5 to 5 both back: 10 20 30 40 -
+mono gen pair mono to mono BitBlt 5 back: 10 20 30 40 -
+mono gen pair mono to screen-format 5 to 5 both back: 10 20 30 40 -
+mono gen pair mono to screen-format BitBlt 5 back: 10 20 30 40 -
+mono gen pair mono to 1-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair mono to 1-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair mono to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair mono to 24-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair screen-format to mono 5 to 5 both back: 10 20 30 40 -
+mono gen pair screen-format to mono BitBlt 5 back: 10 20 30 40 -
+mono gen pair screen-format to screen-format 5 to 5 both back: 10 20 30 40 -
+mono gen pair screen-format to screen-format BitBlt 5 back: 10 20 30 40 -
+mono gen pair screen-format to 1-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair screen-format to 1-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair screen-format to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair screen-format to 24-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair 1-bit section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen pair 1-bit section to mono BitBlt 5 back: 10 20 30 40 50
+mono gen pair 1-bit section to screen-format 5 to 5 both back: 10 20 30 40 50
+mono gen pair 1-bit section to screen-format BitBlt 5 back: 10 20 30 40 50
+mono gen pair 1-bit section to 1-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen pair 1-bit section to 1-bit section BitBlt 5 back: 10 20 30 40 -
+mono gen pair 1-bit section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen pair 1-bit section to 24-bit section BitBlt 5 back: 10 20 30 40 -
+mono gen pair 24-bit section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen pair 24-bit section to mono BitBlt 5 back: 10 20 30 40 50
+mono gen pair 24-bit section to screen-format 5 to 5 both back: 10 20 30 40 50
+mono gen pair 24-bit section to screen-format BitBlt 5 back: 10 20 30 40 50
+mono gen pair 24-bit section to 1-bit section 5 to 5 both back: - 10 20 30 -
+mono gen pair 24-bit section to 1-bit section BitBlt 5 back: - 10 20 30 -
+mono gen pair 24-bit section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen pair 24-bit section to 24-bit section BitBlt 5 back: 10 20 30 40 -
+mono gen sections 1 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 1 bits 5 to 5 both back: - 10 20 30 -
+mono gen sections 24 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 1 bits 5 to 5: - 10 20 30 40
+mono gen sections 24 to 1 bits 5 to 5 target back: 50 40 30 20 10
+mono gen sections 24 to 1 bits 5 to 5 source back: 50 40 30 20 10
+mono gen sections 24 to 1 bits 5x3 to 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen sections 24 to 1 bits 5 to 3 both back: - 10 - 20 30
+mono gen rule 24 to 1 source 1 copy 1 at 1: -
+mono gen rule 24 to 1 source 2 copy 2 at 1: - 10
+mono gen rule 24 to 1 source 3 copy 3 at 1: - 10 20
+mono gen rule 24 to 1 source 4 copy 4 at 1: - 10 20 30
+mono gen rule 24 to 1 source 5 copy 5 at 1: - 10 20 30 40
+mono gen rule 24 to 1 source 6 copy 6 at 1: - 10 20 30 40 50
+mono gen rule 24 to 1 source 7 copy 7 at 1: - 10 20 30 40 50 60
+mono gen rule 24 to 1 source 8 copy 8 at 1: 10 20 30 40 50 60 70 80
+mono gen rule 24 to 1 source 9 copy 9 at 1: 10 20 30 40 50 60 70 80 90
+mono gen rule 24 to 1 source 10 copy 10 at 1: 10 20 30 40 50 60 70 80 90 A0
+mono gen rule 24 to 1 source 11 copy 11 at 1: 10 20 30 40 50 60 70 80 90 A0 B0
+mono gen rule 24 to 1 source 12 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0
+mono gen rule 24 to 1 source 13 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 -
+mono gen rule 24 to 1 source 14 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - -
+mono gen rule 24 to 1 source 15 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - -
+mono gen rule 24 to 1 source 16 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - -
+mono gen rule 24 to 1 source 17 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - - -
+mono gen rule 24 to 1 source 24 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - - - - - - - - - -
+mono gen rule 24 to 1 source 31 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - - - - - - - - - - - - - - - - -
+mono gen rule 24 to 1 source 32 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - - - - - - - - - - - - - - - - - -
+mono gen rule 24 to 1 source 33 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - - - - - - - - - - - - - - - - - - -
+mono gen rule 24 to 1 source 40 copy 12 at 1: 10 20 30 40 50 60 70 80 90 A0 B0 C0 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+mono gen rule 24-bit to 1-bit section source 5 copy 5 at 1: - 10 20 30 40
+mono gen rule 24-bit to mono source 5 copy 5 at 1: - 10 20 30 40
+mono gen rule 24-bit to 4-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 24-bit to 8-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 24-bit to 24-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 24-bit top-down to 1-bit section source 5 copy 5 at 1: - 10 20 30 40
+mono gen rule 24-bit top-down to mono source 5 copy 5 at 1: - 10 20 30 40
+mono gen rule 24-bit top-down to 4-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 24-bit top-down to 8-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 24-bit top-down to 24-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 32-bit to 1-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 32-bit to mono source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 32-bit to 4-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 32-bit to 8-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 32-bit to 24-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 16-bit to 1-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 16-bit to mono source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 16-bit to 4-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 16-bit to 8-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 16-bit to 24-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 8-bit to 1-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 8-bit to mono source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 8-bit to 4-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 8-bit to 8-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 8-bit to 24-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 4-bit to 1-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 4-bit to mono source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 4-bit to 4-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 4-bit to 8-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 4-bit to 24-bit section source 5 copy 5 at 1: 10 20 30 40 50
+mono gen rule 24 to 1 source 12 copy 5 from 0 at 1: - 10 20 30 40 - - - - - - -
+mono gen rule 24 to 1 source 12 copy 5 from 6 at 1: - - - - - - - 10 20 30 40 -
+mono gen rule 24 to 1 source 5 copy 3 from 1 at 1: - - 10 20 -
+mono gen rule 24 to 1 source 5 copy 3 from 1 at 0: - 00 10 20 -
+mono gen rule 24 to 1 source 5 copy 5 at 0: 00 10 20 30 40
+mono gen rule 24 to 1 source 5 copy 5 at 1 BitBlt: - 10 20 30 40
+mono gen rule 24 to 1 source 5x3 copy 5x3 at 1,1: - 11 21 31 41 - 12 22 32 42 - 13 23 33 43
+mono gen rule 24 to 1 source 5 copy 5 to 10: 0010 2030 4050 6070 8090
+mono gen rule 24 to 1 source 5 copy 5 to 4: - 10 20 30 -
+mono gen rule 24 to 1 source 5 copy 5 at 1 NOTSRCCOPY: 1020304050 20304050 10304050 10204050 10203050
+mono gen rule 24 to 1 source 5 copy 5 at 1 on white, not white: 1020304050 20304050 10304050 10204050 10203050
+mono gen rule 24 to 1 source 5 copy 5 both back on white, not white: 10203040 203040 103040 102040 10203040
+mono gen rule 24 to 1 source 3 copy 3 at 1 on white, not white: 102030 2030 1030
+rule within mono StretchBlt 0,-5 from 4,-5: 1,1011000000000000
+rule within mono StretchBlt 0,5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 1,-5 from 4,-5: 1,1011000000000000
+rule within mono StretchBlt 1,5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 2,-5 from 4,-5: 1,1111000000000000
+rule within mono StretchBlt 2,5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 3,-5 from 4,-5: 1,0111000000000000
+rule within mono StretchBlt 3,5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 4,-5 from 4,-5: 1,1011000000000000
+rule within mono StretchBlt 4,5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 5,-5 from 4,-5: 1,1011000000000000
+rule within mono StretchBlt 5,5 from 0,5: 1,1011010110000000
+rule within mono StretchBlt 6,-5 from 4,-5: 1,1011000000000000
+rule within mono StretchBlt 6,5 from 0,5: 1,1011001011000000
+rule within mono StretchBlt 7,-5 from 4,-5: 1,1011000000000000
+rule within mono StretchBlt 7,5 from 0,5: 1,1011000101100000
+rule within mono StretchBlt 8,-5 from 4,-5: 1,1011101100000000
+rule within mono StretchBlt 8,5 from 0,5: 1,1011000010110000
+rule within mono StretchBlt 9,-5 from 4,-5: 1,1011010110000000
+rule within mono StretchBlt 9,5 from 0,5: 1,1011000001011000
+rule within mono StretchBlt 10,-5 from 4,-5: 1,1011001011000000
+rule within mono StretchBlt 10,5 from 0,5: 1,1011000000101100
+rule within mono StretchBlt 11,-5 from 4,-5: 1,1011000101100000
+rule within mono StretchBlt 11,5 from 0,5: 1,1011000000010110
+rule within mono StretchBlt 12,-5 from 4,-5: 1,1011000010110000
+rule within mono StretchBlt 12,5 from 0,5: 1,1011000000001011
+rule within mono BitBlt 6,-5 from 4,-5: 1,1011000000000000
+rule within mono BitBlt 2,-5 from 4,-5: 1,1111000000000000
+rule within mono BitBlt 2,5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 6,-5 from 0,5: 1,1001101000000000
+rule within mono StretchBlt 2,-5 from 0,5: 1,1011000000000000
+rule within mono StretchBlt 2,5 from 4,-5: 1,1001101000000000
+rule within mono StretchBlt 4,-5 from 4,-5: 1,1011000000000000
+rule stock mono black plain: get 0 FFFFFFFF set 1 from it 1,0000000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+rule stock mono black mirrored: get 0 FFFFFFFF set 1 from it 1,0000000000000000 into it 1, FFFFFF FFFFFFFF FFFFFFFF
+rule stock mono white plain: get FFFFFF FFFFFFFF set 1 from it 1,0100000000000000 into it 1, FFFFFF FFFFFFFF FFFFFFFF
+rule stock mono white mirrored: get FFFFFF FFFFFFFF set 1 from it 1,0100000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+rule within screen-format StretchBlt 0,-5 from 4,-5: 1,1011000000000000
+rule within screen-format StretchBlt 0,5 from 0,5: 1,1011000000000000
+rule within screen-format StretchBlt 1,-5 from 4,-5: 1,1011000000000000
+rule within screen-format StretchBlt 1,5 from 0,5: 1,1101100000000000
+rule within screen-format StretchBlt 2,-5 from 4,-5: 1,1111000000000000
+rule within screen-format StretchBlt 2,5 from 0,5: 1,1010110000000000
+rule within screen-format StretchBlt 3,-5 from 4,-5: 1,0111000000000000
+rule within screen-format StretchBlt 3,5 from 0,5: 1,1011011000000000
+rule within screen-format StretchBlt 4,-5 from 4,-5: 1,1011000000000000
+rule within screen-format StretchBlt 4,5 from 0,5: 1,1011101100000000
+rule within screen-format StretchBlt 5,-5 from 4,-5: 1,1101100000000000
+rule within screen-format StretchBlt 5,5 from 0,5: 1,1011010110000000
+rule within screen-format StretchBlt 6,-5 from 4,-5: 1,1010110000000000
+rule within screen-format StretchBlt 6,5 from 0,5: 1,1011001011000000
+rule within screen-format StretchBlt 7,-5 from 4,-5: 1,1011011000000000
+rule within screen-format StretchBlt 7,5 from 0,5: 1,1011000101100000
+rule within screen-format StretchBlt 8,-5 from 4,-5: 1,1011101100000000
+rule within screen-format StretchBlt 8,5 from 0,5: 1,1011000010110000
+rule within screen-format StretchBlt 9,-5 from 4,-5: 1,1011010110000000
+rule within screen-format StretchBlt 9,5 from 0,5: 1,1011000001011000
+rule within screen-format StretchBlt 10,-5 from 4,-5: 1,1011001011000000
+rule within screen-format StretchBlt 10,5 from 0,5: 1,1011000000101100
+rule within screen-format StretchBlt 11,-5 from 4,-5: 1,1011000101100000
+rule within screen-format StretchBlt 11,5 from 0,5: 1,1011000000010110
+rule within screen-format StretchBlt 12,-5 from 4,-5: 1,1011000010110000
+rule within screen-format StretchBlt 12,5 from 0,5: 1,1011000000001011
+rule within screen-format BitBlt 6,-5 from 4,-5: 1,1010110000000000
+rule within screen-format BitBlt 2,-5 from 4,-5: 1,1111000000000000
+rule within screen-format BitBlt 2,5 from 0,5: 1,1010110000000000
+rule within screen-format StretchBlt 6,-5 from 0,5: 1,1001101000000000
+rule within screen-format StretchBlt 2,-5 from 0,5: 1,1011000000000000
+rule within screen-format StretchBlt 2,5 from 4,-5: 1,1001101000000000
+rule within screen-format StretchBlt 4,-5 from 4,-5: 1,1011000000000000
+rule stock screen-format black plain: get 0 FFFFFFFF set 1 from it 1,0000000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+rule stock screen-format black mirrored: get 0 FFFFFFFF set 1 from it 1,0000000000000000 into it 1, FFFFFF FFFFFFFF FFFFFFFF
+rule stock screen-format white plain: get FFFFFF FFFFFFFF set 1 from it 1,0100000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+rule stock screen-format white mirrored: get 0 FFFFFFFF set 1 from it 1,0100000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+rule within 24-bit section StretchBlt 0,-5 from 4,-5: 1,1011000000000000
+rule within 24-bit section StretchBlt 0,5 from 0,5: 1,1011000000000000
+rule within 24-bit section StretchBlt 1,-5 from 4,-5: 1,1011000000000000
+rule within 24-bit section StretchBlt 1,5 from 0,5: 1,1101100000000000
+rule within 24-bit section StretchBlt 2,-5 from 4,-5: 1,1111000000000000
+rule within 24-bit section StretchBlt 2,5 from 0,5: 1,1010110000000000
+rule within 24-bit section StretchBlt 3,-5 from 4,-5: 1,0111000000000000
+rule within 24-bit section StretchBlt 3,5 from 0,5: 1,1011011000000000
+rule within 24-bit section StretchBlt 4,-5 from 4,-5: 1,1011000000000000
+rule within 24-bit section StretchBlt 4,5 from 0,5: 1,1011101100000000
+rule within 24-bit section StretchBlt 5,-5 from 4,-5: 1,1101100000000000
+rule within 24-bit section StretchBlt 5,5 from 0,5: 1,1011010110000000
+rule within 24-bit section StretchBlt 6,-5 from 4,-5: 1,1010110000000000
+rule within 24-bit section StretchBlt 6,5 from 0,5: 1,1011001011000000
+rule within 24-bit section StretchBlt 7,-5 from 4,-5: 1,1011011000000000
+rule within 24-bit section StretchBlt 7,5 from 0,5: 1,1011000101100000
+rule within 24-bit section StretchBlt 8,-5 from 4,-5: 1,1011101100000000
+rule within 24-bit section StretchBlt 8,5 from 0,5: 1,1011000010110000
+rule within 24-bit section StretchBlt 9,-5 from 4,-5: 1,1011010110000000
+rule within 24-bit section StretchBlt 9,5 from 0,5: 1,1011000001011000
+rule within 24-bit section StretchBlt 10,-5 from 4,-5: 1,1011001011000000
+rule within 24-bit section StretchBlt 10,5 from 0,5: 1,1011000000101100
+rule within 24-bit section StretchBlt 11,-5 from 4,-5: 1,1011000101100000
+rule within 24-bit section StretchBlt 11,5 from 0,5: 1,1011000000010110
+rule within 24-bit section StretchBlt 12,-5 from 4,-5: 1,1011000010110000
+rule within 24-bit section StretchBlt 12,5 from 0,5: 1,1011000000001011
+rule within 24-bit section BitBlt 6,-5 from 4,-5: 1,1010110000000000
+rule within 24-bit section BitBlt 2,-5 from 4,-5: 1,1111000000000000
+rule within 24-bit section BitBlt 2,5 from 0,5: 1,1010110000000000
+rule within 24-bit section StretchBlt 6,-5 from 0,5: 1,1001101000000000
+rule within 24-bit section StretchBlt 2,-5 from 0,5: 1,1011000000000000
+rule within 24-bit section StretchBlt 2,5 from 4,-5: 1,1001101000000000
+rule within 24-bit section StretchBlt 4,-5 from 4,-5: 1,1011000000000000
+rule stock 24-bit section black plain: get 0 FFFFFFFF set 1 from it 1,0000000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+rule stock 24-bit section black mirrored: get 0 FFFFFFFF set 1 from it 1,0000000000000000 into it 1, FFFFFF FFFFFFFF FFFFFFFF
+rule stock 24-bit section white plain: get FFFFFF FFFFFFFF set 1 from it 1,0100000000000000 into it 1, FFFFFF FFFFFFFF FFFFFFFF
+rule stock 24-bit section white mirrored: get FFFFFF FFFFFFFF set 1 from it 1,0100000000000000 into it 1, 0 FFFFFFFF FFFFFFFF
+mono gen gaps mono to mono 5 to 5 both back: 10 20 30 40 -
+mono gen gaps mono to screen-format 5 to 5 both back: 10 20 30 40 -
+mono gen gaps mono to 8-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps mono to 32-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps mono to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen gaps screen-format to mono 5 to 5 both back: 10 20 30 40 -
+mono gen gaps screen-format to screen-format 5 to 5 both back: 10 20 30 40 -
+mono gen gaps screen-format to 8-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps screen-format to 32-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps screen-format to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen gaps 8-bit CreateBitmap to mono 5 to 5 both back: 10 - - - - not selected
+mono gen gaps 8-bit CreateBitmap to screen-format 5 to 5 both back: 10 - - - - not selected
+mono gen gaps 8-bit CreateBitmap to 8-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps 8-bit CreateBitmap to 32-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps 8-bit CreateBitmap to 24-bit section 5 to 5 both back: 102040 2040 2040 2040 2040 not selected
+mono gen gaps 32-bit CreateBitmap to mono 5 to 5 both back: 10 - - - - not selected
+mono gen gaps 32-bit CreateBitmap to screen-format 5 to 5 both back: 10 - - - - not selected
+mono gen gaps 32-bit CreateBitmap to 8-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps 32-bit CreateBitmap to 32-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps 32-bit CreateBitmap to 24-bit section 5 to 5 both back: 102040 2040 2040 2040 2040 not selected
+mono gen gaps 24-bit section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen gaps 24-bit section to screen-format 5 to 5 both back: 10 20 30 40 50
+mono gen gaps 24-bit section to 8-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps 24-bit section to 32-bit CreateBitmap 5 to 5 both back: - - - - - not selected
+mono gen gaps 24-bit section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+kept within gaps mono on top 5 both back: 0 1 2 3 4
+kept within gaps screen-format on top 5 both back: 02 13 4 5 
+kept within gaps 8-bit CreateBitmap on top 5 both back: 0     not selected
+kept within gaps 32-bit CreateBitmap on top 5 both back: 0     not selected
+kept within gaps 24-bit section on top 5 both back: 02 13 4 5 
+mono gen gaps mono 5 to 5 target mirrored by the mapping, source back: B0 C0 D0 E0 -
+mono gen gaps mono 5 to 5 both back past the target's edge: - - 00 10 -
+mono gen gaps mono 5 to 5 both back clipped to 0 to 3: 10 20 - - -
+mono gen gaps screen-format 5 to 5 target mirrored by the mapping, source back: B0 C0 D0 E0 -
+mono gen gaps screen-format 5 to 5 both back past the target's edge: - - 00 10 -
+mono gen gaps screen-format 5 to 5 both back clipped to 0 to 3: 10 20 - - -
+mono gen gaps sections 24 to 1 bits 1 to 1 at 1: -
+mono gen gaps sections 24 to 1 bits 2 to 2 at 1: - 10
+mono gen gaps sections 24 to 1 bits 3 to 3 at 1: - 10 20
+mono gen gaps sections 24 to 1 bits 4 to 4 at 1: - 10 20 30
+mono gen gaps sections 24 to 1 bits 5 to 5 at 1: - 10 20 30 40
+mono gen gaps sections 24 to 1 bits 6 to 6 at 1: - 10 20 30 40 50
+mono gen gaps sections 24 to 1 bits 7 to 7 at 1: - 10 20 30 40 50 60
+mono gen gaps sections 24 to 1 bits 8 to 8 at 1: 10 20 30 40 50 60 70 80
+mono gen gaps sections 24 to 1 bits 9 to 9 at 1: 10 20 30 40 50 60 70 80 90
+mono gen gaps 24-bit section to mono 1 to 1 at 1: -
+mono gen gaps 24-bit section to mono 2 to 2 at 1: - 10
+mono gen gaps 24-bit section to mono 3 to 3 at 1: - 10 20
+mono gen gaps 24-bit section to mono 4 to 4 at 1: - 10 20 30
+mono gen gaps 24-bit section to mono 5 to 5 at 1: - 10 20 30 40
+mono gen gaps 24-bit section to mono 6 to 6 at 1: - 10 20 30 40 50
+mono gen gaps 24-bit section to mono 7 to 7 at 1: - 10 20 30 40 50 60
+mono gen gaps 24-bit section to mono 8 to 8 at 1: 10 20 30 40 50 60 70 80
+mono gen gaps 24-bit section to mono 9 to 9 at 1: 10 20 30 40 50 60 70 80 90
+mono gen wide 16 mono to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 mono to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 mono to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 mono to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 mono to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 screen-format to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 screen-format to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 screen-format to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 screen-format to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 screen-format to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 1-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 1-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 1-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 1-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 1-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 24-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 24-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 24-bit section to 1-bit section 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 16 24-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 24-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 8-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 8-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 8-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 8-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 8-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 screen-format 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 16 screen-format 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 16 screen-format 5 to 5 both back SRCAND: - - - - -
+mono gen wide 16 screen-format 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 16 screen-format 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 16 screen-format BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 16 screen-format 5 both back: 06 17 28 39 4
+mono gen wide 16 24-bit section 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 16 24-bit section 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 16 24-bit section 5 to 5 both back SRCAND: - - - - -
+mono gen wide 16 24-bit section 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 16 24-bit section 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 16 24-bit section BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 16 24-bit section 5 both back: 06 17 28 39 4
+kept within wide 16 mono 5 both back: 06 17 28 39 4
+mono gen wide 16 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90 A0
+mono gen wide 16 sections 24 to 1 bits 8 to 8 at 3 from 0 BitBlt: 30 40 50 60 70 80 90 A0
+mono gen wide 16 sections 24 to 1 bits 4 to 4 at 0 from 2: - - 00 10 20 30 - -
+mono gen wide 16 sections 24 to 1 bits 5 to 5 down: 01 02 03 04 05
+mono gen wide 16 sections 24 to 1 bits 5 to 10: 0010 2030 4050 6070 8090
+mono gen wide 16 sections 32 to 1 bits 5 to 5: 10 20 30 40 50
+ChangeDisplaySettings to 8 bits: 0, now 8
+mono gen wide 8 mono to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 mono to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 mono to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 mono to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 mono to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 screen-format to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 screen-format to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 screen-format to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 screen-format to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 screen-format to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 1-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 1-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 1-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 1-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 1-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 24-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 24-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 24-bit section to 1-bit section 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 8 24-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 24-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 8-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 8-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 8-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 8-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 8-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 screen-format 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 8 screen-format 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 8 screen-format 5 to 5 both back SRCAND: - - - - -
+mono gen wide 8 screen-format 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 8 screen-format 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 8 screen-format BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 8 screen-format 5 both back: 06 17 28 39 4
+mono gen wide 8 24-bit section 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 8 24-bit section 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 8 24-bit section 5 to 5 both back SRCAND: - - - - -
+mono gen wide 8 24-bit section 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 8 24-bit section 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 8 24-bit section BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 8 24-bit section 5 both back: 06 17 28 39 4
+kept within wide 8 mono 5 both back: 06 17 28 39 4
+mono gen wide 8 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90 A0
+mono gen wide 8 sections 24 to 1 bits 8 to 8 at 3 from 0 BitBlt: 30 40 50 60 70 80 90 A0
+mono gen wide 8 sections 24 to 1 bits 4 to 4 at 0 from 2: - - 00 10 20 30 - -
+mono gen wide 8 sections 24 to 1 bits 5 to 5 down: 01 02 03 04 05
+mono gen wide 8 sections 24 to 1 bits 5 to 10: 0010 2030 4050 6070 8090
+mono gen wide 8 sections 32 to 1 bits 5 to 5: 10 20 30 40 50
+ChangeDisplaySettings to 24 bits: 0, now 24
+mono gen wide 24 mono to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 mono to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 mono to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 mono to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 mono to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 screen-format to mono 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 24 screen-format to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 screen-format to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 screen-format to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 screen-format to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 1-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 1-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 1-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 1-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 1-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 24-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 24-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 24-bit section to 1-bit section 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 24 24-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 24-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 8-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 8-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 24 8-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 8-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 8-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 24 screen-format 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 24 screen-format 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 24 screen-format 5 to 5 both back SRCAND: - - - - -
+mono gen wide 24 screen-format 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 24 screen-format 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 24 screen-format BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 24 screen-format 5 both back: 06 17 28 39 4
+mono gen wide 24 24-bit section 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 24 24-bit section 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 24 24-bit section 5 to 5 both back SRCAND: - - - - -
+mono gen wide 24 24-bit section 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 24 24-bit section 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 24 24-bit section BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 24 24-bit section 5 both back: 06 17 28 39 4
+kept within wide 24 mono 5 both back: 06 17 28 39 4
+mono gen wide 24 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90 A0
+mono gen wide 24 sections 24 to 1 bits 8 to 8 at 3 from 0 BitBlt: 30 40 50 60 70 80 90 A0
+mono gen wide 24 sections 24 to 1 bits 4 to 4 at 0 from 2: - - 00 10 20 30 - -
+mono gen wide 24 sections 24 to 1 bits 5 to 5 down: 01 02 03 04 05
+mono gen wide 24 sections 24 to 1 bits 5 to 10: 0010 2030 4050 6070 8090
+mono gen wide 24 sections 32 to 1 bits 5 to 5: 10 20 30 40 50
+ChangeDisplaySettings to 32 bits: -2, now 24
+ChangeDisplaySettings to 16 bits: 0, now 16
+rule10 again at the end
+rule8 down 8-bit section 0,16 from 0,8: 1 11001100000000001111111111111111
+rule8 down 8-bit section 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule8 down 8-bit section 0,16 from -2,8: 1 11001100110000001111111111111111
+rule8 down 8-bit section 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000111111111111111111
+rule7 8-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 00000101111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100000011111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000000011111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11000000000000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,16 from -2,8: 1 00001100110000001111111111111111
+rule7 8-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00000000001100111111111111111111
+rule7 8-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100000000000000000000000000
+rule7 8-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100001111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from 0,8: 1 11001100000000111111111111111111
+rule7 24-bit width 4 pattern 5 on white 7,-8 from 0,8: 1 10000101111111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,12 from 0,6: 1 11001100001111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,4 from 0,8: 1 00001111111111111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,24 from 0,8: 1 11100011100000000000000011111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from 2,8: 1 11001100000000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,16 from -2,8: 1 00001100110000001111111111111111
+rule7 24-bit width 4 pattern 5 on white 15,-16 from 0,8: 1 00000011001100111111111111111111
+rule7 24-bit width 4 pattern 5 on white 0,32 from 0,16: 1 11001100000000000000001100000000
+rule7 24-bit width 4 pattern 5 on white 0,10 from 0,5: 1 11001100111111111111111111111111
+printer: adding the driver
+printer AddPrinterDriver: 1 err 0
+printer: no answer in 2 minutes
+printer DC for kept: 1, 1 bits
+mono gen printer printer-format to printer-format 5 to 5 both back: 10 20 30 40 -
+mono gen printer printer-format to printer-dc section 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-format to mono 5 to 5 both back: 10 20 30 40 -
+mono gen printer printer-format to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-dc section to printer-format 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-dc section to printer-dc section 5 to 5 both back: 10 20 30 40 -
+mono gen printer printer-dc section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-dc section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen printer mono to printer-format 5 to 5 both back: 10 20 30 40 -
+mono gen printer mono to printer-dc section 5 to 5 both back: 10 20 30 40 50
+mono gen printer 24-bit section to printer-format 5 to 5 both back: 10 20 30 40 50
+mono gen printer 24-bit section to printer-dc section 5 to 5 both back: 10 20 30 40 -
+done

@@ -1,0 +1,88 @@
+GetVersion c0000a04
+steps:
+ walk at the start: 10 regions
+  + 80000000 size 1000 alloc 80000000 committed
+  + 80001000 size f000 alloc 80000000 reserved
+  + 80010000 size 1000 alloc 80010000 committed
+  + 80011000 size f000 alloc 80010000 reserved
+  + 80020000 size 3000 alloc 80020000 committed
+  + 80023000 size d000 alloc 80020000 reserved
+  + bff50000 size 7000 alloc bff50000 committed
+  + bff57000 size 9000 alloc bff50000 reserved
+  + bff70000 size 8000 alloc bff70000 committed
+  + bff78000 size 8000 alloc bff70000 reserved
+ walk after a write to the log: 10 regions
+ CreateFileMappingA(bad handle) = 00000000, last error 6
+ walk after the failed CreateFileMappingA: 10 regions
+ CreateFileMappingA(one page) = 00000004
+ walk after CreateFileMappingA: 10 regions
+ first view: mapping 00000004, view a0001000
+ walk after MapViewOfFile: 12 regions
+  + a0000000 size 1000 alloc a0000000 committed
+  + a0001000 size 1000 alloc a0001000 committed
+  page before a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+last error:
+ a view let go: mapping 00000008, view a0002000
+  FlushViewOfFile(page before a0000000) = 0, last error 1e7
+  FlushViewOfFile(free arena be000000) = 0, last error 1e7
+  FlushViewOfFile(private 01630000) = 0, last error 1e7
+  FlushViewOfFile(old view a0002000) = 0, last error 1e7
+  FlushViewOfFile(view a0001000) = 1, last error dead
+  VirtualAlloc(free arena be000000, MEM_COMMIT, 4) = 00000000, last error 1e7
+     after be000000: VirtualQuery = 28, base be000000, alloc 00000000, alloc prot 0, size 1f50000, state 10000, prot 1, type 0; IsBadReadPtr 1, IsBadWritePtr 1
+commit:
+ one-page view: mapping 00000008, view a0002000
+ SEC_RESERVE view: mapping 0000000c, view a0003000
+  VirtualAlloc(SEC_RESERVE view, first commit a0003000, MEM_COMMIT, 4) = a0003000, last error dead
+     after a0003000: VirtualQuery = 28, base a0003000, alloc a0003000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(page before a0000000, MEM_COMMIT, 2) = a0000000, last error dead
+     after a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(page before a0000000, MEM_COMMIT, 1) = a0000000, last error dead
+     after a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  VirtualAlloc(one-page view a0002000, MEM_COMMIT, 2) = a0002000, last error dead
+     after a0002000: VirtualQuery = 28, base a0002000, alloc a0002000, alloc prot 1, size 1000, state 1000, prot 2, type 20000; IsBadReadPtr 0, IsBadWritePtr 1
+  VirtualAlloc(one-page view a0002000, MEM_COMMIT, 1) = a0002000, last error dead
+     after a0002000: VirtualQuery = 28, base a0002000, alloc a0002000, alloc prot 1, size 1000, state 1000, prot 1, type 20000; IsBadReadPtr 1, IsBadWritePtr 1
+  VirtualAlloc(SEC_RESERVE view a0003000, MEM_COMMIT, 2) = a0003000, last error dead
+     after a0003000: VirtualQuery = 28, base a0003000, alloc a0003000, alloc prot 1, size 1000, state 1000, prot 2, type 20000; IsBadReadPtr 0, IsBadWritePtr 1
+  VirtualAlloc(SEC_RESERVE view a0003000, MEM_COMMIT, 1) = a0003000, last error dead
+     after a0003000: VirtualQuery = 28, base a0003000, alloc a0003000, alloc prot 1, size 1000, state 1000, prot 1, type 20000; IsBadReadPtr 1, IsBadWritePtr 1
+  VirtualAlloc(private 01630000, MEM_COMMIT, 2) = 01630000, last error dead
+     after 01630000: VirtualQuery = 28, base 01630000, alloc 01630000, alloc prot 4, size 1000, state 1000, prot 2, type 20000; IsBadReadPtr 0, IsBadWritePtr 1
+  VirtualAlloc(private 01630000, MEM_COMMIT, 1) = 01630000, last error dead
+     after 01630000: VirtualQuery = 28, base 01630000, alloc 01630000, alloc prot 4, size 1000, state 1000, prot 1, type 20000; IsBadReadPtr 1, IsBadWritePtr 1
+fit:
+ views a0002000 to a0029000, two-page hole at 1, one-page at 6
+ let go a0003000 and a0004000, and a0008000
+ one page: mapping 0000000c, view a0003000
+Ex:
+ one page: mapping 00000008, view a0002000
+ MapViewOfFileEx(at a0002000) = 00000000, last error 8
+child:
+ walk before the child: 12 regions
+child:
+ walk at the child's start: 10 regions
+  + 80000000 size 1000 alloc 80000000 committed
+  + 80001000 size f000 alloc 80000000 reserved
+  + 80010000 size 1000 alloc 80010000 committed
+  + 80011000 size f000 alloc 80010000 reserved
+  + 80020000 size 3000 alloc 80020000 committed
+  + 80023000 size d000 alloc 80020000 reserved
+  + bff50000 size 7000 alloc bff50000 committed
+  + bff57000 size 9000 alloc bff50000 reserved
+  + bff70000 size 8000 alloc bff70000 committed
+  + bff78000 size 8000 alloc bff70000 reserved
+ walk after the child's CreateFileMappingA: 10 regions
+ child's view: mapping 00000004, view a0002000
+ walk after the child's view: 12 regions
+  + a0000000 size 1000 alloc a0000000 committed
+  + a0002000 size 1000 alloc a0002000 committed
+  child's page before a0001000: VirtualQuery = 28, base a0001000, alloc 00000000, alloc prot 0, size 1000, state 10000, prot 1, type 0; IsBadReadPtr 1, IsBadWritePtr 1
+ the child has exited; the page before its view was a0001000
+  child's page a0001000: VirtualQuery = 28, base a0001000, alloc a0001000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+ walk after the child: 12 regions
+unmap:
+ UnmapViewOfFile(page before) = 0, last error 1e7
+  page before a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+  page before, every view gone a0000000: VirtualQuery = 28, base a0000000, alloc a0000000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0, IsBadWritePtr 0
+done

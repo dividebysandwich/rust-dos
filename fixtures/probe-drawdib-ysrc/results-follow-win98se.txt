@@ -1,0 +1,18 @@
+initial_depth=8
+default_dest_both ok=1 pixels=RRWWWRWWW
+default_dest_x ok=1 pixels=RRWWWRWWW
+default_dest_y ok=1 pixels=RRWWWRWWW
+default_source_x ok=1 pixels=RGWWWGWWW
+default_source_y ok=1 pixels=RBWWWBWWW
+rgb_update_big ok=1 pixels=RRWWWRWWW
+rgb_dontdraw ok=1 pixels=GWWGWWWWW
+rgb_after_dontdraw ok=1 pixels=WGWWWGGGW
+cram_update_big ok=1 pixels=RRWWWRWWW
+cram_dontdraw ok=1 pixels=WWWWWWWWW
+cram_after_dontdraw ok=1 pixels=WRWWWRRRW
+indexed_depth=8 mode_result=0
+indexed_draw ok=1 pixels=GGWWWGWWW
+indexed_update ok=0 pixels=WWWWWWWWW
+indexed_buffer_draw ok=1 pixels=GGWWWGWWW
+indexed_buffer_update ok=1 pixels=GGWWWGWWW
+done

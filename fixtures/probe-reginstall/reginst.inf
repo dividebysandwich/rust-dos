@@ -1,0 +1,27 @@
+[Version]
+Signature="$CHICAGO$"
+
+[Reg]
+AddReg=Probe.Reg
+
+[Probe.Reg]
+HKCU,Software\RegInstProbe,ModPath,,"%_MOD_PATH%"
+HKCU,Software\RegInstProbe,SysModPath,,"%_SYS_MOD_PATH%"
+HKCU,Software\RegInstProbe,SysModPathExpand,%REG_EXPAND_SZ%,"%_SYS_MOD_PATH%"
+HKCU,Software\RegInstProbe,ExpandLiteral,0x00020000,"%10%"
+HKCU,Software\RegInstProbe,DwordByString,%REG_DWORD%,1
+HKCU,Software\RegInstProbe,DwordLiteral,0x00010001,1
+HKCU,Software\RegInstProbe,FromTable,,"%TABLEONLY%"
+HKCU,Software\RegInstProbe,FromStrings,,"%INFONLY%"
+HKCU,Software\RegInstProbe,TableAndStrings,,"%BOTH%"
+HKCU,Software\RegInstProbe,Ldid10,,"%10%"
+HKCU,Software\RegInstProbe,Ldid11,,"%11%"
+HKCU,Software\RegInstProbe,Ldid25,,"%25%"
+HKCU,Software\RegInstProbe,SystemRoot,,"%SystemRoot%"
+HKCU,Software\RegInstProbe,Undefined,,"%NOSUCHSTRING%"
+
+[Strings]
+INFONLY="from the INF"
+BOTH="the INF's value"
+REG_EXPAND_SZ = 0x00020000
+REG_DWORD = 0x00010001

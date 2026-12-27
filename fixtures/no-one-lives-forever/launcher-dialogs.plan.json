@@ -1,0 +1,115 @@
+{
+ "cycles": 200000,
+ "start_time": "2001-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.frames_drawn"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 385,
+     "y": 311
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "warning",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 277,
+     "y": 278
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "shot": "advanced",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 403,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "shot": "after-advanced",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 385,
+     "y": 311
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "warning-2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 277,
+     "y": 278
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "advanced-2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 403,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "after-advanced-2"
+  }
+ ]
+}

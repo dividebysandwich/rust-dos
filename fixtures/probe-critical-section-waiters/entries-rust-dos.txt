@@ -1,0 +1,26 @@
+Critical sections: entries of a thread that doesn't pause
+the main thread spins, 3 threads, priorities 0 0 0, started 1 ms later: entries 52 51 3038, over after 2000 ms
+the main thread spins, 3 threads, priorities 0 0 0, started 4 ms later: entries 55 55 11857, over after 2000 ms
+the main thread spins, 3 threads, priorities 0 0 0, started 7 ms later: entries 53 52 5978, over after 2000 ms
+the main thread spins, 3 threads, priorities 0 0 0, started 13 ms later: entries 53 53 5978, over after 2000 ms
+the main thread spins, 3 threads, priorities 0 0 0, started 18 ms later: entries 53 51 5980, over after 2000 ms
+the main thread spins, 3 threads, priorities 0 0 0, started 29 ms later: entries 53 53 5978, over after 2000 ms
+the main thread spins, 2 threads, priorities 0 0 0, started 1 ms later: entries 0 205 599843, over after 2002 ms
+the main thread spins, 2 threads, priorities 0 0 0, started 4 ms later: entries 0 198 579264, over after 2000 ms
+the main thread spins, 2 threads, priorities 0 0 0, started 7 ms later: entries 0 204 596896, over after 2002 ms
+the main thread spins, 3 threads, priorities 2 15 1, started 1 ms later: entries 54 1061 2281265, over after 2000 ms
+the main thread spins, 3 threads, priorities 2 15 1, started 4 ms later: entries 55 836 2116626, over after 2000 ms
+the main thread spins, 3 threads, priorities 2 15 1, started 7 ms later: entries 90 1140 2342948, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 0 0 0, started 1 ms later: entries 2000 2000 5876399, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 0 0 0, started 4 ms later: entries 2000 2000 5876402, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 0 0 0, started 7 ms later: entries 1999 1996 5876417, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 0 0 0, started 13 ms later: entries 2000 2000 5876396, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 0 0 0, started 18 ms later: entries 2000 2000 5876374, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 0 0 0, started 29 ms later: entries 2000 2000 5876393, over after 2000 ms
+the main thread sleeps, 2 threads, priorities 0 0 0, started 1 ms later: entries 0 2000 5879279, over after 2000 ms
+the main thread sleeps, 2 threads, priorities 0 0 0, started 4 ms later: entries 0 2000 5879287, over after 2000 ms
+the main thread sleeps, 2 threads, priorities 0 0 0, started 7 ms later: entries 0 2000 5879282, over after 2000 ms
+the main thread sleeps, 3 threads, priorities 2 15 1, started 1 ms later: entries 2040 2040 5993740, over after 2020 ms
+the main thread sleeps, 3 threads, priorities 2 15 1, started 4 ms later: entries 2036 2036 5981968, over after 2020 ms
+the main thread sleeps, 3 threads, priorities 2 15 1, started 7 ms later: entries 2038 2038 5987860, over after 2020 ms
+done

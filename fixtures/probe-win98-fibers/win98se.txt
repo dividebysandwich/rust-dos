@@ -1,0 +1,103 @@
+convert null_before=1 id=1 data=1 error=21
+create 0 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=69632 reserve=1114112
+entry empty=0 committed=1 protection=1
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=69632 first=1 local=9
+delete current=1 error=31
+stack released=1
+create 4096 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=8192 reserve=1114112
+entry empty=0 committed=1 protection=1
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=20480 first=1 local=9
+delete current=1 error=31
+stack released=1
+create 65536 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=69632 reserve=1114112
+entry empty=0 committed=1 protection=1
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=69632 first=1 local=9
+delete current=1 error=31
+stack released=1
+create 65537 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=73728 reserve=1114112
+entry empty=0 committed=1 protection=1
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=73728 first=1 local=9
+delete current=1 error=31
+stack released=1
+create 131072 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=135168 reserve=1114112
+entry empty=0 committed=1 protection=1
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=135168 first=1 local=9
+delete current=1 error=31
+stack released=1
+create 1048576 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=1048576 reserve=1114112
+entry empty=0 committed=1 protection=4
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=1048576 first=4 local=9
+delete current=1 error=31
+stack released=1
+create 1048577 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=1056768 reserve=1179648
+entry empty=0 committed=1 protection=1
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=1056768 first=1 local=9
+delete current=1 error=31
+stack released=1
+create 1572864 ok=1 distinct=1 current=1 error=23
+child id=1 data=1 param=1 local=1 TLS=1 error=25
+stack initial=1572864 reserve=1638400
+entry empty=0 committed=1 protection=4
+entry on_stack=1 depth=36 terminal=1
+outer restored=1
+root id=1 data=1 bounds=1 seh=1 fpu=1 TLS=1 error=27
+inner distinct=1 restored=1
+again id=1 data=1 local=1 bounds=1 seh=1 error=29
+work span=1572864 first=4 local=9
+delete current=1 error=31
+stack released=1
+repeat ok=1 same=0 current=1 changed=1 error=37
+thread return exit=42
+worker released=1
+thread delete exit=1
+worker released=1
+done

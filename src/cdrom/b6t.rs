@@ -27,6 +27,8 @@
 //! 2336, 2352, or 2352 with 16 bytes of Q or 96 of P-W subchannel after
 //! each sector. A track's sectors can be in several blocks, and a block
 //! can hold several tracks.
+//!
+//! libMirage's parser: Copyright (C) 2007-2026 Rok Mandeljc.
 
 use super::dpm::{self, Dpm};
 

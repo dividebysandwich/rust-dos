@@ -146,12 +146,19 @@ impl Bus {
             player: &mut self.cdaudio,
             now,
             hard_disk_ns_per_sector,
+            cd_speed: self.disk_io.settings.cd_speed,
             faked,
             moved: 0,
         };
-        let result = f(channel, &mut env);
+        let result = f(&mut *channel, &mut env);
+        let moved = env.moved;
+        let cd = channel.selected_cd().filter(|_| moved > 0);
         // Data moved on a drive, which `cycles=auto` goes by.
-        self.activity.io_bytes += env.moved;
+        self.activity.io_bytes += moved;
+        // From a CD: the drive whose disc Ctrl+F4 changes (`disc_used`).
+        if cd.is_some() {
+            self.last_disc_drive = cd;
+        }
         self.sync_ide(id);
         Some(result)
     }

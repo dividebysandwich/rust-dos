@@ -1,0 +1,37 @@
+DialogBox, default 5, WM_QUIT never
+  still there
+  result=9 quit=0 code=0 owner enabled=1
+DialogBox, default 5, WM_QUIT before
+  result=5 quit=1 code=3 owner enabled=0
+DialogBox, default 5, WM_QUIT during
+  quit
+  result=5 quit=1 code=4 owner enabled=0
+DialogBox, default 5, WM_QUIT posted to it
+  quit
+  result=5 quit=1 code=4 owner enabled=0
+DialogBox, no button, WM_QUIT never
+  still there
+  result=9 quit=0 code=0 owner enabled=1
+DialogBox, no button, WM_QUIT before
+  result=1 quit=1 code=3 owner enabled=0
+DialogBox, no button, WM_QUIT during
+  quit
+  result=1 quit=1 code=4 owner enabled=0
+DialogBox, no button, WM_QUIT posted to it
+  quit
+  result=1 quit=1 code=4 owner enabled=0
+MessageBox, default No, WM_QUIT never
+  still there
+  result=9 quit=0 code=0 owner enabled=1
+MessageBox, default No, WM_QUIT before
+  result=7 quit=1 code=3 owner enabled=0
+MessageBox, default No, WM_QUIT during
+  quit
+  result=7 quit=1 code=4 owner enabled=0
+MessageBox, default No, WM_QUIT posted to it
+  quit
+  result=7 quit=1 code=4 owner enabled=0
+DialogBox that destroys itself and quits, then another
+  result=0
+  result=5 quit=1 code=6
+done

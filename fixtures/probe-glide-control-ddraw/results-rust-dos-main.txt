@@ -1,0 +1,63 @@
+# rust-dos main 66040215c, svga_voodoo3, GLCTL.EXE
+  message 001C 00000001 00000000
+start: gdi 640x480x16
+glide2x.dll BFB00000
+order glide, then ddraw
+grSstWinOpen 1
+open: gdi 640x480x16
+grSstControl(DEACTIVATE) 1
+deactivated: gdi 640x480x16
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+CreateSurface 00000000
+  message 007E 00000008 01E00280
+ddraw mode: gdi 640x480x8, ddraw 00000000 640x480x8, IsLost 00000000
+grSstControl(ACTIVATE) 1
+  message 007E 00000010 01E00280
+activated: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+grSstControl(DEACTIVATE) 1
+deactivated again: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore 1: Restore 8876024B
+restore 1: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore 2: Restore 8876024B
+restore 2: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+grSstWinClose
+closed: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore after close: Restore 8876024B
+restore after close: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+end: gdi 640x480x16
+done
+
+# rust-dos main 66040215c, svga_voodoo3, GLCTLB.EXE
+  message 001C 00000001 00000000
+start: gdi 640x480x16
+glide2x.dll BFB00000
+order ddraw, then glide
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+CreateSurface 00000000
+  message 007E 00000008 01E00280
+ddraw mode: gdi 640x480x8, ddraw 00000000 640x480x8, IsLost 00000000
+grSstWinOpen 1
+  message 007E 00000010 01E00280
+open: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+grSstControl(DEACTIVATE) 1
+deactivated: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore 0: Restore 8876024B
+restore 0: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+grSstControl(ACTIVATE) 1
+activated: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+grSstControl(DEACTIVATE) 1
+deactivated again: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore 1: Restore 8876024B
+restore 1: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore 2: Restore 8876024B
+restore 2: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+grSstWinClose
+closed: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+restore after close: Restore 8876024B
+restore after close: gdi 640x480x16, ddraw 00000000 640x480x16, IsLost 887601C2
+end: gdi 640x480x16
+done

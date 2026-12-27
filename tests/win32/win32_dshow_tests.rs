@@ -98,6 +98,7 @@ fn run(cpu: &mut Cpu) -> u8 {
     for _ in 0..50_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return cpu.errorlevel;
         }
     }
@@ -421,7 +422,7 @@ fn a_filter_graph_plays_a_movie_to_its_end() {
         method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
         let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
         method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
-        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         // EC_COMPLETE, within the five seconds.
         let args = [Imm(5000), Ptr(VALUE)];
         method(
@@ -473,7 +474,7 @@ fn a_running_graph_sets_its_event_at_the_end() {
         method(a, l, fail, 6, (EVENT, EVENT_GET_EVENT_HANDLE), &args, S_OK)?;
         push(a, l, &[Imm(100)])?;
         a.call(l.import(SLEEP))?;
-        method(a, l, fail, 7, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 7, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         // WAIT_OBJECT_0 within the five seconds: the clip is 480 ms.
         call(a, l, fail, 8, WAIT, &[Val(HANDLE), Imm(5000)], 0)?;
         let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
@@ -511,12 +512,126 @@ fn a_program_can_end_while_its_graph_plays() {
         method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
         push(a, l, &[Imm(100)])?;
         a.call(l.import(SLEEP))?;
-        method(a, l, fail, 5, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 5, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
         push(a, l, &[Imm(100)])?;
         a.call(l.import(SLEEP))?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("graph-exit", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// What IMediaControl answers, as on Windows 98 SE
+/// (fixtures/probe-dshow-run): a graph without filters neither runs nor
+/// pauses, and a stopped one with a movie answers S_FALSE, as its renderers
+/// aren't ready yet. Flying Heroes gives its movies up when Run answers
+/// S_OK. GetState with a timeout waits for the renderers of a pause.
+#[test]
+fn a_stopped_graph_answers_that_it_gets_ready() {
+    const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        // Another graph, with the movie if `file`.
+        let graph = |a: &mut CodeAssembler, step: u32, file: bool| {
+            let args = [
+                Ptr(G_CLSID_GRAPH),
+                Imm(0),
+                Imm(1),
+                Ptr(G_IID_GRAPH),
+                Ptr(GRAPH),
+            ];
+            call(a, l, fail, step, CO_CREATE, &args, S_OK)?;
+            let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+            method(a, l, fail, step, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+            if file {
+                let args = [Ptr(FILE), Imm(0)];
+                method(a, l, fail, step, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+            }
+            Ok::<_, IcedError>(())
+        };
+        let control = |a: &mut CodeAssembler, step: u32, call: i32, answer: u32| {
+            method(a, l, fail, step, (CONTROL, call), &[], answer)
+        };
+        // GetState with the timeout `wait`: its answer and the state.
+        let state = |a: &mut CodeAssembler, step: u32, wait: u32, answer: u32, state: u32| {
+            let args = [Imm(wait), Ptr(VALUE)];
+            let get_state = (CONTROL, CONTROL_GET_STATE);
+            method(a, l, fail, step, get_state, &args, answer)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 1, state)
+        };
+        let sleep = |a: &mut CodeAssembler, ms: u32| {
+            push(a, l, &[Imm(ms)])?;
+            a.call(l.import(SLEEP))
+        };
+        // Nothing in the graph.
+        graph(a, 2, false)?;
+        control(a, 10, CONTROL_RUN, E_NOINTERFACE)?;
+        control(a, 11, CONTROL_PAUSE, E_NOINTERFACE)?;
+        state(a, 12, 0, S_OK, 0)?;
+        control(a, 14, CONTROL_STOP_WHEN_READY, E_NOINTERFACE)?;
+        // Paused from its stop, and run once the pause is over.
+        graph(a, 19, true)?;
+        control(a, 20, CONTROL_PAUSE, S_FALSE)?;
+        state(a, 21, 0, VFW_S_STATE_INTERMEDIATE, 1)?;
+        state(a, 23, 2000, S_OK, 1)?;
+        control(a, 25, CONTROL_RUN, S_OK)?;
+        state(a, 26, 0, S_OK, 2)?;
+        control(a, 28, CONTROL_STOP, S_OK)?;
+        state(a, 29, 0, S_OK, 0)?;
+        // Run again, a film without sound is ready at once.
+        control(a, 31, CONTROL_RUN, S_FALSE)?;
+        state(a, 32, 0, S_OK, 2)?;
+        control(a, 34, CONTROL_RUN, S_OK)?;
+        // Run from its stop, which GetState calls intermediate for longer.
+        graph(a, 39, true)?;
+        control(a, 40, CONTROL_RUN, S_FALSE)?;
+        state(a, 41, 0, VFW_S_STATE_INTERMEDIATE, 2)?;
+        sleep(a, 10)?;
+        state(a, 43, 0, VFW_S_STATE_INTERMEDIATE, 2)?;
+        sleep(a, 100)?;
+        state(a, 45, 0, S_OK, 2)?;
+        control(a, 47, CONTROL_PAUSE, S_OK)?;
+        state(a, 48, 0, S_OK, 1)?;
+        // A Pause before the first one is over doesn't start it again.
+        graph(a, 50, true)?;
+        control(a, 51, CONTROL_PAUSE, S_FALSE)?;
+        for (step, ms, answer) in [(52, 1, S_FALSE), (53, 9, S_OK)] {
+            sleep(a, ms)?;
+            control(a, step, CONTROL_PAUSE, answer)?;
+        }
+        // Another Run right away, and one after a GetState with a timeout,
+        // which waits for the renderers and still says intermediate.
+        graph(a, 54, true)?;
+        control(a, 55, CONTROL_RUN, S_FALSE)?;
+        control(a, 56, CONTROL_RUN, S_FALSE)?;
+        state(a, 57, u32::MAX, VFW_S_STATE_INTERMEDIATE, 2)?;
+        control(a, 59, CONTROL_RUN, S_OK)?;
+        state(a, 60, 0, S_OK, 2)?;
+        // A pause is over within the shortest timeout, and the graph then
+        // stops at once.
+        graph(a, 62, true)?;
+        control(a, 63, CONTROL_PAUSE, S_FALSE)?;
+        state(a, 64, 1, S_OK, 1)?;
+        control(a, 66, CONTROL_STOP_WHEN_READY, S_OK)?;
+        state(a, 67, 0, S_OK, 0)?;
+        // Stopped once it is ready, and stopped at once.
+        graph(a, 70, true)?;
+        control(a, 71, CONTROL_STOP_WHEN_READY, S_FALSE)?;
+        state(a, 72, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
+        state(a, 74, 2000, VFW_S_STATE_INTERMEDIATE, 0)?;
+        control(a, 76, CONTROL_STOP, S_OK)?;
+        state(a, 77, 0, S_OK, 0)?;
+        // The same for a graph whose pause isn't over.
+        graph(a, 80, true)?;
+        control(a, 81, CONTROL_PAUSE, S_FALSE)?;
+        control(a, 82, CONTROL_STOP_WHEN_READY, S_FALSE)?;
+        state(a, 83, 0, VFW_S_STATE_INTERMEDIATE, 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-answers", exe, &[("CLIP.AVI", clip())]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
@@ -632,6 +747,490 @@ fn a_multimedia_stream_gives_each_picture_at_its_time() {
     assert_eq!(code, 112, "{}", printed(&cpu));
 }
 
+/// Hell-Copter's film after the helicopter is shot down, which it opens by
+/// a wrong name: a multimedia stream without a film makes samples all the
+/// same, 100 by 100 or as large as SetFormat says, and their updates give
+/// the end of the stream. The results are Windows 98 SE's
+/// (`fixtures/probe-amstream-no-film`, and `probe-amstream-ddraw` for
+/// SetFormat's size). The game calls the sample without a look at them.
+#[test]
+fn a_multimedia_stream_without_a_film_makes_samples_that_end() {
+    const MMS_GET_DURATION: i32 = 36;
+    const MMS_SEEK: i32 = 40;
+    const MMS_GET_END_OF_STREAM_EVENT: i32 = 44;
+    const MS_E_BUSY: u32 = 0x8004_0406;
+    const MS_E_SAMPLEALLOC: u32 = 0x8004_0401;
+    const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
+    const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
+    const E_ACCESSDENIED: u32 = 0x8007_0005;
+    const NAMES: u32 = 0x300;
+    // A folder, a file that isn't a film, and ERROR_BAD_PATHNAME for an
+    // empty name.
+    let names = [
+        (".", E_ACCESSDENIED),
+        ("TEXT.AVI", VFW_E_CANNOT_CONNECT),
+        ("", 0x8007_00A1),
+    ];
+    let mut data = data();
+    for (k, (name, _)) in names.iter().enumerate() {
+        for (i, c) in name.encode_utf16().enumerate() {
+            let at = NAMES as usize + 0x20 * k + 2 * i;
+            data[at..at + 2].copy_from_slice(&c.to_le_bytes());
+        }
+    }
+    let exe = program(IMPORTS, &data, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let none = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &none, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        let open = (MMS, MMS_OPEN_FILE);
+        method(a, l, fail, 5, open, &args, VFW_E_NOT_FOUND)?;
+        for (k, &(_, result)) in names.iter().enumerate() {
+            let k = k as u32;
+            let args = [Ptr(NAMES + 0x20 * k), Imm(0)];
+            method(a, l, fail, 40 + k, open, &args, result)?;
+        }
+        let args = [Ptr(G_VIDEO), Ptr(STREAM)];
+        method(a, l, fail, 6, (MMS, MMS_GET_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(G_IID_DDSTREAM), Ptr(DDSTREAM)];
+        method(a, l, fail, 7, (STREAM, QUERY_INTERFACE), &args, S_OK)?;
+
+        let create = (DDSTREAM, DDSTREAM_CREATE_SAMPLE);
+        let sample = [Imm(0), Imm(0), Imm(0), Ptr(SAMPLE)];
+        method(a, l, fail, 8, create, &sample, S_OK)?;
+        let get_surface = (SAMPLE, SAMPLE_GET_SURFACE);
+        let surface = [Ptr(SURFACE), Ptr(RECT)];
+        method(a, l, fail, 9, get_surface, &surface, S_OK)?;
+        for (step, at) in [(10, 8), (11, 12)] {
+            a.mov(eax, dword_ptr(l.at(RECT + at)))?;
+            expect(a, fail, step, 100)?;
+        }
+        let update = (SAMPLE, SAMPLE_UPDATE);
+        let args = [Imm(0), Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 12, update, &args, MS_E_NOTRUNNING)?;
+        // Only a stopped stream gives its end-of-stream event.
+        let end_event = (MMS, MMS_GET_END_OF_STREAM_EVENT);
+        method(a, l, fail, 50, end_event, &[Ptr(HANDLE)], S_OK)?;
+        method(a, l, fail, 13, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 52, end_event, &[Ptr(VALUE)], MS_E_BUSY)?;
+        method(a, l, fail, 14, update, &args, MS_S_ENDOFSTREAM)?;
+        method(a, l, fail, 15, update, &args, MS_S_ENDOFSTREAM)?;
+        a.mov(dword_ptr(l.at(VALUE)), 5)?;
+        let duration = (MMS, MMS_GET_DURATION);
+        method(a, l, fail, 16, duration, &[Ptr(VALUE)], S_FALSE)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 17, 0)?;
+        let args = [Imm(0), Imm(0)];
+        method(a, l, fail, 18, (MMS, MMS_SEEK), &args, E_NOTIMPL)?;
+        method(a, l, fail, 19, (MMS, MMS_SET_STATE), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 20, (SURFACE, RELEASE), &[], 1)?;
+        method(a, l, fail, 21, (SAMPLE, RELEASE), &[], 0)?;
+
+        // DDSD_HEIGHT and DDSD_WIDTH, beside the pixel format and alone.
+        let sizes: [(u32, u32, u32, u32); 2] = [(22, 0x1006, 48, 24), (30, 6, 40, 20)];
+        for (step, flags, width, height) in sizes {
+            a.mov(dword_ptr(l.at(FORMAT + 4)), flags)?;
+            a.mov(dword_ptr(l.at(FORMAT + 8)), height)?;
+            a.mov(dword_ptr(l.at(FORMAT + 12)), width)?;
+            let args = [Ptr(FORMAT), Imm(0)];
+            let set_format = (DDSTREAM, DDSTREAM_SET_FORMAT);
+            method(a, l, fail, step, set_format, &args, S_OK)?;
+            method(a, l, fail, step + 1, create, &sample, S_OK)?;
+            method(a, l, fail, step + 2, get_surface, &surface, S_OK)?;
+            a.mov(eax, dword_ptr(l.at(RECT + 8)))?;
+            expect(a, fail, step + 3, width)?;
+            a.mov(eax, dword_ptr(l.at(RECT + 12)))?;
+            expect(a, fail, step + 4, height)?;
+            a.mov(dword_ptr(l.at(FORMAT + 8)), 16)?;
+            method(a, l, fail, step + 7, set_format, &args, MS_E_SAMPLEALLOC)?;
+            method(a, l, fail, step + 5, (SURFACE, RELEASE), &[], 1)?;
+            method(a, l, fail, step + 6, (SAMPLE, RELEASE), &[], 0)?;
+        }
+
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let text = b"This isn't a film.".to_vec();
+    let mut cpu = machine("stream_no_film", exe, &[("TEXT.AVI", text)]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+const IID_IBASIC_AUDIO: [u8; 16] = quartz(0x56A8_68B3);
+const MSPID_PRIMARY_AUDIO: [u8; 16] = guid(
+    0xA35F_F56B,
+    0x9FDA,
+    0x11D0,
+    [0x8F, 0xDF, 0x00, 0xC0, 0x4F, 0xD9, 0x18, 0x9D],
+);
+const AMMSF_ADDDEFAULTRENDERER: u32 = 0x1;
+const MMS_GET_STATE: i32 = 24;
+const MMS_GET_FILTER_GRAPH: i32 = 52;
+const CONTROL_GET_STATE: i32 = 40;
+const AUDIO_PUT_VOLUME: i32 = 28;
+const AUDIO_GET_VOLUME: i32 = 32;
+const AUDIO_PUT_BALANCE: i32 = 36;
+const AUDIO_GET_BALANCE: i32 = 40;
+
+// The places the tests of a multimedia stream's graph add to the data.
+const G_AUDIO: u32 = 0x80;
+const G_IID_AUDIO: u32 = 0x90;
+const BASIC_AUDIO: u32 = 0x138;
+
+fn stream_graph_data() -> Vec<u8> {
+    let mut d = data();
+    d[G_AUDIO as usize..G_AUDIO as usize + 16].copy_from_slice(&MSPID_PRIMARY_AUDIO);
+    d[G_IID_AUDIO as usize..G_IID_AUDIO as usize + 16].copy_from_slice(&IID_IBASIC_AUDIO);
+    d
+}
+
+/// UltraFighters' movies: a multimedia stream with a DirectDraw stream
+/// for the pictures and the default audio renderer for the sound, opened
+/// on a file, then GetFilterGraph and the graph's IBasicAudio. The graph
+/// is the stream's own, which holds the renderer AddMediaStream added
+/// (DirectShow's reference: AddMediaStream with AMMSF_ADDDEFAULTRENDERER
+/// adds the DirectSound Renderer to the filter graph, and GetFilterGraph
+/// gives the graph the stream manages), so the volume and the balance
+/// are the renderer's: they are set, and read back.
+#[test]
+fn a_multimedia_streams_graph_sets_its_audio_renderers_volume() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_AUDIO), Imm(AMMSF_ADDDEFAULTRENDERER), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 6, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 7, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_AUDIO), Ptr(BASIC_AUDIO)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let target = (BASIC_AUDIO, AUDIO_PUT_VOLUME);
+        method(a, l, fail, 9, target, &[Imm(0)], S_OK)?;
+        method(a, l, fail, 10, target, &[Imm(-1000i32 as u32)], S_OK)?;
+        let target = (BASIC_AUDIO, AUDIO_GET_VOLUME);
+        method(a, l, fail, 11, target, &[Ptr(VALUE)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 12, -1000i32 as u32)?;
+        let target = (BASIC_AUDIO, AUDIO_PUT_BALANCE);
+        method(a, l, fail, 13, target, &[Imm(2500)], S_OK)?;
+        let target = (BASIC_AUDIO, AUDIO_GET_BALANCE);
+        method(a, l, fail, 14, target, &[Ptr(VALUE)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 15, 2500)?;
+        // Out of range.
+        let target = (BASIC_AUDIO, AUDIO_PUT_VOLUME);
+        method(a, l, fail, 16, target, &[Imm(1)], E_INVALIDARG)?;
+        // The stream runs and stops with them.
+        method(a, l, fail, 17, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 18, (MMS, MMS_SET_STATE), &[Imm(0)], S_OK)?;
+        // The stream and the program hold the graph.
+        method(a, l, fail, 19, (BASIC_AUDIO, RELEASE), &[], 2)?;
+        method(a, l, fail, 20, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 21, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-audio", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// IBasicAudio on a graph without an audio renderer: a new filter
+/// graph, and a multimedia stream's graph without the default renderer.
+/// Each of its methods returns E_NOTIMPL, the result DirectShow's
+/// reference gives for put_Volume, get_Volume, put_Balance and
+/// get_Balance when "the filter graph does not contain an audio
+/// renderer filter".
+#[test]
+fn a_graph_without_an_audio_renderer_has_no_volume() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 3, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        // The new graph, then the stream's, in CONTROL's place; how many
+        // references each has left once IBasicAudio is let go.
+        for (step, graph, left) in [(10, GRAPH, 1), (20, CONTROL, 2)] {
+            if graph == CONTROL {
+                let target = (MMS, MMS_GET_FILTER_GRAPH);
+                method(a, l, fail, step, target, &[Ptr(CONTROL)], S_OK)?;
+            }
+            let args = [Ptr(G_IID_AUDIO), Ptr(BASIC_AUDIO)];
+            method(a, l, fail, step + 1, (graph, QUERY_INTERFACE), &args, S_OK)?;
+            let calls = [
+                (AUDIO_PUT_VOLUME, Imm(0)),
+                (AUDIO_GET_VOLUME, Ptr(VALUE)),
+                (AUDIO_PUT_BALANCE, Imm(0)),
+                (AUDIO_GET_BALANCE, Ptr(VALUE)),
+            ];
+            for (k, (offset, arg)) in (2..).zip(calls) {
+                let target = (BASIC_AUDIO, offset);
+                method(a, l, fail, step + k, target, &[arg], E_NOTIMPL)?;
+            }
+            method(a, l, fail, step + 6, (BASIC_AUDIO, RELEASE), &[], left)?;
+        }
+        method(a, l, fail, 30, (CONTROL, RELEASE), &[], 1)?;
+        method(a, l, fail, 31, (MMS, RELEASE), &[], 0)?;
+        method(a, l, fail, 32, (GRAPH, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-no-audio", exe, &[]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// The multimedia stream's graph is the one that runs it: IMediaControl
+/// on the graph GetFilterGraph gives runs, pauses and stops the stream,
+/// and the stream's SetState shows in the graph's state.
+#[test]
+fn a_multimedia_streams_graph_runs_and_stops_the_stream() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        // The graph's state (State_Stopped 0, State_Paused 1,
+        // State_Running 2) and the stream's (STREAMSTATE_STOP 0,
+        // STREAMSTATE_RUN 1).
+        let states = |a: &mut CodeAssembler, step: u32, graph: u32, stream: u32| {
+            let args = [Imm(0), Ptr(VALUE)];
+            method(a, l, fail, step, (CONTROL, CONTROL_GET_STATE), &args, S_OK)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 1, graph)?;
+            let args = [Ptr(VALUE)];
+            method(a, l, fail, step + 2, (MMS, MMS_GET_STATE), &args, S_OK)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 3, stream)
+        };
+        states(a, 10, 0, 0)?;
+        method(a, l, fail, 20, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        states(a, 21, 2, 1)?;
+        // Paused, the stream's clock stops where it is.
+        method(a, l, fail, 30, (CONTROL, CONTROL_PAUSE), &[], S_OK)?;
+        states(a, 31, 1, 0)?;
+        method(a, l, fail, 40, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        states(a, 41, 2, 1)?;
+        method(a, l, fail, 50, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        states(a, 51, 0, 0)?;
+        method(a, l, fail, 60, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 61, (MMS, MMS_SET_STATE), &[Imm(0)], S_OK)?;
+        states(a, 62, 0, 0)?;
+        method(a, l, fail, 70, (CONTROL, RELEASE), &[], 2)?;
+        method(a, l, fail, 71, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 72, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-control", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// The graph that runs a multimedia stream completes with it: once the
+/// graph runs, WaitForCompletion returns EC_COMPLETE at the stream's
+/// end, as the graph's renderers have then all reached theirs (the
+/// DirectShow reference's EC_COMPLETE), rather than waiting for a
+/// device the graph doesn't have.
+#[test]
+fn a_multimedia_streams_graph_completes_at_the_streams_end() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        // The clip lasts under half a second: EC_COMPLETE (1) within
+        // five.
+        let args = [Imm(5000), Ptr(VALUE)];
+        let target = (EVENT, EVENT_WAIT_FOR_COMPLETION);
+        method(a, l, fail, 10, target, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 11, 1)?;
+        method(a, l, fail, 12, (EVENT, RELEASE), &[], 3)?;
+        method(a, l, fail, 13, (CONTROL, RELEASE), &[], 2)?;
+        method(a, l, fail, 14, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 15, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-complete", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+const IID_IMEDIA_SEEKING: [u8; 16] = guid(
+    0x36B7_3880,
+    0xC2C8,
+    0x11CF,
+    [0x8B, 0x46, 0x00, 0x80, 0x5F, 0x6C, 0xEF, 0x60],
+);
+const TIME_FORMAT_FRAME: [u8; 16] = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
+const TIME_FORMAT_MEDIA_TIME: [u8; 16] = guid(
+    0x7B78_5574,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
+const SEEKING_IS_FORMAT_SUPPORTED: i32 = 20;
+const SEEKING_QUERY_PREFERRED_FORMAT: i32 = 24;
+const SEEKING_GET_TIME_FORMAT: i32 = 28;
+const SEEKING_IS_USING_TIME_FORMAT: i32 = 32;
+const SEEKING_SET_TIME_FORMAT: i32 = 36;
+const SEEKING_GET_DURATION: i32 = 40;
+const SEEKING_GET_CURRENT_POSITION: i32 = 48;
+const SEEKING_CONVERT_TIME_FORMAT: i32 = 52;
+const SEEKING_SET_POSITIONS: i32 = 56;
+const AM_SEEKING_ABSOLUTE_RETURN: u32 = 0x09;
+
+const G_IID_SEEKING: u32 = 0x300;
+const G_FMT_FRAME: u32 = 0x310;
+const G_FMT_MEDIA: u32 = 0x320;
+const SEEKING: u32 = 0x330;
+const FMT_OUT: u32 = 0x340;
+const POS64: u32 = 0x350;
+
+/// SWAT 3 GOTY's intro player (#4383): a multimedia stream opens an AVI,
+/// retrieves its filter graph via GetFilterGraph, queries IMediaSeeking,
+/// and switches to TIME_FORMAT_FRAME to query duration and seek by frame.
+#[test]
+fn a_multimedia_streams_graph_seeks_in_frames() {
+    let mut d = stream_graph_data();
+    d[G_IID_SEEKING as usize..G_IID_SEEKING as usize + 16].copy_from_slice(&IID_IMEDIA_SEEKING);
+    d[G_FMT_FRAME as usize..G_FMT_FRAME as usize + 16].copy_from_slice(&TIME_FORMAT_FRAME);
+    d[G_FMT_MEDIA as usize..G_FMT_MEDIA as usize + 16].copy_from_slice(&TIME_FORMAT_MEDIA_TIME);
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_SEEKING), Ptr(SEEKING)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+
+        // Both TIME_FORMAT_MEDIA_TIME and TIME_FORMAT_FRAME are supported.
+        let is_sup = (SEEKING, SEEKING_IS_FORMAT_SUPPORTED);
+        let is_use = (SEEKING, SEEKING_IS_USING_TIME_FORMAT);
+        method(a, l, fail, 10, is_sup, &[Ptr(G_FMT_MEDIA)], S_OK)?;
+        method(a, l, fail, 11, is_sup, &[Ptr(G_FMT_FRAME)], S_OK)?;
+        method(a, l, fail, 12, is_use, &[Ptr(G_FMT_MEDIA)], S_OK)?;
+        method(a, l, fail, 13, is_use, &[Ptr(G_FMT_FRAME)], S_FALSE)?;
+
+        // Switch to TIME_FORMAT_FRAME while stopped.
+        let set_fmt = (SEEKING, SEEKING_SET_TIME_FORMAT);
+        method(a, l, fail, 14, set_fmt, &[Ptr(G_FMT_FRAME)], S_OK)?;
+        method(a, l, fail, 15, is_use, &[Ptr(G_FMT_FRAME)], S_OK)?;
+        method(a, l, fail, 16, is_use, &[Ptr(G_FMT_MEDIA)], S_FALSE)?;
+        method(a, l, fail, 17, (SEEKING, SEEKING_GET_TIME_FORMAT), &[Ptr(FMT_OUT)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(FMT_OUT)))?;
+        expect(a, fail, 18, 0x7B78_5570)?;
+        let pref = (SEEKING, SEEKING_QUERY_PREFERRED_FORMAT);
+        method(a, l, fail, 19, pref, &[Ptr(FMT_OUT)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(FMT_OUT)))?;
+        expect(a, fail, 20, 0x7B78_5574)?;
+
+        // Duration is 12 frames.
+        method(a, l, fail, 21, (SEEKING, SEEKING_GET_DURATION), &[Ptr(POS64)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 22, 12)?;
+
+        // Seek to frame 6 with AM_SEEKING_ReturnTime: writes back REFERENCE_TIME
+        // (2_400_000 * 100 ns), while GetCurrentPosition returns 6 frames.
+        a.mov(dword_ptr(l.at(POS64)), 6u32)?;
+        a.mov(dword_ptr(l.at(POS64 + 4)), 0u32)?;
+        let args = [Ptr(POS64), Imm(AM_SEEKING_ABSOLUTE_RETURN), Imm(0), Imm(0)];
+        method(a, l, fail, 23, (SEEKING, SEEKING_SET_POSITIONS), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 24, 2_400_000)?;
+        let get_cur = (SEEKING, SEEKING_GET_CURRENT_POSITION);
+        method(a, l, fail, 25, get_cur, &[Ptr(POS64)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 26, 6)?;
+
+        // ConvertTimeFormat: frame 6 (NULL = active format) -> media time,
+        // and media time 2_400_000 -> frame 6.
+        let conv = (SEEKING, SEEKING_CONVERT_TIME_FORMAT);
+        let args = [Ptr(POS64), Ptr(G_FMT_MEDIA), Imm(6), Imm(0), Imm(0)];
+        method(a, l, fail, 27, conv, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 28, 2_400_000)?;
+        let args = [Ptr(POS64), Imm(0), Imm(2_400_000), Imm(0), Ptr(G_FMT_MEDIA)];
+        method(a, l, fail, 29, conv, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(POS64)))?;
+        expect(a, fail, 30, 6)?;
+
+        // While running, SetTimeFormat on an AMMultiMediaStream graph succeeds
+        // on Windows 98 SE (fixtures/probe-dshow-seeking/results-win98se-86box.txt).
+        method(a, l, fail, 31, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 32, set_fmt, &[Ptr(G_FMT_MEDIA)], S_OK)?;
+        method(a, l, fail, 33, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+
+        method(a, l, fail, 34, (CONTROL, RELEASE), &[], 3)?;
+        method(a, l, fail, 35, (SEEKING, RELEASE), &[], 2)?;
+        method(a, l, fail, 36, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 37, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-seeking", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 // A renderer filter of the program's own, as Omikron's "Psygnosis
 // Renderer" is: the places in its program's data.
 const R_IID_MEM_INPUT: u32 = 0x40;
@@ -697,6 +1296,7 @@ const VFW_E_TYPE_NOT_ACCEPTED: u32 = 0x8004_022A;
 const EVENT_EX_IID: [u8; 16] = quartz(0x56A8_68C0);
 const GRAPH_ADD_FILTER: i32 = 12;
 const CONTROL_STOP: i32 = 36;
+const CONTROL_STOP_WHEN_READY: i32 = 60;
 
 fn renderer_data() -> Vec<u8> {
     let mut d = vec![0u8; R_SIZE];
@@ -844,6 +1444,9 @@ const X_VR_PIN: u32 = 0x178;
 const X_UP: u32 = 0x17C;
 const X_VR_NAME: u32 = 0x1A0;
 const X_VR_ENUM: u32 = 0x1D4;
+/// The graph's filters' enumerator, and the filter it gave last.
+const X_FILTERS: u32 = 0x1D8;
+const X_FILTER: u32 = 0x1DC;
 
 /// The program of the renderer tests: with its own allocator when
 /// `given` says so, and putting its renderer in place of the graph's
@@ -879,7 +1482,10 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
                 a.xor(eax, eax)?;
                 a.ret_1(12)?;
             } else {
-                a.xor(eax, eax)?;
+                // The renderer with its own allocator has no picture to
+                // show yet as it pauses.
+                let waits = given && k == 1;
+                a.mov(eax, if waits { S_FALSE } else { S_OK })?;
                 a.ret_1(4)?;
             }
         }
@@ -1315,6 +1921,19 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
             a.mov(eax, dword_ptr(l.at(R_CONNECTOR)))?;
             a.cmp(eax, dword_ptr(l.at(X_UP)))?;
             a.jne(fail)?;
+            // EnumFilters gives the program's renderer first, then the
+            // decoder, as Windows 98 SE gives "Second Renderer"
+            // (`data/win98-graph-renderer.txt`).
+            let args = [Ptr(X_FILTERS)];
+            method(a, l, fail, 75, (GRAPH, GRAPH_ENUM_FILTERS), &args, S_OK)?;
+            let args = [Imm(1), Ptr(X_FILTER), Imm(0)];
+            method(a, l, fail, 76, (X_FILTERS, ENUM_NEXT), &args, S_OK)?;
+            check(a, l, fail, 77, X_FILTER, l.at(R_FILTER) as u32)?;
+            method(a, l, fail, 78, (X_FILTERS, ENUM_NEXT), &args, S_OK)?;
+            // The graph's reference and the connection's.
+            method(a, l, fail, 79, (X_FILTER, RELEASE), &[], 2)?;
+            method(a, l, fail, 80, (X_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+            method(a, l, fail, 81, (X_FILTERS, RELEASE), &[], 0)?;
         }
         // The decoder's types in order, RGB565 the sixth.
         check(a, l, fail, 8, R_ATTEMPTS, 6)?;
@@ -1329,7 +1948,9 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
         check(a, l, fail, 17, R_FORMAT + 88, 0xF800)?;
         a.movzx(eax, word_ptr(l.at(R_FORMAT + 62)))?;
         expect(a, fail, 18, 16)?;
-        method(a, l, fail, 19, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        // The movie has no sound: the graph's answer is the renderer's.
+        let answer = if given { S_FALSE } else { S_OK };
+        method(a, l, fail, 19, (CONTROL, CONTROL_RUN), &[], answer)?;
         let args = [Imm(5000), Ptr(R_CODE)];
         method(
             a,
@@ -1669,11 +2290,19 @@ fn transform_and_renderer(direct: bool) {
                 n1,
             ],
         )?;
-        for (filter, e) in [(T_TRANSFORM, T_TRANSFORM_ENUM), (T_RENDERER, T_RENDERER_ENUM)] {
+        for (filter, e) in [
+            (T_TRANSFORM, T_TRANSFORM_ENUM),
+            (T_RENDERER, T_RENDERER_ENUM),
+        ] {
             a.mov(dword_ptr(l.at(filter)), eax)?;
             a.mov(dword_ptr(l.at(filter + 4)), at(e))?;
         }
-        vtable(a, l, T_VT_ENUM, &[no_interface, one, one, next, n1, ok0, n1])?;
+        vtable(
+            a,
+            l,
+            T_VT_ENUM,
+            &[no_interface, one, one, next, n1, ok0, n1],
+        )?;
         a.mov(dword_ptr(l.at(T_TRANSFORM_ENUM)), eax)?;
         a.mov(dword_ptr(l.at(T_RENDERER_ENUM)), eax)?;
         a.mov(dword_ptr(l.at(T_TRANSFORM_ENUM + 8)), at(T_IN))?;
@@ -1717,17 +2346,7 @@ fn transform_and_renderer(direct: bool) {
             a,
             l,
             T_VT_INPUT,
-            &[
-                no_interface,
-                one,
-                one,
-                get_allocator,
-                ok2,
-                n1,
-                ok1,
-                n2,
-                ok0,
-            ],
+            &[no_interface, one, one, get_allocator, ok2, n1, ok1, n2, ok0],
         )?;
         a.mov(dword_ptr(l.at(T_INPUT)), eax)?;
 
@@ -1810,7 +2429,8 @@ fn transform_and_renderer(direct: bool) {
         check(a, l, fail, 30, T_OUT + PIN_CONNECTS, 2)?;
         check(a, l, fail, 31, T_OUT + PIN_PEER, at(T_RENDERER_IN))?;
         check(a, l, fail, 32, T_RENDERER_IN + PIN_DISCONNECTS, 1)?;
-        // The renderer pauses first.
+        // The renderer pauses first. Both filters answer S_OK, and so
+        // does the graph.
         method(a, l, fail, 11, (CONTROL, CONTROL_PAUSE), &[], S_OK)?;
         check(a, l, fail, 12, T_RENDERER + FILTER_PAUSED, 1)?;
         check(a, l, fail, 13, T_TRANSFORM + FILTER_PAUSED, 2)?;
@@ -1826,8 +2446,10 @@ fn transform_and_renderer(direct: bool) {
         check(a, l, fail, 21, T_RENDERER + FILTER_JOINED, 0)?;
         exit(a, l, &mut fail, Imm(0))
     });
+    // The two tests run at once, each in its own folder.
+    let test = if direct { "transform-direct" } else { "transform" };
     let mut cpu = machine(
-        "transform",
+        test,
         exe,
         &[("CLIP.MPG", super::win32_winmm_tests::clip())],
     );
@@ -1843,31 +2465,71 @@ const WINDOW_IMPORTS: &[(&str, &[&str])] = &[
     ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
     (
         "USER32.dll",
-        &["GetSystemMetrics", "CreateWindowExA", "GetActiveWindow"],
+        &[
+            "GetSystemMetrics",
+            "CreateWindowExA",
+            "GetActiveWindow",
+            "GetWindowRect",
+            "GetWindowLongA",
+            "PostMessageA",
+            "GetMessageA",
+            "DispatchMessageA",
+            "GetCursor",
+            "SendMessageA",
+            "keybd_event",
+            "GetKeyState",
+            "SetForegroundWindow",
+        ],
     ),
 ];
 const GET_SYSTEM_METRICS: usize = 5;
 const CREATE_WINDOW: usize = 6;
 const GET_ACTIVE_WINDOW: usize = 7;
+const GET_WINDOW_RECT: usize = 8;
+const GET_WINDOW_LONG: usize = 9;
+const POST_MESSAGE: usize = 10;
+const GET_MESSAGE: usize = 11;
+const DISPATCH_MESSAGE: usize = 12;
+const GET_CURSOR: usize = 13;
+const SEND_MESSAGE: usize = 14;
+const KEYBD_EVENT: usize = 15;
+const GET_KEY_STATE: usize = 16;
+const SET_FOREGROUND_WINDOW: usize = 17;
 
 const IID_IVIDEO_WINDOW: [u8; 16] = quartz(0x56A8_68B4);
+const IID_IBASIC_VIDEO: [u8; 16] = quartz(0x56A8_68B5);
 const G_IID_VIDEO_WINDOW: u32 = 0x80;
+const G_IID_BASIC_VIDEO: u32 = 0x90;
 const VIDEO_WINDOW: u32 = 0x138;
 const OWNER: u32 = 0x13C;
 const SCREEN: u32 = 0x160;
+const MOVIE: u32 = 0x168;
+const BASIC_VIDEO: u32 = 0x16C;
+const MSG: u32 = 0x320;
 const CLASS: u32 = 0x300;
 
 const WINDOW_GET_WINDOW_STYLE: i32 = 40;
+const WINDOW_PUT_AUTO_SHOW: i32 = 52;
+const WINDOW_PUT_VISIBLE: i32 = 76;
+const WINDOW_GET_VISIBLE: i32 = 80;
 const WINDOW_PUT_OWNER: i32 = 116;
 const WINDOW_GET_OWNER: i32 = 120;
+const WINDOW_PUT_MESSAGE_DRAIN: i32 = 124;
 const WINDOW_GET_FULL_SCREEN_MODE: i32 = 140;
 const WINDOW_PUT_FULL_SCREEN_MODE: i32 = 144;
 const WINDOW_SET_WINDOW_POSITION: i32 = 156;
 const WINDOW_GET_WINDOW_POSITION: i32 = 160;
 const WINDOW_GET_RESTORE_POSITION: i32 = 172;
+const VIDEO_GET_DESTINATION: i32 = 128;
+const VIDEO_GET_VIDEO_SIZE: i32 = 136;
 
 const OATRUE: u32 = 0xFFFF_FFFF;
 const S_FALSE: u32 = 1;
+const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
+const GWL_STYLE: u32 = 0xFFFF_FFF0;
+const WM_SETCURSOR: u32 = 0x20;
+const WM_KEYDOWN: u32 = 0x100;
+const WM_LBUTTONDOWN: u32 = 0x201;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
@@ -1908,16 +2570,21 @@ fn expect_rect(
     Ok(())
 }
 
-/// Max Payne's intro movie: the video window is made a child of the
-/// program's window and placed in it, and then full-screen mode is
-/// turned on. As on Windows, the window then covers the screen as a
-/// top-level window, get_FullScreenMode says so and GetRestorePosition
-/// gives the place it had; turning the mode off puts it back in its
-/// owner at that place. Asking for the mode it is in gives S_FALSE.
+/// Colin McRae Rally's intro film: the video window is made a child of
+/// the program's window and placed in it, AutoShow is turned off, and
+/// then full-screen mode is turned on. As on Windows 98 SE, the window
+/// then covers the screen at once as a visible, active top-level window,
+/// the other methods of IVideoWindow are refused, and IBasicVideo's
+/// aren't. A key and a click go to the message drain, and the film stays
+/// in front with the pointer hidden. A key that is sent to the window
+/// doesn't go there. Turning the mode off puts the window back in its
+/// owner, visible. Asking for the mode it is in gives S_FALSE
+/// (fixtures/probe-dshow-full-screen).
 #[test]
 fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
     let mut d = data();
     d[G_IID_VIDEO_WINDOW as usize..][..16].copy_from_slice(&IID_IVIDEO_WINDOW);
+    d[G_IID_BASIC_VIDEO as usize..][..16].copy_from_slice(&IID_IBASIC_VIDEO);
     d[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
     let exe = program(WINDOW_IMPORTS, &d, |a, l| {
         let mut fail = a.create_label();
@@ -1965,16 +2632,20 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
             vw(WINDOW_PUT_FULL_SCREEN_MODE),
         );
         let (get_owner, get_style) = (vw(WINDOW_GET_OWNER), vw(WINDOW_GET_WINDOW_STYLE));
-        let (get_position, get_restore) = (
-            vw(WINDOW_GET_WINDOW_POSITION),
-            vw(WINDOW_GET_RESTORE_POSITION),
-        );
+        let get_position = vw(WINDOW_GET_WINDOW_POSITION);
+        let get_visible = vw(WINDOW_GET_VISIBLE);
         method(a, l, fail, 5, vw(WINDOW_PUT_OWNER), &[Val(OWNER)], S_OK)?;
         let args = [Imm(10), Imm(20), Imm(200), Imm(150)];
         method(a, l, fail, 6, vw(WINDOW_SET_WINDOW_POSITION), &args, S_OK)?;
         method(a, l, fail, 7, get_mode, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 8, 0)?;
+        let drain = vw(WINDOW_PUT_MESSAGE_DRAIN);
+        method(a, l, fail, 34, drain, &[Val(OWNER)], S_OK)?;
+        method(a, l, fail, 35, vw(WINDOW_PUT_AUTO_SHOW), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 36, get_visible, &value, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 37, 0)?;
 
         // On: a top-level window over the whole screen.
         method(a, l, fail, 9, put_mode, &[Imm(OATRUE)], S_OK)?;
@@ -1982,19 +2653,80 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 10, get_mode, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 11, OATRUE)?;
-        method(a, l, fail, 12, get_owner, &value, S_OK)?;
-        a.mov(eax, dword_ptr(l.at(VALUE)))?;
-        expect(a, fail, 13, 0)?;
-        let rect = [Ptr(RECT), Ptr(RECT + 4), Ptr(RECT + 8), Ptr(RECT + 12)];
-        method(a, l, fail, 14, get_position, &rect, S_OK)?;
+        // The renderer's window is the active one.
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(dword_ptr(l.at(MOVIE)), eax)?;
+        a.mov(ebx, 12)?;
+        a.cmp(eax, dword_ptr(l.at(OWNER)))?;
+        a.je(fail)?;
+        call(a, l, fail, 13, GET_WINDOW_RECT, &[Val(MOVIE), Ptr(RECT)], 1)?;
         expect_rect(a, l, fail, 15, [Some(0), Some(0), None, None])?;
-        method(a, l, fail, 16, get_restore, &rect, S_OK)?;
-        expect_rect(a, l, fail, 17, [Some(10), Some(20), Some(200), Some(150)])?;
-        method(a, l, fail, 18, get_style, &value, S_OK)?;
-        a.mov(eax, dword_ptr(l.at(VALUE)))?;
-        a.and(eax, (WS_CHILD | WS_POPUP) as i32)?;
-        expect(a, fail, 19, WS_POPUP)?;
-        expect_owner_active(a, l, fail, 32)?;
+        push(a, l, &[Val(MOVIE), Imm(GWL_STYLE)])?;
+        a.call(l.import(GET_WINDOW_LONG))?;
+        a.and(eax, (WS_CHILD | WS_POPUP | WS_VISIBLE) as i32)?;
+        expect(a, fail, 19, WS_POPUP | WS_VISIBLE)?;
+        let refused = VFW_E_IN_FULLSCREEN_MODE;
+        let rect = [Ptr(RECT), Ptr(RECT + 4), Ptr(RECT + 8), Ptr(RECT + 12)];
+        method(a, l, fail, 14, get_position, &rect, refused)?;
+        let get_restore = vw(WINDOW_GET_RESTORE_POSITION);
+        method(a, l, fail, 16, get_restore, &rect, refused)?;
+        method(a, l, fail, 17, vw(WINDOW_PUT_VISIBLE), &[Imm(0)], refused)?;
+        method(a, l, fail, 18, vw(WINDOW_PUT_OWNER), &[Imm(0)], refused)?;
+        let args = [Ptr(G_IID_BASIC_VIDEO), Ptr(BASIC_VIDEO)];
+        method(a, l, fail, 47, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(VALUE), Ptr(VALUE + 4)];
+        let get_size = (BASIC_VIDEO, VIDEO_GET_VIDEO_SIZE);
+        method(a, l, fail, 48, get_size, &args, S_OK)?;
+        check(a, l, fail, 49, VALUE, 32)?;
+        check(a, l, fail, 50, VALUE + 4, 32)?;
+        // The square picture is as high as the screen, in its middle.
+        let get_dest = (BASIC_VIDEO, VIDEO_GET_DESTINATION);
+        method(a, l, fail, 60, get_dest, &rect, S_OK)?;
+        check(a, l, fail, 61, RECT + 4, 0)?;
+        for (step, k) in [(62, 2), (63, 3)] {
+            a.mov(eax, dword_ptr(l.at(RECT + 4 * k)))?;
+            a.mov(ebx, step)?;
+            a.cmp(eax, dword_ptr(l.at(SCREEN + 4)))?;
+            a.jne(fail)?;
+        }
+
+        // The pointer is hidden, and stays so as the mouse moves.
+        call(a, l, fail, 43, GET_CURSOR, &[], 0)?;
+        let args = [Val(MOVIE), Imm(WM_SETCURSOR), Val(MOVIE), Imm(0x0200_0001)];
+        call(a, l, fail, 44, SEND_MESSAGE, &args, 1)?;
+        call(a, l, fail, 45, GET_CURSOR, &[], 0)?;
+
+        // A key and a click: the renderer's window hands them to the
+        // drain. The click there doesn't bring the drain's window in front
+        // of the film, or show the pointer of its class.
+        for (first, msg) in [(38, WM_KEYDOWN), (51, WM_LBUTTONDOWN)] {
+            let args = [Val(MOVIE), Imm(msg), Imm(1), Imm(1)];
+            call(a, l, fail, first, POST_MESSAGE, &args, 1)?;
+            for (step, to) in [(first + 1, MOVIE), (first + 2, OWNER)] {
+                let args = [Ptr(MSG), Imm(0), Imm(msg), Imm(msg)];
+                call(a, l, fail, step, GET_MESSAGE, &args, 1)?;
+                a.mov(eax, dword_ptr(l.at(MSG)))?;
+                a.cmp(eax, dword_ptr(l.at(to)))?;
+                a.jne(fail)?;
+                push(a, l, &[Ptr(MSG)])?;
+                a.call(l.import(DISPATCH_MESSAGE))?;
+            }
+        }
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(ebx, 54)?;
+        a.cmp(eax, dword_ptr(l.at(MOVIE)))?;
+        a.jne(fail)?;
+        call(a, l, fail, 55, GET_CURSOR, &[], 0)?;
+
+        // A key sent to the renderer's window stays there: the drain's
+        // window then gets only the one posted to it.
+        let args = [Val(MOVIE), Imm(WM_KEYDOWN), Imm(0x41), Imm(1)];
+        call(a, l, fail, 56, SEND_MESSAGE, &args, 0)?;
+        let args = [Val(OWNER), Imm(WM_KEYDOWN), Imm(0x42), Imm(1)];
+        call(a, l, fail, 57, POST_MESSAGE, &args, 1)?;
+        let args = [Ptr(MSG), Imm(0), Imm(WM_KEYDOWN), Imm(WM_KEYDOWN)];
+        call(a, l, fail, 58, GET_MESSAGE, &args, 1)?;
+        check(a, l, fail, 59, MSG + 8, 0x42)?;
 
         // Off: back in its owner, where it was.
         method(a, l, fail, 20, put_mode, &[Imm(0)], S_OK)?;
@@ -2013,6 +2745,11 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         a.and(eax, (WS_CHILD | WS_POPUP) as i32)?;
         expect(a, fail, 28, WS_CHILD)?;
+        method(a, l, fail, 41, get_visible, &value, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 42, OATRUE)?;
+        // The pointer stays hidden until a window under it sets one.
+        call(a, l, fail, 46, GET_CURSOR, &[], 0)?;
         expect_owner_active(a, l, fail, 33)?;
         exit(a, l, &mut fail, Imm(0))
     });
@@ -2021,9 +2758,194 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+/// A film that covers the screen, for a program whose loop takes only its
+/// own window's messages: a key reaches the drain all the same, and
+/// GetKeyState doesn't see it, since the film has no owner. The program's
+/// window brought in front ends full-screen mode, with EC_FULLSCREEN_LOST.
+/// WM_CLOSE, as Alt+F4 sends it, ends the mode too, and then hides the
+/// window, with EC_USERABORT, and the window stays. WaitForCompletion
+/// ends with EC_USERABORT (cases L to N, S to W, Y, AC and AE of
+/// fixtures/probe-dshow-full-screen).
+#[test]
+fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
+    const WM_CLOSE: u32 = 0x0010;
+    let mut d = data();
+    d[G_IID_VIDEO_WINDOW as usize..][..16].copy_from_slice(&IID_IVIDEO_WINDOW);
+    d[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let exe = program(WINDOW_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(G_IID_VIDEO_WINDOW), Ptr(VIDEO_WINDOW)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
+        method(a, l, fail, 5, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let mut args = [Imm(0); 12];
+        args[1] = Ptr(CLASS);
+        args[3] = Imm(WS_POPUP | WS_VISIBLE);
+        (args[6], args[7], args[10]) = (Imm(320), Imm(240), Imm(BASE));
+        push(a, l, &args)?;
+        a.call(l.import(CREATE_WINDOW))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        let vw = |offset| (VIDEO_WINDOW, offset);
+        let drain = vw(WINDOW_PUT_MESSAGE_DRAIN);
+        method(a, l, fail, 6, drain, &[Val(OWNER)], S_OK)?;
+        let put_mode = vw(WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 7, put_mode, &[Imm(OATRUE)], S_OK)?;
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(dword_ptr(l.at(MOVIE)), eax)?;
+
+        // The space bar, for a loop that asks for one window's messages.
+        push(a, l, &[Imm(0x20), Imm(0x39), Imm(0), Imm(0)])?;
+        a.call(l.import(KEYBD_EVENT))?;
+        let args = [Ptr(MSG), Val(OWNER), Imm(WM_KEYDOWN), Imm(WM_KEYDOWN)];
+        call(a, l, fail, 8, GET_MESSAGE, &args, 1)?;
+        check(a, l, fail, 9, MSG + 8, 0x20)?;
+        call(a, l, fail, 40, GET_KEY_STATE, &[Imm(0x20)], 0)?;
+
+        // Another window in front: the mode is lost. The message that
+        // ends it is the class's own.
+        let args = [Val(OWNER)];
+        call(a, l, fail, 41, SET_FOREGROUND_WINDOW, &args, 1)?;
+        let args = [Ptr(MSG), Val(MOVIE), Imm(0x400), Imm(0x7FFF)];
+        call(a, l, fail, 42, GET_MESSAGE, &args, 1)?;
+        push(a, l, &[Ptr(MSG)])?;
+        a.call(l.import(DISPATCH_MESSAGE))?;
+        let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
+        method(a, l, fail, 43, (EVENT, EVENT_GET_EVENT), &args, S_OK)?;
+        check(a, l, fail, 44, COUNT, 0x12)?;
+        method(a, l, fail, 45, put_mode, &[Imm(0)], S_FALSE)?;
+        method(a, l, fail, 46, put_mode, &[Imm(OATRUE)], S_OK)?;
+
+        // Closed twice: out of full-screen mode, then hidden.
+        let events: [&[u32]; 2] = [&[2, 0x12], &[2]];
+        for (first, events) in [10, 20].into_iter().zip(events) {
+            let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+            call(a, l, fail, first, POST_MESSAGE, &args, 1)?;
+            let args = [Ptr(MSG), Imm(0), Imm(WM_CLOSE), Imm(WM_CLOSE)];
+            call(a, l, fail, first + 1, GET_MESSAGE, &args, 1)?;
+            push(a, l, &[Ptr(MSG)])?;
+            a.call(l.import(DISPATCH_MESSAGE))?;
+            for (&event, step) in events.iter().zip([first + 2, first + 4]) {
+                let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
+                method(a, l, fail, step, (EVENT, EVENT_GET_EVENT), &args, S_OK)?;
+                check(a, l, fail, step + 1, COUNT, event)?;
+            }
+            let value = [Ptr(VALUE)];
+            let get_mode = vw(WINDOW_GET_FULL_SCREEN_MODE);
+            method(a, l, fail, first + 6, get_mode, &value, S_OK)?;
+            check(a, l, fail, first + 7, VALUE, 0)?;
+            let shown = if first == 10 { OATRUE } else { 0 };
+            method(a, l, fail, first + 8, vw(WINDOW_GET_VISIBLE), &value, S_OK)?;
+            check(a, l, fail, first + 9, VALUE, shown)?;
+        }
+        let args = [Val(MOVIE), Ptr(RECT)];
+        call(a, l, fail, 30, GET_WINDOW_RECT, &args, 1)?;
+
+        // Closed while the graph runs: a wait ends with that.
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 31, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 32, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
+        let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+        call(a, l, fail, 33, SEND_MESSAGE, &args, 0)?;
+        let wait = (EVENT, EVENT_WAIT_FOR_COMPLETION);
+        method(a, l, fail, 34, wait, &[Imm(0), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 35, COUNT, 2)?;
+        let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+        call(a, l, fail, 36, SEND_MESSAGE, &args, 0)?;
+        method(a, l, fail, 37, wait, &[Imm(1500), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 38, COUNT, 2)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("full-screen-close", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// Formula 1's intro film: the video window is made a child of the
+/// program's window, then given back to the desktop with put_Owner(NULL),
+/// which makes it a top-level window and active. The graph's last Release
+/// destroys it, and the program's window is active again, as on Windows
+/// 98 SE (fixtures/probe-show-maximized, dsprb.c). A release in
+/// full-screen mode also shows the pointer that the mode hid
+/// (fixtures/probe-dshow-full-screen, case A).
+#[test]
+fn the_graphs_last_release_destroys_its_video_window() {
+    let mut d = data();
+    d[G_IID_VIDEO_WINDOW as usize..][..16].copy_from_slice(&IID_IVIDEO_WINDOW);
+    d[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let exe = program(WINDOW_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(G_IID_VIDEO_WINDOW), Ptr(VIDEO_WINDOW)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [
+            Imm(0),
+            Ptr(CLASS),
+            Imm(0),
+            Imm(WS_POPUP | WS_VISIBLE),
+            Imm(0),
+            Imm(0),
+            Imm(320),
+            Imm(240),
+            Imm(0),
+            Imm(0),
+            Imm(BASE),
+            Imm(0),
+        ];
+        push(a, l, &args)?;
+        a.call(l.import(CREATE_WINDOW))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        expect_owner_active(a, l, fail, 5)?;
+        let put_owner = (VIDEO_WINDOW, WINDOW_PUT_OWNER);
+        method(a, l, fail, 6, put_owner, &[Val(OWNER)], S_OK)?;
+        method(a, l, fail, 7, put_owner, &[Imm(0)], S_OK)?;
+        // The video window is the active one now.
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(ebx, 8)?;
+        a.cmp(eax, dword_ptr(l.at(OWNER)))?;
+        a.je(fail)?;
+        // Full-screen, it hides the pointer.
+        let put_mode = (VIDEO_WINDOW, WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 12, put_mode, &[Imm(OATRUE)], S_OK)?;
+        call(a, l, fail, 13, GET_CURSOR, &[], 0)?;
+        method(a, l, fail, 9, (VIDEO_WINDOW, RELEASE), &[], 1)?;
+        method(a, l, fail, 10, (GRAPH, RELEASE), &[], 0)?;
+        expect_owner_active(a, l, fail, 11)?;
+        a.call(l.import(GET_CURSOR))?;
+        a.mov(ebx, 14)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("last-release", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 /// A file rendered again gets a new renderer, whose window starts
-/// outside full-screen mode: get_FullScreenMode says so, and turning the
-/// mode on works on the new window.
+/// outside full-screen mode: get_FullScreenMode says so, the pointer that
+/// the mode hid shows again, and turning the mode on works on the new
+/// window.
 #[test]
 fn a_file_rendered_again_starts_outside_full_screen_mode() {
     let mut d = data();
@@ -2047,6 +2969,10 @@ fn a_file_rendered_again_starts_outside_full_screen_mode() {
         let put_mode = (VIDEO_WINDOW, WINDOW_PUT_FULL_SCREEN_MODE);
         method(a, l, fail, 5, put_mode, &[Imm(OATRUE)], S_OK)?;
         method(a, l, fail, 6, (GRAPH, GRAPH_RENDER_FILE), &render, S_OK)?;
+        a.call(l.import(GET_CURSOR))?;
+        a.mov(ebx, 10)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
         method(a, l, fail, 7, get_mode, &[Ptr(VALUE)], S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 8, 0)?;
@@ -2115,12 +3041,7 @@ const VIDEO_COMPRESSORS: [u8; 16] = guid(
     [0xBD, 0x43, 0x00, 0xA0, 0xC9, 0x11, 0xCE, 0x86],
 );
 
-const FILTER: [u8; 16] = guid(
-    0x1234_5678,
-    0x9ABC,
-    0x11D0,
-    [1, 2, 3, 4, 5, 6, 7, 8],
-);
+const FILTER: [u8; 16] = guid(0x1234_5678, 0x9ABC, 0x11D0, [1, 2, 3, 4, 5, 6, 7, 8]);
 const MAJOR: [u8; 16] = [0x11; 16];
 const MINOR: [u8; 16] = [0x22; 16];
 
@@ -2336,7 +3257,7 @@ fn filter_keys(test: &str, exe: Vec<u8>) -> Vec<String> {
     let path = PathBuf::from("target/test_win32_dshow")
         .join(test)
         .join("REGISTRY.REG");
-    let text = fs::read_to_string(path).unwrap();
+    let text = rust_dos::dosstr::from_bytes(&fs::read(path).unwrap());
     let mut keys: Vec<String> = Vec::new();
     let mut about = false;
     for line in text.lines().filter(|l| !l.is_empty()) {
@@ -2453,16 +3374,45 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         let name = |i: usize| Err(Ptr(name_at(i)));
         let flag = |n: u32| Err(Imm(n));
         let pin = |i, [r, o, z, m]: [u32; 4], to, to_pin| {
-            [filter, name(i), flag(r), flag(o), flag(z), flag(m), to, to_pin]
+            [
+                filter,
+                name(i),
+                flag(r),
+                flag(o),
+                flag(z),
+                flag(m),
+                to,
+                to_pin,
+            ]
         };
 
         let args = [filter, Err(Ptr(P_NAME)), Err(Imm(0x0060_0000))];
         mapper(a, MAPPER1_REGISTER_FILTER, &args, S_OK)?;
         // B to E: each flag alone, as 2. J: all four.
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(0, [2, 0, 0, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(1, [0, 2, 0, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(2, [0, 0, 2, 0], none, null), S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(3, [0, 0, 0, 2], none, null), S_OK)?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(0, [2, 0, 0, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(1, [0, 2, 0, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(2, [0, 0, 2, 0], none, null),
+            S_OK,
+        )?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(3, [0, 0, 0, 2], none, null),
+            S_OK,
+        )?;
         let args = pin(4, [1, 1, 1, 1], none, null);
         mapper(a, MAPPER1_REGISTER_PIN, &args, E_INVALIDARG)?;
         // K to V: what the pin connects to.
@@ -2477,9 +3427,23 @@ fn the_first_filter_mapper_writes_pins_as_windows_98_does() {
         mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0; 4], none, null), S_OK)?;
         let args = [filter, name(10), Ok(M_MAJOR), Ok(M_MINOR)];
         mapper(a, MAPPER1_REGISTER_PIN_TYPE, &args, S_OK)?;
-        mapper(a, MAPPER1_REGISTER_PIN, &pin(10, [0, 1, 0, 0], none, null), S_OK)?;
+        mapper(
+            a,
+            MAPPER1_REGISTER_PIN,
+            &pin(10, [0, 1, 0, 0], none, null),
+            S_OK,
+        )?;
         // U: no name. T: the filter again.
-        let args = [filter, empty, flag(0), flag(0), flag(0), flag(0), none, null];
+        let args = [
+            filter,
+            empty,
+            flag(0),
+            flag(0),
+            flag(0),
+            flag(0),
+            none,
+            null,
+        ];
         mapper(a, MAPPER1_REGISTER_PIN, &args, S_OK)?;
         // U's pin takes a type like any other, in the `Types` key that
         // RegisterPin made for it. The probes didn't try this: it is our
@@ -2582,13 +3546,7 @@ fn the_filter_mapper_registers_a_filter_in_its_category() {
             a.mov(dword_ptr(l.at(at)), l.at(to) as i32)?;
         }
         call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
-        let args = [
-            Ptr(M_CLSID),
-            Imm(0),
-            Imm(1),
-            Ptr(M_IID),
-            Ptr(M_MAPPER),
-        ];
+        let args = [Ptr(M_CLSID), Imm(0), Imm(1), Ptr(M_IID), Ptr(M_MAPPER)];
         call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
         let register = (M_MAPPER, MAPPER_REGISTER_FILTER);
         let args = [
@@ -2627,7 +3585,8 @@ fn the_filter_mapper_registers_a_filter_in_its_category() {
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 
-    let text = fs::read_to_string("target/test_win32_dshow/filter-mapper/REGISTRY.REG").unwrap();
+    let file = "target/test_win32_dshow/filter-mapper/REGISTRY.REG";
+    let text = rust_dos::dosstr::from_bytes(&fs::read(file).unwrap());
     let key = "HKEY_LOCAL_MACHINE\\Software\\Classes\\CLSID\\\
         {083863F1-70DE-11D0-BD40-00A0C911CE86}\\Instance\\\
         {12345678-9ABC-11D0-0102-030405060708}";
@@ -2822,6 +3781,282 @@ fn the_graphs_video_renderer_can_be_found_and_taken_out() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+const OVERLAY_IMPORTS: &[(&str, &[&str])] = &[
+    ("KERNEL32.dll", &["ExitProcess"]),
+    ("USER32.dll", &["SetWindowPos", "IsWindowVisible"]),
+    ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
+];
+const O_SET_WINDOW_POS: usize = 1;
+const O_IS_WINDOW_VISIBLE: usize = 2;
+const O_CO_INITIALIZE: usize = 3;
+const O_CO_CREATE: usize = 4;
+
+const GRAPH_ENUM_FILTERS: i32 = 20;
+const ENUM_SKIP: i32 = 16;
+const ENUM_CLONE: i32 = 24;
+const OVERLAY_GET_PALETTE: i32 = 12;
+const OVERLAY_GET_DEFAULT_KEY: i32 = 20;
+const OVERLAY_GET_COLOR_KEY: i32 = 24;
+const OVERLAY_SET_COLOR_KEY: i32 = 28;
+const OVERLAY_GET_WINDOW_HANDLE: i32 = 32;
+const OVERLAY_GET_CLIP_LIST: i32 = 36;
+const OVERLAY_GET_POSITION: i32 = 40;
+const OVERLAY_UNADVISE: i32 = 48;
+const VFW_E_ENUM_OUT_OF_SYNC: u32 = 0x8004_0203;
+const VFW_E_NO_COLOR_KEY_SET: u32 = 0x8004_021A;
+const VFW_E_NOT_OVERLAY_CONNECTION: u32 = 0x8004_021B;
+const VFW_E_NO_PALETTE_AVAILABLE: u32 = 0x8004_0220;
+const VFW_E_NO_ADVISE_SET: u32 = 0x8004_0239;
+const VFW_E_NOT_STOPPED: u32 = 0x8004_0224;
+
+// The places in the test's data, after `data`'s.
+const W_IID_WINDOW: u32 = 0x300;
+const W_IID_OVERLAY: u32 = 0x310;
+const W_WINDOW: u32 = 0x320;
+const W_FILTERS: u32 = 0x324;
+const W_FILTER: u32 = 0x328;
+const W_OWN: u32 = 0x32C;
+const W_PINS: u32 = 0x330;
+const W_PIN: u32 = 0x334;
+const W_OVERLAY: u32 = 0x338;
+const W_FILM: u32 = 0x33C;
+const W_COPY: u32 = 0x340;
+const W_FETCHED: u32 = 0x344;
+const W_OTHER: u32 = 0x348;
+const W_KEY: u32 = 0x350;
+const W_DECODER_NAME: u32 = 0x360;
+const W_PIN_NAME: u32 = 0x390;
+const W_RENDERER_NAME: u32 = 0x3A0;
+const W_SOURCE: u32 = 0x3C0;
+const W_DEST: u32 = 0x3D0;
+
+/// The Windows Media Player control (msdxm.ocx) shows a film by the
+/// window that the video renderer's pin gives: it turns AutoShow off,
+/// walks the graph's filters to the one with IVideoWindow, asks its pin's
+/// IOverlay for the window and shows that with SetWindowPos. Without
+/// EnumFilters the film in LEGO Knights' Kingdom was heard and never seen.
+/// The results are Windows 98 SE's (fixtures/probe-dshow-enum-filters), but
+/// for GetPalette's on a display with a palette and the filters that aren't
+/// here.
+#[test]
+fn a_films_window_is_found_through_the_graphs_filters() {
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(W_IID_WINDOW, &quartz(0x56A8_68B4));
+    put(W_IID_OVERLAY, &quartz(0x56A8_68A1));
+    let exe = program(OVERLAY_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, O_CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, O_CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(W_IID_WINDOW), Ptr(W_WINDOW)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 5, (W_WINDOW, WINDOW_PUT_AUTO_SHOW), &[Imm(0)], S_OK)?;
+
+        // The first filter is the renderer, whose own IVideoWindow works
+        // on the same window.
+        method(a, l, fail, 6, (GRAPH, GRAPH_ENUM_FILTERS), &[Ptr(W_FILTERS)], S_OK)?;
+        let args = [Imm(1), Ptr(W_FILTER), Ptr(W_FETCHED)];
+        method(a, l, fail, 7, (W_FILTERS, ENUM_NEXT), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_FETCHED)))?;
+        expect(a, fail, 8, 1)?;
+        let args = [Ptr(W_IID_WINDOW), Ptr(W_OWN)];
+        method(a, l, fail, 9, (W_FILTER, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 10, (W_OWN, WINDOW_GET_VISIBLE), &[Ptr(VALUE)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 11, 0)?;
+
+        // Its pin gives the window, which the program shows.
+        method(a, l, fail, 12, (W_FILTER, FILTER_ENUM_PINS), &[Ptr(W_PINS)], S_OK)?;
+        let args = [Imm(1), Ptr(W_PIN), Imm(0)];
+        method(a, l, fail, 13, (W_PINS, ENUM_NEXT), &args, S_OK)?;
+        let args = [Ptr(W_IID_OVERLAY), Ptr(W_OVERLAY)];
+        method(a, l, fail, 14, (W_PIN, QUERY_INTERFACE), &args, S_OK)?;
+        let handle = OVERLAY_GET_WINDOW_HANDLE;
+        method(a, l, fail, 15, (W_OVERLAY, handle), &[Ptr(W_FILM)], S_OK)?;
+        let key = OVERLAY_GET_COLOR_KEY;
+        let none = VFW_E_NO_COLOR_KEY_SET;
+        method(a, l, fail, 16, (W_OVERLAY, key), &[Ptr(W_KEY)], none)?;
+        call(a, l, fail, 17, O_IS_WINDOW_VISIBLE, &[Val(W_FILM)], 0)?;
+        // SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE and
+        // SWP_SHOWWINDOW.
+        let args = [
+            Val(W_FILM),
+            Imm(0),
+            Imm(0),
+            Imm(0),
+            Imm(0),
+            Imm(0),
+            Imm(0x57),
+        ];
+        call(a, l, fail, 18, O_SET_WINDOW_POS, &args, 1)?;
+        call(a, l, fail, 19, O_IS_WINDOW_VISIBLE, &[Val(W_FILM)], 1)?;
+        for (step, window) in [(20, W_WINDOW), (22, W_OWN)] {
+            method(a, l, fail, step, (window, WINDOW_GET_VISIBLE), &[Ptr(VALUE)], S_OK)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 1, u32::MAX)?;
+        }
+
+        // The renderer has no overlay. Its position and what shows of it
+        // are its window's, and full-screen mode is the graph's alone.
+        let key = OVERLAY_GET_DEFAULT_KEY;
+        method(a, l, fail, 50, (W_OVERLAY, key), &[Ptr(W_KEY)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_KEY)))?;
+        expect(a, fail, 51, 3)?;
+        let key = OVERLAY_SET_COLOR_KEY;
+        let none = VFW_E_NOT_OVERLAY_CONNECTION;
+        method(a, l, fail, 52, (W_OVERLAY, key), &[Ptr(W_KEY)], none)?;
+        let args = [Ptr(VALUE), Ptr(W_OTHER)];
+        let none = VFW_E_NO_PALETTE_AVAILABLE;
+        method(a, l, fail, 53, (W_OVERLAY, OVERLAY_GET_PALETTE), &args, none)?;
+        let none = VFW_E_NO_ADVISE_SET;
+        method(a, l, fail, 54, (W_OVERLAY, OVERLAY_UNADVISE), &[], none)?;
+        let args = [Ptr(W_SOURCE), Ptr(W_DEST)];
+        method(a, l, fail, 55, (W_OVERLAY, OVERLAY_GET_POSITION), &args, S_OK)?;
+        let args = [Ptr(W_SOURCE), Ptr(W_DEST), Ptr(W_OTHER)];
+        method(a, l, fail, 56, (W_OVERLAY, OVERLAY_GET_CLIP_LIST), &args, S_OK)?;
+        // One rectangle, the whole destination.
+        a.mov(ecx, dword_ptr(l.at(W_OTHER)))?;
+        a.mov(eax, dword_ptr(ecx + 8))?;
+        expect(a, fail, 57, 1)?;
+        for (step, at) in [(58, 0), (59, 4), (60, 8), (61, 12)] {
+            a.mov(ecx, dword_ptr(l.at(W_OTHER)))?;
+            a.mov(eax, dword_ptr(ecx + 32 + at))?;
+            a.sub(eax, dword_ptr(l.at(W_DEST + at)))?;
+            expect(a, fail, step, 0)?;
+        }
+        let args = [Ptr(VALUE)];
+        let get = (W_OWN, WINDOW_GET_FULL_SCREEN_MODE);
+        method(a, l, fail, 62, get, &args, E_NOTIMPL)?;
+        let put = (W_OWN, WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 63, put, &[Imm(u32::MAX)], E_NOTIMPL)?;
+
+        // The decoder is next, and then none is left.
+        let args = [Imm(2), Ptr(W_OTHER), Imm(0)];
+        method(a, l, fail, 24, (W_FILTERS, ENUM_NEXT), &args, E_INVALIDARG)?;
+        let args = [Imm(1), Ptr(W_OTHER), Imm(0)];
+        method(a, l, fail, 25, (W_FILTERS, ENUM_NEXT), &args, S_OK)?;
+        method(a, l, fail, 26, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+        method(a, l, fail, 27, (W_FILTERS, ENUM_SKIP), &[Imm(1)], E_INVALIDARG)?;
+
+        // A skip past the last goes to the end.
+        method(a, l, fail, 40, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        method(a, l, fail, 41, (W_FILTERS, ENUM_SKIP), &[Imm(3)], S_FALSE)?;
+        method(a, l, fail, 42, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+
+        // With a filter gone, the enumerator fails until it is reset; a
+        // copy made of it fails too.
+        method(a, l, fail, 28, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        let args = [Val(W_FILTER)];
+        method(a, l, fail, 29, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
+        // Neither the graph nor the renderer has a film's window then.
+        let none = [(64, W_WINDOW, E_NOINTERFACE), (65, W_OWN, VFW_E_NOT_CONNECTED)];
+        for (step, window, none) in none {
+            method(a, l, fail, step, (window, WINDOW_GET_VISIBLE), &[Ptr(VALUE)], none)?;
+        }
+        let args = [Imm(1), Ptr(W_OTHER), Ptr(W_FETCHED)];
+        let gone = VFW_E_ENUM_OUT_OF_SYNC;
+        method(a, l, fail, 30, (W_FILTERS, ENUM_NEXT), &args, gone)?;
+        a.mov(eax, dword_ptr(l.at(W_FETCHED)))?;
+        expect(a, fail, 31, 0)?;
+        method(a, l, fail, 32, (W_FILTERS, ENUM_SKIP), &[Imm(1)], gone)?;
+        method(a, l, fail, 33, (W_FILTERS, ENUM_CLONE), &[Ptr(W_COPY)], S_OK)?;
+        method(a, l, fail, 34, (W_COPY, ENUM_NEXT), &args, gone)?;
+        method(a, l, fail, 35, (W_COPY, RELEASE), &[], 0)?;
+        method(a, l, fail, 36, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        method(a, l, fail, 37, (W_FILTERS, ENUM_NEXT), &args, S_OK)?;
+        method(a, l, fail, 38, (W_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+        method(a, l, fail, 39, (W_FILTERS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-filters", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+const FILTER_FIND_PIN: i32 = 44;
+
+/// A program empties its graph by taking out the first filter that
+/// EnumFilters gives until there is none. The decoder has to leave the
+/// graph too, or the program never gets out of that loop. It is in the
+/// graph after the renderer has gone, also when the program hadn't seen
+/// it before, and the graph and the decoder find it and its pin by the
+/// names they give.
+#[test]
+fn every_filter_of_a_graph_can_be_taken_out() {
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(W_DECODER_NAME, &wide("MPEG Video Decoder"));
+    put(W_PIN_NAME, &wide("Output"));
+    put(W_RENDERER_NAME, &wide("Video Renderer"));
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let find = (GRAPH, GRAPH_FIND_FILTER_BY_NAME);
+        let args = [Ptr(W_RENDERER_NAME), Ptr(W_FILTER)];
+        method(a, l, fail, 4, find, &args, S_OK)?;
+        // Not while the film plays.
+        let remove = (GRAPH, GRAPH_REMOVE_FILTER);
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 20, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 21, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
+        let args = [Val(W_FILTER)];
+        method(a, l, fail, 22, remove, &args, VFW_E_NOT_STOPPED)?;
+        method(a, l, fail, 23, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        method(a, l, fail, 24, (CONTROL, RELEASE), &[], 1)?;
+        method(a, l, fail, 5, remove, &[Val(W_FILTER)], S_OK)?;
+        method(a, l, fail, 6, (W_FILTER, RELEASE), &[], 0)?;
+
+        // The decoder is left.
+        let args = [Ptr(W_FILTERS)];
+        method(a, l, fail, 7, (GRAPH, GRAPH_ENUM_FILTERS), &args, S_OK)?;
+        let next = [Imm(1), Ptr(W_FILTER), Imm(0)];
+        method(a, l, fail, 8, (W_FILTERS, ENUM_NEXT), &next, S_OK)?;
+        let args = [Ptr(W_DECODER_NAME), Ptr(W_OTHER)];
+        method(a, l, fail, 9, find, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_OTHER)))?;
+        a.mov(ebx, 10)?;
+        a.cmp(eax, dword_ptr(l.at(W_FILTER)))?;
+        a.jne(fail)?;
+        method(a, l, fail, 11, (W_OTHER, RELEASE), &[], 2)?;
+        let args = [Ptr(W_PIN_NAME), Ptr(W_PIN)];
+        method(a, l, fail, 12, (W_FILTER, FILTER_FIND_PIN), &args, S_OK)?;
+        method(a, l, fail, 13, (W_PIN, RELEASE), &[], 1)?;
+        method(a, l, fail, 14, remove, &[Val(W_FILTER)], S_OK)?;
+        method(a, l, fail, 15, (W_FILTER, RELEASE), &[], 0)?;
+        method(a, l, fail, 16, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        method(a, l, fail, 17, (W_FILTERS, ENUM_NEXT), &next, S_FALSE)?;
+        method(a, l, fail, 18, (W_FILTERS, RELEASE), &[], 0)?;
+        method(a, l, fail, 19, (GRAPH, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-emptied", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 const MAPPER_IMPORTS: &[(&str, &[&str])] = &[
     (
         "KERNEL32.dll",
@@ -2967,6 +4202,355 @@ fn the_first_filter_mapper_enumerates_the_matching_filters() {
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("filter-mapper-enum", exe, &[]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// Motocross Madness 2 passes BLADE.DLL's DirectDraw COM wrapper to
+/// IAMMultiMediaStream::AddMediaStream instead of a built-in IDirectDraw
+/// pointer. AddMediaStream must query the object for IID_IDirectDraw,
+/// keep the returned interface, and use it in GetDirectDraw,
+/// SetDirectDraw, CreateSample (when surface is NULL), and Release.
+#[test]
+fn a_multimedia_stream_accepts_a_programs_ddraw_wrapper() {
+    const IMPORTS_DD: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "WaitForSingleObject", "Sleep"],
+        ),
+        ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
+        ("DDRAW.dll", &["DirectDrawCreate"]),
+    ];
+    const DD_CREATE: usize = 5;
+    const DDSTREAM_GET_DIRECT_DRAW: i32 = 44;
+    const DDSTREAM_SET_DIRECT_DRAW: i32 = 48;
+    const DD_CREATE_SURFACE: i32 = 24;
+    const DD_SET_COOP: i32 = 80;
+    const IID_DD1: [u8; 16] = guid(
+        0x6C14_DB80,
+        0xA733,
+        0x11CE,
+        [0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B, 0xE5, 0x60],
+    );
+    // Wrapper COM object layout inside the 0x500-byte data section.
+    const W_IID_DD1: u32 = 0x380;
+    const W_REAL_DD: u32 = 0x390;
+    const W_OUT_DD: u32 = 0x394;
+    const W_OBJ: u32 = 0x3A0;
+    const W_REFS: u32 = 0x3A4;
+    const W_QI_CALLS: u32 = 0x3A8;
+    const W_ADDREF_CALLS: u32 = 0x3AC;
+    const W_RELEASE_CALLS: u32 = 0x3B0;
+    const W_CREATE_CALLS: u32 = 0x3B4;
+    const W_BAD_OBJ: u32 = 0x3B8;
+    const W_VT: u32 = 0x3C0;
+    const W_BAD_VT: u32 = 0x400;
+
+    let mut d = data();
+    d.resize(0x480, 0);
+    d[W_IID_DD1 as usize..W_IID_DD1 as usize + 16].copy_from_slice(&IID_DD1);
+    d[W_REFS as usize..W_REFS as usize + 4].copy_from_slice(&1u32.to_le_bytes());
+
+    let exe = program(IMPORTS_DD, &d, |a, l| {
+        let mut fail = a.create_label();
+        let mut qi = a.create_label();
+        let mut addref = a.create_label();
+        let mut release = a.create_label();
+        let mut create_surf = a.create_label();
+        let mut bad_qi = a.create_label();
+        let mut qi_no = a.create_label();
+
+        // Populate W_OBJ -> W_VT and W_BAD_OBJ -> W_BAD_VT.
+        vtable(
+            a,
+            l,
+            W_VT,
+            &[qi, addref, release, bad_qi, bad_qi, bad_qi, create_surf],
+        )?;
+        a.mov(dword_ptr(l.at(W_OBJ)), eax)?;
+        vtable(a, l, W_BAD_VT, &[bad_qi])?;
+        a.mov(dword_ptr(l.at(W_BAD_OBJ)), eax)?;
+
+        // 1: CoInitialize + DirectDrawCreate for the inner built-in IDirectDraw.
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        call(
+            a,
+            l,
+            fail,
+            2,
+            DD_CREATE,
+            &[Imm(0), Ptr(W_REAL_DD), Imm(0)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            29,
+            (W_REAL_DD, DD_SET_COOP),
+            &[Imm(0), Imm(8)],
+            S_OK,
+        )?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 3, CO_CREATE, &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            4,
+            (MMS, MMS_INITIALIZE),
+            &[Imm(0), Imm(0), Imm(0)],
+            S_OK,
+        )?;
+
+        // 5: On Win98SE AMSTREAM.DLL, a guest COM object whose QueryInterface
+        // declines IID_IDirectDraw still creates a video stream with no DirectDraw.
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(GRAPH)];
+        call(a, l, fail, 34, CO_CREATE, &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            35,
+            (GRAPH, MMS_INITIALIZE),
+            &[Imm(0), Imm(0), Imm(0)],
+            S_OK,
+        )?;
+        let args = [Ptr(W_BAD_OBJ), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 5, (GRAPH, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        method(a, l, fail, 36, (GRAPH, RELEASE), &[], 0)?;
+
+        // 6: A guest COM wrapper that answers IID_IDirectDraw succeeds;
+        // a duplicate video stream fails with MS_E_PURPOSEID without leaking a ref.
+        let args = [Ptr(W_OBJ), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 6, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        method(
+            a,
+            l,
+            fail,
+            30,
+            (MMS, MMS_ADD_MEDIA_STREAM),
+            &args,
+            0x8004_0402,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_QI_CALLS)))?;
+        expect(a, fail, 7, 1)?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 8, 2)?;
+
+        // 9: OpenFile + GetMediaStream + QueryInterface(IDirectDrawMediaStream).
+        method(
+            a,
+            l,
+            fail,
+            9,
+            (MMS, MMS_OPEN_FILE),
+            &[Ptr(FILE), Imm(0)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            10,
+            (MMS, MMS_GET_MEDIA_STREAM),
+            &[Ptr(G_VIDEO), Ptr(STREAM)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            11,
+            (STREAM, QUERY_INTERFACE),
+            &[Ptr(G_IID_DDSTREAM), Ptr(DDSTREAM)],
+            S_OK,
+        )?;
+
+        // 12: GetDirectDraw returns the wrapper and calls AddRef on it.
+        method(
+            a,
+            l,
+            fail,
+            12,
+            (DDSTREAM, DDSTREAM_GET_DIRECT_DRAW),
+            &[Ptr(W_OUT_DD)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_OUT_DD)))?;
+        expect(a, fail, 13, l.at(W_OBJ) as u32)?;
+        a.mov(eax, dword_ptr(l.at(W_ADDREF_CALLS)))?;
+        expect(a, fail, 14, 1)?;
+        method(a, l, fail, 15, (W_OUT_DD, RELEASE), &[], 2)?;
+
+        // 16: CreateSample(NULL, ...) before SetFormat (v.format == None)
+        // and after SetFormat both delegate CreateSurface through the wrapper.
+        // While a sample is alive, SetDirectDraw with the same wrapper is a
+        // no-op (S_OK, no AddRef) and a different pointer returns MS_E_SAMPLEALLOC.
+        let args = [Imm(0), Imm(0), Imm(0), Ptr(SAMPLE)];
+        method(
+            a,
+            l,
+            fail,
+            31,
+            (DDSTREAM, DDSTREAM_CREATE_SAMPLE),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_CREATE_CALLS)))?;
+        expect(a, fail, 32, 1)?;
+        method(
+            a,
+            l,
+            fail,
+            37,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Ptr(W_OBJ)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 38, 2)?;
+        method(
+            a,
+            l,
+            fail,
+            39,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Ptr(W_BAD_OBJ)],
+            0x8004_0401,
+        )?;
+        method(a, l, fail, 33, (SAMPLE, RELEASE), &[], 0)?;
+        method(
+            a,
+            l,
+            fail,
+            16,
+            (DDSTREAM, DDSTREAM_SET_FORMAT),
+            &[Ptr(FORMAT), Imm(0)],
+            S_OK,
+        )?;
+        method(
+            a,
+            l,
+            fail,
+            17,
+            (DDSTREAM, DDSTREAM_CREATE_SAMPLE),
+            &args,
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_CREATE_CALLS)))?;
+        expect(a, fail, 18, 2)?;
+        method(a, l, fail, 19, (SAMPLE, RELEASE), &[], 0)?;
+
+        // 20: SetDirectDraw(NULL) releases the wrapper, and GetDirectDraw then
+        // returns S_OK with *out == NULL (matching Win98SE AMSTREAM.DLL).
+        method(
+            a,
+            l,
+            fail,
+            20,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Imm(0)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 21, 1)?;
+        method(
+            a,
+            l,
+            fail,
+            42,
+            (DDSTREAM, DDSTREAM_GET_DIRECT_DRAW),
+            &[Ptr(W_OUT_DD)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_OUT_DD)))?;
+        expect(a, fail, 43, 0)?;
+
+        // 22: SetDirectDraw(W_OBJ) re-attaches it via AddRef (not QueryInterface);
+        // W_QI_CALLS is 2 (AddMediaStream + IUnknown identity check in step 39).
+        // Releasing MMS and STREAM first leaves DDSTREAM to drop the last ref.
+        method(
+            a,
+            l,
+            fail,
+            22,
+            (DDSTREAM, DDSTREAM_SET_DIRECT_DRAW),
+            &[Ptr(W_OBJ)],
+            S_OK,
+        )?;
+        a.mov(eax, dword_ptr(l.at(W_ADDREF_CALLS)))?;
+        expect(a, fail, 40, 2)?;
+        a.mov(eax, dword_ptr(l.at(W_QI_CALLS)))?;
+        expect(a, fail, 41, 2)?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 23, 2)?;
+        method(a, l, fail, 24, (MMS, RELEASE), &[], 0)?;
+        method(a, l, fail, 25, (STREAM, RELEASE), &[], 1)?;
+        method(a, l, fail, 26, (DDSTREAM, RELEASE), &[], 0)?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        expect(a, fail, 27, 1)?;
+        method(a, l, fail, 28, (W_REAL_DD, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))?;
+
+        // Wrapper QueryInterface(this, riid, ppv): checks IID_DD1, increments refs, returns this.
+        a.set_label(&mut qi)?;
+        a.inc(dword_ptr(l.at(W_QI_CALLS)))?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.mov(esi, dword_ptr(esp + 16))?; // riid
+        a.mov(edi, l.at(W_IID_DD1) as u32)?;
+        a.mov(ecx, 4)?;
+        a.repe().cmpsd()?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.jne(qi_no)?;
+        a.inc(dword_ptr(l.at(W_REFS)))?;
+        a.mov(eax, dword_ptr(esp + 4))?; // this
+        a.mov(ecx, dword_ptr(esp + 12))?; // ppv
+        a.mov(dword_ptr(ecx), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(12)?;
+        a.set_label(&mut qi_no)?;
+        a.mov(ecx, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx), 0)?;
+        a.mov(eax, E_NOINTERFACE)?;
+        a.ret_1(12)?;
+
+        // Wrapper AddRef(this).
+        a.set_label(&mut addref)?;
+        a.inc(dword_ptr(l.at(W_ADDREF_CALLS)))?;
+        a.inc(dword_ptr(l.at(W_REFS)))?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        a.ret_1(4)?;
+
+        // Wrapper Release(this).
+        a.set_label(&mut release)?;
+        a.inc(dword_ptr(l.at(W_RELEASE_CALLS)))?;
+        a.dec(dword_ptr(l.at(W_REFS)))?;
+        a.mov(eax, dword_ptr(l.at(W_REFS)))?;
+        a.ret_1(4)?;
+
+        // Wrapper CreateSurface(this, desc, out, unk): delegates to W_REAL_DD->CreateSurface.
+        a.set_label(&mut create_surf)?;
+        a.inc(dword_ptr(l.at(W_CREATE_CALLS)))?;
+        a.push(dword_ptr(esp + 16))?; // unk
+        a.push(dword_ptr(esp + 16))?; // out (shifted +4)
+        a.push(dword_ptr(esp + 16))?; // desc (shifted +8)
+        a.mov(eax, dword_ptr(l.at(W_REAL_DD)))?;
+        a.push(eax)?;
+        a.mov(ecx, dword_ptr(eax))?;
+        a.call(dword_ptr(ecx + DD_CREATE_SURFACE))?;
+        a.ret_1(16)?;
+
+        // Bad object QueryInterface: always returns E_NOINTERFACE.
+        a.set_label(&mut bad_qi)?;
+        a.mov(ecx, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx), 0)?;
+        a.mov(eax, E_NOINTERFACE)?;
+        a.ret_1(12)
+    });
+    let mut cpu = machine("stream-guest-ddraw", exe, &[("CLIP.AVI", clip())]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }

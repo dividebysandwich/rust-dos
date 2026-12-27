@@ -7,7 +7,7 @@ use crate::joystick::JoystickType;
 use crate::lpt_dac::LptDacType;
 use crate::mixer::{Channel, ChorusPreset, ReverbPreset, SbFilter};
 use crate::video::composite::CompositeSettings;
-use crate::video::shader::CrtSettings;
+use crate::video::shader::{CrtSettings, Upscaler};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::path::absolute(PathBuf::from("target/test_config_unit").join(name)).unwrap();
@@ -31,6 +31,38 @@ fn run_lock_is_off_on_or_a_directory() {
     assert!(get("\"\"").warnings.iter().any(|w| w.contains("invalid run_lock")));
 }
 
+/// `builtin_windows` is auto by default, on demand; true and false, in any
+/// of a yes or no's forms, are always and never; and the file writes back
+/// what it read.
+#[test]
+fn win32_is_auto_true_or_false() {
+    let read = |text: &str| parse(text, Path::new("/cfg"), None);
+    let get = |value: &str| read(&format!("[emulator]\nbuiltin_windows={}\n", value));
+    assert_eq!(Settings::from_config(&read("")).win32, Win32Mode::Auto);
+    assert_eq!(get("auto").win32, Some(Win32Mode::Auto));
+    assert_eq!(get("AUTO").win32, Some(Win32Mode::Auto));
+    assert_eq!(get("true").win32, Some(Win32Mode::On));
+    assert_eq!(get("on").win32, Some(Win32Mode::On));
+    assert_eq!(get("false").win32, Some(Win32Mode::Off));
+    assert_eq!(get("0").win32, Some(Win32Mode::Off));
+    let bad = get("sometimes");
+    assert_eq!(bad.win32, None);
+    let warning = "invalid builtin_windows 'sometimes' (auto, true or false)";
+    assert!(bad.warnings.iter().any(|w| w.contains(warning)), "{:?}", bad.warnings);
+    let pairs = [
+        (Win32Mode::Auto, Win32Mode::Off, "builtin_windows=default"),
+        (Win32Mode::On, Win32Mode::Off, "builtin_windows=true"),
+        (Win32Mode::Off, Win32Mode::On, "builtin_windows=false"),
+    ];
+    for (mode, other, line) in pairs {
+        let settings = Settings { win32: mode, ..Settings::default() };
+        let baseline = Settings { win32: other, ..Settings::default() };
+        let text = update_text("", &baseline, &settings, &[], None);
+        assert!(text.lines().any(|s| s == line), "missing {line} in {text}");
+        assert_eq!(Settings::from_config(&read(&text)).win32, mode, "{text}");
+    }
+}
+
 /// The renderer setting of configuration text, and its warnings.
 fn renderer_of(text: &str) -> (Renderer, Vec<String>) {
     let config = parse(text, Path::new("/cfg"), None);
@@ -39,11 +71,16 @@ fn renderer_of(text: &str) -> (Renderer, Vec<String>) {
 
 #[test]
 fn renderer_is_auto_opengl_or_software() {
-    for renderer in Renderer::ALL {
-        let (got, warnings) = renderer_of(&format!("[emulator]\nrenderer={}\n", renderer.name()));
-        assert_eq!(got, renderer);
-        assert!(warnings.is_empty(), "{warnings:?}");
-    }
+    check_choices(
+        "emulator",
+        "renderer",
+        &[
+            ("opengl", Renderer::OpenGl),
+            ("software", Renderer::Software),
+            ("auto", Renderer::Auto),
+        ],
+        |s| s.renderer,
+    );
     assert_eq!(renderer_of("[emulator]\nrenderer= OpenGL \n").0, Renderer::OpenGl);
     for value in ["", "gl", "on", "vulkan"] {
         let (got, warnings) = renderer_of(&format!("[emulator]\nrenderer={value}\n"));
@@ -62,37 +99,33 @@ fn renderer_is_auto_opengl_or_software() {
 fn auto_draws_the_3dfx_cards_with_opengl_where_the_window_has_it() {
     use crate::voodoo::Renderer as V;
     // What draws a 3dfx card for the text's renderer, where the window
-    // has OpenGL 3.2 or hasn't, in a deterministic run or not.
-    let drawn = |text: &str, window_gl: bool, deterministic: bool| {
+    // has OpenGL 3.2 or hasn't.
+    let drawn = |text: &str, window_gl: bool| {
         let config = parse(&format!("[emulator]\n{text}\n"), Path::new("/cfg"), None);
         assert!(config.errors.is_empty(), "{text}: {:?}", config.errors);
-        Settings::from_config(&config).voodoo_renderer().resolve(window_gl, deterministic)
+        Settings::from_config(&config).voodoo_renderer().resolve(window_gl)
     };
     // `auto`, the default: OpenGL in a window that has it, the
-    // rasterizer without OpenGL and in every deterministic run.
+    // rasterizer without OpenGL.
     for text in ["", "renderer=auto", "voodoo_renderer=auto"] {
-        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, false, false), V::Software, "{text}");
-        assert_eq!(drawn(text, true, true), V::Software, "{text}");
-        assert_eq!(drawn(text, false, true), V::Software, "{text}");
+        assert_eq!(drawn(text, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false), V::Software, "{text}");
     }
     // The pair an earlier settings window wrote by default reads as
     // `auto`.
     let old_default = "voodoo_renderer=software\ntoadforce_renderer=auto";
-    assert_eq!(drawn(old_default, true, false), V::OpenGl);
-    // `opengl` asks for OpenGL wherever it is, deterministic runs
-    // included, as before.
+    assert_eq!(drawn(old_default, true), V::OpenGl);
+    // `opengl` asks for OpenGL wherever it is.
     for text in ["renderer=opengl", "voodoo_renderer=opengl"] {
-        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, true, true), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, false, false), V::Software, "{text}");
+        assert_eq!(drawn(text, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false), V::Software, "{text}");
     }
     // `software` named in the file keeps the rasterizer, also with a
     // `toadforce_renderer=auto` line after `renderer=software`.
     let software = ["renderer=software", "voodoo_renderer=software"];
     for text in software.into_iter().chain(["renderer=software\ntoadforce_renderer=auto"]) {
-        for (window_gl, deterministic) in [(true, false), (true, true), (false, false)] {
-            assert_eq!(drawn(text, window_gl, deterministic), V::Software, "{text}");
+        for window_gl in [true, false] {
+            assert_eq!(drawn(text, window_gl), V::Software, "{text}");
         }
     }
 }
@@ -246,7 +279,7 @@ fn a_configuration_file_that_asks_for_two_renderers_does_not_load() {
 fn a_configuration_file_has_the_reg_file_beside_it() {
     let dir = scratch("config_reg");
     let path = dir.join("game.conf");
-    fs::write(&path, "[emulator]\nwin32=true\n").unwrap();
+    fs::write(&path, "[emulator]\nbuiltin_windows=true\n").unwrap();
     let config = load(Some(&path), &dir, None, None, None).unwrap();
     assert_eq!(config.registry, None);
     let reg = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Game]\r\n\"CD\"=\"C:\\\\GAME\"\r\n";
@@ -254,7 +287,7 @@ fn a_configuration_file_has_the_reg_file_beside_it() {
     let config = load(Some(&path), &dir, None, None, None).unwrap();
     assert_eq!(config.registry.as_deref(), Some(reg));
     // Another configuration in the folder has none.
-    fs::write(dir.join("other.conf"), "[emulator]\nwin32=true\n").unwrap();
+    fs::write(dir.join("other.conf"), "[emulator]\nbuiltin_windows=true\n").unwrap();
     let config = load(Some(&dir.join("other.conf")), &dir, None, None, None).unwrap();
     assert_eq!(config.registry, None);
     // One that is there but can't be read is a warning.
@@ -450,6 +483,78 @@ fn config_set_of_an_old_renderer_line_replaces_the_renderer() {
     assert!(warnings.iter().any(|w| w.contains("two renderers")), "{warnings:?}");
 }
 
+/// Without its line taken out, the profile would keep the value it had
+/// when the player left the setting to the configuration.
+#[test]
+fn a_profile_leaves_a_setting_to_the_configuration_again() {
+    let home = None;
+    let text = "# mine\n[emulator]\ncycles=10000\nvoodoo_renderer=opengl\nems=false\n\n\
+                [autoexec]\nKEEN\n";
+    let keys = [("emulator", "cycles"), ("emulator", "renderer")];
+    assert_eq!(set_keys(text), [("emulator", "renderer"), keys[0], ("emulator", "ems")]);
+    let base = Settings::from_config(&parse("[emulator]\ncycles=3000\n", Path::new("/"), home));
+    let playing = crate::games::prepare("keen", &base, text, Path::new("/"), home).unwrap();
+    let settings = with_keys_of(&playing.settings, &base, &keys, home);
+    assert_eq!(settings.cycles, base.cycles);
+    assert_eq!(settings.renderer, base.renderer);
+    assert!(!settings.ems);
+    let saved = update_profile(text, &playing.settings, &settings, &keys, home);
+    assert_eq!(set_keys(&saved), [("emulator", "ems")], "{saved}");
+    assert!(saved.starts_with("# mine\n") && saved.ends_with("[autoexec]\nKEEN\n"), "{saved}");
+    // The next start follows a change to the configuration.
+    let base = Settings::from_config(&parse("[emulator]\ncycles=7777\n", Path::new("/"), home));
+    let again = crate::games::prepare("keen", &base, &saved, Path::new("/"), home).unwrap();
+    assert_eq!(again.settings.cycles, base.cycles);
+}
+
+/// Reading a file leaves out a card on another's ports, which the
+/// settings window only warns of: R on any row turned the card off.
+#[test]
+fn taking_a_setting_leaves_cards_that_clash_as_they_are() {
+    let cycles = crate::timer::CpuSpeed::Fixed(10_000);
+    let mut settings = Settings { cycles, ..Settings::default() };
+    settings.sound.gus.enabled = true;
+    settings.sound.gus.base = settings.sound.sb.base;
+    settings.sound.adlibgold_installed = true;
+    settings.sound.adlibgold.base = settings.sound.sb.base;
+    let mut base = Settings::default();
+    base.sound.gus.enabled = false;
+    let new = with_keys_of(&settings, &base, &[("emulator", "cycles")], None);
+    let mut expected = settings.clone();
+    expected.cycles = base.cycles;
+    assert_eq!(new, expected);
+    // The cards' own settings are taken like any other.
+    let keys = [("sound", "gus"), ("sound", "adlibgold")];
+    let new = with_keys_of(&settings, &base, &keys, None);
+    assert!(!new.sound.gus.enabled && !new.sound.adlibgold_installed);
+}
+
+/// A game's CONFIG -SET would otherwise leave the modem without the
+/// configuration file's numbers.
+#[test]
+fn config_set_keeps_the_phonebook() {
+    let file = parse("[phonebook]\n555-0199 = base.example\n", Path::new("/cfg"), None);
+    let entries = [("emulator".to_string(), "scale".to_string(), "2".to_string())];
+    let (new, _) = with_entries(&Settings::from_config(&file), &entries, Path::new("/cfg"), None);
+    assert_eq!(new.scale, 2);
+    let addresses: Vec<_> = new.serial.phonebook.iter().map(|e| e.address.as_str()).collect();
+    assert_eq!(addresses, ["base.example:23"]);
+}
+
+#[test]
+fn toadforce_scale_is_1_to_4_and_1_by_default() {
+    let get = |text: &str| parse(text, Path::new("/cfg"), None);
+    assert_eq!(Settings::from_config(&get("")).toadforce_scale, 1);
+    let two = get("[emulator]\ntoadforce_scale=2\n");
+    assert_eq!(Settings::from_config(&two).toadforce_scale, 2);
+    for value in ["0", "5", "off"] {
+        let config = get(&format!("[emulator]\ntoadforce_scale={value}\n"));
+        assert_eq!(config.toadforce_scale, None, "{value}");
+        let warned = |w: &String| w.contains("invalid toadforce_scale");
+        assert!(config.warnings.iter().any(warned), "{value}");
+    }
+}
+
 #[test]
 fn toadforce_gamma_is_off_or_a_glide_gamma() {
     let get = |value: &str| {
@@ -545,8 +650,7 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
     let settings = |text: &str| Settings::from_config(&parse(text, Path::new("/cfg"), None));
     // A file the settings window of an earlier rust-dos saved has
     // cpu=486. When the window unsets it on a change to a ToadForce, the
-    // saved file's line is commented out and the file gives the card's
-    // default.
+    // saved file's line says `default`, which is the card's.
     let original = "[emulator]\nmachine=svga\ncpu=486\n";
     let file = settings(original);
     assert!(!file.cpu_below_card());
@@ -554,18 +658,59 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
     assert!(changed.cpu_below_card());
     let changed = Settings { cpu: None, ..changed };
     let text = complete_text(original, Path::new("/cfg"), &file, &changed, &[], None);
-    assert!(text.contains("#cpu=486") && !text.contains("\ncpu="), "{text}");
+    assert!(text.contains("\ncpu=default\n") && !text.contains("cpu=486"), "{text}");
     assert_eq!(settings(&text).cpu_model(), CpuModel::PentiumIII);
 }
 
 #[test]
-fn xbrz_config_parses_and_invalid_shader_help_lists_it() {
-    let config = parse("[emulator]\nshader=xbrz\n", Path::new("/cfg"), None);
-    assert_eq!(config.shader, Some(crate::video::shader::Shader::Xbrz));
-    assert!(config.warnings.is_empty());
-    let invalid = parse("[emulator]\nshader=unknown\n", Path::new("/cfg"), None);
-    assert_eq!(invalid.shader, None);
-    assert!(invalid.warnings.iter().any(|w| w.contains("invalid shader") && w.contains("xbrz")));
+fn the_last_line_that_sets_the_upscaler_wins() {
+    let read = |lines: &str| {
+        let config = parse(&format!("[emulator]\n{lines}"), Path::new("/cfg"), None);
+        assert!(config.warnings.is_empty(), "{lines}: {:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        (settings.upscaler, settings.shader)
+    };
+    use Upscaler::Xbrz;
+    assert_eq!(read("upscaler=xbrz\nshader=crt\n"), (Xbrz, Shader::Crt));
+    assert_eq!(read("shader=crt\nupscaler=XBRZ\n"), (Xbrz, Shader::Crt));
+    // `shader=xbrz` sets the upscaler without a look, and a look after it
+    // in the same text takes its place.
+    assert_eq!(read("shader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nshader=crt\n"), (Upscaler::None, Shader::Crt));
+    assert_eq!(read("shader=crt\nshader=xbrz\n"), (Xbrz, Shader::None));
+    assert_eq!(read("shader=xbrz\nupscaler=none\n"), (Upscaler::None, Shader::None));
+    assert_eq!(read("upscaler=none\nshader=xbrz\n"), (Xbrz, Shader::None));
+    let invalid = parse("[emulator]\nupscaler=hq2x\n", Path::new("/cfg"), None);
+    assert_eq!(invalid.upscaler(), None);
+    assert!(invalid.warnings[0].contains("invalid upscaler 'hq2x' (none, xbrz or 2xsai)"));
+}
+
+#[test]
+fn saving_a_file_with_shader_xbrz_writes_the_upscaler() {
+    let original = "[emulator]\n# Smooth\nshader = xbrz\nscale=2\n";
+    let file = Settings::from_config(&parse(original, Path::new("."), None));
+    let crt = Settings { shader: Shader::Crt, ..file.clone() };
+    let plain = Settings { upscaler: Upscaler::None, ..file.clone() };
+    for changed in [&file, &crt, &plain] {
+        for text in [
+            update_text(original, &file, changed, &[], None),
+            complete_text(original, Path::new("."), &file, changed, &[], None),
+        ] {
+            assert!(!text.contains("shader = xbrz"), "{text}");
+            let saved = Settings::from_config(&parse(&text, Path::new("."), None));
+            assert_eq!(
+                (saved.upscaler, saved.shader),
+                (changed.upscaler, changed.shader),
+                "{text}"
+            );
+        }
+    }
+    let keys = set_keys(original);
+    assert!(keys.contains(&("emulator", "upscaler")) && keys.contains(&("emulator", "shader")));
+    // A file that doesn't use the old spelling keeps its lines.
+    let own = "[emulator]\nshader=crt\n";
+    let file = Settings::from_config(&parse(own, Path::new("."), None));
+    assert_eq!(update_text(own, &file, &file, &[], None), own);
 }
 
 #[test]
@@ -596,6 +741,38 @@ fn version_check_never_is_off_for_good_and_saving_keeps_it() {
     assert_eq!(off.version_check, Some(Setting::Off));
     let invalid = parse("[emulator]\nversion_check=maybe\n", Path::new("/cfg"), None);
     let warned = |w: &String| w.contains("invalid version_check") && w.contains("never");
+    assert!(invalid.warnings.iter().any(warned));
+}
+
+/// `pause_in_settings` pauses on every page by default (`all`), and so
+/// does `true`, which every file saved before `all` holds: F2 writes
+/// each setting. `not_mixer_stats` keeps the Mixer and Stats pages
+/// running, as `true` did, and `false` never pauses. Each is read back
+/// as it was written.
+#[test]
+fn pause_in_settings_is_all_by_default_and_for_true() {
+    use crate::config::PauseInSettings;
+    assert_eq!(Settings::default().pause_in_settings, PauseInSettings::All);
+    for (value, pause) in [
+        ("all", PauseInSettings::All),
+        ("ALL", PauseInSettings::All),
+        ("true", PauseInSettings::All),
+        ("on", PauseInSettings::All),
+        ("not_mixer_stats", PauseInSettings::NotMixerOrStats),
+        ("false", PauseInSettings::Never),
+    ] {
+        let text = format!("[emulator]\npause_in_settings={value}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert_eq!(config.pause_in_settings, Some(pause), "{value}");
+        assert!(config.warnings.is_empty());
+        let settings = Settings::from_config(&config);
+        let written = update_text("", &Settings::default(), &settings, &[], None);
+        let again = Settings::from_config(&parse(&written, Path::new("/cfg"), None));
+        assert_eq!(again.pause_in_settings, pause, "{value} written as {written:?}");
+    }
+    let invalid = parse("[emulator]\npause_in_settings=some\n", Path::new("/cfg"), None);
+    let warned =
+        |w: &String| w.contains("invalid pause_in_settings") && w.contains("not_mixer_stats");
     assert!(invalid.warnings.iter().any(warned));
 }
 
@@ -659,6 +836,17 @@ fn locate_priority() {
             cwd.join(FILE_NAME),
             ConfigSource::WorkingDir
         ))
+    );
+
+    // Started in the folder of one of the user's own files, it is that.
+    assert_eq!(
+        locate(None, &exe, Some(&exe), Some(default.clone())),
+        Ok(Located::Found(exe.join(FILE_NAME), ConfigSource::ExeDir))
+    );
+    let home = default.parent().unwrap();
+    assert_eq!(
+        locate(None, home, None, Some(default.clone())),
+        Ok(Located::Found(default.clone(), ConfigSource::UserDefault))
     );
 
     // Relative --config paths are taken from the working directory
@@ -827,6 +1015,15 @@ pit2_gate_at_start=maybe
 }
 
 #[test]
+fn the_known_good_notice_is_on_unless_a_profile_turns_it_off() {
+    let base = Settings::from_config(&parse("", Path::new("/cfg"), None));
+    assert!(base.known_good_notice);
+    let profile = "[game]\nname=X\n[emulator]\nknown_good_notice=false\n[autoexec]\nX\n";
+    let prepared = crate::games::prepare("x", &base, profile, Path::new("/"), None).unwrap();
+    assert!(!prepared.settings.known_good_notice);
+}
+
+#[test]
 fn game_fixes_are_on_unless_turned_off() {
     let settings = Settings::from_config(&parse("[emulator]\n", Path::new("/cfg"), None));
     assert!(settings.game_fixes);
@@ -840,8 +1037,73 @@ fn game_fixes_are_on_unless_turned_off() {
     let settings = Settings::from_config(&config);
     assert!(!settings.game_fixes);
     assert_eq!(settings.game_fixes_off, ["jukebox-sb-mix", "microprose-player"]);
+    // A name no fix has stops the configuration from loading, with the
+    // setting and the name in the error.
     let config = parse("[emulator]\ngame_fixes_off=no-such-fix\n", Path::new("/cfg"), None);
-    assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+    assert_eq!(config.errors, ["line 2: game_fixes_off: no game fix is called 'no-such-fix'"]);
+}
+
+#[test]
+fn a_game_fixes_list_allows_only_its_fixes() {
+    let settings = Settings::from_config(&parse("[emulator]\n", Path::new("/cfg"), None));
+    assert_eq!(settings.game_fixes_only, None);
+    let config = parse(
+        "[emulator]\ngame_fixes=NFL-Football-Win31-Ticks, whales-voyage-vesa-intro\n",
+        Path::new("/cfg"),
+        None,
+    );
+    assert!(config.errors.is_empty() && config.warnings.is_empty(), "{:?}", config.errors);
+    let settings = Settings::from_config(&config);
+    assert!(settings.game_fixes);
+    let listed = ["nfl-football-win31-ticks", "whales-voyage-vesa-intro"];
+    assert_eq!(settings.game_fixes_only.as_deref(), Some(&listed.map(String::from)[..]));
+    // `none`: a list without a fix.
+    let config = parse("[emulator]\ngame_fixes=None\n", Path::new("/cfg"), None);
+    assert!(config.errors.is_empty() && config.warnings.is_empty(), "{:?}", config.errors);
+    let settings = Settings::from_config(&config);
+    assert!(settings.game_fixes);
+    assert_eq!(settings.game_fixes_only, Some(Vec::new()));
+    // The last line wins whole: `true` after a list allows every fix.
+    let text = "[emulator]\ngame_fixes=none\ngame_fixes=true\n";
+    assert_eq!(Settings::from_config(&parse(text, Path::new("/cfg"), None)).game_fixes_only, None);
+    // A value that names no fix is no list: a warning, and every fix, as
+    // without the line. Only `none` allows no fix. (An empty value is the
+    // default, `default_word`.)
+    for value in [",", "\"\""] {
+        let text = format!("[emulator]\ngame_fixes={value}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert!(config.errors.is_empty(), "{value}: {:?}", config.errors);
+        assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert!(settings.game_fixes);
+        assert_eq!(settings.game_fixes_only, None, "{value}");
+    }
+    // An unknown name is an error that names the setting and the fix.
+    let config = parse(
+        "[emulator]\ngame_fixes=whales-voyage-vesa-intro,nfl-football-ticks\n",
+        Path::new("/cfg"),
+        None,
+    );
+    assert_eq!(config.errors, ["line 2: game_fixes: no game fix is called 'nfl-football-ticks'"]);
+}
+
+#[test]
+fn a_game_fixes_list_is_saved_as_a_list() {
+    for (only, line) in [
+        (Some(vec!["nfl-football-win31-ticks".to_string()]), "game_fixes=nfl-football-win31-ticks"),
+        (Some(Vec::new()), "game_fixes=none"),
+        (None, ""),
+    ] {
+        let settings = Settings { game_fixes_only: only.clone(), ..Settings::default() };
+        let text = crate::config::update_text("", &Settings::default(), &settings, &[], None);
+        let lines = || text.lines().map(|l| l.replace(' ', ""));
+        match line {
+            "" => assert!(!lines().any(|l| l.starts_with("game_fixes=")), "{text}"),
+            _ => assert!(lines().any(|l| l == line), "{line}\n{text}"),
+        }
+        let again = Settings::from_config(&parse(&text, Path::new("/cfg"), None));
+        assert_eq!(again.game_fixes_only, only);
+    }
 }
 
 #[test]
@@ -1108,6 +1370,10 @@ fn template_is_all_comments() {
 
 #[test]
 fn display_settings() {
+    for (value, scale) in [("Auto", Some(0)), ("3", Some(3)), ("5", None)] {
+        let config = parse(&format!("[emulator]\nui_scale={value}\n"), Path::new("/cfg"), None);
+        assert_eq!(config.ui_scale, scale);
+    }
     let text = "[emulator]\nfullscreen=yes\naspect=5:4\nvrr=on\nfilter=Linear\nshader=CRT\nmonochrome=Amber\ncrt_curvature=0\nCRT_Glow=45%\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
@@ -1169,6 +1435,176 @@ fn composite_settings() {
     assert_eq!(Settings::from_config(&config).composite, CompositeSettings::default());
 }
 
+/// Start with a non-default so even the default has to be written
+/// when it comes around. Compare both directions with the spelling
+/// a user puts in the file.
+fn check_choices<T: std::fmt::Debug + PartialEq>(
+    section: &str,
+    key: &str,
+    choices: &[(&str, T)],
+    value: impl Fn(&Settings) -> T,
+) {
+    let mut before = Settings::default();
+    for (name, expected) in choices {
+        let line = format!("{key}={name}");
+        let text = format!("[{section}]\n{line}\n");
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{line}: {:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert_eq!(&value(&settings), expected, "{line}");
+        let saved = update_text("", &before, &settings, &[], None);
+        assert!(
+            saved.lines().any(|s| s == line),
+            "missing {line} in {saved}"
+        );
+        let reread = parse(&saved, Path::new("."), None);
+        assert!(reread.warnings.is_empty(), "{saved}: {:?}", reread.warnings);
+        assert_eq!(&value(&Settings::from_config(&reread)), expected, "{saved}");
+        before = settings;
+    }
+}
+
+#[test]
+fn picture_and_startup_choices_keep_their_configuration_names() {
+    use crate::post::PostMode;
+
+    check_choices(
+        "emulator",
+        "shader",
+        &[
+            ("scanlines", Shader::Scanlines),
+            ("aperture", Shader::Aperture),
+            ("crt", Shader::Crt),
+            ("none", Shader::None),
+        ],
+        |s| s.shader,
+    );
+    check_choices(
+        "emulator",
+        "upscaler",
+        &[("xbrz", Upscaler::Xbrz), ("2xsai", Upscaler::Sai), ("none", Upscaler::None)],
+        |s| s.upscaler,
+    );
+    check_choices(
+        "emulator",
+        "monochrome",
+        &[
+            ("white", Monochrome::White),
+            ("amber", Monochrome::Amber),
+            ("green", Monochrome::Green),
+            ("off", Monochrome::Off),
+        ],
+        |s| s.monochrome,
+    );
+    check_choices(
+        "emulator",
+        "post",
+        &[
+            ("quick", PostMode::Quick),
+            ("full", PostMode::Full),
+            ("off", PostMode::Off),
+        ],
+        |s| s.post,
+    );
+}
+
+#[test]
+fn joystick_and_parallel_port_choices_keep_their_configuration_names() {
+    check_choices(
+        "joystick",
+        "joysticktype",
+        &[
+            ("4axis", JoystickType::FourAxis),
+            ("2axis", JoystickType::TwoAxis),
+            ("mouse", JoystickType::Mouse),
+            ("none", JoystickType::None),
+            ("auto", JoystickType::Auto),
+        ],
+        |s| s.joystick.kind,
+    );
+    check_choices(
+        "sound",
+        "lpt_dac",
+        &[
+            ("disney", LptDacType::Disney),
+            ("covox", LptDacType::Covox),
+            ("none", LptDacType::None),
+        ],
+        |s| s.sound.lpt_dac,
+    );
+}
+
+#[test]
+fn mixer_effects_keep_their_configuration_names() {
+    check_choices(
+        "mixer",
+        "reverb",
+        &[
+            ("tiny", ReverbPreset::Tiny),
+            ("small", ReverbPreset::Small),
+            ("medium", ReverbPreset::Medium),
+            ("large", ReverbPreset::Large),
+            ("huge", ReverbPreset::Huge),
+            ("off", ReverbPreset::Off),
+        ],
+        |s| s.mixer.reverb,
+    );
+    check_choices(
+        "mixer",
+        "chorus",
+        &[
+            ("light", ChorusPreset::Light),
+            ("normal", ChorusPreset::Normal),
+            ("strong", ChorusPreset::Strong),
+            ("off", ChorusPreset::Off),
+        ],
+        |s| s.mixer.chorus,
+    );
+    check_choices(
+        "mixer",
+        "sb_filter",
+        &[("off", SbFilter::Off), ("auto", SbFilter::Auto)],
+        |s| s.mixer.sb_filter,
+    );
+}
+
+#[test]
+fn mixer_keys_control_distinct_channels() {
+    let text = "[mixer]\nmaster=1\nspeaker=2\nsb=3\nfm=4\ngus=5\nmidi=6\ncdaudio=7\n\
+                disknoise=8\nlptdac=9\ntandy=10\nawe32=11\nmonitor=12\nmodem=13\n\
+                windows=14\nadlibgold=15\ncms=16\n";
+    let config = parse(text, Path::new("."), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    let settings = Settings::from_config(&config);
+    let saved = update_text("", &Settings::default(), &settings, &[], None);
+    for line in text.lines() {
+        assert!(
+            saved.lines().any(|s| s == line),
+            "missing {line} in {saved}"
+        );
+    }
+    for (channel, level) in [
+        (Channel::Master, 1),
+        (Channel::Speaker, 2),
+        (Channel::Sb, 3),
+        (Channel::Fm, 4),
+        (Channel::Gus, 5),
+        (Channel::Midi, 6),
+        (Channel::CdAudio, 7),
+        (Channel::DiskNoise, 8),
+        (Channel::LptDac, 9),
+        (Channel::Tandy, 10),
+        (Channel::Awe, 11),
+        (Channel::Monitor, 12),
+        (Channel::Modem, 13),
+        (Channel::Windows, 14),
+        (Channel::AdlibGold, 15),
+        (Channel::Cms, 16),
+    ] {
+        assert_eq!(settings.mixer.level(channel), level, "{channel:?}");
+    }
+}
+
 #[test]
 fn mixer_settings() {
     let text = "[mixer]\nmaster=80\nFM = 150%\ncdaudio=0\nsb=300\nbass=10\n";
@@ -1202,10 +1638,18 @@ fn joystick_settings() {
     let text = "[Joystick]\njoysticktype=4AXIS\ndeadzone=25%\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-    assert_eq!(config.joystick, JoystickSettings { kind: JoystickType::FourAxis, deadzone: 25 });
+    assert_eq!(config.joystick, JoystickSettings { kind: JoystickType::FourAxis, deadzone: 25, ..Default::default() });
     let text = "[joystick]\njoysticktype=fcs\ndeadzone=95\ntimed=false\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 3, "{:?}", config.warnings);
+    assert_eq!(config.joystick, JoystickSettings::default());
+    let text = "[joystick]\npad=Keys\npadmouse=true\n";
+    let config = parse(text, Path::new("/cfg"), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    assert_eq!((config.joystick.pad, config.joystick.pad_mouse), (crate::joystick::PadMode::Keys, true));
+    let text = "[joystick]\npad=keyboard\npadmouse=maybe\n";
+    let config = parse(text, Path::new("/cfg"), None);
+    assert_eq!(config.warnings.len(), 2, "{:?}", config.warnings);
     assert_eq!(config.joystick, JoystickSettings::default());
 }
 
@@ -1245,6 +1689,25 @@ fn audio_buffer_parses_and_saves() {
         assert_eq!(config.warnings.len(), 1, "{}: {:?}", line, config.warnings);
         assert_eq!(Settings::from_config(&config).audio_buffer, AudioBuffer::default());
     }
+}
+
+#[test]
+fn gl_api_parses_and_saves() {
+    assert_eq!(Settings::default().gl_api, GlApi::Auto);
+    check_choices(
+        "emulator",
+        "gl_api",
+        &[
+            ("desktop", GlApi::Desktop),
+            ("es", GlApi::Es),
+            ("auto", GlApi::Auto),
+        ],
+        |s| s.gl_api,
+    );
+    let config = parse("[emulator]\ngl_api=vulkan\n", Path::new("."), None);
+    assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+    assert!(config.warnings[0].contains("auto, desktop or es"), "{:?}", config.warnings);
+    assert_eq!(Settings::from_config(&config).gl_api, GlApi::Auto);
 }
 
 #[test]
@@ -1315,12 +1778,16 @@ fn changed_settings() -> Settings {
         pit2_gate_at_start: true,
     };
     Settings {
+        chosen: Chosen::default(),
         scale: 3,
         fullscreen: true,
         aspect: AspectRatio::FourThree,
         vrr: true,
+        ui_scale: 2,
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
+        gl_api: GlApi::Es,
+        upscaler: Upscaler::Xbrz,
         shader: Shader::Crt,
         crt: CrtSettings { curvature: 70, glow: 90 },
         monochrome: Monochrome::Green,
@@ -1333,6 +1800,7 @@ fn changed_settings() -> Settings {
             enabled: true,
             board: crate::voodoo::Board::Standard,
             texture_sampling: crate::voodoo::TextureSampling::Unfiltered,
+            glide_file: crate::voodoo::overlay::GlideFile::Card,
             scale: 3,
             scale_shader: false,
             msaa: 4,
@@ -1350,6 +1818,7 @@ fn changed_settings() -> Settings {
             irq: 5,
         },
         toadforce_memory: 128,
+        toadforce_scale: 3,
         toadforce_gamma: Some(1.5),
         toadforce_identity: crate::win32::identity::ToadForceIdentity::Own,
         capture_dir: PathBuf::from("/home/u/dos captures"),
@@ -1365,16 +1834,18 @@ fn changed_settings() -> Settings {
         ems: false,
         umb: false,
         dpmi: false,
-        win32: true,
+        win32: crate::config::Win32Mode::On,
         win32_dlls: None,
         win32_dlls_replace: Vec::new(),
         win32_version: WindowsVersion::Win98Se,
         win32_depth: DesktopDepth::Palette,
-        win32_desktop: DesktopSize::Svga,
+        win32_desktop: Some(DesktopSize::Svga),
         win32_locale: Win32Locale::RuRu,
         win32_fonts: Win32Fonts::Liberation,
+        win32_indeo3_dither: crate::config::Indeo3Dither::Smooth,
         win32_trace: Win32Trace::Off,
         win32_shims: crate::win32::shims::win32s::WIN32S,
+        window_timers: crate::config::WindowTimers::Win98,
         dos_high: false,
         dos_version: DosVersion::new(7, 10),
         ansi_sys: false,
@@ -1386,21 +1857,29 @@ fn changed_settings() -> Settings {
         mouse_sensitivity: 2.3,
         mouse_capture_messages: false,
         mouse_menu_hold: false,
-        pause_in_settings: false,
+        pad_menu_hold: false,
+        pad_keyboard_hold: false,
+        pause_in_settings: crate::config::PauseInSettings::Never,
+        win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
-        almanac_auto: true,
+        almanac: crate::almanac_note::Setting::Apply,
         rewind: true,
         rewind_memory: 512,
+        rewind_interval_ms: 5000,
         idle_skip: false,
         idle_hint: true,
         game_fixes: false,
+        game_fixes_only: None,
         game_fixes_off: vec!["jukebox-sb-mix".to_string(), "microprose-dswap".to_string()],
+        known_good_notice: false,
         sound,
         disk: DiskSettings {
             hard_disk_speed: DiskSpeed::Medium,
             floppy_disk_speed: DiskSpeed::Slow,
             hard_disk_noise: NoiseMode::On,
             floppy_disk_noise: NoiseMode::SeekOnly,
+            cd_pregap: crate::diskio::CdPregap::Unreadable,
+            cd_speed: crate::diskio::CdSpeed::Rated(2),
         },
         mixer: {
             let mut mixer = MixerSettings::default();
@@ -1417,7 +1896,12 @@ fn changed_settings() -> Settings {
         },
         audio_output: crate::audio::OutputChoice::Null,
         audio_buffer: crate::audio::AudioBuffer { blocksize: 256, prebuffer: 10 },
-        joystick: JoystickSettings { kind: JoystickType::TwoAxis, deadzone: 20 },
+        joystick: JoystickSettings {
+            kind: JoystickType::TwoAxis,
+            deadzone: 20,
+            pad: crate::joystick::PadMode::Keys,
+            pad_mouse: true,
+        },
         network: crate::net::NetSettings {
             lan: Some("relay.example.com".into()),
             room: "doom".into(),
@@ -1519,6 +2003,23 @@ fn drive_specs() -> Vec<MountSpec> {
     ]
 }
 
+/// The default comes from #4785's timing: at 0.5 s, the captures of a
+/// 64 MB Voodoo3 machine made two frames over 33 ms a second; at 2 s the
+/// frame times were close to those with rewind off.
+#[test]
+fn rewind_interval_defaults_to_two_seconds_and_respects_overrides() {
+    assert_eq!(Settings::default().rewind_interval_ms, 2000);
+    for (text, expected) in [
+        ("[emulator]\n", 2000),
+        ("[emulator]\nrewind_interval=0.5\n", 500),
+        ("[emulator]\nrewind_interval=5\n", 5000),
+    ] {
+        let config = parse(text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).rewind_interval_ms, expected);
+    }
+}
+
 #[test]
 fn voodoo_anisotropy_defaults_to_off_and_respects_overrides() {
     assert_eq!(Settings::default().voodoo.anisotropy, 1);
@@ -1558,6 +2059,31 @@ fn voodoo_dither_parsing_and_default() {
     let config = parse("[emulator]\nvoodoo_dither=sometimes\n", Path::new("."), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(Settings::from_config(&config).voodoo.dither);
+}
+
+#[test]
+fn win32_indeo3_dither_parsing_and_default() {
+    use crate::config::Indeo3Dither;
+    assert_eq!(Settings::default().win32_indeo3_dither, Indeo3Dither::Codec);
+    for (value, expected) in [
+        ("codec", Indeo3Dither::Codec),
+        ("Smooth", Indeo3Dither::Smooth),
+    ] {
+        let text = format!("[emulator]\nwindows_indeo3_dither={value}\n");
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).win32_indeo3_dither, expected);
+    }
+    let config = parse(
+        "[emulator]\nwindows_indeo3_dither=dither\n",
+        Path::new("."),
+        None,
+    );
+    assert_eq!(config.warnings.len(), 1);
+    assert_eq!(
+        Settings::from_config(&config).win32_indeo3_dither,
+        Indeo3Dither::Codec
+    );
 }
 
 #[test]
@@ -1619,6 +2145,43 @@ fn existing_lines_change_in_place() {
         // its lines; a new one goes after the other drives.
         "\u{FEFF}[Emulator]\r\nScale = 4\r\ncycles=max\r\n[sound]\r\n#soundfont=gm.sf2\r\n\r\n[drives]\r\nc: = /new\r\nE=/e\r\n# keep\r\n[autoexec]\r\nC:\r\n"
     );
+}
+
+/// Issue 4285: with C: moved to D: and left empty, the next start took the
+/// current folder as C: again.
+#[test]
+fn an_empty_c_is_saved_and_read_back() {
+    let settings = Settings::default();
+    let spec = |drive, path: &str| {
+        Some(MountSpec { drive, path: path.into(), opts: Default::default() })
+    };
+    let read = |text: &str| parse(text, Path::new("/cfg"), None);
+    let moved = [(2, None), (3, spec(3, "/games"))];
+    for (text, saved) in [
+        ("[drives]\nC=/games\n", "[drives]\nC=\nD=/games\n"),
+        ("[drives]\nC = /games\n", "[drives]\nC =\nD=/games\n"),
+        ("[drives]\nE=/e\n", "[drives]\nE=/e\nC=\nD=/games\n"),
+    ] {
+        let now = update_text(text, &settings, &settings, &moved, None);
+        assert_eq!(now, saved);
+        let config = read(&now);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert!(config.empty_c && config.drive(2).is_none());
+        assert_eq!(config.drive(3), spec(3, "/games").as_ref());
+        // The player's own folder takes its place.
+        let own = update_text(&now, &settings, &settings, &[(2, spec(2, "/own"))], None);
+        let config = read(&own);
+        assert!(!config.empty_c && config.warnings.is_empty(), "{own}");
+        assert_eq!(config.drive(2), spec(2, "/own").as_ref());
+    }
+    // The last line counts, as for a drive.
+    let config = read("[drives]\nC=/games\nC=\n");
+    assert!(config.empty_c && config.drives.is_empty() && config.warnings.len() == 1);
+    let config = read("[drives]\nC=\nC=/games\n");
+    assert!(!config.empty_c && config.drives.len() == 1 && config.warnings.len() == 1);
+    // Another drive without a path is a mistake.
+    let config = read("[drives]\nD=\n");
+    assert!(!config.empty_c && config.warnings.len() == 1);
 }
 
 #[test]
@@ -1692,9 +2255,29 @@ fn save_replaces_the_file() {
     fs::write(&path, "# my settings\n[emulator]\nscale=2\n").unwrap();
     save(&path, &before, &settings, &[], None, Saving::All).unwrap();
     let text = fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("# my settings\n[emulator]\nscale=3\nfullscreen=false\n"), "{}", text);
-    assert!(text.contains("\n[mixer]\nmaster=100\n"), "{}", text);
+    assert!(text.starts_with("# my settings\n[emulator]\nscale=3\nfullscreen=default\n"), "{}", text);
+    assert!(text.contains("\n[mixer]\nmaster=default\n"), "{}", text);
     assert_eq!(Settings::from_config(&parse(&text, &base, None)), settings);
+}
+
+/// The other lines kept the default's values, so the next start took the
+/// value just picked for one of those too (`Config::as_main`).
+#[test]
+fn a_change_saved_into_a_file_1_11_0_wrote_whole_is_a_choice() {
+    let path = scratch("save-whole").join(FILE_NAME);
+    fs::write(&path, include_str!("whole-1.11.0.conf")).unwrap();
+    let read = || {
+        let text = fs::read_to_string(&path).unwrap();
+        Settings::from_config(&parse(&text, path.parent().unwrap(), None).as_main(""))
+    };
+    let before = read();
+    let mut settings = before.clone();
+    settings.choose(&[("emulator", "cycles")]);
+    assert_ne!(settings, before);
+    save(&path, &before, &settings, &[], None, Saving::Changes).unwrap();
+    assert_eq!(read(), settings);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\ncycles=auto\n") && text.contains("\ncore=default\n"), "{text}");
 }
 
 #[test]
@@ -1713,32 +2296,17 @@ fn saving_all_fills_in_every_setting() {
     // Every setting has a line, the lines that were there stay as they
     // were written, and the command line's speed isn't kept.
     for (section, key, _) in entries(&settings, Some(home)) {
-        // (The file's SoundFont; no Ultrasound directory, MT-32 or
-        // Sound Canvas, LAN password, RetroAchievements account,
-        // printer paths and programs, Win32 DLL folder or game fixes left
-        // out of its own, and no memsize or cpu, which stay the defaults
-        // for the display adapter and the CPU.)
-        // (Nor the hotkeys' actions, which follow the profile.)
-        let action = section == Section::Hotkeys && key != "profile";
-        let wanted = !action && !matches!(
-            key,
-            "memsize" | "cpu" | "ultradir" | "awe32rom" | "mt32roms" | "mt32lib" | "sc55roms" | "midiport" | "password" | "username" | "token"
-                | "verite_rom"
-                | "win32_dlls"
-                | "win32_dlls_replace"
-                | "game_fixes_off"
-                | "docpath" | "fontpath" | "device" | "print_command" | "open_with" | "scene"
-        );
+        // Paths, names and colours at their default have none (the file has
+        // a SoundFont).
+        let wanted = key == "soundfont" || !super::chosen::default_is_empty(section, key);
         assert_eq!(has_key(&saved.lines().map(str::to_string).collect::<Vec<_>>(), section, key), wanted, "{}\n{}", key, saved);
     }
-    assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=false\n"), "{}", saved);
+    assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=default\n"), "{}", saved);
     assert!(saved.contains("shader=aperture\n") && saved.contains("gus=false\n"), "{}", saved);
     assert!(saved.contains("soundfont=sf/gm.sf2\n"), "{}", saved);
-    assert!(saved.contains("\n[joystick]\njoysticktype=auto\ndeadzone=10\n\n[network]\nipx=auto\n"), "{}", saved);
-    assert!(saved.contains("\nroom=lobby\n\n[serial]\nserial1=mouse\n"), "{}", saved);
-    assert!(saved.contains("\nmodemtelnet=off\n\n[printer]\noutput=pdf\n"), "{}", saved);
-    assert!(saved.contains("\ntimeout=3000\n\n[achievements]\nenabled=false\nhardcore=false\n\n[shell]\nautosuggest=true\n"), "{}", saved);
-    assert!(saved.contains("\nsuggestion_color=darkgray\n\n[vr]\nmode=off\ncontrollers=both\nspatial_audio=true\nscreen_fit=auto\nquality=auto\nscreen_glow=100\nscene_scale=100\nseat_right=0\nseat_up=0\nseat_forward=0\nseat_turn=0\ngraphics=auto\nresolution=auto\nambient_occlusion=auto\nmsaa=auto\nrefresh=auto\nfoveation=auto\nkeyboard=off\ntime=now\ntime_speed=1\nlatitude=48\nweather=clear\nweather_sound=70\nlightning=true\n\n[vfx1]\nenabled=false\nport=260\nstereo=auto\nswap_eyes=false\nview_size=36\nsteer=false\nstereo_bios=true\n\n[hotkeys]\nprofile=rust-dos\n\n[autoexec]\nDIR\n"), "{}", saved);
+    assert!(saved.contains("\n[joystick]\njoysticktype=default\ndeadzone=default\n"), "{}", saved);
+    assert!(saved.contains("\n[printer]\noutput=default\n"), "{}", saved);
+    assert!(saved.ends_with("\n[autoexec]\nDIR\n"), "{}", saved);
     let config = parse(&saved, Path::new("/cfg"), Some(home));
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     assert_eq!(Settings::from_config(&config), Settings { cycles: CpuSpeed::Max, ..settings.clone() });
@@ -1800,7 +2368,7 @@ fn the_desktop_depth_is_read() {
         ("24", DesktopDepth::TrueColor24),
         ("32", DesktopDepth::TrueColor32),
     ] {
-        let text = format!("[emulator]\nwin32_depth={value}\n");
+        let text = format!("[emulator]\nwindows_color_depth={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
         let settings = Settings::from_config(&config);
@@ -1808,7 +2376,7 @@ fn the_desktop_depth_is_read() {
         assert_eq!(depth.name(), value);
     }
     for value in ["15", "64", "true"] {
-        let text = format!("[emulator]\nwin32_depth={value}\n");
+        let text = format!("[emulator]\nwindows_color_depth={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
         assert_eq!(config.warnings.len(), 1, "{value}");
     }
@@ -1816,50 +2384,119 @@ fn the_desktop_depth_is_read() {
 
 #[test]
 fn the_desktop_size_is_read() {
-    for size in DesktopSize::ALL {
-        let text = format!("[emulator]\nwin32_desktop={}\n", size.name());
+    for (name, size) in [
+        ("640x480", DesktopSize::Vga),
+        ("800x600", DesktopSize::Svga),
+        ("1024x768", DesktopSize::Xga),
+    ] {
+        let text = format!("[emulator]\nwindows_resolution={name}\n");
         let config = parse(&text, Path::new("/cfg"), None);
-        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-        assert_eq!(Settings::from_config(&config).win32_desktop, size);
-        assert_eq!(DesktopSize::parse(&size.name().to_uppercase()), Some(size));
+        assert!(config.warnings.is_empty(), "{name}: {:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).win32_desktop(), size, "{name}");
+        assert_eq!(size.name(), name);
+        assert_eq!(DesktopSize::parse(&name.to_uppercase()), Some(size), "{name}");
     }
+    // Without the setting the desktop is the version's: 800x600 under
+    // Windows 95, the default version, and under 98 and 98 SE.
     let config = parse("[emulator]\n", Path::new("/cfg"), None);
-    assert_eq!(Settings::from_config(&config).win32_desktop, DesktopSize::Vga);
-    let config = parse("[emulator]\nwin32_desktop=1280x1024\n", Path::new("/cfg"), None);
+    assert_eq!(Settings::from_config(&config).win32_desktop, None);
+    assert_eq!(Settings::from_config(&config).win32_desktop(), DesktopSize::Svga);
+    for (version, size) in [
+        ("95", DesktopSize::Svga),
+        ("98", DesktopSize::Svga),
+        ("98se", DesktopSize::Svga),
+    ] {
+        let text = format!("[emulator]\nwindows_version={version}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert_eq!(Settings::from_config(&config).win32_desktop(), size, "{version}");
+        let text = format!("[emulator]\nwindows_version={version}\nwindows_resolution=1024x768\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        let settings = Settings::from_config(&config);
+        assert_eq!(settings.win32_desktop(), DesktopSize::Xga, "{version}");
+    }
+    let config = parse("[emulator]\nwindows_resolution=1280x1024\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
+}
+
+/// `auto` is the version's size, also over a size an earlier line set, as
+/// a game profile's line stands over the configuration file's; the
+/// settings window writes it into a profile whose game picked it.
+#[test]
+fn an_auto_desktop_size_stands_over_a_set_one() {
+    let config = parse("[emulator]\nwindows_resolution=AUTO\n", Path::new("/cfg"), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    assert_eq!(config.win32_desktop, Some(None));
+    assert_eq!(Settings::from_config(&config).win32_desktop, None);
+    let layered = "[emulator]\nwindows_resolution=640x480\n\n[emulator]\nwindows_resolution=auto\n";
+    let settings = Settings::from_config(&parse(layered, Path::new("/cfg"), None));
+    assert_eq!(settings.win32_desktop, None);
+    assert_eq!(settings.win32_desktop(), DesktopSize::Svga);
+    // A profile without the line, over a configuration with 640x480:
+    // the version's own size writes `default`, which stands over the
+    // file's size.
+    let base = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
+    let picked = Settings { win32_desktop: None, ..base.clone() };
+    let profile = update_text("[game]\nname=Test\n", &base, &picked, &[], None);
+    assert!(profile.contains("windows_resolution=default"), "{profile}");
+    let text = format!("[emulator]\nwindows_resolution=640x480\n\n{profile}");
+    let settings = Settings::from_config(&parse(&text, Path::new("/cfg"), None));
+    assert_eq!(settings.win32_desktop(), DesktopSize::Svga, "{text}");
 }
 
 #[test]
 fn the_win32_shims_set_is_read_and_written_back() {
     assert!(Settings::default().win32_shims.is_empty());
     for &(name, set) in crate::win32::shims::SETS {
-        let text = format!("[emulator]\nwin32_shims={}\n", name.to_uppercase());
+        let text = format!("[emulator]\nwindows_shims={}\n", name.to_uppercase());
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
         let settings = Settings::from_config(&config);
         assert_eq!(settings.win32_shims, set);
         let written = entries(&settings, None)
             .into_iter()
-            .find(|(_, key, _)| *key == "win32_shims")
+            .find(|(_, key, _)| *key == "windows_shims")
             .and_then(|(_, _, value)| value);
         assert_eq!(written.as_deref(), Some(name));
     }
-    let config = parse("[emulator]\nwin32_shims=win95\n", Path::new("/cfg"), None);
+    let config = parse("[emulator]\nwindows_shims=win95\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(config.warnings[0].contains("win31"), "{:?}", config.warnings);
 }
 
 #[test]
+fn window_timers_are_fast_unless_the_setting_says_win98() {
+    use crate::config::WindowTimers;
+    let read = |text: &str| parse(text, Path::new("/cfg"), None);
+    let none = read("[emulator]\n");
+    assert_eq!(Settings::from_config(&none).window_timers, WindowTimers::Fast);
+    for (value, expected) in [("win98", WindowTimers::Win98), ("Fast", WindowTimers::Fast)] {
+        let config = read(&format!("[emulator]\nwindow_timers={value}\n"));
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert_eq!(settings.window_timers, expected);
+        let written = entries(&settings, None)
+            .into_iter()
+            .find(|(_, key, _)| *key == "window_timers")
+            .and_then(|(_, _, value)| value);
+        assert_eq!(written, Some(value.to_ascii_lowercase()));
+    }
+    let config = read("[emulator]\nwindow_timers=slow\n");
+    assert_eq!(config.warnings.len(), 1);
+    assert!(config.warnings[0].contains("win98 or fast"), "{:?}", config.warnings);
+    assert_eq!(Settings::from_config(&config).window_timers, WindowTimers::Fast);
+}
+
+#[test]
 fn every_system_locale_is_read_and_written_back() {
     for locale in Win32Locale::ALL {
-        let text = format!("[emulator]\nwin32_locale={}\n", locale.name());
+        let text = format!("[emulator]\nwindows_locale={}\n", locale.name());
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
         let settings = Settings::from_config(&config);
         assert_eq!(settings.win32_locale, locale);
         let written = entries(&settings, None)
             .into_iter()
-            .find(|(_, key, _)| *key == "win32_locale")
+            .find(|(_, key, _)| *key == "windows_locale")
             .and_then(|(_, _, value)| value);
         assert_eq!(written.as_deref(), Some(locale.name()));
     }
@@ -1876,15 +2513,16 @@ fn the_system_locale_is_read() {
         ("pl-PL", Win32Locale::PlPl),
         ("el-GR", Win32Locale::ElGr),
         ("lt-LT", Win32Locale::LtLt),
+        ("ja-JP", Win32Locale::JaJp),
     ] {
-        let text = format!("[emulator]\nwin32_locale={value}\n");
+        let text = format!("[emulator]\nwindows_locale={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
         assert_eq!(Settings::from_config(&config).win32_locale, locale);
     }
     assert_eq!(Settings::default().win32_locale, Win32Locale::EnUs);
-    // Japanese is a locale Windows 98 has, but not the built-in.
-    let config = parse("[emulator]\nwin32_locale=ja-JP\n", Path::new("/cfg"), None);
+    // Thai is a locale Windows 98 has, but not the built-in.
+    let config = parse("[emulator]\nwindows_locale=th-TH\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(config.warnings[0].contains("ru-RU"), "{:?}", config.warnings);
 }
@@ -1892,7 +2530,7 @@ fn the_system_locale_is_read() {
 #[test]
 fn win32_fonts_takes_auto_liberation_or_a_folder() {
     let fonts = |text: &str| {
-        let text = format!("[emulator]\nwin32_fonts={text}\n");
+        let text = format!("[emulator]\nwindows_fonts={text}\n");
         let config = parse(&text, Path::new("/cfg"), Some(Path::new("/home/u")));
         (Settings::from_config(&config).win32_fonts, config.warnings)
     };
@@ -1905,8 +2543,8 @@ fn win32_fonts_takes_auto_liberation_or_a_folder() {
     assert_eq!(fonts("w98"), folder(Path::new("/cfg").join("w98")));
     let absolute = std::env::temp_dir().join("w98 fonts");
     assert_eq!(fonts(&format!("\"{}\"", absolute.display())), folder(absolute));
-    let (empty, warnings) = fonts("");
-    assert_eq!((empty, warnings.len()), (Win32Fonts::Auto, 1));
+    // An empty value is a path's default.
+    assert_eq!(fonts(""), (Win32Fonts::Auto, vec![]));
     let home = Some(Path::new("/home/u"));
     assert_eq!(
         Win32Fonts::Folder(PathBuf::from("/home/u/fonts")).name(home),
@@ -1916,14 +2554,14 @@ fn win32_fonts_takes_auto_liberation_or_a_folder() {
 
 #[test]
 fn the_win32_dll_folder_and_the_dlls_it_replaces_are_read() {
-    let text = "[emulator]\nwin32_dlls=~/wine/i386-windows\n\
-                win32_dlls_replace=COMCTL32.DLL, comdlg32\n";
+    let text = "[emulator]\nwindows_dll_folder=~/wine/i386-windows\n\
+                windows_replaced_dlls=COMCTL32.DLL, comdlg32\n";
     let config = parse(text, Path::new("/cfg"), Some(Path::new("/home/u")));
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     let settings = Settings::from_config(&config);
     assert_eq!(settings.win32_dlls, Some(PathBuf::from("/home/u/wine/i386-windows")));
     assert_eq!(settings.win32_dlls_replace, ["comctl32", "comdlg32"]);
-    let none = Settings::from_config(&parse("[emulator]\nwin32_dlls=\n", Path::new("/cfg"), None));
+    let none = Settings::from_config(&parse("[emulator]\nwindows_dll_folder=\n", Path::new("/cfg"), None));
     assert_eq!(none.win32_dlls, None);
 }
 
@@ -1962,7 +2600,7 @@ fn the_old_name_of_the_frame_rate_cap_is_written_under_the_new_one() {
     let none = Settings { fps_cap: crate::frame_cap::Cap::Off, ..before.clone() };
     assert!(update_text(text, &before, &none, &[], None).contains("  fps_cap = off\n"));
     let auto = Settings { fps_cap: crate::frame_cap::Cap::Auto, ..before.clone() };
-    assert!(update_text(text, &before, &auto, &[], None).contains("  fps_cap = auto\n"));
+    assert!(update_text(text, &before, &auto, &[], None).contains("  fps_cap = default\n"));
 }
 
 /// The memory of a machine whose `memsize` isn't set, for every CPU,
@@ -1985,7 +2623,16 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     for (cpu, plain, with_card) in table {
         for adapter in Adapter::ALL {
             let wanted = if adapter == Adapter::ToadForce { with_card } else { plain };
-            assert_eq!(default_memsize(cpu, adapter), wanted, "{:?} {:?}", cpu, adapter);
+            let auto = Win32Mode::Auto;
+            assert_eq!(default_memsize(cpu, adapter, auto), wanted, "{:?} {:?}", cpu, adapter);
+            // With the built-in Windows on, no less than 64 MB.
+            let on = Settings {
+                cpu: Some(cpu),
+                machine: adapter,
+                win32: Win32Mode::On,
+                ..Settings::default()
+            };
+            assert_eq!(on.memory_mb(), wanted.max(64), "{:?} {:?} Windows", cpu, adapter);
             let settings = Settings { cpu: Some(cpu), machine: adapter, ..Settings::default() };
             assert_eq!(settings.memory_mb(), wanted, "{:?} {:?}", cpu, adapter);
             let memory = settings.memory();
@@ -1996,7 +2643,10 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
         }
     }
     // A 386 takes 64 MB, so that is what a ToadForce brings it to.
-    assert_eq!(default_memsize(I386, Adapter::ToadForce), I386.max_memsize());
+    assert_eq!(
+        default_memsize(I386, Adapter::ToadForce, Win32Mode::Auto),
+        I386.max_memsize()
+    );
 
     // From the configuration file.
     let memory = |text: &str| {
@@ -2013,6 +2663,12 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     assert_eq!((toadforce.mb, toadforce.derived), (128, true));
     assert_eq!(toadforce.source, "the default for a Pentium III with a ToadForce");
     assert_eq!(memory("[emulator]\nmachine=svga_toadforce\ncpu=386\n").mb, 64);
+    let windows = memory("[emulator]\nbuiltin_windows=true\n");
+    assert_eq!((windows.mb, windows.derived), (64, true));
+    assert_eq!(windows.source, "the default for a 486 with the built-in Windows on");
+    for off in ["auto", "false"] {
+        assert_eq!(memory(&format!("[emulator]\nbuiltin_windows={off}\n")).mb, 16, "{off}");
+    }
 }
 
 /// A `memsize` that is set is the memory, above the default or below it,
@@ -2027,6 +2683,7 @@ fn memsize_set_wins_over_the_default() {
         ("[emulator]\nmachine=svga_toadforce\nmemsize=16\n", 16),
         ("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\nmemsize=32\n", 32),
         ("[emulator]\nmemsize=16\n", 16),
+        ("[emulator]\nbuiltin_windows=true\nmemsize=16\n", 16),
         // Wherever its line is.
         ("[emulator]\nmemsize=24\ncpu=pentium_iii\nmachine=svga_toadforce\n", 24),
         // No further than the CPU takes.
@@ -2043,18 +2700,17 @@ fn memsize_set_wins_over_the_default() {
 #[test]
 fn saving_keeps_an_unset_memsize_unset() {
     use crate::cpu::CpuModel;
-    let lines = |text: &str| text.lines().map(str::to_string).collect::<Vec<_>>();
     let text = "[emulator]\ncpu=pentium_ii\n";
     let file = Settings::from_config(&parse(text, Path::new("/cfg"), None));
     assert_eq!((file.memsize, file.memory_mb()), (None, 64));
     assert_eq!(entries(&file, None).into_iter().find(|e| e.1 == "memsize").unwrap().2, None);
 
-    // Every setting written, another CPU chosen: no memsize line, and the
-    // file read again gives the new CPU's default.
+    // Every setting written, another CPU chosen: memsize is `default`,
+    // and the file read again gives the new CPU's.
     let changed = Settings { cpu: Some(CpuModel::PentiumIII), ..file.clone() };
     let saved = complete_text(text, Path::new("/cfg"), &file, &changed, &[], None);
     assert!(saved.contains("cpu=pentium_iii\n"), "{}", saved);
-    assert!(!has_key(&lines(&saved), Section::Emulator, "memsize"), "{}", saved);
+    assert!(saved.contains("\nmemsize=default\n"), "{}", saved);
     let again = Settings::from_config(&parse(&saved, Path::new("/cfg"), None));
     assert_eq!((again.memsize, again.memory_mb()), (None, 128));
     // So with only the changes written, and with settings written from
@@ -2062,15 +2718,15 @@ fn saving_keeps_an_unset_memsize_unset() {
     assert_eq!(update_text(text, &file, &changed, &[], None), "[emulator]\ncpu=pentium_iii\n");
     assert!(!update_text("", &Settings::default(), &changed, &[], None).contains("memsize"));
 
-    // A memsize the window set is written, and Delete in the window
-    // comments its line out again.
+    // A memsize the window set is written, and Delete in the window makes
+    // it `default` again.
     let set = Settings { memsize: Some(32), ..changed.clone() };
     let with_line = complete_text(&saved, Path::new("/cfg"), &changed, &set, &[], None);
     assert!(with_line.contains("\nmemsize=32\n"), "{}", with_line);
     let set_again = Settings::from_config(&parse(&with_line, Path::new("/cfg"), None));
     assert_eq!((set_again.memsize, set_again.memory_mb()), (Some(32), 32));
     let cleared = complete_text(&with_line, Path::new("/cfg"), &set, &changed, &[], None);
-    assert!(cleared.contains("\n#memsize=32\n"), "{}", cleared);
+    assert!(cleared.contains("\nmemsize=default\n"), "{}", cleared);
     assert_eq!(Settings::from_config(&parse(&cleared, Path::new("/cfg"), None)).memory_mb(), 128);
 
     // A line of the file's own stays, also when it says what the default
@@ -2098,4 +2754,421 @@ fn a_code_page_437_file_loads_and_keeps_its_encoding() {
     let bytes = fs::read(&path).unwrap();
     assert!(std::str::from_utf8(&bytes).is_err());
     assert!(bytes.windows(9).any(|w| w == b"ECHO \xC9\xCD\xBB\n"));
+}
+
+fn pad_lines(lines: &[(&str, &str)]) -> Vec<(String, String)> {
+    lines.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+#[test]
+fn saving_a_gamepad_mapping_keeps_the_other_lines() {
+    let text = "\
+[game]
+name=Keen
+# The pad, as the readme has it
+[gamepad]
+; jump
+X = space Jump
+start=enter Menu
+x=space Old
+padmousespeed=150
+
+[drives]
+c=keen
+";
+    // x changes on the line that counts, start goes, b comes after the
+    // section's last line; the rest is as it was.
+    let entries = pad_lines(&[
+        ("x", "leftctrl+f10 Jump"),
+        ("padmousespeed", "150"),
+        ("b", "leftalt Fire"),
+    ]);
+    let expected = "\
+[game]
+name=Keen
+# The pad, as the readme has it
+[gamepad]
+; jump
+X = space Jump
+x=leftctrl+f10 Jump
+padmousespeed=150
+b=leftalt Fire
+
+[drives]
+c=keen
+";
+    let saved = with_gamepad(text, &entries);
+    assert_eq!(saved, expected);
+    // What parse reads of it is what was saved.
+    let read = parse(&saved, Path::new("/games"), None).game_pad;
+    let x = read.iter().rev().find(|(k, _)| k == "x").map(|(_, v)| v.as_str());
+    assert_eq!(x, Some("leftctrl+f10 Jump"));
+    // A value that didn't change leaves its line as it is written.
+    let same = pad_lines(&[("x", "space Old"), ("start", "enter Menu"), ("padmousespeed", "150")]);
+    assert_eq!(with_gamepad(text, &same), text);
+    // Windows line ends stay, and a file without the section gets one.
+    let crlf = "[game]\r\nname=Keen\r\n";
+    assert_eq!(
+        with_gamepad(crlf, &pad_lines(&[("a", "space")])),
+        "[game]\r\nname=Keen\r\n\r\n[gamepad]\r\na=space\r\n"
+    );
+    // A key cleared goes from every line it is on.
+    let cleared = with_gamepad(text, &pad_lines(&[("padmousespeed", "150")]));
+    assert!(!cleared.lines().any(|l| l.to_ascii_lowercase().starts_with('x')), "{}", cleared);
+}
+
+/// `parse` reads a `[gamepad]` line with nothing before its `=` as the
+/// empty key, which the editor saves with the others: the line wasn't
+/// found again, and each save added another copy of it at the end.
+#[test]
+fn saving_a_gamepad_mapping_keeps_a_line_without_a_key_once() {
+    let text = "[gamepad]\n=stray\nb=space Jump\n";
+    let entries = parse(text, Path::new("/games"), None).game_pad;
+    assert_eq!(with_gamepad(text, &entries), text);
+}
+
+/// A profile without a `[gamepad]` section gets one before `[autoexec]`,
+/// which profiles have last: after it, a command added at the end of the
+/// file later would be read as a pad's line.
+#[test]
+fn a_new_gamepad_section_goes_before_the_commands() {
+    let text = "[sdl]\nfullscreen=true\n\n[autoexec]\ngame.exe\n";
+    let saved = with_gamepad(text, &pad_lines(&[("b", "space Jump")]));
+    assert_eq!(
+        saved,
+        "[sdl]\nfullscreen=true\n\n[gamepad]\nb=space Jump\n\n[autoexec]\ngame.exe\n"
+    );
+}
+
+/// Each Windows setting under its name from before 1.11.0, as
+/// configuration files and game profiles still have them, with a value
+/// other than the default.
+const WINDOWS_OLD_LINES: [(&str, &str); 12] = [
+    ("win32", "true"),
+    ("win32_version", "98se"),
+    ("win32_depth", "16"),
+    ("win32_desktop", "1024x768"),
+    ("win32_locale", "ru-RU"),
+    ("win32_shims", "win31"),
+    ("win32_dlls", "/dlls"),
+    ("win32_dlls_replace", "msacm32, comctl32"),
+    ("win32_fonts", "liberation"),
+    ("win32_indeo3_dither", "smooth"),
+    ("win32_setup_list", "false"),
+    ("win32_trace", "all"),
+];
+
+/// A configuration that sets the Windows settings under their old names
+/// gives the same settings as one that sets them under the new names,
+/// and each line sets what it did before the rename.
+#[test]
+fn the_windows_settings_old_names_set_what_the_new_ones_do() {
+    let text = |lines: &[(&str, &str)]| {
+        let lines: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+        format!("[emulator]\n{lines}")
+    };
+    let new_lines: Vec<(&str, &str)> =
+        WINDOWS_OLD_LINES.iter().map(|&(old, v)| (renamed("emulator", old), v)).collect();
+    // Every old name has a new one.
+    for ((old, _), (new, _)) in WINDOWS_OLD_LINES.iter().zip(&new_lines) {
+        assert_ne!(old, new);
+    }
+    let old = parse(&text(&WINDOWS_OLD_LINES), Path::new("/cfg"), None);
+    let new = parse(&text(&new_lines), Path::new("/cfg"), None);
+    assert!(old.warnings.is_empty(), "{:?}", old.warnings);
+    assert!(new.warnings.is_empty(), "{:?}", new.warnings);
+    let (old, new) = (Settings::from_config(&old), Settings::from_config(&new));
+    assert_eq!(old, new);
+    // Each line set its setting: none is left at its default.
+    let default = Settings::default();
+    assert_eq!(new.win32, Win32Mode::On);
+    assert_eq!(new.win32_version, WindowsVersion::Win98Se);
+    assert_eq!(new.win32_depth, DesktopDepth::HighColor);
+    assert_eq!(new.win32_desktop, Some(DesktopSize::Xga));
+    assert_eq!(new.win32_locale, Win32Locale::RuRu);
+    assert_eq!(Some(new.win32_shims), crate::win32::shims::by_name("win31"));
+    assert_eq!(new.win32_dlls.as_deref(), Some(Path::new("/dlls")));
+    assert_eq!(new.win32_dlls_replace, ["msacm32", "comctl32"]);
+    assert_ne!(new.win32_fonts, default.win32_fonts);
+    assert_ne!(new.win32_indeo3_dither, default.win32_indeo3_dither);
+    assert!(!new.win32_setup_list);
+    assert_ne!(new.win32_trace, default.win32_trace);
+    // Upper case, as for any setting.
+    let upper = parse("[emulator]\nWIN32_VERSION=98\n", Path::new("/cfg"), None);
+    assert_eq!(Settings::from_config(&upper).win32_version, WindowsVersion::Win98);
+}
+
+/// A file with lines under both names: the last line sets the setting,
+/// as with two lines of one name.
+#[test]
+fn the_last_windows_line_wins_under_either_name() {
+    let version = |text: &str| {
+        let config = parse(text, Path::new("/cfg"), None);
+        Settings::from_config(&config).win32_version
+    };
+    let old_last = "[emulator]\nwindows_version=98\nwin32_version=98se\n";
+    let new_last = "[emulator]\nwin32_version=98se\nwindows_version=98\n";
+    assert_eq!(version(old_last), WindowsVersion::Win98Se);
+    assert_eq!(version(new_last), WindowsVersion::Win98);
+    // A bad value names the key as the line wrote it.
+    let bad = parse("[emulator]\nwin32_depth=15\n", Path::new("/cfg"), None);
+    assert_eq!(bad.warnings.len(), 1);
+    assert!(bad.warnings[0].contains("win32_depth"), "{:?}", bad.warnings);
+}
+
+/// The settings window writes the new names: a changed setting's old line
+/// takes its new name, and a whole file it saves names no old one.
+#[test]
+fn the_windows_settings_are_saved_under_their_new_names() {
+    let text = "[emulator]\nwin32_version = 95\nwin32_trace=all\nscale=2\n";
+    let before = Settings::from_config(&parse(text, Path::new("/cfg"), None));
+    let mut after = Settings { win32_version: WindowsVersion::Win98Se, ..before.clone() };
+    after.choose(&[("emulator", "windows_version")]);
+    let saved = update_text(text, &before, &after, &[], None);
+    assert_eq!(saved, "[emulator]\nwindows_version = 98se\nwin32_trace=all\nscale=2\n");
+    // What it writes reads back as what was saved.
+    assert_eq!(Settings::from_config(&parse(&saved, Path::new("/cfg"), None)), after);
+    for (_, key, _) in entries(&after, None) {
+        assert!(!key.starts_with("win32"), "{key}");
+    }
+}
+
+/// A file's lines under the settings' old names get the current names:
+/// only the key changes, and the comments, blank lines, order, values,
+/// spacing and CRLF line breaks stay. A commented-out line and a line of
+/// another section stay as they are.
+#[test]
+fn old_names_become_current_ones_and_nothing_else_changes() {
+    let text = "\u{FEFF}# Mine\r\n[emulator]\r\n  Win32_Version = 95 \r\n\r\n; note\r\n\
+                #win32_depth=8\r\nwin32_desktop=640x480\r\ncycles=8000\r\n[sound]\r\n\
+                win32_trace=all\r\n[emulator]\r\nvoodoo_fps_cap=30";
+    let want = "\u{FEFF}# Mine\r\n[emulator]\r\n  windows_version = 95 \r\n\r\n; note\r\n\
+                #win32_depth=8\r\nwindows_resolution=640x480\r\ncycles=8000\r\n[sound]\r\n\
+                win32_trace=all\r\n[emulator]\r\nfps_cap=30";
+    let new = text_with_current_names(text).unwrap();
+    assert_eq!(new, want);
+    let read = |t: &str| Settings::from_config(&parse(t, Path::new("/cfg"), None));
+    assert_eq!(read(&new), read(text));
+    assert_eq!(text_with_current_names(&new), None);
+    // Code page 437 text keeps its bytes.
+    let bytes = b"[emulator]\nwin32_fonts=C:\\Fonts \x81\x94\n".to_vec();
+    let new = with_current_names(&bytes).unwrap();
+    assert_eq!(new, b"[emulator]\nwindows_fonts=C:\\Fonts \x81\x94\n");
+}
+
+/// A setting with lines under both names keeps them, as the last line sets
+/// it either way; the other old names in the file still change.
+#[test]
+fn a_setting_under_both_names_keeps_its_lines() {
+    let text = "[emulator]\nwin32_version=95\nwin32_depth=8\nwindows_version=98\n";
+    let new = text_with_current_names(text).unwrap();
+    assert_eq!(new, "[emulator]\nwin32_version=95\nwindows_color_depth=8\nwindows_version=98\n");
+    let read = |t: &str| Settings::from_config(&parse(t, Path::new("/cfg"), None));
+    assert_eq!(read(&new), read(text));
+    assert_eq!(read(&new).win32_version, WindowsVersion::Win98);
+    assert_eq!(text_with_current_names("[emulator]\nwin32=true\nbuiltin_windows=false\n"), None);
+}
+
+/// Loading a configuration file rewrites its old names in the file, and
+/// reads the same settings. A read-only file, and a test's configuration
+/// in a `fixtures` folder, stay as they are and are still read.
+#[test]
+fn loading_a_file_rewrites_its_old_names_where_it_can() {
+    let dir = scratch("rename_on_load");
+    let text = "# kept\r\n[emulator]\r\nwin32=true\r\nwin32_version=95\r\n";
+    let want = "# kept\r\n[emulator]\r\nbuiltin_windows=true\r\nwindows_version=95\r\n";
+    let path = dir.join("game.conf");
+    fs::write(&path, text).unwrap();
+    let config = load(Some(&path), &dir, None, None, None).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), want);
+    let settings = Settings::from_config(&config);
+    assert_eq!(settings.win32, Win32Mode::On);
+    assert_eq!(settings.win32_version, WindowsVersion::Win95);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+
+    let locked = dir.join("locked.conf");
+    fs::write(&locked, text).unwrap();
+    let mut permissions = fs::metadata(&locked).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&locked, permissions.clone()).unwrap();
+    let config = load(Some(&locked), &dir, None, None, None).unwrap();
+    assert_eq!(fs::read_to_string(&locked).unwrap(), text);
+    assert_eq!(Settings::from_config(&config), settings);
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&locked, permissions).unwrap();
+
+    let fixtures = dir.join("Fixtures").join("game");
+    fs::create_dir_all(&fixtures).unwrap();
+    let fixture = fixtures.join("setup.conf");
+    fs::write(&fixture, text).unwrap();
+    assert!(!rename_in_file(&fixture));
+    let config = load(Some(&fixture), &dir, None, None, None).unwrap();
+    assert_eq!(fs::read_to_string(&fixture).unwrap(), text);
+    assert_eq!(Settings::from_config(&config), settings);
+    // A file with nothing to rename isn't written.
+    assert!(!rename_in_file(&path));
+}
+
+/// A link to a test's configuration in a `fixtures` folder leaves the
+/// configuration as it is, as the file written would be the one the link
+/// leads to.
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_fixture_leaves_it_as_it_is() {
+    let dir = scratch("rename_link");
+    let fixtures = dir.join("fixtures");
+    fs::create_dir_all(&fixtures).unwrap();
+    let fixture = fixtures.join("setup.conf");
+    let text = "[emulator]\nwin32_version=95\n";
+    fs::write(&fixture, text).unwrap();
+    let link = dir.join("setup.conf");
+    std::os::unix::fs::symlink(&fixture, &link).unwrap();
+    assert!(!rename_in_file(&link));
+    assert_eq!(fs::read_to_string(&fixture).unwrap(), text);
+}
+
+/// What rust-dos writes into a configuration file has the current names:
+/// the settings window's save gives every old line its current name, also
+/// those of settings it doesn't change, and so do `output_text`, which
+/// profiles are written through, and `replace_file`.
+#[test]
+fn files_are_written_under_the_current_names() {
+    let dir = scratch("written_names");
+    let text = "[emulator]\nwin32_version=95\nwin32_trace=all\nscale=2\n";
+    let path = dir.join("rust-dos.conf");
+    fs::write(&path, text).unwrap();
+    let before = Settings::from_config(&parse(text, &dir, None));
+    let after = Settings { scale: 3, ..before.clone() };
+    save(&path, &before, &after, &[], None, Saving::Changes).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[emulator]\nwindows_version=95\nwindows_call_log=all\nscale=3\n"
+    );
+    assert_eq!(
+        output_text(&dir, text.to_string()),
+        "[emulator]\nwindows_version=95\nwindows_call_log=all\nscale=2\n"
+    );
+    replace_file(&path, b"[emulator]\nwin32_locale=ru-RU\n").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "[emulator]\nwindows_locale=ru-RU\n");
+}
+
+/// A `rust-dos.conf` found in the current folder may be a game's: its
+/// drives keep to the folder, unless the player names it with --config or
+/// it is the program's own.
+#[test]
+fn a_configuration_in_the_current_folder_keeps_to_it() {
+    let base = crate::test_dir::path("config").join("foreign");
+    let _ = fs::remove_dir_all(&base);
+    let game = base.join("game");
+    fs::create_dir_all(game.join("CD")).unwrap();
+    fs::create_dir_all(base.join("other")).unwrap();
+    let text = "[drives]\nD=CD\nE=../other\n[printer]\nopen_with=x\ndocpath=../other\n\
+                [network]\nhostaccess=true\n";
+    let told = |config: &Config| {
+        let of_access = |w: &&String| w.contains("hostaccess is read only from");
+        config.warnings.iter().filter(of_access).count()
+    };
+    fs::write(game.join(FILE_NAME), text).unwrap();
+    let default = Some(base.join("home/rust-dos.conf"));
+
+    let found = load(None, &game, None, default.clone(), None).unwrap();
+    assert_eq!(found.drives.len(), 1, "{:?}", found.drives);
+    assert_eq!(found.printer.docpath, PathBuf::new());
+    assert_eq!(found.left_out.len(), 3, "{:?}", found.left_out);
+    let drive = found.left_out.iter().find(|note| note.contains("drive E")).unwrap();
+    assert!(drive.contains("--config rust-dos.conf"), "{drive}");
+    assert_eq!(told(&found), 1, "{:?}", found.warnings);
+    assert!(found.foreign);
+
+    let cli = Some(Path::new(FILE_NAME));
+    let named = load(cli, &game, None, default.clone(), None).unwrap();
+    assert!(named.foreign && named.kept_to.is_none());
+    assert_eq!(named.drives.len(), 2);
+    assert_eq!(named.left_out.len(), 1, "{:?}", named.left_out);
+    assert_eq!(told(&named), 1, "{:?}", named.warnings);
+
+    let own = load(None, &game, Some(&game), default, None).unwrap();
+    assert!(!own.foreign);
+    assert_eq!(own.drives.len(), 2);
+    assert!(own.left_out.is_empty(), "{:?}", own.left_out);
+    assert_eq!(told(&own), 0, "{:?}", own.warnings);
+}
+
+/// The host's whole drive as C:, which some players mount: from their own
+/// files and one named with --config as any folder, and not from a file
+/// that happens to be in the current folder.
+#[test]
+fn a_whole_host_drive_is_mounted_from_the_players_files() {
+    let base = crate::test_dir::path("config").join("whole-drive");
+    let _ = fs::remove_dir_all(&base);
+    let (cwd, exe, home) = (base.join("cwd"), base.join("bin"), base.join("home"));
+    for dir in [&cwd, &exe, &home] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let root = std::path::absolute(&base).unwrap().ancestors().last().unwrap().to_path_buf();
+    let text = format!("[drives]\nC={}\n[autoexec]\nMOUNT -u C\n", root.display());
+    let default = home.join(FILE_NAME);
+    let load = |cli: Option<&Path>| load(cli, &cwd, Some(&exe), Some(default.clone()), None);
+    let whole = |config: &Config| {
+        let [c] = &config.drives[..] else { panic!("{:?}", config.drives) };
+        assert_eq!((c.drive, &c.path, c.opts.read_only), (2, &root, false));
+        assert!(config.left_out.is_empty() && config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.autoexec, ["MOUNT -u C"]);
+    };
+    fs::write(&default, &text).unwrap();
+    whole(&load(None).unwrap());
+    fs::write(exe.join(FILE_NAME), &text).unwrap();
+    fs::write(&default, "").unwrap();
+    whole(&load(None).unwrap());
+
+    fs::write(cwd.join(FILE_NAME), &text).unwrap();
+    let foreign = load(None).unwrap();
+    assert!(foreign.drives.is_empty(), "{:?}", foreign.drives);
+    assert!(foreign.left_out[0].contains("--config rust-dos.conf"), "{:?}", foreign.left_out);
+    whole(&load(Some(Path::new(FILE_NAME))).unwrap());
+}
+
+/// A saved drive or setting stays on its line: Linux and macOS take a
+/// file's name with a line break in it.
+#[test]
+fn a_saved_path_is_one_line() {
+    use crate::disk::MountOptions;
+    let path = PathBuf::from("/cds/a\n[drives]\nE=\r/other.iso");
+    let spec = MountSpec { drive: 3, path, opts: MountOptions::default() };
+    let settings = Settings::default();
+    let drives = [(3, Some(spec))];
+    for original in ["", "[drives]\nD=/old\n"] {
+        let text = update_text(original, &settings, &settings, &drives, None);
+        let config = parse(&text, Path::new("/"), None);
+        let letters: Vec<u8> = config.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [3], "{text}");
+    }
+    let baseline = Settings::from_config(&parse("", Path::new("/"), None));
+    let mut changed = baseline.clone();
+    changed.sound.soundfont = Some(PathBuf::from("/fonts/a\n[autoexec]\nX/b.sf2"));
+    for original in ["", "[sound]\nsoundfont=/old.sf2\n"] {
+        let text = update_text(original, &baseline, &changed, &[], None);
+        assert!(text.contains("[autoexec] X"), "{text}");
+        assert!(parse(&text, Path::new("/"), None).autoexec.is_empty(), "{text}");
+    }
+}
+
+/// Writing settings into a profile, as the almanac's are when its game
+/// starts, doesn't look at a drive on another computer: it can be one that
+/// was left out because nobody has allowed it.
+#[cfg(windows)]
+#[test]
+fn saving_settings_stays_off_shares() {
+    let text = "[emulator]\nalmanac_auto=true\ncycles=8000\n[drives]\n\
+                E=\\\\rust-dos.invalid\\share\\a.iso\n";
+    let own = Settings::default();
+    let mut with = own.clone();
+    with.upscaler = Upscaler::Xbrz;
+    with.fullscreen = !own.fullscreen;
+    let before = crate::hostfs::SHARE_CALLS.get();
+    let written = update_profile(text, &own, &with, &[], None);
+    complete_text(text, Path::new("."), &own, &with, &[], None);
+    assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
+    assert!(written.contains("\\\\rust-dos.invalid\\share\\a.iso"), "{written}");
 }

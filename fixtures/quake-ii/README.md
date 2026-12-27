@@ -29,10 +29,11 @@ three `baseq2` paks, which hold the demo.
   120000 cycles, from 1998-12-01 12:00:00.
 - **What it reaches:** the built-in OPENGL32 on the Voodoo3: every
   triangle goes through the Direct3D HAL to the built-in Glide's
-  `draw_triangle` and the card's registers. In a deterministic run the
-  card draws in software. `video.voodoo.triangles` counts the triangles,
-  and `bus_writes`, `write_runs` and `run_writes` the register writes
-  that came from the bus one at a time and in runs.
+  `draw_triangle`, which hands it to the card whole, or as register
+  writes while a swap waits. The setup has the card drawn in software.
+  `video.voodoo.triangles` counts the triangles, `whole_triangles` those
+  handed over whole, and `bus_writes`, `write_runs` and `run_writes` the
+  register writes that came from the bus one at a time and in runs.
 
 ### Results
 

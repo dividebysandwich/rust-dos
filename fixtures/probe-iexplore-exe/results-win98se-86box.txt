@@ -1,0 +1,44 @@
+RegOpenKeyExA(HKLM, "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\iexplore.exe") = 0
+  "" type 1 size 34 "C:\PROGRA~1\INTERN~1\iexplore.exe"
+  "Path" type 1 size 22 "C:\PROGRA~1\INTERN~1;"
+  RegEnumValueA(2) = 259
+App Paths default = "C:\PROGRA~1\INTERN~1\iexplore.exe"
+GetFileAttributesA("C:\PROGRA~1\INTERN~1\iexplore.exe") = 00000020
+  GetFileVersionInfoSizeA = 1580, error 0
+  file 5.0.2614.3500 product 5.0.2614.3500
+  flags mask 0000003F flags 00000000 os 00040004 type 00000001 subtype 00000000
+  translation 0409 04B0
+  ProductName: 46 characters, "DirectShow": no
+GetFileAttributesA("C:\Program Files\Internet Explorer") = 00000010
+GetShortPathNameA = 20 "C:\PROGRA~1\INTERN~1"
+GetFileAttributesA("C:\Program Files\Internet Explorer\IEXPLORE.EXE") = 00000020
+  GetFileVersionInfoSizeA = 1580, error 0
+  file 5.0.2614.3500 product 5.0.2614.3500
+  flags mask 0000003F flags 00000000 os 00040004 type 00000001 subtype 00000000
+  translation 0409 04B0
+GetFileAttributesA(Plugins) = 00000010
+SearchPathA(NULL, "IEXPLORE.EXE") = 0
+CreateProcessA("<App Paths default> C:\IEPROBE\PAGE.HTM") = 1, error 0
+  still running after 15 s
+  window IEFrame visible
+  browser windows: 1
+  after WM_CLOSE: ended, exit code 00000000
+ShellExecuteExA("IEXPLORE.EXE", page) = 1, error 0, hInstApp 12495, hProcess set
+  still running after 15 s
+  window IEFrame visible
+  browser windows: 1
+  after WM_CLOSE: ended, exit code 00000000
+RegOpenKeyExA(HKCR, "CLSID\{05589FA1-C356-11CE-BF01-00AA0055595A}") = 0
+  "" type 1 size 26
+  RegEnumValueA(1) = 259
+RegOpenKeyExA(HKCR, "CLSID\{05589FA1-C356-11CE-BF01-00AA0055595A}\InprocServer32") = 0
+  "" type 1 size 28 "C:\WINDOWS\SYSTEM\msdxm.ocx"
+  "ThreadingModel" type 1 size 10 "Apartment"
+  RegEnumValueA(2) = 259
+GetFileAttributesA("C:\WINDOWS\SYSTEM\msdxm.ocx") = 00000020
+  GetFileVersionInfoSizeA = 908, error 0
+  file 6.1.5.217 product 6.1.5.217
+  flags mask 0030003F flags 00000000 os 00000004 type 00000002 subtype 00000000
+  translation 0409 04E4
+  ProductName: 10 characters, "DirectShow": yes
+done

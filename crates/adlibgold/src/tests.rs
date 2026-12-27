@@ -355,18 +355,27 @@ fn surround_adds_an_echo() {
 
 /// A saved card loads back into one of the same make.
 #[test]
-fn state_round_trip() {
+fn restored_fifo_plays_the_saved_byte_on_the_left() {
     let mut rig = Rig::new(AdlibGoldConfig::default());
     rig.set_control(0x09, 0xA0);
     rig.mma(0, 0x0B, 0x12);
     let mut w = rust_dos_savestate::Writer::new();
     rig.card.save(&mut w);
-    let mut other = AdlibGold::new(AdlibGoldConfig::default(), None, 0);
+    let mut other = Rig::new(AdlibGoldConfig::default());
     other
+        .card
         .load(&mut rust_dos_savestate::Reader::new(&w.buf))
         .unwrap();
-    assert_eq!(other.registers()[0x09], 0xA0);
-    assert_eq!(other.mma.channels[0].fifo_len(), 1);
+    assert_eq!(other.get_control(0x09), 0xA0);
+    assert_eq!(other.card.mma.channels[0].fifo_len(), 1);
+    // Full volume and 11.025 kHz PCM on the left. The saved byte
+    // supplies the high eight bits of the fourth mixer frame.
+    other.mma(0, 0x0C, 0);
+    other.mma(0, 0x0A, 0xFF);
+    other.mma(0, 0x09, 0x37);
+    other.run_to_frame(4);
+    assert_eq!(other.card.mma.out[3], (0x1200, 0));
+    assert_eq!(other.card.mma.channels[0].fifo_len(), 0);
     let mut plain = AdlibGold::new(
         AdlibGoldConfig {
             surround: false,

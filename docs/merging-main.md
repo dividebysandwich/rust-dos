@@ -4,8 +4,8 @@ How to resolve conflicts with main: which clashes to look for, when a
 resolution needs a local build, and the steps for a save-state version
 both sides raised. Step 4 of "A pull request's lifecycle" in
 [AGENTS.md](../AGENTS.md) says when to check for conflicts and who
-merges main. For outside code, "Outside code needs approval for each
-commit" there comes first.
+merges main. For outside code, "Outside code needs approval once per
+session" there comes first.
 
 Main moves on while a pull request is in draft, so AGENTS.md asks for
 the check before it is marked ready. GitHub's `mergeable` reads
@@ -19,7 +19,14 @@ the merged code around each conflict for these before pushing:
 
 - two imports of one name;
 - two items or two match arms for the same thing;
-- one side's call to what the other side renamed.
+- one side's call to what the other side renamed;
+- entries both sides added at the end of one built-in DLL's or 16-bit
+  module's table: main's stay first and the branch's go after them, in
+  the Rust table and in `src/win32/stub_tables.txt` alike, as saved
+  states keep main's ids ("Function tables only grow at their ends" in
+  [builtin-windows-architecture.md](builtin-windows-architecture.md)).
+  CI's table check, early in the linux-aarch64 test job, compares the
+  tables with main's file too, and shows a wrong order within minutes.
 
 Fix the branch if CI fails.
 

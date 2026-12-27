@@ -1,0 +1,73 @@
+# The Flatpak of rust-dos, which build.sh beside this file builds from the
+# Linux -compat tarball of the release workflow: the same programs, with
+# munt compiled here for the MT-32, as users can't add it to the sandbox.
+id: io.github.dividebysandwich.rust-dos
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+command: rust-dos
+separate-locales: false
+rename-desktop-file: rust-dos.desktop
+rename-icon: rust-dos
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --socket=pulseaudio
+  # The GPU, gamepads and joysticks, and ALSA's MIDI ports.
+  - --device=all
+  # LAN rooms, the network card, ROM downloads and RetroAchievements.
+  - --share=network
+  # Games are opened by their paths, wherever they are: on the command
+  # line, in game profiles and dropped onto the window. This includes
+  # /media and /run/media, where a Steam Deck's SD card is.
+  - --filesystem=host
+  # The window's application ID, by which desktops find its icon.
+  - --env=SDL_APP_ID=io.github.dividebysandwich.rust-dos
+
+cleanup:
+  - /include
+  - /lib/cmake
+  - /lib/pkgconfig
+
+modules:
+  - name: munt
+    buildsystem: cmake-ninja
+    subdir: mt32emu
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -Dlibmt32emu_SHARED=ON
+      - -DBUILD_TESTING=OFF
+    post-install:
+      - install -Dm644 ../COPYING.LESSER.txt ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/mt32emu-LICENSE.txt
+    sources:
+      # The version the Windows packages ship (rust.yml).
+      - type: archive
+        url: https://github.com/munt/munt/archive/refs/tags/munt_2_8_2.tar.gz
+        sha256: ca0a2b881207a88d10c511c441bcf4f7a9fd591bea630032662f02bcb51b1b5d
+
+  - name: rust-dos
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 -t ${FLATPAK_DEST}/bin rust-dos rust-dos-relay
+      # Where the program's runpath finds it, before the runtime's older one.
+      - install -Dm644 -t ${FLATPAK_DEST}/lib/rust-dos lib/libSDL3.so.0
+      - install -Dm644 -t ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID} LICENSE THIRD-PARTY-NOTICES SDL3-LICENSE.txt
+      - install -Dm644 -t ${FLATPAK_DEST}/share/doc/rust-dos README.md TUTORIALS.md REFERENCE.md CONFIGURATION.md
+      - install -Dm644 -t ${FLATPAK_DEST}/share/applications rust-dos.desktop
+      - desktop-file-edit --set-key=StartupWMClass --set-value=${FLATPAK_ID} ${FLATPAK_DEST}/share/applications/rust-dos.desktop
+      - install -Dm644 -t ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps rust-dos.png
+      - install -Dm644 -t ${FLATPAK_DEST}/share/metainfo ${FLATPAK_ID}.metainfo.xml
+    sources:
+      # build.sh puts these beside its copy of this file.
+      - type: archive
+        path: rust-dos.tar.gz
+      - type: file
+        path: rust-dos.desktop
+      - type: file
+        path: rust-dos.png
+      - type: file
+        path: io.github.dividebysandwich.rust-dos.metainfo.xml

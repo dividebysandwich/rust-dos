@@ -1,0 +1,26 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/MW4Mercs.exe": "d6f1203562a3c87ba209ca93a9ebcd19",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/MW4MERCS.ICD": "d70af4ba09ec27d28f043a751c9c5d9c",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/MW4Stats.dll": "ae346f9f036889ec0e085b9067a2083d",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/autoconfig_MERCS.exe": "f47909d5ba688c8df9f28675b8a6e208",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/MissionLang_MERCS.dll": "e3cca78cfefe9d1218062e04a246a027",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/ScriptStrings_MERCS.dll": "776df2ed0d173a140cf951d0ba2762b5",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/drvmgt.dll": "c4a0e778a5bc890710eecf20f2381031",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/Cdac14ba.dll": "7dcc96b5713da313b73400cbc64c13d6",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/dplayerx.dll": "35e7fef60d1bb3f22c280159d309fb38",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/clcd16.dll": "97d56b02f74f6b49dc04dec91baa8b68",
+   "Program Files/Microsoft Games/Mechwarrior Mercenaries/clcd32.dll": "4ef8e2622c92d9b0491271b547bf9766",
+   "REGISTRY.REG": "e2b6aaae8e896ab55eb400cf3606e382",
+   "WINDOWS/FONTS/ABAEXBC.TTF": "72b7b80a3cc1f88448c63cbadbc3b9b6",
+   "WINDOWS/FONTS/ARLRDBD.TTF": "b127ac4f613daedfd08210cad1a7014b",
+   "WINDOWS/FONTS/MICROSBE.TTF": "849cdd1d24ebd3112f7104dea8288f24",
+   "WINDOWS/FONTS/verdref.ttf": "717ffac1e1cec15597f0d94026c569ef"
+  },
+  "disc": {
+   ".": "86f7e37a91aa0af77eea838110c962a6",
+   "MechWarrior 4 - Mercenaries (USA) (Disc 1).bin": "040e493f94e986c93817f2d11ef78465"
+  }
+ }
+}

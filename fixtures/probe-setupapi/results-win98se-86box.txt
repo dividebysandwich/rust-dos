@@ -1,0 +1,194 @@
+SetupOpenInfFileA(missing) = INVALID, error 00000002, line 77
+SetupOpenInfFileA(TEST.INF, relative) = INVALID, error 00000002
+SetupOpenInfFileA(TEST.INF) = handle, error 00000000, line 77
+SetupFindFirstLineA(First, NULL) = 1, error 00000000
+ line 0
+  fields 6: [0] "key1" (5) [1] "one" (4) [2] "two, three" (11) [3] "Probe" (6) [4] "C:\WINDOWS\SYSTEM\x.dll" (24) [5] "%49000%\y" (10) [6] "a, b" (5) [7] fails, error 00000000
+  text 1 "one,two, three,Probe,C:\WINDOWS\SYSTEM\x.dll,%49000%\y,a, b" (60)
+ line 1
+  fields 2: [0] fails, error 00000000
+  text 1 "nokey,field2" (13)
+ line 2
+  fields 1: [0] "key2" (5) [1] "" (1) [2] fails, error 00000000
+  text 1 "" (1)
+ line 3
+  fields 1: [0] "quoted key" (11) [1] "value" (6) [2] fails, error 00000000
+  text 1 "value" (6)
+ line 4
+  fields 2: [0] "spaced" (7) [1] "a  b" (5) [2] "c" (2) [3] fails, error 00000000
+  text 1 "a  b,c" (7)
+ line 5
+  fields 1: [0] "Key1" (5) [1] "second" (7) [2] fails, error 00000000
+  text 1 "second" (7)
+ line 6
+  fields 3: [0] "percent" (8) [1] "100%" (5) [2] "%unknown%" (10) [3] "C:\SAPROBE" (11) [4] fails, error 00000000
+  text 1 "100%,%unknown%,C:\SAPROBE" (26)
+ SetupFindNextLine = 0, error E0000102
+SetupFindFirstLineA(Empty, NULL) = 0, error E0000102
+SetupFindFirstLineA(Missing, NULL) = 0, error E0000102
+SetupFindFirstLineA(First, KEY1) = 1, error 00000000, line 0
+  fields 6: [0] "key1" (5) [1] "one" (4) [2] "two, three" (11) [3] "Probe" (6) [4] "C:\WINDOWS\SYSTEM\x.dll" (24) [5] "%49000%\y" (10) [6] "a, b" (5) [7] fails, error 00000000
+  text 1 "one,two, three,Probe,C:\WINDOWS\SYSTEM\x.dll,%49000%\y,a, b" (60)
+  SetupFindNextMatchLineA = 1, error 00000000
+  fields 1: [0] "Key1" (5) [1] "second" (7) [2] fails, error 00000000
+  text 1 "second" (7)
+SetupFindFirstLineA(First, spaced) = 1, error 00000000, line 4
+  fields 2: [0] "spaced" (7) [1] "a  b" (5) [2] "c" (2) [3] fails, error 00000000
+  text 1 "a  b,c" (7)
+  SetupFindNextMatchLineA = 0, error E0000102
+SetupFindFirstLineA(First, quoted key) = 1, error 00000000, line 3
+  fields 1: [0] "quoted key" (11) [1] "value" (6) [2] fails, error 00000000
+  text 1 "value" (6)
+  SetupFindNextMatchLineA = 0, error E0000102
+SetupFindFirstLineA(First, nothere) = 0, error E0000102
+SetupFindFirstLineA(Missing, key1) = 0, error E0000102
+SetupGetLineByIndexA(First, 2) = 1, error 00000000
+  fields 1: [0] "key2" (5) [1] "" (1) [2] fails, error 00000000
+  text 1 "" (1)
+SetupGetLineByIndexA(First, 99) = 0, error E0000102
+SetupGetLineByIndexA(Missing, 0) = 0, error E0000102
+SetupGetLineTextA(First, key1) = 1 "one,two, three,Probe,C:\WINDOWS\SYSTEM\x.dll,%49000%\y,a, b" (60), error 00000000
+SetupGetLineTextA(size 3) = 0 (60), error 0000007A, buffer "unchanged"
+SetupGetLineTextA(NULL, 0) = 1 (60), error 00000000
+SetupGetLineTextA(First, nothere) = 0 (0), error E0000102
+SetupGetStringFieldA(1, size 2) = 0 (4), error 0000007A, buffer "unchanged"
+SetupGetStringFieldA(1, NULL) = 1 (4), error 00000000
+SetupSetDirectoryIdA(49000) = 1, error 00000000
+SetupFindFirstLineA(First, key1) = 1, error 00000000, line 0
+  fields 6: [0] "key1" (5) [1] "one" (4) [2] "two, three" (11) [3] "Probe" (6) [4] "C:\WINDOWS\SYSTEM\x.dll" (24) [5] "C:\SAPROBE\DEST\y" (18) [6] "a, b" (5) [7] fails, error 00000000
+  text 1 "one,two, three,Probe,C:\WINDOWS\SYSTEM\x.dll,C:\SAPROBE\DEST\y,a, b" (68)
+  SetupFindNextMatchLineA = 1, error 00000000
+  fields 1: [0] "Key1" (5) [1] "second" (7) [2] fails, error 00000000
+  text 1 "second" (7)
+SetupSetDirectoryIdA(5) = 0, error 00000057
+SetupOpenAppendInfFileA(NULL) = 0, error 0000000D
+SetupOpenAppendInfFileA(missing) = 0, error 00000002
+SetupOpenAppendInfFileA(MORE.INF) = 1, error 00000000
+SetupFindFirstLineA(Extra, NULL) = 1, error 00000000
+ line 0
+  fields 1: [0] "x" (2) [1] "More" (5) [2] fails, error 00000000
+  text 1 "More" (5)
+ SetupFindNextLine = 0, error E0000102
+SetupFindFirstLineA(First, NULL) = 1, error 00000000
+ line 0
+  fields 6: [0] "key1" (5) [1] "one" (4) [2] "two, three" (11) [3] "Probe" (6) [4] "C:\WINDOWS\SYSTEM\x.dll" (24) [5] "C:\SAPROBE\DEST\y" (18) [6] "a, b" (5) [7] fails, error 00000000
+  text 1 "one,two, three,Probe,C:\WINDOWS\SYSTEM\x.dll,C:\SAPROBE\DEST\y,a, b" (68)
+ line 1
+  fields 2: [0] fails, error 00000000
+  text 1 "nokey,field2" (13)
+ line 2
+  fields 1: [0] "key2" (5) [1] "" (1) [2] fails, error 00000000
+  text 1 "" (1)
+ line 3
+  fields 1: [0] "quoted key" (11) [1] "value" (6) [2] fails, error 00000000
+  text 1 "value" (6)
+ line 4
+  fields 2: [0] "spaced" (7) [1] "a  b" (5) [2] "c" (2) [3] fails, error 00000000
+  text 1 "a  b,c" (7)
+ line 5
+  fields 1: [0] "Key1" (5) [1] "second" (7) [2] fails, error 00000000
+  text 1 "second" (7)
+ line 6
+  fields 3: [0] "percent" (8) [1] "100%" (5) [2] "%unknown%" (10) [3] "C:\SAPROBE" (11) [4] fails, error 00000000
+  text 1 "100%,%unknown%,C:\SAPROBE" (26)
+ line 0
+  fields 1: [0] "fromappend" (11) [1] "yes" (4) [2] fails, error 00000000
+  text 1 "yes" (4)
+ SetupFindNextLine = 0, error E0000102
+SetupInitDefaultQueueCallbackEx = context
+SetupOpenFileQueue = queue
+SetupQueueCopyA = 1, error 00000000
+SetupQueueCopyA(missing source) = 1, error 00000000
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 2 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Probe" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\COPY.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\COPY.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\NONE.TXT" source "C:\SAPROBE\NONE.TXT" error 0 p2 0 -> default 1
+  notify COPYERROR (D) context same target "C:\SAPROBE\DEST\NONE.TXT" source "C:\SAPROBE\NONE.TXT" error 2 p2 set -> skip
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\NONE.TXT" source "C:\SAPROBE\NONE.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupCommitFileQueueA = 1, error 00000000
+  C:\SAPROBE\DEST\COPY.TXT: attributes 00000020
+  C:\SAPROBE\DEST\NONE.TXT: attributes FFFFFFFF
+SetupCloseFileQueue = 1, error 00000000
+SetupCommitFileQueueA(empty) = 1, error 00000000
+SetupInstallFromInfSectionA(Commands, 1) = 1, error 00000000
+SetupInstallFromInfSectionA(Commands, 2) = 1, error 00000000
+SetupInstallFromInfSectionA(Commands, 4) = 1, error 00000000
+SetupInstallFromInfSectionA(Commands, 8) = 1, error 00000000
+SetupInstallFromInfSectionA(Commands, 10) = 1, error 00000000
+SetupInstallFromInfSectionA(Commands, 20) = 0, error 000003EC
+SetupInstallFromInfSectionA(Commands, 40) = 0, error 000003EC
+SetupInstallFromInfSectionA(Commands, 80) = 0, error 000003EC
+SetupInstallFromInfSectionA(Commands, 100) = 0, error 000003EC
+SetupInstallFromInfSectionA(Commands, 200) = 0, error 000003EC
+SetupInstallFromInfSectionA(Commands, 400) = 0, error 000003EC
+SetupInstallFromInfSectionA(Commands, 800) = 0, error 000003EC
+SetupInstallFromInfSectionA(Install, REGISTRY) = 1, error 00000000
+  Value: type 1 size 12 "Probe value"
+  Num: type 4 size 4 00000005
+  Gone: type 1 size 2 "x"
+  C:\SAPROBE\DEST\INST.TXT: attributes FFFFFFFF
+SetupInstallFromInfSectionA(Install, INIFILES) = 1, error 00000000
+  PROBE.INI [Sect] Key = "Val"
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 1 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Probe" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\INST.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\INST.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupInstallFromInfSectionA(Install, FILES) = 1, error 00000000
+  C:\SAPROBE\DEST\INST.TXT: attributes 00000020
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 1 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Probe" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\INST.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\INST.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupInstallFromInfSectionA(Install, 1F) = 1, error 00000000
+  C:\SAPROBE\DEST\INST.TXT: attributes 00000020
+SetupInstallFromInfSectionA(Commands, 1F) = 1, error 00000000
+SetupInstallFromInfSectionA(Missing, 1F) = 1, error 00000000
+SetupInstallFromInfSectionA(Missing, REGISTRY) = 1, error 00000000
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 4 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "NONE.TXT" desc "Skip" -> skip
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Skip" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\SKIP2.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\SKIP2.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Zip" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\ZIP1.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\ZIP1.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\ZIP2.TXT" source "C:\SAPROBE\ZIP.TX_" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\ZIP2.TXT" source "C:\SAPROBE\ZIP.TX_" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupCommitFileQueueA(skip, zip) = 1, error 00000000
+  C:\SAPROBE\DEST\SKIP1.TXT: attributes FFFFFFFF
+  C:\SAPROBE\DEST\SKIP2.TXT: attributes 00000020
+  C:\SAPROBE\DEST\ZIP1.TXT: attributes 00000020
+  C:\SAPROBE\DEST\ZIP2.TXT: attributes 00000020 size 7 hello 1
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 1 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Probe" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\APP.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\APP.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupInstallFromInfSectionA(Appended, FILES) = 1, error 00000000
+  C:\SAPROBE\DEST\APP.TXT: attributes 00000020
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 1 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE\sub\inner" file "SUBF.TXT" desc "Sub" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\SUB.TXT" source "C:\SAPROBE\sub\inner\SUBF.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\SUB.TXT" source "C:\SAPROBE\sub\inner\SUBF.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupInstallFromInfSectionA(SubInstall, FILES) = 1, error 00000000
+  C:\SAPROBE\DEST\SUB.TXT: attributes 00000020
+closed
+done

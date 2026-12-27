@@ -26,6 +26,10 @@ mod flags;
 mod fpu;
 #[cfg(dynrec)]
 mod helpers;
+// (Only ARM64's code has runs; its tests run everywhere.)
+#[cfg(dynrec)]
+#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+mod ranges;
 #[cfg(dynrec)]
 mod simd;
 #[cfg(dynrec)]
@@ -56,7 +60,7 @@ pub fn usable() -> bool {
     #[cfg(dynrec)]
     {
         static USABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *USABLE.get_or_init(|| codemem::CodeMemory::new(1 << 16).is_ok())
+        *USABLE.get_or_init(|| codemem::CodeMemory::new(1 << 16, 1 << 16).is_ok())
     }
     #[cfg(not(dynrec))]
     false
@@ -65,6 +69,10 @@ pub fn usable() -> bool {
 /// Most instructions in a block.
 #[cfg(dynrec)]
 pub(crate) const MAX_BLOCK: usize = 64;
+/// The FPU instructions a block has at least to be translated for one
+/// stack top (`block::BlockData::fpu_top`), which it checks as it starts.
+#[cfg(dynrec)]
+const KNOWN_TOP_USES: usize = 3;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
@@ -95,6 +103,19 @@ pub struct Calls {
     pub smc_check: u64,
     /// The FPU handlers' code (`helpers::fpu_helper`).
     pub fpu: u64,
+    /// Traps into the built-in Windows (`helpers::win32_call`), and those
+    /// of them after which the block stopped.
+    pub win32: u64,
+    pub win32_left: u64,
+    /// OpenGL's calls done without that (`helpers::jit_direct`), and
+    /// those of the same functions that it left to `win32_call`, which
+    /// `win32` counts too.
+    pub win32_direct: u64,
+    pub win32_declined: u64,
+    /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
+    /// whose code loads it since the last one (`block::SUM_PATCHES`).
+    pub sum_patches: u64,
+    pub sums_left: u64,
 }
 
 /// Counts for the statistics.
@@ -110,6 +131,11 @@ pub struct DynStats {
     pub live_blocks: u64,
     pub code_bytes: u64,
     pub links: u64,
+    /// Instructions decoded for the blocks translated, and the block
+    /// starts looked at to find where a block stops
+    /// (`Engine::stop_for`).
+    pub decoded: u64,
+    pub scanned: u64,
     /// Times all translated code was thrown away.
     pub flushes: u64,
     /// Blocks run from the execution loop, and the instructions the
@@ -127,7 +153,7 @@ pub struct DynStats {
     /// Exits of translated code, by their code (`helpers::EXIT_*`), and
     /// the returns among them that went to a place none of their links
     /// had (`RETURN_MISS`).
-    pub exits: [u64; 16],
+    pub exits: [u64; 17],
     pub return_misses: u64,
 }
 
@@ -136,10 +162,12 @@ pub struct DynStats {
 /// of RAM, and `bits`, the block's mode with the `ENV_*` bits. None of
 /// these change within a block or a chain of linked blocks: paging (CR0)
 /// and CPL change only in instructions that end a block without a link,
-/// and the A20 gate stops the block after the port access that changed it.
-/// A block goes on after a segment load, checking the segment's accesses as
-/// if it weren't flat, and takes its links only where the segments are
-/// flat as they were (`helpers::jit_fallback` notes them in `JitCtx::flat`).
+/// the A20 gate stops the block after the port access that changed it, and
+/// so does a call of the built-in Windows that changed any of them
+/// (`helpers::win32_call`). A block goes on after a segment load, checking
+/// the segment's accesses as if it weren't flat, and takes its links only
+/// where the segments are flat as they were (`helpers::jit_fallback` notes
+/// them in `JitCtx::flat`).
 #[cfg(dynrec)]
 #[derive(Clone, Copy, Debug)]
 pub struct Env {
@@ -149,6 +177,17 @@ pub struct Env {
     /// (`profile::Loc`), which its code stores in `profile::WORD` as it is
     /// entered.
     pub profile: Option<u64>,
+    /// The FPU's control word as the block is translated, or with the upper
+    /// byte of one it ran with before (`engine::Several`). It picks which
+    /// rounding of a sum the code has inline (`x64::Gen::fpu_sum`), and
+    /// isn't part of the block's key: the code checks the control word as
+    /// it runs, and takes the exact routine where it differs.
+    pub fpu_control: u16,
+    /// The code's bytes can be changed later (`CodeMemory::patchable`): the
+    /// ARM64 code has the sum of its chunks' generations in itself
+    /// (`BlockData::sum_at`).
+    #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+    pub patch: bool,
 }
 
 /// Paging is on.
@@ -179,15 +218,47 @@ pub const ENV_PLAIN: u32 = 1 << 16;
 /// every offset in its limits (any base).
 #[cfg(dynrec)]
 pub const ENV_BIG: u32 = 1 << 24;
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits.
+/// Every EIP is in CS's limit (4 GB), whatever CS's base and rights are: a
+/// block needs no check of it, nor does a jump.
 #[cfg(dynrec)]
-pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24;
+pub const ENV_CS_4G: u32 = 1 << 14;
+/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits, and `ENV_CS_4G`.
+#[cfg(dynrec)]
+pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24 | ENV_CS_4G;
 
 /// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg`.
+/// `seg`, and CS's `ENV_CS_4G`.
 #[cfg(dynrec)]
 pub const fn seg_env_mask(seg: crate::cpu::Seg) -> u32 {
-    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32
+    let own = if matches!(seg, crate::cpu::Seg::CS) { ENV_CS_4G } else { 0 };
+    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32 | own
+}
+
+/// Whether blocks of the mode `mode` (`Key::mode`) may hold traps into
+/// the built-in Windows: 32-bit code in protected mode at privilege level
+/// 3, where its DLLs' stubs run (`win32::in_stub_page`).
+#[cfg(dynrec)]
+const fn holds_traps(mode: u32) -> bool {
+    mode & (1 | ENV_USER | ENV_REAL | ENV_V86) == 1 | ENV_USER
+}
+
+/// Whether the interpreter runs the emulator service trap at `phys_ip`
+/// (`exec::is_service_trap`), which no block starts with: all but the
+/// calls of the built-in Windows that a block can hold (`holds_traps`,
+/// `code32` being the code's size).
+#[cfg(dynrec)]
+pub(crate) fn trap_for_interpreter(cpu: &Cpu, phys_ip: usize, code32: bool) -> bool {
+    let ram = cpu.bus.ram();
+    crate::exec::is_service_trap(ram, phys_ip)
+        && !(code32
+            && cpu.cpl == 3
+            && cpu.pm()
+            && block::is_win32_trap(&ram[phys_ip..(phys_ip | 0xFFF) + 1]))
+}
+
+#[cfg(not(dynrec))]
+pub(crate) fn trap_for_interpreter(cpu: &Cpu, phys_ip: usize, _: bool) -> bool {
+    crate::exec::is_service_trap(cpu.bus.ram(), phys_ip)
 }
 
 /// The `ENV_*` bits of the CPU now.
@@ -211,15 +282,14 @@ pub fn env_bits(cpu: &Cpu) -> u32 {
     bits
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of the segment registers
-/// now.
+/// The `ENV_FLAT_ALL` bits of the segment registers now.
 #[cfg(dynrec)]
 pub fn flat_bits(cpu: &Cpu) -> u32 {
     crate::cpu::Seg::ALL.iter().fold(0, |bits, &seg| bits | flat_bit(cpu, seg))
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg` now.
+/// The `ENV_FLAT_ALL` bits of segment register `seg` now
+/// (`seg_env_mask`'s).
 #[cfg(dynrec)]
 #[inline]
 pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
@@ -228,7 +298,10 @@ pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
     let plain = c.lo == 0 && c.rights & (RIGHT_READ | RIGHT_WRITE) == RIGHT_READ | RIGHT_WRITE;
     let big = plain && c.hi == u32::MAX;
     let flat = big && c.base == 0;
-    ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32
+    let bits = ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32;
+    // (A code segment is never writable in protected mode, so never plain.)
+    let cs_4g = seg == crate::cpu::Seg::CS && c.limit == u32::MAX;
+    bits | if cs_4g { ENV_CS_4G } else { 0 }
 }
 
 /// What `DynState::run` did.
@@ -417,6 +490,9 @@ mod engine {
         code: *const u8,
         /// Bytes of the code.
         len: usize,
+        /// Its cold part (see `codemem`), and that part's bytes.
+        cold: *const u8,
+        cold_len: usize,
         /// Which translation this is: the index and the code's place are
         /// reused when blocks go.
         serial: u64,
@@ -495,6 +571,27 @@ mod engine {
         flushes: u64,
     }
 
+    /// The blocks that start in a physical page (`Engine::starts`), by
+    /// where they start and their index, in that order, and the most bytes
+    /// in the page any of them held: a block that starts further back
+    /// than that can't hold a place.
+    #[derive(Default)]
+    struct Starts {
+        list: Vec<(u32, u32)>,
+        longest: u32,
+    }
+
+    /// What a block ran with several of (`EXIT_TOP`), so that it isn't
+    /// translated for one: stack tops of the FPU, or precisions and ways to
+    /// round. For those, the upper byte of the control word whose sums its
+    /// code has inline then: the one it was translated for before, as the
+    /// other may be rare, unless only the other has inline sums.
+    #[derive(Clone, Copy, Default)]
+    struct Several {
+        tops: bool,
+        rounding: Option<u8>,
+    }
+
     pub struct Engine {
         mem: CodeMemory,
         pending: Option<Pending>,
@@ -510,14 +607,20 @@ mod engine {
         /// The blocks of keys' slots.
         front: Box<[Front]>,
         /// Places returns and indirect calls went to, for all blocks
-        /// (`Return`, at a fixed address the code has), and the index + 1
-        /// of the block each leads to (0 for none).
+        /// (`Return`, at a fixed address the code has; `jit_return`
+        /// writes them too). The block an entry leads to starts at the
+        /// entry's EIP, so retiring it clears that entry alone.
         returns: Box<[Return]>,
-        return_blocks: Box<[u32]>,
         /// Per physical page, how often each byte was poked: changed where
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
+        /// The keys of blocks that ran with several stack tops of the FPU
+        /// or several ways to round.
+        any_top: HashMap<Key, Several, std::hash::BuildHasherDefault<KeyHasher>>,
+        /// The blocks that start in each physical page, to find where a
+        /// block that starts inside another stops (`Engine::stop_for`).
+        starts: HashMap<u32, Starts>,
         /// The timer deadline a block didn't fit before: the interpreter
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
@@ -533,27 +636,20 @@ mod engine {
 
     impl Engine {
         pub fn new(model: CpuModel, ram_len: u32, code_size: usize) -> std::io::Result<Self> {
-            let mut mem = CodeMemory::new(code_size)?;
+            let mut mem = CodeMemory::new(code_size, backend::PIECE)?;
             let tramp = backend::trampoline();
             let base = mem.add(&tramp.bytes).expect("room for the trampoline") as usize;
             mem.keep();
             // SAFETY: `enter` is the trampoline's entry, whose signature
             // `Enter` is.
             let enter = unsafe { std::mem::transmute::<usize, backend::Enter>(base + tramp.enter) };
-            let returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
+            let mut returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
             let mut ctx = Box::new(JitCtx::new(base + tramp.exit));
             ctx.fpu[4] = base + tramp.addsub;
-            // Upper memory read and written without the helpers' calls.
-            #[cfg(target_arch = "aarch64")]
-            {
-                ctx.dev[0] = base + tramp.dev_read;
-                ctx.dev[1] = base + tramp.dev_write;
-            }
-            #[cfg(target_arch = "x86_64")]
             for (thunk, at) in ctx.thunks.iter_mut().zip(tramp.thunks) {
                 *thunk = base + at;
             }
-            ctx.returns = returns.as_ptr();
+            ctx.returns = returns.as_mut_ptr();
             Ok(Engine {
                 mem,
                 pending: None,
@@ -565,8 +661,9 @@ mod engine {
                 none: vec![None; 1 << NONE_BITS].into_boxed_slice(),
                 front: vec![Front::EMPTY; 1 << FRONT_BITS].into_boxed_slice(),
                 returns,
-                return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
+                any_top: Default::default(),
+                starts: HashMap::new(),
                 stepping_to: None,
                 model,
                 ram_len,
@@ -580,11 +677,12 @@ mod engine {
             self.blocks.clear();
             self.free.clear();
             self.map.clear();
+            self.starts.clear();
             self.none.fill(None);
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
-            self.return_blocks.fill(0);
             self.pokes.clear();
+            self.any_top.clear();
             self.mem.clear();
             stats.flushes += 1;
             stats.live_blocks = 0;
@@ -677,8 +775,25 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
-            let mut data =
-                BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
+            let stop = if single {
+                None
+            } else {
+                self.stop_for(key, ram, page_gen, &mut stats.scanned)
+            };
+            let decoded = &mut stats.decoded;
+            let mut data = BlockData::build(
+                at,
+                ram,
+                page_gen,
+                max,
+                pokes,
+                backend::TAIL,
+                next,
+                stop,
+                holds_traps(key.mode),
+                side,
+                decoded,
+            )?;
             // 16-bit code with 32-bit operands or addresses was written
             // for a 386 (`Cpu::code386`), as the interpreter counts where
             // it decodes. The block keeps its count for when it is found
@@ -728,6 +843,33 @@ mod engine {
                     data.live_imms = live.into_boxed_slice();
                 }
             }
+            // A block with several FPU instructions is translated for the
+            // stack top as it is now, unless it ran with others before: a
+            // check as it starts, instead of a load of the stack top and
+            // the registers' numbers worked out for each. The same goes
+            // for the control word's precision and rounding, where one of
+            // its operations depends on them before the block changes them
+            // or a handler may.
+            // (Not 16-bit code, which another translation would count again
+            // in `Cpu::code386`.)
+            let several = self.any_top.get(&key).copied().unwrap_or_default();
+            if backend::KNOWN_TOP && at.code32 && !several.tops {
+                let fpu =
+                    |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
+                if items.iter().flatten().filter(fpu).count() >= KNOWN_TOP_USES {
+                    data.fpu_top = Some(cpu.fpu_top as u8 & 7);
+                    let rounding = (cpu.fpu_control >> 8) as u8;
+                    let mut uops = items
+                        .iter()
+                        .map_while(|item| item.as_ref())
+                        .flatten()
+                        .take_while(|uop| !matches!(uop, super::uop::Uop::FSetControl { .. }));
+                    // (`ccmp` has 5 bits for it.)
+                    if several.rounding.is_none() && rounding < 32 && uops.any(super::uop::rounds) {
+                        data.fpu_rounding = Some(rounding);
+                    }
+                }
+            }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
             let mut data = NonNull::from(Box::leak(Box::new(data)));
             // SAFETY: just made, and owned by the block from here on.
@@ -735,16 +877,25 @@ mod engine {
                 let mode = crate::profile::Mode::of(cpu.pe(), cpu.v86(), key.mode & 1 != 0);
                 crate::profile::Loc::guest(crate::profile::Engine::Jit, mode, cpu.cs(), key.eip).0
             });
-            let env = Env { ram_len: self.ram_len, bits: key.mode, profile };
-            let code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
-            let base = match self.mem.add(&code.bytes) {
-                Some(base) => base,
+            let env = Env {
+                ram_len: self.ram_len,
+                bits: key.mode,
+                profile,
+                fpu_control: several
+                    .rounding
+                    .map_or(cpu.fpu_control, |r| (r as u16) << 8 | cpu.fpu_control & 0xFF),
+                patch: self.mem.patchable(),
+            };
+            let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
+            let (hot_len, cold_len) = code.parts();
+            let (base, cold) = match self.mem.place(hot_len, cold_len) {
+                Some(at) => at,
                 None => {
                     // Full: start over (nothing translated is running). A
                     // block too big for all of it isn't translated.
                     self.flush(stats);
-                    match self.mem.add(&code.bytes) {
-                        Some(base) => base,
+                    match self.mem.place(hot_len, cold_len) {
+                        Some(at) => at,
                         None => {
                             drop(unsafe { Box::from_raw(data.as_ptr()) });
                             return None;
@@ -752,18 +903,32 @@ mod engine {
                     }
                 }
             };
+            if cold_len != 0 {
+                code.place(cold as usize - base as usize - hot_len);
+            }
+            let (hot_bytes, cold_bytes) = code.bytes.split_at(hot_len);
+            self.mem.write(base, hot_bytes);
+            if cold_len != 0 {
+                self.mem.write(cold, cold_bytes);
+            }
             let index = self.free.pop().unwrap_or(self.blocks.len() as u32);
             if let Some(map) = &mut self.perf_map {
                 use std::io::Write;
                 // SAFETY: just made.
                 let d = unsafe { data.as_ref() };
-                let _ = writeln!(map, "{:x} {:x} block_{:05X}_{:X}_{}", base as usize, code.bytes.len(), d.phys, d.eip, d.count());
+                let _ = writeln!(map, "{:x} {:x} block_{:05X}_{:X}_{}", base as usize, hot_len, d.phys, d.eip, d.count());
+                if cold_len != 0 {
+                    let _ = writeln!(map, "{:x} {:x} cold_{:05X}_{:X}_{}", cold as usize, cold_len, d.phys, d.eip, d.count());
+                }
                 // With `RUST_DOS_JIT_DUMP` a directory, the block's guest
                 // and host code too, to disassemble.
                 if let Some(dir) = std::env::var_os("RUST_DOS_JIT_DUMP") {
                     let name = std::path::Path::new(&dir).join(format!("block_{:05X}_{:X}", d.phys, d.eip));
                     let _ = std::fs::write(name.with_extension("guest"), &d.bytes);
-                    let _ = std::fs::write(name.with_extension("host"), &code.bytes);
+                    let _ = std::fs::write(name.with_extension("host"), hot_bytes);
+                    if cold_len != 0 {
+                        let _ = std::fs::write(name.with_extension("cold"), cold_bytes);
+                    }
                 }
             }
             {
@@ -778,6 +943,10 @@ mod engine {
                 data.sites = code.sites.into_boxed_slice();
                 data.id = index;
                 data.lag = code.lag;
+                if let Some([at, lit]) = code.sum {
+                    data.sum_at = base as usize + at;
+                    data.sum_lit = base as usize + lit;
+                }
                 if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
                     page.translated += 1;
                 }
@@ -790,7 +959,9 @@ mod engine {
             let block = Block {
                 key,
                 code: base,
-                len: code.bytes.len(),
+                len: hot_len,
+                cold,
+                cold_len,
                 serial: stats.blocks,
                 data,
                 backlinks: Vec::new(),
@@ -804,8 +975,65 @@ mod engine {
                 self.blocks[index as usize] = Some(block);
             }
             self.map.insert(key, index);
+            // SAFETY: owned by the block, which is live.
+            let len = unsafe { self.blocks[index as usize].as_ref().unwrap().data.as_ref() }.len;
+            let page = self.starts.entry(key.phys >> 12).or_default();
+            let at = page.list.partition_point(|&start| start < (key.phys, index));
+            page.list.insert(at, (key.phys, index));
+            page.longest = page.longest.max(len);
             self.front[key.index()] = Front { key, index: index + 1, code: base };
             Some(index)
+        }
+
+        /// Where a block for `key` stops: before the next place a block
+        /// starts in its page, if it starts inside another block of its
+        /// mode, else where it would anyway (None).
+        ///
+        /// Execution comes back to the middle of a block's code after the
+        /// interpreter ran up to a timer deadline the block didn't fit
+        /// before, and when Windows switches back to a thread, or an
+        /// interrupt returns, at whatever instruction it was at. A block
+        /// from there would hold the same code as the block around it, up
+        /// to `MAX_BLOCK` instructions of it, and over time one would start
+        /// at almost every instruction of a program's busy code, many times
+        /// the memory of the code once: IGI 2's sound thread, decoding MP3
+        /// in long runs of x87 code, filled the code memory every minute
+        /// or two, and threw all the blocks away (#3912). Stopped at the
+        /// next block, such blocks divide the code between them instead.
+        ///
+        /// Only blocks whose bytes are as translated count
+        /// (`BlockData::current`). The blocks of code that other code was
+        /// loaded over stay until they run again or all blocks are thrown
+        /// away, and the new code would be cut where they started. A loop
+        /// that goes back to the new block's first instruction keeps its
+        /// whole code (`BlockData::build`).
+        fn stop_for(&self, key: Key, ram: &[u8], page_gen: &[u32], scanned: &mut u64) -> Option<u32> {
+            let page = self.starts.get(&(key.phys >> 12))?;
+            let list = &page.list;
+            let ours = |index: u32| {
+                let block = self.blocks[index as usize].as_ref()?;
+                // SAFETY: owned by the block, which is live.
+                (block.key.mode == key.mode).then_some(unsafe { block.data.as_ref() })
+            };
+            // The blocks that start before it, nearest first, as far back
+            // as the page's longest block reaches. (The bytes are
+            // compared only where they change the answer.)
+            let below = list.partition_point(|&(start, _)| start < key.phys);
+            let reach = |&&(start, _): &&(u32, u32)| key.phys - start < page.longest;
+            let mut near = list[..below].iter().rev().take_while(reach);
+            let inside = near.any(|&(start, index)| {
+                *scanned += 1;
+                ours(index)
+                    .is_some_and(|data| key.phys - start < data.len && data.current(ram, page_gen))
+            });
+            if !inside {
+                return None;
+            }
+            let above = list.partition_point(|&(start, _)| start <= key.phys);
+            list[above..].iter().find_map(|&(start, index)| {
+                *scanned += 1;
+                ours(index).filter(|data| data.current(ram, page_gen)).map(|_| start)
+            })
         }
 
         /// Link block `from` to block `to`, which the execution loop is about
@@ -814,10 +1042,16 @@ mod engine {
         fn link_guarded(&mut self, p: Pending, to: u32, cpu: &Cpu, at: &At) {
             let page = at.lin_ip >> 12;
             let paging = cpu.cr0 & CR0_PG != 0;
+            // The page as the fetch found it. A return within the page the
+            // code runs in was fetched through the code window, so the TLB
+            // may have lost that page (`jit_fetch` takes such a link
+            // without it), or have it elsewhere by now: no link then.
+            let fetched = at.phys_ip as u32 & !0xFFF;
             let phys = if paging {
                 match cpu.tlb.lookup(page, cpu.cpl == 3) {
+                    Some(phys) if phys & cpu.bus.a20_mask() != fetched => return,
                     Some(phys) => phys,
-                    None => return,
+                    None => fetched,
                 }
             } else {
                 0
@@ -839,10 +1073,11 @@ mod engine {
                 // For the other returns there, and this one when its own
                 // links lead elsewhere.
                 let target = self.blocks[to as usize].as_mut().unwrap();
+                // `retire` clears only the entry under the block's own EIP.
+                debug_assert_eq!(target.key.eip, at.eip);
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
                 self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
-                self.return_blocks[i] = to + 1;
             }
         }
 
@@ -899,6 +1134,7 @@ mod engine {
         fn retire(&mut self, index: u32, stats: &mut DynStats) {
             let Some(block) = self.blocks[index as usize].take() else { return };
             self.mem.remove(block.code, block.len);
+            self.mem.remove(block.cold, block.cold_len);
             stats.code_bytes = self.mem.used() as u64;
             for (slot, to) in block.targets.iter().enumerate() {
                 if let Some(to) = *to {
@@ -917,14 +1153,24 @@ mod engine {
                 }
             }
             if block.returned_to {
-                for (i, to) in self.return_blocks.iter_mut().enumerate() {
-                    if *to == index + 1 {
-                        *to = 0;
-                        self.returns[i] = Return::NONE;
-                    }
+                // The table keeps a place under its EIP's low bits, and
+                // the block for it starts there: only that entry can lead
+                // here.
+                let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
+                if self.returns[i].code == block.code as usize {
+                    self.returns[i] = Return::NONE;
                 }
             }
             self.map.remove(&block.key);
+            let page = block.key.phys >> 12;
+            if let Some(starts) = self.starts.get_mut(&page) {
+                if let Ok(at) = starts.list.binary_search(&(block.key.phys, index)) {
+                    starts.list.remove(at);
+                }
+                if starts.list.is_empty() {
+                    self.starts.remove(&page);
+                }
+            }
             let slot = block.key.index();
             if self.front[slot].index == index + 1 {
                 self.front[slot] = Front::EMPTY;
@@ -961,7 +1207,11 @@ mod engine {
             let profiling = cpu.bus.profile.is_some();
             self.ctx.ram = cpu.bus.ram().as_ptr();
             self.ctx.ram_len = cpu.bus.ram().len() as u64;
-            self.ctx.tlb = cpu.tlb.entries_ptr() as *const u8;
+            let tlb = cpu.tlb.entries_ptr() as *const u8;
+            self.ctx.tlb = [
+                tlb,
+                tlb.wrapping_add(crate::cpu::layout::TLB_SET * crate::cpu::layout::TLB_ENTRY_SIZE),
+            ];
             self.ctx.page_gen = cpu.bus.page_gen.as_ptr();
             self.ctx.code_blocks = cpu.bus.code_blocks.as_ptr();
             // (A chain goes on through the execution loop only as the
@@ -974,6 +1224,8 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.count_from(cpu, 0);
+                self.ctx.ready = Default::default();
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
                 let ret = unsafe { (self.enter)(cpu, &mut *self.ctx, code) };
@@ -998,13 +1250,14 @@ mod engine {
                 if let Some(payload) = self.ctx.panic.take() {
                     // Rust code the block called panicked (it went on with
                     // made-up values): nothing it did counts.
+                    cpu.executed = self.ctx.executed(cpu);
                     return Run::Panic(payload);
                 }
                 let (kind, ix) = (ret as u32 & 0xFF, (ret as u32 >> 8 & 0xFF) as usize);
                 // (A far transfer may have gone on in blocks of another
                 // mode: the context has theirs.)
                 mode = self.ctx.mode | mode & 2;
-                stats.exits[kind as usize & 15] += 1;
+                stats.exits[kind as usize] += 1;
                 stats.return_misses += (kind == EXIT_UNLINKED && ix == RETURN_MISS) as u64;
                 // SAFETY: the block the code returned from (the one entered,
                 // or one linked from it) is still alive: nothing retires
@@ -1025,7 +1278,9 @@ mod engine {
                     // ran by the instructions of a block it jumped into:
                     // they wrap here.)
                     cpu.bus.clock.icount = cpu.bus.clock.icount.wrapping_add(data.lag[ix] as u64);
-                    cpu.executed = cpu.executed.wrapping_add(ix as u64 + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64);
+                    cpu.executed = self.ctx.executed(cpu) + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64;
+                } else {
+                    cpu.executed = self.ctx.executed(cpu);
                 }
                 let exited = data.id;
                 let none_ran = cpu.bus.clock.icount == start;
@@ -1060,6 +1315,11 @@ mod engine {
                         };
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: target, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        // A load translates one block after another here: the
+                        // execution loop takes the look that is due (`soundwatch`).
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1069,6 +1329,8 @@ mod engine {
                     }
                     EXIT_ENV => Run::Ran { page },
                     EXIT_DEADLINE | EXIT_LIMIT => {
+                        // (Its links don't set EIP on ARM64.)
+                        cpu.set_eip(data.eip);
                         if kind == EXIT_DEADLINE {
                             stats.deadline += 1;
                             self.stepping_to = Some(cpu.bus.clock.deadline);
@@ -1080,10 +1342,26 @@ mod engine {
                         // TLB (or paging off) just now.
                         if none_ran { Run::Interpret } else { Run::Ran { page } }
                     }
-                    EXIT_STALE => {
-                        stats.stale += 1;
-                        if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
-                            page.stale += 1;
+                    EXIT_STALE | EXIT_TOP => {
+                        cpu.set_eip(data.eip);
+                        if kind == EXIT_TOP {
+                            let block = self.blocks[exited as usize].as_ref().unwrap();
+                            let several = self.any_top.entry(block.key).or_default();
+                            if data.fpu_top != Some(cpu.fpu_top as u8 & 7) {
+                                several.tops = true;
+                            } else {
+                                let now = (cpu.fpu_control >> 8) as u8;
+                                let before = data.fpu_rounding;
+                                several.rounding = before
+                                    .filter(|&r| super::uop::has_inline_sums(r))
+                                    .or(Some(now));
+                            }
+                        } else {
+                            stats.stale += 1;
+                            let profile = cpu.bus.profile.as_mut();
+                            if let Some(page) = profile.and_then(|p| p.code_page(data.phys)) {
+                                page.stale += 1;
+                            }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
                         self.retire(exited, stats);
@@ -1155,6 +1433,9 @@ mod engine {
                         if stats.flushes == flushes {
                             self.link(exited, ix, t);
                         }
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         code = t_code;
                         continue;
                     }
@@ -1193,6 +1474,9 @@ mod engine {
                         let t_mode = t_at.code32 as u32 | mode & 2 | (cpu.stack32() as u32) << 2 | env_bits(cpu);
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: t_at.eip, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1204,7 +1488,7 @@ mod engine {
                     EXIT_WATCHED | EXIT_NEXT_PAGE => {
                         // The interpreter runs whatever is there now (the
                         // block stays for when the bytes are back), or looks
-                        // the next page up for the instruction itself.
+                        // the pages up for the instruction itself.
                         if kind == EXIT_WATCHED {
                             stats.watched += 1;
                         }
@@ -1267,11 +1551,11 @@ mod engine {
             return None;
         }
         let phys_ip = cpu.translated(lin_ip, cpu.cpl == 3)? as usize;
+        let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
         let translatable = (phys_ip & !0xFFF) + 0x1000 <= cpu.bus.ram().len()
             && phys_ip >> 12 != crate::mouse::CALLBACK_STUB >> 12
             && !cpu.in_shell_code()
-            && !crate::exec::is_service_trap(cpu.bus.ram(), phys_ip);
-        let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
+            && !super::trap_for_interpreter(cpu, phys_ip, code32);
         translatable.then_some(At { eip, lin_ip, cs_limit: cs.limit, code32, phys_ip, cacheable: true, in_window: true })
     }
     }

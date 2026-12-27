@@ -1,0 +1,29 @@
+version=6.0.8447.0
+self=1 length=8
+created open=1 owned=1 path=1
+file class=1 stack=1
+archive=1
+load flags=1 direct=0 attached=1 size=4096 used=4096 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+filled flags=1 direct=0 attached=1 size=4096 used=0 space=8
+buffer=1 path=1 1 0 4294967295 0 64 137
+first=1
+read=1 value=1
+read flags=1 direct=0 attached=1 size=4096 used=8 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+closed flags=1 direct=0 attached=0 size=4096 used=8 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+closed open=0 owned=0 path=0
+empty=1 length=0 archive path=1
+exclusive reopen=1
+exception=e06d7363 count=3
+eof=1 cause=3 left=2
+magic=19930520 owner=1 path=0 types=4
+empty=1 null=0
+last pair=1 used=1 attached=1
+simple=1 size=4 file=0 exception=0 object=0 void=0
+simple=1 size=4 file=0 exception=1 object=0 void=0
+simple=1 size=4 file=0 exception=0 object=1 void=0
+simple=1 size=4 file=0 exception=0 object=0 void=1
+deleted=1 stack=1
+done

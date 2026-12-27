@@ -10,7 +10,8 @@
 //! only the functions COM's proxies and stubs call are here, and those
 //! for UUIDs that InstallShield 7's setup engine and DirectX 8.1's
 //! setup library call (UuidCreate, UuidToStringA, UuidFromStringA and
-//! RpcStringFreeA, in ole32.rs).
+//! RpcStringFreeA) and Impossible Creatures calls (UuidEqual), in
+//! ole32.rs.
 
 use super::ole32::ndr;
 use super::stubs::{Api, Conv, Dll, Vtable};
@@ -169,6 +170,7 @@ static APIS: &[Api] = &[
     stdcall("UuidToStringA", 396, 2, super::ole32::uuid_to_string_a),
     stdcall("RpcStringFreeA", 382, 1, super::ole32::rpc_string_free_a),
     stdcall("UuidFromStringA", 392, 2, super::ole32::uuid_from_string_a),
+    stdcall("UuidEqual", 391, 3, super::ole32::uuid_equal),
 ];
 
 /// The vtables, by their places in this list.

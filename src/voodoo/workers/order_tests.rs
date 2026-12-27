@@ -948,7 +948,7 @@ fn job(v: &mut Voodoo, y: u32, c: u16, units: usize) -> Job {
     let y = y as f32;
     let verts = [(0.0, y), (16.0, y), (0.0, y + 1.0)];
     Job::Triangle {
-        st,
+        st: st.into(),
         p,
         verts,
         texcount: units,
@@ -991,12 +991,12 @@ fn a_full_record_joins_the_closest_textures() {
     };
     // 64x64 texels of a byte each, and no buffers.
     let read = |at: u32| {
-        let mut st = st.clone();
+        let mut st = RasterState::clone(&st);
         let t = st.tmu[0].as_mut().unwrap();
         (t.mode, t.wmask, t.hmask) = (1 << 27, 63, 63);
         t.lodoffset[0] = at;
         Job::Triangle {
-            st,
+            st: st.into(),
             p,
             verts,
             texcount: 1,
@@ -1126,7 +1126,7 @@ fn texels(t_lod: u32, base: u32, change: impl Fn(&mut TmuRaster)) -> Vec<Range> 
     let Job::Triangle { mut st, .. } = job(&mut v, 0, 0, 1) else {
         unreachable!()
     };
-    let t = st.tmu[0].as_mut().unwrap();
+    let t = Arc::make_mut(&mut st).tmu[0].as_mut().unwrap();
     change(t);
     let mut ranges = Vec::new();
     order::texels(t, |range| order::join(&mut ranges, range));
@@ -1162,6 +1162,7 @@ fn texel_ranges_are_never_smaller() {
     set(&mut v, COL_BUFFER_ADDR, B);
     let mut job = job(&mut v, 0, 0, 2);
     if let Job::Triangle { st, .. } = &mut job {
+        let st = Arc::make_mut(st);
         st.tmu[0].as_mut().unwrap().ram = Vram::new(16);
         st.tmu[1].as_mut().unwrap().lodoffset[0] = APART;
     }
@@ -1179,6 +1180,7 @@ fn two_units(change: impl Fn(&mut RasterState)) -> (Turn, Vec<Range>) {
     set(&mut v, COL_BUFFER_ADDR, A);
     let mut job = job(&mut v, 0, 0, 2);
     if let Job::Triangle { st, .. } = &mut job {
+        let st = Arc::make_mut(st);
         st.tmu[1].as_mut().unwrap().lodoffset[0] = APART;
         change(st);
     }
@@ -1213,7 +1215,7 @@ fn untextured(setup: impl Fn(&mut Voodoo), change: impl Fn(&mut RasterState)) ->
     setup(&mut v);
     let mut job = job(&mut v, 0, GREEN, 0);
     if let Job::Triangle { st, .. } = &mut job {
-        change(st);
+        change(Arc::make_mut(st));
     }
     job
 }
@@ -1393,10 +1395,10 @@ fn a_changed_state_is_looked_at() {
         unreachable!()
     };
     let turn = |record: &mut Record, change: &dyn Fn(&mut RasterState)| {
-        let mut st = st.clone();
+        let mut st = RasterState::clone(&st);
         change(&mut st);
         let job = Job::Triangle {
-            st,
+            st: st.into(),
             p,
             verts,
             texcount: 1,
@@ -1467,10 +1469,10 @@ fn a_new_texture_in_the_same_buffers_is_looked_at_alone() {
     };
     // 256x256 texels of two bytes each, at `at`.
     let read = |at: u32| {
-        let mut st = st.clone();
+        let mut st = RasterState::clone(&st);
         st.tmu[0].as_mut().unwrap().lodoffset[0] = at;
         Job::Triangle {
-            st,
+            st: st.into(),
             p,
             verts,
             texcount: 1,

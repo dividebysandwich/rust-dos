@@ -53,6 +53,11 @@ pub const LIBMODULE: u16 = 0x8000;
 
 /// The segment flags (`Segment::flags`).
 pub const SEG_DATA: u16 = 0x0001;
+/// The file holds the segment's data packed as records: a repeat count,
+/// a byte count and that many bytes, each (`Segment::contents`). Linkers
+/// set it on a data segment with runs of repeated bytes, as Delphi 1's
+/// does on its programs' automatic data segment.
+pub const SEG_ITERATED: u16 = 0x0008;
 pub const SEG_MOVEABLE: u16 = 0x0010;
 pub const SEG_SHAREABLE: u16 = 0x0020;
 pub const SEG_PRELOAD: u16 = 0x0040;
@@ -166,6 +171,36 @@ impl Segment {
         let start = self.offset as usize;
         file.get(start..start + self.length as usize)
             .ok_or(Error::Truncated("segment data"))
+    }
+
+    /// What the loader puts at the start of the segment's memory: its data
+    /// in `file`, or for an iterated segment (`SEG_ITERATED`) the data its
+    /// records give. A record is a repeat count (a word), a byte count (a
+    /// word) and that many bytes, which the segment gets that many times
+    /// in a row. Relocations' offsets are in the expanded data.
+    pub fn contents(&self, file: &[u8]) -> Result<Vec<u8>> {
+        let data = self.data(file)?;
+        if self.flags & SEG_ITERATED == 0 {
+            return Ok(data.to_vec());
+        }
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < data.len() {
+            let (Some(repeat), Some(len)) = (u16_at(data, at), u16_at(data, at + 2)) else {
+                return Err(Error::Truncated("iterated record"));
+            };
+            let bytes = data
+                .get(at + 4..at + 4 + len as usize)
+                .ok_or(Error::Truncated("iterated record"))?;
+            if out.len() + bytes.len() * repeat as usize > 0x1_0000 {
+                return Err(Error::Invalid("iterated data over 64 KB".into()));
+            }
+            for _ in 0..repeat {
+                out.extend_from_slice(bytes);
+            }
+            at += 4 + len as usize;
+        }
+        Ok(out)
     }
 
     /// Its relocations in `file`, which follow its data.
@@ -437,15 +472,15 @@ impl Module {
             module_refs.push(text(name));
         }
 
-        let resident_names = names(file, ne + resname_off, "resident names")?;
+        let resident_names = resident_names(file, ne + resname_off)?;
         let nonresident_names = if nonres_off == 0 || nonres_len == 0 {
             Vec::new()
         } else {
-            let end = nonres_off + nonres_len;
-            let table = file
-                .get(nonres_off..end)
-                .ok_or(Error::Truncated("non-resident names"))?;
-            names(table, 0, "non-resident names")?
+            // Windows 98 SE loads a module whose table isn't wholly in the
+            // file, and finds none of its names, not even one that is whole
+            // (fixtures/probe-ne-names).
+            file.get(nonres_off..nonres_off + nonres_len)
+                .map_or_else(Vec::new, nonresident_names)
         };
 
         let entry_table = file
@@ -549,22 +584,43 @@ impl Module {
     }
 }
 
-/// A table of names: strings each followed by its ordinal, ending with an
-/// empty string.
-fn names(file: &[u8], mut at: usize, what: &'static str) -> Result<Vec<(String, u16)>> {
+/// The table of resident names at `at`: strings each followed by its
+/// ordinal, ending with an empty string.
+fn resident_names(file: &[u8], mut at: usize) -> Result<Vec<(String, u16)>> {
+    const CUT: Error = Error::Truncated("resident names");
     let mut names = Vec::new();
     loop {
-        let len = *file.get(at).ok_or(Error::Truncated(what))? as usize;
+        let len = *file.get(at).ok_or(CUT)? as usize;
         if len == 0 {
             return Ok(names);
         }
-        let name = file
-            .get(at + 1..at + 1 + len)
-            .ok_or(Error::Truncated(what))?;
-        let ordinal = u16_at(file, at + 1 + len).ok_or(Error::Truncated(what))?;
+        let name = file.get(at + 1..at + 1 + len).ok_or(CUT)?;
+        let ordinal = u16_at(file, at + 1 + len).ok_or(CUT)?;
         names.push((text(name), ordinal));
         at += len + 3;
     }
+}
+
+/// The table of non-resident names, laid out as the resident ones, whose
+/// size the header gives. The table may end without the empty string, as
+/// in Borland's BIVBX102.DLL. Windows 98 SE loads a module wherever the
+/// size cuts the table (fixtures/probe-ne-names): a name that is cut
+/// isn't found, and one whose ordinal lacks only its high byte is, with 0
+/// for that byte. One with no byte of its ordinal wasn't found either,
+/// or its lookup ended the program; here it isn't found.
+fn nonresident_names(table: &[u8]) -> Vec<(String, u16)> {
+    let mut names = Vec::new();
+    let mut at = 0;
+    while let Some(&len @ 1..) = table.get(at) {
+        let end = at + 1 + len as usize;
+        let (Some(name), Some(&low)) = (table.get(at + 1..end), table.get(end)) else {
+            break;
+        };
+        let high = table.get(end + 1).copied().unwrap_or(0);
+        names.push((text(name), u16::from_le_bytes([low, high])));
+        at = end + 2;
+    }
+    names
 }
 
 /// The entry table's bundles, as a list of entry points by ordinal (the

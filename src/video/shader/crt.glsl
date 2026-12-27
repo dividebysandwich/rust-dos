@@ -22,7 +22,8 @@ uniform float u_mask;
 uniform vec2 u_curvature;
 // How much light spreads around bright parts.
 uniform float u_glow;
-// Texels a card pixel spans: the 3dfx's OpenGL size, else 1.
+// Texels a card pixel spans: the 3dfx's OpenGL size, else 1; twice that
+// in an upscaler's picture of a card that isn't double-scanned.
 uniform float u_line;
 
 in vec2 v_uv;
@@ -47,13 +48,22 @@ vec2 card() {
     return u_source / texels();
 }
 
-// The frame's texel at x (in texels) of card row `row`; black above and below the frame.
+// The frame's texel at x (in texels) of card row `row`; black above and
+// below the frame. UPSCALED is the program for an upscaler's picture: where
+// a card row has several of its rows, it is the light of the two around the
+// middle, since one alone would show half the smoothing.
 vec3 texel(float x, float row) {
     if (row < 0.0 || row >= card().y) {
         return vec3(0.0);
     }
     vec2 p = floor(vec2(clamp(x, 0.0, u_source.x - 1.0), (row + 0.5) * texels()));
-    return decode(texelFetch(u_frame, ivec2(p), 0).rgb);
+    vec3 light = decode(texelFetch(u_frame, ivec2(p), 0).rgb);
+#ifdef UPSCALED
+    if (texels() > 1.0) {
+        light = 0.5 * (light + decode(texelFetch(u_frame, ivec2(p) - ivec2(0, 1), 0).rgb));
+    }
+#endif
+    return light;
 }
 
 // A card row at x: sharp steps between its pixels, EDGE card pixels wide

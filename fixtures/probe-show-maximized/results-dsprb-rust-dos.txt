@@ -1,0 +1,21 @@
+version C0000A04
+shown maximized: active main foreground main focus main
+CoInitialize 0
+CoCreateInstance 0
+RenderFile 0
+put_Owner(main) 0
+Run 0
+playing: active main foreground main focus main; renderer window 1 visible 1 parent main thread mine
+Stop 0
+stopped: active main foreground main focus main; renderer window 1 visible 1 parent main thread mine
+put_Owner(NULL) 0
+owner NULL, before the queue is emptied: active renderer foreground renderer focus renderer; renderer window 1 visible 1 parent none thread mine
+owner NULL, queue emptied: active renderer foreground renderer focus renderer; renderer window 1 visible 1 parent none thread mine
+graph Release 0
+released, before the queue is emptied: active main foreground main focus main; renderer window 0 visible 0 parent none thread other
+released, 200 ms later: active main foreground main focus main; renderer window 0 visible 0 parent none thread other
+CoUninitialize: active main foreground main focus main; renderer window 0 visible 0 parent none thread other
+ShowWindow(main, SW_SHOWMAXIMIZED) 1
+ShowWindow, before the queue is emptied: active main foreground main focus main; renderer window 0 visible 0 parent none thread other
+ShowWindow, queue emptied: active main foreground main focus main; renderer window 0 visible 0 parent none thread other
+done

@@ -1,0 +1,10 @@
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+primary 00000000
+surface 00000000
+filled: 12345678, caps 10004040
+window shown: 12345678, caps 10004040
+IsLost 00000000
+Blt to the screen 00000000, its pixel 007F5FFF
+filled again, Blt 00000000, the pixel 007F5FFF
+done

@@ -279,3 +279,46 @@ fn a_voodoo3s_busy_bits_dont_follow_the_hosts_render_threads() {
     // The card reads idle from the first read, as if it drew at once.
     assert!(at_once.iter().all(|&bits| bits == 0), "{:X?}", at_once);
 }
+
+/// `--unpaced` (`Pacer::set_unpaced`): with the wall clock standing still,
+/// as it nearly does for a host that runs far ahead of real time, each
+/// frame still runs one tick of emulated time, and the run ends in the
+/// state of a run in 16 ms frames. A frame end the pacer reckoned in PIT
+/// ticks fell short of the tick, so `frame_end` rounded it back to now and
+/// every frame ran nothing.
+#[test]
+fn an_unpaced_run_goes_a_tick_a_frame_and_is_the_same_run() {
+    use rust_dos::timer::{CpuSpeed, Pacer};
+    use std::time::{Duration, Instant};
+    let paced = run("unpaced-reference", start(), 16);
+
+    let (mut mode, mut cpu) = machine("unpaced");
+    let now = Instant::now();
+    let mut pacer = Pacer::new(CpuSpeed::Fixed(CYCLES), None, now);
+    pacer.set_unpaced(Duration::from_millis(rust_dos::deterministic::TICK_MS));
+    let key = rust_dos::keyboard::lookup("a").unwrap();
+    let end = cpu.bus.clock.icount_at_ns(RUN_MS * 1_000_000);
+    let mut frame = 0;
+    while cpu.bus.clock.icount < end {
+        frame += 1;
+        let target = pacer.batch_end(&cpu.bus.clock, now).min(end);
+        let frame_end = mode.frame_end(&cpu, target);
+        while cpu.bus.clock.icount < frame_end {
+            let (_, reached) = mode.step(&mut cpu, &mut NoHook, false, frame_end);
+            if let Some(b) = reached.filter(|b| b.tick) {
+                if b.ms == KEY_DOWN_MS {
+                    rust_dos::keyboard::apply_key(&mut cpu.bus, key, key.ascii, true);
+                } else if b.ms == KEY_UP_MS {
+                    rust_dos::keyboard::apply_key(&mut cpu.bus, key, 0, false);
+                }
+            }
+        }
+        cpu.bus.audio_catch_up();
+        cpu.bus.audio_out.clear();
+        assert_eq!(cpu.bus.clock.now_ns() / 1_000_000, frame * 10, "frame {}", frame);
+    }
+    assert_eq!(frame, RUN_MS / 10);
+    assert_eq!(cpu.bus.ram()[RESULTS..RESULTS + 16], paced.results);
+    assert_eq!(cpu.executed, paced.executed);
+    assert_eq!(ram_hash(&cpu), paced.ram);
+}

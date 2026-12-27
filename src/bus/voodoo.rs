@@ -4,6 +4,7 @@
 //! the timer events, and putting it in or taking it out.
 
 use super::{Bus, Hold};
+use crate::voodoo::float_triangle::FloatTriangle;
 use crate::voodoo::lfb::MemoryRun;
 use crate::voodoo::{Board, Effect, Now, Voodoo, WINDOW};
 
@@ -425,15 +426,17 @@ impl Bus {
         }
     }
 
-    /// Dwords written to the card's registers one after another, each
+    /// Dwords written to the card's window one after another, each
     /// `(offset, value)` as `voodoo_write` writes it with every byte: a
-    /// triangle that Glide sends, in one call instead of one for each
-    /// register. The emulated time doesn't move between them, so the swap
-    /// held back and the time are read once, and again after a write
-    /// whose effect (a stall, a hold) the machine carries out before the
-    /// next one, as it would between separate writes. Only for the 3D
-    /// registers: a Banshee's desktop start, which `voodoo_write` looks
-    /// for, isn't among them.
+    /// triangle that Glide sends, or a row of a Voodoo Graphics' or
+    /// Voodoo2's frame buffer (`voodoo_lfb_write_run`), in one call
+    /// instead of one for each dword. The emulated time doesn't move
+    /// between them, so the swap held back and the time are read once,
+    /// and again after a write whose effect (a stall, a hold) the machine
+    /// carries out before the next one, as it would between separate
+    /// writes. Only for the 3D registers and the frame buffer: a
+    /// Banshee's desktop start, which `voodoo_write` looks for, isn't
+    /// among them.
     pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         debug_assert!(
@@ -448,6 +451,38 @@ impl Bus {
             let (done, effect) = v.write_run(rest, now);
             rest = &rest[done..];
             self.voodoo_effect(effect);
+        }
+    }
+
+    /// A triangle handed to the card whole, in place of the run of writes
+    /// that makes it: false, with nothing done, where the writes have to
+    /// be made (`Voodoo::float_triangle`). It has no effect the machine
+    /// carries out, as its writes would have none.
+    pub(crate) fn voodoo_float_triangle(&mut self, t: &FloatTriangle) -> bool {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo.as_mut().is_some_and(|v| v.float_triangle(t))
+    }
+
+    /// Whole dwords of the 3dfx card's frame buffer written from byte
+    /// `offset` of its window on, one after another, as `voodoo_write`
+    /// writes each with every byte: a rectangle that a driver in Rust
+    /// copies in (Glide's grLfbWriteRegion). A Banshee or Voodoo3 takes
+    /// them as its frame buffer's run (`Voodoo::lfb_write_dwords`); the
+    /// older cards, whose frame buffer writes go through the FIFO, as a
+    /// run of writes (`voodoo_write_run`).
+    pub(crate) fn voodoo_lfb_write_run(&mut self, offset: u32, data: &[u32]) {
+        if self.banshee().is_none() {
+            let writes: Vec<(u32, u32)> = (0..)
+                .zip(data)
+                .map(|(i, &value)| (offset.wrapping_add(4 * i), value))
+                .collect();
+            self.voodoo_write_run(&writes);
+            return;
+        }
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo_swap_wait();
+        if let Some(v) = &mut self.voodoo {
+            v.lfb_write_dwords(offset, data);
         }
     }
 
@@ -485,6 +520,17 @@ impl Bus {
     /// a swap's retrace among the timer events, the program held until a
     /// swap's turn under the frame rate cap.
     pub(crate) fn voodoo_effect(&mut self, effect: Effect) {
+        // The swap counts from when the program wrote it: a stall the
+        // write sets off is the next frame's wait.
+        if let Some(late) = effect.retrace_swap {
+            let read = crate::autospeed::StatusRead {
+                ns: self.clock.now_ns(),
+                retraces: 0,
+                icount: self.clock.icount,
+                waited: self.clock.stalled + self.clock.idle,
+            };
+            self.activity.swap_made(read, late);
+        }
         if let Some(to) = effect.stall_to {
             self.clock.stall_to(to);
             let now = self.voodoo_now();

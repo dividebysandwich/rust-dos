@@ -23,6 +23,19 @@ pub fn wanted(hidden: bool, video_driver: &str, debug_server: bool) -> bool {
     !hidden && !windowless && !debug_server
 }
 
+/// The video driver that the environment asks SDL for, for what is decided
+/// before SDL has opened one.
+pub fn asked_driver() -> String {
+    driver_in(|name| std::env::var(name).ok())
+}
+
+/// `asked_driver` with the environment's variables from `var`: SDL 3 reads
+/// SDL 2's name where its own isn't set.
+fn driver_in(var: impl Fn(&str) -> Option<String>) -> String {
+    let names = ["SDL_VIDEO_DRIVER", "SDL_VIDEODRIVER"];
+    names.into_iter().find_map(var).unwrap_or_default()
+}
+
 /// Show crashes in the dialog from now on. Called on the main thread.
 pub fn enable() {
     #[cfg(target_os = "macos")]
@@ -85,7 +98,7 @@ fn show(report: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::wanted;
+    use super::{driver_in, wanted};
 
     #[test]
     fn only_a_run_in_a_window_nobody_drives_shows_the_dialog() {
@@ -95,5 +108,19 @@ mod tests {
         assert!(!wanted(false, "dummy", false), "SDL_VIDEO_DRIVER=dummy");
         assert!(!wanted(false, "offscreen", false));
         assert!(!wanted(false, "windows", true), "--debug-server");
+    }
+
+    /// A run with SDL 2's `SDL_VIDEODRIVER=dummy` would stop at a question
+    /// that nobody sees.
+    #[test]
+    fn the_older_name_of_the_driver_counts() {
+        let old = |name: &str| (name == "SDL_VIDEODRIVER").then(|| "dummy".to_string());
+        assert_eq!(driver_in(old), "dummy");
+        let both = |name: &str| match name {
+            "SDL_VIDEO_DRIVER" => Some("x11".to_string()),
+            _ => Some("dummy".to_string()),
+        };
+        assert_eq!(driver_in(both), "x11");
+        assert_eq!(driver_in(|_| None), "");
     }
 }

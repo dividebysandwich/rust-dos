@@ -67,6 +67,12 @@ pub fn request(cb: &Callbacks) -> bool {
     false
 }
 
+/// Another content is loaded: the frontend draws it without OpenGL unless
+/// it is asked again.
+pub fn forget() {
+    HW.with(|cell| cell.set(None));
+}
+
 /// Whether the frontend draws with OpenGL for the core: every picture has
 /// to go through `present` then.
 pub fn granted() -> bool {
@@ -205,8 +211,11 @@ impl Screen {
         base: Option<&Frame>,
         toadforce: Option<&ToadForcePicture>,
     ) -> (u32, u32) {
+        // The core copies the whole picture into `screen` each frame and
+        // tints all of it (`Core::render`), so any row may differ.
+        let rows = 0..screen.height as usize;
         let composite = base
-            .and_then(|base| self.cards.composite(screen, base, toadforce))
+            .and_then(|base| self.cards.composite(screen, base, toadforce, rows))
             .map(|(texture, size, _)| (texture, size));
         let Screen { gl, framebuffer, program, vao, texture: own, .. } = self;
         // SAFETY: the frontend's context is current while the core runs.

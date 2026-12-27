@@ -1,0 +1,10 @@
+local-ro-size 487 487 128 1
+named-ro-size 487 487 128 1
+local-ro-buffer 487 487 128 1
+named-ro-buffer 487 487 128 1
+short-ro-size 487 487 2 1
+unreadable-resource 487 487 128 1
+local-edge 487 487 128 1
+named-edge 487 487 128 1
+split-buffer 487 487 128 1
+done

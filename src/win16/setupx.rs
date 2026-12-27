@@ -209,6 +209,7 @@ fn gen_install(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let install = Install {
         inf: &file,
         dirs: &dirs,
+        hkr: None,
     };
     let mut files = Vec::new();
     if install

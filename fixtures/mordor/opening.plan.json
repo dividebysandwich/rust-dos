@@ -1,0 +1,52 @@
+{
+  "cycles": 50000,
+  "start_time": "1995-04-11 12:34:56",
+  "drives": {
+    "C": {
+      "arg": "install",
+      "how": "overlay"
+    }
+  },
+  "setups": {
+    "mordor": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {}
+    }
+  },
+  "stops": [
+    {
+      "ms": 1000,
+      "shot": "startup"
+    },
+    {
+      "ms": 4000,
+      "shot": "public-version",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        }
+      ]
+    },
+    {
+      "ms": 8000,
+      "shot": "main-menu",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        }
+      ]
+    },
+    {
+      "ms": 14000,
+      "shot": "create-character"
+    }
+  ],
+  "click_settle_ms": 50
+}

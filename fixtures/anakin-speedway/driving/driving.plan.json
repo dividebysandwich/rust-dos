@@ -1,0 +1,38 @@
+{
+  "cycles": 120000,
+  "start_time": "1999-12-13 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "game", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.renderer", "software"],
+      "audio_peak": true,
+      "answers": {"/api/status": ["video.name", "activity.presents", "audio.frames"]}
+    }
+  },
+  "stops": [
+    {"ms": 29900, "input": [
+      {"type": "wait_frame", "label": "title", "hash": "11a0aa694ad1eda4e1ae1011", "timeout_ms": 20000}
+    ]},
+    {"after": {"wait": "title", "ms": 100, "limit_ms": 50100}, "shot": "title", "input": [
+      {"type": "mouse", "action": "click", "x": 331, "y": 327},
+      {"type": "wait_frame", "label": "track", "hash": "be45685329f003bf6684647c", "timeout_ms": 60000}
+    ]},
+    {"after": {"wait": "track", "ms": 330, "limit_ms": 111000}, "shot": "tutorial", "input": [
+      {"type": "mouse", "action": "click", "x": 608, "y": 447}
+    ]},
+    {"after": {"wait": "track", "ms": 5330, "limit_ms": 116000}, "shot": "track", "input": [
+      {"type": "mouse", "action": "click", "x": 395, "y": 428}
+    ]},
+    {"after": {"wait": "track", "ms": 14330, "limit_ms": 125000}, "shot": "driving"},
+    {"after": {"wait": "track", "ms": 24330, "limit_ms": 135000}, "shot": "before-refuel", "input": [
+      {"type": "mouse", "action": "click", "x": 447, "y": 448}
+    ]},
+    {"after": {"wait": "track", "ms": 34330, "limit_ms": 145000}, "shot": "after-refuel"}
+  ]
+}

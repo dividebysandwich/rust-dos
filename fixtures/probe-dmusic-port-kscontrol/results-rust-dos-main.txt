@@ -1,0 +1,10 @@
+version C0000A04
+CoInitialize 00000000
+CoCreateInstance(DirectMusic) 00000000
+SetDirectSound(NULL, NULL) 00000000
+CreatePort(GUID_NULL) 00000000
+GetCaps 00000000: flags 00000085 class 1 type 1 effects 00000001
+Activate(TRUE) 00000001
+QueryInterface(IKsControl) 80004002, null
+Release(port) 0
+done

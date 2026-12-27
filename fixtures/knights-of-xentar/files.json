@@ -1,0 +1,12 @@
+{
+ "args": {
+  "game": {
+   "GAMES/XENTAR/KX.EXE": "08c4b4e9b8c0c2ff45886edec38c243c",
+   "GAMES/XENTAR/KX.BAT": "02e9496c698cd253f9cef4bd22b012a6",
+   "GAMES/XENTAR/INSTALL.CFG": "2bfeff501ff73f5f4ec1f653eb32fe96"
+  },
+  "disc": {
+   ".": "7454ea71cde4a4f9aac43f5bba2dbfe0"
+  }
+ }
+}

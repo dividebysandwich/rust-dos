@@ -1,0 +1,13 @@
+C:\WINDOWS\SYSTEM\MFC42.DLL
+app
+exchange attached=1 mapped=1 lookup=1 saved=1
+id=1 custom=79
+result=1 last=0 count=1 live=1 id=101 template=1 savedParentNull=1
+created attached=1 mapped=1 lookup=1 saved=1
+id=1 custom=79
+APP app=1 parent=1 mapped=1 visible=0
+destroy attached
+base detached
+destroy=1 live=0 detached=1
+after live=0 detached=1 saved=1
+done

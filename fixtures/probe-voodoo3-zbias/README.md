@@ -244,8 +244,8 @@ configuration file has one on each line. `[autoexec]` was empty.
     hard_disk_speed=maximum; floppy_disk_speed=maximum; voodoo_msaa=8
     voodoo_fps_cap=off; boot_cdrom=true; keyboard_layout=auto
     mouse_menu_hold=true; voodoo_dither=true; verite_risc=lle
-    verite_mhz=25; verite_irq=10; auto_busy_os=true; win32=false
-    win32_version=95; win32_depth=auto
+    verite_mhz=25; verite_irq=10; auto_busy_os=true; builtin_windows=false
+    windows_version=95; windows_color_depth=auto
     [sound]
     sbtype=sb16; sbbase=220; irq=7; dma=1; hdma=5; awe32ram=512
     opl=opl3; gus=true; gusbase=240; gusirq=5; gusdma=3; gusdrive=X

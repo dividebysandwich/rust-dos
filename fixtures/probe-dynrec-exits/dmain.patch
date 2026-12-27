@@ -1,0 +1,14 @@
+diff --git a/src/dynrec/block.rs b/src/dynrec/block.rs
+index 93fab0683..b6e4d11f5 100644
+--- a/src/dynrec/block.rs
++++ b/src/dynrec/block.rs
+@@ -214,6 +214,9 @@ impl BlockData {
+             }
+             let outside: Vec<usize> =
+                 (0..n - 1).filter(|&ix| side_exit(&data.instrs[ix]) && data.target(ix).is_none()).collect();
++            if !outside.is_empty() {
++                eprintln!("EXITS stored {}", outside.len());
++            }
+             if outside.len() <= SIDE_EXITS {
+                 return Some(data);
+             }

@@ -86,3 +86,20 @@ and the program runs 631 million instructions between them, painting.
 With the fix of #2682 the window shows the level's last picture,
 dimmed, the Open dialog shows at paused+8000, and the program runs
 61280 instructions between the stops, waiting for input.
+
+### Windows 98 window creation (#4256)
+
+Main at `1ad5abebced46015c9d3a348d9f15167fd4bdf69` and the fix at
+`79e62c7c8ee88a30edb0267b754d5a531a71a289` gave the same results.
+The level wait ended at 28080000003 ns (2074496529 instructions) and
+the pause wait at 36300000003 ns (3217800511 instructions). In the
+CreateWindowExA log, the launcher and game pass the executable module.
+The game window takes the menu from LoadMenuA. The Open dialog and
+its controls use COMDLG32.
+
+| Stop | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 10000 | 10000000010 | 5829271 | `65753a46c0f19664f58786adaa37519e` | `9909a1d836f628bfbc60f969036baee5` | 0 |
+| level+8000 | 36080000003 | 3185102311 | `76f75864a768e853511067bc0b5c0607` | `6dcb3e3227ffbe36b920ccad5e8d00d1` | 32768 |
+| paused+3000 | 39300000010 | 3226604040 | `befadf323ec9191da158582b8b4dda07` | `f0d225d2fd5afb7bf622a1a00888ce41` | 7018 |
+| paused+8000 | 44300000010 | 3226666215 | `c1037b393f661cf39282987c9a8b80fa` | `f0d225d2fd5afb7bf622a1a00888ce41` | 0 |

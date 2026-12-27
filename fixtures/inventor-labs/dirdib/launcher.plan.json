@@ -1,0 +1,40 @@
+{
+  "cycles": 50000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "copy"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "launcher": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_voodoo3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle",
+          "process_depth"
+        ]
+      },
+      "audio_peak": true
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 5000,
+      "shot": "license"
+    }
+  ]
+}

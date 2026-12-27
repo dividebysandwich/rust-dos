@@ -1,0 +1,12 @@
+version=4.10 build=49152 named=1 ordinal=1 equal=1
+case=0 nulls=0 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=1 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=2 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=3 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=4 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=5 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=6 ret=0 err=120 same=1 control=1 revision=1
+case=0 nulls=7 ret=0 err=120 same=1 control=1 revision=1
+case=1 nulls=0 ret=0 err=120 same=1 control=1 revision=1
+case=2 nulls=0 ret=0 err=120 same=1 control=1 revision=1
+done

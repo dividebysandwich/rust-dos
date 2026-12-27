@@ -45,14 +45,27 @@ breakpoint, a reproduction boot, and a data unpack. "Heavy" in these
 docs means such a run. A reproduction boot that also logs how long
 something took takes the lock exclusive only if that time is quoted.
 
-Without `--wait SECONDS`, `rust-dos-lock` waits with no limit.
+Without `--wait SECONDS`, `rust-dos-lock` waits with no limit. An
+exclusive request keeps new shared jobs out while it waits for the
+running ones to end, so ask for one only when no emulator holds the
+lock, and with `--wait`. Exit code 3 then means the command did not
+run.
+
+Every rust-dos run takes the lock shared by itself, or exclusive with
+`--run-lock-exclusive`. `--no-run-lock` takes none.
+
+A timing pair counts when other processes, whichever they were, used at
+most half a core in its window. `tools/timing.py` measures that, records
+which processes ran, and runs a pair over the limit again ("Other
+processes" in [comparing-builds.md](comparing-builds.md)).
 
 ## Holds inside holds
 
 A program inside a wrapper inherits its hold through
 `RUST_DOS_RUN_LOCK_HELD` and `RUST_DOS_RUN_LOCK_DIR`. It needs both, and
 the second must name the folder it would lock itself. Shared inside
-either kind of hold, and exclusive inside exclusive, take nothing.
+either kind of hold, and exclusive inside exclusive, take nothing, so a
+script under `exclusive` may start emulators and wrappers.
 Exclusive inside shared exits with 3 instead of waiting for itself. A
 job that loses its environment on the way, such as one started over ssh,
 deadlocks. Its `run-lock: waiting for ...` line on stderr shows it.
@@ -60,7 +73,10 @@ deadlocks. Its `run-lock: waiting for ...` line on stderr shows it.
 ## Where the lock is
 
 Unless `RUST_DOS_RUN_LOCK_DIR` or an option names another folder, the
-lock lives in `run-lock` in the per-user profile directory
+desktop emulator in explicit portable mode takes its lock in the
+portable data folder's `run-lock`. Use the wrapper to share the machine
+lock with other installations. The wrapper and ordinary runs keep
+`run-lock` in the per-user profile directory
 (`%APPDATA%\rust-dos` on Windows, `~/.config/rust-dos` on Linux,
 `~/Library/Application Support/rust-dos` on macOS). A hold is an OS file
 lock, which ends with its process, so a killed job leaves nothing to
@@ -111,6 +127,32 @@ than a little processor time, and names them ("Other processes" in
 disturb it, but each turn of a loop that goes on adds to the other
 processes' time in the pairs.
 
+## Probe approval
+
+We probe Windows 98 and earlier releases, including their period
+drivers, solely to document historical behavior for game preservation.
+The software under test is an end-of-life release used as a historical
+reference. Each probe measures a specific compatibility behavior, such
+as an API return value, a window message, or a driver response, so
+that we can preserve historically accurate behaviour of the original
+legacy system for the game preservation purposes.
+
+Give that context in the first approval request. Name the game,
+release and guest OS, the compatibility behavior being checked, and
+what the result will show. Specify the exact host commands and guest
+operations, inputs, outputs, host paths and any endpoints. Describe
+the private guest or overlay, read-only media, run lock and scripted
+input where they apply, and explain how these limit the probe's effects.
+
+If automatic review denies an otherwise authorized probe and allows
+another request, retry once through the same approval path. Address the
+reason given by the reviewer with the specific scope and context the
+first request left unclear.
+
+If the retry is denied, retrying is prohibited, or a policy restriction
+applies, stop the blocked operation. Report the reason and continue
+independent work. Keep the same approval requirements throughout.
+
 ## Ports
 
 Heavy runs share the lock and run side by side, so with a fixed port two
@@ -125,6 +167,11 @@ replace each other's log.
 
 SDL's dummy audio driver doesn't keep real time and its rate changes
 from run to run, so the sound queue may run dry however well the host
-keeps up, or may not. The table in
+keeps up, or may not. So no measurement of any kind uses it. A timing
+run or an underrun count uses a real device, muted
+(`SDL_AUDIO_DRIVER=wasapi` and `--mute` on Windows), or
+`--audio-output null` on a machine without one. Other runs with no
+window need nothing. Check `audio_driver` in `/api/underruns` or
+`/api/stats` before quoting a result. The table in
 [llm-debugging.md](llm-debugging.md#1-start-the-emulator) says what each
 kind of run uses.

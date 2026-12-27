@@ -1,0 +1,22 @@
+two ready result=2 event=0,0
+invalid and ready key result=00000001 error=0
+partial all 0 result=258 event=0,258
+partial all 1 result=258 event=258,258
+partial all 2 result=258 event=0,258
+abandoned and ready key result=1 mutex=0
+two paints wait=0 queue=00200020,00200000
+internal request while dirty wait=258 queue=00200000,00200000
+internal peek no-remove wait=258 queue=00000000,00000000
+internal removed wait=258 queue=00000000,00000000
+dirty peek no-remove wait=258 queue=00200000,00200000
+dirty invalidated again wait=258 queue=00200000,00200000
+first timer wait=0 queue=00100010,00100000
+second timer while first pending wait=0 queue=00100010,00100000
+timer peek no-remove wait=258 queue=00000000,00000000
+timer removed wait=258 queue=00000000,00000000
+next timer period wait=0 queue=00100010,00100000
+accept key got=1 calls=1 inside=00050004 after=00050000
+accept mouse got=1 calls=1 inside=00050001 after=00050000
+live destination=?
+destroy destination=?
+done

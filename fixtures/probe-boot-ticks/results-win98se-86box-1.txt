@@ -1,0 +1,7 @@
+Windows 4.10 build 2222 platform 1
+GetTickCount 13580
+timeGetTime 13620
+timeGetSystemTime 13620 (type 1)
+QueryPerformanceCounter 13618 ms (rate 1193180)
+posted message time 13620, GetMessageTime 13620, GetTickCount 13620
+done

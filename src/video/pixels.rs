@@ -100,8 +100,33 @@ fn gate_array_addr(bus: &Bus, layout: Layout, x: usize, y: usize, width: usize) 
     base + offset
 }
 
-/// The colour of pixel (`x`, `y`), or 0 off the screen.
-pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
+/// Where the active page starts in each plane (BDA 044Eh).
+fn active_page_base(bus: &Bus) -> usize {
+    bus.read_16(0x044E) as usize
+}
+
+/// Where page `page` starts in each plane: `page` times the page size
+/// (BDA 044Ch) in 16 bits, for a page the mode doesn't have too, so that
+/// page 7 of mode 12h starts at 6000h. The probe in
+/// `fixtures/probe-vga-int10-registers/` shows it on five vendors'
+/// BIOSes.
+fn named_page_base(bus: &Bus, page: u8) -> usize {
+    (page as u16).wrapping_mul(bus.read_16(0x044C)) as usize
+}
+
+/// The colour of pixel (`x`, `y`) of page `page`, or 0 off the screen, as
+/// INT 10h AH=0Dh reads it. Only the planar modes have pages.
+pub fn get_pixel(bus: &mut Bus, page: u8, x: usize, y: usize) -> u8 {
+    if planar(bus) {
+        // IBM's BIOS ends on plane 3.
+        gc_write(bus, 0x04, 0x03);
+    }
+    pixel(bus, named_page_base(bus, page), x, y)
+}
+
+/// The colour of pixel (`x`, `y`) on the page starting at byte `base`,
+/// or 0 off the screen.
+fn pixel(bus: &Bus, base: usize, x: usize, y: usize) -> u8 {
     let Some((layout, width, height)) = layout(bus) else { return 0 };
     if x >= width || y >= height {
         return 0;
@@ -120,7 +145,7 @@ pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
             (bus.ram()[at] >> bit & 1) | (bus.ram()[at + 1] >> bit & 1) << 1
         }
         Layout::Planar => {
-            let offset = planar_offset(bus, x, y, width);
+            let offset = planar_offset(bus, base, x, y, width);
             (0..4).map(|p| (vga.vram_graphics[p * vga.plane_size() + offset] >> (7 - x % 8) & 1) << p).sum()
         }
         Layout::Linear => {
@@ -130,9 +155,14 @@ pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
     }
 }
 
-fn planar_offset(bus: &Bus, x: usize, y: usize, width: usize) -> usize {
-    // The active page's (AH=05h) offset.
-    (bus.read_16(0x044E) as usize + y * width / 8 + x / 8) & (bus.vga.plane_size() - 1)
+fn planar_offset(bus: &Bus, base: usize, x: usize, y: usize, width: usize) -> usize {
+    let offset = y * width / 8 + x / 8;
+    // A page past the first wraps at 64 KB, as the probe shows. The
+    // modes of an ET4000 that take more than 64 KB have only the first.
+    if base != 0 {
+        return (base + offset) & 0xFFFF;
+    }
+    offset & (bus.vga.plane_size() - 1)
 }
 
 /// Whether `color` with bit 7 set is XORed onto the screen: in all but
@@ -146,9 +176,24 @@ fn xor_bit(bus: &Bus) -> u8 {
     if xors(bus, 0x80) { 0x80 } else { 0 }
 }
 
-/// Set pixel (`x`, `y`) to `color`, or with bit 7 set XOR it with the
-/// colour it has, as INT 10h AH=0Ch does.
-pub fn put_pixel(bus: &mut Bus, x: usize, y: usize, color: u8) {
+/// Set pixel (`x`, `y`) of page `page` to `color`, or with bit 7 set XOR
+/// it with the colour it has, as INT 10h AH=0Ch does. Only the planar
+/// modes have pages.
+pub fn put_pixel(bus: &mut Bus, page: u8, x: usize, y: usize, color: u8) {
+    if planar(bus) {
+        // IBM's BIOS writes FFh to the Map Mask here. The card keeps the
+        // low four bits, as a Tseng's does.
+        select_all_planes(bus);
+        gc_write(bus, 0x03, 0x00);
+        gc_write(bus, 0x08, 0xFF);
+    }
+    let base = named_page_base(bus, page);
+    put_pixel_page(bus, base, x, y, color);
+}
+
+/// Set pixel (`x`, `y`) of the page starting at byte `base`, or with
+/// bit 7 of `color` set XOR it with the colour it has.
+fn put_pixel_page(bus: &mut Bus, base: usize, x: usize, y: usize, color: u8) {
     let Some((layout, width, height)) = layout(bus) else { return };
     if x >= width || y >= height {
         return;
@@ -180,7 +225,7 @@ pub fn put_pixel(bus: &mut Bus, x: usize, y: usize, color: u8) {
             }
         }
         Layout::Planar => {
-            let offset = planar_offset(bus, x, y, width);
+            let offset = planar_offset(bus, base, x, y, width);
             let mask = 0x80u8 >> (x % 8);
             for plane in 0..4 {
                 let bits = if color >> plane & 1 != 0 { 0xFF } else { 0 };
@@ -229,10 +274,44 @@ fn glyph_address(bus: &Bus, ch: u8) -> usize {
     vector_address(bus, 0x43) + ch * height
 }
 
-/// Draw `ch` in the character cell at (`col`, `row`): the glyph's pixels
-/// in `color` and the rest in colour 0, or with bit 7 of `color` set the
-/// glyph's pixels XORed and the rest left alone.
-pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
+/// Whether the current mode is one of the EGA's and VGA's 16-colour ones.
+fn planar(bus: &Bus) -> bool {
+    matches!(layout(bus), Some((Layout::Planar, ..)))
+}
+
+/// Set the sequencer's Map Mask to all four planes, as the BIOS's
+/// character output and scroll leave it in the planar modes. Programs
+/// rely on it: 1st Person Pinball's own copy after a character writes
+/// all planes without setting the mask.
+///
+/// The registers that this, the pixel functions, `draw_char`,
+/// `read_char` and `scroll` leave are IBM's VGA BIOS's, from the probe in
+/// `fixtures/probe-vga-int10-registers/`. Any they don't write, IBM's
+/// leaves as the program set them. The EGA's BIOS wasn't probed, and
+/// gets the same. The writes go through the ports, so they take the time
+/// of a program's own.
+fn select_all_planes(bus: &mut Bus) {
+    bus.io_write(0x3C4, 0x02);
+    bus.io_write(0x3C5, 0x0F);
+}
+
+/// Write a graphics controller register through its ports.
+fn gc_write(bus: &mut Bus, index: u8, value: u8) {
+    bus.io_write(0x3CE, index);
+    bus.io_write(0x3CF, value);
+}
+
+/// Draw `ch` in the character cell at (`col`, `row`) of page `page`: the
+/// glyph's pixels in `color` and the rest in colour 0, or with bit 7 of
+/// `color` set the glyph's pixels XORed and the rest left alone. Only the
+/// planar modes have pages.
+pub fn draw_char(bus: &mut Bus, page: u8, col: usize, row: usize, ch: u8, color: u8) {
+    if planar(bus) {
+        // The BIOS resets Data Rotate after it.
+        select_all_planes(bus);
+        gc_write(bus, 0x03, 0x00);
+    }
+    let base = named_page_base(bus, page);
     let height = char_height(bus);
     let (x0, y0) = (col * 8, row * height);
     let xor = xors(bus, color);
@@ -241,9 +320,9 @@ pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
         let bits = bus.read_8(glyph + y);
         for x in 0..8 {
             if bits & (0x80 >> x) != 0 {
-                put_pixel(bus, x0 + x, y0 + y, color);
+                put_pixel_page(bus, base, x0 + x, y0 + y, color);
             } else if !xor {
-                put_pixel(bus, x0 + x, y0 + y, 0);
+                put_pixel_page(bus, base, x0 + x, y0 + y, 0);
             }
         }
     }
@@ -251,11 +330,20 @@ pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
 
 /// The character in the cell at (`col`, `row`), found by matching its
 /// pixels against the font (INT 10h AH=08h in graphics modes), or 0.
-pub fn read_char(bus: &Bus, col: usize, row: usize) -> u8 {
+pub fn read_char(bus: &mut Bus, page: u8, col: usize, row: usize) -> u8 {
+    if planar(bus) {
+        // The BIOS leaves the Mode register at 00h.
+        gc_write(bus, 0x05, 0x00);
+    }
+    let base = named_page_base(bus, page);
     let height = char_height(bus);
     let (x0, y0) = (col * 8, row * height);
     let rows: Vec<u8> = (0..height)
-        .map(|y| (0..8).fold(0u8, |bits, x| bits << 1 | (get_pixel(bus, x0 + x, y0 + y) != 0) as u8))
+        .map(|y| {
+            (0..8).fold(0u8, |bits, x| {
+                bits << 1 | (pixel(bus, base, x0 + x, y0 + y) != 0) as u8
+            })
+        })
         .collect();
     (0..=255u8)
         .find(|&ch| {
@@ -270,6 +358,16 @@ pub fn read_char(bus: &Bus, col: usize, row: usize) -> u8 {
 /// `fill`; `lines` 0 clears the window.
 #[allow(clippy::too_many_arguments)]
 pub fn scroll(bus: &mut Bus, up: bool, lines: usize, fill: u8, top: usize, left: usize, bottom: usize, right: usize) {
+    if planar(bus) {
+        select_all_planes(bus);
+        // The BIOS moves rows in write mode 1 and leaves the Mode
+        // register at 00h. IBM's BIOS only fills when the count is 0 or
+        // the window's height, and then leaves the Mode register alone. A
+        // window that ends before it starts sets the registers too.
+        if lines != 0 && lines + top != bottom + 1 {
+            gc_write(bus, 0x05, 0x00);
+        }
+    }
     let (cols, rows) = cells(bus);
     let height = char_height(bus);
     if top > bottom || left > right || top >= rows || left >= cols {
@@ -281,18 +379,19 @@ pub fn scroll(bus: &mut Bus, up: bool, lines: usize, fill: u8, top: usize, left:
     let (x0, x1) = (left * 8, (right + 1) * 8);
     let (y0, y1) = (top * height, (bottom + 1) * height);
     let shift = lines * height;
+    let base = active_page_base(bus);
     if up {
         for y in y0..y1 {
             for x in x0..x1 {
-                let color = if y + shift < y1 { get_pixel(bus, x, y + shift) } else { fill };
-                put_pixel(bus, x, y, color & !xor_bit(bus));
+                let color = if y + shift < y1 { pixel(bus, base, x, y + shift) } else { fill };
+                put_pixel_page(bus, base, x, y, color & !xor_bit(bus));
             }
         }
     } else {
         for y in (y0..y1).rev() {
             for x in x0..x1 {
-                let color = if y >= y0 + shift { get_pixel(bus, x, y - shift) } else { fill };
-                put_pixel(bus, x, y, color & !xor_bit(bus));
+                let color = if y >= y0 + shift { pixel(bus, base, x, y - shift) } else { fill };
+                put_pixel_page(bus, base, x, y, color & !xor_bit(bus));
             }
         }
     }

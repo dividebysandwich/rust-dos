@@ -1,0 +1,103 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "setup95": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "acrobat",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 451,
+     "y": 431
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "acrobat-sure",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 509,
+     "y": 414
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "manual",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 451,
+     "y": 383
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "directx",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 451,
+     "y": 383
+    }
+   ]
+  },
+  {
+   "ms": 17000,
+   "shot": "install-now",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 563,
+     "y": 383
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "installer"
+  },
+  {
+   "ms": 40000,
+   "shot": "welcome"
+  }
+ ]
+}

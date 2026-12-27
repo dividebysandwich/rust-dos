@@ -1,0 +1,129 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc1",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "verite": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_verite"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "prompt",
+   "input": [
+    {
+     "type": "type",
+     "text": "MGSI\n"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "6f2e93427848c46f088fc9b0",
+     "label": "license-page",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "license-page",
+    "ms": 500,
+    "limit_ms": 50000
+   },
+   "shot": "license",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 243,
+     "y": 494
+    },
+    {
+     "type": "wait_frame",
+     "hash": "f72998d92d3758760b38013c",
+     "label": "video-message",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "video-message",
+    "ms": 500,
+    "limit_ms": 80000
+   },
+   "shot": "message",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00441F8C",
+     "label": "film-start",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film-start",
+    "ms": 2000,
+    "limit_ms": 120000
+   },
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00486E51",
+     "label": "title-open",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "title-open",
+    "ms": 4000,
+    "limit_ms": 150000
+   },
+   "shot": "title"
+  },
+  {
+   "after": {
+    "wait": "title-open",
+    "ms": 10000,
+    "limit_ms": 160000
+   },
+   "shot": "menu"
+  }
+ ]
+}

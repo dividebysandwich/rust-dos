@@ -14,6 +14,7 @@ const GET_ACTIVE_WINDOW: u16 = 60;
 const END_DIALOG: u16 = 88;
 const SET_WINDOWS_HOOK: u16 = 121;
 const CALL_MSG_FILTER: u16 = 123;
+const GET_WINDOW_LONG: u16 = 135;
 const DEF_HOOK_PROC: u16 = 235;
 const SET_WINDOWS_HOOK_EX: u16 = 291;
 const UNHOOK_WINDOWS_HOOK_EX: u16 = 292;
@@ -477,4 +478,79 @@ fn a_filter_hook_leaves_the_message_box_that_calls_it_intact() {
     }
     let (exit, log) = run("msg_filter_message_box", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
+}
+
+/// A message box exposes a callable dialog procedure at DWL_DLGPROC
+/// (index 4). Calling it with WM_CTLCOLOR returns 0 without faulting
+/// (fixtures/probe-msgbox-proc, CTL3D in NFL Football #4014), and
+/// dispatching WM_COMMAND (IDOK) through it ends the dialog with IDOK.
+#[test]
+fn message_box_exposes_a_callable_dlgproc_at_dwl_dlgproc() {
+    const DWL_DLGPROC: u16 = 4;
+    const WM_CTLCOLOR: u16 = 0x0019;
+    const WM_COMMAND: u16 = 0x0111;
+    const IDOK: u16 = 1;
+    const MB_OKCANCEL: u16 = 1;
+
+    let mut code = start();
+    let mut hooks = Hooks::default();
+    set_hook_ex(&mut code, &mut hooks, WH_MSGFILTER, 0, HOOK);
+    code.push(0); // no owner
+    let text_at = code.here() + 2;
+    code.push_far(0);
+    let caption_at = code.here() + 2;
+    code.push_far(0)
+        .push(MB_OKCANCEL)
+        .call("USER", MESSAGE_BOX)
+        .exit_al();
+    // Hook(code, wParam, lParam): read DWL_DLGPROC of the active
+    // message box, call it with WM_CTLCOLOR (expect 0), then call it
+    // with WM_COMMAND/IDOK (expect nonzero) to end the box with IDOK.
+    let filter = code.here();
+    code.emit(&[0x55, 0x8B, 0xEC]) // push bp; mov bp,sp
+        .emit(&[0x83, 0xEC, 0x06]) // sub sp,6 ([bp-4]=proc, [bp-6]=hwnd)
+        .call("USER", GET_ACTIVE_WINDOW)
+        .emit(&[0x89, 0x46, 0xFA]) // mov [bp-6],ax
+        .emit(&[0x50]) // push hwnd
+        .push(DWL_DLGPROC)
+        .call("USER", GET_WINDOW_LONG)
+        .emit(&[0x89, 0x46, 0xFC, 0x89, 0x56, 0xFE]) // mov [bp-4],ax; mov [bp-2],dx
+        .emit(&[0x0B, 0xC2, 0x75, 0x06]) // or ax,dx; jnz have_proc
+        .emit(&[0xB0, 0x10]) // mov al,0x10 (NULL DWL_DLGPROC)
+        .exit_al()
+        // Call proc(hwnd, WM_CTLCOLOR, 0, 0) using Pascal far call.
+        .emit(&[0xFF, 0x76, 0xFA]) // push word [bp-6] (hwnd)
+        .push(WM_CTLCOLOR)
+        .push(0) // wParam
+        .push(0)
+        .push(0) // lParam
+        .emit(&[0xFF, 0x5E, 0xFC]) // call far [bp-4]
+        .emit(&[0x85, 0xC0, 0x74, 0x06]) // test ax,ax; jz color_ok
+        .emit(&[0xB0, 0x11]) // mov al,0x11 (WM_CTLCOLOR returned nonzero)
+        .exit_al()
+        // Call proc(hwnd, WM_COMMAND, IDOK, 0) to end the message box.
+        .emit(&[0xFF, 0x76, 0xFA]) // push word [bp-6] (hwnd)
+        .push(WM_COMMAND)
+        .push(IDOK) // wParam
+        .push(0)
+        .push(0) // lParam
+        .emit(&[0xFF, 0x5E, 0xFC]) // call far [bp-4]
+        .emit(&[0x85, 0xC0, 0x75, 0x06]) // test ax,ax; jnz cmd_ok
+        .emit(&[0xB0, 0x12]) // mov al,0x12 (WM_COMMAND returned 0)
+        .exit_al()
+        .emit(&[
+            0x33, 0xC0, // xor ax,ax
+            0x8B, 0xE5, // mov sp,bp
+            0x5D, // pop bp
+            0xCA, 0x08, 0x00, // retf 8
+        ]);
+    let text = code.here();
+    code.emit(b"BoxProc\0");
+    code.patch(text_at, text);
+    code.patch(caption_at, text);
+    for &(place, _) in &hooks.0 {
+        code.patch(place, filter);
+    }
+    let (exit, log) = run("msgbox_dwl_dlgproc", program(&code, CODE));
+    assert_eq!(exit, IDOK as u8, "{log}");
 }

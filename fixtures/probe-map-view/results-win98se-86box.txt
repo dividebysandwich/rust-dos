@@ -1,0 +1,61 @@
+GetVersion c0000a04
+C:\MAPV\EMPTY1.INI (content 0 bytes, mapping size + 74)
+  GetFileSize 0, CreateFileMappingA 0000000c (error 0)
+  MapViewOfFile 825db000 (error 0)
+  view 825db000: VirtualQuery = 28, base 825db000, alloc 825db000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 825dafff: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-0x10000 825cb000: VirtualQuery = 28, base 825cb000, alloc 825ca000, alloc prot 4, size 3000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  IsBadWritePtr(view-2, 2) = 0
+C:\MAPV\EMPTY2.INI (content 0 bytes, mapping size + 74)
+  GetFileSize 0, CreateFileMappingA 0000000c (error 0)
+  MapViewOfFile 825db000 (error 0)
+  view 825db000: VirtualQuery = 28, base 825db000, alloc 825db000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 825dafff: VirtualQuery = 28, base 825da000, alloc 825da000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-0x10000 825cb000: VirtualQuery = 28, base 825cb000, alloc 825ca000, alloc prot 4, size 3000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  IsBadWritePtr(view-2, 2) = 0
+C:\MAPV\EMPTY3.INI (content 0 bytes, mapping size + 74)
+  GetFileSize 0, CreateFileMappingA 00000014 (error 0)
+  MapViewOfFile 825dc000 (error 0)
+  view 825dc000: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 825dbfff: VirtualQuery = 28, base 825db000, alloc 825db000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-0x10000 825cc000: VirtualQuery = 28, base 825cc000, alloc 825ca000, alloc prot 4, size 2000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  IsBadWritePtr(view-2, 2) = 0
+C:\MAPV\TEXT.INI (content 24 bytes, mapping size + 74)
+  GetFileSize 24, CreateFileMappingA 0000001c (error 0)
+  MapViewOfFile 825dd000 (error 0)
+  view 825dd000: VirtualQuery = 28, base 825dd000, alloc 825dd000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 825dcfff: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-0x10000 825cd000: VirtualQuery = 28, base 825cd000, alloc 825ca000, alloc prot 4, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  IsBadWritePtr(view-2, 2) = 0
+C:\MAPV\BIG.INI (content 0 bytes, mapping size + 74565)
+  GetFileSize 0, CreateFileMappingA 0000001c (error 0)
+  MapViewOfFile 82858000 (error 0)
+  view 82858000: VirtualQuery = 28, base 82858000, alloc 82858000, alloc prot 1, size 13000, state 1000, prot 4, type 20000
+  view-1 82857fff: VirtualQuery = 28, base 82857000, alloc 82828000, alloc prot 1, size 1000, state 2000, prot 1, type 20000
+  view-0x10000 82848000: VirtualQuery = 28, base 82848000, alloc 82828000, alloc prot 1, size 10000, state 2000, prot 1, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+page file mapping of 1000 bytes: 00000018
+  MapViewOfFile 825dd000
+  view 825dd000: VirtualQuery = 28, base 825dd000, alloc 825dd000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-1 825dcfff: VirtualQuery = 28, base 825dc000, alloc 825dc000, alloc prot 1, size 1000, state 1000, prot 4, type 20000
+  view-0x10000 825cd000: VirtualQuery = 28, base 825cd000, alloc 825ca000, alloc prot 4, size 1000, state 1000, prot 4, type 20000
+  IsBadReadPtr(view-2, 2) = 0
+  bytes at view-2: 00 00
+  IsBadWritePtr(view-2, 2) = 0
+page file mapping of 20000 bytes: 0000001c
+  MapViewOfFile 82858000
+  view 82858000: VirtualQuery = 28, base 82858000, alloc 82858000, alloc prot 1, size 20000, state 1000, prot 4, type 20000
+  view-1 82857fff: VirtualQuery = 28, base 82857000, alloc 82828000, alloc prot 1, size 1000, state 2000, prot 1, type 20000
+  view-0x10000 82848000: VirtualQuery = 28, base 82848000, alloc 82828000, alloc prot 1, size 10000, state 2000, prot 1, type 20000
+  IsBadReadPtr(view-2, 2) = 1
+  IsBadWritePtr(view-2, 2) = 1
+done

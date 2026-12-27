@@ -1,0 +1,74 @@
+== core
+ordinal=name
+entry known=00 high-zero=1 other-zero=1
+queue-set=1
+after-queue known=00 high-zero=1 other-zero=1
+task-locked known=00 high-zero=1 other-zero=1
+task-unlocked known=00 high-zero=1 other-zero=1
+normal-window known=00 high-zero=1 other-zero=1
+owned-system-modal=0
+system-modal-window known=00 high-zero=1 other-zero=1
+after-system-modal-window known=00 high-zero=1 other-zero=1
+task-modal-dialog known=08 high-zero=1 other-zero=1
+dialog-observed=1
+after-dialog known=00 high-zero=1 other-zero=1
+before-menu known=00 high-zero=1 other-zero=1
+menu-init known=01 high-zero=1 other-zero=1
+menu-timer known=01 high-zero=1 other-zero=1
+menu-observed=1
+after-menu known=00 high-zero=1 other-zero=1
+done
+
+== cross
+ordinal=name
+entry known=00 high-zero=1 other-zero=1
+normal-window known=00 high-zero=1 other-zero=1
+task-modal-dialog known=08 high-zero=1 other-zero=1
+helper known=08
+dialog-after-helper known=08 high-zero=1 other-zero=1
+dialog-observed=1
+after-dialog known=00 high-zero=1 other-zero=1
+before-menu known=00 high-zero=1 other-zero=1
+menu-init known=01 high-zero=1 other-zero=1
+menu-timer known=01 high-zero=1 other-zero=1
+helper known=00
+menu-after-helper known=01 high-zero=1 other-zero=1
+menu-observed=1
+after-menu known=00 high-zero=1 other-zero=1
+done
+
+== boundary
+delivery active=second focus=second enabled=1 direct=1 posted=1 pointer=1
+set-first previous=none current=none active=second focus=second
+debug-state known=00
+delivery active=second focus=second enabled=1 direct=1 posted=1 pointer=1
+replace-second previous=none current=none active=second focus=second
+debug-state known=00
+clear previous=none current=none active=second focus=second
+debug-state known=00
+set-before-destroy previous=none current=none active=second focus=second
+debug-state known=00
+after-destroy known=00
+clear-after-destroy previous=none current=none active=second focus=second
+debug-state known=00
+set-stale previous=none current=none active=second focus=second
+debug-state known=00
+clear-after-stale previous=none current=none active=second focus=second
+debug-state known=00
+modeless-init known=00
+modeless-active known=08
+modeless-destroy known=00
+modeless-created=1
+modal-init known=00
+peer modal-owner=0 active=1 focus=1
+peer known=00
+modal-close known=08
+modal-destroy known=00
+after-modal known=00
+before-menu known=00
+menu-init known=01
+menu-timer known=01
+menu-exit known=00
+exit-message=1
+after-menu known=00
+done

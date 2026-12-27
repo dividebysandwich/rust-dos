@@ -1,0 +1,28 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "bc0a5360b7019a3abe65256881966638",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/mw4.exe": "613cf7781ad0ba3157f4c857dd8992b8",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/MW4.ICD": "601ca0dd2171850f7162b35218764e24",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/autoconfig.exe": "abf57c27df184c98772da63b13382ea0",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/blade.dll": "1f173b2e182f91ace0b07e38f9ce3ae0",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/EBUEula.dll": "fbd3bd2612ba7ceb28c1c20b11b8fb77",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/clokspl.exe": "555ce00400ce3583bc9bc53a891a8898",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/clcd16.dll": "97d56b02f74f6b49dc04dec91baa8b68",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/clcd32.dll": "4ef8e2622c92d9b0491271b547bf9766",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/dplayerx.dll": "a06d3393b2d4270c4f4daa410f613a73",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/drvmgt.dll": "c4a0e778a5bc890710eecf20f2381031",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/Language.dll": "bbeb03dc7924d200cfffa67fd87b9d88",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/MissionLang.dll": "a3403e341efaab9c71ed76be6d024e3c",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/ScriptStrings.dll": "02abf229e9f62531539f9f37e2119377",
+   "WINDOWS/Fonts/ABAEXBC.TTF": "72b7b80a3cc1f88448c63cbadbc3b9b6",
+   "WINDOWS/Fonts/ARLRDBD.TTF": "b127ac4f613daedfd08210cad1a7014b",
+   "WINDOWS/Fonts/MICROSBE.TTF": "849cdd1d24ebd3112f7104dea8288f24",
+   "WINDOWS/Fonts/VERDREF.ttf": "717ffac1e1cec15597f0d94026c569ef"
+  },
+  "disc": {
+   ".": "300467cb87257afd6576c4d66bd6cd1b",
+   "MechWarrior 4 - Vengeance (USA) (Disc 1).bin": "39d178db1e61480029cab47d6134ed7b"
+  }
+ }
+}

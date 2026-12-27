@@ -1,0 +1,24 @@
+Arial 192 'W': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 121; bands from -64 0 3336 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 156, advance 181
+Arial 192 'M': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 100; bands from -64 0 3400 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 156, advance 160
+Arial 192 'A': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 68; bands from -64 0 2704 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 156, advance 128
+Arial 192 '%': ink x 0 to 59 (60 wide), y 32 to 95; ABC 1: 0 60 111; bands from -64 0 1520 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 64, origin 0 140, advance 171
+Arial 100 'W': ink x 0 to 59 (60 wide), y 14 to 83; ABC 1: 0 60 39; bands from -64 0 2919 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 70, origin 0 76, advance 99
+Arial 100 'M': ink x 0 to 59 (60 wide), y 14 to 83; ABC 1: 0 60 23; bands from -64 0 2975 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 70, origin 0 76, advance 83
+Arial 100 'A': ink x 0 to 59 (60 wide), y 14 to 83; ABC 1: 0 60 7; bands from -64 0 2366 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 70, origin 0 76, advance 67
+Arial 100 '%': ink x 0 to 59 (60 wide), y 28 to 83; ABC 1: 0 60 29; bands from -64 0 1330 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 56, origin 0 62, advance 89
+Times New Roman 192 'W': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 121; bands from -64 0 3336 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 156, advance 181
+Times New Roman 192 'M': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 111; bands from -64 0 3400 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 156, advance 171
+Times New Roman 192 'A': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 79; bands from -64 0 2704 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 156, advance 139
+Times New Roman 192 '%': ink x 0 to 59 (60 wide), y 32 to 95; ABC 1: 0 60 100; bands from -64 0 1520 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 64, origin 0 140, advance 160
+Times New Roman 100 'W': ink x 0 to 59 (60 wide), y 15 to 85; ABC 1: 0 60 35; bands from -64 0 2963 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 71, origin 0 75, advance 95
+Times New Roman 100 'M': ink x 0 to 59 (60 wide), y 15 to 85; ABC 1: 0 60 29; bands from -64 0 3010 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 71, origin 0 75, advance 89
+Times New Roman 100 'A': ink x 0 to 59 (60 wide), y 15 to 85; ABC 1: 0 60 12; bands from -64 0 2401 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 71, origin 0 75, advance 72
+Times New Roman 100 '%': ink x 0 to 59 (60 wide), y 29 to 85; ABC 1: 0 60 23; bands from -64 0 1347 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 57, origin 0 61, advance 83
+Arial 192 bold 'W': ink x 0 to 60 (61 wide), y 16 to 95; ABC 1: 0 61 120; bands from -64 0 3512 0 0 0 0 0 0; GGO_METRICS 1: box 61 x 80, origin 0 162, advance 181
+Arial 192 italic 'W': ink x 28 to 111 (84 wide), y 16 to 95; ABC 1: 28 84 69; bands from -64 0 1615 1721 0 0 0 0 0; GGO_METRICS 1: box 84 x 80, origin 28 156, advance 181
+Times New Roman 192 bold italic 'W': ink x 28 to 112 (85 wide), y 16 to 95; ABC 1: 28 85 58; bands from -64 0 1650 1862 0 0 0 0 0; GGO_METRICS 1: box 85 x 80, origin 28 157, advance 171
+Times New Roman 192 italic 'f': ink x 25 to 52 (28 wide), y 41 to 95; ABC 1: 25 76 -48; bands from -64 0 676 0 0 0 0 0 0; GGO_METRICS 1: box 76 x 80, origin 25 156, advance 53
+Courier New 192 'W': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 55; bands from -64 0 3336 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 138, advance 115
+Courier New 192 'M': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 55; bands from -64 0 3400 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 138, advance 115
+Arial 300 'W': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 223; bands from -64 0 3336 0 0 0 0 0 0; GGO_METRICS 1: box 60 x 80, origin 0 256, advance 283
+done

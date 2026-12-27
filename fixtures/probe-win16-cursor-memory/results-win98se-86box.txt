@@ -1,0 +1,35 @@
+CreateCursor: handle yes, flags 0000, size 288
+  LockResource gives a pointer, GlobalLock the same, header 030007002000200004000101
+  row 0 of the first mask, of the second 0F0FFFFF 003C0000, drawn 0F33FFFF/003C0000
+  row 1 of the first mask, of the second 0F0FFFFF 003C0000, drawn 0F33FFFF/003C0000
+  changed, still locked: drawn 00FFFF00/00FF00FF
+  changed, unlocked: drawn 00FFFF00/00FF00FF
+  CopyCursor of it: drawn 00FFFF00/00FF00FF
+  hot spot set to 5: header 05000700
+  destroyed: flags 0000
+LoadCursor of the program's: handle yes, flags 0000, size 288
+  LockResource gives a pointer, GlobalLock the same, header 010002002000200004000101
+  row 0 of the first mask, of the second 00FFFFFF 00000000, drawn 00FFFFFF/00000000
+  row 1 of the first mask, of the second 00FFFFFF 00000000, drawn 00FFFFFF/00000000
+  changed, still locked: drawn 00FFFF00/00FF00FF
+  changed, unlocked: drawn 00FFFF00/00FF00FF
+  CopyCursor of it: drawn 00FFFF00/00FF00FF
+  hot spot set to 5: header 05000200
+  loaded again: the same
+CreateIcon, 1 bit: handle yes, flags 0000, size 288
+  LockResource gives a pointer, GlobalLock the same, header 100010002000200004000101
+  row 0 of the first mask, of the second 0F0FFFFF 003C0000, drawn 0F33FFFF/003C0000
+  row 1 of the first mask, of the second 0F0FFFFF 003C0000, drawn 0F33FFFF/003C0000
+  changed, still locked: drawn 00FFFF00/00FF00FF
+  changed, unlocked: drawn 00FFFF00/00FF00FF
+  CopyCursor of it: drawn 00FFFF00/00FF00FF
+  hot spot set to 5: header 05001000
+LoadCursor of IDC_ARROW: handle yes, flags 0000, size 288
+  LockResource gives a pointer, GlobalLock the same, header 000000002000200004000101
+  row 0 of the first mask, of the second 7FFFFFFF 00000000, drawn 7FFFFFFF/00000000
+  row 1 of the first mask, of the second 3FFFFFFF 00000000, drawn 3FFFFFFF/00000000
+LoadIcon of IDI_HAND: handle yes, flags 0000, size 1184
+  LockResource gives a pointer, GlobalLock the same, header 100010002000200004000108
+  row 0 of the first mask, of the second FFE01FFF 00000000, drawn FFE01FFF/00000000
+  row 1 of the first mask, of the second FF0003FF 00000000, drawn FF0003FF/00000000
+done

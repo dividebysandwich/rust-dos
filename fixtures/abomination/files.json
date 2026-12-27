@@ -1,0 +1,20 @@
+{
+  "args": {
+    "blank": {"WINDOWS": null},
+    "disc": {
+      ".": "7dfb74ba6ed605316fce2d4a4920800b",
+      "Track 01.bin": "4d2d957b499661cb7f62b89c3a91d5f4",
+      "Track 02.bin": "a81b0938b17310cadfba7a79b3e1c25a",
+      "Track 03.bin": "f475fca6d55096e56e1f451cfc572fc9",
+      "Track 04.bin": "13d45e22656ab60be05455c708a2ebaf",
+      "Track 05.bin": "83ff84f0a0b90ec669fd5e2958915688",
+      "Track 06.bin": "e136714e1937685b3d1622727ce4aae8",
+      "Track 07.bin": "dbbfc9817367552a5bb6dc2ae190a781",
+      "Track 08.bin": "4a3a1b7bef0d9cd3ec2d59eeb0fead61",
+      "Track 09.bin": "b90eb3b79bf36c9b91dc46b98792501e",
+      "Track 10.bin": "2911648c438812ece24b8838bb9fe195",
+      "Track 11.bin": "639e1455fea7da67f5f14c9b42f0145c"
+    }
+  },
+  "glide": {}
+}

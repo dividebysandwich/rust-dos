@@ -14,6 +14,9 @@
 //! cards again and gives the card other resources (Windows 95 does) moves
 //! the Sound Blaster to them; with the audio device deactivated, its ports
 //! and lines are gone.
+//!
+//! DOSBox-X's sblaster.cpp and bios.cpp are under the GPL 2.0 or later:
+//! Copyright (C) 2002-2021 The DOSBox Team.
 
 use crate::savestate::{Reader, Result, State, StateError, Writer};
 
@@ -684,7 +687,7 @@ mod tests {
     }
 
     #[test]
-    fn the_state_round_trips() {
+    fn the_restored_card_accepts_irq_changes_without_another_key() {
         let mut pnp = vibra();
         send_key(&mut pnp);
         write(&mut pnp, 0x03, 0x01);
@@ -695,7 +698,10 @@ mod tests {
         let mut other = vibra();
         other.load(&mut Reader::new(&bytes)).unwrap();
         assert_eq!(other.audio().unwrap().irq, Some(10));
-        assert_eq!(other.cards[0].state, CardState::Config);
-        assert_eq!(other.address, 0x70);
+        // Without reselecting the card or register, change its IRQ.
+        assert_eq!(other.read_data(), 10);
+        other.write_data(5);
+        assert_eq!(other.audio().unwrap().irq, Some(5));
+        assert_eq!(other.read_data(), 5);
     }
 }

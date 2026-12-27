@@ -1,0 +1,18 @@
+GetVersion 070A5F03
+BitBlt from a deleted memory DC: 0, black pixels 0
+StretchBlt at another size from a deleted memory DC: 0, black pixels 0
+StretchBlt mirrored from a deleted memory DC: 0, black pixels 0
+StretchBlt at its size from a deleted memory DC: 0, black pixels 0
+BitBlt from a deleted display DC: 0, black pixels 0
+StretchBlt at another size from a deleted display DC: 0, black pixels 0
+StretchBlt mirrored from a deleted display DC: 0, black pixels 0
+StretchBlt at its size from a deleted display DC: 0, black pixels 0
+BitBlt from a deleted information context: 0, black pixels 0
+StretchBlt at another size from a deleted information context: 0, black pixels 0
+StretchBlt mirrored from a deleted information context: 0, black pixels 0
+StretchBlt at its size from a deleted information context: 0, black pixels 0
+BitBlt from a made-up value: 0, black pixels 0
+StretchBlt at another size from a made-up value: 0, black pixels 0
+StretchBlt mirrored from a made-up value: 0, black pixels 0
+StretchBlt at its size from a made-up value: 0, black pixels 0
+done

@@ -1,0 +1,19 @@
+Windows 4.10 build 2222 " A ", GetVersion C0000A04
+DirectX 4.06.03.0518
+system directory C:\WINDOWS\SYSTEM
+[files]
+C:\WINDOWS\SYSTEM\dpnhpast.dll: GetFileAttributesA FFFFFFFF err 2
+  GetFileVersionInfoSizeA 0 err 2
+C:\WINDOWS\SYSTEM\dpnhupnp.dll: GetFileAttributesA FFFFFFFF err 2
+  GetFileVersionInfoSizeA 0 err 2
+C:\WINDOWS\SYSTEM\d3dim700.dll: GetFileAttributesA FFFFFFFF err 2
+  GetFileVersionInfoSizeA 0 err 2
+[registry before]
+  0 lines
+[dpnhpast.dll]
+  LoadLibraryA("dpnhpast.dll"): NULL, err 1157
+[dpnhupnp.dll]
+  LoadLibraryA("dpnhupnp.dll"): NULL, err 1157
+[registry after]
+  0 lines
+done

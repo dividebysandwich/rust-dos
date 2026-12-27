@@ -32,6 +32,7 @@ pub mod video_bus;
 
 pub use verite::bios as verite_bios;
 pub use mach64::bios as mach64_bios;
+pub use drives::NextDisc;
 
 pub trait Device {
     /// Return the set of I/O ports this device owns.
@@ -47,7 +48,8 @@ pub trait Device {
 }
 
 /// RAM of a machine made without a size (`Bus::new`), and of one whose
-/// configuration doesn't set `memsize` with a CPU up to a Pentium
+/// configuration doesn't set `memsize` with a CPU up to a Pentium, no
+/// ToadForce and the built-in Windows not on from the start
 /// (`config::default_memsize` has the rule).
 pub const DEFAULT_MEMORY_MB: usize = 16;
 
@@ -107,6 +109,8 @@ const LOG_BACKLOG_LINES: usize = 1000;
 /// The backlog's last line when it fills up.
 const LOG_BACKLOG_FULL: &str =
     "[DEBUG] Later lines from before the debug server started are only in the log file";
+/// The most lines `Bus::warnings` keeps.
+const WARNINGS_KEPT: usize = 100;
 /// An observer of the log's lines (`Bus::log_hook`).
 pub type LogHook = Box<dyn FnMut(&str)>;
 /// An observer of the mixed audio (`Bus::audio_hook`).
@@ -135,7 +139,11 @@ pub struct Bus {
     /// What the program does that tells `cycles=auto` the speed it needs:
     /// the frames it draws into video memory and flips, its polling.
     pub activity: crate::autospeed::Activity,
-    ram: Vec<u8>, // System RAM, reallocated only by a state of another size
+    /// System RAM, reallocated only by a state of another size and by a
+    /// game's profile of another size started at the prompt
+    /// (`resize_ram`): the libretro core publishes its memory map again
+    /// when it moves.
+    ram: Vec<u8>,
     pub video_mode: VideoMode, // Current State
     pub disk: DiskController,
     /// The operating system booted from a disk image (BOOT), which has the
@@ -187,6 +195,9 @@ pub struct Bus {
     /// The DOSCONFIG command asked for the settings window; the frontend
     /// opens it.
     pub config_ui_requested: bool,
+    /// The programs Windows setups installed, for the settings window's
+    /// Games page (win32::installed).
+    pub installed: crate::win32::installed::Installed,
     /// The EXIT command asked to turn the machine off; the frontend quits.
     pub exit_requested: bool,
     /// The folder of the configuration file (or game profile) whose startup
@@ -218,6 +229,20 @@ pub struct Bus {
     pub boot_cdrom: bool,
     /// Windows' idle call-outs wait for the next event (`idle_hint`).
     pub idle_hint: bool,
+    /// Of `Clock::stalled`, the counts a program let pass by saying it is
+    /// idle (`idle_until_event`, `release_time_slice`). It had nothing to
+    /// do then, so the host's speed doesn't count them as a stall that
+    /// more speed runs through (`Pacer::end_cpu_frame`). Only differences
+    /// between two points count, so a save state leaves it out.
+    pub yielded: u64,
+    /// Of `Clock::stalled`, the counts charged for time a period PC's own
+    /// code took that the emulator stands in for (`stall_charged`). The
+    /// host's speed counts them neither as instructions it ran nor as
+    /// waits, and the halted share counts them as run
+    /// (`Pacer::end_cpu_frame`). Only differences between two points
+    /// count, so a save state leaves it out. On the bus, as the clock
+    /// keeps to two cache lines (`cpu::layout`).
+    pub charged: u64,
     /// What the user should hear of the host folders shared with a booted
     /// system (`shared_disk`): copies back and failures, for the screen.
     pub disk_notices: Vec<String>,
@@ -251,8 +276,13 @@ pub struct Bus {
     /// The MIXER command changed the mixer's settings, which the frontend
     /// takes over into its own.
     pub mixer_changed: bool,
+    /// Display Properties picked the built-in Windows' desktop depth
+    /// (`sysparams::set_desktop_depth`), which the frontend takes over
+    /// into its `windows_color_depth` setting.
+    pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
-    /// had changed, or while it flips pages, the flips (see `sync_display`).
+    /// had changed, or while it flips pages, the flips that showed
+    /// (`count_frame`).
     pub frames_drawn: u64,
     /// Retraces counted, and the one of the last page flip.
     retraces: u64,
@@ -331,8 +361,8 @@ pub struct Bus {
     /// The state of DOS last written to the SDA (`dos_data::ProcessState`),
     /// so that a DOS call can tell what a program changed there itself.
     /// None while the SDA holds nothing a program wrote: before the first
-    /// DOS call, after the DOS data segment is written afresh (the shell
-    /// clears it when it starts a program) and after a state is loaded.
+    /// DOS call, once the shell is back or the DOS data segment is written
+    /// afresh, and after a state is loaded.
     pub sda_written: Option<crate::dos_data::ProcessState>,
     /// The log file `log_string` writes to, if the emulator opened one.
     pub log_file: Option<crate::log::LogFile>,
@@ -379,10 +409,12 @@ pub struct Bus {
     /// present goes through, the 3dfx card's sharing it.
     pub frame_cap: crate::frame_cap::Shared,
     /// What to tell the user on the screen, a title over details, for the
-    /// frontend to show.
+    /// frontend to show (`sound::take_notices`).
     pub notices: Vec<(String, String)>,
-    /// The program last told it lacks Glide's DOS overlay (`overlay`).
-    pub glide_hint: Option<u16>,
+    /// What a DOS program's Glide overlay was found to be (`overlay`).
+    pub glide: crate::voodoo::overlay::Glide,
+    /// The files that programs couldn't make or write (`file_trouble`).
+    pub file_trouble: crate::file_trouble::FileTrouble,
     /// A booted system's IDE channels, primary and secondary, with its
     /// hard disks and CD-ROM drive.
     pub ide: [Option<crate::ide::Channel>; 2],
@@ -408,7 +440,24 @@ pub struct Bus {
     /// The `game_fixes` setting: apply the fixes `game_fixes` knows to the
     /// games they recognise, but for those `game_fixes_off` names.
     pub game_fixes: bool,
+    /// The only fixes a `game_fixes` list allows, or None for all.
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
+    /// The names of the game fixes that have applied since the prompt last
+    /// started a program (`exec::load_program`), the one a report to the
+    /// almanac is about, in the order they first did
+    /// (`Bus::game_fix_applied`), which the report names
+    /// (`almanac::report`). A save state keeps them, as its memory holds
+    /// their patches: a load puts back the state's, and a state saved
+    /// before states kept them has none.
+    pub game_fixes_applied: Vec<&'static str>,
+    /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
+    /// that could have one (`game_fixes::read_candidate`), by the file's
+    /// key (`DiskController::handle_key`) and size: None when its bytes
+    /// aren't the game's. A cache of what the file holds, so save states
+    /// don't keep it.
+    pub read_fixes:
+        std::collections::HashMap<(u64, u32), Option<&'static crate::game_fixes::Fix>>,
     /// The ISA Plug and Play cards: the Sound Blaster when it is a
     /// ViBRA16C (`sbtype=sb16vibra`), None for the others.
     pub isapnp: Option<crate::isapnp::IsaPnp>,
@@ -433,8 +482,14 @@ pub struct Bus {
     pub net: crate::net::Net,
     /// The serial ports.
     pub serial: crate::serial::Serial,
-    /// The drive with the built-in Ultrasound software, if any.
+    /// The drive with the Ultrasound software (`ultrasnd::drive`), if any.
     ultrasnd_drive: Option<u8>,
+    /// Whether ULTRADIR would be on such a drive, and there is no software
+    /// to put on one.
+    pub ultrasnd_missing: bool,
+    /// The program (its PSP) last told that it lacks the Ultrasound's
+    /// patches (`ultrasnd::looked_for`).
+    pub ultrasnd_lacked: Option<u16>,
     /// The CD drive playing audio tracks, for MSCDEX.
     pub cdaudio: crate::cdrom::audio::CdPlayer,
     /// The time disk access takes, and the drives' noises.
@@ -442,6 +497,10 @@ pub struct Bus {
     pub disknoise: crate::disknoise::DiskNoise,
     /// The monitor's sounds (`monitor_effects`).
     pub monitor_noise: crate::monitor_noise::MonitorNoise,
+    /// For each 3D card (`render::host::Card`), whether the log said that
+    /// the CPU draws it although the settings ask for OpenGL, and with true
+    /// the screen too (`render::host::draws_in_software`).
+    pub cpu_draws_told: [Option<bool>; 2],
     /// Bumped each time the machine is reset or a system it boots starts:
     /// the monitor's power effects show a power on.
     pub power_ons: u32,
@@ -450,6 +509,12 @@ pub struct Bus {
     /// The drives read or written since the front end last looked (bit n
     /// for drive n), for its activity lights.
     pub drives_active: u32,
+    /// The drives another disk went into since the front end last looked
+    /// (bit n for drive n), for its message.
+    pub disks_in: u32,
+    /// The CD-ROM or floppy drive that was read or changed last, whose
+    /// disc the front end offers to change.
+    pub last_disc_drive: Option<u8>,
     /// What MSCDEX keeps between calls.
     pub mscdex: crate::interrupts::mscdex::MscdexState,
     /// Mixed output (44.1 kHz stereo, interleaved) rendered up to
@@ -482,6 +547,10 @@ pub struct Bus {
     /// at the other speeds, which don't use it, so that the functions
     /// aren't timed then. The host's, and left out of save states.
     pub service_time: Option<std::time::Duration>,
+    /// The frames whose time blocked in the host's file reads
+    /// `cycles=auto` left out of its estimate of the host, and that time
+    /// (`Pacer::end_cpu_frame`). The host's, and left out of save states.
+    pub host_blocked: crate::hostio::Kept,
     /// Writes logged so far to each port nothing emulates: a program
     /// polling for hardware that isn't there would flood the log.
     unhandled_writes: Vec<u8>,
@@ -489,6 +558,11 @@ pub struct Bus {
     /// program started, by the hash of the kind's key. The log's, and
     /// left out of save states.
     limited_logs: std::collections::HashMap<u64, u8>,
+    /// The warnings logged since the machine was made, as their log lines
+    /// (`[CONFIG] Warning: ...`), the first `WARNINGS_KEPT` of them: what
+    /// /api/status shows, so that a script can tell a run whose setup
+    /// went wrong. The host's, and left out of save states.
+    pub warnings: Vec<String>,
 
     /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
     /// every write inside the Bus write helpers. The decoded-instruction
@@ -999,7 +1073,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         self.vbe.vram[offset..offset + len].copy_from_slice(&self.ram[src..src + len]);
         self.lfb_written(dst, offset, len);
-        self.charge_video_writes(Path::Packed, size, (len / size) as u64);
+        self.charge_video_writes(Path::Window, size, (len / size) as u64);
         true
     }
 
@@ -1024,7 +1098,7 @@ impl Bus {
         self.toadforce_writing(offset, len);
         fill_pattern(&mut self.vbe.vram[offset..offset + len], size, value);
         self.lfb_written(dst, offset, len);
-        self.charge_video_writes(Path::Packed, size, count as u64);
+        self.charge_video_writes(Path::Window, size, count as u64);
         true
     }
 
@@ -1234,7 +1308,7 @@ impl Bus {
     /// The byte at `addr`, and the path it took to video memory if it is
     /// there (`video_bus`).
     fn mapped_8_path(&self, addr: usize) -> (u8, Option<Path>) {
-        let (vga, packed) = (Some(Path::Vga), Some(Path::Packed));
+        let (vga, packed, window) = (Some(Path::Vga), Some(Path::Packed), Some(Path::Window));
         if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
@@ -1249,9 +1323,9 @@ impl Bus {
             if self.vbe_window() {
                 let offset = self.vesa_window(addr - ADDR_VGA_GRAPHICS, false);
                 if let Some(value) = self.toadforce_reads(offset, 1) {
-                    return (value as u8, packed);
+                    return (value as u8, window);
                 }
-                return (self.vbe.vram[offset], packed);
+                return (self.vbe.vram[offset], window);
             }
             // Nothing there while GR06 maps the memory at B0000h or
             // B8000h alone (the text modes).
@@ -1412,7 +1486,7 @@ impl Bus {
             if self.vbe_window() {
                 let offset = self.vesa_window(addr - ADDR_VGA_GRAPHICS, true);
                 self.write_vram(offset, &[value]);
-                self.charge_video_writes(Path::Packed, 1, 1);
+                self.charge_video_writes(Path::Window, 1, 1);
                 return true;
             }
             // Lost while GR06 maps the memory elsewhere (see `mapped_8`).
@@ -1671,7 +1745,7 @@ impl Bus {
         // `write_8` calls would put them.
         if let Some(offset) = self.vesa_window_run(addr, 2) {
             self.write_vram(offset, &value.to_le_bytes());
-            self.charge_video_writes(Path::Packed, 2, 1);
+            self.charge_video_writes(Path::Window, 2, 1);
             return true;
         }
         // Low byte
@@ -1724,7 +1798,7 @@ impl Bus {
         // Both bytes from one place of a VESA mode's window, as the two
         // `read_8` calls would read them: one word on the card's bus.
         if let Some(offset) = self.vesa_window_read_run(addr, 2) {
-            self.charge_video_read(Path::Packed, 2, 1);
+            self.charge_video_read(Path::Window, 2, 1);
             if let Some(value) = self.toadforce_reads(offset, 2) {
                 return value as u16;
             }
@@ -1780,7 +1854,7 @@ impl Bus {
         // All four bytes from one place of a VESA mode's window, as the
         // `read_8` calls would read them: one dword on the card's bus.
         if let Some(offset) = self.vesa_window_read_run(addr, 4) {
-            self.charge_video_read(Path::Packed, 4, 1);
+            self.charge_video_read(Path::Window, 4, 1);
             if let Some(value) = self.toadforce_reads(offset, 4) {
                 return value;
             }
@@ -1839,7 +1913,7 @@ impl Bus {
         // `write_8` calls would put them.
         if let Some(offset) = self.vesa_window_run(addr, 4) {
             self.write_vram(offset, &value.to_le_bytes());
-            self.charge_video_writes(Path::Packed, 4, 1);
+            self.charge_video_writes(Path::Window, 4, 1);
             return;
         }
         self.write_16(addr, (value & 0xFFFF) as u16);
@@ -1884,6 +1958,22 @@ impl Bus {
         self.refresh_irq();
     }
 
+    /// Go on with the batch that `start_batch` started at `speed`. It ends
+    /// at the emulated time it was to end at, and so does a stop before the
+    /// next timer event that a wait asked for (`Clock::deadline`).
+    pub fn slow_batch(&mut self, speed: u32) {
+        let clock = &self.clock;
+        let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        self.set_cycles_per_ms(speed);
+        let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
+            ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
+        };
+        self.clock.set_batch_end(count(&self.clock, end));
+        self.clock.schedule(self.next_event());
+        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+    }
+
     /// Recompute when the next timer event is due, after a device's own
     /// time for one changed outside `service_timers` (the built-in
     /// Windows's multimedia timers and sound device).
@@ -1914,6 +2004,17 @@ impl Bus {
         let Some(speed) = self.activity.work_return.take() else {
             return;
         };
+        // A batch slowed down for the sound (`SoundGuard`) goes back to this
+        // speed after it.
+        if let Some(from) = &mut self.audio_feed.held.from
+            && speed < *from
+        {
+            *from = speed;
+            if speed >= self.clock.cycles_per_ms() {
+                self.activity.work_cuts += 1;
+                return;
+            }
+        }
         if speed >= self.clock.cycles_per_ms() {
             return;
         }
@@ -1976,10 +2077,10 @@ impl Bus {
             self.pic.raise(0);
         }
         if self.sb.as_ref().and_then(|sb| sb.next_event()).is_some_and(|t| t <= now) {
-            self.sb_advance();
+            self.sb_advance(now);
         }
         if self.gus_next_event().is_some_and(|t| t <= now) {
-            self.gus_advance();
+            self.gus_advance(now);
         }
         if self.adlib_gold.is_some() {
             // Its next event may be the OPL3's timer, which is in the past
@@ -2050,9 +2151,8 @@ impl Bus {
     }
 
     /// Run the Sound Blaster's DSP up to the present.
-    fn sb_advance(&mut self) {
+    fn sb_advance(&mut self, now: u64) {
         let _profile = crate::profile::zone(crate::profile::Zone::SbDma);
-        let now = self.clock.now_ticks();
         if let Some(sb) = &mut self.sb {
             sb.advance(now, &mut self.dma, &self.ram);
             self.sync_sb_irq();
@@ -2070,9 +2170,8 @@ impl Bus {
     }
 
     /// Run the Ultrasound up to the present and update its interrupt line.
-    fn gus_advance(&mut self) {
+    fn gus_advance(&mut self, now: u64) {
         let _profile = crate::profile::zone(crate::profile::Zone::Gus);
-        let now = self.clock.now_ticks();
         if let Some(gus) = &mut self.gus {
             if let Some(written) = gus.advance(now, &mut self.dma, &mut self.ram) {
                 self.bump_page_gens(written.start, written.end);
@@ -2122,7 +2221,7 @@ impl Bus {
             gus.write(port, value, now);
             return;
         }
-        self.gus_advance();
+        self.gus_advance(now);
         if let Some(gus) = &mut self.gus {
             gus.write(port, value, now);
         }
@@ -2136,7 +2235,7 @@ impl Bus {
         {
             return gus.read(port);
         }
-        self.gus_advance();
+        self.gus_advance(self.clock.now_ticks());
         let value = self.gus.as_mut().map_or(0xFF, |gus| gus.read(port));
         self.sync_gus_irq();
         self.clock.schedule(self.next_event());
@@ -2148,11 +2247,13 @@ impl Bus {
     /// speaker gate) is heard from now on.
     pub fn audio_catch_up(&mut self) {
         let _profile = crate::profile::zone(crate::profile::Zone::AudioSynth);
-        self.sb_advance();
-        self.gus_advance();
+        // Device service does not advance the emulated clock.
+        let now = self.clock.now_ticks();
+        self.sb_advance(now);
+        self.gus_advance(now);
         self.adlib_gold_advance();
         let rate = crate::opl::RATE as u64;
-        let target = crate::timer::mul_div(self.clock.now_ticks(), rate, crate::timer::PIT_HZ);
+        let target = crate::timer::mul_div(now, rate, crate::timer::PIT_HZ);
         // After a long pause (a debugger stop, a slow host) start afresh
         // rather than render seconds of catch-up.
         if target.saturating_sub(self.audio_frames) > rate / 2 {
@@ -2166,7 +2267,7 @@ impl Bus {
         }
         let frames = target.saturating_sub(self.audio_frames) as usize;
         if frames == 0 {
-            self.speaker_take_in(self.clock.now_ticks() as f64);
+            self.speaker_take_in(now as f64);
             return;
         }
         let first = self.audio_frames;
@@ -2189,11 +2290,12 @@ impl Bus {
                 sb.out.clear();
             }
             self.audio_out.extend(std::iter::repeat_n(0, 2 * frames));
+            self.mixer.skip_history(frames);
             self.trim_audio();
             // The speaker held its level through the frames.
             self.speaker_high = 0.0;
             self.speaker_until = frame_tick(target);
-            self.speaker_take_in(self.clock.now_ticks() as f64);
+            self.speaker_take_in(now as f64);
             return;
         }
         let mut settled = quiet;
@@ -2340,7 +2442,7 @@ impl Bus {
         self.audio_settled = settled;
         self.mixer.add_peaks(peaks);
         self.trim_audio();
-        self.speaker_take_in(self.clock.now_ticks() as f64);
+        self.speaker_take_in(now as f64);
     }
 
     /// How long the PC speaker drives its cone out from tick `a` to tick
@@ -2605,14 +2707,14 @@ impl Bus {
                 // ends.
                 if offset == 0x6 && value & 1 != 0 {
                     if self.game_fixes {
-                        self.apply_code_fixes();
+                        self.apply_memory_fixes();
                     }
                     self.end_work_boost();
                 }
                 self.audio_catch_up();
                 // The DSP's time up to the command, so what it starts counts
                 // from now.
-                self.sb_advance();
+                self.sb_advance(self.clock.now_ticks());
                 let mut log = Vec::new();
                 if let Some(sb) = &mut self.sb {
                     sb.write(offset, value, &mut log);
@@ -2633,7 +2735,7 @@ impl Bus {
             0x0 | 0x8 => self.opl.read_status(self.clock.now_micros()),
             0x2 => self.opl.read_status_of(1, self.clock.now_micros()),
             _ => {
-                self.sb_advance();
+                self.sb_advance(self.clock.now_ticks());
                 let value = self.sb.as_mut().map_or(0xFF, |sb| sb.read(offset));
                 self.sync_sb_irq();
                 self.clock.schedule(self.next_event());
@@ -2662,17 +2764,17 @@ impl Bus {
     fn opl_data(&mut self, bank: Option<usize>, value: u8) {
         // An FM driver looks for the chip before it plays: it masks and
         // stops both timers (60h to register 4), then resets their flags
-        // (80h). The code fixes look for such drivers then, as the DSP's
-        // reset does for the Sound Blaster's (`game_fixes`). A program
-        // that runs a timer resets the flags with it running, which
-        // doesn't search again.
+        // (80h). The memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+        // look for such drivers then, as the DSP's reset does for the Sound
+        // Blaster's. A program that runs a timer resets the flags with it
+        // running, which doesn't search again.
         if self.game_fixes
             && bank.unwrap_or(0) == 0
             && self.opl.address() == 4
             && value == 0x80
             && self.opl.timers_idle()
         {
-            self.apply_code_fixes();
+            self.apply_memory_fixes();
         }
         self.audio_catch_up();
         let now = self.clock.now_micros();
@@ -2723,7 +2825,7 @@ impl Bus {
             None => "[ISAPNP] ViBRA16C audio deactivated".to_string(),
         };
         self.log_string(&line);
-        self.sb_advance();
+        self.sb_advance(self.clock.now_ticks());
         self.route_isapnp_audio();
         self.clock.schedule(self.next_event());
     }
@@ -2836,13 +2938,39 @@ impl Bus {
     pub fn idle_until_event(&mut self) {
         let now = self.clock.now_ticks();
         let until = self.next_event().unwrap_or(now + IDLE_SLICE_TICKS).max(now);
-        self.clock.stall_to(until);
+        self.yield_to(until);
     }
 
     pub fn release_time_slice(&mut self) {
         let now = self.clock.now_ticks();
         let until = self.next_event().map_or(now + IDLE_SLICE_TICKS, |t| t.min(now + IDLE_SLICE_TICKS));
-        self.clock.stall_to(until);
+        self.yield_to(until);
+    }
+
+    /// Stall to PIT tick `ticks` for a program that said it is idle
+    /// (`yielded`).
+    fn yield_to(&mut self, ticks: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall_to(ticks);
+        self.yielded += self.clock.stalled - before;
+    }
+
+    /// `Clock::stall` for `ns` nanoseconds that a period PC's own code
+    /// took and the emulator stands in for at almost no cost, such as
+    /// Windows 98's conversion of a DIB into a bitmap (`gdi32::upload`).
+    /// Auto's estimate of the host's speed leaves these counts out
+    /// (`charged`). Counted as `Clock::stall_offloaded` counts, they would
+    /// be instructions the host ran in no time, and a program that loads
+    /// its pictures as it starts would make the host look two or three
+    /// times as fast as it is: Deadlock II's loads as it starts took
+    /// `Auto` from about 180,000 to 545,000 to 611,000 cycles/ms. As plain
+    /// `Clock::stall` counts, they would be a device holding the
+    /// processor (`waited`), which made `Auto` start at its top speed and
+    /// then scatter.
+    pub fn stall_charged(&mut self, ns: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall(ns);
+        self.charged += self.clock.stalled - before;
     }
 
     /// Start or stop the clock's periodic interrupt and the look for its
@@ -3227,8 +3355,9 @@ impl Bus {
             // up to now first, so the transfers they are in see the change
             // when it happens.
             p if crate::dma::Dma::owns(p) => {
-                self.sb_advance();
-                self.gus_advance();
+                let now = self.clock.now_ticks();
+                self.sb_advance(now);
+                self.gus_advance(now);
                 self.adlib_gold_advance();
                 self.dma.write(p, value);
                 self.sb_dma_write();
@@ -3320,6 +3449,9 @@ impl Bus {
                     if start {
                         self.update_vbe_start();
                         self.note_display_start();
+                    }
+                    if matches!(port, 0x3D5 | 0x3B5) && self.vga.crtc_index == 0x13 {
+                        self.vbe_offset_written();
                     }
                     // What the S3 shows depends on the VGA's registers too.
                     if self.s3() && !matches!(port, 0x3C6..=0x3C9 | 0x3DA | 0x3BA) {
@@ -3630,8 +3762,9 @@ impl Bus {
             // The DMA controllers, with the live address and count of a
             // transfer a sound card is running.
             p if crate::dma::Dma::owns(p) => {
-                self.sb_advance();
-                self.gus_advance();
+                let now = self.clock.now_ticks();
+                self.sb_advance(now);
+                self.gus_advance(now);
                 self.adlib_gold_advance();
                 let value = self.dma.read(p);
                 self.clock.schedule(self.next_event());
@@ -3719,10 +3852,18 @@ impl Bus {
         self.clock.past_blanking(end, &refresh)
     }
 
+    /// `latch_display`, for a screen that is drawn from card memory next,
+    /// from the start latched: what a ToadForce's host renderer drew of
+    /// the picture is read back into it.
+    pub fn sync_display(&mut self) {
+        self.latch_display();
+        self.toadforce_show();
+    }
+
     /// Latch the display Start Address if emulated time has passed the
     /// start of a vertical retrace since it was last latched, as the CRTC
     /// does at every retrace.
-    pub fn sync_display(&mut self) {
+    pub(crate) fn latch_display(&mut self) {
         // The 3dfx card's picture changed, or it took or gave back the
         // monitor: draw the screen anew.
         if let Some(v) = &mut self.voodoo
@@ -3766,10 +3907,6 @@ impl Bus {
             }
             self.count_frame();
         }
-        // The screen is drawn from card memory next, from the start
-        // latched above: what a ToadForce's host renderer drew of the
-        // picture is read back into it.
-        self.toadforce_show();
     }
 
     /// After a switch between text and graphics made through the attribute
@@ -3851,7 +3988,11 @@ impl Bus {
     /// that flips pages draws the next frame out of sight, so while it
     /// flips (a flip within the last second or so) only the flips count.
     /// The 3dfx card only ever flips. A frame the built-in Windows'
-    /// DirectDraw showed counts once, however many blits made it.
+    /// DirectDraw showed counts once, however many blits made it. On a
+    /// Banshee, a Voodoo3 and a ToadForce, whose display goes over to
+    /// another surface at once, each of its flips counts. The other cards
+    /// go over at the retrace, so of two flips before it only the last
+    /// one shows.
     ///
     /// GDI's drawing that changed the picture counts as a frame too. On
     /// the VGA and the VESA modes it marks the rows it changed, as the
@@ -3865,6 +4006,7 @@ impl Bus {
         let flipped = std::mem::take(&mut self.vga.flipped);
         let drawn = std::mem::take(&mut self.vga.drawn);
         let presented = std::mem::take(&mut self.vga.presented);
+        let page_flips = u64::from(std::mem::take(&mut self.vga.page_flips));
         let gdi = std::mem::take(&mut self.vga.gdi_changed);
         // While the 3dfx card shows, its buffer swaps are the frames, or
         // on a Banshee or Voodoo3, what DirectDraw shows in its memory.
@@ -3877,8 +4019,8 @@ impl Bus {
                 let presenting = self
                     .last_present
                     .is_some_and(|at| self.retraces - at < 70);
-                let shown = presented || (gdi && !presenting);
-                self.frames_drawn += swapped.max(u64::from(shown));
+                let shown = u64::from(presented || (gdi && !presenting));
+                self.frames_drawn += swapped.max(shown).max(page_flips);
                 self.activity.swapped(swapped);
                 return;
             }
@@ -3888,7 +4030,9 @@ impl Bus {
         }
         let flipping = self.last_flip.is_some_and(|at| self.retraces - at < 70);
         if flipped || presented || (drawn && !flipping) {
-            self.frames_drawn += 1;
+            let toadforce = self.toadforce.as_deref();
+            let at_once = toadforce.is_some_and(|card| card.display.shown().is_some());
+            self.frames_drawn += if at_once { page_flips.max(1) } else { 1 };
         }
     }
 
@@ -3935,6 +4079,41 @@ impl Bus {
             0x69 => self.vbe.start_high,
             0x6A => self.vbe.bank as u8,
             _ => 0,
+        }
+    }
+
+    /// Whether the generic Super VGA's VESA mode is on the screen, where
+    /// the VGA's Offset register (CRTC 13h) gives the line length. The
+    /// other cards with VESA modes have their own registers for it (an
+    /// S3's CR51, a Tseng's CR3F, the accelerator CRTCs).
+    fn generic_vesa_shown(&self) -> bool {
+        self.video_mode == VideoMode::Vesa
+            && *self.vga.adapter == crate::video::adapter::Adapter::Svga
+    }
+
+    /// Put the VESA mode's line length into the Offset register (CRTC
+    /// 13h), in units of 8 bytes, as Super VGA BIOSes program it: what a
+    /// program reads there before it writes its own.
+    pub fn vbe_offset_follow(&mut self) {
+        if self.generic_vesa_shown() {
+            self.vga.crtc_regs[0x13] = (self.vbe.pitch / 8) as u8;
+        }
+    }
+
+    /// A write of the Offset register (CRTC 13h) in a VESA mode: the line
+    /// length is the register's 8-byte units, as on real Super VGA cards.
+    /// Are You Afraid of the Dark scales it to 1024 bytes a line this way
+    /// and draws at that pitch. The units above the register's 8 bits,
+    /// which only pitches over 2040 bytes have, stay as they were.
+    fn vbe_offset_written(&mut self) {
+        if !self.generic_vesa_shown() {
+            return;
+        }
+        let high = (self.vbe.pitch / 8) & !0xFF;
+        let pitch = (high | self.vga.crtc_regs[0x13] as u32) * 8;
+        if pitch != self.vbe.pitch {
+            self.vbe.pitch = pitch;
+            self.vga.mark_dirty_full();
         }
     }
 
@@ -4088,9 +4267,14 @@ impl Bus {
     /// pass of a loop the idle skip skipped read it then: for the retraces
     /// it let pass unseen (`Activity::status_read`).
     fn note_status(&mut self, timing: &video::crt::CrtTiming, now: u64, status: u8) {
-        let retraces = timing.retraces(now);
+        let read = crate::autospeed::StatusRead {
+            ns: now,
+            retraces: timing.retraces(now),
+            icount: self.clock.icount,
+            waited: self.clock.stalled + self.clock.idle,
+        };
         let frame = timing.frame_ns();
-        self.activity.status_read(now, retraces, status & 0x08 != 0, frame);
+        self.activity.status_read(read, status & 0x08 != 0, frame);
     }
 
     /// For `idle`: the passes of a loop that reads port `port` (one
@@ -4111,6 +4295,9 @@ impl Bus {
 
     /// Write a line to the log file and the debug server's log.
     pub fn log_string(&mut self, s: &str) {
+        if is_warning(s) && self.warnings.len() < WARNINGS_KEPT {
+            self.warnings.push(s.to_string());
+        }
         if let Some(log) = &mut self.log_file {
             log.write_line(s);
         }
@@ -4197,6 +4384,15 @@ pub struct Scanout {
     pub device: &'static str,
     pub name: String,
     pub bpp: Option<u32>,
+}
+
+/// Whether the log line `line` is a warning: a tag such as `[CONFIG]`,
+/// then `Warning: `.
+fn is_warning(line: &str) -> bool {
+    line.starts_with('[')
+        && line
+            .split_once("] ")
+            .is_some_and(|(tag, rest)| !tag.contains(' ') && rest.starts_with("Warning: "))
 }
 
 /// The tick of the look for the clock's alarm after tick `now`: the next

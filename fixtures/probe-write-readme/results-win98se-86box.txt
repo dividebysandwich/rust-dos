@@ -1,0 +1,4 @@
+Windows directory WRITE.EXE=present
+Quoted RTF: WinExec=success, title=read me - WordPad, class=WordPadClass, decoded text=yes
+Quoted WRI with RTF content: WinExec=success, title=read me - WordPad, class=WordPadClass, decoded text=yes
+done

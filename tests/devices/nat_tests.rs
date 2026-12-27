@@ -116,7 +116,7 @@ fn takes_udp_to_the_host_and_back() {
     let mut router = Router::new(0);
     let ip = packet::build_udp(GUEST, 5000, Ipv4Addr::new(8, 8, 8, 8), 53, b"question");
     let (_, actions) = from_guest(&mut router, ETHERTYPE_IPV4, &ip, ROUTER_MAC);
-    let [Action::UdpOpen { id }, Action::UdpSend { id: sent_on, to, data }] = &actions[..] else {
+    let [Action::UdpOpen { id }, Action::UdpSend { id: sent_on, to, data, .. }] = &actions[..] else {
         panic!("{:?}", actions)
     };
     assert_eq!((id, to, &data[..]), (sent_on, &"8.8.8.8:53".parse::<SocketAddr>().unwrap(), &b"question"[..]));
@@ -133,6 +133,52 @@ fn takes_udp_to_the_host_and_back() {
     // Idle flows close.
     router.poll(61_000);
     assert!(router.take_actions().contains(&Action::UdpClose { id: *id }));
+}
+
+/// A packet for an address of the host's that the guest may not reach is
+/// answered as one for a port nothing listens on: ICMP type 3, code 3,
+/// with the packet's header and its first 8 bytes (RFC 792).
+#[test]
+fn answers_refused_udp_with_port_unreachable() {
+    let mut router = Router::new(0);
+    // As another stack makes it: an ID, a TTL of 32 and no UDP checksum.
+    let mut ip = packet::build_udp(GUEST, 5000, GATEWAY, 7, b"question");
+    ip[4..6].copy_from_slice(&[0x12, 0x34]);
+    ip[8] = 32;
+    ip[26..28].fill(0);
+    ip[10..12].fill(0);
+    let sum = packet::checksum(&ip[..20], 0);
+    ip[10..12].copy_from_slice(&sum.to_be_bytes());
+    let (_, actions) = from_guest(&mut router, ETHERTYPE_IPV4, &ip, ROUTER_MAC);
+    let [Action::UdpOpen { .. }, Action::UdpSend { head, .. }] = &actions[..] else {
+        panic!("{:?}", actions)
+    };
+    router.event(Event::UdpRefused { head: head.clone() }, 0);
+    let (frames, _) = split(router.take_actions());
+    let answer = &ip_packets(&frames)[0];
+    let header = packet::parse_ipv4(answer).unwrap();
+    assert_eq!((header.src, header.dst, header.protocol), (GATEWAY, GUEST, 1));
+    let icmp = &answer[20..];
+    assert_eq!((icmp[0], icmp[1], icmp.len()), (3, 3, 8 + 28));
+    assert_eq!(packet::checksum(icmp, 0), 0);
+    assert_eq!(icmp[8..], ip[..28], "the guest's own packet");
+}
+
+/// RFC 1122 has no error sent for a frame to every computer (3.2.2), and a
+/// datagram with a wrong checksum dropped (4.1.3.4).
+#[test]
+fn answers_no_broadcast_and_no_damaged_udp() {
+    let mut router = Router::new(0);
+    let mut ip = packet::build_udp(GUEST, 5000, GATEWAY, 7, b"question");
+    let (_, actions) = from_guest(&mut router, ETHERTYPE_IPV4, &ip, Mac::BROADCAST);
+    let [Action::UdpOpen { .. }, Action::UdpSend { head, .. }] = &actions[..] else {
+        panic!("{:?}", actions)
+    };
+    router.event(Event::UdpRefused { head: head.clone() }, 0);
+    assert_eq!(router.take_actions(), []);
+    ip[30] ^= 1;
+    let (_, actions) = from_guest(&mut router, ETHERTYPE_IPV4, &ip, ROUTER_MAC);
+    assert_eq!(actions, []);
 }
 
 /// The guest's side: IP packets, which the test carries to and from the

@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use super::device::{self, Device, this_device, this_id};
+use super::device::{self, Device, this_id};
 use super::program::{Program, Version};
 use super::{D3D_OK, D3DERR_INVALIDCALL};
 use crate::cpu::Cpu;
@@ -440,13 +440,13 @@ pub fn delete_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, handle] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
-    if get_shader(&d, handle).is_none() {
-        return Some(D3DERR_INVALIDCALL);
-    }
+    let id = hr!(device::this_id(cpu, this));
     let Some(d) = device::get(cpu, id) else {
         return Some(D3DERR_INVALIDCALL);
     };
+    if get_shader(d, handle).is_none() {
+        return Some(D3DERR_INVALIDCALL);
+    }
     d.shaders[(handle - HANDLE_BASE - 1) as usize] = None;
     if d.vertex_shader == handle {
         d.vertex_shader = 0;
@@ -481,11 +481,13 @@ pub fn get_declaration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, handle, at, size_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    let Some(s) = get_shader(&d, handle) else {
+    let (_, decl) = hr!(device::read(cpu, this, |d| {
+        get_shader(d, handle).map(|s| s.decl.clone())
+    }));
+    let Some(decl) = decl else {
         return Some(D3DERR_INVALIDCALL);
     };
-    Some(give_tokens(cpu, &s.decl, at, size_at))
+    Some(give_tokens(cpu, &decl, at, size_at))
 }
 
 /// GetVertexShaderFunction(this, handle, data, size): none (0 bytes)
@@ -494,11 +496,13 @@ pub fn get_function(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, handle, at, size_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    let Some(s) = get_shader(&d, handle) else {
+    let (_, function) = hr!(device::read(cpu, this, |d| {
+        get_shader(d, handle).map(|s| s.function.clone())
+    }));
+    let Some(function) = function else {
         return Some(D3DERR_INVALIDCALL);
     };
-    Some(give_tokens(cpu, &s.function, at, size_at))
+    Some(give_tokens(cpu, &function, at, size_at))
 }
 
 /// The constants the shader `handle`'s declaration loads, put in the

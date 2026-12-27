@@ -3,22 +3,29 @@
 //! on Windows 3.1, and BitBlt draws from the device BITMAP it changed, as
 //! Lunicus's LUNIFX.DLL does. GDI's drawing into that bitmap goes where
 //! the BITMAP's bmBits points, as Windows 3.1's display driver put it. A
-//! program without the shim finds no GDI heap, and the log says once
-//! which shim it may need. The programs are made byte by byte
-//! (tests/common/win16) and end with the number of the first check that
-//! failed, 0 when all held. They call InitTask first, as a program's C
-//! startup code does, and run on real Windows for Workgroups 3.11 too,
-//! which gives the results they expect (#2007).
+//! program without the shim finds the same in GDI's data segment, which
+//! SystemHeapInfo, LoadModule and LoadLibrary give. The programs are made
+//! byte by byte (tests/common/win16) and end with the number of the first
+//! check that failed, 0 when all held. They call InitTask first, as a
+//! program's C startup code does, and those of the shim run on real Windows
+//! for Workgroups 3.11 too, which gives the results they expect (#2007).
 
 use crate::win16;
 
 use rust_dos::config::DesktopDepth;
 use rust_dos::win32::shims;
+use rust_dos_pe as pe;
 use win16::{CODE, Code, program, run, run_with};
 
 /// KERNEL's, GDI's and TOOLHELP's ordinals the programs call.
 const GLOBAL_LOCK: u16 = 18;
+const LOAD_MODULE: u16 = 45;
+const GET_MODULE_HANDLE: u16 = 47;
+const GET_MODULE_USAGE: u16 = 48;
+const LOAD_LIBRARY: u16 = 95;
+const FREE_LIBRARY: u16 = 96;
 const INIT_TASK: u16 = 91;
+const WIN_EXEC: u16 = 166;
 const PAT_BLT: u16 = 29;
 const TEXT_OUT: u16 = 33;
 const BIT_BLT: u16 = 34;
@@ -493,10 +500,175 @@ fn bits_calls_point_bmbits_back() -> Code {
     code
 }
 
-/// The log's hint for a program without the shim.
-const HINT: &str = "asked TOOLHELP for GDI's heap";
 
-/// With Windows 3.1's shims (`win32_shims=win31`), the program finds its
+/// LoadModule("GDI", a parameter block), whose result goes to `at` and
+/// must be a handle: ends with `fail` for an error.
+fn load_gdi(code: &mut Code, at: u16, fail: u8) {
+    set(code, TEXT, 0x4447); // "GD"
+    set(code, TEXT + 2, 0x0049); // "I", 0
+    // The block: no environment, an empty command tail, no show state.
+    for word in 0..7 {
+        set(code, INFO + 2 * word, 0);
+    }
+    set(code, INFO + 2, TEXT + 3);
+    code.emit(&[0x8C, 0x1E, lo(INFO + 4), hi(INFO + 4)]); // mov [INFO+4],ds
+    push_data(code, TEXT);
+    push_data(code, INFO);
+    code.call("KERNEL", LOAD_MODULE);
+    store_ax(code, at);
+    code.emit(&[0x3D, 0x20, 0x00, 0x77, 0x06]) // cmp ax,20h; ja over the exit
+        .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+}
+
+/// KERNEL takes the handle in FIRST for GDI's module: the usage it gives
+/// is that of GDI's handle, and FreeLibrary brings it down by one.
+fn knows_the_segment_as_gdi(code: &mut Code) {
+    push_data(code, TEXT);
+    code.call("KERNEL", GET_MODULE_HANDLE);
+    store_ax(code, READ);
+    push_word(code, READ);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    store_ax(code, OFFSET);
+    push_word(code, FIRST);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x3B, 0x06, lo(OFFSET), hi(OFFSET)]); // cmp ax,[OFFSET]
+    or_fail(code, 8);
+    push_word(code, FIRST);
+    code.call("KERNEL", FREE_LIBRARY);
+    push_word(code, READ);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x40]); // inc ax
+    code.emit(&[0x3B, 0x06, lo(OFFSET), hi(OFFSET)]); // cmp ax,[OFFSET]
+    or_fail(code, 9);
+}
+
+/// What Hell Cab's PACOPLAY.DLL does to draw its animations: it gets
+/// GDI's data segment from LoadModule (or here from LoadLibrary, with
+/// `library`), and there the handle table entry of its bitmap, the
+/// bitmap's object, its device BITMAP and bmBits, and reads and writes the
+/// pixels through that.
+fn draws_through_gdis_segment(library: bool) -> Code {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    set(&mut code, OWN, 0x2211);
+    set(&mut code, OWN + 2, 0x4433);
+    bitmap_in_dc(&mut code, 4, 1, OWN, BITMAP, DC);
+    if library {
+        set(&mut code, TEXT, 0x4447); // "GD"
+        set(&mut code, TEXT + 2, 0x0049); // "I", 0
+        push_data(&mut code, TEXT);
+        code.call("KERNEL", LOAD_LIBRARY);
+        store_ax(&mut code, FIRST);
+    } else {
+        load_gdi(&mut code, FIRST, 1);
+    }
+    push_word(&mut code, FIRST);
+    code.call("KERNEL", GLOBAL_LOCK);
+    code.emit(&[0x8E, 0xC2]) // mov es,dx
+        .emit(&[0x8B, 0x1E, lo(BITMAP), hi(BITMAP)]) // mov bx,[BITMAP]
+        .emit(&[0x26, 0x8B, 0x1F]); // mov bx,es:[bx]
+    expect_field(&mut code, 2, 0x4F4B, 2);
+    code.emit(&[0x06, 0x53]); // push es; push bx
+    knows_the_segment_as_gdi(&mut code);
+    code.emit(&[0x5B, 0x07]); // pop bx; pop es
+    code.emit(&[0x26, 0xFF, 0x77, 0x0A]) // push word es:[bx+0Ah]
+        .call("KERNEL", GLOBAL_LOCK);
+    code.emit(&[0x8E, 0xC2, 0x89, 0xC3]); // mov es,dx; mov bx,ax
+    expect_field(&mut code, BM_WIDTH, 4, 3);
+    code.emit(&[0x26, 0xC4, 0x5F, BM_BITS]); // les bx,es:[bx+bmBits]
+    expect_field(&mut code, 0, 0x2211, 4);
+    set_field(&mut code, 0, 0x6655);
+    push_word(&mut code, BITMAP);
+    code.push(0).push(4);
+    push_data(&mut code, GOT);
+    code.call("GDI", GET_BITMAP_BITS);
+    expect_ax(&mut code, 4, 5);
+    expect(&mut code, GOT, 0x6655, 6);
+    expect(&mut code, GOT + 2, 0x4433, 7);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    code
+}
+
+/// A program that finds that LoadModule of GDI, which is loaded, gives
+/// what LoadLibrary gives and counts one user more.
+fn loads_gdi_twice() -> Code {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    load_gdi(&mut code, FIRST, 1);
+    push_data(&mut code, TEXT);
+    code.call("KERNEL", GET_MODULE_HANDLE);
+    store_ax(&mut code, DC);
+    push_word(&mut code, DC);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x40]); // inc ax
+    store_ax(&mut code, READ);
+    load_gdi(&mut code, TARGET, 2);
+    push_word(&mut code, DC);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x3B, 0x06, lo(READ), hi(READ)]); // cmp ax,[READ]
+    or_fail(&mut code, 3);
+    push_data(&mut code, TEXT);
+    code.call("KERNEL", LOAD_LIBRARY);
+    code.emit(&[0x3B, 0x06, lo(FIRST), hi(FIRST)]); // cmp ax,[FIRST]
+    or_fail(&mut code, 4);
+    // A bitmap keeps GDI imported.
+    bitmap_in_dc(&mut code, 4, 1, 0, BITMAP, TARGET_DC);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    code
+}
+
+/// A program finds its bitmaps in GDI's data segment, on Windows 98 SE as
+/// on Windows 3.1, whether LoadModule or LoadLibrary gave the segment's
+/// handle (fixtures/probe-win16-gdi-bitmap). Hell Cab draws its films that
+/// way.
+#[test]
+fn a_program_draws_into_a_bitmap_through_gdis_segment() {
+    for (test, library) in [("gdi_segment_module", false), ("gdi_segment_library", true)] {
+        let file = program(&draws_through_gdis_segment(library), CODE);
+        let (code, log) = run_with(test, file, |cpu, _| {
+            cpu.bus.win32.depth = DesktopDepth::Palette;
+        });
+        assert_eq!(code, 0, "{test}: {log}");
+    }
+}
+
+/// A program that has GDI's data segment and makes 3000 bitmaps, more than
+/// it has room for: ends with 2 if one can't be made.
+fn fills_gdis_segment() -> Code {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    load_gdi(&mut code, FIRST, 1);
+    code.emit(&[0xBE, lo(3000), hi(3000)]); // mov si,3000
+    let next = code.here();
+    code.push(8).push(8).push(1).push(1).push(0).push(0);
+    code.call("GDI", CREATE_BITMAP);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the exit
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x4E]); // dec si
+    let back = next.wrapping_sub(code.here() + 2);
+    code.emit(&[0x75, back as u8]); // jnz next
+    code.emit(&[0xB0, 0x00]).exit_al();
+    code
+}
+
+/// A bitmap that GDI's data segment has no room for is made all the same:
+/// a program that has looked at the segment can make as many as another.
+#[test]
+fn a_full_gdi_segment_doesnt_stop_a_program_making_bitmaps() {
+    let (code, log) = run("gdi_segment_full", program(&fills_gdis_segment(), CODE));
+    assert_eq!(code, 0, "{log}");
+}
+
+/// LoadModule with a parameter block of a library that is loaded already
+/// gives its instance and counts one user more, as on Windows 98 SE and
+/// Windows for Workgroups 3.11 (#1987).
+#[test]
+fn load_module_of_a_loaded_library_gives_its_instance() {
+    let (code, log) = run("load_module_gdi", program(&loads_gdi_twice(), CODE));
+    assert_eq!(code, 0, "{log}");
+}
+
+/// With Windows 3.1's shims (`windows_shims=win31`), the program finds its
 /// bitmap in GDI's heap, and BitBlt draws what the device BITMAP it
 /// changed says, as on Windows 3.1. The desktop has 256 colours, as
 /// Lunicus is run with: a memory DC takes a bitmap of 8 bits a pixel
@@ -512,7 +684,6 @@ fn a_program_with_the_shim_reads_and_changes_gdis_heap() {
         },
     );
     assert_eq!(code, 0, "{log}");
-    assert!(!log.contains(HINT), "{log}");
 }
 
 /// GDI's drawing into a bitmap whose device BITMAP the program changed
@@ -549,14 +720,110 @@ fn bits_calls_on_a_changed_device_bitmap_use_its_own_bits() {
     assert_eq!(code, 0, "{log}");
 }
 
-/// Without the shim there is no GDI heap, as on Windows 98's GDI32, and
-/// the log has a hint naming the program and the shim, once.
+/// A Win32 program that makes a DIB section and a bitmap, waits for
+/// input until a timer of half a second, and ends.
+fn win32_bitmaps() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let base = b.image_base();
+    // The section's BITMAPINFO of one color, 16 by 4 at 8 bits, where its
+    // bits' address goes, and a MSG.
+    let mut info = Vec::new();
+    for v in [40u32, 16, 4, 1 | 8 << 16, 0, 0, 0, 0, 1, 0, 0, 0] {
+        info.extend_from_slice(&v.to_le_bytes());
+    }
+    info.extend_from_slice(&[0; 28]);
+    let data = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let info = base + b.section(".data", &info, data);
+    let iat = b.imports(&[
+        (
+            "GDI32.dll",
+            &[
+                pe::Imp::Name("CreateDIBSection"),
+                pe::Imp::Name("CreateBitmap"),
+            ],
+        ),
+        (
+            "USER32.dll",
+            &[pe::Imp::Name("SetTimer"), pe::Imp::Name("GetMessageA")],
+        ),
+    ]);
+    let mut text = Vec::new();
+    let push = |text: &mut Vec<u8>, v: u32| {
+        text.push(0x68);
+        text.extend_from_slice(&v.to_le_bytes());
+    };
+    let calls: [(u32, &[u32]); 4] = [
+        (iat[0][0], &[0, info, 0, info + 44, 0, 0]),
+        (iat[0][1], &[4, 1, 1, 1, 0]),
+        (iat[1][0], &[0, 0, 500, 0]),
+        (iat[1][1], &[info + 48, 0, 0, 0]),
+    ];
+    for (function, args) in calls {
+        args.iter().rev().for_each(|&v| push(&mut text, v));
+        text.extend_from_slice(&[0xFF, 0x15]); // call [function]
+        text.extend_from_slice(&function.to_le_bytes());
+    }
+    text.extend_from_slice(&[0x31, 0xC0, 0xC3]); // xor eax,eax; ret
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    let rva = b.section(".text", &text, flags);
+    b.entry(rva);
+    b.build()
+}
+
+/// A 32-bit program's bitmap and DIB section are in GDI's data segment as
+/// objects without a block, as on Windows 98 SE
+/// (fixtures/probe-win16-gdi-bitmap). With one, their bits would be read
+/// from the wrong process's memory, and go with the last 16-bit program.
 #[test]
-fn a_program_without_the_shim_gets_no_gdi_heap_and_a_hint() {
-    let (code, log) = run("gdi_heap_none", program(&reads_gdis_heap(), CODE));
-    assert_eq!(code, 0x20, "{log}");
-    assert_eq!(log.matches(HINT).count(), 1, "{log}");
-    let line = log.lines().find(|l| l.contains(HINT)).unwrap_or_default();
-    assert!(line.contains("T.EXE asked"), "{line}");
-    assert!(line.contains("win32_shims=win31"), "{line}");
+fn a_32_bit_programs_bitmaps_have_no_block_in_gdis_segment() {
+    let mut code = Code::new();
+    code.call("KERNEL", INIT_TASK);
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    load_gdi(&mut code, FIRST, 1);
+    push_word(&mut code, FIRST);
+    code.call("KERNEL", GLOBAL_LOCK);
+    code.emit(&[
+        0x8E, 0xC2, // mov es,dx
+        0x31, 0xC9, // xor cx,cx
+        0xBB, 0x80, 0x00, // mov bx,80h
+        0x26, 0x8B, 0x37, // handle: mov si,es:[bx]
+        0x09, 0xF6, // or si,si
+        0x74, 0x16, // jz next
+        0x26, 0x81, 0x7C, 0x02, 0x4B, 0x4F, // cmp word es:[si+2],"KO"
+        0x75, 0x0E, // jne next
+        0x41, // inc cx
+        0x26, 0x83, 0x7C, 0x0A, 0x00, // cmp word es:[si+0Ah],0
+        0x74, 0x06, // je next
+        0xB0, 0x03, 0xB4, 0x4C, 0xCD, 0x21, // end with 3
+        0x83, 0xC3, 0x04, // next: add bx,4
+        0x81, 0xFB, 0x00, 0x10, // cmp bx,1000h
+        0x72, 0xDA, // jb handle
+        0x83, 0xF9, 0x02, // cmp cx,2
+    ]);
+    or_fail(&mut code, 2);
+    // A bitmap keeps GDI imported.
+    bitmap_in_dc(&mut code, 4, 1, 0, BITMAP, DC);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let (code, log) = run_with("gdi_segment_win32", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("WIN32.EXE"), win32_bitmaps()).unwrap();
+    });
+    assert_eq!(code, 0, "{log}");
+}
+
+/// SystemHeapInfo gives GDI's data segment without the shim too, as on
+/// Windows 98 SE (fixtures/probe-win16-gdi-bitmap), and the program finds
+/// and changes its bitmap there as on real WfW 3.11 (#2007).
+#[test]
+fn a_program_without_the_shim_finds_the_same_gdi_heap() {
+    let (code, log) = run_with(
+        "gdi_heap_none",
+        program(&reads_gdis_heap(), CODE),
+        |cpu, _| cpu.bus.win32.depth = DesktopDepth::Palette,
+    );
+    assert_eq!(code, 0, "{log}");
 }

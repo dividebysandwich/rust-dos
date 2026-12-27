@@ -1,0 +1,83 @@
+diff --git a/src/bus.rs b/src/bus.rs
+index 9738edc80..316467391 100644
+--- a/src/bus.rs
++++ b/src/bus.rs
+@@ -2184,2 +2184,3 @@ impl Bus {
+     pub fn audio_catch_up(&mut self) {
++        let _count = crate::timer::CountAudio::start();
+         let _profile = crate::profile::zone(crate::profile::Zone::AudioSynth);
+@@ -2225,2 +2226,3 @@ impl Bus {
+             }
++            crate::timer::record_mix(std::iter::repeat_n(0, 2 * frames));
+             self.audio_out.extend(std::iter::repeat_n(0, 2 * frames));
+@@ -2374,2 +2376,3 @@ impl Bus {
+         }
++        crate::timer::record_mix(self.audio_out.range(self.audio_out.len() - 2 * frames..).copied());
+         self.audio_settled = settled;
+diff --git a/src/debug/dispatch.rs b/src/debug/dispatch.rs
+index 2f0689204..5d7dc5d64 100644
+--- a/src/debug/dispatch.rs
++++ b/src/debug/dispatch.rs
+@@ -158,2 +158,3 @@ impl DebugHub {
+                 if reset_peak {
++                    rust_dos::timer::report_mix();
+                     cpu.bus.audio_peak = 0;
+diff --git a/src/timer.rs b/src/timer.rs
+index aab689e3c..df1ebcd96 100644
+--- a/src/timer.rs
++++ b/src/timer.rs
+@@ -229,2 +229,8 @@ impl Clock {
+     pub fn now_ticks(&self) -> u64 {
++        AUDIO.with(|state| {
++            let (on, calls, ticks) = state.get();
++            if on {
++                state.set((true, calls, ticks + 1));
++            }
++        });
+         self.ticks_at(self.icount)
+@@ -3275 +3281,45 @@ mod mul_div_tests {
+ }
++
++use sha2::{Digest, Sha256};
++
++pub fn record_mix(samples: impl Iterator<Item = i16>) {
++    MIX.with(|mix| {
++        let mut hash = mix.borrow_mut();
++        for sample in samples {
++            hash.update(sample.to_le_bytes());
++        }
++    });
++}
++
++pub fn report_mix() {
++    let (_, calls, ticks) = AUDIO.get();
++    let hash: String = MIX.with(|mix| {
++        mix.borrow().clone().finalize().iter().map(|b| format!("{b:02x}")).collect()
++    });
++    eprintln!("MIX {calls} {ticks} {hash}");
++}
++
++thread_local! {
++    static MIX: std::cell::RefCell<Sha256> = std::cell::RefCell::new(Sha256::new());
++    pub static AUDIO: std::cell::Cell<(bool, u64, u64)> = const {
++        std::cell::Cell::new((false, 0, 0))
++    };
++}
++
++pub struct CountAudio;
++
++impl CountAudio {
++    pub fn start() -> Self {
++        let (on, calls, ticks) = AUDIO.get();
++        assert!(!on);
++        AUDIO.set((true, calls + 1, ticks));
++        Self
++    }
++}
++
++impl Drop for CountAudio {
++    fn drop(&mut self) {
++        let (_, calls, ticks) = AUDIO.get();
++        AUDIO.set((false, calls, ticks));
++    }
++}

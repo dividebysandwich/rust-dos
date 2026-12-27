@@ -1,0 +1,11 @@
+GUI: StackBase minus entry ESP = 452
+GUI 64K reserve: StackBase minus entry ESP = 452
+GUI 16K commit: StackBase minus entry ESP = 452
+GUI suspended then resumed: StackBase minus entry ESP = 452
+console inherited: StackBase minus entry ESP = 452
+console new: StackBase minus entry ESP = 452
+console detached: StackBase minus entry ESP = 452
+console suspended then resumed: StackBase minus entry ESP = 452
+DOS prompt GUI: StackBase minus entry ESP = 452
+DOS prompt console: StackBase minus entry ESP = 452
+complete

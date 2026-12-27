@@ -15,14 +15,17 @@ use super::dxt_blt::{self, Plan};
 use super::surface::{self, KEY_DEST_BLT, KEY_SRC_BLT, Surface, surface_of};
 use super::{
     DD_OK, DDERR_BLTFASTCANTCLIP, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS,
-    DDERR_INVALIDPIXELFORMAT, DDERR_INVALIDRECT, DDERR_NOALPHAHW, DDERR_NORASTEROPHW,
+    DDERR_INVALIDPIXELFORMAT, DDERR_INVALIDRECT, DDERR_NORASTEROPHW,
     DDERR_NOROTATIONHW, DDERR_NOZBUFFERHW, DDERR_SURFACEBUSY, DDERR_SURFACELOST, DDERR_UNSUPPORTED,
     state,
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
 
-const DDBLT_ALPHA: u32 = 0x1FF;
+const DDBLT_ALPHADESTCONSTOVERRIDE: u32 = 0x02;
+const DDBLT_ALPHADESTSURFACEOVERRIDE: u32 = 0x08;
+const DDBLT_ALPHASRCCONSTOVERRIDE: u32 = 0x40;
+const DDBLT_ALPHASRCSURFACEOVERRIDE: u32 = 0x100;
 const DDBLT_COLORFILL: u32 = 0x400;
 const DDBLT_DDFX: u32 = 0x800;
 const DDBLT_DDROPS: u32 = 0x1000;
@@ -33,7 +36,9 @@ const DDBLT_KEYSRCOVERRIDE: u32 = 0x1_0000;
 const DDBLT_ROP: u32 = 0x2_0000;
 const DDBLT_ROTATIONANGLE: u32 = 0x4_0000;
 const DDBLT_ZBUFFER: u32 = 0x8_0000 | 0x10_0000 | 0x20_0000 | 0x40_0000 | 0x80_0000;
+const DDBLT_WAIT: u32 = 0x100_0000;
 const DDBLT_DEPTHFILL: u32 = 0x200_0000;
+const DDBLT_DONOTWAIT: u32 = 0x800_0000;
 
 const DDBLTFX_MIRRORLEFTRIGHT: u32 = 0x2;
 const DDBLTFX_MIRRORUPDOWN: u32 = 0x4;
@@ -41,6 +46,8 @@ const DDBLTFX_ROTATE: u32 = 0x10 | 0x20 | 0x40;
 
 const DDBLTFAST_SRCCOLORKEY: u32 = 0x1;
 const DDBLTFAST_DESTCOLORKEY: u32 = 0x2;
+const DDBLTFAST_WAIT: u32 = 0x10;
+const DDBLTFAST_DONOTWAIT: u32 = 0x20;
 
 const SRCCOPY: u32 = 0x00CC_0020;
 const BLACKNESS: u32 = 0x0000_0042;
@@ -671,6 +678,15 @@ fn ready(cpu: &mut Cpu, this: u32) -> Result<(u32, Surface), u32> {
     Ok((id, s))
 }
 
+/// What a blit to surface `dst` comes to while a flip holds that
+/// (`surface::drawing_held`): one that `waits` waits. So does a copy from
+/// system memory, whatever its flags (`fixtures/probe-flip-pending`).
+fn held(cpu: &mut Cpu, dst: u32, op: &Op, waits: bool) -> Option<Option<u32>> {
+    let memory = |s: &Surface| s.memory == surface::MEM_SYSTEM;
+    let copied = (op.src).is_some_and(|(id, _)| state(cpu).surface(id).is_some_and(memory));
+    surface::drawing_held(cpu, dst, waits || copied)
+}
+
 /// Read a COLORKEY at `at`.
 fn read_key(cpu: &mut Cpu, at: u32) -> (u32, u32) {
     (cpu.bus.guest_read_32(at), cpu.bus.guest_read_32(at + 4))
@@ -687,22 +703,31 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let needs_fx = DDBLT_KEYSRCOVERRIDE
+    let uses_fx = DDBLT_KEYSRCOVERRIDE
         | DDBLT_KEYDESTOVERRIDE
         | DDBLT_DDFX
         | DDBLT_ROP
         | DDBLT_COLORFILL
         | DDBLT_DEPTHFILL
         | DDBLT_ROTATIONANGLE;
-    if flags & needs_fx != 0
-        && (fx == 0
-            || !cpu.bus.guest_probe(fx, FX_SIZE as usize, false)
-            || cpu.bus.guest_read_32(fx) != FX_SIZE)
-    {
+    let alpha_overrides = DDBLT_ALPHADESTCONSTOVERRIDE
+        | DDBLT_ALPHADESTSURFACEOVERRIDE
+        | DDBLT_ALPHASRCCONSTOVERRIDE
+        | DDBLT_ALPHASRCSURFACEOVERRIDE;
+    // Windows checks the structure size for a supplied DDBLTFX.
+    // The alpha overrides also need one when no effect data is read.
+    if fx == 0 && flags & (uses_fx | alpha_overrides) != 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
-    if flags & DDBLT_ALPHA != 0 {
-        return Some(DDERR_NOALPHAHW);
+    if fx != 0 {
+        let bytes = if flags & uses_fx == 0 {
+            size_of::<u32>()
+        } else {
+            FX_SIZE as usize
+        };
+        if !cpu.bus.guest_probe(fx, bytes, false) || cpu.bus.guest_read_32(fx) != FX_SIZE {
+            return Some(DDERR_INVALIDPARAMS);
+        }
     }
     if flags & DDBLT_ZBUFFER != 0 {
         return Some(DDERR_NOZBUFFERHW);
@@ -766,10 +791,27 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if src == 0 {
             return Some(DDERR_INVALIDPARAMS);
         }
+        // A fault left from earlier in the call (writing a Direct3D
+        // shadow into the destination, say) isn't the source's, and the
+        // arm below would drop it: the call ends here, and the program
+        // gets the fault or the call runs again after it.
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
         let (src_id, s) = match ready(cpu, src) {
             Ok(v) => v,
             Err(DDERR_SURFACEBUSY) if surface_of(cpu, src).is_ok_and(|(_, i)| i == dst_id) => {
                 return Some(DDERR_SURFACEBUSY);
+            }
+            // A source that isn't a surface is DDERR_INVALIDPARAMS on
+            // Windows 98 SE, as NULL is, and a pointer to memory the
+            // program can't read raises no exception in it: Blt checks
+            // the pointer first (`fixtures/probe-ddraw-bad-surface`).
+            // BltFast doesn't, and faults. A page the system puts there
+            // keeps its fault, and the call runs again after it.
+            Err(DDERR_INVALIDOBJECT) => {
+                cpu.bus.take_access_violation();
+                return Some(DDERR_INVALIDPARAMS);
             }
             Err(e) => return Some(e),
         };
@@ -814,13 +856,20 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             op.dst_key.is_some()
         ));
     }
-    if flags & DDBLT_DDFX != 0 {
+    // Rotation and mirroring operate on the source, so a fill has
+    // neither. Diplomacy supplies a rotation flag on its color clear.
+    if flags & DDBLT_DDFX != 0 && op.src.is_some() {
         let ddfx = cpu.bus.guest_read_32(fx + FX_DDFX);
         if ddfx & DDBLTFX_ROTATE != 0 {
             return Some(DDERR_NOROTATIONHW);
         }
         op.mirror_x = ddfx & DDBLTFX_MIRRORLEFTRIGHT != 0;
         op.mirror_y = ddfx & DDBLTFX_MIRRORUPDOWN != 0;
+    }
+    let (vtable, _) = hr!(surface_of(cpu, this));
+    let waits = surface::waits(vtable, flags, DDBLT_WAIT, DDBLT_DONOTWAIT);
+    if let Some(held) = held(cpu, dst_id, &op, waits) {
+        return held;
     }
     Some(match run(cpu, dst_id, &op) {
         Ok(()) => DD_OK,
@@ -878,6 +927,11 @@ pub fn blt_fast(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if flags & DDBLTFAST_DESTCOLORKEY != 0 && d.key_set & 1 << KEY_DEST_BLT != 0 {
         op.dst_key = Some(d.keys[KEY_DEST_BLT]);
+    }
+    let (vtable, _) = hr!(surface_of(cpu, this));
+    let waits = surface::waits(vtable, flags, DDBLTFAST_WAIT, DDBLTFAST_DONOTWAIT);
+    if let Some(held) = held(cpu, dst_id, &op, waits) {
+        return held;
     }
     Some(match run(cpu, dst_id, &op) {
         Ok(()) => DD_OK,

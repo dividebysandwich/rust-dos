@@ -1,0 +1,17 @@
+{
+ "args": {
+  "game": {
+   "Westwood/Sun/SUN.EXE": "83e78fa295d1dee15656c8a2eba11b5a",
+   "Westwood/Sun/GAME.EXE": "eee93a8e988dcc86dab3b95f935ee955",
+   "Westwood/Sun/GAME.ICD": "3de0a7677f6ac6cbd9496444590b6e1a",
+   "Westwood/Sun/TIBSUN.MIX": "f3d764891802ac9abbddb09ff877e999",
+   "Westwood/Sun/LANGUAGE.DLL": "da9fe4bed5fedf0f44daa0a5ec7d8315",
+   "Westwood/Sun/SUN.TLB": "6d3a9069500774c9e11adb12d0b3ba25",
+   "REGISTRY.REG": "84e340b5a46686e99ef393472846d3e8"
+  },
+  "disc": {
+   ".": "938eefb4ebca8621af7de1261244248a",
+   "Command & Conquer - Tiberian Sun (USA, Asia) (GDI Disc).bin": "738065cb12fbe9689f4df1f9a9932389"
+  }
+ }
+}

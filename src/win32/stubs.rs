@@ -18,8 +18,9 @@
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
 //! it, and the function's stub jumps to it. Called many times a frame, a
-//! trap leaves translated code for the interpreter on every call, where
-//! code of the DLL's own is translated with the program's.
+//! trap runs Rust code that reads its arguments and checks what changed on
+//! every call (`dynrec::helpers::win32_call`), where code of the DLL's own
+//! is translated with the program's.
 
 use super::{API_BITS, MAX_APIS, MAX_DLLS, TRAP_LEN};
 use crate::cpu::Cpu;
@@ -149,7 +150,13 @@ pub type Init = fn(&mut crate::bus::Bus, &mut super::Process) -> Option<()>;
 pub type Term = fn(&mut crate::bus::Bus, &mut super::Process);
 
 /// A DLL's `resources`: each one's type, name, language and data.
-pub type Resources = fn() -> Vec<(u16, u16, u16, Vec<u8>)>;
+pub type Resources = fn() -> Vec<(ResourceType, u16, u16, Vec<u8>)>;
+
+/// A resource type: Windows' own have numbers, others may have names.
+pub enum ResourceType {
+    Number(u16),
+    Named(&'static str),
+}
 
 /// The built-in DLLs. Append only (see the module's notes).
 pub static DLLS: &[&Dll] = &[
@@ -212,6 +219,21 @@ pub static DLLS: &[&Dll] = &[
     &super::netapi32::DLL,
     &super::shlwapi::DLL,
     &super::d3d9::DLL,
+    &super::riched32::DLL20,
+    &super::dxdiagn::DLL,
+    &super::wininet::DLL,
+    &super::shfolder::DLL,
+    &super::d3dxof::DLL,
+    &super::msxml::DLL,
+    &super::shdocvw::DLL,
+    &super::setupapi::DLL,
+    &super::wintrust::DLL,
+    &super::iphlpapi::DLL,
+    &super::mfc42::DLL,
+    &super::streamci::DLL,
+    &super::rasapi32::DLL,
+    &super::urlmon::DLL,
+    &super::ctl3d32::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -278,18 +300,41 @@ pub fn reads_clock(id: u32) -> bool {
 /// `screen::api_settles`: a bit for every id, worked out once.
 fn settles(id: u32) -> bool {
     static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
-    let bits = BITS.get_or_init(|| {
-        let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
-        for (d, dll) in DLLS.iter().enumerate() {
-            for (a, api) in dll.apis.iter().enumerate() {
-                if super::screen::api_settles(dll.name, api.name) {
-                    let id = self::id(d, a) as usize;
-                    bits[id >> 6] |= 1 << (id & 63);
-                }
+    has_bit(BITS.get_or_init(|| bits(super::screen::api_settles)), id)
+}
+
+/// Whether the function of the id `id` takes the system's lock
+/// (`ddraw::system_lock::takes`): a bit for every id, worked out once.
+fn takes_system_lock(id: u32) -> bool {
+    static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
+    has_bit(BITS.get_or_init(|| bits(super::ddraw::system_lock::takes)), id)
+}
+
+/// Whether `call` may do something before the function of the id `id`
+/// besides reading its arguments: draw what a ToadForce has queued, or
+/// wait for the system's lock.
+#[cfg(test)]
+pub(crate) fn comes_first(id: u32) -> bool {
+    settles(id) || takes_system_lock(id)
+}
+
+/// A bit for the id of every built-in DLL's function, on where `pick`
+/// holds for the DLL's name and the function's.
+fn bits(pick: impl Fn(&str, &str) -> bool) -> Vec<u64> {
+    let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
+    for (d, dll) in DLLS.iter().enumerate() {
+        for (a, api) in dll.apis.iter().enumerate() {
+            if pick(dll.name, api.name) {
+                let id = self::id(d, a) as usize;
+                bits[id >> 6] |= 1 << (id & 63);
             }
         }
-        bits
-    });
+    }
+    bits
+}
+
+/// Whether the bit of the id `id` is on in `bits`.
+fn has_bit(bits: &[u64], id: u32) -> bool {
     bits.get(id as usize >> 6)
         .is_some_and(|word| word >> (id & 63) & 1 != 0)
 }
@@ -321,7 +366,108 @@ pub fn function_name(id: u32) -> Option<String> {
 
 /// The address of the stub of function `api` of the DLL `dll`.
 pub fn stub_address(dll: usize, api: usize) -> u32 {
-    DLLS[dll].base + CODE_RVA + api as u32 * STUB
+    let dll = DLLS[dll];
+    dll.base + CODE_RVA + stub_offset(dll, api)
+}
+
+/// Cumulative counts of stubs and vtables at each point where
+/// new stubs went after the vtables in preceding images.
+fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
+    match dll.name {
+        // Roots, frames and devices, then viewports, lights and arrays in
+        // the second RX page, and mesh builders, user visuals and
+        // faces in the third.
+        "D3DRM.DLL" => &[
+            (56, 1),
+            (64, 3),
+            (168, 8),
+            (215, 14),
+            (257, 18),
+            (287, 21),
+            (292, 24),
+            (361, 32),
+            (385, 39),
+            (459, 44),
+        ],
+        "DSOUND.DLL" => &[(77, 7)],
+        // Through CoFileTimeNow, before the menu descriptor exports, and
+        // through IOleAdviseHolder's methods, before CreateBindCtx.
+        "OLE32.DLL" => &[(177, 9), (191, 10)],
+        // Through VarI1FromI2, before OleCreatePropertyFrame: the fonts,
+        // pictures and type libraries of states saved before it point at
+        // the vtables there.
+        "OLEAUT32.DLL" => &[(307, 16)],
+        // Through Instrument_SetPatch, before IKsControl's methods.
+        "DMUSIC.DLL" => &[(63, 9)],
+        // Through DisplayDialogProc, before the Internet shortcut's
+        // IUniformResourceLocator methods.
+        "SHELL32.DLL" => &[(106, 4)],
+        // Through CreateEditableStream, before AVIFileOpenW.
+        "AVIFIL32.DLL" => &[(77, 3)],
+        // Through Server_RegisterLobby, before the NAT helpers' object's
+        // methods and functions: the peer's, lobbied application's,
+        // address's, client's and server's vtables stay where states saved
+        // before them have their objects point.
+        "DPNET.DLL" => &[(120, 5)],
+        // Through DIDW_GetDeviceInfo and through
+        // IDirectPlayLobbyX_WaitForConnectionSettings, before their
+        // DllRegisterServer and DllUnregisterServer: the objects of
+        // states saved before them point at the vtables there.
+        "DINPUT.DLL" => &[(48, 4)],
+        "DPLAYX.DLL" => &[(97, 13)],
+        // Through UuidFromStringA, before UuidEqual: the class objects of
+        // proxy/stub DLLs in states saved before it point at
+        // IPSFactoryBuffer's vtable there.
+        "RPCRT4.DLL" => &[(49, 1)],
+        // The window procedure alone, before IRichEditOle.
+        "RICHED32.DLL" | "RICHED20.DLL" => &[(1, 0)],
+        // Through IEnumRegFilters' methods, before IEnumFilters' and
+        // IOverlay's: the filter graphs of states saved before them point
+        // at the vtables there.
+        "QUARTZ.DLL" => &[(283, 24)],
+        _ => &[],
+    }
+}
+
+fn methods_size(vtables: &[Vtable]) -> u32 {
+    4 * vtables.iter().map(|v| v.methods.len() as u32).sum::<u32>()
+}
+
+// D3DRM's original code, variables and exports already have guest
+// pointers into them. Start the next group after all three pages. The
+// group for which that page has no room starts the page behind it.
+pub(super) const RM_TEXT2: u32 = 0x4000;
+pub(super) const RM_TEXT3: u32 = 0x5000;
+const RM_FIRST_SIZE: u32 = 3788;
+const RM_SECOND_SIZE: u32 = 2904;
+
+fn group_end(dll: &Dll, apis: usize, first: usize, tables: usize, padding: u32) -> u32 {
+    let end = padding + methods_size(&dll.vtables[first..tables]);
+    let stubs = apis as u32 * STUB;
+    match (dll.name, apis) {
+        ("D3DRM.DLL", 215) => {
+            debug_assert_eq!(stubs + end, RM_FIRST_SIZE);
+            RM_TEXT2 - CODE_RVA - stubs
+        }
+        ("D3DRM.DLL", 385) => {
+            debug_assert_eq!(CODE_RVA + stubs + end, RM_TEXT2 + RM_SECOND_SIZE);
+            RM_TEXT3 - CODE_RVA - stubs
+        }
+        _ => end.next_multiple_of(STUB),
+    }
+}
+
+fn stub_offset(dll: &Dll, api: usize) -> u32 {
+    let mut offset = 0;
+    let mut first = 0;
+    for &(apis, tables) in legacy_layouts(dll) {
+        if api < apis {
+            break;
+        }
+        offset = group_end(dll, apis, first, tables, offset);
+        first = tables;
+    }
+    api as u32 * STUB + offset
 }
 
 /// Variables start at multiples of this in the data section.
@@ -330,8 +476,7 @@ const VAR_ALIGN: u32 = 8;
 /// Bytes the stubs of the DLL `dll` take, and the vtables after them:
 /// where the functions given as code start in the code section.
 fn stubs_size(dll: &Dll) -> u32 {
-    let methods: usize = dll.vtables.iter().map(|v| v.methods.len()).sum();
-    dll.apis.len() as u32 * STUB + 4 * methods as u32
+    vtable_offset(dll, dll.vtables.len())
 }
 
 /// The code of each function of `dll` given as code (`Conv::Code`): its
@@ -358,26 +503,72 @@ fn code_size(dll: &Dll) -> u32 {
 /// Where the data section of the DLL `dll` starts: the page after its
 /// code.
 fn data_rva(dll: &Dll) -> u32 {
-    CODE_RVA + code_size(dll).next_multiple_of(0x1000)
+    let size = if dll.name == "D3DRM.DLL" {
+        RM_FIRST_SIZE
+    } else {
+        code_size(dll)
+    };
+    CODE_RVA + size.next_multiple_of(0x1000)
 }
 
 /// The address of the vtable `vtable` of the DLL `dll`.
 pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
-    let d = DLLS[dll];
-    let before: usize = d.vtables[..vtable].iter().map(|v| v.methods.len()).sum();
-    d.base + CODE_RVA + d.apis.len() as u32 * STUB + 4 * before as u32
+    vtables()[dll].addresses[vtable]
 }
 
-/// The place in `apis` of each method of the vtables of `dll`.
-fn vtable_methods(dll: &Dll) -> impl Iterator<Item = usize> + '_ {
-    dll.vtables.iter().flat_map(move |v| {
-        v.methods.iter().map(move |&m| {
-            dll.apis
-                .iter()
-                .position(|a| a.name == m)
-                .unwrap_or_else(|| panic!("{} has no {} for {}", dll.name, m, v.name))
-        })
+/// The place in the DLL `dll`'s list of the vtable at `address`, if one
+/// of its vtables is there. A COM call looks its interface up by this
+/// (`com::interface_of`), thousands of times a frame in No One Lives
+/// Forever, so the addresses are worked out once.
+pub fn vtable_at(dll: usize, address: u32) -> Option<usize> {
+    // The first of the vtables at it: one with no methods shares its
+    // address with the next.
+    let by_address = &vtables()[dll].by_address;
+    let i = by_address.partition_point(|&(a, _)| a < address);
+    by_address.get(i).filter(|&&(a, _)| a == address).map(|&(_, v)| v)
+}
+
+/// The vtables' addresses of one built-in DLL.
+struct VtableAddresses {
+    /// By their place in the DLL's list.
+    addresses: Vec<u32>,
+    /// Each address with its place, in the order of the addresses.
+    by_address: Vec<(u32, usize)>,
+}
+
+/// The vtables' addresses of every built-in DLL, in `DLLS`' order,
+/// worked out on first use: they follow from the static tables alone.
+fn vtables() -> &'static [VtableAddresses] {
+    static TABLE: std::sync::OnceLock<Vec<VtableAddresses>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        DLLS.iter()
+            .map(|d| {
+                let addresses: Vec<u32> = (0..d.vtables.len())
+                    .map(|v| d.base + CODE_RVA + vtable_offset(d, v))
+                    .collect();
+                let mut by_address: Vec<(u32, usize)> =
+                    addresses.iter().enumerate().map(|(i, &a)| (a, i)).collect();
+                by_address.sort_unstable();
+                VtableAddresses {
+                    addresses,
+                    by_address,
+                }
+            })
+            .collect()
     })
+}
+
+fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
+    let mut first = 0;
+    let mut padding = 0;
+    for &(apis, tables) in legacy_layouts(dll) {
+        if vtable < tables {
+            return apis as u32 * STUB + padding + methods_size(&dll.vtables[first..vtable]);
+        }
+        padding = group_end(dll, apis, first, tables, padding);
+        first = tables;
+    }
+    dll.apis.len() as u32 * STUB + padding + methods_size(&dll.vtables[first..vtable])
 }
 
 /// The offset of each variable of `dll` in its data section, and the
@@ -396,10 +587,19 @@ fn var_offsets(dll: &Dll) -> (Vec<u32>, u32) {
     (offsets, at)
 }
 
-/// The address of the variable `var` of the DLL `dll`.
+/// The address of the variable `var` of the DLL `dll`. MSVCRT asks for
+/// its heap's handle on every malloc and free, so the addresses are
+/// worked out once, as the vtables' are.
 pub fn var_address(dll: usize, var: usize) -> u32 {
-    let dll = DLLS[dll];
-    dll.base + data_rva(dll) + var_offsets(dll).0[var]
+    static TABLE: std::sync::OnceLock<Vec<Vec<u32>>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        DLLS.iter()
+            .map(|d| {
+                let data = d.base + data_rva(d);
+                var_offsets(d).0.into_iter().map(|o| data + o).collect()
+            })
+            .collect()
+    })[dll][var]
 }
 
 /// Fill the variables of the built-in DLLs `process` has loaded, for it
@@ -445,6 +645,22 @@ fn jump(from: u32, to: u32) -> [u8; STUB as usize] {
     code
 }
 
+/// The time stamp in the header of the built-in DLL `name`. The loader
+/// copies a DLL's time stamp into the import descriptors it binds
+/// (`loader.rs`), and some programs read a descriptor with 0 there as not
+/// bound. KERNEL32 and USER32 get Windows 98 SE's own
+/// (fixtures/probe-suspended-process-win98); the DLLs no probe has read,
+/// and the forwarder files of the system directory (forwarders.rs), get
+/// KERNEL32's, which isn't 0 either.
+pub(crate) fn time_stamp(name: &str) -> u32 {
+    const KERNEL32: u32 = 0x371F_C2B3;
+    const USER32: u32 = 0x3720_A1CD;
+    match name {
+        "USER32.DLL" => USER32,
+        _ => KERNEL32,
+    }
+}
+
 /// The image of the built-in DLL `dll`: its stubs and export directory,
 /// with the functions `version` of Windows has (version.rs).
 pub fn image(index: usize, version: super::version::WindowsVersion) -> pe::Image {
@@ -466,28 +682,70 @@ const RT_VERSION: u16 = 16;
 const VS_VERSION_INFO: u16 = 1;
 const LANG_ENGLISH_US: u16 = 0x0409;
 
-/// The image of the built-in DLL `dll` as `image` has it, to build.
-fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
+/// The code added after the original stubs and vtables, for restoring a
+/// saved image without moving the code or COM pointers it already has.
+pub(super) fn appended_code(index: usize) -> Option<(u32, Vec<u8>)> {
+    let &(apis, _) = legacy_layouts(DLLS[index]).first()?;
+    let at = stub_address(index, apis);
+    Some((at, appended_at(index, at)?))
+}
+
+/// Only append at a known boundary. Each earlier table must stay
+/// at its original address, including its trailing alignment.
+pub(super) fn appended_at(index: usize, free: u32) -> Option<Vec<u8>> {
     let dll = DLLS[index];
-    let mut b = pe::Builder::dll(dll.base, dll.name);
+    let offset = free.checked_sub(dll.base + CODE_RVA)?;
+    if !legacy_layouts(dll)
+        .iter()
+        .any(|&(apis, _)| stub_offset(dll, apis) == offset)
+    {
+        return None;
+    }
+    let (mut code, _) = code_and_entries(index);
+    // A suffix in the first page must stop before the data section, and
+    // one in the second before the third. Older viewport images already
+    // have the separate RX page.
+    if dll.name == "D3DRM.DLL" {
+        if offset < RM_TEXT2 - CODE_RVA {
+            code.truncate(RM_FIRST_SIZE as usize);
+        } else if offset < RM_TEXT3 - CODE_RVA {
+            code.truncate((RM_TEXT2 - CODE_RVA + RM_SECOND_SIZE) as usize);
+        }
+    }
+    (offset as usize <= code.len()).then(|| code.split_off(offset as usize))
+}
+
+fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {
+    let dll = DLLS[index];
     // Where each function's export points: its stub, or its code.
-    let mut entries: Vec<u32> = (0..dll.apis.len() as u32)
-        .map(|i| CODE_RVA + i * STUB)
+    let mut entries: Vec<u32> = (0..dll.apis.len())
+        .map(|i| CODE_RVA + stub_offset(dll, i))
         .collect();
     for (i, offset, _) in functions_as_code(dll) {
         entries[i] = CODE_RVA + offset;
     }
-    let mut code: Vec<u8> = dll
-        .apis
-        .iter()
-        .enumerate()
-        .flat_map(|(i, api)| match api.conv {
-            Conv::Code(_) | Conv::CodeVars(..) => jump(CODE_RVA + i as u32 * STUB, entries[i]),
+    let mut code = vec![0; stubs_size(dll) as usize];
+    for (i, api) in dll.apis.iter().enumerate() {
+        let offset = stub_offset(dll, i);
+        let bytes = match api.conv {
+            Conv::Code(_) | Conv::CodeVars(..) => jump(CODE_RVA + offset, entries[i]),
             conv => stub(id(index, i), api.args, conv),
-        })
-        .collect();
-    for method in vtable_methods(dll) {
-        code.extend_from_slice(&stub_address(index, method).to_le_bytes());
+        };
+        let at = offset as usize;
+        code[at..at + bytes.len()].copy_from_slice(&bytes);
+    }
+    for (i, vtable) in dll.vtables.iter().enumerate() {
+        let start = vtable_offset(dll, i) as usize;
+        for (n, &name) in vtable.methods.iter().enumerate() {
+            let method = dll
+                .apis
+                .iter()
+                .position(|api| api.name == name)
+                .unwrap_or_else(|| panic!("{} has no {} for {}", dll.name, name, vtable.name));
+            let addr = stub_address(index, method).to_le_bytes();
+            let at = start + n * addr.len();
+            code[at..at + addr.len()].copy_from_slice(&addr);
+        }
     }
     for (i, offset, function) in functions_as_code(dll) {
         debug_assert_eq!(code.len() as u32, offset);
@@ -500,15 +758,28 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
             code[at].copy_from_slice(&address.to_le_bytes());
         }
     }
-    let rva = b.section(
-        ".text",
-        &code,
-        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
-    );
+    (code, entries)
+}
+
+/// The image of the built-in DLL, ready to build.
+fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
+    let dll = DLLS[index];
+    let mut b = pe::Builder::dll(dll.base, dll.name);
+    b.time_stamp(time_stamp(dll.name));
+    let (code, entries) = code_and_entries(index);
+    let executable = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    let first = if dll.name == "D3DRM.DLL" {
+        &code[..RM_FIRST_SIZE as usize]
+    } else {
+        &code
+    };
+    let rva = b.section(".text", first, executable);
     debug_assert_eq!(rva, CODE_RVA);
     for (i, api) in dll.apis.iter().enumerate() {
         if api.ordinal != 0 && super::version::exports(version, dll.name, api.name) {
-            b.export(Some(api.name), api.ordinal, entries[i]);
+            // MFC42's internal dispatch labels are not PE exports.
+            let name = (dll.name != "MFC42.DLL").then_some(api.name);
+            b.export(name, api.ordinal, entries[i]);
         }
     }
     if !dll.vars.is_empty() {
@@ -522,12 +793,27 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
         debug_assert_eq!(data, data_rva(dll));
         for (var, offset) in dll.vars.iter().zip(offsets) {
             if var.ordinal != 0 {
-                b.export(Some(var.name), var.ordinal, data + offset);
+                let name = (dll.name != "MFC42.DLL").then_some(var.name);
+                b.export(name, var.ordinal, data + offset);
             }
         }
     }
+    if dll.name == "D3DRM.DLL" {
+        b.finish_exports();
+        let second = (RM_TEXT2 - CODE_RVA) as usize;
+        let second = &code[second..second + RM_SECOND_SIZE as usize];
+        let third = &code[(RM_TEXT3 - CODE_RVA) as usize..];
+        for (name, code, rva) in [(".text2", second, RM_TEXT2), (".text3", third, RM_TEXT3)] {
+            assert!(code.len() <= 0x1000);
+            let at = b.section(name, code, executable);
+            assert_eq!(at, rva);
+        }
+    }
     for (kind, name, language, data) in dll.resources.map(|r| r()).unwrap_or_default() {
-        b.resource(kind, name, language, &data);
+        match kind {
+            ResourceType::Number(kind) => b.resource(kind, name, language, &data),
+            ResourceType::Named(kind) => b.named_resource(kind, name, language, &data),
+        };
     }
     b
 }
@@ -548,8 +834,22 @@ pub fn call(cpu: &mut Cpu, id: u32) {
         super::fatal(cpu, &unknown_message(id, module.as_deref()), None);
         return;
     };
+    if super::ddraw::system_lock::held(cpu) && takes_system_lock(id) {
+        if super::ddraw::system_lock::held_by_another(cpu) {
+            super::ddraw::system_lock::wait(cpu);
+            return;
+        }
+        let tid = super::user32::current_tid(cpu);
+        super::ddraw::system_lock::turn_ended(&mut cpu.bus.win32, tid);
+    }
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
+    // A game fix waiting for code a copy protection decrypts
+    // (`game_fixes::Kind::Win32ProgramAfterDecrypt`): every other process
+    // pays this one test of a None.
+    if super::running(cpu).is_some_and(|p| p.decrypted_fix.is_some()) {
+        super::decrypted_fix_call(cpu, esp);
+    }
     let profile = crate::profile::zone(crate::profile::Zone::Win32Args);
     // The arguments, in an array on the stack unless there are more than
     // 16: this runs for every call the program makes.
@@ -625,7 +925,7 @@ pub fn call(cpu: &mut Cpu, id: u32) {
     let _profile = crate::profile::zone(crate::profile::Zone::Win32After);
     // File mappings no handle or view holds go, then the files whose
     // last handle the function closed close in DOS.
-    if !cpu.bus.win32.sections.is_empty() {
+    if super::kernel32::programs_have_mappings(cpu) {
         cpu.bus.win32.call_counts.with_mappings += 1;
         if super::kernel32::sweep_mappings(cpu) {
             crate::idle::not_pure(cpu);
@@ -688,6 +988,26 @@ fn unknown_message(id: u32, module: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DINPUT's, DPLAYX's, RPCRT4's, OLEAUT32's and QUARTZ's vtables, and
+    /// the first two's variables, stay where they were before the functions
+    /// after them came: right after the first 48, 97, 49, 307 and 283
+    /// stubs, and the data section on the page after the first page of code.
+    #[test]
+    fn dlls_vtables_stay_after_their_first_stubs() {
+        for (name, apis) in [
+            ("DINPUT.DLL", 48),
+            ("DPLAYX.DLL", 97),
+            ("RPCRT4.DLL", 49),
+            ("OLEAUT32.DLL", 307),
+            ("QUARTZ.DLL", 283),
+        ] {
+            let dll = DLLS[find_dll(name).unwrap()];
+            assert!(dll.apis.len() > apis, "{name}");
+            assert_eq!(vtable_offset(dll, 0), apis as u32 * STUB, "{name}");
+            assert_eq!(data_rva(dll), CODE_RVA + 0x1000, "{name}");
+        }
+    }
 
     /// The DLLs' names in the order of `DLLS`. Saved states keep the
     /// stubs' ids (DLL index << 12 | function), so a DLL goes at the end
@@ -756,6 +1076,21 @@ mod tests {
         "NETAPI32.DLL",
         "SHLWAPI.DLL",
         "D3D9.DLL",
+        "RICHED20.DLL",
+        "DXDIAGN.DLL",
+        "WININET.DLL",
+        "SHFOLDER.DLL",
+        "D3DXOF.DLL",
+        "MSXML.DLL",
+        "SHDOCVW.DLL",
+        "SETUPAPI.DLL",
+        "WINTRUST.DLL",
+        "IPHLPAPI.DLL",
+        "MFC42.DLL",
+        "STREAMCI.DLL",
+        "RASAPI32.DLL",
+        "URLMON.DLL",
+        "CTL3D32.DLL",
     ];
 
     #[test]
@@ -816,6 +1151,75 @@ mod tests {
         assert_eq!(id(dinput8, 26), (dinput8 as u32) << 12 | 26);
         assert_eq!(id(34, 26), 0x2_201A);
         assert_eq!(split(0x2_201A), (34, 26));
+    }
+
+    #[test]
+    fn ole32_menu_exports_follow_the_saved_vtables() {
+        let d = find_dll("OLE32.DLL").unwrap();
+        let base = DLLS[d].base;
+        // The image through CoFileTimeNow uses these vtable addresses.
+        let vtables = [
+            0x1588, 0x159c, 0x15c0, 0x15f8, 0x1620, 0x1668, 0x16a0, 0x16bc, 0x1718,
+        ];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(vtable_address(d, i), base + offset);
+        }
+        // IOleAdviseHolder's vtable, the first after the appended stubs,
+        // which the advise holder in a state saved in Demise's town points
+        // at. CreateBindCtx's stub comes after it, and the vtables of the
+        // functions from there on after theirs. A function appended to
+        // OLE32 would move those, and needs a layout that puts new stubs
+        // after them.
+        assert_eq!(vtable_address(d, 9), base + 0x17b0);
+        assert_eq!(stub_address(d, 191), base + 0x17d8);
+        for (i, offset) in [(10, 0x1948), (11, 0x197c), (12, 0x1998), (13, 0x19b4)] {
+            assert_eq!(vtable_address(d, i), base + offset);
+        }
+
+        let image = image(d, super::super::version::WindowsVersion::Win98Se);
+        let exports = image.exports().unwrap().unwrap();
+        for (name, ordinal, rva, args) in [
+            ("CoFileTimeNow", 22, 0x1580, 1),
+            ("OleCreateMenuDescriptor", 181, 0x1740, 2),
+            ("OleDestroyMenuDescriptor", 183, 0x1748, 1),
+        ] {
+            for entry in [exports.by_name(name), exports.by_ordinal(ordinal)] {
+                assert!(matches!(entry.unwrap().target, pe::ExportTarget::Rva(at) if at == rva));
+            }
+            let api = DLLS[d].apis.iter().position(|a| a.name == name).unwrap();
+            let at = rva as usize;
+            assert_eq!(
+                &image.data[at..at + STUB as usize],
+                &stub(id(d, api), args, Conv::Stdcall)
+            );
+        }
+    }
+
+    /// DPNET's peer, lobbied application, address, client and server
+    /// vtables stay where main's 120 functions put them, which the objects
+    /// of a state saved before the NAT helpers' functions point at, and the
+    /// NAT helpers' stubs and vtable come after them.
+    #[test]
+    fn dpnet_nat_helper_functions_follow_the_saved_vtables() {
+        let d = find_dll("DPNET.DLL").unwrap();
+        let base = DLLS[d].base;
+        let vtables = [0x13C0, 0x1454, 0x1484, 0x14DC, 0x1534];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(vtable_address(d, i), base + offset, "vtable {i}");
+        }
+        let first = DLLS[d]
+            .apis
+            .iter()
+            .position(|a| a.name == "NatHelp_QueryInterface")
+            .unwrap();
+        assert_eq!(first, 120);
+        // The server's 34 methods end at 15BCh; the appended stubs start
+        // at the next stub's place, and the NAT helpers' vtable after the
+        // 16 of them.
+        assert_eq!(stub_address(d, first), base + 0x15C0);
+        assert_eq!(vtable_address(d, 5), base + 0x15C0 + 16 * STUB);
+        let (at, _) = appended_code(d).unwrap();
+        assert_eq!(at, base + 0x15C0);
     }
 
     #[test]
@@ -895,5 +1299,22 @@ mod tests {
         let looped = stub(id, 0, Conv::Loop);
         assert_eq!(looped[5..7], [0xEB, (-7i8) as u8]);
         assert_eq!(7 + (looped[6] as i8) as i32, 0, "the JMP lands on the trap");
+    }
+
+    /// The table of vtables' addresses gives each vtable the address its
+    /// layout puts it at, and an address back the first vtable there, as
+    /// a search of the list in order would.
+    #[test]
+    fn vtable_table_matches_the_layout() {
+        for (i, d) in DLLS.iter().enumerate() {
+            for v in 0..d.vtables.len() {
+                let address = d.base + CODE_RVA + vtable_offset(d, v);
+                assert_eq!(vtable_address(i, v), address, "{} vtable {v}", d.name);
+                let first = (0..d.vtables.len())
+                    .find(|&w| d.base + CODE_RVA + vtable_offset(d, w) == address);
+                assert_eq!(vtable_at(i, address), first, "{} vtable {v}", d.name);
+            }
+            assert_eq!(vtable_at(i, d.base), None, "{}", d.name);
+        }
     }
 }

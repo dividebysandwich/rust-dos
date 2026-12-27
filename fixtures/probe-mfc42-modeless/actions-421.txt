@@ -1,0 +1,25 @@
+C:\MFC42.DLL
+app
+base window=1 commands=0
+init mapped=1 error=0 id=101 template=1 savedParentNull=1
+result=1 last=0 count=1 live=1 id=101 template=1 savedParentNull=1
+APP app=1 parent=1 mapped=1 visible=0
+custom=73
+command OK
+OK
+close
+after close
+command Cancel
+Cancel
+after dispatch live=1
+destroy
+nc destroy
+destroy=1 live=0 detached=1
+dtor live=0 detached=1
+live destruction
+base window=1 commands=0
+init mapped=1 error=0 id=101 template=1 savedParentNull=1
+result=1 last=0 count=1 live=1 id=101 template=1 savedParentNull=1
+APP app=1 parent=1 mapped=1 visible=0
+dtor live=0 detached=1
+done

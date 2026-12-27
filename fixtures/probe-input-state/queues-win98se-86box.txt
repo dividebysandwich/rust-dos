@@ -1,0 +1,23 @@
+fresh move queue=00020002
+two keys input=1,0 queue=00010000 messages 0100/0041 0100/0042
+key and button input=1,0 queue=00050000 messages 0100/0041 0201/0001
+key no-remove hook=1 pending=1 called=1 code=3 inside=00010000 got=0 after=00000000 left=0
+key remove hook=1 pending=1 called=1 code=0 inside=00010000 got=0 after=00000000 left=0
+mouse no-remove hook=1 pending=1 called=1 code=3 inside=00040000 got=0 after=00000000 left=0
+mouse remove hook=1 pending=1 called=1 code=0 inside=00040000 got=0 after=00000000 left=0
+wrong window=0
+after wrong window queue=00010000
+get key=1 F/0100/0041/001e0001
+after get queue=00000000
+client right before=00040004 after=00000000 got=1 B/0204/0002/00500051 hits=B next=0 hits= final=00000000
+client move before=00020002 after=00000002 got=1 B/0200/0000/00500053 hits=B next=0 hits= final=00000000
+nc right filter before=00040004 after=00000000 got=1 B/00a4/0002/00640067 hits=B next=0 hits= final=00000000
+client right filter before=00040004 after=00040000 got=0 hits=B B/00a4/0002/00640067 next=1 hits=B final=00000000
+child right before=00040004 after=00000000 got=1 C/0204/0002/00430048 hits=C next=0 hits= final=00000000
+disabled right before=00040004 after=00040000 got=0 hits= next=0 hits= final=00000000
+foreign right before=00040004 after=00000000 got=0 hits= next=0 hits= final=00000000
+foreign thread retrieved=0
+destroy with live focus queue=00010001
+after destroy=1 B/0100/0041/001e0001 B/0100/0042/00300001
+after destroy drain queue=00000000
+done

@@ -186,10 +186,20 @@ impl<'a> Reader<'a> {
 
     /// The frame `index` of the samples at `at` in `format`, on the scale
     /// of 16-bit samples, left and right.
-    pub fn frame(&mut self, at: u32, format: &Format, index: u32) -> (f32, f32) {
+    fn frame<const WIDE: bool>(&mut self, at: u32, format: &Format, index: u32) -> (f32, f32) {
         let start = at.wrapping_add(index.wrapping_mul(format.block()));
         let sample = |r: &mut Self, i: u32| -> f32 {
-            if format.bits == 8 {
+            if WIDE {
+                let bytes = u32::from(format.bits) / 8;
+                let at = start.wrapping_add(bytes * i);
+                let mut byte = |n| r.byte(at.wrapping_add(n));
+                let value = if bytes == 3 {
+                    i32::from_le_bytes([0, byte(0), byte(1), byte(2)])
+                } else {
+                    i32::from_le_bytes([byte(0), byte(1), byte(2), byte(3)])
+                };
+                value as f32 / 65536.0
+            } else if format.bits == 8 {
                 (r.byte(start.wrapping_add(i)) as f32 - 128.0) * 256.0
             } else {
                 let lo = r.byte(start.wrapping_add(2 * i));
@@ -217,6 +227,17 @@ pub fn interpolate(
     wrap: bool,
     pos: u64,
 ) -> (f32, f32) {
+    interpolate_pcm::<false>(reader, at, format, frames, wrap, pos)
+}
+
+pub fn interpolate_pcm<const WIDE: bool>(
+    reader: &mut Reader,
+    at: u32,
+    format: &Format,
+    frames: u32,
+    wrap: bool,
+    pos: u64,
+) -> (f32, f32) {
     if frames == 0 {
         return (0.0, 0.0);
     }
@@ -232,11 +253,11 @@ pub fn interpolate(
         (i, (i + 1).min(frames - 1))
     };
     let frac = (pos & 0xFFFF_FFFF) as f32 / 4_294_967_296.0;
-    let (l0, r0) = reader.frame(at, format, i);
+    let (l0, r0) = reader.frame::<WIDE>(at, format, i);
     if frac == 0.0 || next == i {
         return (l0, r0);
     }
-    let (l1, r1) = reader.frame(at, format, next);
+    let (l1, r1) = reader.frame::<WIDE>(at, format, next);
     (l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac)
 }
 

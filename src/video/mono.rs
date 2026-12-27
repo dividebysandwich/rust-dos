@@ -101,9 +101,15 @@ mod tests {
     }
 
     #[test]
-    fn names_parse_back() {
-        for mono in Monochrome::ALL {
-            assert_eq!(Monochrome::parse(mono.name()), Some(mono));
+    fn monitor_names_select_the_expected_phosphor() {
+        for (name, mono) in [
+            ("off", Monochrome::Off),
+            ("white", Monochrome::White),
+            ("amber", Monochrome::Amber),
+            ("green", Monochrome::Green),
+        ] {
+            assert_eq!(mono.name(), name, "{mono:?}");
+            assert_eq!(Monochrome::parse(name), Some(mono), "{name}");
         }
         assert_eq!(Monochrome::parse(" Amber "), Some(Monochrome::Amber));
         assert_eq!(Monochrome::parse("paper"), None);
@@ -116,25 +122,24 @@ mod tests {
     }
 
     #[test]
-    fn black_stays_black_and_white_is_the_phosphor() {
-        for mono in [Monochrome::White, Monochrome::Amber, Monochrome::Green] {
-            let out = tinted(mono, &[[0, 0, 0], [0xFF, 0xFF, 0xFF]]);
-            assert_eq!(out, [[0, 0, 0], mono.phosphor().unwrap()]);
+    fn black_one_third_and_full_brightness_use_the_selected_phosphor() {
+        // At one third brightness the amber tube's green component
+        // rounds from 176/3 to 59. Both weak green-tube channels
+        // divide evenly, from 51 to 17.
+        for (mono, dim, full) in [
+            (Monochrome::White, [85; 3], [255; 3]),
+            (Monochrome::Amber, [85, 59, 0], [255, 176, 0]),
+            (Monochrome::Green, [17, 85, 17], [51, 255, 51]),
+        ] {
+            let out = tinted(mono, &[[0; 3], [85; 3], [255; 3]]);
+            assert_eq!(out, [[0; 3], dim, full], "{mono:?}");
         }
     }
 
     #[test]
-    fn colours_keep_their_brightness_in_the_phosphors_hue() {
+    fn a_white_monitor_weights_the_primary_colours_by_luma() {
         // Green is the brightest of the three, blue the darkest.
         let out = tinted(Monochrome::White, &[[0xFF, 0, 0], [0, 0xFF, 0], [0, 0, 0xFF]]);
         assert_eq!(out, [[77; 3], [149; 3], [29; 3]]);
-
-        // Amber and green: dimmer, but the same hue as the phosphor.
-        for mono in [Monochrome::Amber, Monochrome::Green] {
-            let [pr, pg, pb] = mono.phosphor().unwrap().map(u32::from);
-            let [r, g, b] = tinted(mono, &[[0x55, 0x55, 0x55]])[0].map(u32::from);
-            assert!(g < pg);
-            assert!((r * pg / g).abs_diff(pr) <= 2 && (b * pg / g).abs_diff(pb) <= 2, "{:?}", (r, g, b));
-        }
     }
 }

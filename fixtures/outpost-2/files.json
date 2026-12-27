@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "SIERRA/OUTPOST2/Outpost2.exe": "c84d82161c711018ffc5a43db3a0d841",
+   "SIERRA/OUTPOST2/OP2Shell.dll": "b62e4aa9efa03197518762691f64f26f",
+   "SIERRA/OUTPOST2/Outpost2.hlp": "d5570a5ee54761f5d075e6153b95c5a6",
+   "REGISTRY.REG": "fd18de0ba9e3f3d5e9016288945e2d1a",
+   "SIERRA/OUTPOST2/helphook.dll": "8d7c8fdc666415d6e8de42d69a7d8281"
+  },
+  "disc": {
+   ".": "498fcae91cbacd03af2a27fa600c9145",
+   "Outpost 2 - Divided Destiny (USA).bin": "3fff76d473b8b9906159d0ba560dff67"
+  }
+ }
+}

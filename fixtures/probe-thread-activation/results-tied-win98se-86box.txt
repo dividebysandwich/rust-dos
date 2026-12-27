@@ -1,0 +1,51 @@
+own destroyed, mid stays
+  own activated: front own, active own
+  own destroyed: front main
+  theirs made: front theirs, active theirs
+  3 s after the call began: still in it
+  SetActiveWindow took 6025 ms: front late, active late
+own hidden, mid stays
+  own activated: front own, active own
+  own hidden: front cover
+  theirs made: front theirs, active theirs
+  3 s after the call began: still in it
+  SetActiveWindow took 6050 ms: front late, active late
+own destroyed, mid stays, a visible window made
+  own activated: front own, active own
+  own destroyed: front main
+  theirs made: front theirs, active theirs
+  3 s after the call began: still in it
+  CreateWindowEx took 6030 ms: front late, active late
+own destroyed, mid destroyed
+  own activated: front own, active own
+  own destroyed: front main
+  theirs made: front main, active theirs
+  SetActiveWindow took 0 ms: front late, active late
+  3 s after the call began: returned
+own hidden, mid destroyed
+  own activated: front own, active own
+  own hidden: front cover
+  theirs made: front cover, active theirs
+  SetActiveWindow took 0 ms: front late, active late
+  3 s after the call began: returned
+own destroyed, mid destroyed after theirs is made
+  own activated: front own, active own
+  own destroyed: front main
+  theirs made: front theirs, active theirs
+  mid destroyed: front theirs, active theirs
+  SetActiveWindow took 0 ms: front theirs, active late
+  3 s after the call began: returned
+own hidden, mid destroyed after theirs is made
+  own activated: front own, active own
+  own hidden: front cover
+  theirs made: front theirs, active theirs
+  mid destroyed: front theirs, active theirs
+  SetActiveWindow took 0 ms: front theirs, active late
+  3 s after the call began: returned
+own destroyed, mid stays, the second thread never looks
+  own activated: front own, active own
+  own destroyed: front main
+  theirs made: front theirs, active theirs
+  3 s after the call began: still in it
+  15 s: still in it
+done

@@ -1,0 +1,6 @@
+init dialog-live=1 dialog-visible=0 active-dialog=0 active-sibling=1 state=00
+dialog-active dialog-live=1 dialog-visible=1 active-dialog=1 active-sibling=0 state=08
+sibling-active dialog-live=1 dialog-visible=1 active-dialog=0 active-sibling=1 state=00
+dialog-reactive dialog-live=1 dialog-visible=1 active-dialog=1 active-sibling=0 state=08
+destroy dialog-live=1 dialog-visible=0 active-dialog=0 active-sibling=1 state=00
+done

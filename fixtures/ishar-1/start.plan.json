@@ -1,0 +1,80 @@
+{
+ "cycles": 3000,
+ "start_time": "1992-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "367372c5585cfe1fa733a297",
+     "label": "lang",
+     "timeout_ms": 25000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "lang",
+    "ms": 500,
+    "limit_ms": 75000
+   },
+   "shot": "lang",
+   "input": [
+    {
+     "type": "key",
+     "key": "kp1"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "lang",
+    "ms": 18500,
+    "limit_ms": 95000
+   },
+   "shot": "game"
+  }
+ ]
+}

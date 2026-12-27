@@ -1,0 +1,49 @@
+interface=win32
+desktop=640x480 bpp=32 rastercaps=ffffeeb9 sizepalette=0
+bench passes=10516 ms=2000
+mono_init_rgb1_1x1 rep=0 calls=1576 ms=501 ns_per_call=317893 returned=1 pixel=00000000
+mono_init_rgb1_1x1 rep=1 calls=1576 ms=501 ns_per_call=317893 returned=1 pixel=00000000
+mono_empty_rgb1_1x1 rep=0 calls=2364 ms=500 ns_per_call=211505 returned=1 pixel=00000000
+mono_empty_rgb1_1x1 rep=1 calls=2360 ms=500 ns_per_call=211864 returned=1 pixel=00000000
+mono_set_rgb1_1x1 rep=0 calls=3464 ms=500 ns_per_call=144341 returned=1 pixel=00000000
+mono_set_rgb1_1x1 rep=1 calls=3460 ms=500 ns_per_call=144508 returned=1 pixel=00000000
+mono_init_rgb1_192x96 rep=0 calls=52 ms=507 ns_per_call=9750000 returned=1 pixel=00000000
+mono_init_rgb1_192x96 rep=1 calls=52 ms=507 ns_per_call=9750000 returned=1 pixel=00000000
+mono_empty_rgb1_192x96 rep=0 calls=916 ms=501 ns_per_call=546943 returned=1 pixel=00000000
+mono_empty_rgb1_192x96 rep=1 calls=892 ms=500 ns_per_call=560538 returned=1 pixel=00000000
+mono_set_rgb1_192x96 rep=0 calls=1648 ms=501 ns_per_call=304004 returned=96 pixel=00000000
+mono_set_rgb1_192x96 rep=1 calls=1648 ms=500 ns_per_call=303398 returned=96 pixel=00000000
+mono_init_rgb1_416x158 rep=0 calls=16 ms=533 ns_per_call=33312500 returned=1 pixel=00000000
+mono_init_rgb1_416x158 rep=1 calls=16 ms=533 ns_per_call=33312500 returned=1 pixel=00000000
+mono_empty_rgb1_416x158 rep=0 calls=564 ms=500 ns_per_call=886524 returned=1 pixel=00000000
+mono_empty_rgb1_416x158 rep=1 calls=568 ms=503 ns_per_call=885563 returned=1 pixel=00000000
+mono_set_rgb1_416x158 rep=0 calls=736 ms=502 ns_per_call=682065 returned=158 pixel=00000000
+mono_set_rgb1_416x158 rep=1 calls=736 ms=502 ns_per_call=682065 returned=158 pixel=00000000
+mono_init_rgb8_nodc_1x1 failed to make its bitmap
+mono_empty_rgb8_nodc_1x1 failed to make its bitmap
+mono_set_rgb8_nodc_1x1 rep=0 calls=1640 ms=500 ns_per_call=304878 returned=1 pixel=00000000
+mono_set_rgb8_nodc_1x1 rep=1 calls=1636 ms=500 ns_per_call=305623 returned=1 pixel=00000000
+mono_init_rgb8_nodc_192x96 failed to make its bitmap
+mono_empty_rgb8_nodc_192x96 failed to make its bitmap
+mono_set_rgb8_nodc_192x96 rep=0 calls=72 ms=517 ns_per_call=7180555 returned=96 pixel=00000000
+mono_set_rgb8_nodc_192x96 rep=1 calls=72 ms=516 ns_per_call=7166666 returned=96 pixel=00000000
+mono_init_rgb8_nodc_416x158 failed to make its bitmap
+mono_empty_rgb8_nodc_416x158 failed to make its bitmap
+mono_set_rgb8_nodc_416x158 rep=0 calls=24 ms=597 ns_per_call=24875000 returned=158 pixel=00000000
+mono_set_rgb8_nodc_416x158 rep=1 calls=24 ms=596 ns_per_call=24833333 returned=158 pixel=00000000
+mono_init_rle8_nodc_1x1 failed to make its bitmap
+mono_empty_rle8_nodc_1x1 failed to make its bitmap
+mono_set_rle8_nodc_1x1 rep=0 calls=376 ms=503 ns_per_call=1337765 returned=1 pixel=00ffffff
+mono_set_rle8_nodc_1x1 rep=1 calls=376 ms=503 ns_per_call=1337765 returned=1 pixel=00ffffff
+mono_init_rle8_nodc_192x96 failed to make its bitmap
+mono_empty_rle8_nodc_192x96 failed to make its bitmap
+mono_set_rle8_nodc_192x96 rep=0 calls=40 ms=544 ns_per_call=13600000 returned=1 pixel=00ffffff
+mono_set_rle8_nodc_192x96 rep=1 calls=40 ms=545 ns_per_call=13625000 returned=1 pixel=00ffffff
+mono_init_rle8_nodc_416x158 failed to make its bitmap
+mono_empty_rle8_nodc_416x158 failed to make its bitmap
+mono_set_rle8_nodc_416x158 rep=0 calls=24 ms=593 ns_per_call=24708333 returned=1 pixel=00ffffff
+mono_set_rle8_nodc_416x158 rep=1 calls=24 ms=594 ns_per_call=24750000 returned=1 pixel=00ffffff
+enc_runs28_again rep=0 calls=68 ms=524 ns_per_call=7705882 returned=158 pixel=00ffffff
+enc_runs28_again rep=1 calls=68 ms=524 ns_per_call=7705882 returned=158 pixel=00ffffff
+bench passes=10512 ms=2000
+done

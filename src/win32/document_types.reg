@@ -1,0 +1,116 @@
+REGEDIT4
+
+; The types that WordPad and Notepad open on a fresh Windows 98 SE and
+; Windows 95 OSR2.5, as fixtures/probe-document-classes lists them: the
+; types that .rtf, .doc, .wri, .txt, .ini and .inf name in classes98.reg
+; and classes95.reg, and WordPad's App Paths key. Both versions have the
+; same, but for the icons of Notepad's types, which are in those two
+; files.
+
+[HKEY_LOCAL_MACHINE\Software\Classes\rtffile]
+@="Rich Text Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\rtffile\DefaultIcon]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE,1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\rtffile\shell\open\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE \"%1\""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\rtffile\shell\print\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE /p \"%1\""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\rtffile\shell\printto\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE /pt \"%1\" \"%2\" \"%3\" \"%4\" "
+
+[HKEY_LOCAL_MACHINE\Software\Classes\rtffile\CLSID]
+@="{73FDDC80-AEA9-101A-98A7-00AA00374959}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1]
+@="WordPad Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\Insertable]
+@=""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\Protocol]
+@=""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\Protocol\StdFileEditing]
+@=""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\Protocol\StdFileEditing\Server]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\Protocol\StdFileEditing\Verb]
+@=""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\Protocol\StdFileEditing\Verb\0]
+@="&Edit"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\DefaultIcon]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE,1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\shell\open\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE \"%1\""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\shell\print\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE /p \"%1\""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\shell\printto\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE /pt \"%1\" \"%2\" \"%3\" \"%4\" "
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Wordpad.Document.1\CLSID]
+@="{73FDDC80-AEA9-101A-98A7-00AA00374959}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\wrifile]
+@="Write Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\wrifile\DefaultIcon]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE,2"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\wrifile\CLSID]
+@="{73FDDC80-AEA9-101A-98A7-00AA00374959}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\wrifile\shell\open\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE \"%1\""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\wrifile\shell\print\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE /p \"%1\""
+
+[HKEY_LOCAL_MACHINE\Software\Classes\wrifile\shell\printto\command]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE /pt \"%1\" \"%2\" \"%3\" \"%4\" "
+
+[HKEY_LOCAL_MACHINE\Software\Classes\txtfile]
+@="Text Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\open\command]
+@="C:\\WINDOWS\\NOTEPAD.EXE %1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\txtfile\shell\print\command]
+@="C:\\WINDOWS\\NOTEPAD.EXE /p %1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inifile]
+@="Configuration Settings"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inifile\shell\open\command]
+@="C:\\WINDOWS\\NOTEPAD.EXE %1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inifile\shell\print\command]
+@="C:\\WINDOWS\\NOTEPAD.EXE /p %1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inffile]
+@="Setup Information"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inffile\shell\open\command]
+@="C:\\WINDOWS\\NOTEPAD.EXE %1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inffile\shell\print\command]
+@="C:\\WINDOWS\\NOTEPAD.EXE /p %1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inffile\shell\install]
+@="&Install"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\inffile\shell\install\command]
+@="C:\\WINDOWS\\rundll.exe setupx.dll,InstallHinfSection DefaultInstall 132 %1"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths\WORDPAD.EXE]
+@="C:\\Progra~1\\Access~1\\WORDPAD.EXE"

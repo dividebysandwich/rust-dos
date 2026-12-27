@@ -1,0 +1,49 @@
+interface=win16
+desktop=640x480 bpp=8 rastercaps=efb9 sizepalette=256
+bench passes=10677 ms=2000
+fail_rgb8_start_past rep=0 calls=20000 ms=86 ns_per_call=4300 returned=0 pixel=00000000
+fail_rgb8_start_past rep=1 calls=20000 ms=86 ns_per_call=4300 returned=0 pixel=00000000
+fail_rgb24_start_past rep=0 calls=20000 ms=85 ns_per_call=4250 returned=0 pixel=000052b5
+fail_rgb24_start_past rep=1 calls=20000 ms=85 ns_per_call=4250 returned=0 pixel=000052b5
+fail_rle8_start_past rep=0 calls=20000 ms=84 ns_per_call=4200 returned=0 pixel=000052b5
+fail_rle8_start_past rep=1 calls=20000 ms=84 ns_per_call=4200 returned=0 pixel=000052b5
+fail_rgb8_narrower rep=0 calls=20000 ms=98 ns_per_call=4900 returned=0 pixel=00000000
+fail_rgb8_narrower rep=1 calls=20000 ms=98 ns_per_call=4900 returned=0 pixel=00000000
+fail_rgb24_narrower rep=0 calls=20000 ms=97 ns_per_call=4850 returned=0 pixel=00000000
+fail_rgb24_narrower rep=1 calls=20000 ms=97 ns_per_call=4850 returned=0 pixel=00000000
+fail_rle8_narrower rep=0 calls=20000 ms=96 ns_per_call=4800 returned=0 pixel=00000000
+fail_rle8_narrower rep=1 calls=20000 ms=96 ns_per_call=4800 returned=0 pixel=00000000
+fail_rgb8_shorter rep=0 calls=20000 ms=86 ns_per_call=4300 returned=0 pixel=0000ceff
+fail_rgb8_shorter rep=1 calls=20000 ms=86 ns_per_call=4300 returned=0 pixel=0000ceff
+fail_rgb24_shorter rep=0 calls=20000 ms=84 ns_per_call=4200 returned=0 pixel=0000ceff
+fail_rgb24_shorter rep=1 calls=20000 ms=84 ns_per_call=4200 returned=0 pixel=0000ceff
+fail_rle8_shorter rep=0 calls=20000 ms=84 ns_per_call=4200 returned=0 pixel=0000ceff
+fail_rle8_shorter rep=1 calls=20000 ms=83 ns_per_call=4150 returned=0 pixel=0000ceff
+fail_rgb8_bitmap16 rep=0 calls=20000 ms=121 ns_per_call=6050 returned=0 pixel=ffffffff
+fail_rgb8_bitmap16 rep=1 calls=20000 ms=122 ns_per_call=6100 returned=0 pixel=ffffffff
+fail_rgb24_bitmap16 rep=0 calls=20000 ms=119 ns_per_call=5950 returned=0 pixel=ffffffff
+fail_rgb24_bitmap16 rep=1 calls=20000 ms=119 ns_per_call=5950 returned=0 pixel=ffffffff
+fail_rle8_bitmap16 rep=0 calls=20000 ms=119 ns_per_call=5950 returned=0 pixel=ffffffff
+fail_rle8_bitmap16 rep=1 calls=20000 ms=119 ns_per_call=5950 returned=0 pixel=ffffffff
+check_after_sizes rep=0 calls=340 ms=500 ns_per_call=1470588 returned=158 pixel=00ffffff
+check_after_sizes rep=1 calls=340 ms=500 ns_per_call=1470588 returned=158 pixel=00ffffff
+fail_rgb8_lines8000 rep=0 calls=12232 ms=500 ns_per_call=40876 returned=0 pixel=00087394
+fail_rgb8_lines8000 rep=1 calls=12236 ms=500 ns_per_call=40863 returned=0 pixel=00087394
+check_after_rgb8_lines8000 rep=0 calls=340 ms=500 ns_per_call=1470588 returned=158 pixel=00ffffff
+check_after_rgb8_lines8000 rep=1 calls=340 ms=500 ns_per_call=1470588 returned=158 pixel=00ffffff
+fail_rgb24_lines8000 rep=0 calls=20000 ms=239 ns_per_call=11950 returned=0 pixel=00808080
+fail_rgb24_lines8000 rep=1 calls=20000 ms=239 ns_per_call=11950 returned=0 pixel=00808080
+check_after_rgb24_lines8000 rep=0 calls=344 ms=504 ns_per_call=1465116 returned=158 pixel=00ffffff
+check_after_rgb24_lines8000 rep=1 calls=344 ms=500 ns_per_call=1453488 returned=158 pixel=00ffffff
+fail_rle8_lines8000 rep=0 calls=12460 ms=500 ns_per_call=40128 returned=0 pixel=00ffffff
+fail_rle8_lines8000 rep=1 calls=12452 ms=500 ns_per_call=40154 returned=0 pixel=00ffffff
+check_after_rle8_lines8000 rep=0 calls=344 ms=500 ns_per_call=1453488 returned=158 pixel=00ffffff
+check_after_rle8_lines8000 rep=1 calls=348 ms=505 ns_per_call=1451149 returned=158 pixel=00ffffff
+fail_rle8_linesffff rep=0 calls=5976 ms=500 ns_per_call=83668 returned=0 pixel=00ffffff
+fail_rle8_linesffff rep=1 calls=5972 ms=500 ns_per_call=83724 returned=0 pixel=00ffffff
+check_after_rle8_linesffff rep=0 calls=344 ms=500 ns_per_call=1453488 returned=158 pixel=00ffffff
+check_after_rle8_linesffff rep=1 calls=344 ms=500 ns_per_call=1453488 returned=158 pixel=00ffffff
+enc_runs28_again rep=0 calls=344 ms=500 ns_per_call=1453488 returned=158 pixel=00ffffff
+enc_runs28_again rep=1 calls=348 ms=505 ns_per_call=1451149 returned=158 pixel=00ffffff
+bench passes=10681 ms=2000
+done

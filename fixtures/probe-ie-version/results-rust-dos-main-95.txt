@@ -1,0 +1,11 @@
+open HKLM\Software\Microsoft\Internet Explorer: 2
+dll SHLWAPI.DLL: absent load fails
+dll WININET.DLL: absent load fails
+dll MSXML.DLL: absent load fails
+dll SHFOLDER.DLL: absent load fails
+dll SHDOCVW.DLL: absent load fails
+dll URLMON.DLL: absent load fails
+dll MSHTML.DLL: absent load fails
+dll COMCTL32.DLL: present version 4.70.0.1146 load ok
+dll SHELL32.DLL: present version 4.0.0.950 load ok
+done

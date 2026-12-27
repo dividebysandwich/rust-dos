@@ -1,0 +1,79 @@
+{
+  "cycles": 150000,
+  "start_time": "1999-03-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "game", "how": "overlay"},
+    "D": {"arg": "disc1", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "replay": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.renderer", "software"],
+      "answers": {
+        "/api/status": ["activity.flips", "video.voodoo.triangles"],
+        "/api/stats": ["win32_calls.calls"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 3000, "shot": "launcher", "input": [
+      {"type": "pad", "inputs": ["a"], "action": "down"},
+      {"type": "pad", "inputs": ["a"], "action": "up"},
+      {"type": "mouse", "action": "click", "x": 316, "y": 301, "hold_ms": 100}
+    ]},
+    {"ms": 9500, "shot": "logo", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 125},
+      {"type": "wait", "ms": 2000},
+      {"type": "key", "key": "esc", "hold_ms": 125},
+      {"type": "wait", "ms": 2000},
+      {"type": "key", "key": "esc", "hold_ms": 125}
+    ]},
+    {"ms": 25000, "shot": "family-room", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 125},
+      {"type": "wait", "ms": 3500},
+      {"type": "mouse", "action": "click", "x": 319, "y": 177, "hold_ms": 125},
+      {"type": "wait", "ms": 400},
+      {"type": "mouse", "action": "click", "x": 319, "y": 215, "hold_ms": 125},
+      {"type": "wait", "ms": 400},
+      {"type": "mouse", "action": "click", "x": 342, "y": 90, "hold_ms": 125}
+    ]},
+    {"ms": 30400, "shot": "hardware-options", "input": [
+      {"type": "mouse", "action": "click", "x": 319, "y": 409, "hold_ms": 125},
+      {"type": "wait", "ms": 400},
+      {"type": "mouse", "action": "click", "x": 319, "y": 265, "hold_ms": 125},
+      {"type": "wait", "ms": 400},
+      {"type": "mouse", "action": "click", "x": 319, "y": 327, "hold_ms": 125},
+      {"type": "wait", "ms": 3500},
+      {"type": "mouse", "action": "click", "x": 178, "y": 335, "hold_ms": 125}
+    ]},
+    {"ms": 43500, "shot": "overview-opening"},
+    {"ms": 47500, "shot": "overview", "input": [
+      {"type": "mouse", "action": "click", "x": 550, "y": 457,
+       "hold_ms": 125, "settle_ms": 100},
+      {"type": "wait", "ms": 8000},
+      {"type": "mouse", "action": "click", "x": 550, "y": 457,
+       "hold_ms": 125, "settle_ms": 100}
+    ]},
+    {"ms": 58000, "shot": "briefing", "input": [
+      {"type": "mouse", "action": "click", "x": 568, "y": 459,
+       "hold_ms": 125, "settle_ms": 100}
+    ]},
+    {"ms": 66500, "shot": "hangar", "input": [
+      {"type": "key", "key": "enter", "hold_ms": 245},
+      {"type": "wait", "ms": 5000},
+      {"type": "key", "key": "backslash", "hold_ms": 150},
+      {"type": "key", "key": "o", "hold_ms": 150}
+    ]},
+    {"ms": 72500, "shot": "launch"},
+    {"ms": 85000, "shot": "flight-start", "input": [
+      {"type": "key", "key": "backslash", "hold_ms": 150},
+      {"type": "key", "key": "o", "hold_ms": 150},
+      {"type": "wait", "ms": 500},
+      {"type": "key", "key": "p", "mods": ["shift"], "hold_ms": 150}
+    ]},
+    {"ms": 95000, "shot": "cargo-targeted"},
+    {"ms": 115000, "shot": "flight-end"}
+  ]
+}

@@ -1,0 +1,5 @@
+window 0404, focus 0404, click at 84,93 on the screen
+hook set
+WM_MOUSEMOVE wParam 0000 lParam 00A7010A, after -1 ms, key A 0000 Left 0000 LButton 0000
+no end of playback in 10 s
+done

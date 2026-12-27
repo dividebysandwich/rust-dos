@@ -1,0 +1,104 @@
+GetVersion C0000A04
+  other window: message 0081, InSendMessage 0, main thread outside the calls
+  other window: message 0083, InSendMessage 0, main thread outside the calls
+  other window: message 0001, InSendMessage 0, main thread outside the calls
+  other window: message 0005, InSendMessage 0, main thread outside the calls
+  other window: message 0003, InSendMessage 0, main thread outside the calls
+  other window: message 0018, InSendMessage 0, main thread outside the calls
+  other window: message 0046, InSendMessage 0, main thread outside the calls
+  other window: message 001C, InSendMessage 0, main thread outside the calls
+  other window: message 0086, InSendMessage 0, main thread outside the calls
+  other window: message 0006, InSendMessage 0, main thread outside the calls
+  other window: message 0007, InSendMessage 0, main thread outside the calls
+  other window: message 0014, InSendMessage 0, main thread outside the calls
+  other window: message 0047, InSendMessage 0, main thread outside the calls
+main window 00000404
+  other window: message 0081, InSendMessage 0, main thread outside the calls
+  other window: message 0083, InSendMessage 0, main thread outside the calls
+  other window: message 0001, InSendMessage 0, main thread outside the calls
+  other window: message 0005, InSendMessage 0, main thread outside the calls
+  other window: message 0003, InSendMessage 0, main thread outside the calls
+  other window: message 0018, InSendMessage 0, main thread outside the calls
+  other window: message 0046, InSendMessage 0, main thread outside the calls
+  other window: message 001C, InSendMessage 0, main thread outside the calls
+  other window: message 0086, InSendMessage 0, main thread outside the calls
+  other window: message 0006, InSendMessage 0, main thread outside the calls
+  other window: message 0007, InSendMessage 0, main thread outside the calls
+  other window: message 0014, InSendMessage 0, main thread outside the calls
+  other window: message 0047, InSendMessage 0, main thread outside the calls
+  other window: message 000F, InSendMessage 0, main thread outside the calls
+start: pumping
+  main window: message 0086, InSendMessage 0, main thread outside the calls
+  main window: message 0006, InSendMessage 0, main thread outside the calls
+  main window: message 001C, InSendMessage 0, main thread outside the calls
+  main window: message 0008, InSendMessage 0, main thread outside the calls
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+DirectDrawCreate 00000000
+  main window: message 0046, InSendMessage 0, main thread outside the calls
+  main window: message 0083, InSendMessage 0, main thread outside the calls
+  main window: message 0014, InSendMessage 0, main thread outside the calls
+  main window: message 0047, InSendMessage 0, main thread outside the calls
+  main window: message 0005, InSendMessage 0, main thread outside the calls
+  main window: message 0086, InSendMessage 0, main thread outside the calls
+  main window: message 0006, InSendMessage 0, main thread outside the calls
+  main window: message 0007, InSendMessage 0, main thread outside the calls
+SetCooperativeLevel 00000000
+after SetCooperativeLevel: pumping
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+desktop 640x480x32
+  main window: message 0046, InSendMessage 0, main thread inside SetDisplayMode
+  main window: message 0083, InSendMessage 0, main thread inside SetDisplayMode
+  main window: message 0014, InSendMessage 0, main thread inside SetDisplayMode
+  main window: message 0047, InSendMessage 0, main thread inside SetDisplayMode
+  main window: message 0005, InSendMessage 0, main thread inside SetDisplayMode
+  main window: WM_DISPLAYCHANGE w 00000010 l 02580320, InSendMessage 0, main thread inside SetDisplayMode
+SetDisplayMode 800x600x16 returned 00000000
+after SetDisplayMode: pumping
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+  other window: WM_DISPLAYCHANGE w 00000010 l 02580320, InSendMessage 1, main thread outside the calls
+  other window: message 000F, InSendMessage 0, main thread outside the calls
+  other window: message 0014, InSendMessage 0, main thread outside the calls
+  main window: message 0046, InSendMessage 0, main thread inside RestoreDisplayMode
+  main window: message 0083, InSendMessage 0, main thread inside RestoreDisplayMode
+  main window: message 0014, InSendMessage 0, main thread inside RestoreDisplayMode
+  main window: message 0047, InSendMessage 0, main thread inside RestoreDisplayMode
+  main window: message 0005, InSendMessage 0, main thread inside RestoreDisplayMode
+  main window: WM_DISPLAYCHANGE w 00000020 l 01E00280, InSendMessage 0, main thread inside RestoreDisplayMode
+RestoreDisplayMode returned 00000000
+after RestoreDisplayMode: pumping
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+  other window: WM_DISPLAYCHANGE w 00000020 l 01E00280, InSendMessage 1, main thread outside the calls
+  other window: message 000F, InSendMessage 0, main thread outside the calls
+  other window: message 0014, InSendMessage 0, main thread outside the calls
+  main window: message 0046, InSendMessage 0, main thread outside the calls
+  main window: message 0014, InSendMessage 0, main thread outside the calls
+  main window: message 0047, InSendMessage 0, main thread outside the calls
+after the release: pumping
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+  main window: WM_DISPLAYCHANGE w 00000010 l 02580320, InSendMessage 0, main thread inside ChangeDisplaySettings
+ChangeDisplaySettings 800x600x16 returned 0
+after ChangeDisplaySettings: pumping
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+  main window: message 0014, InSendMessage 0, main thread outside the calls
+  other window: WM_DISPLAYCHANGE w 00000010 l 02580320, InSendMessage 1, main thread outside the calls
+  other window: message 000F, InSendMessage 0, main thread outside the calls
+  main window: WM_DISPLAYCHANGE w 00000020 l 01E00280, InSendMessage 0, main thread inside ChangeDisplaySettings(NULL)
+ChangeDisplaySettings(NULL) returned 0
+after ChangeDisplaySettings(NULL): pumping
+  main window: message 000F, InSendMessage 0, main thread outside the calls
+  main window: message 0014, InSendMessage 0, main thread outside the calls
+  other window: WM_DISPLAYCHANGE w 00000020 l 01E00280, InSendMessage 1, main thread outside the calls
+  other window: message 000F, InSendMessage 0, main thread outside the calls
+SendNotifyMessage(HWND_BROADCAST, WM_APP) returned 1
+after SendNotifyMessage: pumping
+  main window: registered w 00000003 l 00000004, InSendMessage 0, main thread inside SendNotifyMessage of a registered message
+SendNotifyMessage(HWND_BROADCAST, registered) returned 1
+after the registered SendNotifyMessage: pumping
+  other window: registered w 00000003 l 00000004, InSendMessage 1, main thread outside the calls
+SendNotifyMessage(HWND_BROADCAST, WM_USER+1) returned 1
+after SendNotifyMessage of WM_USER+1: pumping
+PostMessage(HWND_BROADCAST, WM_APP+1) returned 1
+after PostMessage: pumping
+SendMessage(HWND_BROADCAST, WM_APP+2) returned 1
+after SendMessage: pumping
+done

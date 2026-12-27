@@ -65,6 +65,8 @@ pub const DIR_RESOURCE: usize = 2;
 pub const DIR_BASERELOC: usize = 5;
 pub const DIR_TLS: usize = 9;
 pub const DIR_IAT: usize = 12;
+/// The size of an import descriptor (IMAGE_IMPORT_DESCRIPTOR).
+pub const IMPORT_DESCRIPTOR_SIZE: u32 = 20;
 
 /// The magic of a PE32 optional header.
 const PE32_MAGIC: u16 = 0x010B;
@@ -495,6 +497,13 @@ impl Image {
         Ok(Some(dir))
     }
 
+    /// Where the import descriptors that `imports` reads start, if the
+    /// image has an import directory: none when its address or its size
+    /// is 0, as `imports` then finds no DLLs.
+    pub fn import_descriptors(&self) -> Option<u32> {
+        self.dir(DIR_IMPORT).ok().flatten().map(|dir| dir.rva)
+    }
+
     /// The DLLs and functions the image imports.
     pub fn imports(&self) -> Result<Vec<ImportedDll>> {
         let Some(dir) = self.dir(DIR_IMPORT)? else {
@@ -502,7 +511,7 @@ impl Image {
         };
         let mut dlls = Vec::new();
         for i in 0.. {
-            let at = dir.rva + 20 * i;
+            let at = dir.rva + IMPORT_DESCRIPTOR_SIZE * i;
             let lookup = self.u32_at(at)?;
             let name = self.u32_at(at + 12)?;
             let iat = self.u32_at(at + 16)?;

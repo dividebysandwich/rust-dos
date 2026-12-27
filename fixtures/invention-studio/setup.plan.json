@@ -1,0 +1,88 @@
+{
+ "cycles": 80000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98se": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 500,
+   "input": [
+    {
+     "type": "type",
+     "text": "d:\n"
+    }
+   ]
+  },
+  {
+   "ms": 1100,
+   "input": [
+    {
+     "type": "type",
+     "text": "setup\n"
+    }
+   ]
+  },
+  {
+   "ms": 7500,
+   "shot": "s007500",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 8800,
+   "shot": "s008800",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 10100,
+   "shot": "s010100",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 18500,
+   "shot": "s018500"
+  }
+ ]
+}

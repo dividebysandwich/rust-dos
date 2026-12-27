@@ -1,0 +1,190 @@
+interface=win16
+bench passes=1598 ms=2000
+offset_D10F at=188152
+offset_R65K at=7088
+offset_R32K at=73880
+offset_R16K at=107712
+offset_R10K at=124136
+offset_R4K at=134416
+offset_R1K at=138552
+offset_P10K at=139872
+offset_D10K at=198432
+offset_N10L at=150152
+offset_C200 at=160432
+offset_C1000 at=160632
+offset_C4000 at=161632
+offset_C4200 at=165632
+offset_C8100 at=169832
+offset_C8300 at=177932
+first_D10F size=10280 ms=16
+first_R65K size=66792 ms=12
+first_R32K size=33832 ms=10
+first_R16K size=16424 ms=8
+first_R10K size=10280 ms=9
+first_R4K size=4136 ms=1
+first_R1K size=1320 ms=0
+first_P10K size=10280 ms=0
+first_D10K size=10280 ms=3
+first_N10L size=10280 ms=8
+first_C200 size=200 ms=0
+first_C1000 size=1000 ms=1
+first_C4000 size=4000 ms=1
+first_C4200 size=4200 ms=1
+first_C8100 size=8100 ms=8
+first_C8300 size=8300 ms=8
+timer rep=0 calls=36539 ms=500 ns_per_call=13684
+timer rep=1 calls=36527 ms=500 ns_per_call=13688
+find_D10F size=10280 rep=0 calls=8663 ms=500 ns_per_call=57716
+find_D10F size=10280 rep=1 calls=8660 ms=500 ns_per_call=57736
+find_only_D10F size=1 rep=0 calls=9310 ms=500 ns_per_call=53705
+find_only_D10F size=1 rep=1 calls=9312 ms=500 ns_per_call=53694
+load_free_D10F size=10280 rep=0 calls=6543 ms=500 ns_per_call=76417
+load_free_D10F size=10280 rep=1 calls=6543 ms=500 ns_per_call=76417
+load_lock_free_D10F size=10280 rep=0 calls=5743 ms=500 ns_per_call=87062
+load_lock_free_D10F size=10280 rep=1 calls=5744 ms=500 ns_per_call=87047
+find_R65K size=66792 rep=0 calls=12964 ms=500 ns_per_call=38568
+find_R65K size=66792 rep=1 calls=12942 ms=500 ns_per_call=38633
+find_only_R65K size=1 rep=0 calls=14493 ms=500 ns_per_call=34499
+find_only_R65K size=1 rep=1 calls=14491 ms=500 ns_per_call=34504
+load_free_R65K size=66792 rep=0 calls=44 ms=508 ns_per_call=11545454
+load_free_R65K size=66792 rep=1 calls=44 ms=508 ns_per_call=11545454
+load_lock_free_R65K size=66792 rep=0 calls=44 ms=508 ns_per_call=11545454
+load_lock_free_R65K size=66792 rep=1 calls=44 ms=507 ns_per_call=11522727
+find_R32K size=33832 rep=0 calls=11926 ms=500 ns_per_call=41925
+find_R32K size=33832 rep=1 calls=11929 ms=500 ns_per_call=41914
+find_only_R32K size=1 rep=0 calls=13163 ms=500 ns_per_call=37985
+find_only_R32K size=1 rep=1 calls=13179 ms=500 ns_per_call=37939
+load_free_R32K size=33832 rep=0 calls=54 ms=504 ns_per_call=9333333
+load_free_R32K size=33832 rep=1 calls=54 ms=504 ns_per_call=9333333
+load_lock_free_R32K size=33832 rep=0 calls=54 ms=504 ns_per_call=9333333
+load_lock_free_R32K size=33832 rep=1 calls=54 ms=504 ns_per_call=9333333
+find_R16K size=16424 rep=0 calls=10989 ms=500 ns_per_call=45500
+find_R16K size=16424 rep=1 calls=10984 ms=500 ns_per_call=45520
+find_only_R16K size=1 rep=0 calls=12061 ms=500 ns_per_call=41455
+find_only_R16K size=1 rep=1 calls=12065 ms=500 ns_per_call=41442
+load_free_R16K size=16424 rep=0 calls=61 ms=500 ns_per_call=8196721
+load_free_R16K size=16424 rep=1 calls=62 ms=507 ns_per_call=8177419
+load_lock_free_R16K size=16424 rep=0 calls=62 ms=507 ns_per_call=8177419
+load_lock_free_R16K size=16424 rep=1 calls=62 ms=507 ns_per_call=8177419
+find_R10K size=10280 rep=0 calls=9964 ms=500 ns_per_call=50180
+find_R10K size=10280 rep=1 calls=9975 ms=500 ns_per_call=50125
+find_only_R10K size=1 rep=0 calls=10868 ms=500 ns_per_call=46006
+find_only_R10K size=1 rep=1 calls=10865 ms=500 ns_per_call=46019
+load_free_R10K size=10280 rep=0 calls=63 ms=500 ns_per_call=7936507
+load_free_R10K size=10280 rep=1 calls=63 ms=500 ns_per_call=7936507
+load_lock_free_R10K size=10280 rep=0 calls=63 ms=501 ns_per_call=7952380
+load_lock_free_R10K size=10280 rep=1 calls=63 ms=500 ns_per_call=7936507
+find_R4K size=4136 rep=0 calls=9747 ms=500 ns_per_call=51297
+find_R4K size=4136 rep=1 calls=9743 ms=500 ns_per_call=51318
+find_only_R4K size=1 rep=0 calls=10581 ms=500 ns_per_call=47254
+find_only_R4K size=1 rep=1 calls=10580 ms=500 ns_per_call=47258
+load_free_R4K size=4136 rep=0 calls=985 ms=500 ns_per_call=507614
+load_free_R4K size=4136 rep=1 calls=987 ms=500 ns_per_call=506585
+load_lock_free_R4K size=4136 rep=0 calls=973 ms=500 ns_per_call=513874
+load_lock_free_R4K size=4136 rep=1 calls=973 ms=500 ns_per_call=513874
+find_R1K size=1320 rep=0 calls=8761 ms=500 ns_per_call=57071
+find_R1K size=1320 rep=1 calls=8773 ms=500 ns_per_call=56993
+find_only_R1K size=1 rep=0 calls=9467 ms=500 ns_per_call=52815
+find_only_R1K size=1 rep=1 calls=9466 ms=500 ns_per_call=52820
+load_free_R1K size=1320 rep=0 calls=920 ms=500 ns_per_call=543478
+load_free_R1K size=1320 rep=1 calls=920 ms=500 ns_per_call=543478
+load_lock_free_R1K size=1320 rep=0 calls=909 ms=500 ns_per_call=550055
+load_lock_free_R1K size=1320 rep=1 calls=909 ms=500 ns_per_call=550055
+find_P10K size=10280 rep=0 calls=9456 ms=500 ns_per_call=52876
+find_P10K size=10280 rep=1 calls=9468 ms=500 ns_per_call=52809
+find_only_P10K size=1 rep=0 calls=10206 ms=500 ns_per_call=48990
+find_only_P10K size=1 rep=1 calls=10221 ms=500 ns_per_call=48918
+load_free_P10K size=10280 rep=0 calls=64 ms=506 ns_per_call=7906250
+load_free_P10K size=10280 rep=1 calls=64 ms=505 ns_per_call=7890625
+load_lock_free_P10K size=10280 rep=0 calls=64 ms=506 ns_per_call=7906250
+load_lock_free_P10K size=10280 rep=1 calls=64 ms=506 ns_per_call=7906250
+find_D10K size=10280 rep=0 calls=7889 ms=500 ns_per_call=63379
+find_D10K size=10280 rep=1 calls=7890 ms=500 ns_per_call=63371
+find_only_D10K size=1 rep=0 calls=8437 ms=500 ns_per_call=59262
+find_only_D10K size=1 rep=1 calls=8436 ms=500 ns_per_call=59269
+load_free_D10K size=10280 rep=0 calls=6070 ms=500 ns_per_call=82372
+load_free_D10K size=10280 rep=1 calls=6077 ms=500 ns_per_call=82277
+load_lock_free_D10K size=10280 rep=0 calls=5381 ms=500 ns_per_call=92919
+load_lock_free_D10K size=10280 rep=1 calls=5384 ms=500 ns_per_call=92867
+find_N10L size=10280 rep=0 calls=9035 ms=500 ns_per_call=55340
+find_N10L size=10280 rep=1 calls=9035 ms=500 ns_per_call=55340
+find_only_N10L size=1 rep=0 calls=9749 ms=500 ns_per_call=51287
+find_only_N10L size=1 rep=1 calls=9745 ms=500 ns_per_call=51308
+load_free_N10L size=10280 rep=0 calls=64 ms=505 ns_per_call=7890625
+load_free_N10L size=10280 rep=1 calls=64 ms=505 ns_per_call=7890625
+load_lock_free_N10L size=10280 rep=0 calls=64 ms=505 ns_per_call=7890625
+load_lock_free_N10L size=10280 rep=1 calls=64 ms=505 ns_per_call=7890625
+find_C200 size=200 rep=0 calls=12761 ms=500 ns_per_call=39181
+find_C200 size=200 rep=1 calls=12773 ms=500 ns_per_call=39145
+find_only_C200 size=1 rep=0 calls=14234 ms=500 ns_per_call=35127
+find_only_C200 size=1 rep=1 calls=14235 ms=500 ns_per_call=35124
+load_free_C200 size=200 rep=0 calls=1570 ms=500 ns_per_call=318471
+load_free_C200 size=200 rep=1 calls=1570 ms=500 ns_per_call=318471
+load_lock_free_C200 size=200 rep=0 calls=1535 ms=500 ns_per_call=325732
+load_lock_free_C200 size=200 rep=1 calls=1536 ms=500 ns_per_call=325520
+find_C1000 size=1000 rep=0 calls=11458 ms=500 ns_per_call=43637
+find_C1000 size=1000 rep=1 calls=11464 ms=500 ns_per_call=43614
+find_only_C1000 size=1 rep=0 calls=12575 ms=500 ns_per_call=39761
+find_only_C1000 size=1 rep=1 calls=12575 ms=500 ns_per_call=39761
+load_free_C1000 size=1000 rep=0 calls=1091 ms=500 ns_per_call=458295
+load_free_C1000 size=1000 rep=1 calls=1089 ms=500 ns_per_call=459136
+load_lock_free_C1000 size=1000 rep=0 calls=1075 ms=500 ns_per_call=465116
+load_lock_free_C1000 size=1000 rep=1 calls=1075 ms=500 ns_per_call=465116
+find_C4000 size=4000 rep=0 calls=10561 ms=500 ns_per_call=47344
+find_C4000 size=4000 rep=1 calls=10567 ms=500 ns_per_call=47317
+find_only_C4000 size=1 rep=0 calls=11561 ms=500 ns_per_call=43248
+find_only_C4000 size=1 rep=1 calls=11558 ms=500 ns_per_call=43260
+load_free_C4000 size=4000 rep=0 calls=852 ms=500 ns_per_call=586854
+load_free_C4000 size=4000 rep=1 calls=854 ms=500 ns_per_call=585480
+load_lock_free_C4000 size=4000 rep=0 calls=843 ms=500 ns_per_call=593119
+load_lock_free_C4000 size=4000 rep=1 calls=844 ms=500 ns_per_call=592417
+find_C4200 size=4200 rep=0 calls=9630 ms=500 ns_per_call=51921
+find_C4200 size=4200 rep=1 calls=9640 ms=500 ns_per_call=51867
+find_only_C4200 size=1 rep=0 calls=10438 ms=500 ns_per_call=47901
+find_only_C4200 size=1 rep=1 calls=10464 ms=500 ns_per_call=47782
+load_free_C4200 size=4200 rep=0 calls=974 ms=500 ns_per_call=513347
+load_free_C4200 size=4200 rep=1 calls=975 ms=500 ns_per_call=512820
+load_lock_free_C4200 size=4200 rep=0 calls=962 ms=500 ns_per_call=519750
+load_lock_free_C4200 size=4200 rep=1 calls=961 ms=500 ns_per_call=520291
+find_C8100 size=8100 rep=0 calls=9215 ms=500 ns_per_call=54259
+find_C8100 size=8100 rep=1 calls=9221 ms=500 ns_per_call=54224
+find_only_C8100 size=1 rep=0 calls=9963 ms=500 ns_per_call=50185
+find_only_C8100 size=1 rep=1 calls=9960 ms=500 ns_per_call=50200
+load_free_C8100 size=8100 rep=0 calls=66 ms=506 ns_per_call=7666666
+load_free_C8100 size=8100 rep=1 calls=66 ms=506 ns_per_call=7666666
+load_lock_free_C8100 size=8100 rep=0 calls=66 ms=506 ns_per_call=7666666
+load_lock_free_C8100 size=8100 rep=1 calls=66 ms=506 ns_per_call=7666666
+find_C8300 size=8300 rep=0 calls=8491 ms=500 ns_per_call=58885
+find_C8300 size=8300 rep=1 calls=8492 ms=500 ns_per_call=58878
+find_only_C8300 size=1 rep=0 calls=9125 ms=500 ns_per_call=54794
+find_only_C8300 size=1 rep=1 calls=9127 ms=500 ns_per_call=54782
+load_free_C8300 size=8300 rep=0 calls=65 ms=504 ns_per_call=7753846
+load_free_C8300 size=8300 rep=1 calls=65 ms=504 ns_per_call=7753846
+load_lock_free_C8300 size=8300 rep=0 calls=65 ms=505 ns_per_call=7769230
+load_lock_free_C8300 size=8300 rep=1 calls=65 ms=504 ns_per_call=7753846
+load_held_R10K size=10280 rep=0 calls=7948 ms=500 ns_per_call=62908
+load_held_R10K size=10280 rep=1 calls=7949 ms=500 ns_per_call=62900
+discarded_D10K size=1 rep=0 calls=614 ms=500 ns_per_call=814332
+discarded_D10K size=1 rep=1 calls=613 ms=500 ns_per_call=815660
+cycle_frames size=16424 rep=0 calls=98 ms=503 ns_per_call=5132653
+cycle_frames size=66792 rep=1 calls=97 ms=505 ns_per_call=5206185
+lookup_id100 size=1 rep=0 calls=18689 ms=500 ns_per_call=26753
+lookup_id100 size=1 rep=1 calls=18698 ms=500 ns_per_call=26740
+lookup_id130 size=1 rep=0 calls=14268 ms=500 ns_per_call=35043
+lookup_id130 size=1 rep=1 calls=14281 ms=500 ns_per_call=35011
+lookup_id159 size=1 rep=0 calls=11634 ms=500 ns_per_call=42977
+lookup_id159 size=1 rep=1 calls=11633 ms=500 ns_per_call=42981
+lookup_id999 size=1 rep=0 calls=8362 ms=500 ns_per_call=59794
+lookup_id999 size=1 rep=1 calls=8363 ms=500 ns_per_call=59787
+lookup_T00 size=1 rep=0 calls=4425 ms=500 ns_per_call=112994
+lookup_T00 size=1 rep=1 calls=4425 ms=500 ns_per_call=112994
+lookup_T30 size=1 rep=0 calls=2298 ms=500 ns_per_call=217580
+lookup_T30 size=1 rep=1 calls=2297 ms=500 ns_per_call=217675
+lookup_T59 size=1 rep=0 calls=1519 ms=500 ns_per_call=329163
+lookup_T59 size=1 rep=1 calls=1522 ms=500 ns_per_call=328515
+lookup_NOPE size=1 rep=0 calls=1981 ms=500 ns_per_call=252397
+lookup_NOPE size=1 rep=1 calls=1981 ms=500 ns_per_call=252397
+load_bitmap_R10K size=1 rep=0 calls=27 ms=515 ns_per_call=19074074
+load_bitmap_R10K size=1 rep=1 calls=27 ms=515 ns_per_call=19074074
+bench passes=1581 ms=2000
+done

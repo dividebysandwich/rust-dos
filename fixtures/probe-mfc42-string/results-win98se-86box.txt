@@ -1,0 +1,44 @@
+ctor ret=1 nil=1 same=1 refs=-1 len=0 cap=0 nul=1
+empty ret=1 nil=1 same=1 refs=-1 len=0 cap=0 nul=1
+missing ret=0 nil=1 same=1 refs=-1 len=0 cap=0 nul=1
+text=[]
+first ret=1 nil=0 same=0 refs=1 len=5 cap=64 nul=1
+equal ret=1 nil=0 same=1 refs=1 len=5 cap=64 nul=1
+short ret=1 nil=0 same=1 refs=1 len=2 cap=64 nul=1
+grow ret=1 nil=0 same=1 refs=1 len=16 cap=64 nul=1
+clear ret=1 nil=0 same=1 refs=1 len=0 cap=64 nul=1
+hit ret=1 nil=0 same=1 refs=1 len=5 cap=64 nul=1
+text=[alpha]
+miss ret=0 nil=0 same=1 refs=1 len=0 cap=64 nul=1
+text=[]
+hit ret=1 nil=0 same=1 refs=1 len=5 cap=64 nul=1
+text=[alpha]
+blank ret=0 nil=0 same=1 refs=1 len=0 cap=64 nul=1
+text=[]
+owned ret=1 nil=0 same=1 refs=1 len=8 cap=64 nul=1
+after-dtor ret=0 nil=0 same=1 refs=1 len=8 cap=64 nul=1
+detach ret=1 nil=0 same=0 refs=1 len=11 cap=64 nul=1
+survivor ret=0 nil=0 same=0 refs=1 len=8 cap=64 nul=1
+original intact=1
+shared-clear ret=1 nil=1 same=0 refs=-1 len=0 cap=0 nul=1
+after-clear ret=0 nil=0 same=0 refs=1 len=11 cap=64 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=1 cap=64 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=63 cap=64 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=64 cap=64 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=65 cap=128 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=127 cap=128 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=128 cap=128 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=129 cap=256 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=255 cap=256 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=256 cap=256 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=257 cap=512 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=511 cap=512 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=512 cap=512 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=513 cap=513 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=1024 cap=1024 nul=1
+fresh ret=1 nil=0 same=0 refs=1 len=1025 cap=1025 nul=1
+new valid=1 aligned8=1
+new zero nonnull=1
+new msize=40
+after cross-free msize=40
+done

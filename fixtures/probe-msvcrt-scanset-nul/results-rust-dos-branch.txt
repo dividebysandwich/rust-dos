@@ -1,0 +1,15 @@
+GetVersion C0000A04
+MSVCRT.DLL loaded, sscanf found
+f1 %[^\r\n<0>]%n on "Old Carlsbad\r\nKaraq Wastes" (format of 9 bytes): returns 1, text "Old Carlsbad", d -1, n 12
+f1 %[^\r\n<0>]%n on "Karaq Wastes" (format of 9 bytes): returns 1, text "Karaq Wastes", d -1, n 12
+f2 %[a<0>b]%n on "abba c" (format of 8 bytes): returns 1, text "abba", d -1, n 4
+f3 %[^x<0>]x%d%n on "ab x7" (format of 11 bytes): returns 2, text "ab ", d 7, n 5
+f4 %[^\r\n]%n on "Old Carlsbad\r\nKaraq Wastes" (format of 8 bytes): returns 1, text "Old Carlsbad", d -1, n 12
+f5 %*[a<0>b]%n on "abba c": returns 0, n 4
+f6 %2[a<0>b]%n on "abba c" (format of 9 bytes): returns 1, text "ab", d -1, n 2
+f7 %[a<0><0>b]%n on "abba c" (format of 9 bytes): returns 1, text "abba", d -1, n 4
+f8 %[a<0>b]%[c<0>d]%n on "abcd e": returns 2, text "ab", "cd", n 4
+w2 swscanf L%[a<0>b]%n on L"abba c": returns 1, text "abba", n 4
+file f2 %[a<0>b]%n on "ab<0>cd\n": returns 1, text "ab", n 3
+file f9 %[^\n<0>]%n on "ab<0>cd\n": returns 1, text "ab", n 2
+done

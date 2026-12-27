@@ -22,7 +22,7 @@ const DDPCAPS_ALLOW256: u32 = 0x40;
 const DDPCAPS_VSYNC: u32 = 0x80;
 const DDPCAPS_1BIT: u32 = 0x100;
 const DDPCAPS_2BIT: u32 = 0x200;
-const DDPCAPS_ALPHA: u32 = 0x400;
+pub const DDPCAPS_ALPHA: u32 = 0x400;
 
 /// The W32 section's version that saves a palette's GDI palette
 /// (`Palette::gdi`). An older state's palettes load without, and map
@@ -170,6 +170,40 @@ pub fn create_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(DD_OK)
 }
 
+/// Give the 8-bit surface `id` of the DirectDraw object `dd` a palette of
+/// its own with these colors (0xRRGGBB), and black after them.
+pub fn attach_new(cpu: &mut Cpu, dd: u32, id: u32, colors: &[u32]) {
+    let mut entries = vec![0u8; 1024];
+    for (entry, color) in entries.as_chunks_mut::<4>().0.iter_mut().zip(colors) {
+        *entry = [(color >> 16) as u8, (color >> 8) as u8, *color as u8, 0];
+    }
+    let made = super::add_object(
+        cpu,
+        Object {
+            owner: dd,
+            palette: Some(Palette {
+                caps: DDPCAPS_8BIT | DDPCAPS_ALLOW256,
+                entries,
+                ..Palette::default()
+            }),
+            ..Object::default()
+        },
+    );
+    let interface = super::iface(cpu, made, V_PALETTE);
+    let size = super::com::HEADER as usize;
+    if interface == 0 || !cpu.bus.guest_probe(interface, size, true) {
+        super::destroy(cpu, made);
+        return;
+    }
+    super::add_ref(cpu, interface);
+    let old = state(cpu)
+        .surface_mut(id)
+        .map_or(0, |s| std::mem::replace(&mut s.palette, interface));
+    if old != 0 {
+        super::release(cpu, old);
+    }
+}
+
 /// The first and last entries of an 8-bit palette without
 /// DDPCAPS_ALLOW256 are the system's black and white.
 fn system_colors(entries: &mut [u8]) {
@@ -314,8 +348,9 @@ fn realize(cpu: &mut Cpu, id: u32) {
 
 /// Show the palette at the interface `pal`, the primary surface's. In
 /// exclusive mode, in an 8-bit mode DirectDraw set or on a desktop of
-/// 256 colours, all of it goes in the DAC, and GDI's next RealizePalette
-/// puts the system palette back even for the palette it realized last.
+/// 256 colours, all of it goes in the DAC, until a RealizePalette that
+/// changes a color of the system palette puts that one there
+/// (fixtures/probe-ddraw-exclusive-palette).
 /// Below exclusive mode on a palette device (a desktop of 256 colours,
 /// or a mode kept after exclusive mode ended) it shares the screen with
 /// GDI, which realizes its entries in the foreground, in the entries of
@@ -325,9 +360,11 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
         return;
     };
     let owner = state(cpu).object(id).map_or(0, |o| o.owner);
-    let exclusive = owner != 0 && state(cpu).display.exclusive == owner;
-    if !exclusive {
+    if owner == 0 || state(cpu).display.exclusive != owner {
         realize(cpu, id);
+        return;
+    }
+    if deactivated(cpu, owner) {
         return;
     }
     let Some(colors) = colors(cpu, pal) else {
@@ -335,8 +372,27 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
     };
     if super::display::owns_display(cpu) || palette::palette_device(cpu) {
         crate::win32::screen::set_colors(cpu, 0, &colors);
-        crate::win32::gdi32::gdi(cpu).last_realized = 0;
     }
+}
+
+/// The primary surface `id`, which isn't lost, has no palette any more:
+/// SetPalette took it away, or the surface goes. In exclusive mode the
+/// DAC has the system palette's colors again at once, on Windows 98 SE
+/// with an S3 ViRGE's driver. Out of it, or for a lost surface, the DAC
+/// stays as it is (fixtures/probe-ddraw-exclusive-palette).
+pub fn unshow(cpu: &mut Cpu, id: u32) {
+    let owner = state(cpu).object(id).map_or(0, |o| o.owner);
+    if owner != 0 && state(cpu).display.exclusive == owner && !deactivated(cpu, owner) {
+        palette::show_system_palette(cpu);
+    }
+}
+
+/// Whether the window of the object `owner`'s exclusive mode has given
+/// the screen to another program's. The desktop's colours stay then; the
+/// primary's palette goes in the DAC when the window is active again
+/// (`directdraw::app_step`).
+fn deactivated(cpu: &mut Cpu, owner: u32) -> bool {
+    super::directdraw::ddraw(cpu, owner).is_some_and(|d| *d.deactivated)
 }
 
 crate::state_fields!(Palette { caps, entries, gdi });

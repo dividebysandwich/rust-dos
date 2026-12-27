@@ -930,12 +930,12 @@ fn swaps_that_wait_for_the_retrace() {
     init(&mut bus);
     let front = |bus: &Bus| r(bus, STATUS) >> 10 & 3;
     let pending = |bus: &Bus| r(bus, STATUS) >> 28 & 7;
-    // Swap interval 1, waiting for the retrace.
-    w(&mut bus, SWAPBUFFER_CMD, 1 << 1 | 1);
+    // grBufferSwap(1): a swap at the next retrace.
+    w(&mut bus, SWAPBUFFER_CMD, 1);
     assert_eq!(front(&bus), 1, "the buffers swap");
     assert_eq!(pending(&bus), 1, "the swap waits for the retrace");
     assert_ne!(r(&bus, STATUS) & 0x380, 0, "busy meanwhile");
-    w(&mut bus, SWAPBUFFER_CMD, 1 << 1 | 1);
+    w(&mut bus, SWAPBUFFER_CMD, 1);
     assert_eq!(pending(&bus), 2);
     // A frame at 60 Hz later, the first is done; two frames, both.
     wait_ms(&mut bus, 17.0);
@@ -955,12 +955,36 @@ fn swaps_that_wait_for_the_retrace() {
 }
 
 #[test]
+fn a_swap_interval_of_two_waits_for_the_second_retrace() {
+    let mut bus = bus(Board::Standard);
+    init(&mut bus);
+    let pending = |bus: &Bus| r(bus, STATUS) >> 28 & 7;
+    // A swap at the next retrace, and the time right after it.
+    w(&mut bus, SWAPBUFFER_CMD, 1);
+    for _ in 0..400 {
+        if pending(&bus) == 0 {
+            break;
+        }
+        wait_ms(&mut bus, 0.1);
+    }
+    assert_eq!(pending(&bus), 0, "the first swap shows within a frame");
+    // grBufferSwap(2), as 3dfx's Glide writes it: the field holds the
+    // retraces to wait less one, so the swap waits out the retrace about
+    // a frame later and shows at the one after it.
+    w(&mut bus, SWAPBUFFER_CMD, 1 << 1 | 1);
+    wait_ms(&mut bus, 17.0);
+    assert_eq!(pending(&bus), 1, "one retrace isn't enough");
+    wait_ms(&mut bus, 17.0);
+    assert_eq!(pending(&bus), 0, "the second shows it");
+}
+
+#[test]
 fn its_swaps_are_the_frames_drawn_while_it_shows() {
     let mut bus = bus(Board::Standard);
     init(&mut bus);
     let start = bus.frames_drawn;
     for _ in 0..10 {
-        w(&mut bus, SWAPBUFFER_CMD, 1 << 1 | 1);
+        w(&mut bus, SWAPBUFFER_CMD, 1);
         wait_ms(&mut bus, 17.0);
         bus.sync_display();
     }
@@ -1074,7 +1098,7 @@ fn a_saved_card_comes_back() {
     w(&mut bus, COLOR1, 0x0000_FF00);
     w(&mut bus, FBZ_MODE, RGB_WRITE);
     w(&mut bus, FASTFILL_CMD, 0);
-    w(&mut bus, SWAPBUFFER_CMD, 1 << 1 | 1);
+    w(&mut bus, SWAPBUFFER_CMD, 1);
     let mut cpu = rust_dos::cpu::Cpu::new(PathBuf::from("."));
     cpu.bus = bus;
     let state = rust_dos::savestate::machine::save(&cpu);
@@ -1721,6 +1745,25 @@ fn texture_writes_wait_for_held_back_triangles() {
     assert_eq!(pixel(&gl, 0, 0, 0), 0xF800);
     assert_eq!(pixel(&gl, 0, 20, 0), 0x07E0);
     assert!(gl.voodoo.as_ref().unwrap().frame_buffer().to_bytes() == sw.voodoo.as_ref().unwrap().frame_buffer().to_bytes());
+}
+
+#[test]
+fn a_triangle_after_a_texture_write_reads_the_new_texels() {
+    // The write goes into a copy of the texture memory, as the square
+    // held back reads the old one. The next triangle, with no register
+    // written between, reads the copy.
+    let mut gl = gl_bus(Board::Standard, 2);
+    let mut sw = bus(Board::Standard);
+    init(&mut sw);
+    for bus in [&mut gl, &mut sw] {
+        textured_square(bus, 10, false, |_, _| 0xF800);
+        bus.write_32(BASE + 0x80_0000 + (5 << 17), 0x07E0_07E0);
+        triangle(bus, [(20.0, 0.0), (28.0, 0.0), (20.0, 8.0)]);
+    }
+    assert_eq!(pixel(&gl, 0, 0, 0), 0xF800);
+    assert_eq!(pixel(&gl, 0, 20, 0), 0x07E0);
+    let memory = |bus: &Bus| bus.voodoo.as_ref().unwrap().frame_buffer().to_bytes();
+    assert!(memory(&gl) == memory(&sw));
 }
 
 #[test]

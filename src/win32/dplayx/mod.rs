@@ -51,6 +51,7 @@ pub use calls::step as call_step;
 pub use net::poll;
 
 use super::com::{self, CLASS_E_NOAGGREGATION, E_NOINTERFACE, E_OUTOFMEMORY, GUID_NULL, Guid};
+use super::registry::{self, HKEY_LOCAL_MACHINE, Open};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use crate::cpu::Cpu;
 
@@ -325,7 +326,30 @@ static APIS: &[Api] = &[
         2,
         lobby::wait_for_connection_settings,
     ),
+    // DirectX 8.0a's and 9.0c's DPLAYX.DLL have these two as ordinals 8
+    // and 10. Windows 98 SE's has neither, and DllCanUnloadNow at 10, so
+    // they come after its last ordinal, 11, as `ordinals.rs` wants of an
+    // export Windows 98 SE's file lacks.
+    stdcall("DllRegisterServer", 12, 0, register_server),
+    stdcall("DllUnregisterServer", 13, 0, unregister_server),
 ];
+
+/// DllRegisterServer: HKEY_LOCAL_MACHINE\Software\Microsoft\DirectPlay
+/// and its Applications key, made if they aren't there, and S_OK, as
+/// DirectX 8.0a's and 9.0c's DPLAYX.DLL do on Windows 98 SE. Neither
+/// writes the DLL's classes (fixtures/probe-dx-register-server).
+fn register_server(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let registry = registry::get(cpu);
+    if let Open::Key(machine) = registry.open(HKEY_LOCAL_MACHINE, 0) {
+        registry.create(machine, "Software\\Microsoft\\DirectPlay\\Applications");
+    }
+    Some(com::S_OK)
+}
+
+/// DllUnregisterServer: S_OK, with nothing deleted, as the same DLLs do.
+fn unregister_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(com::S_OK)
+}
 
 /// IDirectPlay4's methods in their order: IUnknown's 3, IDirectPlay2's
 /// 29, IDirectPlay3's 15, then its own 6. IDirectPlay2's and 3's
@@ -1048,6 +1072,33 @@ fn initialize_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DllRegisterServer makes DirectPlay's Applications key where it
+    /// isn't there, as DPLAYX.DLL of DirectX 8.0a and 9.0c does
+    /// (fixtures/probe-dx-register-server), and changes nothing else;
+    /// DllUnregisterServer changes nothing.
+    #[test]
+    fn registering_makes_directplays_applications_key() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let path = "Software\\Microsoft\\DirectPlay";
+        let machine = |cpu: &mut Cpu| match registry::get(cpu).open(HKEY_LOCAL_MACHINE, 0) {
+            Open::Key(key) => key,
+            _ => unreachable!(),
+        };
+        let m = machine(&mut cpu);
+        if let Some(key) = registry::get(&mut cpu).find(m, path) {
+            registry::get(&mut cpu).delete(key);
+        }
+        assert_eq!(unregister_server(&mut cpu, &[]), Some(com::S_OK));
+        let m = machine(&mut cpu);
+        assert!(registry::get(&mut cpu).find(m, path).is_none());
+        assert_eq!(register_server(&mut cpu, &[]), Some(com::S_OK));
+        let m = machine(&mut cpu);
+        let registry = registry::get(&mut cpu);
+        let key = registry.find(m, path).unwrap();
+        assert!(registry.find(key, "Applications").is_some());
+        assert!(registry.value(key, "").is_none());
+    }
 
     #[test]
     fn the_objects_of_an_ended_process_go() {

@@ -1,0 +1,234 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "input": [
+    {
+     "type": "type",
+     "text": "abc"
+    }
+   ]
+  },
+  {
+   "ms": 95000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 150000,
+   "shot": "s150000"
+  },
+  {
+   "ms": 155000,
+   "shot": "s155000"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160000"
+  },
+  {
+   "ms": 165000,
+   "shot": "s165000"
+  },
+  {
+   "ms": 170000,
+   "shot": "s170000"
+  },
+  {
+   "ms": 175000,
+   "shot": "s175000"
+  },
+  {
+   "ms": 180000,
+   "shot": "s180000"
+  },
+  {
+   "ms": 185000,
+   "shot": "s185000"
+  },
+  {
+   "ms": 190000,
+   "shot": "s190000"
+  },
+  {
+   "ms": 195000,
+   "shot": "s195000"
+  },
+  {
+   "ms": 200000,
+   "shot": "s200000"
+  },
+  {
+   "ms": 205000,
+   "shot": "s205000"
+  },
+  {
+   "ms": 210000,
+   "shot": "s210000"
+  },
+  {
+   "ms": 215000,
+   "shot": "s215000"
+  },
+  {
+   "ms": 220000,
+   "shot": "s220000"
+  },
+  {
+   "ms": 225000,
+   "shot": "s225000"
+  },
+  {
+   "ms": 230000,
+   "shot": "s230000"
+  },
+  {
+   "ms": 235000,
+   "shot": "s235000"
+  },
+  {
+   "ms": 240000,
+   "shot": "s240000"
+  },
+  {
+   "ms": 245000,
+   "shot": "s245000"
+  },
+  {
+   "ms": 250000,
+   "shot": "s250000"
+  },
+  {
+   "ms": 255000,
+   "shot": "s255000"
+  },
+  {
+   "ms": 260000,
+   "shot": "s260000"
+  },
+  {
+   "ms": 265000,
+   "shot": "s265000"
+  },
+  {
+   "ms": 270000,
+   "shot": "s270000"
+  },
+  {
+   "ms": 275000,
+   "shot": "s275000"
+  },
+  {
+   "ms": 280000,
+   "shot": "s280000"
+  },
+  {
+   "ms": 285000,
+   "shot": "s285000"
+  },
+  {
+   "ms": 290000,
+   "shot": "s290000"
+  },
+  {
+   "ms": 295000,
+   "shot": "s295000"
+  },
+  {
+   "ms": 300000,
+   "shot": "s300000"
+  }
+ ]
+}

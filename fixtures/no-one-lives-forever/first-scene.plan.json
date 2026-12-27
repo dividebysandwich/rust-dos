@@ -1,0 +1,292 @@
+{
+ "cycles": 200000,
+ "start_time": "2001-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.frames_drawn"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 290,
+     "y": 311
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "enumerate-notice",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 277,
+     "y": 286
+    }
+   ]
+  },
+  {
+   "ms": 27000,
+   "shot": "display-settings",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 257
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "resolution-list",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "shot": "resolution-1024x768x32",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 269,
+     "y": 364
+    }
+   ]
+  },
+  {
+   "ms": 31000,
+   "shot": "launcher-again",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 176,
+     "y": 311
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "disc-2-request",
+   "input": [
+    {
+     "type": "swap"
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "shot": "disc-2-in",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 277,
+     "y": 272
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "performance-settings",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 393
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "intro-1",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 83000,
+   "shot": "intro-2",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 86000,
+   "shot": "intro-3",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 95000,
+   "shot": "single-player",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 98000,
+   "shot": "difficulty",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "select-mission",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 135000,
+   "shot": "objectives",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 170000,
+   "shot": "cutscene-snow"
+  },
+  {
+   "ms": 200000,
+   "shot": "cutscene-safe"
+  },
+  {
+   "ms": 240000,
+   "shot": "cutscene-harbour",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 255000,
+   "shot": "cutscene-phone"
+  },
+  {
+   "ms": 290000,
+   "shot": "cutscene-floor",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 293000,
+   "shot": "skip-2",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 296000,
+   "shot": "skip-3",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 299000,
+   "shot": "unity-lobby"
+  },
+  {
+   "ms": 305000,
+   "shot": "unity-lobby-standing"
+  }
+ ]
+}

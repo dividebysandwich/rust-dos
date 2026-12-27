@@ -67,13 +67,6 @@ pub enum Precise {
     /// To an integer, where the double in x is one or halfway between two
     /// (or is 2^52 or more, or not finite).
     Int(X),
-    /// Compared, where the doubles in the two are equal. A compare also
-    /// leaves to its handler doubles that are unordered (a NaN, which sets
-    /// IE or not as its kind and the instruction say) and, whatever the
-    /// doubles, a register in `regs` that holds a format the FPU doesn't
-    /// take (`F80::is_unsupported`), whose double is a number: both are
-    /// invalid operands, IE.
-    Compare(X, X),
 }
 
 pub const X0: X = X(0);
@@ -97,6 +90,65 @@ pub enum VSrc {
     /// The `size` bytes (8 or 16) at handle m, which is RAM's
     /// (`BailUnlessRam`).
     Mem { m: T, size: u8 },
+}
+
+/// Whether the code generators have inline code for sums under a control
+/// word with the upper byte `rounding`: 24 or 53 bits, to nearest or toward
+/// zero (their `fpu_sum`).
+pub fn has_inline_sums(rounding: u8) -> bool {
+    matches!(rounding & 0xF, 0 | 2 | 0xC | 0xE)
+}
+
+/// Whether what `uop` does depends on the FPU's precision or rounding, so
+/// that a block's code is shorter where it knows them
+/// (`BlockData::fpu_rounding`).
+pub fn rounds(uop: &Uop) -> bool {
+    matches!(
+        uop,
+        Uop::FAddSt { .. }
+            | Uop::FAddValue { .. }
+            | Uop::FToSingle { .. }
+            | Uop::FToInt { .. }
+            | Uop::FBailPrecise { when: Precise::Directed, .. }
+    )
+}
+
+/// The FPU registers known to hold a double and no more after `uop` ran in
+/// translated code (`FpuRegs`: their 80 bits are stale), as ST(i) in bit i,
+/// where `known` were before it. The code generators leave out what a
+/// register that isn't stale needs. A register that an operation may leave
+/// with 80 bits of its own, on any of its paths, isn't known after it.
+///
+/// That includes an instruction's handler, where the block goes on after
+/// it (`BailUnlessRam`): it has to leave a double where this says one is.
+/// The handlers of FXCH, FLD ST(i) and FST ST(i) don't, and are reached
+/// only through `FpuGuard`, which ends the block. Those of fast mode's
+/// sums do because `Cpu::set_fpu_fast` throws the blocks away.
+pub fn known_doubles(known: u8, uop: &Uop) -> u8 {
+    match *uop {
+        Uop::FSet { i, .. } => known | 1 << i,
+        Uop::FPush { .. } => known << 1 | 1,
+        Uop::FPop { n } => known >> n,
+        Uop::FCopy { dst: None, src } => known << 1 | known >> src & 1,
+        Uop::FCopy { dst: Some(dst), src } => known & !(1 << dst) | (known >> src & 1) << dst,
+        Uop::FXch { i, fast: true } => known | 1 | 1 << i,
+        Uop::FXch { i, fast: false } => {
+            let differ = (known ^ known >> i) & 1;
+            known ^ (differ | differ << i)
+        }
+        // Pushes of 80 bits.
+        Uop::FPushInt64 { .. } | Uop::FLoad80 { .. } | Uop::FLoadConst { .. } => known << 1,
+        // (0 / 0 gives the 80 bits' real indefinite.)
+        Uop::FDiv { i, .. } => known & !(1 << i),
+        Uop::FAddSt { dst, .. } => known & !(1 << dst),
+        Uop::FAddValue { .. } | Uop::FChs | Uop::FAbs | Uop::FSqrt | Uop::FRndint => known & !1,
+        // (They push or pop, some only for some operands.)
+        Uop::FTrig { .. } | Uop::FYl2x | Uop::FHandler { .. } => 0,
+        // An MMX instruction makes the registers' 80 bits, and with
+        // `EnterMmx` moves the stack top.
+        Uop::EnterMmx | Uop::Emms | Uop::VSet { dst: Vr::Mm(_), .. } => 0,
+        _ => known,
+    }
 }
 
 /// Operations on two host registers' bits that leave the guest's MXCSR
@@ -296,6 +348,58 @@ impl FTrigOp {
     }
 }
 
+/// The code of `Uop::FYl2x` for `helpers::jit_fpu_reg_op` (`desc >> 13`).
+pub const FYL2X_REG_OP: u32 = 12;
+
+/// The constant of a `Uop::FLoadConst`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FConst {
+    Pi,
+    L2e,
+    L2t,
+    Lg2,
+    Ln2,
+}
+
+impl FConst {
+    /// Its code for `helpers::jit_fpu_reg_op` (`desc >> 13`), which picks
+    /// the handler by these numbers.
+    pub fn reg_op(self) -> u32 {
+        match self {
+            FConst::Pi => 13,
+            FConst::L2e => 14,
+            FConst::L2t => 15,
+            FConst::Lg2 => 16,
+            FConst::Ln2 => 17,
+        }
+    }
+}
+
+/// The instruction of a `Uop::FHandler`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FHandlerOp {
+    F2xm1,
+    Fscale,
+    Fpatan,
+}
+
+impl FHandlerOp {
+    /// Whether it pops: FPATAN, whose result goes to ST(1).
+    pub fn pops(self) -> bool {
+        self == FHandlerOp::Fpatan
+    }
+
+    /// Its code for `helpers::jit_fpu_reg_op` (`desc >> 13`), which picks
+    /// the handler by these numbers.
+    pub fn reg_op(self) -> u32 {
+        match self {
+            FHandlerOp::F2xm1 => 18,
+            FHandlerOp::Fscale => 19,
+            FHandlerOp::Fpatan => 20,
+        }
+    }
+}
+
 pub const ECX: u8 = 1;
 pub const ESP: u8 = 4;
 
@@ -378,7 +482,9 @@ pub enum Uop {
     /// which the program changes (see `translate::live_immediate`).
     LoadCode { t: T, phys: u32, size: u8, signed: bool },
     Copy { dst: T, src: T },
-    /// t += v, wrapped to `size` bytes (2 or 4), without flags.
+    /// t += v, wrapped to `size` bytes (2 or 4), without flags. With a
+    /// `size` of 8, t is a handle, which goes on to the bytes `v` (under
+    /// 4096) further in its page and keeps its `DEV_BIT`.
     AddConst { t: T, v: u32, size: u8 },
     /// t >>= count, arithmetically, without flags.
     SarConst { t: T, count: u8 },
@@ -429,6 +535,12 @@ pub enum Uop {
     /// this one unless handle t (a `MemRef`'s) is RAM's: an operand of
     /// plain RAM within a page. Nothing before it may change anything.
     BailUnlessRam { t: T },
+    /// The instruction's handler runs it instead of the operations after
+    /// this one unless handle t (a `MemRef`'s) is of an operand within a
+    /// page, plain RAM or not (`DEV_BIT`): its bytes are then at the
+    /// handles after t (`AddConst`), for stores of a dword at a time.
+    /// Nothing before it may change anything.
+    BailAcrossPages { t: T },
     /// a = a * b, signed, cut to `size` (2 or 4) bytes: the two- and
     /// three-operand IMUL. Only CF and OF change.
     Imul { size: u8, a: T, b: Src },
@@ -552,14 +664,18 @@ pub enum Uop {
     /// is past the CS limit), else at `next`; either way first set `commit`
     /// (LOOP's counter).
     ExitIf { cond: Cond, taken: u32, next: u32, commit: Option<(Gpr, T)> },
-    /// The start of a REP MOVS or STOS: t = the `count` register. Where TF
-    /// is set (a trap after each iteration) or the count is above `max`,
-    /// the instruction's handler runs it instead, all at once; with a
-    /// count of 0 the instruction ends here. The operations up to `RepEnd`
-    /// are an iteration, which leaves the count left in t.
+    /// The start of a REP MOVS, STOS, CMPS or SCAS: t = the `count`
+    /// register. Where TF is set (a trap after each iteration) or the count
+    /// is above `max`, the instruction's handler runs it instead, all at
+    /// once; with a count of 0 the instruction ends here. The operations up
+    /// to `RepEnd` are an iteration, which leaves the count left in t. An
+    /// iteration that sets flags has them in the code generator's flags
+    /// register from the instruction's start, so that a fault, or a count
+    /// of 0, finds those the iterations before left.
     RepStart { t: T, count: Gpr, max: u32 },
-    /// Back to the iteration after `RepStart` while t isn't 0.
-    RepEnd { t: T },
+    /// Back to the iteration after `RepStart` while t isn't 0 and, with
+    /// `zf`, ZF is `zf` (REPE's true, REPNE's false).
+    RepEnd { t: T, zf: Option<bool> },
     /// The start of an FPU instruction: its handler runs it instead of the
     /// operations after this one where CR0's EM or TS is set (#NM), or one
     /// of the registers ST(i) with bit i set in `valid` is empty (it then
@@ -570,16 +686,17 @@ pub enum Uop {
     /// this one where one of the registers ST(i) with bit i set in `regs`
     /// holds more than its double (`FpuRegs::beyond_double`), which the
     /// handler then rounds from the 80 bits, and `when` says that rounding
-    /// the double instead could come out different (`Precise::Compare`
-    /// says what else a compare leaves to it). Nothing before it may
+    /// the double instead could come out different. Nothing before it may
     /// change anything. The block stops after it, as after an `FpuGuard`'s.
     FBailPrecise { regs: u8, when: Precise },
     /// x = ST(i).
     FGet { x: X, i: u8 },
-    /// ST(i) = x; with `canon`, x may be a denormal or a signalling NaN
-    /// (`f80::canon_f64` makes it what a register holds).
-    FSet { i: u8, x: X, canon: bool },
-    /// Push x, as `FSet` has it.
+    /// ST(i) = x, the result of an `FMul` or `FAdd`. It needs no
+    /// `f80::canon_f64`: a NaN the host's arithmetic gives is quiet,
+    /// whatever its operands were.
+    FSet { i: u8, x: X },
+    /// Push x; with `canon`, x may be a signalling NaN (`f80::canon_f64`
+    /// makes it what a register holds).
     FPush { x: X, canon: bool },
     /// Pop `n` (1 or 2) registers.
     FPop { n: u8 },
@@ -592,7 +709,7 @@ pub enum Uop {
     /// x = the single or the signed dword in t.
     FFromT { x: X, t: T, kind: FKind },
     /// x = the double at handle m, which is RAM's (`BailUnlessRam`); with
-    /// `canon` as `FSet` makes one (the handlers' `canon_f64` of an operand).
+    /// `canon` a NaN made quiet (the handlers' `canon_f64` of an operand).
     FLoad64 { x: X, m: T, canon: bool },
     /// Push the signed qword at handle m, which is RAM's (`BailUnlessRam`),
     /// as FILD's handler does: its exact 80 bits, which every qword has,
@@ -652,12 +769,29 @@ pub enum Uop {
     /// `fpu::transcendental`. Out of range, it sets C2 and changes nothing
     /// else; in range, FPTAN and FSINCOS push a register.
     FTrig { op: FTrigOp },
+    /// FYL2X: `fpu::arithmetic::fyl2x`, which sets ST(1) to its product
+    /// with the base-2 logarithm of ST(0), and pops.
+    FYl2x,
+    /// F2XM1, FSCALE or FPATAN: its handler in `fpu::arithmetic` or
+    /// `fpu::transcendental`. F2XM1 and FSCALE change ST(0); FPATAN sets
+    /// ST(1) and pops.
+    FHandler { op: FHandlerOp },
+    /// FLDPI, FLDL2E, FLDL2T, FLDLG2 or FLDLN2: the handler in `fpu::data`,
+    /// which pushes the constant's 80 bits.
+    FLoadConst { c: FConst },
     /// Push the 80 bits at handle m, which is RAM's (`BailUnlessRam`), as
     /// FLD's handler does.
     FLoad80 { m: T },
-    /// Compare a with b into C0, C2 and C3, and clear C1. (A NaN went to
-    /// the handler before it, `Precise::Compare`.)
-    FCom { a: X, b: X },
+    /// Compare a with b, the doubles of the registers in `regs` (bit i for
+    /// ST(i)) and of a memory operand, into C0, C2 and C3, and clear C1.
+    /// The handler runs the instruction instead where the doubles don't
+    /// say: where they are unordered (a NaN, which sets IE or not as its
+    /// kind and the instruction say), where they are equal and a register
+    /// in `regs` holds more than its double, and, whatever the doubles,
+    /// where one holds a format the FPU doesn't take
+    /// (`F80::is_unsupported`, IE), whose double is a number. Nothing
+    /// before it may change anything, as for `FBailPrecise`.
+    FCom { a: X, b: X, regs: u8 },
     /// t = the status word.
     FStatus { t: T },
     /// t = the control word, and the control word = t's low word.

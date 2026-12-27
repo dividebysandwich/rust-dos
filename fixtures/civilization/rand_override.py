@@ -24,6 +24,9 @@ MODE is one of:
 --no-charge leaves out the charge, so emulated time comes out behind the
 original's at every call. That run is meant to differ.
 
+It doesn't take run.py's --state-at: the override is armed at the stop
+at 3000 ms, which a run from a state skips, and a load clears it.
+
 The addresses are those of the release that files.json lists, loaded by
 svga.conf's [autoexec]. Another release, or another [autoexec], loads the
 program elsewhere, and the check of the bytes there refuses the run.
@@ -180,6 +183,9 @@ def main(argv=None):
         print(__doc__)
         return 0
     options, rest = parser.parse_known_args(argv)
+    if any(arg == "--state-at" or arg.startswith("--state-at=") for arg in rest):
+        print("refused: the override isn't armed in a run from a cached state", file=sys.stderr)
+        return 20
     if options.no_charge and options.mode == "original":
         print("refused: --no-charge doesn't apply to original", file=sys.stderr)
         return 20
@@ -197,8 +203,8 @@ def main(argv=None):
             handler.arm(server)
         return got
 
-    def play(server, plan, setup, files, folder, record, result, where="files.json"):
-        PLAY(server, plan, setup, files, folder, record, result, where)
+    def play(server, plan, setup, files, folder, record, result, where="files.json", cache=None):
+        PLAY(server, plan, setup, files, folder, record, result, where, cache)
         result["override"] = handler.record(server)
 
     run.Server.wait, run.stop_at_time, run.play = wait, stop_at_time, play

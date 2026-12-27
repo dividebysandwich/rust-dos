@@ -1,0 +1,19 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Fishtank Interactive/Etherlords/Etherlords.exe": "a88810cbbbb1e6cc51046ddc66d0f4cb",
+   "REGISTRY.REG": "bb962392fbf6a1b4c6fe37c066c8556f",
+   "Program Files/Fishtank Interactive/Etherlords/settings.ini": "c1d86280a55d8a32cda7c2e540cba87d",
+   "Program Files/Fishtank Interactive/Etherlords/binkw32.dll": "12a4f7877935e891cb51d7b96b415fa3",
+   "Program Files/Fishtank Interactive/Etherlords/mss32.dll": "857aee49832e8c42ff1ac1e153c0bc6e"
+  },
+  "disc1": {
+   ".": "8f9dd34eeb913649d8db2c28787a7105",
+   "Etherlords (USA) (Disc 1).bin": "e61ed6572ee2164e3d9ad63178f82aca"
+  },
+  "disc2": {
+   ".": "522677fa4bd192fdecd5c2453ae499a4",
+   "Etherlords (USA) (Disc 2).bin": "3c9c791172805b9c49a5b524cec51dfb"
+  }
+ }
+}

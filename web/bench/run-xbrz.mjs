@@ -100,7 +100,7 @@ try {
     localDiffSha256: hash(git(['diff', 'HEAD'])), lockfileSha256: hash(await readFile(join(root, 'Cargo.lock'))),
     shaderSha256: hash(await readFile(join(root, 'src/video/shader/xbrz_2x.glsl'))),
     vertexShaderSha256: hash(await readFile(join(root, 'src/video/shader/vertex.glsl'))),
-    displayShaderSha256: hash(await readFile(join(root, 'src/video/shader/xbrz_display.glsl'))),
+    displayShaderSha256: hash(await readFile(join(root, 'src/video/shader/upscaler_display.glsl'))),
     rendererSha256: hash(await readFile(rendererPath)), rendererPath,
     chromeVersion: execFileSync(process.env.CHROME_BIN || 'google-chrome', ['--version'], { encoding: 'utf8' }).trim(),
     benchmarkSha256, runnerSha256,

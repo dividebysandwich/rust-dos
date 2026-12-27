@@ -24,7 +24,8 @@ use super::resource::{
     USAGE_DEPTHSTENCIL, USAGE_RENDERTARGET,
 };
 use super::{
-    D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS,
+    D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_DRIVERINTERNALERROR,
+    D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS,
     D3DERR_UNSUPPORTEDALPHAOPERATION, D3DERR_UNSUPPORTEDCOLOROPERATION, Object, V_DEVICE8,
     V_SWAPCHAIN8, add, object, of, state,
 };
@@ -86,9 +87,9 @@ pub fn software_vs(d: &Device) -> bool {
 }
 
 /// The vertex shader float constants of a device, as their bits: shared
-/// by the copies of the device that each call makes (`this_device`), so
-/// that a device of software vertex processing's 8192 (128 KB) aren't
-/// copied with it. A change copies them only while such a copy is held.
+/// by any copy of the device, so that a device of software vertex
+/// processing's 8192 (128 KB) aren't copied with it. A change copies
+/// them only while such a copy is held.
 #[derive(Clone, Debug, Default)]
 pub struct Constants(Arc<Vec<[u32; 4]>>);
 
@@ -174,8 +175,9 @@ pub struct Device {
     /// hasn't: D3DTS_WORLDMATRIX(n) and the matrix.
     pub worlds: Vec<(u32, [u32; 16])>,
     /// The state blocks, by their handles less 1, and the one being
-    /// recorded.
-    pub blocks: Vec<Option<Vec<inner_device::Change>>>,
+    /// recorded. A block is shared, so that applying it, or copying the
+    /// device, copies no changes.
+    pub blocks: Vec<Option<Arc<Vec<inner_device::Change>>>>,
     pub recording: Option<Vec<inner_device::Change>>,
     /// Whether the cursor is shown, and whether it has an image.
     pub cursor_shown: bool,
@@ -260,8 +262,7 @@ pub fn device_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
 }
 
 /// The device `this` is: its id, an error if it is no device. A method
-/// that reads the device's fields borrows them with `get`, or takes a
-/// copy of it with `this_device`.
+/// that reads the device's fields borrows them with `get` or `read`.
 pub fn this_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let (vtable, id) = of(cpu, this).ok_or(D3DERR_INVALIDCALL)?;
     if vtable != V_DEVICE8 {
@@ -271,13 +272,28 @@ pub fn this_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     Ok(id)
 }
 
-/// The device `this` is, with a copy of what it has: all its `Vec`s
-/// copied, which a method called once a draw or more often should
-/// spare (`this_id`).
-pub fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, Device), u32> {
+/// The device `this` is, read with `f` where it is: the device's id
+/// and what `f` gives. Nothing of the device is copied but what `f`
+/// takes, as a copy of it all would copy its state blocks, shaders,
+/// constants and palettes on every call.
+pub fn read<T>(cpu: &mut Cpu, this: u32, f: impl FnOnce(&Device) -> T) -> Result<(u32, T), u32> {
     let id = this_id(cpu, this)?;
-    let d = get(cpu, id).cloned().ok_or(D3DERR_INVALIDCALL)?;
-    Ok((id, d))
+    let d = get(cpu, id).ok_or(D3DERR_INVALIDCALL)?;
+    Ok((id, f(d)))
+}
+
+/// The device `id` and its inner device, both where they are: None
+/// for no device, and no inner device while its object has none, as
+/// before `create` makes it or while a draw has it lent out
+/// (`inner_device::lend`).
+pub fn with_inner(cpu: &mut Cpu, id: u32) -> Option<(&Device, Option<&Inner>)> {
+    let w = &cpu.bus.win32;
+    let d = w.d3d8.object(id)?.dev.as_ref()?;
+    let i = w
+        .ddraw
+        .object(d.inner)
+        .and_then(|o| o.d3d.as_ref()?.device.as_ref());
+    Some((d, i))
 }
 
 /// The inner device of the device `id`.
@@ -374,7 +390,8 @@ pub fn destroyed(cpu: &mut Cpu, id: u32, o: &Object) {
     }
     if d.dd_iface != 0 {
         if d.params.get(PP_WINDOWED) == Some(&0) {
-            directdraw::restore_display_mode(cpu, &[d.dd_iface]);
+            // WM_DISPLAYCHANGE posted, as in `build_into`.
+            directdraw::restore_display_mode_posted(cpu, &[d.dd_iface]);
             // DDSCL_NOWINDOWCHANGES, as in `build_into`: the device never
             // had DirectDraw change its window, so leaving exclusive mode
             // doesn't either.
@@ -458,10 +475,17 @@ fn check_params(cpu: &mut Cpu, p: &mut [u32], window: u32) -> Result<(), u32> {
     if p[PP_COUNT] == 0 {
         p[PP_COUNT] = 1;
     }
+    // A full-screen back buffer is a render target of the card: a Voodoo
+    // has none of 32 bits (`fixtures/probe-d3d8-rt-texture`).
+    let format_ok = if windowed {
+        resource::window_format(p[PP_FORMAT])
+    } else {
+        resource::target_format(cpu, p[PP_FORMAT])
+    };
+    if !format_ok {
+        return Err(D3DERR_INVALIDCALL);
+    }
     if windowed {
-        if !resource::target_format(p[PP_FORMAT]) {
-            return Err(D3DERR_INVALIDCALL);
-        }
         if p[PP_WIDTH] == 0 || p[PP_HEIGHT] == 0 {
             let r = cpu.bus.win32.user.screen_client(window);
             if p[PP_WIDTH] == 0 {
@@ -532,22 +556,30 @@ fn discard(cpu: &mut Cpu, chain: &Chain) {
 
 /// `build`'s work, the surfaces put in `chain` as they are made.
 fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<(), u32> {
-    let d = get(cpu, id).cloned().ok_or(D3DERR_INVALIDCALL)?;
+    let d = get(cpu, id).ok_or(D3DERR_INVALIDCALL)?;
+    let (dd_iface, focus) = (d.dd_iface, d.focus);
     let windowed = p[PP_WINDOWED] != 0;
     let size = (p[PP_WIDTH], p[PP_HEIGHT]);
     let ok = |hr: Option<u32>| match hr {
         Some(0) => Ok(()),
         _ => Err(D3DERR_INVALIDCALL),
     };
+    // The mode is set and given back with the WM_DISPLAYCHANGE posted
+    // (`directdraw::set_display_mode_posted`): the program's
+    // SetDisplayMode sends it from a task, and none can start in the
+    // middle of CreateDevice or Reset (#3831).
     if windowed {
-        directdraw::restore_display_mode(cpu, &[d.dd_iface]);
+        directdraw::restore_display_mode_posted(cpu, &[dd_iface]);
         let window = if p[PP_WINDOW] != 0 {
             p[PP_WINDOW]
         } else {
-            d.focus
+            focus
         };
         let flags = DDSCL_NORMAL | DDSCL_NOWINDOWCHANGES;
-        ok(directdraw::set_cooperative_level(cpu, &[d.dd_iface, window, flags]))?;
+        ok(directdraw::set_cooperative_level(
+            cpu,
+            &[dd_iface, window, flags],
+        ))?;
         for _ in 0..p[PP_COUNT] {
             let (ids, root) = resource::make_dd(cpu, id, Role::Target, size, p[PP_FORMAT], 0)?;
             let s = resource::new_surface(
@@ -575,12 +607,12 @@ fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<()
         let flags = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN | DDSCL_NOWINDOWCHANGES;
         ok(directdraw::set_cooperative_level(
             cpu,
-            &[d.dd_iface, d.focus, flags],
+            &[dd_iface, focus, flags],
         ))?;
         let bpp = display_bpp(p[PP_FORMAT]).ok_or(D3DERR_INVALIDCALL)?;
-        ok(directdraw::set_display_mode(
+        ok(directdraw::set_display_mode_posted(
             cpu,
-            &[d.dd_iface, size.0, size.1, bpp],
+            &[dd_iface, size.0, size.1, bpp],
         ))?;
         let (ids, root) =
             resource::make_dd(cpu, id, Role::Primary(p[PP_COUNT]), size, p[PP_FORMAT], 0)?;
@@ -748,6 +780,20 @@ pub fn create(
     if !cpu.bus.win32.user.is_window(window) || p[PP_WINDOWED] == 0 && focus == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
+    // Direct3D 9 on a Voodoo3 answers a full-screen back buffer of
+    // A8R8G8B8, X8R8G8B8 or X1R5G5B5, which the card can't render into,
+    // with D3DERR_NOTAVAILABLE, before it looks at the count of back
+    // buffers, and an unknown format with D3DERR_INVALIDCALL, as
+    // Direct3D 8 answers X8R8G8B8 (`fixtures/probe-d3d8-rt-texture`).
+    // The other formats, and other cards, keep D3DERR_INVALIDCALL,
+    // unprobed.
+    let format = p[PP_FORMAT];
+    let back_format = matches!(format, 21 | 22 | 24);
+    let voodoo = super::caps::card(cpu) == Some(hal::Kind::Voodoo);
+    if nine && voodoo && p[PP_WINDOWED] == 0 && back_format && !resource::target_format(cpu, format)
+    {
+        return Some(D3DERR_NOTAVAILABLE);
+    }
     if let Err(e) = check_params(cpu, &mut p, window) {
         return Some(e);
     }
@@ -821,10 +867,54 @@ pub fn create(
 
 // The methods.
 
-/// TestCooperativeLevel(this).
+/// TestCooperativeLevel(this): while the device is lost (`lost`),
+/// D3DERR_DEVICELOST as long as its focus window has given up the screen
+/// (`ddraw::deactivated`), and D3DERR_DEVICENOTRESET once it can be
+/// reset. Windows 98 SE with DirectX 8.0a gives DEVICELOST for a
+/// full-screen device while a DOS program has the activation and after,
+/// while the window is minimized, and DEVICENOTRESET once it is
+/// restored; a windowed device gives DEVICENOTRESET after
+/// ChangeDisplaySettings (fixtures/probe-dos-child-suspended, `dosscr.c`).
 pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_id(cpu, args[0]));
-    Some(D3D_OK)
+    let id = hr!(this_id(cpu, args[0]));
+    if !lost(cpu, id) {
+        return Some(D3D_OK);
+    }
+    let dd = get(cpu, id).map_or(0, |d| d.dd);
+    Some(if ddraw::deactivated(cpu, dd) {
+        D3DERR_DEVICELOST
+    } else {
+        D3DERR_DEVICENOTRESET
+    })
+}
+
+/// Whether a full-screen Direct3D 8 device has the DirectDraw object
+/// `dd`. Direct3D 9's devices are left out: no probe has shown what they
+/// do.
+pub fn full_screen_on(cpu: &mut Cpu, dd: u32) -> bool {
+    let devices = state(cpu).ids(|o| {
+        o.dev.as_ref().is_some_and(|d| {
+            d.dd == dd && d.nine.is_none() && d.params.get(PP_WINDOWED) == Some(&0)
+        })
+    });
+    !devices.is_empty()
+}
+
+/// Whether the device `id` is lost: the pixels of its back buffer went
+/// with a change of the display's mode, as when a DOS program takes the
+/// activation from a full-screen device or ChangeDisplaySettings changes
+/// a windowed one's. Until Reset, Present and CopyRects give
+/// D3DERR_DEVICELOST and ValidateDevice an error, while Clear and
+/// LockRect succeed, as on Windows 98 SE with DirectX 8.0a
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). GetFrontBuffer
+/// succeeds there too for a full-screen device; for the windowed one the
+/// probe's surface no longer had the screen's size.
+pub(super) fn lost(cpu: &mut Cpu, id: u32) -> bool {
+    let back = get(cpu, id).and_then(|d| d.backbuffers.first().copied());
+    back.is_some_and(|back| {
+        let dd = dd_surface_of(cpu, back);
+        dd_surface::lost(cpu, dd)
+    })
 }
 
 /// GetAvailableTextureMem(this): the video memory free, as a driver
@@ -849,8 +939,8 @@ pub fn get_direct3d(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    if !super::give(cpu, d.d3d, out) {
+    let (_, d3d) = hr!(read(cpu, this, |d| d.d3d));
+    if !super::give(cpu, d3d, out) {
         return Some(D3DERR_INVALIDCALL);
     }
     Some(D3D_OK)
@@ -861,10 +951,8 @@ pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    let whose = super::caps::Whose::Device {
-        behavior: d.behavior,
-    };
+    let (_, behavior) = hr!(read(cpu, this, |d| d.behavior));
+    let whose = super::caps::Whose::Device { behavior };
     Some(super::caps::write(cpu, at, whose))
 }
 
@@ -901,11 +989,11 @@ pub fn get_creation_parameters(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
+    let (_, words) = hr!(read(cpu, this, |d| [0, d.devtype, d.focus, d.behavior]));
     if at == 0 || !cpu.bus.guest_probe(at, 16, true) {
         return Some(D3DERR_INVALIDCALL);
     }
-    for (i, v) in [0, d.devtype, d.focus, d.behavior].iter().enumerate() {
+    for (i, v) in words.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *v);
     }
     Some(D3D_OK)
@@ -935,13 +1023,15 @@ pub fn set_cursor_position(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// ShowCursor(this, show): whether it was shown. It is only with an
 /// image.
 pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Ok((id, d)) = this_device(cpu, args[0]) else {
+    let Ok(id) = this_id(cpu, args[0]) else {
         return Some(0);
     };
-    if let Some(d) = get(cpu, id) {
-        d.cursor_shown = args[1] != 0 && d.cursor_set;
-    }
-    Some(d.cursor_shown as u32)
+    let Some(d) = get(cpu, id) else {
+        return Some(0);
+    };
+    let was = d.cursor_shown;
+    d.cursor_shown = args[1] != 0 && d.cursor_set;
+    Some(was as u32)
 }
 
 /// CreateAdditionalSwapChain(this, params, out): in a window.
@@ -949,21 +1039,23 @@ pub fn create_additional_swap_chain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let [this, at, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let (id, (nine, full_screen, focus)) = hr!(read(cpu, this, |d| {
+        let full_screen = d.params.get(PP_WINDOWED) == Some(&0);
+        (d.nine.is_some(), full_screen, d.focus)
+    }));
     if !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
-    let nine = d.nine.is_some();
     let Some(mut p) = read_params(cpu, at, nine) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if p[PP_WINDOWED] == 0 || d.params.get(PP_WINDOWED) == Some(&0) {
+    if p[PP_WINDOWED] == 0 || full_screen {
         return Some(D3DERR_INVALIDCALL);
     }
     let window = if p[PP_WINDOW] != 0 {
         p[PP_WINDOW]
     } else {
-        d.focus
+        focus
     };
     hr!(check_params(cpu, &mut p, window));
     let chain = Object {
@@ -1018,17 +1110,18 @@ pub fn reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
-    let nine = d.nine.is_some();
+    let (id, (nine, focus, old)) = hr!(read(cpu, this, |d| {
+        (d.nine.is_some(), d.focus, d.params.clone())
+    }));
     let Some(mut p) = read_params(cpu, at, nine) else {
         return Some(D3DERR_INVALIDCALL);
     };
     let window = if p[PP_WINDOW] != 0 {
         p[PP_WINDOW]
     } else {
-        d.focus
+        focus
     };
-    if p[PP_WINDOWED] == 0 && d.focus == 0 {
+    if p[PP_WINDOWED] == 0 && focus == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
     hr!(check_params(cpu, &mut p, window));
@@ -1051,8 +1144,8 @@ pub fn reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(c) => c,
         Err(_) => {
             // Back as it was, if it can be.
-            if let Ok(c) = build(cpu, id, &d.params) {
-                use_chain(cpu, id, c, d.params.clone());
+            if let Ok(c) = build(cpu, id, &old) {
+                use_chain(cpu, id, c, old);
                 super::states::defaults(cpu, id);
             }
             return Some(D3DERR_INVALIDCALL);
@@ -1090,19 +1183,27 @@ pub fn read_rect(cpu: &mut Cpu, at: u32) -> Option<Rect> {
     Some(Rect::read(cpu, at))
 }
 
-/// Present (or a swap chain's Present) of the back buffer `back` (a
-/// surface of Direct3D 8's) with the parameters `p`.
+/// Present (or a swap chain's Present) of the device `device`'s back
+/// buffer `back` (a surface of Direct3D 8's) with the parameters `p`.
 #[allow(clippy::too_many_arguments)]
 pub fn present_buffer(
     cpu: &mut Cpu,
-    d: &Device,
+    device: u32,
     back: u32,
     p: &[u32],
     src: u32,
     dst: u32,
     override_window: u32,
 ) -> Option<u32> {
+    let Some((front, front_iface, focus)) =
+        get(cpu, device).map(|d| (d.front, d.front_iface, d.focus))
+    else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     let back_dd = dd_surface_of(cpu, back);
+    if dd_surface::lost(cpu, back_dd) {
+        return Some(D3DERR_DEVICELOST);
+    }
     if p[PP_WINDOWED] == 0 {
         // Full screen: the flip chain goes round, at the next frame but
         // for D3DPRESENT_INTERVAL_IMMEDIATE. Flip waits for the frame
@@ -1114,7 +1215,7 @@ pub fn present_buffer(
             dd_surface::DDFLIP_WAIT
         };
         let copy = matches!(p[PP_SWAPEFFECT], SWAPEFFECT_COPY | SWAPEFFECT_COPY_VSYNC);
-        let hr = dd_surface::flip(cpu, &[d.front_iface, 0, flags])?;
+        let hr = dd_surface::flip_for_present(cpu, &[front_iface, 0, flags])?;
         if hr != 0 {
             return Some(if hr == ddraw::DDERR_WASSTILLDRAWING {
                 D3D_OK
@@ -1124,7 +1225,7 @@ pub fn present_buffer(
         }
         if copy {
             // The back buffer keeps what it had: the front's pixels now.
-            super::copy::copy_all(cpu, d.front, back_dd);
+            super::copy::copy_all(cpu, front, back_dd);
         }
         return Some(D3D_OK);
     }
@@ -1141,7 +1242,7 @@ pub fn present_buffer(
     } else if p[PP_WINDOW] != 0 {
         p[PP_WINDOW]
     } else {
-        d.focus
+        focus
     };
     let src = read_rect(cpu, src);
     let dst = read_rect(cpu, dst);
@@ -1154,12 +1255,13 @@ pub fn present(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, dst, window, _] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    let Some(&back) = d.backbuffers.first() else {
+    let (id, first) = hr!(read(cpu, this, |d| {
+        Some((*d.backbuffers.first()?, d.params.clone()))
+    }));
+    let Some((back, p)) = first else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let p = d.params.clone();
-    present_buffer(cpu, &d, back, &p, src, dst, window)
+    present_buffer(cpu, id, back, &p, src, dst, window)
 }
 
 /// The back buffer `index` of the device's swap chain or of an
@@ -1184,8 +1286,8 @@ pub fn get_back_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, kind, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    Some(give_back_buffer(cpu, &d.backbuffers, index, kind, out))
+    let (_, backs) = hr!(read(cpu, this, |d| d.backbuffers.clone()));
+    Some(give_back_buffer(cpu, &backs, index, kind, out))
 }
 
 /// GetRasterStatus(this, status): D3DRASTER_STATUS.
@@ -1193,11 +1295,11 @@ pub fn get_raster_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
+    let (_, dd_iface) = hr!(read(cpu, this, |d| d.dd_iface));
     if at == 0 || !cpu.bus.guest_probe(at, 8, true) {
         return Some(D3DERR_INVALIDCALL);
     }
-    let hr = directdraw::get_scan_line(cpu, &[d.dd_iface, at + 4]).unwrap_or(0);
+    let hr = directdraw::get_scan_line(cpu, &[dd_iface, at + 4]).unwrap_or(0);
     let blank = hr == ddraw::DDERR_VERTICALBLANKINPROGRESS;
     cpu.bus.guest_write_32(at, blank as u32);
     if blank {
@@ -1245,17 +1347,19 @@ pub fn get_gamma_ramp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(0);
     };
-    let Ok((_, d)) = this_device(cpu, this) else {
+    let full_screen = read(cpu, this, |d| d.params.get(PP_WINDOWED) == Some(&0));
+    let Ok((id, full_screen)) = full_screen else {
         return Some(0);
     };
     if at == 0 || !cpu.bus.guest_probe(at, 1536, true) {
         return Some(0);
     }
-    let full_screen = d.params.get(PP_WINDOWED) == Some(&0);
     let ramp = match full_screen.then(|| screen::gamma_ramp(cpu)).flatten() {
         Some(display) => display.to_vec(),
-        None if d.gamma.len() == 768 => d.gamma,
-        None => identity_gamma(),
+        None => match get(cpu, id) {
+            Some(d) if d.gamma.len() == 768 => d.gamma.clone(),
+            _ => identity_gamma(),
+        },
     };
     for (i, v) in ramp.iter().enumerate() {
         cpu.bus.guest_write_16(at + 2 * i as u32, *v);
@@ -1310,12 +1414,12 @@ pub fn get_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    if d.target == 0 {
+    let (_, target) = hr!(read(cpu, this, |d| d.target));
+    if target == 0 {
         com::write_out(cpu, out, 0);
         return Some(D3DERR_NOTFOUND);
     }
-    if !super::give(cpu, d.target, out) {
+    if !super::give(cpu, target, out) {
         return Some(D3DERR_INVALIDCALL);
     }
     Some(D3D_OK)
@@ -1326,15 +1430,15 @@ pub fn get_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
+    let (_, depth) = hr!(read(cpu, this, |d| d.depth));
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(D3DERR_INVALIDCALL);
     }
-    if d.depth == 0 {
+    if depth == 0 {
         com::write_out(cpu, out, 0);
         return Some(D3DERR_NOTFOUND);
     }
-    super::give(cpu, d.depth, out);
+    super::give(cpu, depth, out);
     Some(D3D_OK)
 }
 
@@ -1394,10 +1498,13 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if flags & CLEAR_STENCIL != 0 && !has_stencil {
         return Some(D3DERR_INVALIDCALL);
     }
-    let Some(dev) = inner(cpu, id).cloned() else {
+    let Some(inner_id) = get(cpu, id).map(|d| d.inner) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let v = dev.viewport;
+    let Some((v, scissor)) = inner_device::get(cpu, inner_id).map(|i| (i.viewport, i.scissor))
+    else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     let mut view = [
         v.x as i32,
         v.y as i32,
@@ -1406,7 +1513,7 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     ];
     // Direct3D 9's scissor test cuts a clear down too
     // (`d3d9::states::sync_scissor`).
-    if let Some(s) = dev.scissor {
+    if let Some(s) = scissor {
         let s = s.map(|v| v as i32);
         view = [
             view[0].max(s[0]),
@@ -1448,7 +1555,9 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         depth: (flags & CLEAR_ZBUFFER != 0).then(|| f32::from_bits(z).clamp(0.0, 1.0)),
         stencil: (flags & CLEAR_STENCIL != 0).then_some(stencil),
     };
-    hal::clear(cpu, &dev, &rects, fill);
+    // The inner device is lent, not copied: no HAL's clear looks it up
+    // by its id (`inner_device::lend`).
+    inner_device::lend(cpu, inner_id, |cpu, dev| hal::clear(cpu, dev, &rects, fill));
     Some(D3D_OK)
 }
 
@@ -1461,11 +1570,16 @@ pub fn validate_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
+    let (id, (dd, stages_now)) = hr!(read(cpu, this, |d| (d.dd, d.stages.clone())));
+    // A lost device's, with the Voodoo3's driver on Windows 98 SE
+    // (`lost`).
+    if lost(cpu, id) {
+        return Some(D3DERR_DRIVERINTERNALERROR);
+    }
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(D3DERR_INVALIDCALL);
     }
-    let offer = hal::card(cpu, d.dd);
+    let offer = hal::card(cpu, dd);
     let tmus = offer.map_or(1, |offer| offer.units) as usize;
     let kind = offer.map_or(hal::Kind::Voodoo, |offer| offer.kind);
     // A card with a stage for each texture unit says 0 stages.
@@ -1473,7 +1587,7 @@ pub fn validate_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0 => tmus,
         stages => stages as usize,
     };
-    let stage = |s: usize, t: usize| d.stages[s * 32 + t];
+    let stage = |s: usize, t: usize| stages_now[s * 32 + t];
     // D3DTA_TEXTURE in one of the arguments of the stage's colour
     // (COLORARG1, 2 and 0) or alpha (ALPHAARG1, 2 and 0) operation.
     let texture = |s: usize, op: usize, args: [usize; 3]| {
@@ -1526,13 +1640,10 @@ pub fn swap_chain_present(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let (_, c, device) = hr!(chain_of(cpu, this));
-    let Some(d) = get(cpu, device).cloned() else {
-        return Some(D3DERR_INVALIDCALL);
-    };
     let Some(&back) = c.backbuffers.first() else {
         return Some(D3DERR_INVALIDCALL);
     };
-    present_buffer(cpu, &d, back, &c.params, src, dst, window)
+    present_buffer(cpu, device, back, &c.params, src, dst, window)
 }
 
 /// GetBackBuffer(this, index, type, out).

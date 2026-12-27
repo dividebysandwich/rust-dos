@@ -4,7 +4,7 @@
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
-use super::{ConfigUi, Hit, Host, Target, UiKey};
+use super::{ConfigUi, Hit, Host, PAGE_KEYS, Target, UiKey};
 use crate::cheats::{Area, Candidate, Freeze, Narrow, Search, Width, format_address, parse_value};
 
 /// The most candidates the page lists.
@@ -304,7 +304,7 @@ impl ConfigUi {
             Some(CheatRow::Frozen(_)) => vec![("Enter", "Set", Enter), ("Del", "Unfreeze", Delete)],
             None => Vec::new(),
         };
-        hints.extend([("Tab", "Page", Tab), ("Esc", "Close", Esc)]);
+        hints.extend([(PAGE_KEYS, "Page", Tab), ("Esc", "Close", Esc)]);
         hints
     }
 }

@@ -1,0 +1,16 @@
+version -1073739260
+parent foreground 1
+parent start visibility 1
+parent show 1
+worker hide 0
+worker hide again -1
+visibility from worker 0
+parent hide after worker exit -2
+child hide -3
+child hide again -4
+parent visibility after child exit 0
+parent hide after child exit -5
+parent visibility below zero 0
+parent show back to zero -4
+parent visibility at zero 0
+done

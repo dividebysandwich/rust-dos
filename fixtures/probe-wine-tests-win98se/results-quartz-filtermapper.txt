@@ -1,0 +1,7 @@
+GetModuleHandleA succeed
+
+LoadLibrary returns baaa0000
+filtermapper: 383 tests executed (0 marked as todo, 0 failures), 0 skipped.
+
+runfix: exit 0
+done

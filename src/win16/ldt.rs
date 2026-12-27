@@ -23,6 +23,20 @@ pub const FIRST: u16 = 0x80;
 pub const AHINCR: u16 = 8;
 pub const AHSHIFT: u16 = 3;
 
+/// The LDT's alias: a level 3 data selector whose segment is the LDT itself
+/// (access F3h), as Windows 3.1 has one. A program writes its own
+/// descriptors through it, and they take effect, call gates too, as some
+/// Windows 3.1 programs that run code at level 0 need
+/// (docs/builtin-windows-architecture.md). Windows 3.1 gives it through the
+/// "MS-DOS" extensions of INT 2Fh AX=168Ah (function 0100h), and its number
+/// isn't fixed: 00DFh on 86Box and 00A7h on qemu, with one copy of Windows
+/// for Workgroups 3.11 (tests/win16/data/win31-vmm/). 00F7h is an entry
+/// nothing else here uses. It is there, and 168Ah's entry gives it
+/// (`dos::ms_dos_extensions`), once a task with the shim `Win31Vmm` started
+/// (`task::win31_vmm`); before, the entry is empty. Its limit is the whole
+/// LDT's: FFFFh, the 64 KB of `LDT_ENTRIES` entries.
+pub const LDT_ALIAS: u16 = 0x00F7;
+
 /// Access bytes: present, level 3, data read/write or code readable, both
 /// accessed.
 pub const ACCESS_DATA: u8 = 0xF3;
@@ -198,11 +212,17 @@ pub fn read(cpu: &Cpu, system: u32, selector: u16) -> u64 {
 
 /// Write the descriptor bits of `selector` and nothing else: no segment
 /// register changes. Used where Windows drops a selector without the
-/// DPMI free path (GlobalReAlloc shrinking its block).
+/// DPMI free path (GlobalReAlloc shrinking its block). A selector of the
+/// Win16 process's that Win32 processes were given changes in theirs too
+/// (`flat::reshare`).
 pub fn write_desc(cpu: &mut Cpu, system: u32, selector: u16, desc: u64) {
     let at = entry_phys(system, selector);
     cpu.bus.write_32(at, desc as u32);
     cpu.bus.write_32(at + 4, (desc >> 32) as u32);
+    let win16 = super::win16_ref(cpu).is_some_and(|p| p.system == system);
+    if win16 && index(selector) >= FIRST {
+        super::flat::reshare(cpu, selector);
+    }
 }
 
 /// Write the descriptor of `selector`. A data or stack segment register

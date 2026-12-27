@@ -1,0 +1,96 @@
+P.TLB was there
+GetTypeInfoOfGuid: 00000000
+Errors (VARIANT), flags 2, 0 args:
+    outer get_Errors
+  = 00000000, result vt 9 the inner object, argerr 65535
+Errors (VARIANT), flags 2, 1 args:
+    outer get_Errors
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 2, 1 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Errors (VARIANT), flags 2, 2 args:
+    outer get_Errors
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 2, 2 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 6 arg1 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Errors (VARIANT), flags 3, 0 args:
+    outer get_Errors
+  = 00000000, result vt 9 the inner object, argerr 65535
+Errors (VARIANT), flags 3, 1 args:
+    outer get_Errors
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 3, 1 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Errors (VARIANT), flags 3, 2 args:
+    outer get_Errors
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 3, 2 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 6 arg1 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Errors (VARIANT), flags 1, 0 args:
+  = 80020003, result vt 0, argerr 65535
+Errors (VARIANT), flags 1, 1 args:
+  = 80020003, result vt 0, argerr 65535
+Errors (VARIANT), flags 1, 2 args:
+  = 80020003, result vt 0, argerr 65535
+Obj (IDispatch*), flags 2, 0 args:
+    outer get_Obj
+  = 00000000, result vt 9 the inner object, argerr 65535
+Obj (IDispatch*), flags 2, 1 args:
+    outer get_Obj
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 2, 1 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Obj (IDispatch*), flags 2, 2 args:
+    outer get_Obj
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 2, 2 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 6 arg1 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Obj (IDispatch*), flags 3, 0 args:
+    outer get_Obj
+  = 00000000, result vt 9 the inner object, argerr 65535
+Obj (IDispatch*), flags 3, 1 args:
+    outer get_Obj
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 3, 1 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Obj (IDispatch*), flags 3, 2 args:
+    outer get_Obj
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 3, 2 args, 0 named, result the caller's, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 6 arg1 vt 3 value 5
+  = 00000000, result vt 3 value 105, argerr 65535
+Obj (IDispatch*), flags 1, 0 args:
+  = 80020003, result vt 0, argerr 65535
+Obj (IDispatch*), flags 1, 1 args:
+  = 80020003, result vt 0, argerr 65535
+Obj (IDispatch*), flags 1, 2 args:
+  = 80020003, result vt 0, argerr 65535
+Num (long), flags 2, 0 args:
+    outer get_Num
+  = 00000000, result vt 3 value 42, argerr 65535
+Num (long), flags 2, 1 args:
+    outer get_Num
+  = 80020011, result vt 0, argerr 65535
+Num (long), flags 2, 2 args:
+    outer get_Num
+  = 80020011, result vt 0, argerr 65535
+Num (long), flags 3, 0 args:
+    outer get_Num
+  = 00000000, result vt 3 value 42, argerr 65535
+Num (long), flags 3, 1 args:
+    outer get_Num
+  = 80020011, result vt 0, argerr 65535
+Num (long), flags 3, 2 args:
+    outer get_Num
+  = 80020011, result vt 0, argerr 65535
+Num (long), flags 1, 0 args:
+  = 80020003, result vt 0, argerr 65535
+Num (long), flags 1, 1 args:
+  = 80020003, result vt 0, argerr 65535
+Num (long), flags 1, 2 args:
+  = 80020003, result vt 0, argerr 65535
+Errors (VARIANT), flags 2, 1 args, no result:
+    outer get_Errors
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 2, 1 args, 0 named, result another, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 5
+  = 00000000, result vt 0, argerr 65535
+Obj (IDispatch*), flags 3, 1 args, no result:
+    outer get_Obj
+    inner Invoke: dispid 0, riid IID_NULL, lcid 0409, flags 3, 1 args, 0 named, result another, excepinfo the caller's, argerr the caller's; arg0 vt 3 value 5
+  = 00000000, result vt 0, argerr 65535
+Item (method, long), flags 1, 1 args:
+    outer Item(5)
+  = 00000000, result vt 3 value 205, argerr 65535
+Item (method, long), flags 1, 2 args:
+  = 8002000E, result vt 0, argerr 65535
+done

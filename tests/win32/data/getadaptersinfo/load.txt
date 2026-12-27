@@ -1,0 +1,8 @@
+before ok=1 modules=5 present=0010000000000 marker=1 null=0 crt=0
+load ok=1 modules=17 present=1111111111111 marker=0 null=0 crt=1
+again ok=1 modules=17 present=1111111111111 marker=0 null=0 crt=1
+release ok=1 modules=17 present=1111111111111 marker=0 null=0 crt=1
+last ok=1 modules=13 present=0111000111111 marker=0 null=0 crt=1
+reload ok=1 modules=17 present=1111111111111 marker=0 null=0 crt=1
+free ok=1 modules=13 present=0111000111111 marker=0 null=0 crt=1
+done

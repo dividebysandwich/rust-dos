@@ -1,0 +1,266 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 12000,
+   "shot": "opening-video",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 654,
+     "y": 429
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 34,
+     "y": 203
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "manager-name",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 410,
+     "y": 299
+    },
+    {
+     "type": "type",
+     "text": "Test Manager"
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "manager-confirm",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "choose-team",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "team-office",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 34,
+     "y": 328
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "team-order",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "australia-video",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "weekend",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "competitors",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "forecast",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "assembly",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "tyres",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 393,
+     "y": 352
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "strategy",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 759,
+     "y": 520
+    }
+   ]
+  },
+  {
+   "ms": 69000,
+   "shot": "qualifying-grid",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 164,
+     "y": 576
+    }
+   ]
+  },
+  {
+   "ms": 73000,
+   "shot": "driver-one",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 565,
+     "y": 576
+    }
+   ]
+  },
+  {
+   "ms": 79000,
+   "shot": "driver-two",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 16,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "ms": 95000,
+   "shot": "live"
+  },
+   {
+    "ms": 110000,
+    "shot": "live-2"
+   },
+   {
+    "ms": 135000,
+    "shot": "live-3"
+   },
+   {
+    "ms": 165000,
+    "shot": "live-4"
+   },
+   {
+    "ms": 195000,
+    "shot": "live-5"
+   },
+   {
+    "ms": 220000,
+    "shot": "qualifying-times"
+   }
+ ]
+}

@@ -1,0 +1,27 @@
+exports get A/W and set W: 1 1 1
+detached get A 12: 0 1 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e
+detached get A 0: 0 1 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e
+set A detached: 0 1
+alloc: 1 0
+default get A 12: 5 4660 54 49 54 4c 45 00 2e 2e 2e 2e 2e 2e
+set A: 1 4660
+attached get A 12: 10 4660 54 69 74 6c 65 50 72 6f 62 65 00 2e
+attached get A 11: 10 4660 54 69 74 6c 65 50 72 6f 62 65 00 2e
+attached get A 10: 10 4660 54 69 74 6c 65 50 72 6f 62 65 2e 2e
+attached get A 5: 5 4660 54 69 74 6c 65 2e 2e 2e 2e 2e 2e 2e
+attached get A 1: 1 4660 54 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e
+attached get A 0: 0 4660 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e
+get W 8: 0 120 002e 002e 002e 002e 002e 002e 002e 002e
+set W: 0 120
+after set W get A 12: 10 4660 54 69 74 6c 65 50 72 6f 62 65 00 2e
+set A empty: 1 4660
+empty get A 12: 0 4660 00 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e
+set A 1024: 1 4660
+after long title get A 12: 12 4660 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c
+set A 65535: 1 4660
+set A 65536: 1 4660
+after overlong title get A 12: 12 4660 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c 4c
+get A large buffer: 259 4660
+free: 1 0
+freed get A 12: 0 1 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e 2e
+done

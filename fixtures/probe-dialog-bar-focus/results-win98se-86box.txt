@@ -1,0 +1,31 @@
+start
+  before any window: active 0, focus 0, foreground other
+A: WS_CHILD dialog, no WS_TABSTOP, WM_INITDIALOG TRUE
+  after the hidden main window: active 0, focus 0, foreground other
+  WM_INITDIALOG: wParam other
+  dialog made
+  after CreateDialogIndirectParam: active main, focus control 100, foreground main
+  GetNextDlgTabItem(dialog, 0, FALSE) control 100, TRUE 0
+  after the queue is empty: active main, focus control 100, foreground main
+B: WS_CHILD dialog, a WS_TABSTOP button, WM_INITDIALOG TRUE
+  after the hidden main window: active 0, focus 0, foreground other
+  WM_INITDIALOG: wParam other
+  dialog made
+  after CreateDialogIndirectParam: active main, focus control 100, foreground main
+  GetNextDlgTabItem(dialog, 0, FALSE) control 100, TRUE 0
+  after the queue is empty: active main, focus control 100, foreground main
+C: WS_CHILD dialog, a WS_TABSTOP button, WM_INITDIALOG FALSE
+  after the hidden main window: active 0, focus 0, foreground other
+  WM_INITDIALOG: wParam other
+  dialog made
+  after CreateDialogIndirectParam: active 0, focus 0, foreground other
+  GetNextDlgTabItem(dialog, 0, FALSE) control 100, TRUE 0
+  after the queue is empty: active 0, focus 0, foreground other
+D: WS_CHILD | DS_CONTROL dialog, a WS_TABSTOP button, WM_INITDIALOG TRUE
+  after the hidden main window: active 0, focus 0, foreground other
+  WM_INITDIALOG: wParam 0
+  dialog made
+  after CreateDialogIndirectParam: active 0, focus 0, foreground other
+  GetNextDlgTabItem(dialog, 0, FALSE) control 100, TRUE 0
+  after the queue is empty: active 0, focus 0, foreground other
+done

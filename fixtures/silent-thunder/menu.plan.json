@@ -1,0 +1,62 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "process_depth",
+     "video.voodoo.gpu_2d.direct_grants"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 4150,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 7500,
+   "shot": "main"
+  }
+ ]
+}

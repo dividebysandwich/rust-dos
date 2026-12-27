@@ -1,0 +1,43 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-06-01 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "install",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc1",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "builtin": {
+      "window": "none",
+      "toadforce_gl": false,
+      "answers": {
+        "/api/status": [
+          "shell_idle",
+          "video.width",
+          "video.height"
+        ]
+      },
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ]
+    }
+  },
+  "stops": [
+    {
+      "ms": 4000,
+      "shot": "startup"
+    },
+    {
+      "ms": 10000,
+      "shot": "result"
+    }
+  ],
+  "click_settle_ms": 50
+}

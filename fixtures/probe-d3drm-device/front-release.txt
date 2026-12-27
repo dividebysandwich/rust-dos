@@ -1,0 +1,9 @@
+special texture=0 wrap=1 front-first=1
+surface=00000000 front=1 target=2
+device=00000000 front=1 target=3
+create=00000000 present=1
+attached=00000000 same=1 front=1 target=4
+query=00000000 one=1 four=3
+drop back=2
+drop front=0
+size=640,480

@@ -1,0 +1,81 @@
+memory 0 other
+memory 4 minus1
+memory 8 zero
+memory 12 other
+memory 16 growth
+memory 20 zero
+memory 24 zero
+memory 28 zero
+memory 32 zero
+memory 36 one
+memory 40 untouched
+memory 44 untouched
+empty name=1
+memory return=1
+archive 0 zero
+archive 4 one
+archive 8 one
+archive 12 minus1
+archive 16 other
+archive 20 zero
+archive 24 one
+archive 28 window
+archive 32 file
+archive 36 zero
+archive 40 zero
+archive 44 zero
+archive 48 untouched
+archive 52 zero
+archive 56 zero
+archive 60 other
+archive 64 other
+archive 68 untouched
+archive 72 untouched
+archive 76 untouched
+archive 80 untouched
+archive 84 untouched
+empty path=1 options=16,137
+archive return=1
+created len=0 pos=0 cap=0 growth=1024 owned=1
+store=0 direct=1 attached=1 window=4096 used=0 space=0
+flush len=0 pos=0 cap=4096 growth=1024 owned=1
+store=0 direct=1 attached=1 window=4096 used=0 space=4096
+direct pointer=1
+string returns=1
+word len=0 pos=0 cap=4096 growth=1024 owned=1
+store=0 direct=1 attached=1 window=4096 used=8 space=4088
+second len=8 pos=8 cap=5120 growth=1024 owned=1
+store=0 direct=1 attached=1 window=4096 used=0 space=4096
+next pointer=1
+closed len=8 pos=8 cap=5120 growth=1024 owned=1
+store=0 direct=1 attached=0 window=4096 used=0 space=4096
+number=1 length=1 contents=1 after=0 empty=1
+n=0 request=16 explicit=1
+buffered len=0 pos=0 cap=128 growth=128 owned=1
+store=0 direct=1 attached=1 window=128 used=1 space=127
+len=1 prefix=1 encoded=1 ends=1
+n=254 request=128 explicit=0
+buffered len=128 pos=128 cap=256 growth=128 owned=1
+store=0 direct=1 attached=1 window=128 used=127 space=1
+len=255 prefix=1 encoded=1 ends=1
+n=255 request=512 explicit=1
+buffered len=0 pos=0 cap=512 growth=128 owned=1
+store=0 direct=1 attached=1 window=512 used=258 space=254
+len=258 prefix=3 encoded=1 ends=1
+n=513 request=512 explicit=1
+buffered len=512 pos=512 cap=1024 growth=128 owned=1
+store=0 direct=1 attached=1 window=512 used=4 space=508
+len=516 prefix=3 encoded=1 ends=1
+n=65533 request=4096 explicit=1
+buffered len=65536 pos=65536 cap=69632 growth=128 owned=1
+store=0 direct=1 attached=1 window=4096 used=0 space=4096
+len=65536 prefix=3 encoded=1 ends=1
+n=65534 request=4096 explicit=1
+buffered len=65536 pos=65536 cap=69632 growth=128 owned=1
+store=0 direct=1 attached=1 window=4096 used=5 space=4091
+len=65541 prefix=7 encoded=1 ends=1
+n=65535 request=4096 explicit=1
+buffered len=65536 pos=65536 cap=69632 growth=128 owned=1
+store=0 direct=1 attached=1 window=4096 used=6 space=4090
+len=65542 prefix=7 encoded=1 ends=1
+done

@@ -1,0 +1,6 @@
+LANGUAGE 0x09, 0x01
+1 11 "msg409.bin"
+LANGUAGE 0x0C, 0x01
+1 11 "msg40c.bin"
+LANGUAGE 0x07, 0x01
+1 11 "msg407.bin"

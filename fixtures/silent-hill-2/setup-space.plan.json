@@ -1,0 +1,102 @@
+{
+ "cycles": 200000,
+ "start_time": "2002-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "filler",
+   "how": "copy"
+  },
+  "D": {
+   "arg": "disc1",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "process_depth"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "licence",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "destination",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "setup-type",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 150,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "movies-on-hard-disk",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "after-setup-type"
+  },
+  {
+   "ms": 40000,
+   "shot": "after-setup-type-2"
+  }
+ ]
+}

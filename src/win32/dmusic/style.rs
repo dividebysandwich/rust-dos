@@ -888,16 +888,16 @@ fn play_part(
     }
 }
 
-/// DMUS_CURVET_ types, the instant shape and DMUS_CURVE_RESET.
+/// DMUS_CURVET_ types and the instant shape.
 const CURVE_PB: u8 = 3;
 const CURVE_CC: u8 = 4;
 const CURVE_MAT: u8 = 5;
 const CURVE_PAT: u8 = 6;
 const SHAPE_INSTANT: u8 = 1;
-const CURVE_RESET: u8 = 1;
 
 /// A curve's messages from `mt`: its value from start to end in steps
-/// of a sixteenth of a beat, as a sequence track's curves play.
+/// of a sixteenth of a beat, as a sequence track's curves play, and no
+/// reset value after it (files::curve).
 fn curve(c: &Curve, pchannel: u32, mt: i32, out: &mut Vec<Timed>) {
     let message = |v: i32| -> Option<Vec<u8>> {
         Some(match c.kind {
@@ -930,11 +930,9 @@ fn curve(c: &Curve, pchannel: u32, mt: i32, out: &mut Vec<Timed>) {
         push(mt, to);
     } else {
         for s in 0..=steps {
-            push(mt + duration * s / steps, from + (to - from) * s / steps);
+            let at = i64::from(duration) * i64::from(s) / i64::from(steps);
+            push(mt.saturating_add(at as i32), from + (to - from) * s / steps);
         }
-    }
-    if c.flags & CURVE_RESET != 0 {
-        push(mt + duration + c.reset_duration.max(0), c.reset as i32);
     }
 }
 

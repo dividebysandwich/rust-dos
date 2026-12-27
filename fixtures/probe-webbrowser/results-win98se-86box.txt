@@ -1,0 +1,174 @@
+LoadLibrary(SHDOCVW)=1
+DllGetVersion(20)=0x00000000 ver=5.0.2614 plat=1
+DllGetVersion(16)=0x80070057
+reg CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2} [@]: type=1 val=Microsoft Web Browser
+reg CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32 [@]: type=1 val=C:\WINDOWS\SYSTEM\SHDOCVW.DLL
+reg CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32 [ThreadingModel]: type=1 val=Apartment
+reg CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ProgID [@]: type=1 val=Shell.Explorer.2
+reg CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\VersionIndependentProgID [@]: type=1 val=Shell.Explorer
+reg Shell.Explorer\CLSID [@]: type=1 val={8856F961-340A-11D0-A96B-00C04FD705A2}
+reg Shell.Explorer.1\CLSID [@]: type=1 val={EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}
+reg Shell.Explorer.2\CLSID [@]: type=1 val={8856F961-340A-11D0-A96B-00C04FD705A2}
+reg CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B} [@]: type=1 val=Microsoft Web Browser Version 1
+reg CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ProgID [@]: type=1 val=Shell.Explorer.1
+WB2.CoCreateInstance=0x00000000
+WB2.QI(IDispatch)=0x00000000
+WB2.QI(IWebBrowser)=0x00000000
+WB2.QI(IWebBrowserApp)=0x00000000
+WB2.QI(IWebBrowser2)=0x00000000
+WB2.QI(IOleObject)=0x00000000
+WB2.QI(IOleInPlaceObject)=0x00000000
+WB2.QI(IOleInPlaceActiveObject)=0x00000000
+WB2.QI(IOleControl)=0x00000000
+WB2.QI(IPersistStreamInit)=0x00000000
+WB2.QI(IPersistStorage)=0x00000000
+WB2.QI(IPersistPropertyBag)=0x00000000
+WB2.QI(IViewObject2)=0x00000000
+WB2.QI(IProvideClassInfo2)=0x00000000
+WB2.QI(IConnectionPointContainer)=0x00000000
+WB2.GetClassID=0x00000000 cid={8856F961-340A-11D0-A96B-00C04FD705A2}
+WB2.GetGUID(1)=0x00000000 guid={34A715A0-6587-11D0-924A-0020AFC7AC4D}
+WB2.GetMiscStatus=0x00000000 val=0x00020191
+WB2.GetExtent=0x00000000 cx=1323 cy=529
+WB2.GetControlInfo=0x80004001 cb=16 cAccel=0 flags=0x0
+WB2.FindCP(Events2)=0x00000000
+WB2.FindCP(Events1)=0x00000000
+WB2.FindCP(PropNotify)=0x00000000
+WB2.FindCP(IUnknown)=0x80004002
+WB2.ReadyState=0x00000000 val=0
+WB2.Busy=0x80004005 val=0
+WB2.Visible=0x00000000 val=-1
+WB2.Offline=0x00000000 val=0
+WB2.Silent=0x00000000 val=0
+WB2.ToolBar=0x00000000 val=-1
+WB2.HWND=0x80004005 val=0x0
+WB2.Quit=0x80004005
+WB2.GoBack=0x80004005
+WB2.GoForward=0x80004005
+Type: hr=0x80004005
+Name: hr=0x00000000 "Microsoft Web Browser Control"
+LocationURL: hr=0x00000001 ""
+WB1.CoCreateInstance=0x00000000
+WB1.QI(IDispatch)=0x00000000
+WB1.QI(IWebBrowser)=0x00000000
+WB1.QI(IWebBrowserApp)=0x00000000
+WB1.QI(IWebBrowser2)=0x00000000
+WB1.QI(IOleObject)=0x00000000
+WB1.QI(IOleInPlaceObject)=0x00000000
+WB1.QI(IOleInPlaceActiveObject)=0x00000000
+WB1.QI(IOleControl)=0x00000000
+WB1.QI(IPersistStreamInit)=0x00000000
+WB1.QI(IPersistStorage)=0x00000000
+WB1.QI(IPersistPropertyBag)=0x00000000
+WB1.QI(IViewObject2)=0x00000000
+WB1.QI(IProvideClassInfo2)=0x00000000
+WB1.QI(IConnectionPointContainer)=0x00000000
+WB1.GetClassID=0x00000000 cid={EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}
+WB1.GetGUID(1)=0x00000000 guid={EAB22AC2-30C1-11CF-A7EB-0000C05BAE0B}
+WB1.GetMiscStatus=0x00000000 val=0x00020191
+WB1.GetExtent=0x00000000 cx=1323 cy=529
+WB1.GetControlInfo=0x80004001 cb=16 cAccel=0 flags=0x0
+WB1.FindCP(Events2)=0x00000000
+WB1.FindCP(Events1)=0x00000000
+WB1.FindCP(PropNotify)=0x00000000
+WB1.FindCP(IUnknown)=0x80004002
+WB1.ReadyState=0x00000000 val=0
+WB1.Busy=0x80004005 val=0
+WB1.Visible=0x00000000 val=-1
+WB1.Offline=0x00000000 val=0
+WB1.Silent=0x00000000 val=0
+WB1.ToolBar=0x00000000 val=-1
+WB1.HWND=0x80004005 val=0x0
+WB1.Quit=0x80004005
+WB1.GoBack=0x80004005
+WB1.GoForward=0x80004005
+Type: hr=0x80004005
+Name: hr=0x00000000 "Microsoft Web Browser Control"
+LocationURL: hr=0x00000001 ""
+--- nav1: C:\WBPROBE\test.htm ---
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=250 cArgs=7 arg[1]="C:\WBPROBE\test.htm" arg[2]=0
+event dispid=106 cArgs=0
+event dispid=112 cArgs=1 arg[0]="{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
+event dispid=102 cArgs=1 arg[0]=text(36 units, fnv1a=AC6A1B42)
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=10000
+event dispid=102 cArgs=1 arg[0]=text(55 units, fnv1a=E6DCA645)
+event dispid=102 cArgs=1 arg[0]=text(49 units, fnv1a=22DF5855)
+event dispid=104 cArgs=0
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{118D6040-8494-11d2-BBFE-0060977B464C}"
+event dispid=112 cArgs=1 arg[0]="{04AED800-8494-11d2-BBFE-0060977B464C}"
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=106 cArgs=0
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=102 cArgs=1 arg[0]=text(42 units, fnv1a=3A77C317)
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+event dispid=113 cArgs=1 arg[0]="test"
+event dispid=252 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
+event dispid=102 cArgs=1 arg[0]="Done"
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=108 cArgs=2 arg[0]=-1 arg[1]=10000
+event dispid=104 cArgs=0
+event dispid=113 cArgs=1 arg[0]="Probe Title"
+event dispid=259 cArgs=2 arg[1]="C:\WBPROBE\test.htm"
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+nav1.LocationURL: hr=0x00000000 "file:///C:/WBPROBE/test.htm"
+dom.linkColor="#0000ff"
+dom.body.fontSize="12pt"
+dom.body.fontFamily="Times New Roman"
+dom.body.marginTop="15px"
+dom.body.marginLeft="10px"
+dom.p.offsetLeft=10
+dom.p.offsetTop=15
+dom.p.offsetHeight=19
+dom.f3.offsetHeight=19
+dom.c1.offsetLeft=2
+dom.c1.offsetWidth=13
+dom.c1.clientWidth=13
+dom.c2.offsetLeft=17
+--- nav2: C:\WBPROBE\Stra\u00DFe.htm ---
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=250 cArgs=7 arg[1]="C:\WBPROBE\Stra\u00DFe.htm" arg[2]=0
+event dispid=106 cArgs=0
+event dispid=102 cArgs=1 arg[0]=text(36 units, fnv1a=AC6A1B42)
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=10000
+event dispid=102 cArgs=1 arg[0]=text(57 units, fnv1a=BE6CCB75)
+event dispid=102 cArgs=1 arg[0]=text(51 units, fnv1a=384AF665)
+event dispid=104 cArgs=0
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=112 cArgs=1 arg[0]="{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+event dispid=112 cArgs=1 arg[0]="{118D6040-8494-11d2-BBFE-0060977B464C}"
+event dispid=112 cArgs=1 arg[0]="{04AED800-8494-11d2-BBFE-0060977B464C}"
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=106 cArgs=0
+event dispid=108 cArgs=2 arg[0]=0 arg[1]=0
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(-1)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=102 cArgs=1 arg[0]=""
+event dispid=102 cArgs=1 arg[0]=text(44 units, fnv1a=D47DBBC7)
+event dispid=105 cArgs=2 arg[0]=2 arg[1]=bool(-1)
+event dispid=105 cArgs=2 arg[0]=1 arg[1]=bool(0)
+event dispid=105 cArgs=2 arg[0]=-1 arg[1]=bool(0)
+event dispid=113 cArgs=1 arg[0]="Stra\u00DFe"
+event dispid=252 cArgs=2 arg[1]="C:\WBPROBE\Stra\u00DFe.htm"
+event dispid=102 cArgs=1 arg[0]="Done"
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+event dispid=108 cArgs=2 arg[0]=-1 arg[1]=10000
+event dispid=104 cArgs=0
+event dispid=113 cArgs=1 arg[0]="Umlaut"
+event dispid=259 cArgs=2 arg[1]="C:\WBPROBE\Stra\u00DFe.htm"
+event dispid=108 cArgs=2 arg[0]=10000 arg[1]=10000
+nav2.LocationURL: hr=0x00000000 "file:///C:/WBPROBE/Stra%DFe.htm"
+done

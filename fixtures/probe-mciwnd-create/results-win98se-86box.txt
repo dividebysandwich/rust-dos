@@ -1,0 +1,202 @@
+=== PRBMCI16 ===
+w16_sm_cxmin=112
+w16_reg=1
+w16_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src_changed=1
+w16_empty_dst: ret=0 dst_changed=1
+w16_empty_put: src_ret=0 dst_ret=0
+w16_timers_def: active=500 inactive=2000
+w16_timers_set: ret1=0 ret2=0 active=123 inactive=456
+w16_timers_zero: active=123 inactive=456
+w16_settimers: ret=0 active=150 inactive=2500
+w16_settimers_0_3000: active=150 inactive=3000
+w16_settimers_222_0: active=222 inactive=3000
+w16_settimers_70000: inactive=4464
+w16_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
+w16_create_avi_dst: ret=0 dst=0,0,104,12
+w16_after_move_dst: ret=0 dst=0,0,32,24
+w16_put_dst: ret=0
+w16_mci_where_dst: err=0 xywh=1,2,16,12
+w16_after_put_dst: dst=1,2,17,14
+w16_move_after_put_dst: dst=0,0,40,30
+w16_put_src: ret=0
+w16_mci_where_src: err=0 xywh=2,2,8,6
+w16_after_put_src: src=2,2,10,8 cli=40,30
+w16_mciput_src_inv: err=0 xywh=2,2,14,10
+w16_mciput_dst_inv: err=0 xywh=2,2,25,18
+w16_wndput_inv: sret=0 dret=0 src=2,2,16,12 dst=2,2,27,20
+w16_mciput_src_zero: err=0 xywh=2,2,14,10
+w16_mciput_dst_zero: err=0 xywh=2,2,25,18
+w16_wndput_zero: sret=0 dret=0 src=2,2,16,12 dst=2,2,27,20
+w16_mciput_src_neg_h: err=0 xywh=2,2,8,10
+w16_mciput_dst_neg_h: err=0 xywh=2,2,8,18
+w16_wndput_neg_h: sret=0 dret=0 src=2,2,10,12 dst=2,2,10,20
+w16_mciput_src_neg_w: err=0 xywh=2,2,14,6
+w16_mciput_dst_neg_w: err=0 xywh=2,2,25,6
+w16_wndput_neg_w: sret=0 dret=0 src=2,2,16,8 dst=2,2,27,8
+w16_mciput_src_past: err=282 xywh=0,0,6,4
+w16_mciput_dst_past: err=0 xywh=20,20,25,18
+w16_wndput_past: sret=282 dret=0 src=0,0,6,4 dst=20,20,45,38
+w16_mciput_src_at_w_zero: err=282 xywh=0,0,6,4
+w16_mciput_dst_at_w_zero: err=0 xywh=16,0,25,18
+w16_wndput_at_w_zero: sret=282 dret=0 src=0,0,6,4 dst=16,0,41,18
+w16_mciput_src_at_w_pos: err=282 xywh=0,0,6,4
+w16_mciput_dst_at_w_pos: err=0 xywh=16,0,4,4
+w16_wndput_at_w_pos: sret=282 dret=0 src=0,0,6,4 dst=16,0,20,4
+w16_mciput_src_at_h_pos: err=282 xywh=0,0,6,4
+w16_mciput_dst_at_h_pos: err=0 xywh=0,12,4,4
+w16_wndput_at_h_pos: sret=282 dret=0 src=0,0,6,4 dst=0,12,4,16
+w16_mciput_src_past_pos: err=282 xywh=0,0,6,4
+w16_mciput_dst_past_pos: err=0 xywh=20,20,4,4
+w16_wndput_past_pos: sret=282 dret=0 src=0,0,6,4 dst=20,20,24,24
+w16_mciput_src_past_x_pos: err=282 xywh=0,0,6,4
+w16_mciput_dst_past_x_pos: err=0 xywh=20,2,4,4
+w16_wndput_past_x_pos: sret=282 dret=0 src=0,0,6,4 dst=20,2,24,6
+w16_mciput_src_neg_orig_z: err=0 xywh=0,0,16,12
+w16_mciput_dst_neg_orig_z: err=0 xywh=-2,-2,25,18
+w16_wndput_neg_orig_z: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
+w16_mciput_src_neg_orig_p: err=0 xywh=0,0,4,4
+w16_mciput_dst_neg_orig_p: err=0 xywh=-2,-2,6,6
+w16_wndput_neg_orig_p: sret=0 dret=0 src=0,0,4,4 dst=-2,-2,4,4
+w16_mciput_src_neg_off_lt: err=282 xywh=0,0,6,4
+w16_mciput_dst_neg_off_lt: err=0 xywh=-6,-6,4,4
+w16_wndput_neg_off_lt: sret=282 dret=0 src=0,0,6,4 dst=-6,-6,-2,-2
+w16_mciput_src_neg_off_eq: err=282 xywh=0,0,6,4
+w16_mciput_dst_neg_off_eq: err=0 xywh=-4,-4,4,4
+w16_wndput_neg_off_eq: sret=282 dret=0 src=0,0,6,4 dst=-4,-4,0,0
+w16_mciput_src_neg_neg_ext: err=0 xywh=0,0,16,12
+w16_mciput_dst_neg_neg_ext: err=0 xywh=-2,-2,25,18
+w16_wndput_neg_neg_ext: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
+w16_mciput_src_over_in: err=0 xywh=10,2,6,6
+w16_mciput_dst_over_in: err=0 xywh=10,2,10,6
+w16_wndput_over_in: sret=0 dret=0 src=10,2,16,8 dst=10,2,20,8
+w16_mciput_src_over_neg: err=0 xywh=0,0,16,12
+w16_mciput_dst_over_neg: err=0 xywh=-2,-2,26,22
+w16_wndput_over_neg: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,24,20
+w16_mciput_dst_after_move: err=0 xywh=2,2,44,34
+w16_timer_after_close: active=333 inactive=444
+w16_border_avi: cli=104,12 win=106,14
+w16_border_zoom200: cli=208,24 win=210,26
+w16_border_zoom50: cli=52,6 dst=0,0,52,6
+w16_samesize_zoom100: dst=0,0,104,12
+w16_noautosizemovie_move1: dst=0,0,104,12
+w16_noautosizemovie_move2: dst=1,2,17,14
+w16_noautosizemovie_zoom200_after: cli=208,24 dst=0,0,208,24
+w16_noautosizemovie_samesize_zoom200: dst=0,0,208,24
+w16_noautosizemovie_zoom200_before: cli=208,24 dst=0,0,208,24
+w16_wide_avi: cli=160,2
+w16_wide_avi_zoom50: cli=80,1 dst=0,0,80,1
+w16_wav_src: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
+w16_wav_dst: getdst=0 dst=0,0,0,0 putdst=261
+w16_create_missing: hwnd_nz=1 dev=0
+w16_create_emptystr: hwnd_nz=1 dev=0
+w16_noautosize: cli=20,20 dst=0,0,20,20
+w16_noautosize_zoom200: cli=20,20 dst=0,0,208,24
+w16_noautosize_both: cli=20,20 dst=0,0,104,12
+w16_noautosize_both_move: dst=0,0,104,12
+w16_noautosize_both_zoom200: cli=40,30 dst=0,0,208,24
+done
+=== PRBMCI32 ===
+w32_reg=1
+w32_empty: hwnd_nz=1 dev=0 getsrc_ret=0 src_changed=1
+w32_empty_dst: ret=0 dst_changed=1
+w32_empty_put: src_ret=0 dst_ret=0
+w32_timers_def: active=500 inactive=2000
+w32_timers_set: ret1=0 ret2=0 active=123 inactive=456
+w32_timers_zero: active=123 inactive=456
+w32_timers_70000: active=70000 inactive=70001
+w32_settimers_70000: active=70002 inactive=70003
+w32_settimers: ret=0 active=150 inactive=2500
+w32_settimers_0_3000: active=150 inactive=3000
+w32_settimers_222_0: active=222 inactive=3000
+w32_create_avi: hwnd_nz=1 dev_nz=1 cli=104,12 getsrc_ret=0 src=0,0,16,12
+w32_create_avi_dst: ret=0 dst=0,0,104,12
+w32_after_move_dst: ret=0 dst=0,0,32,24
+w32_put_dst: ret=0
+w32_mci_where_dst: err=0 xywh=1,2,16,12
+w32_after_put_dst: dst=1,2,17,14
+w32_move_after_put_dst: dst=0,0,40,30
+w32_put_src: ret=0
+w32_mci_where_src: err=0 xywh=2,2,8,6
+w32_after_put_src: src=2,2,10,8 cli=40,30
+w32_mciput_src_inv: err=0 xywh=2,2,14,10
+w32_mciput_dst_inv: err=0 xywh=2,2,25,18
+w32_wndput_inv: sret=0 dret=0 src=2,2,16,12 dst=2,2,27,20
+w32_mciput_src_zero: err=0 xywh=2,2,14,10
+w32_mciput_dst_zero: err=0 xywh=2,2,25,18
+w32_wndput_zero: sret=0 dret=0 src=2,2,16,12 dst=2,2,27,20
+w32_mciput_src_neg_h: err=0 xywh=2,2,8,10
+w32_mciput_dst_neg_h: err=0 xywh=2,2,8,18
+w32_wndput_neg_h: sret=0 dret=0 src=2,2,10,12 dst=2,2,10,20
+w32_mciput_src_neg_w: err=0 xywh=2,2,14,6
+w32_mciput_dst_neg_w: err=0 xywh=2,2,25,6
+w32_wndput_neg_w: sret=0 dret=0 src=2,2,16,8 dst=2,2,27,8
+w32_mciput_src_past: err=282 xywh=0,0,6,4
+w32_mciput_dst_past: err=0 xywh=20,20,25,18
+w32_wndput_past: sret=282 dret=0 src=0,0,6,4 dst=20,20,45,38
+w32_mciput_src_at_w_zero: err=282 xywh=0,0,6,4
+w32_mciput_dst_at_w_zero: err=0 xywh=16,0,25,18
+w32_wndput_at_w_zero: sret=282 dret=0 src=0,0,6,4 dst=16,0,41,18
+w32_mciput_src_at_w_pos: err=282 xywh=0,0,6,4
+w32_mciput_dst_at_w_pos: err=0 xywh=16,0,4,4
+w32_wndput_at_w_pos: sret=282 dret=0 src=0,0,6,4 dst=16,0,20,4
+w32_mciput_src_at_h_pos: err=282 xywh=0,0,6,4
+w32_mciput_dst_at_h_pos: err=0 xywh=0,12,4,4
+w32_wndput_at_h_pos: sret=282 dret=0 src=0,0,6,4 dst=0,12,4,16
+w32_mciput_src_past_pos: err=282 xywh=0,0,6,4
+w32_mciput_dst_past_pos: err=0 xywh=20,20,4,4
+w32_wndput_past_pos: sret=282 dret=0 src=0,0,6,4 dst=20,20,24,24
+w32_mciput_src_past_x_pos: err=282 xywh=0,0,6,4
+w32_mciput_dst_past_x_pos: err=0 xywh=20,2,4,4
+w32_wndput_past_x_pos: sret=282 dret=0 src=0,0,6,4 dst=20,2,24,6
+w32_mciput_src_neg_orig_z: err=0 xywh=0,0,16,12
+w32_mciput_dst_neg_orig_z: err=0 xywh=-2,-2,25,18
+w32_wndput_neg_orig_z: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
+w32_mciput_src_neg_orig_p: err=0 xywh=0,0,4,4
+w32_mciput_dst_neg_orig_p: err=0 xywh=-2,-2,6,6
+w32_wndput_neg_orig_p: sret=0 dret=0 src=0,0,4,4 dst=-2,-2,4,4
+w32_mciput_src_neg_off_lt: err=282 xywh=0,0,6,4
+w32_mciput_dst_neg_off_lt: err=0 xywh=-6,-6,4,4
+w32_wndput_neg_off_lt: sret=282 dret=0 src=0,0,6,4 dst=-6,-6,-2,-2
+w32_mciput_src_neg_off_eq: err=282 xywh=0,0,6,4
+w32_mciput_dst_neg_off_eq: err=0 xywh=-4,-4,4,4
+w32_wndput_neg_off_eq: sret=282 dret=0 src=0,0,6,4 dst=-4,-4,0,0
+w32_mciput_src_neg_neg_ext: err=0 xywh=0,0,16,12
+w32_mciput_dst_neg_neg_ext: err=0 xywh=-2,-2,25,18
+w32_wndput_neg_neg_ext: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,23,16
+w32_mciput_src_over_in: err=0 xywh=10,2,6,6
+w32_mciput_dst_over_in: err=0 xywh=10,2,10,6
+w32_wndput_over_in: sret=0 dret=0 src=10,2,16,8 dst=10,2,20,8
+w32_mciput_src_over_neg: err=0 xywh=0,0,16,12
+w32_mciput_dst_over_neg: err=0 xywh=-2,-2,26,22
+w32_wndput_over_neg: sret=0 dret=0 src=0,0,16,12 dst=-2,-2,24,20
+w32_mciput_dst_after_move: err=0 xywh=2,2,44,34
+w32_timer_after_close: active=333 inactive=444
+w32_border_avi: cli=104,12 win=106,14
+w32_border_zoom200: cli=208,24 win=210,26
+w32_border_zoom50: cli=52,6 dst=0,0,52,6
+w32_samesize_zoom100: dst=0,0,104,12
+w32_noautosizemovie_move1: dst=0,0,104,12
+w32_noautosizemovie_move2: dst=1,2,17,14
+w32_noautosizemovie_zoom200_after: cli=208,24 dst=0,0,208,24
+w32_noautosizemovie_samesize_zoom200: dst=0,0,208,24
+w32_noautosizemovie_zoom200_before: cli=208,24 dst=0,0,208,24
+w32_wide_avi: cli=160,2
+w32_wide_avi_zoom50: cli=80,1 dst=0,0,80,1
+w32_wav_src: dev_nz=1 getsrc=0 src=0,0,0,0 putsrc=261
+w32_wav_dst: getdst=0 dst=0,0,0,0 putdst=261
+w32_create_missing: hwnd_nz=1 dev=0
+w32_create_emptystr: hwnd_nz=1 dev=0
+w32_noautosize: cli=20,20 dst=0,0,20,20
+w32_noautosize_zoom200: cli=20,20 dst=0,0,208,24
+w32_noautosize_both: cli=20,20 dst=0,0,104,12
+w32_noautosize_both_move: dst=0,0,104,12
+w32_noautosize_both_zoom200: cli=40,30 dst=0,0,208,24
+w32_null_empty_getsrc: fault=1
+w32_null_open_getsrc: fault=1
+w32_null_empty_putsrc: fault=1
+w32_null_open_putsrc: fault=1
+w32_null_empty_getdst: fault=1
+w32_null_open_getdst: fault=1
+w32_null_empty_putdst: fault=1
+w32_null_open_putdst: fault=1
+done

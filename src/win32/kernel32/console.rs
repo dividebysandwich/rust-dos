@@ -4,9 +4,12 @@
 //! text mode's, its size the BIOS's.
 
 use super::file::{self, GENERIC_WRITE, Open};
-use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
+use super::{
+    ERROR_INVALID_FUNCTION, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error,
+};
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
+use crate::win32::object;
 
 /// The input modes: Ctrl+C handled, a line at a time, echoed.
 const DEFAULT_INPUT_MODE: u32 = 0x07;
@@ -24,7 +27,7 @@ const ATTRIBUTE: u16 = 0x07;
 
 /// The console's open file `handle` is a handle of, if it is the
 /// console's.
-fn console_of(cpu: &mut Cpu, handle: u32) -> Option<Open> {
+pub(super) fn console_of(cpu: &mut Cpu, handle: u32) -> Option<Open> {
     file::open_of(cpu, handle)
         .filter(|open| cpu.bus.disk.handle_device(open.sft) == Some(CharDevice::Con))
 }
@@ -308,14 +311,71 @@ pub(super) fn set_console_text_attribute(cpu: &mut Cpu, args: &[u32]) -> Option<
     }
 }
 
-/// The console is there from the start: AllocConsole fails as Windows 95's
-/// does for a process that has one, and FreeConsole keeps it.
+/// AllocConsole() makes a console for a detached process. Redirected
+/// standard handles stay in place. Windows 98 SE clears last error on
+/// the first allocation and fails if a console is already attached.
 pub(super) fn alloc_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    set_error(cpu, super::ERROR_ACCESS_DENIED);
-    Some(FALSE)
+    if crate::win32::process(cpu).console.0.is_some() {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(FALSE);
+    }
+    for handle in 0..3u16 {
+        let index = handle as usize;
+        let process = crate::win32::process(cpu);
+        if process.handles.of(process.std[index]).is_none() {
+            let new = object::create(cpu, object::Kind::Dos { handle }, None);
+            crate::win32::process(cpu).std[index] = new;
+        }
+    }
+    let process = &cpu.bus.win32.processes[cpu.bus.win32.running];
+    let title = process.console_startup_title.0.clone().unwrap_or_else(|| {
+        let start = process.path.rfind('\\').map_or(0, |index| index + 1);
+        let (dir, name) = process.path.split_at(start);
+        let name = super::long_name(cpu, dir, name).to_ascii_uppercase();
+        default_title(&name, crate::win32::nls::oem(cpu))
+    });
+    let id = object::objects(cpu).add(object::Kind::Console { title }, None);
+    let process = crate::win32::process(cpu);
+    process.console.0 = Some(id);
+    if !*process.console_initialized {
+        *process.console_initialized = true;
+        set_error(cpu, 0);
+    }
+    if crate::win32::running_shows_console(cpu) {
+        crate::win32::console_attached(cpu);
+    }
+    Some(TRUE)
 }
 
-pub(super) fn free_console(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// FreeConsole() closes the process's console handles, including opened
+/// and duplicated handles. It leaves redirects and other processes'
+/// handles in place. A detached process gets ERROR_INVALID_FUNCTION.
+pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let shown = crate::win32::running_shows_console(cpu);
+    let Some(id) = crate::win32::process(cpu).console.0.take() else {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(FALSE);
+    };
+    let handles: Vec<u32> = crate::win32::process(cpu)
+        .handles
+        .iter()
+        .map(|(handle, _)| handle)
+        .collect();
+    for handle in handles {
+        if console_of(cpu, handle).is_some() {
+            object::close(cpu, handle);
+            for standard in &mut crate::win32::process(cpu).std {
+                if *standard == handle {
+                    *standard = 0;
+                }
+            }
+        }
+    }
+    object::objects(cpu).release(id);
+    if shown {
+        crate::win32::text_screen_free(cpu);
+    }
+    set_error(cpu, 0);
     Some(TRUE)
 }
 
@@ -326,9 +386,15 @@ pub(super) fn get_console_cp(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// SetStdHandle(which, handle): STD_INPUT_HANDLE, STD_OUTPUT_HANDLE or
-/// STD_ERROR_HANDLE (-10, -11, -12) is `handle` from now on.
+/// STD_ERROR_HANDLE (-10, -11, -12) is `handle` from now on. NULL fails
+/// with ERROR_INVALID_HANDLE and changes nothing, as on Windows 98 SE
+/// (the probe's `setnull` run in fixtures/probe-gui-std-handles).
 pub(super) fn set_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match args[0] as i32 {
+        -12..=-10 if args[1] == 0 => {
+            crate::win32::set_last_error(cpu, ERROR_INVALID_HANDLE);
+            Some(FALSE)
+        }
         n @ -12..=-10 => {
             crate::win32::process(cpu).std[(-10 - n) as usize] = args[1];
             Some(TRUE)
@@ -473,7 +539,98 @@ pub(super) fn flush_console_input_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<
     Some(TRUE)
 }
 
-/// SetConsoleTitleA(title): there is no window to have it.
-pub(super) fn set_console_title(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// The W32 section that first keeps console titles and attachment.
+pub(in crate::win32) const TITLE_SAVED: u16 = 184;
+
+/// Win98 SE retains at most 127 bytes from STARTUPINFOA's console title.
+pub(in crate::win32) const STARTUP_TITLE_CAPACITY: usize = 127;
+
+/// SetConsoleTitleA accepts longer strings and retains MAX_PATH - 1 bytes.
+const TITLE_CAPACITY: usize = 259;
+
+/// A console opens with the program name without its extension.
+pub(in crate::win32) fn default_title(name: &str, cp: crate::win32::nls::CodePage) -> Vec<u8> {
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let mut bytes = cp.encode(&stem.replace('.', "").encode_utf16().collect::<Vec<_>>());
+    bytes.truncate(TITLE_CAPACITY);
+    bytes
+}
+
+/// Older W32 sections kept the handles, but no console attachment.
+/// Restore a default where a console program still has console handles.
+pub(in crate::win32) fn restore_titles(win32: &mut crate::win32::Win32) {
+    let cp = crate::win32::nls::of(win32.os_locale).oem();
+    for process in &mut win32.processes {
+        let had_console = process.idle_event.is_none()
+            && process.std.iter().any(|&handle| {
+                process.handles.of(handle).is_some_and(|id| {
+                    win32.objects.get(id).is_some_and(|object| {
+                        matches!(object.kind, object::Kind::Dos { handle: 0..=2 })
+                    })
+                })
+            });
+        if had_console {
+            let title = default_title(&process.name, cp);
+            process.console.0 = Some(win32.objects.add(object::Kind::Console { title }, None));
+            *process.console_initialized = true;
+        }
+    }
+}
+
+/// Starting an inherited console child replaces its console's title.
+pub(super) fn apply_startup_title(cpu: &mut Cpu) {
+    let process = crate::win32::process(cpu);
+    if let (Some(id), Some(title)) = (process.console.0, process.pending_console_title.0.take())
+        && let Some(object::Object {
+            kind: object::Kind::Console { title: current },
+            ..
+        }) = object::objects(cpu).get_mut(id)
+    {
+        *current = title;
+    }
+}
+
+/// Win98 SE copies all the bytes that fit, even if the buffer then
+/// has no room for a terminator. It returns the number copied.
+pub(super) fn get_console_title(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (buffer, size) = (args[0], args[1] as usize);
+    let win32 = &cpu.bus.win32;
+    let id = win32.processes[win32.running].console.0;
+    let Some(object::Object {
+        kind: object::Kind::Console { title },
+        ..
+    }) = id.and_then(|id| win32.objects.get(id))
+    else {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(0);
+    };
+    let len = title.len().min(size);
+    let mut bytes = title[..len].to_vec();
+    if len < size {
+        bytes.push(0);
+    }
+    cpu.bus.guest_write_bytes(buffer, &bytes);
+    Some(len as u32)
+}
+
+/// SetConsoleTitleA and GetConsoleTitleA use the console's code page.
+pub(super) fn set_console_title(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = crate::win32::process(cpu).console.0 else {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(FALSE);
+    };
+    let bytes = cpu.bus.guest_read_asciiz(args[0], TITLE_CAPACITY);
+    if cpu.bus.guest_faulted() {
+        return Some(FALSE);
+    }
+    let Some(object::Object {
+        kind: object::Kind::Console { title },
+        ..
+    }) = object::objects(cpu).get_mut(id)
+    else {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+        return Some(FALSE);
+    };
+    *title = bytes;
     Some(TRUE)
 }

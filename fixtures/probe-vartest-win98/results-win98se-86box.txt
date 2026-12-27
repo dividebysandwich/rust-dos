@@ -1,0 +1,4 @@
+vartest.c:128: Tests skipped: No support for I8 and UI8 data types
+vartest.c:7467: Test failed: VARDIV: Division by (1.0/0.0) should result in DISP_E_DIVBYZERO but got 0x8002000A
+vartest: 1025142 tests executed (0 marked as todo, 1 failure), 1 skipped.
+done

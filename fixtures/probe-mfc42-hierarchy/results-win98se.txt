@@ -1,0 +1,76 @@
+slot=1 direct=1
+class 1795 name=CButton size=64 schema=65535 create=0 base=1 parent=CWnd
+class 1949 name=CWnd size=64 schema=65535 create=1 base=1 parent=CCmdTarget
+class 1799 name=CCmdTarget size=32 schema=65535 create=0 base=1 parent=CObject
+class 1871 name=CObject size=4 schema=65535 create=0 base=1 parent=none
+types wnd=1 target=1 object=1 button=0
+factory created=1 wnd=1 detached=1
+app 0 CWinApp id=1946 size=196 schema=65535 create=0 kind=1
+app 1 CWinThread id=1948 size=108 schema=65535 create=0 kind=1
+app 2 CCmdTarget id=1799 size=32 schema=65535 create=0 kind=1
+app 3 CObject id=1871 size=4 schema=65535 create=0 kind=1
+menu 0 CTempMenu id=0 size=8 schema=65535 create=1 kind=1
+menu 1 CMenu id=1862 size=8 schema=65535 create=1 kind=1
+menu 2 CObject id=1871 size=4 schema=65535 create=0 kind=1
+make CMenu created=1 same=1 empty=1
+make CGdiObject created=1 same=1 empty=1
+make CTempMenu created=1 same=1 empty=1
+command 0 CObject id=1871 size=4 schema=65535 create=0 kind=1
+class 1899 name=CPaintDC size=84 schema=65535 create=0 base=1 parent=CDC
+sync 0 CSyncObject id=1936 size=8 schema=65535 create=0 kind=1
+sync 1 CObject id=1871 size=4 schema=65535 create=0 kind=1
+event 0 CEvent id=1831 size=8 schema=65535 create=0 kind=1
+event 1 CSyncObject id=1936 size=8 schema=65535 create=0 kind=1
+event 2 CObject id=1871 size=4 schema=65535 create=0 kind=1
+dialog 0 CDialog id=1816 size=96 schema=65535 create=0 kind=1
+dialog 1 CWnd id=1949 size=64 schema=65535 create=1 kind=1
+dialog 2 CCmdTarget id=1799 size=32 schema=65535 create=0 kind=1
+dialog 3 CObject id=1871 size=4 schema=65535 create=0 kind=1
+dc 0 CDC id=1815 size=16 schema=65535 create=1 kind=1
+dc 1 CObject id=1871 size=4 schema=65535 create=0 kind=1
+client 0 CClientDC id=1798 size=20 schema=65535 create=0 kind=1
+client 1 CDC id=1815 size=16 schema=65535 create=1 kind=1
+client 2 CObject id=1871 size=4 schema=65535 create=0 kind=1
+borrowed 0 CTempDC id=0 size=16 schema=65535 create=1 kind=1
+borrowed 1 CDC id=1815 size=16 schema=65535 create=1 kind=1
+borrowed 2 CObject id=1871 size=4 schema=65535 create=0 kind=1
+pen 0 CTempGdiObject id=0 size=8 schema=65535 create=1 kind=1
+pen 1 CGdiObject id=1843 size=8 schema=65535 create=1 kind=1
+pen 2 CObject id=1871 size=4 schema=65535 create=0 kind=1
+ptr 0 CPtrList id=1910 size=28 schema=65535 create=0 kind=1
+ptr 1 CObject id=1871 size=4 schema=65535 create=0 kind=1
+file 0 CMemFile id=1860 size=40 schema=65535 create=0 kind=1
+file 1 CFile id=1833 size=16 schema=65535 create=0 kind=1
+file 2 CObject id=1871 size=4 schema=65535 create=0 kind=1
+list 0 CObList id=1872 size=28 schema=0 create=1 kind=1
+list 1 CObject id=1871 size=4 schema=65535 create=0 kind=1
+empty list=1 size=10
+count=2 head=1 tail=1 forward=1 back=1 payload=1
+clear=1 links=1 size=3
+reuse=1 object=1
+ptr populated=1
+after dtor original=0 ptr=0 clear=1 size=3
+final nonzero=1 ptr changed=1 same=1
+ptr final clear=1 size=3
+repeat returned=1 len=3 text=RRR ends=1
+empty returned=1 len=0 text= ends=1
+pair returned=1 len=5 text=RRRab ends=1
+end returned=1 len=6 text=RRRabZ ends=1
+start returned=1 len=7 text=YRRRabZ ends=1
+append returned=1 len=9 text=YRRRabZab ends=1
+self returned=1 len=4 text=abab ends=1
+blank returned=1 len=4 text=abab ends=1
+nul length=6
+nul bytes=65,0,0,65,0,65
+null suffix=1
+suffix unchanged=1
+negative length=0
+format balanced=1 detached=1 original=seed
+format len=12 text=test 007 X %
+short len=2 text=-2 reused=1
+text suffix returned=1 len=6 text=-2more ends=1
+empty suffix returned=1 len=6 text=-2more ends=1
+alias suffix returned=1 len=12 text=-2more-2more ends=1
+zero len=1 text=a
+empty len=0
+done

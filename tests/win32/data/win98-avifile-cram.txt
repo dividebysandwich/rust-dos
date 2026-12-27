@@ -1,0 +1,11 @@
+Windows 98 SE (4.10.2222 A), S3, 256-color desktop. Transcribed from the
+authored probe's result dialog for the generated 8-by-4 CRAM clip:
+
+Source: 16 bits, compression 4D415243
+NULL: 16 bits, compression 0, left 00 7C 00
+Best display: 8 bits, compression 0, left 00 00 00
+Explicit 16: 16 bits, compression 0, left 00 7C 00
+Explicit 24: 24 bits, compression 0, left 00 00 F8
+
+The three hex bytes immediately follow the BITMAPINFOHEADER. On the
+8-bit best-display result these are palette bytes, not a pixel.

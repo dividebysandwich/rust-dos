@@ -25,12 +25,25 @@
 //! 6. RunPostSetupCommands, as the pre-setup ones.
 //! 7. DelDirs: the folders listed go, if they are empty.
 //!
+//! DelNode deletes a file, or a folder with what is in it, and
+//! DelNodeRunDLL32 is the same for RUNDLL32: Windows Installer's own
+//! setup (INSTMSI.EXE, which Soldiers of Anarchy's setup runs) leaves
+//! `rundll32 advpack.dll,DelNodeRunDLL32 "folder"` in RunOnce, to delete
+//! its temporary folder after the restart.
+//!
+//! RegInstall installs a section of the INF that a module carries as its
+//! REGINST resource, as COM DLLs such as MSXML 3 register themselves. It
+//! writes the INF, with the strings it defines, to a file in the
+//! temporary folder, installs it as LaunchINFSection does, and deletes
+//! the file at the end.
+//!
 //! The folder of the INF, which the source files are in, is its path's,
 //! or else the current folder if the INF is there, or else Windows' INF
 //! folder. A failure stops the install where Wine's ADVPACK stops it:
 //! after the commands of a list that one of them failed in, at a DLL
 //! that doesn't load or has no registration function, or when the files
-//! can't be copied. The function then returns 1 (ADV_FAILURE), else 0.
+//! can't be copied. The function then returns 1 (ADV_FAILURE), else 0;
+//! RegInstall returns E_FAIL or S_OK.
 //! Windows' ADVPACK says what failed in a message box unless the install
 //! is quiet; here the log says it.
 //!
@@ -94,6 +107,9 @@ static APIS: &[Api] = &[
     stdcall("NeedRebootInit", 19, 0, false_),
     stdcall("LaunchINFSection", 16, 4, launch_inf_section),
     stdcall("LaunchINFSectionEx", 17, 4, launch_inf_section_ex),
+    stdcall("DelNode", 4, 2, del_node),
+    stdcall("DelNodeRunDLL32", 5, 4, del_node_run_dll32),
+    stdcall("RegInstall", 22, 3, reg_install),
 ];
 
 /// IsNTAdmin(reserved, reserved): FALSE, as on Windows 9x.
@@ -135,6 +151,159 @@ const PM_REMOVE: u32 = 1;
 /// The longest command line LaunchINFSection reads.
 const MAX_LINE: usize = 4096;
 
+/// What DelNode returns: S_OK, or E_FAIL when anything it was to
+/// delete is still there, or it refuses the path.
+const S_OK: u32 = 0;
+const E_FAIL: u32 = 0x8000_4005;
+
+/// DelNode's flags: delete the folder only if it is empty; keep its
+/// subfolders, and what is in them; keep the folder itself.
+const ADN_DEL_IF_EMPTY: u32 = 1;
+const ADN_DONT_DEL_SUBDIRS: u32 = 2;
+const ADN_DONT_DEL_DIR: u32 = 4;
+/// A flag that Windows 98's DelNode reads and Microsoft's documentation
+/// leaves out: delete Windows' own folders too (`windows_folder`).
+const DEL_WINDOWS_FOLDERS: u32 = 0x4000_0000;
+
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+
+/// DelNode(path, flags): delete the file `path`, or the folder with its
+/// files and subfolders, as `flags` allow. Read-only files and folders
+/// go too.
+fn del_node(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let path = read_line(cpu, args[0]).unwrap_or_default();
+    Some(delete_node(cpu, &path, args[1]))
+}
+
+/// DelNodeRunDLL32(hwnd, instance, command line, show): DelNode for
+/// "path,flags", the flags a decimal number as atoi reads it, 0 when
+/// there are none. It returns what DelNode returns.
+fn del_node_run_dll32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let line = read_line(cpu, args[2]).unwrap_or_default();
+    let params = parameters(&line);
+    let param = |i: usize| params.get(i).cloned().flatten().unwrap_or_default();
+    let flags = atoi(&param(1));
+    Some(delete_node(cpu, &param(0), flags))
+}
+
+/// DelNode, with what it did in the log.
+fn delete_node(cpu: &mut Cpu, path: &str, flags: u32) -> u32 {
+    let result = node(cpu, path, flags);
+    cpu.bus.log_string(&format!(
+        "[W32] ADVPACK.DelNode {path} (flags {flags:#x}): {}",
+        if result == S_OK { "deleted" } else { "failed" }
+    ));
+    result
+}
+
+/// Delete `path` as Windows 98's DelNode does with `flags`. It takes
+/// only a path on a drive ("C:..."), three characters long at least. It
+/// clears the attributes of each file and folder before it deletes it,
+/// and it deletes what is in a folder with the flags 0, whatever `flags`
+/// are, and stops at the first that stays. ADN_DONT_DEL_SUBDIRS keeps
+/// the subfolders, and then a folder that stays isn't a failure.
+fn node(cpu: &mut Cpu, path: &str, flags: u32) -> u32 {
+    let b = path.as_bytes();
+    if b.len() < 3 || b[1] != b':' {
+        return E_FAIL;
+    }
+    // A path that isn't there is a folder to Windows 98's DelNode, as
+    // GetFileAttributesA's 0xFFFFFFFF has the folder's bit, and fails
+    // as one, whatever the flags.
+    let Ok(attributes) = kernel32::files::attributes(cpu, path) else {
+        return E_FAIL;
+    };
+    if attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+        let _ = kernel32::files::set_attributes(cpu, path, 0);
+        return hresult(kernel32::files::delete_file(cpu, path).is_ok());
+    }
+    if flags & ADN_DEL_IF_EMPTY != 0 {
+        let _ = kernel32::files::set_attributes(cpu, path, 0);
+        return hresult(kernel32::files::remove_directory(cpu, path).is_ok());
+    }
+    if flags & DEL_WINDOWS_FOLDERS == 0 && windows_folder(cpu, path) {
+        cpu.bus.log_string(&format!(
+            "[W32] ADVPACK.DelNode: {path} is Windows' own folder, which stays"
+        ));
+        return E_FAIL;
+    }
+    let Ok(entries) = kernel32::files::find(cpu, path, "*.*") else {
+        return E_FAIL;
+    };
+    for entry in entries {
+        let folder = entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
+        let dots = entry.name == "." || entry.name == "..";
+        if folder && (dots || flags & ADN_DONT_DEL_SUBDIRS != 0) {
+            continue;
+        }
+        if node(cpu, &join(path, &entry.name), 0) != S_OK {
+            return E_FAIL;
+        }
+    }
+    if flags & ADN_DONT_DEL_DIR != 0 {
+        return S_OK;
+    }
+    let removed = node(cpu, path, ADN_DEL_IF_EMPTY) == S_OK;
+    hresult(removed || flags & ADN_DONT_DEL_SUBDIRS != 0)
+}
+
+fn hresult(done: bool) -> u32 {
+    if done { S_OK } else { E_FAIL }
+}
+
+/// Whether DelNode refuses the folder `path` as Windows' own: Windows'
+/// folder, the root of its drive, the System folder, or the Program
+/// Files folder by its long or its short name. As in Windows 98, the
+/// names are compared as they are written, case aside, with a backslash
+/// at the end.
+fn windows_folder(cpu: &mut Cpu, path: &str) -> bool {
+    let with_slash = |p: &str| {
+        if p.ends_with('\\') {
+            p.to_string()
+        } else {
+            format!("{p}\\")
+        }
+    };
+    let windows = kernel32::path::WINDOWS;
+    let mut folders = vec![
+        windows.to_string(),
+        windows[..3].to_string(),
+        kernel32::path::SYSTEM.to_string(),
+    ];
+    let program_files = registry::string_value(
+        cpu,
+        registry::HKEY_LOCAL_MACHINE,
+        r"Software\Microsoft\Windows\CurrentVersion",
+        "ProgramFilesDir",
+    )
+    .filter(|p| !p.is_empty());
+    if let Some(program_files) = program_files {
+        folders.push(kernel32::path::short_path(cpu, &program_files));
+        folders.push(program_files);
+    }
+    let path = with_slash(path);
+    folders
+        .iter()
+        .any(|folder| with_slash(folder).eq_ignore_ascii_case(&path))
+}
+
+/// The number at the start of `text` as the C library's atoi reads it:
+/// spaces and tabs, a sign, then decimal digits up to the first that
+/// isn't one; 0 for none.
+fn atoi(text: &str) -> u32 {
+    let text = text.trim_start_matches([' ', '\t']);
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    let value = digits
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .fold(0u32, |n, d| n.wrapping_mul(10).wrapping_add(u32::from(d - b'0')));
+    if negative { value.wrapping_neg() } else { value }
+}
+
 /// LaunchINFSection(hwnd, instance, command line, show): install the
 /// section of the INF file the command line names, as
 /// "file,section,flags,reboot". No section is DefaultInstall.
@@ -147,7 +316,7 @@ fn launch_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let params = parameters(&line);
     let param = |i: usize| params.get(i).cloned().flatten().unwrap_or_default();
     log_reboot(cpu, &param(3));
-    begin(cpu, &param(0), &param(1), None)
+    begin(cpu, &param(0), &param(1), None, None)
 }
 
 /// LaunchINFSectionEx(hwnd, instance, command line, show): the same for
@@ -180,7 +349,127 @@ fn launch_inf_section_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         source = from.rsplit_once('\\').map(|(dir, _)| dir.to_string());
     }
     log_reboot(cpu, &param(4));
-    begin(cpu, &file, &section, source.as_deref())
+    begin(cpu, &file, &section, source.as_deref(), None)
+}
+
+/// RegInstall(module, section, table): install the section `section` of
+/// the INF that is the module's resource of the type and the name
+/// "REGINST", as LaunchINFSection does a file's, with its result as an
+/// HRESULT: S_OK, or E_FAIL when the module has no such resource or the
+/// install fails. A section the INF doesn't have installs nothing, and
+/// gives S_OK. COM DLLs register themselves this way: MSXML 3's
+/// DllRegisterServer does, which Etherlords II's setup calls.
+///
+/// The INF is written to a file in the temporary folder for the
+/// install, and deleted after it. Its `%name%` strings are, the first
+/// definition of a name winning, those that RegInstall defines with the
+/// module's path, then the table's, a STRTABLEA (a count, and the
+/// address of that many pairs of addresses of a name and a value), then
+/// those of the INF's [Strings]. What Windows 98 SE's defines
+/// (`fixtures/probe-reginstall`): `_MOD_PATH` and `_SYS_MOD_PATH`
+/// without a table; `_MOD_PATH` alone with a table that names
+/// `_SYS_MOD_PATH`, whose own `_MOD_PATH` then goes unused; and
+/// `_SYS_MOD_PATH` alone with a table that doesn't, which leaves
+/// `%_MOD_PATH%` as it is. MSXML 3 passes a table of the last kind, and
+/// its INF needs `_SYS_MOD_PATH`. One of three runs of the probe left
+/// `%_SYS_MOD_PATH%` as it was in one case of that kind; the others,
+/// and every run for a DLL in the system folder, put the path in.
+fn reg_install(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[module, section, table] = args else {
+        unreachable!()
+    };
+    let section = read_line(cpu, section).unwrap_or_default();
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let Ok((at, size)) = kernel32::resource_named(cpu, module, "REGINST", "REGINST") else {
+        cpu.bus
+            .log_string(&format!("[W32] ADVPACK.RegInstall: {module:08X} has no REGINST"));
+        return Some(E_FAIL);
+    };
+    let mut resource = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(at, &mut resource);
+    let given = table_strings(cpu, table)?;
+    // The module's path as GetModuleFileNameA gives it: NULL is the
+    // program, as it is for the resource above.
+    let process = super::process(cpu);
+    let base = if module == 0 {
+        process.image_base
+    } else {
+        module
+    };
+    let path = process
+        .modules
+        .iter()
+        .find(|m| m.base == base)
+        .map(|m| m.path.clone())
+        .unwrap_or_default();
+    let names_sys = given
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("_SYS_MOD_PATH"));
+    let mut strings = Vec::new();
+    if table == 0 || names_sys {
+        strings.push(("_MOD_PATH".to_string(), path.clone()));
+    }
+    if table == 0 || !names_sys {
+        strings.push(("_SYS_MOD_PATH".to_string(), path.clone()));
+    }
+    strings.extend_from_slice(&given);
+    let mut text = b"[Strings]\r\n".to_vec();
+    for (name, value) in &strings {
+        let line = format!("{}=\"{}\"\r\n", name, value.replace('"', "\"\""));
+        text.extend_from_slice(&crate::dosstr::to_bytes(&line));
+    }
+    text.extend_from_slice(&resource);
+    cpu.bus.log_string(&format!(
+        "[W32] ADVPACK.RegInstall: [{section}] of {path}'s REGINST, {} strings of a table",
+        given.len()
+    ));
+    if !Inf::parse(&text).has_section(&section) {
+        return Some(S_OK);
+    }
+    let dir = kernel32::files::temp_dir(cpu);
+    let Some(file) = (0..0x1_0000u32)
+        .map(|n| format!("{dir}RGI{n:04X}.INF"))
+        .find(|f| !kernel32::files::name_taken(cpu, f))
+    else {
+        return Some(E_FAIL);
+    };
+    if kernel32::files::write_whole(cpu, &file, &text).is_err() {
+        cpu.bus
+            .log_string(&format!("[W32] ADVPACK.RegInstall: {file} can't be written"));
+        return Some(E_FAIL);
+    }
+    begin(cpu, &file, &section, None, Some(&file))
+}
+
+/// The strings of RegInstall's table at `at`: its names and values, in
+/// its order. None if a page isn't there; no strings for a null
+/// pointer.
+fn table_strings(cpu: &mut Cpu, at: u32) -> Option<Vec<(String, String)>> {
+    let mut strings = Vec::new();
+    if at == 0 {
+        return Some(strings);
+    }
+    let count = cpu.bus.guest_read_32(at);
+    let entries = cpu.bus.guest_read_32(at + 4);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    for i in 0..count.min(0x1_0000) {
+        let entry = entries.wrapping_add(i * 8);
+        let (name, value) = (cpu.bus.guest_read_32(entry), cpu.bus.guest_read_32(entry + 4));
+        let name = cpu.bus.guest_read_asciiz(name, MAX_LINE);
+        let value = cpu.bus.guest_read_asciiz(value, MAX_LINE);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        strings.push((
+            crate::dosstr::from_bytes(&name),
+            crate::dosstr::from_bytes(&value),
+        ));
+    }
+    Some(strings)
 }
 
 /// The command line at `at`, None for a null pointer.
@@ -199,28 +488,35 @@ fn log_reboot(cpu: &mut Cpu, reboot: &str) {
     }
 }
 
-/// The parameters of a command line separated by commas, as ADVPACK
-/// reads them: one in quotes keeps its commas, and an empty one is None.
+/// The parameters of a command line separated by commas, as Windows 98's
+/// ADVPACK reads them for LaunchINFSection and DelNodeRunDLL32: a quote
+/// anywhere in one starts or ends a quoted part, whose commas it keeps,
+/// and goes, while two quotes in a quoted part are one. The spaces and
+/// tabs around a parameter go, and an empty one is None.
 fn parameters(line: &str) -> Vec<Option<String>> {
     let mut out = Vec::new();
-    let mut rest = Some(line);
-    while let Some(text) = rest {
-        let (token, after) = match text.strip_prefix('"') {
-            Some(quoted) if quoted.contains('"') => {
-                let end = quoted.find('"').unwrap_or(quoted.len());
-                let after = &quoted[end + 1..];
-                let next = after.find(',').map(|i| &after[i + 1..]);
-                (quoted[..end].to_string(), next)
+    let mut token = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    loop {
+        let c = chars.next();
+        match c {
+            Some('"') if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                token.push('"');
             }
-            _ => match text.find(',') {
-                Some(i) => (text[..i].to_string(), Some(&text[i + 1..])),
-                None => (text.to_string(), None),
-            },
-        };
-        out.push((!token.is_empty()).then_some(token));
-        rest = after;
+            Some('"') => quoted = !quoted,
+            Some(c) if c != ',' || quoted => token.push(c),
+            _ => {
+                let text = token.trim_matches([' ', '\t']);
+                out.push((!text.is_empty()).then(|| text.to_string()));
+                token.clear();
+            }
+        }
+        if c.is_none() {
+            return out;
+        }
     }
-    out
 }
 
 /// Whether `path` is a full path: a drive's or a network share's.
@@ -257,6 +553,9 @@ mod kind {
     pub const POST: u8 = b'R';
     /// A folder of DelDirs.
     pub const DEL_DIR: u8 = b'D';
+    /// The INF file RegInstall wrote, deleted at the end: the install's
+    /// result is then an HRESULT.
+    pub const TEMP: u8 = b'T';
 }
 
 /// The scratch space, by offset: the structures the calls take, the
@@ -354,9 +653,19 @@ mod step {
 
 /// The install of `section` of the INF file `name`: its plan made and
 /// its task started. `source` is the folder of the INF when `name` names
-/// none.
-fn begin(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Option<u32> {
-    let Some(plan) = plan(cpu, name, section, source) else {
+/// none. `temp` is RegInstall's file, deleted at the end.
+fn begin(
+    cpu: &mut Cpu,
+    name: &str,
+    section: &str,
+    source: Option<&str>,
+    temp: Option<&str>,
+) -> Option<u32> {
+    let Some(plan) = plan(cpu, name, section, source, temp) else {
+        if let Some(temp) = temp {
+            let _ = kernel32::files::delete_file(cpu, temp);
+            return Some(E_FAIL);
+        }
         return Some(ADV_FAILURE);
     };
     let mut vars = vec![0; V_PLAN + 1];
@@ -372,7 +681,13 @@ fn begin(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Opti
 /// The plan of an install: the INF's folder, path, section and LDIDs,
 /// then the steps. None, written to the log, when the INF or its section
 /// isn't there.
-fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Option<Vec<u8>> {
+fn plan(
+    cpu: &mut Cpu,
+    name: &str,
+    section: &str,
+    source: Option<&str>,
+    temp: Option<&str>,
+) -> Option<Vec<u8>> {
     let file_name = name.rsplit_once('\\').map_or(name, |(_, f)| f);
     let dir = match name.rsplit_once('\\') {
         Some((dir, _)) => dir.to_string(),
@@ -425,6 +740,9 @@ fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Optio
         (kind::FILE, path),
         (kind::SECTION, section.to_string()),
     ];
+    if let Some(temp) = temp {
+        steps.push((kind::TEMP, temp.to_string()));
+    }
     for (ldid, folder) in &ldids {
         steps.push((kind::LDID, format!("{ldid}={folder}")));
     }
@@ -820,7 +1138,7 @@ fn next(cpu: &mut Cpu, t: &mut Task) -> Next {
         match current.kind {
             kind::END => return finish(cpu, t),
             kind::LIST if t.var(V_FAILED) != 0 => return finish(cpu, t),
-            kind::DIR | kind::FILE | kind::SECTION | kind::LDID | kind::LIST => {
+            kind::DIR | kind::FILE | kind::SECTION | kind::TEMP | kind::LDID | kind::LIST => {
                 advance(cpu, t);
                 continue;
             }
@@ -1043,7 +1361,24 @@ fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
     } else {
         "[W32] ADVPACK: the install is done"
     });
+    if let Some(temp) = temp_file(cpu, t) {
+        let _ = kernel32::files::delete_file(cpu, &temp);
+        return Next::Done(hresult(!failed));
+    }
     Next::Done(if failed { ADV_FAILURE } else { ADV_SUCCESS })
+}
+
+/// The INF file RegInstall wrote for the install, if it is RegInstall's.
+fn temp_file(cpu: &mut Cpu, t: &Task) -> Option<String> {
+    let mut offset = plan_offset();
+    loop {
+        let planned = planned(cpu, t, offset);
+        match planned.kind {
+            kind::TEMP => return Some(text_of(cpu, &planned)),
+            kind::DIR | kind::FILE | kind::SECTION => offset = planned.next,
+            _ => return None,
+        }
+    }
 }
 
 /// The install's files, registry, INI files and PerUserInstall, from
@@ -1060,6 +1395,7 @@ fn install(cpu: &mut Cpu, t: &Task) -> bool {
             kind::DIR => dir = text_of(cpu, &planned),
             kind::FILE => path = text_of(cpu, &planned),
             kind::SECTION => section = text_of(cpu, &planned),
+            kind::TEMP => {}
             kind::LDID => {
                 let text = text_of(cpu, &planned);
                 if let Some((id, folder)) = text.split_once('=')
@@ -1082,6 +1418,7 @@ fn install(cpu: &mut Cpu, t: &Task) -> bool {
     let install = Install {
         inf: &file,
         dirs: &dirs,
+        hkr: None,
     };
     let mut files = Vec::new();
     if install
@@ -1173,6 +1510,22 @@ mod tests {
             [some(r"C:\A, B\a.inf"), some("Sec"), None, some("44")]
         );
         assert_eq!(parameters("a.inf"), [some("a.inf")]);
+        // Windows 98's ADVPACK takes the quotes out wherever they are,
+        // reads two in a quoted part as one, and trims each parameter.
+        assert_eq!(
+            parameters(r#" C:\"A, B"\x , "say ""hi""",,"#),
+            [some(r"C:\A, B\x"), some(r#"say "hi""#), None, None]
+        );
+        assert_eq!(parameters(""), [None]);
+    }
+
+    #[test]
+    fn flags_are_read_as_atoi_reads_them() {
+        assert_eq!(atoi("4"), 4);
+        assert_eq!(atoi(" \t12x"), 12);
+        assert_eq!(atoi("0x4"), 0);
+        assert_eq!(atoi("-1"), u32::MAX);
+        assert_eq!(atoi(""), 0);
     }
 
     #[test]

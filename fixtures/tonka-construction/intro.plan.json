@@ -1,0 +1,27 @@
+{
+  "cycles": 112500,
+  "start_time": "1999-06-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "game", "how": "copy"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "wing": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_voodoo3"],
+      "answers": {"/api/status": ["video.scanout.bpp", "activity.frames_drawn"]},
+      "audio_peak": true
+    }
+  },
+  "stops": [
+    {"ms": 5000, "shot": "s05"},
+    {"ms": 15000, "shot": "s15"},
+    {"ms": 25000, "shot": "s25"},
+    {"ms": 35000, "shot": "s35"},
+    {"ms": 45000, "shot": "s45"},
+    {"ms": 55000, "shot": "s55"},
+    {"ms": 75000, "shot": "s75"}
+  ]
+}

@@ -136,6 +136,9 @@ pub struct KeyboardState {
     /// The keys that went down since `take_pressed` last read them, the
     /// same way.
     pressed: [u64; 8],
+    /// Of `pressed`, the keys that were up when they went down: a key the
+    /// keyboard repeats while it is held isn't one.
+    struck: [u64; 8],
     dead: Option<char>,
     /// The keystrokes last queued for INT 16h that the BIOS's keyboard
     /// interrupt (INT 09h) hasn't run for since (`drop_unseen_keys`).
@@ -205,6 +208,7 @@ impl Default for KeyboardState {
             layout: Layout::us(),
             held: [0; 8],
             pressed: [0; 8],
+            struck: [0; 8],
             dead: None,
             unseen: 0,
             made: Default::default(),
@@ -249,6 +253,29 @@ pub fn queue_keystroke(bus: &mut Bus, key: u16) -> bool {
         last.after = last.after.saturating_add(1);
     }
     true
+}
+
+/// `queue_keystroke` for a keystroke the host typed while the machine
+/// runs: it stands for a key that came with IRQ 1. When the PICs would
+/// pass IRQ 1 on (unmasked, nothing of the same or higher priority in
+/// service: Intel 8259A data sheet, interrupt mask register and priority
+/// resolver) and IF is set, that IRQ ends a HLT the CPU waits in (Intel
+/// SDM Vol. 2A, HLT), so a program that waits for keys with STI; HLT (the
+/// shell's PAUSE and CHOICE, EDIT) sees it at once rather than at the
+/// next timer tick, and it counts as an interrupt taken
+/// (`Cpu::interrupts_taken`). Otherwise the HLT goes on until the next
+/// interrupt; a real request would stay latched and end a later HLT at
+/// once (#4031).
+pub fn queue_typed_keystroke(cpu: &mut crate::cpu::Cpu, key: u16) -> bool {
+    let queued = queue_keystroke(&mut cpu.bus, key);
+    let irq = cpu.get_cpu_flag(crate::cpu::CpuFlags::IF) && cpu.bus.pic.would_take(1);
+    if queued && irq {
+        cpu.interrupts_taken += 1;
+        if cpu.state == crate::cpu::CpuState::Halted {
+            cpu.state = crate::cpu::CpuState::Running;
+        }
+    }
+    queued
 }
 
 /// Queue a keystroke for the BIOS's buffer; false when the buffer would be
@@ -529,9 +556,11 @@ impl KeyboardState {
     }
 
     /// The keys that went down since this was last called, also those
-    /// that went up again since, the way `held_keys` has them.
-    pub fn take_pressed(&mut self) -> [u64; 8] {
-        std::mem::take(&mut self.pressed)
+    /// that went up again since, the way `held_keys` has them; and of
+    /// those, the ones that were up when they went down, without the
+    /// keyboard's repeats of a key held.
+    pub fn take_pressed(&mut self) -> ([u64; 8], [u64; 8]) {
+        (std::mem::take(&mut self.pressed), std::mem::take(&mut self.struck))
     }
 
     /// Whether a key went down since `take_pressed` was last called.
@@ -545,6 +574,9 @@ impl KeyboardState {
 
     fn set_held(&mut self, id: usize, down: bool) {
         if down {
+            if !self.is_held(id) {
+                self.struck[id / 64] |= 1 << (id % 64);
+            }
             self.held[id / 64] |= 1 << (id % 64);
             self.pressed[id / 64] |= 1 << (id % 64);
         } else {
@@ -790,8 +822,17 @@ pub fn drop_unseen_keys(bus: &mut Bus) {
 /// Let go of every key the machine holds, as the host takes the keyboard
 /// away: their break codes, and Shift, Ctrl and Alt up. The locks stay.
 pub fn release_all(bus: &mut Bus) {
+    release_all_but(bus, &[]);
+}
+
+/// `release_all`, but for the keys of `keep` (scan code, extended), which
+/// stay down without a break code. A front end calls it after a state
+/// replaced the machine (a rewind, a state loaded), whose keys are those
+/// held when the state was saved, with the keys the host holds now, and
+/// then presses those the state didn't hold.
+pub fn release_all_but(bus: &mut Bus, keep: &[(u8, bool)]) {
     for id in 0..512 {
-        if bus.kbd.is_held(id) {
+        if bus.kbd.is_held(id) && !keep.iter().any(|&(scan, extended)| key_id(scan, extended) == id) {
             key_event(bus, (id & 0x7F) as u8, id >= 256, false, None);
         }
     }
@@ -971,6 +1012,25 @@ pub fn lookup(name: &str) -> Option<PcKey> {
     KEYS.iter().find(|(n, _)| *n == lower).map(|(_, key)| *key)
 }
 
+/// Names of `KEYS` that another name of the same key stands for: the
+/// names a gamepad mapping is written with are DOS.YML's.
+const ALIASES: [&str; 11] =
+    ["return", "esc", "lshift", "shift", "rshift", "ctrl", "lctrl", "rctrl", "alt", "lalt", "ralt"];
+
+/// Every PC key, once each, by the name a gamepad mapping writes it with:
+/// `leftctrl` for left Ctrl, `escape` for Esc.
+pub fn key_names() -> impl Iterator<Item = &'static str> {
+    KEYS.iter().map(|(name, _)| *name).filter(|name| !ALIASES.contains(name) && *name != "grave")
+}
+
+/// The name of the key with set-1 scan code `scan` (an E0 key's if
+/// `extended`), as `key_names` has it.
+pub fn key_name(scan: u8, extended: bool) -> Option<&'static str> {
+    key_names().find(|name| {
+        lookup(name).is_some_and(|key| key.scan == scan && key.extended == extended)
+    })
+}
+
 /// Map a character to (key, needs_shift) for typing text.
 pub fn char_to_key(c: char) -> Option<(PcKey, bool)> {
     match c {
@@ -1078,6 +1138,7 @@ impl crate::savestate::State for KeyboardState {
         self.layout = Layout::by_code(&code).unwrap_or(self.layout);
         self.held.load(r)?;
         self.pressed = [0; 8];
+        self.struck = [0; 8];
         self.dead.load(r)?;
         self.windows.load(r)
     }

@@ -25,7 +25,7 @@ same ones and differ elsewhere.
 
 The scene uses `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
 drawn in software (checked at every stop), `pentium_ii`, 128 MB and
-`win32_trace=all`. 200000 cycles, from 1999-12-01 12:00:00. There is no
+`windows_call_log=all`. 200000 cycles, from 1999-12-01 12:00:00. There is no
 CD drive. The game tries twice to open an MCI device (`mciSendCommandA`
 with 0803h, MCI_OPEN), and both calls give 010Ah
 (`MCIERR_CANNOT_LOAD_DRIVER`), so this scene has no CD audio. It asks
@@ -60,10 +60,13 @@ of the last 13, which `compare.py` doesn't compare:
 
 - bed989ed gives 0 (`AVIERR_OK`).
 - 6ee0a342, which has #2454, gives 80044073h (`AVIERR_NODATA`).
+- 0954f501b, which has #3851, gives 8004406Dh (`AVIERR_FILEREAD`), as
+  Windows 98 SE gives for a start with no data after it in
+  `fixtures/probe-avi-read-convenient`.
 
-The other 196 give 0 on both builds. What the game does with the 13
-results isn't known. What real Windows 98 gives there isn't known
-either.
+The other 196 give 0 on these builds. What the game does with the 13
+results isn't known: the stops are the same with 80044073h and with
+8004406Dh.
 
 ## Scene: intro
 

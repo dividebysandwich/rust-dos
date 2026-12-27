@@ -1,0 +1,5 @@
+window made
+ExitWindowsEx(EWX_LOGOFF) called
+ExitWindowsEx returned 1, GetLastError 0
+20 s of messages later
+done

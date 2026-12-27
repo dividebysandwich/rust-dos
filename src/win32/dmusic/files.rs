@@ -6,7 +6,9 @@
 use super::guids::*;
 use super::riff::{self, Chunk, f64_at, i32_at, items, u16_at, u32_at};
 use super::style;
-use super::{DMUS_OBJ_CATEGORY, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc};
+use super::{
+    DMUS_OBJ_CATEGORY, DMUS_OBJ_CLASS, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc,
+};
 
 /// Ticks of a quarter note in music time (DMUS_PPQ).
 pub const PPQ: i32 = 768;
@@ -219,6 +221,23 @@ pub fn class_of(data: &[u8]) -> Option<[u8; 16]> {
     )
 }
 
+/// What the file says about an object of the requested class, without
+/// constructing its tracks or instruments.
+pub(super) fn describe(data: &[u8], class: &[u8; 16]) -> Option<Desc> {
+    let file_class = class_of(data)?;
+    if file_class != *class {
+        return None;
+    }
+    let mut desc = if data.starts_with(b"MThd") {
+        Desc::default()
+    } else {
+        description(&riff::parse(data)?)
+    };
+    desc.class = file_class;
+    desc.valid |= DMUS_OBJ_CLASS;
+    Some(desc)
+}
+
 /// How long the file at the start of `head` is, as far as the bytes
 /// there tell: `Ok` with its length, or `Err` with how many bytes have
 /// to be there before more is known, always more than there are. A RIFF
@@ -375,10 +394,14 @@ fn data_bytes(status: u8) -> usize {
 }
 
 /// A sequence track ("seqt"): its events ("evtl", DMUS_IO_SEQ_ITEM) and
-/// curves ("curl", DMUS_IO_CURVE_ITEM).
+/// curves ("curl", DMUS_IO_CURVE_ITEM). "seqt" is a plain chunk whose
+/// data is those two chunks, though only RIFF and LIST chunks have
+/// subchunks elsewhere (DirectX SDK, "Sequence Track Chunk"), so they
+/// are read from its data.
 fn seq_track(seqt: &Chunk) -> Vec<Timed> {
     let mut out = Vec::new();
-    if let Some(evtl) = seqt.find(b"evtl") {
+    let sub = |id: &[u8; 4]| riff::Chunks::new(seqt.data).find(|c| &c.id == id);
+    if let Some(evtl) = sub(b"evtl") {
         for i in items(evtl.data) {
             let (Some(mt), Some(duration), Some(pchannel), Some(offset)) =
                 (i32_at(i, 0), i32_at(i, 4), u32_at(i, 8), u16_at(i, 12))
@@ -406,7 +429,7 @@ fn seq_track(seqt: &Chunk) -> Vec<Timed> {
             out.push(Timed { mt, ev });
         }
     }
-    if let Some(curl) = seqt.find(b"curl") {
+    if let Some(curl) = sub(b"curl") {
         for i in items(curl.data) {
             curve(i, &mut out);
         }
@@ -420,28 +443,26 @@ const CURVE_CC: u8 = 4;
 const CURVE_MAT: u8 = 5;
 const CURVE_PAT: u8 = 6;
 const SHAPE_INSTANT: u8 = 1;
-/// DMUS_CURVE_RESET: the reset value is sent after the curve.
-const CURVE_RESET: u8 = 1;
 
 /// A curve (DMUS_IO_CURVE_ITEM) as the messages of its steps: the value
-/// goes from its start to its end in steps of a sixteenth of a beat.
+/// goes from its start to its end in steps of a sixteenth of a beat, and
+/// stays there. Its reset value (DMUS_CURVE_RESET) is set only by a flush
+/// or an invalidation within the reset duration (DirectX SDK,
+/// DMUS_IO_CURVE_ITEM and "Curves"), which the performance doesn't do
+/// (#4089). DMUS_CURVE_PMSG's and DMUS_CURVE_FLAGS' pages also say "when
+/// the time is reached", which no probe has settled yet.
 fn curve(i: &[u8], out: &mut Vec<Timed>) {
-    let (Some(start), Some(duration), Some(reset_after), Some(pchannel)) =
-        (i32_at(i, 0), i32_at(i, 4), i32_at(i, 8), u32_at(i, 12))
+    let (Some(start), Some(duration), Some(pchannel)) = (i32_at(i, 0), i32_at(i, 4), u32_at(i, 12))
     else {
         return;
     };
-    let (Some(offset), Some(from), Some(to), Some(reset)) =
-        (u16_at(i, 16), u16_at(i, 18), u16_at(i, 20), u16_at(i, 22))
-    else {
+    let (Some(offset), Some(from), Some(to)) = (u16_at(i, 16), u16_at(i, 18), u16_at(i, 20)) else {
         return;
     };
-    let (Some(&kind), Some(&shape), Some(&cc), Some(&flags)) =
-        (i.get(24), i.get(25), i.get(26), i.get(27))
-    else {
+    let (Some(&kind), Some(&shape), Some(&cc)) = (i.get(24), i.get(25), i.get(26)) else {
         return;
     };
-    let (from, to, reset) = (from as i16 as i32, to as i16 as i32, reset as i16 as i32);
+    let (from, to) = (from as i16 as i32, to as i16 as i32);
     let message = |v: i32| -> Option<Vec<u8>> {
         Some(match kind {
             CURVE_PB => {
@@ -469,16 +490,15 @@ fn curve(i: &[u8], out: &mut Vec<Timed>) {
             });
         }
     };
+    // The times saturate, as a file's times can be anything.
     if steps == 0 {
         push(start, to);
     } else {
         for s in 0..=steps {
             let v = from + (to - from) * s / steps;
-            push(start + duration * s / steps, v);
+            let at = i64::from(duration) * i64::from(s) / i64::from(steps);
+            push(start.saturating_add(at as i32), v);
         }
-    }
-    if flags & CURVE_RESET != 0 {
-        push(start + duration + reset_after.max(0), reset);
     }
 }
 
@@ -1047,6 +1067,49 @@ mod tests {
     }
 
     #[test]
+    fn a_sequence_tracks_notes_are_read_from_its_seqt_chunk() {
+        fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut out = id.to_vec();
+            out.extend((data.len() as u32).to_le_bytes());
+            out.extend(data);
+            if data.len() & 1 != 0 {
+                out.push(0);
+            }
+            out
+        }
+        // One DMUS_IO_SEQ_ITEM: a note at 768, 384 long, on performance
+        // channel 5, 10 ticks late.
+        let mut evtl = 20u32.to_le_bytes().to_vec();
+        for v in [768i32, 384, 5] {
+            evtl.extend(v.to_le_bytes());
+        }
+        evtl.extend(10i16.to_le_bytes());
+        evtl.extend([0x90, 60, 100, 0, 0, 0]);
+        let seqt = chunk(b"seqt", &chunk(b"evtl", &evtl));
+        let mut trkh = CLSID_SEQ_TRACK.0.to_vec();
+        trkh.extend(0u32.to_le_bytes());
+        trkh.extend(1u32.to_le_bytes());
+        trkh.extend(b"seqt");
+        trkh.extend([0; 4]);
+        let mut dmtk = b"DMTK".to_vec();
+        dmtk.extend(chunk(b"trkh", &trkh));
+        dmtk.extend(seqt);
+        let riff = chunk(b"RIFF", &dmtk);
+        let t = track(&riff::parse(&riff).unwrap()).unwrap();
+        assert_eq!(t.events.len(), 1);
+        assert_eq!(t.events[0].mt, 778);
+        assert!(matches!(
+            t.events[0].ev,
+            Ev::Note {
+                pchannel: 5,
+                note: 60,
+                velocity: 100,
+                duration: 384
+            }
+        ));
+    }
+
+    #[test]
     fn dls_patches_are_directmusic_patches() {
         assert_eq!(patch_of_locale(0x8000_0000, 25), 0x8000_0019);
         assert_eq!(patch_of_locale(0x0102, 5), 0x0001_0205);
@@ -1066,5 +1129,24 @@ mod tests {
         curve(&item, &mut out);
         assert_eq!(out.len(), 17);
         assert!(matches!(&out[16].ev, Ev::Midi { pchannel: 3, bytes } if *bytes == [0xB0, 7, 127]));
+    }
+
+    #[test]
+    fn a_curves_times_saturate() {
+        // A curve near the end of music time, as long as it can be: its
+        // steps stay at the end, and its reset flag sends nothing.
+        let mut item = Vec::new();
+        for v in [i32::MAX - 10, i32::MAX, i32::MAX, 3] {
+            item.extend(v.to_le_bytes());
+        }
+        for v in [0i16, 0, 127, 0] {
+            item.extend(v.to_le_bytes());
+        }
+        item.extend([CURVE_CC, 0, 7, 1]);
+        let mut out = Vec::new();
+        curve(&item, &mut out);
+        assert_eq!(out.len(), 65);
+        assert_eq!(out[0].mt, i32::MAX - 10);
+        assert!(out[1..].iter().all(|t| t.mt == i32::MAX));
     }
 }

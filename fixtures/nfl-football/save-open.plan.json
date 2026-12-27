@@ -1,0 +1,452 @@
+{
+ "cycles": 100000,
+ "start_time": "1995-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "depth8": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped"
+    ],
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp",
+     "activity.presents"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 13,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "shot": "file",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 40,
+     "y": 48
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "newgame",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 174,
+     "y": 229
+    }
+   ]
+  },
+  {
+   "ms": 23500,
+   "shot": "preseason",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 425,
+     "y": 205
+    }
+   ]
+  },
+  {
+   "ms": 25500,
+   "shot": "home",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 427,
+     "y": 142
+    }
+   ]
+  },
+  {
+   "ms": 27500,
+   "shot": "visitor",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 230,
+     "y": 216
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "raiders",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 427,
+     "y": 142
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ba478b121786c44a507b6815",
+     "label": "stadium",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "stadium",
+    "ms": 500,
+    "limit_ms": 60000
+   },
+   "shot": "stadium",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 595,
+     "y": 404
+    },
+    {
+     "type": "wait_frame",
+     "hash": "9967a16ab8716c0aa4f96bbf",
+     "label": "cointoss",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "cointoss",
+    "ms": 400,
+    "limit_ms": 90000
+   },
+   "shot": "cointoss"
+  },
+  {
+   "after": {
+    "wait": "cointoss",
+    "ms": 2000,
+    "limit_ms": 92000
+   },
+   "shot": "defend",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 290,
+     "y": 404
+    },
+    {
+     "type": "wait_frame",
+     "hash": "097a303dfeff928f127faf9b",
+     "label": "dialog1",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "dialog1",
+    "ms": 400,
+    "limit_ms": 96000
+   },
+   "shot": "offense",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 532,
+     "y": 66
+    },
+    {
+     "type": "wait_frame",
+     "hash": "38e6fd2724c5659b07162aaa",
+     "label": "field",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "field",
+    "ms": 400,
+    "limit_ms": 120000
+   },
+   "shot": "field",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 13,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "field",
+    "ms": 1400,
+    "limit_ms": 121000
+   },
+   "shot": "filemenu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 48,
+     "y": 100
+    },
+    {
+     "type": "wait_frame",
+     "hash": "41dca2001d6d805953454d17",
+     "label": "saveas",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "saveas",
+    "ms": 400,
+    "limit_ms": 150000
+   },
+   "shot": "saveas",
+   "input": [
+    {
+     "type": "type",
+     "text": "fixture"
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 162
+    },
+    {
+     "type": "wait_frame",
+     "hash": "05fd9efe77fd790166dd38d2",
+     "label": "saved",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "saved",
+    "ms": 400,
+    "limit_ms": 180000
+   },
+   "shot": "saved",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 13,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "saved",
+    "ms": 1400,
+    "limit_ms": 181000
+   },
+   "shot": "filemenu2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 42,
+     "y": 66
+    },
+    {
+     "type": "wait_frame",
+     "hash": "19282a4ea6c18584800ca22a",
+     "label": "open",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "open",
+    "ms": 400,
+    "limit_ms": 210000
+   },
+   "shot": "open",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 268,
+     "y": 156
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "open",
+    "ms": 1400,
+    "limit_ms": 211000
+   },
+   "shot": "picked",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 428,
+     "y": 143
+    },
+    {
+     "type": "wait_frame",
+     "hash": "53b376e8a38c5a0b3a9ccc65",
+     "label": "dialog2",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "dialog2",
+    "ms": 400,
+    "limit_ms": 214000
+   },
+   "shot": "opened",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 532,
+     "y": 66
+    },
+    {
+     "type": "wait_frame",
+     "hash": "51b4c47c86afaade44dd3b18",
+     "label": "field2",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "field2",
+    "ms": 400,
+    "limit_ms": 240000
+   },
+   "shot": "field2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 13,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "field2",
+    "ms": 1400,
+    "limit_ms": 241000
+   },
+   "shot": "filemenu3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 36,
+     "y": 126
+    },
+    {
+     "type": "wait_frame",
+     "hash": "3985f4ebe5bae526f7795466",
+     "label": "exitask",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "exitask",
+    "ms": 400,
+    "limit_ms": 270000
+   },
+   "shot": "exitask",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 278,
+     "y": 268
+    },
+    {
+     "type": "wait_frame",
+     "hash": "6183845a8d06846a3ac0ee7b",
+     "label": "savegame",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "savegame",
+    "ms": 400,
+    "limit_ms": 300000
+   },
+   "shot": "savegame",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 287,
+     "y": 268
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8bc9e31a274bdcc67e61ceae",
+     "label": "prompt",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "prompt",
+    "ms": 1000,
+    "limit_ms": 330000
+   },
+   "shot": "prompt"
+  }
+ ]
+}

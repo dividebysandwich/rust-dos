@@ -1,0 +1,129 @@
+GetVersion C0000A04, process heap 00410000
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+windowed
+surface 320x240, pitch 320: at 00410080, region 00410000 of 110000h bytes, 80h into it (the process heap's handle is in it); writable: 80h in front, 380h after
+  a row in front doesn't fit
+surface 640x480, pitch 640: at 00422C88, region 00410000 of 110000h bytes, 12C88h into it (the process heap's handle is in it); writable: 12C88h in front, 378h after
+  a write to the 280h bytes in front: done
+surface 16x16, pitch 16: at 00510010, region 00410000 of 110000h bytes, 100010h into it (the process heap's handle is in it); writable: 10h in front, EF0h after
+  a write to the 10h bytes in front: done
+surface 320x240, pitch 320: at 0046DC98, region 00410000 of 110000h bytes, 5DC98h into it (the process heap's handle is in it); writable: 5DC98h in front, 768h after
+  a write to the 140h bytes in front: done
+surface 1024x768, pitch 1024: at 00650010, region 00650000 of 400000h bytes, 10h into it; writable: 10h in front, FF0h after
+  a row in front doesn't fit
+surface 33x17, pitch 40: at 00510120, region 00410000 of 110000h bytes, 100120h into it (the process heap's handle is in it); writable: 120h in front, C38h after
+  a write to the 28h bytes in front: done
+surface 1600x1200, pitch 1600: at 00710020, region 00650000 of 400000h bytes, C0020h into it; writable: C0020h in front, 3E0h after
+  a write to the 640h bytes in front: done
+surface 320x240, pitch 320: at 004808A0, region 00410000 of 110000h bytes, 708A0h into it (the process heap's handle is in it); writable: 708A0h in front, B60h after
+  a write to the 140h bytes in front: done
+HeapAlloc of 12C08h: at 004934A8, region 00410000 of 110000h bytes, 834A8h into it (the process heap's handle is in it); writable: 834A8h in front, F50h after
+HeapAlloc of 4B008h: at 004A60B4, region 00410000 of 110000h bytes, 960B4h into it (the process heap's handle is in it); writable: 960B4h in front, F44h after
+HeapAlloc of 108h: at 005103CC, region 00410000 of 110000h bytes, 1003CCh into it (the process heap's handle is in it); writable: 3CCh in front, B2Ch after
+HeapAlloc of 12C08h: at 004F10C0, region 00410000 of 110000h bytes, E10C0h into it (the process heap's handle is in it); writable: E10C0h in front, 338h after
+HeapAlloc of C0008h: at 008E4C24, region 00650000 of 400000h bytes, 294C24h into it; writable: 294C24h in front, 3D4h after
+HeapAlloc of 2B0h: at 005104D8, region 00410000 of 110000h bytes, 1004D8h into it (the process heap's handle is in it); writable: 4D8h in front, 878h after
+HeapAlloc of 1D4C08h: at 00A5000C, region 00A50000 of 400000h bytes, Ch into it; writable: Ch in front, 3ECh after
+HeapAlloc of 12C08h: at 009A4C30, region 00650000 of 400000h bytes, 354C30h into it; writable: 354C30h in front, 7C8h after
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+after 32 blocks of 4000 bytes
+surface 320x240, pitch 320: at 0042C610, region 00410000 of 110000h bytes, 1C610h into it (the process heap's handle is in it); writable: 1C610h in front, DF0h after
+  a write to the 140h bytes in front: done
+surface 640x480, pitch 640: at 0043F220, region 00410000 of 110000h bytes, 2F220h into it (the process heap's handle is in it); writable: 2F220h in front, DE0h after
+  a write to the 280h bytes in front: done
+surface 16x16, pitch 16: at 0048A228, region 00410000 of 110000h bytes, 7A228h into it (the process heap's handle is in it); writable: 7A228h in front, CD8h after
+  a write to the 10h bytes in front: done
+surface 320x240, pitch 320: at 0048A338, region 00410000 of 110000h bytes, 7A338h into it (the process heap's handle is in it); writable: 7A338h in front, C8h after
+  a write to the 140h bytes in front: done
+surface 1024x768, pitch 1024: at 00650010, region 00650000 of 400000h bytes, 10h into it; writable: 10h in front, FF0h after
+  a row in front doesn't fit
+surface 33x17, pitch 40: at 0049CF40, region 00410000 of 110000h bytes, 8CF40h into it (the process heap's handle is in it); writable: 8CF40h in front, E18h after
+  a write to the 28h bytes in front: done
+surface 1600x1200, pitch 1600: at 00710020, region 00650000 of 400000h bytes, C0020h into it; writable: C0020h in front, 3E0h after
+  a write to the 640h bytes in front: done
+surface 320x240, pitch 320: at 0049D1F8, region 00410000 of 110000h bytes, 8D1F8h into it (the process heap's handle is in it); writable: 8D1F8h in front, 208h after
+  a write to the 140h bytes in front: done
+HeapAlloc of 12C08h: at 004AFDFC, region 00410000 of 110000h bytes, 9FDFCh into it (the process heap's handle is in it); writable: 9FDFCh in front, 5FCh after
+HeapAlloc of 4B008h: at 004C2A08, region 00410000 of 110000h bytes, B2A08h into it (the process heap's handle is in it); writable: B2A08h in front, 5F0h after
+HeapAlloc of 108h: at 0050DA14, region 00410000 of 110000h bytes, FDA14h into it (the process heap's handle is in it); writable: FDA14h in front, 4E4h after
+HeapAlloc of 12C08h: at 008E4C24, region 00650000 of 400000h bytes, 294C24h into it; writable: 294C24h in front, 7D4h after
+HeapAlloc of C0008h: at 008F7830, region 00650000 of 400000h bytes, 2A7830h into it; writable: 2A7830h in front, 7C8h after
+HeapAlloc of 2B0h: at 0050DB20, region 00410000 of 110000h bytes, FDB20h into it (the process heap's handle is in it); writable: FDB20h in front, 230h after
+HeapAlloc of 1D4C08h: at 00A5000C, region 00A50000 of 400000h bytes, Ch into it; writable: Ch in front, 3ECh after
+HeapAlloc of 12C08h: at 009B783C, region 00650000 of 400000h bytes, 36783Ch into it; writable: 36783Ch in front, BBCh after
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+SetCooperativeLevel 00000000
+SetDisplayMode 640x480x16 00000000
+full screen
+surface 320x240, pitch 640: at 0042C610, region 00410000 of 110000h bytes, 1C610h into it (the process heap's handle is in it); writable: 1C610h in front, 1F0h after
+  a write to the 280h bytes in front: done
+surface 640x480, pitch 1280: at 00451E20, region 00410000 of 110000h bytes, 41E20h into it (the process heap's handle is in it); writable: 41E20h in front, 1E0h after
+  a write to the 500h bytes in front: done
+surface 16x16, pitch 32: at 004E7E28, region 00410000 of 110000h bytes, D7E28h into it (the process heap's handle is in it); writable: D7E28h in front, FD8h after
+  a write to the 20h bytes in front: done
+surface 320x240, pitch 640: at 004E8038, region 00410000 of 110000h bytes, D8038h into it (the process heap's handle is in it); writable: D8038h in front, 7C8h after
+  a write to the 280h bytes in front: done
+surface 1024x768, pitch 2048: at 00650010, region 00650000 of 400000h bytes, 10h into it; writable: 10h in front, FF0h after
+  a row in front doesn't fit
+surface 33x17, pitch 72: at 0050D840, region 00410000 of 110000h bytes, FD840h into it (the process heap's handle is in it); writable: FD840h in front, 2F8h after
+  a write to the 48h bytes in front: done
+surface 1600x1200, pitch 3200: at 00A50010, region 00A50000 of 400000h bytes, 10h into it; writable: 10h in front, 7F0h after
+  a row in front doesn't fit
+surface 320x240, pitch 640: at 00DF9820, region 00A50000 of 400000h bytes, 3A9820h into it; writable: 3A9820h in front, FE0h after
+  a write to the 280h bytes in front: done
+HeapAlloc of 25808h: at 00E1F024, region 00A50000 of 400000h bytes, 3CF024h into it; writable: 3CF024h in front, 7D4h after
+HeapAlloc of 96008h: at 007D0018, region 00650000 of 400000h bytes, 180018h into it; writable: 180018h in front, FE0h after
+HeapAlloc of 208h: at 0050DD10, region 00410000 of 110000h bytes, FDD10h into it (the process heap's handle is in it); writable: FDD10h in front, E8h after
+HeapAlloc of 25808h: at 00866024, region 00650000 of 400000h bytes, 216024h into it; writable: 216024h in front, 7D4h after
+HeapAlloc of 180008h: at 0088B830, region 00650000 of 400000h bytes, 23B830h into it; writable: 23B830h in front, 7C8h after
+HeapAlloc of 4D0h: at 0050DF1C, region 00410000 of 110000h bytes, FDF1Ch into it (the process heap's handle is in it); writable: FDF1Ch in front, C14h after
+HeapAlloc of 3A9808h: at 00E5000C, region 00E50000 of 400000h bytes, Ch into it; writable: Ch in front, 7ECh after
+HeapAlloc of 25808h: at 00A0B83C, region 00650000 of 400000h bytes, 3BB83Ch into it; writable: 3BB83Ch in front, FBCh after
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+Release 0
+HeapFree 1
+done

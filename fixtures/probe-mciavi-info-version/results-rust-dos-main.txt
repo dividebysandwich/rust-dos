@@ -1,0 +1,21 @@
+info avivideo version                = 259 "" The driver cannot recognize the specified command parameter.
+info avivideo product                = 0 "Built-in Windows AVI video" 
+open avivideo                        = 0 "1" 
+info avivideo version                = 259 "" The driver cannot recognize the specified command parameter.
+info avivideo product                = 0 "Built-in Windows AVI video" 
+info avivideo file                   = 0 "" 
+info avivideo window text            = 259 "" The driver cannot recognize the specified command parameter.
+info avivideo usage                  = 259 "" The driver cannot recognize the specified command parameter.
+info avivideo upc                    = 273 "" The specified command requires a parameter. Please supply one.
+info avivideo identity               = 273 "" The specified command requires a parameter. Please supply one.
+close avivideo                       = 0 "" 
+open avivideo alias v                = 0 "1" 
+info v version                       = 259 "" The driver cannot recognize the specified command parameter.
+close v                              = 0 "" 
+info digitalvideo version            = 259 "" The driver cannot recognize the specified command parameter.
+info waveaudio version               = 259 "" The driver cannot recognize the specified command parameter.
+info waveaudio product               = 0 "Built-in Windows sound" 
+info sequencer version               = 259 "" The driver cannot recognize the specified command parameter.
+info cdaudio version                 = 259 "" The driver cannot recognize the specified command parameter.
+info cdaudio product                 = 266 "" There is an undetectable problem in loading the specified device driver.
+done

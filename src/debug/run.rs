@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -60,10 +61,25 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
             })
         })
         .collect();
+    let look_wait = cpu.bus.audio_feed.looks.longest_wait();
     json!({
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
         "dry_checks": cpu.bus.audio_underruns,
+        // The pumps that dropped sound that came too late for the queue,
+        // after a slow frame, and how much they dropped.
+        "drops": host.drops().0,
+        "dropped_ms": queue_ms(host.drops().1 as usize),
+        // The batches `soundguard` slowed down for their sound to come in
+        // time, and the emulated time the program lost to it.
+        "held_batches": cpu.bus.audio_feed.held.batches,
+        "held_ms": cpu.bus.audio_feed.held.time.as_millis() as u64,
+        // The longest a look at the sound inside a frame waited after it
+        // was due (`soundwatch`), and how late the helper thread asked for
+        // one at most.
+        "look_wait_ms": look_wait.time.as_secs_f64() * 1000.0,
+        "look_wait_emulated_ns": look_wait.emulated_ns,
+        "look_late_ms": cpu.bus.audio_feed.looks.helper_late().as_secs_f64() * 1000.0,
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),
@@ -116,9 +132,10 @@ impl DebugHub {
         // A save state or speed request is carried out by the front end
         // after this, before any request behind it, so that requests take
         // effect in the order they came: those behind it wait a frame. After
-        // a quit nothing more is carried out.
+        // a quit nothing more is carried out. The request that ended the
+        // front end's wait for one (`wait_for_request`) came first.
         while self.state_requests.is_empty() && self.speed_requests.is_empty() && self.quit.is_none() {
-            let Ok(req) = rx.try_recv() else { break };
+            let Some(req) = self.woken.take().or_else(|| rx.try_recv().ok()) else { break };
             self.handle(cpu, req);
         }
         self.rx = Some(rx);
@@ -143,6 +160,26 @@ impl DebugHub {
                 "frame": {"width": mode.1.0, "height": mode.1.1},
             }));
             self.last_mode = Some(mode);
+        }
+    }
+
+    /// Wait up to `timeout` for the server's next request, which the next
+    /// `poll` takes first. An unpaced run's frame of a paused machine waits
+    /// here (`Pacer::wait_for_next_frame`), so that a script's request is
+    /// taken at once, and the front end sleeps rather than spins while
+    /// none comes. With a request already in hand it returns at once;
+    /// without a server, or once it has gone, it sleeps for `timeout`.
+    pub fn wait_for_request(&mut self, timeout: Duration) {
+        if self.woken.is_some() {
+            return;
+        }
+        let start = Instant::now();
+        match self.rx.as_ref().map(|rx| rx.recv_timeout(timeout)) {
+            Some(Ok(req)) => self.woken = Some(req),
+            Some(Err(mpsc::RecvTimeoutError::Timeout)) => {}
+            None | Some(Err(mpsc::RecvTimeoutError::Disconnected)) => {
+                std::thread::sleep(timeout.saturating_sub(start.elapsed()))
+            }
         }
     }
 
@@ -189,6 +226,7 @@ impl DebugHub {
             // on where the host's frames end.
             || (self.deterministic.is_none() && self.wants_address())
             || self.capture.as_ref().is_some_and(|c| c.active())
+            || self.coverage.enabled
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -286,6 +324,15 @@ impl DebugHub {
             && capture.active()
         {
             capture.before_exec(cpu);
+        }
+
+        if self.coverage.records(cpu.cr3) {
+            let cs = cpu.seg_cache(crate::cpu::Seg::CS);
+            let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
+            self.coverage.record(cs.base.wrapping_add(cpu.eip()), || {
+                let (bytes, len) = instruction_bytes(cpu, phys_ip, ram);
+                super::trace::instruction_len(&bytes[..len], code32, cpu.pm())
+            });
         }
 
         if self.tracing_now {
@@ -499,10 +546,13 @@ impl DebugHub {
     pub(super) fn stats_json(&self, cpu: &Cpu) -> Value {
         let cap = cpu.bus.frame_cap.get().counters();
         let calls = cpu.bus.win32.call_counts;
+        let (free_folders, free_stats, free_host_stats, free_host_listings) =
+            cpu.bus.disk.free_space_work();
+        let (host_stats, host_listings) = rust_dos::hostfs::host_calls();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
-            const NAMES: [&str; 16] = [
+            const NAMES: [&str; 17] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
-                "after", "next_page", "env", "far_env",
+                "after", "next_page", "env", "far_env", "stack_top",
             ];
             let mut map = serde_json::Map::new();
             for (k, name) in NAMES.iter().enumerate().skip(1) {
@@ -530,7 +580,13 @@ impl DebugHub {
                 "load_seg": c.load_seg,
                 "lar": c.lar,
                 "smc_check": c.smc_check,
+                "win32": c.win32,
+                "win32_left": c.win32_left,
+                "win32_direct": c.win32_direct,
+                "win32_declined": c.win32_declined,
                 "fpu": c.fpu,
+                "sum_patches": c.sum_patches,
+                "sums_left": c.sums_left,
             })
         }
         let st = &self.stats;
@@ -540,18 +596,32 @@ impl DebugHub {
             // the instructions now.
             "core": cpu.core.name(),
             "recompiler": cpu.dynamic_active(),
+            // `cycles=auto`: measurements behind right after a state loaded
+            // or the machine entered or left protected mode, which set no
+            // limit on the speed (`FRESH`); limits set from falling behind,
+            // limits a trial ended whole, and trials that failed (`KEPT_UP`).
+            "auto": {
+                "fresh_lags": cpu.bus.activity.fresh_lags,
+                "limits": cpu.bus.activity.limits.0,
+                "limit_lifts": cpu.bus.activity.limits.1,
+                "limit_fails": cpu.bus.activity.limits.2,
+            },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
-            // their interpreter handlers), blocks translated now, their
-            // host code and the links between them, flushes of all of it,
-            // blocks entered from the execution loop and the instructions
-            // the translated code ran, and blocks that stopped at once for
+            // their interpreter handlers), the instructions decoded for
+            // them and the block starts looked at for where they stop
+            // (`Engine::stop_for`), blocks translated now, their host code
+            // and the links between them, flushes of all of it, blocks
+            // entered from the execution loop and the instructions the
+            // translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,
                 "native": d.native,
+                "decoded": d.decoded,
+                "scanned": d.scanned,
                 "live_blocks": d.live_blocks,
                 "code_bytes": d.code_bytes,
                 "links": d.links,
@@ -612,6 +682,13 @@ impl DebugHub {
             // Guest instructions per wall-clock second, as the program sees it.
             "emulated_mips": (st.emulated_mips * 100.0).round() / 100.0,
             "decode_cache_hit_rate": (st.cache_hit_rate * 10000.0).round() / 10000.0,
+            // Frames whose time blocked in the host's file reads and opens
+            // `cycles=auto` left out of its estimate of the host, and that
+            // time in ms, since start (`Pacer::leave_out_blocked`).
+            "host_blocked": {
+                "frames": cpu.bus.host_blocked.frames,
+                "ms": (cpu.bus.host_blocked.time.as_secs_f64() * 1e4).round() / 10.0,
+            },
             "instructions": st.total_executed,
             "fps": (self.fps * 10.0).round() / 10.0,
             // The Stats page's numbers over the last quarter second, and
@@ -681,6 +758,24 @@ impl DebugHub {
                 "device_reads": calls.device_reads,
                 "device_polls": calls.device_polls,
             },
+            // The work of counting a folder drive's free space since the
+            // emulator started: the host folders listed and counted, and
+            // the files whose size took a stat instead of coming with
+            // their folder's listing, and the host's own path stats and
+            // listings that counting the folders made.
+            "free_space": {
+                "folders": free_folders,
+                "stats": free_stats,
+                "host_stats": free_host_stats,
+                "host_listings": free_host_listings,
+            },
+            // The host's own file calls on the machine's thread since it
+            // started (`hostfs::host_calls`): the paths statted, and the
+            // folders listed. An open file's own stat isn't counted.
+            "host_files": {
+                "stats": host_stats,
+                "listings": host_listings,
+            },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).
             "fps_cap": {
@@ -713,8 +808,17 @@ impl DebugHub {
 
     /// Whether `capture_frame` wants to see the composited frame this frame.
     pub fn wants_frame(&self) -> bool {
-        !self.frame_waiters.is_empty()
-            || self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+        !self.frame_waiters.is_empty() || self.wants_stream()
+    }
+
+    fn wants_stream(&self) -> bool {
+        self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+    }
+
+    /// Whether it wants the frame itself, and not only the window's
+    /// picture of it (`shader=true`), which can come from the GPU's copy.
+    pub fn wants_plain_frame(&self) -> bool {
+        self.frame_waiters.iter().any(|(shader, _, _)| !shader) || self.wants_stream()
     }
 
     pub fn wants_shader_frame(&self) -> bool {

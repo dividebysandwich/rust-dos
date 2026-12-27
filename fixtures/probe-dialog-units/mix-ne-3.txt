@@ -1,0 +1,13 @@
+exe 277x41 Helv lf=MS Sans Serif,-11,700,0,0,0,0,0,0 face=MS Sans Serif,700,0,0 overhang=1 point=9,17,376 extent=9,17,376 stock=other
+dll 277x41 Helv lf=MS Sans Serif,-11,700,0,0,0,0,0,0 face=MS Sans Serif,700,0,0 overhang=1 point=9,17,376 extent=9,17,376 stock=other
+exe 316x50 Arial Cyr lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 extent=8,16,429 stock=system
+stock lf=System,16,700,0,1,2,2,34,0 face=System,700,0,0 overhang=0 point=8,16,429 extent=8,16,429 stock=system
+direct lf=MS Sans Serif,-11,400,0,0,0,0,0,0 face=MS Sans Serif,400,0,0 overhang=0 point=7,14,323 extent=7,14,323 stock=other
+direct lf=MS Sans Serif,-11,700,0,0,0,0,0,0 face=MS Sans Serif,700,0,0 overhang=1 point=9,17,376 extent=9,17,376 stock=other
+direct lf=MS Sans Serif,-11,300,0,0,0,0,0,1 face=MS Sans Serif,400,1,0 overhang=6 point=13,20,329 extent=13,20,329 stock=other
+direct lf=Arial,-11,300,0,0,0,0,0,0 face=Arial,400,0,0 overhang=0 point=8,16,322 extent=8,16,322 stock=other
+direct lf=Arial,-11,700,0,0,0,0,0,1 face=Arial,700,255,0 overhang=0 point=8,16,362 extent=8,16,362 stock=other
+direct lf=Arial,-16,900,0,0,0,0,0,1 face=Arial,1000,255,0 overhang=1 point=14,27,563 extent=14,27,563 stock=other
+direct lf=System,-11,400,0,0,0,0,0,1 face=System,700,1,0 overhang=7 point=15,23,436 extent=15,23,436 stock=other
+direct lf=Arial Cyr,-11,400,0,0,0,0,0,0 face=Times New Roman,400,0,0 overhang=0 point=8,16,325 extent=8,16,325 stock=other
+done

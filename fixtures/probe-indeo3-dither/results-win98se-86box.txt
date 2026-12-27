@@ -1,0 +1,189 @@
+LoadLibrary ok, input open
+film: 268 by 172, 50 frames
+  GET_PALETTE 0
+  BEGIN 0 0 0
+  frame 0: 4343 bytes, 0 0 0
+  frame 1: 6488 bytes, 0 0 0
+  frame 2: 20351 bytes, 0 0 0
+  frame 3: 13512 bytes, 0 0 0
+  frame 4: 11396 bytes, 0 0 0
+  frame 5: 9304 bytes, 0 0 0
+  frame 6: 9380 bytes, 0 0 0
+  frame 7: 9272 bytes, 0 0 0
+  frame 8: 11288 bytes, 0 0 0
+  frame 9: 9416 bytes, 0 0 0
+  frame 10: 9444 bytes, 0 0 0
+  frame 11: 7348 bytes, 0 0 0
+  frame 12: 9412 bytes, 0 0 0
+  frame 13: 9300 bytes, 0 0 0
+  frame 14: 9344 bytes, 0 0 0
+  frame 15: 9252 bytes, 0 0 0
+  frame 16: 11408 bytes, 0 0 0
+  frame 17: 11279 bytes, 0 0 0
+  frame 18: 9416 bytes, 0 0 0
+  frame 19: 11408 bytes, 0 0 0
+  frame 20: 11412 bytes, 0 0 0
+  frame 21: 11436 bytes, 0 0 0
+  frame 22: 20343 bytes, 0 0 0
+  frame 23: 13316 bytes, 0 0 0
+  frame 24: 11468 bytes, 0 0 0
+  frame 25: 9268 bytes, 0 0 0
+  frame 26: 9332 bytes, 0 0 0
+  frame 27: 7352 bytes, 0 0 0
+  frame 28: 9380 bytes, 0 0 0
+  frame 29: 9340 bytes, 0 0 0
+  frame 30: 9296 bytes, 0 0 0
+  frame 31: 9440 bytes, 0 0 0
+  frame 32: 9420 bytes, 0 0 0
+  frame 33: 9440 bytes, 0 0 0
+  frame 34: 11456 bytes, 0 0 0
+  frame 35: 11428 bytes, 0 0 0
+  frame 36: 11336 bytes, 0 0 0
+  frame 37: 9451 bytes, 0 0 0
+  frame 38: 9392 bytes, 0 0 0
+  frame 39: 11388 bytes, 0 0 0
+  frame 40: 11488 bytes, 0 0 0
+  frame 41: 11492 bytes, 0 0 0
+  frame 42: 9232 bytes, 0 0 0
+  frame 43: 9416 bytes, 0 0 0
+  frame 44: 7244 bytes, 0 0 0
+  frame 45: 9364 bytes, 0 0 0
+  frame 46: 7364 bytes, 0 0 0
+  frame 47: 9356 bytes, 0 0 0
+  frame 48: 9344 bytes, 0 0 0
+  frame 49: 9296 bytes, 0 0 0
+film: 268 by 172, 50 frames
+  GET_PALETTE 0
+  BEGIN 0 0 0
+  frame 0: 3395 bytes, 0 0 0
+  frame 1: 5900 bytes, 0 0 0
+  frame 2: 6031 bytes, 0 0 0
+  frame 3: 2032 bytes, 0 0 0
+  frame 4: 4300 bytes, 0 0 0
+  frame 5: 2492 bytes, 0 0 0
+  frame 6: 5228 bytes, 0 0 0
+  frame 7: 3136 bytes, 0 0 0
+  frame 8: 4892 bytes, 0 0 0
+  frame 9: 2964 bytes, 0 0 0
+  frame 10: 5068 bytes, 0 0 0
+  frame 11: 3324 bytes, 0 0 0
+  frame 12: 3956 bytes, 0 0 0
+  frame 13: 3004 bytes, 0 0 0
+  frame 14: 5312 bytes, 0 0 0
+  frame 15: 3204 bytes, 0 0 0
+  frame 16: 5884 bytes, 0 0 0
+  frame 17: 5679 bytes, 0 0 0
+  frame 18: 2232 bytes, 0 0 0
+  frame 19: 3384 bytes, 0 0 0
+  frame 20: 2412 bytes, 0 0 0
+  frame 21: 3604 bytes, 0 0 0
+  frame 22: 2888 bytes, 0 0 0
+  frame 23: 5400 bytes, 0 0 0
+  frame 24: 4104 bytes, 0 0 0
+  frame 25: 5788 bytes, 0 0 0
+  frame 26: 6536 bytes, 0 0 0
+  frame 27: 6776 bytes, 0 0 0
+  frame 28: 4852 bytes, 0 0 0
+  frame 29: 5800 bytes, 0 0 0
+  frame 30: 5608 bytes, 0 0 0
+  frame 31: 6488 bytes, 0 0 0
+  frame 32: 7963 bytes, 0 0 0
+  frame 33: 4992 bytes, 0 0 0
+  frame 34: 6572 bytes, 0 0 0
+  frame 35: 8844 bytes, 0 0 0
+  frame 36: 13876 bytes, 0 0 0
+  frame 37: 13608 bytes, 0 0 0
+  frame 38: 14048 bytes, 0 0 0
+  frame 39: 12552 bytes, 0 0 0
+  frame 40: 13148 bytes, 0 0 0
+  frame 41: 11096 bytes, 0 0 0
+  frame 42: 11312 bytes, 0 0 0
+  frame 43: 9328 bytes, 0 0 0
+  frame 44: 11388 bytes, 0 0 0
+  frame 45: 9240 bytes, 0 0 0
+  frame 46: 9324 bytes, 0 0 0
+  frame 47: 13495 bytes, 0 0 0
+  frame 48: 9328 bytes, 0 0 0
+  frame 49: 9432 bytes, 0 0 0
+film: 268 by 172, 50 frames
+  GET_PALETTE 0
+  BEGIN 0 0 0
+  frame 0: 4691 bytes, 0 0 0
+  frame 1: 5124 bytes, 0 0 0
+  frame 2: 5663 bytes, 0 0 0
+  frame 3: 3692 bytes, 0 0 0
+  frame 4: 5260 bytes, 0 0 0
+  frame 5: 5524 bytes, 0 0 0
+  frame 6: 6716 bytes, 0 0 0
+  frame 7: 5912 bytes, 0 0 0
+  frame 8: 7580 bytes, 0 0 0
+  frame 9: 6772 bytes, 0 0 0
+  frame 10: 8008 bytes, 0 0 0
+  frame 11: 7444 bytes, 0 0 0
+  frame 12: 8236 bytes, 0 0 0
+  frame 13: 7192 bytes, 0 0 0
+  frame 14: 8124 bytes, 0 0 0
+  frame 15: 6932 bytes, 0 0 0
+  frame 16: 8272 bytes, 0 0 0
+  frame 17: 6795 bytes, 0 0 0
+  frame 18: 5716 bytes, 0 0 0
+  frame 19: 6912 bytes, 0 0 0
+  frame 20: 7192 bytes, 0 0 0
+  frame 21: 8276 bytes, 0 0 0
+  frame 22: 7588 bytes, 0 0 0
+  frame 23: 8776 bytes, 0 0 0
+  frame 24: 7804 bytes, 0 0 0
+  frame 25: 8696 bytes, 0 0 0
+  frame 26: 7892 bytes, 0 0 0
+  frame 27: 8332 bytes, 0 0 0
+  frame 28: 7736 bytes, 0 0 0
+  frame 29: 8736 bytes, 0 0 0
+  frame 30: 7848 bytes, 0 0 0
+  frame 31: 8696 bytes, 0 0 0
+  frame 32: 6987 bytes, 0 0 0
+  frame 33: 6032 bytes, 0 0 0
+  frame 34: 6860 bytes, 0 0 0
+  frame 35: 6772 bytes, 0 0 0
+  frame 36: 7864 bytes, 0 0 0
+  frame 37: 7156 bytes, 0 0 0
+  frame 38: 8352 bytes, 0 0 0
+  frame 39: 7444 bytes, 0 0 0
+  frame 40: 8592 bytes, 0 0 0
+  frame 41: 7588 bytes, 0 0 0
+  frame 42: 8980 bytes, 0 0 0
+  frame 43: 6763 bytes, 0 0 0
+  frame 44: 5580 bytes, 0 0 0
+  frame 45: 6896 bytes, 0 0 0
+  frame 46: 6416 bytes, 0 0 0
+  frame 47: 7984 bytes, 0 0 0
+  frame 48: 7436 bytes, 0 0 0
+  frame 49: 8064 bytes, 0 0 0
+synthetic: COMPRESS_GET_FORMAT 0, COMPRESS_BEGIN 0
+  COMPRESS 0: 0, 10379 bytes
+  COMPRESS 1: 0, 11855 bytes
+  COMPRESS 2: 0, 11027 bytes
+  COMPRESS 3: 0, 8211 bytes
+  COMPRESS 4: 0, 8067 bytes
+  COMPRESS 5: 0, 9347 bytes
+  COMPRESS 6: 0, 7043 bytes
+  COMPRESS 7: 0, 6923 bytes
+  COMPRESS 8: 0, 9843 bytes
+  COMPRESS 9: 0, 8403 bytes
+  COMPRESS 10: 0, 8711 bytes
+  COMPRESS 11: 0, 10799 bytes
+film: 320 by 240, 12 frames
+  GET_PALETTE 0
+  BEGIN 0 0 0
+  frame 0: 10379 bytes, 0 0 0
+  frame 1: 11855 bytes, 0 0 0
+  frame 2: 11027 bytes, 0 0 0
+  frame 3: 8211 bytes, 0 0 0
+  frame 4: 8067 bytes, 0 0 0
+  frame 5: 9347 bytes, 0 0 0
+  frame 6: 7043 bytes, 0 0 0
+  frame 7: 6923 bytes, 0 0 0
+  frame 8: 9843 bytes, 0 0 0
+  frame 9: 8403 bytes, 0 0 0
+  frame 10: 8711 bytes, 0 0 0
+  frame 11: 10799 bytes, 0 0 0
+done

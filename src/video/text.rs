@@ -316,78 +316,133 @@ pub fn render(
     y_max: usize,
     vram: &[u8],
 ) {
-    let vga = &bus.vga;
-    let blinks = vga.blinks();
-    let blink_on = vga.blink_on();
-    let colors: [(u8, u8, u8); 16] = match *vga.adapter {
-        // Mode Control bit 3 turns the CGA's picture off.
-        Adapter::Cga if !vga.cga_video_enabled() => return,
-        Adapter::Hercules if !vga.herc_video_enabled() => return,
-        Adapter::Cga => vga.cga_text_colors(),
-        // The Tandy's and PCjr's through their palette registers.
-        Adapter::Tandy | Adapter::Pcjr if !vga.gate_array_enabled() => return,
-        Adapter::Tandy | Adapter::Pcjr => vga.gate_array_colors(),
-        _ => std::array::from_fn(|attr| vga.attribute_rgb(attr as u8)),
-    };
-    let (cell_w, cell_h) = (g.cell_w(), g.cell_h());
-    let canvas_h = canvas.len() / (canvas_w * 4);
+    let Some(look) = Look::of(bus) else { return };
+    let cell_h = g.cell_h();
     let row_lo = (y_min / cell_h).min(g.rows);
     let row_hi = y_max.div_ceil(cell_h).min(g.rows);
 
     for row in row_lo..row_hi {
         for col in 0..g.cols {
             let offset = g.offset(row, col);
-            let char_code = vram[offset];
-            let attr = vram[offset + 1];
-            let hidden = blinks && attr & 0x80 != 0 && !blink_on;
-            let (fg, bg, underline) = if g.mono {
-                mda_colors(attr, blinks)
-            } else if blinks {
-                (colors[(attr & 0x0F) as usize], colors[((attr >> 4) & 0x07) as usize], false)
-            } else {
-                (colors[(attr & 0x0F) as usize], colors[(attr >> 4) as usize], false)
-            };
-            let font_map = g.font_maps.map(|maps| maps[(attr >> 3 & 1) as usize]);
-            let glyph = match font_map {
-                Some(_) => None,
-                None => alternate_glyph(g.alternate, char_code, g.font_h),
-            };
-            // The line-drawing characters reach into a 9-dot cell's ninth
-            // column; the others leave it blank.
-            let line_drawing = (0xC0..=0xDF).contains(&char_code);
+            draw_cell(canvas, canvas_w, bus, g, &look, (row, col), vram[offset], vram[offset + 1]);
+        }
+    }
+}
 
-            for y in 0..g.font_h {
-                let bits = match (font_map, glyph) {
-                    (Some(map), _) if y < 32 => vga.font_row(map, char_code, y),
-                    (Some(_), _) => 0,
-                    (None, Some(glyph)) => glyph[y],
-                    (None, None) if y < g.stride => g.font[char_code as usize * g.stride + y],
-                    (None, None) => 0,
-                };
-                let underlined = underline && y == g.underline;
-                for x in 0..g.dots {
-                    let lit = match x {
-                        8 => line_drawing && bits & 1 != 0,
-                        _ => (bits >> (7 - x)) & 1 == 1,
-                    };
-                    let on = !hidden && (lit || underlined);
-                    let (r, gr, b) = if on { fg } else { bg };
-                    for dy in 0..g.y_scale {
-                        let py = row * cell_h + y * g.y_scale + dy;
-                        if py >= canvas_h {
-                            continue;
-                        }
-                        for dx in 0..g.x_scale {
-                            let px = col * cell_w + x * g.x_scale + dx;
-                            if px >= canvas_w {
-                                continue;
-                            }
-                            let i = (py * canvas_w + px) * 4;
-                            canvas[i] = r;
-                            canvas[i + 1] = gr;
-                            canvas[i + 2] = b;
-                        }
+/// Draw the cell at (`row`, `col`) as holding `char_code` in `attr`, as
+/// `render` draws the cells of text memory: the mouse driver's text
+/// cursor shows a cell that way (`overlay`).
+#[allow(clippy::too_many_arguments)]
+pub fn render_cell(
+    canvas: &mut [u8],
+    canvas_w: usize,
+    bus: &Bus,
+    g: &TextGeometry,
+    (row, col): (usize, usize),
+    char_code: u8,
+    attr: u8,
+) {
+    if let Some(look) = Look::of(bus) {
+        draw_cell(canvas, canvas_w, bus, g, &look, (row, col), char_code, attr);
+    }
+}
+
+/// How the attributes look: the 16 colours, and whether bit 7 blinks
+/// and is in its shown phase.
+struct Look {
+    colors: [(u8, u8, u8); 16],
+    blinks: bool,
+    blink_on: bool,
+}
+
+impl Look {
+    /// None while the card shows no picture.
+    fn of(bus: &Bus) -> Option<Look> {
+        let vga = &bus.vga;
+        let colors = text_colors(bus)?;
+        Some(Look { colors, blinks: vga.blinks(), blink_on: vga.blink_on() })
+    }
+}
+
+/// The 16 colours of the text attributes, or None while the card shows
+/// no picture.
+fn text_colors(bus: &Bus) -> Option<[(u8, u8, u8); 16]> {
+    let vga = &bus.vga;
+    Some(match *vga.adapter {
+        // Mode Control bit 3 turns the CGA's picture off.
+        Adapter::Cga if !vga.cga_video_enabled() => return None,
+        Adapter::Hercules if !vga.herc_video_enabled() => return None,
+        Adapter::Cga => vga.cga_text_colors(),
+        // The Tandy's and PCjr's through their palette registers.
+        Adapter::Tandy | Adapter::Pcjr if !vga.gate_array_enabled() => return None,
+        Adapter::Tandy | Adapter::Pcjr => vga.gate_array_colors(),
+        _ => std::array::from_fn(|attr| vga.attribute_rgb(attr as u8)),
+    })
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn draw_cell(
+    canvas: &mut [u8],
+    canvas_w: usize,
+    bus: &Bus,
+    g: &TextGeometry,
+    look: &Look,
+    (row, col): (usize, usize),
+    char_code: u8,
+    attr: u8,
+) {
+    let vga = &bus.vga;
+    let (colors, blinks, blink_on) = (&look.colors, look.blinks, look.blink_on);
+    let (cell_w, cell_h) = (g.cell_w(), g.cell_h());
+    let canvas_h = canvas.len() / (canvas_w * 4);
+    let hidden = blinks && attr & 0x80 != 0 && !blink_on;
+    let (fg, bg, underline) = if g.mono {
+        mda_colors(attr, blinks)
+    } else if blinks {
+        (colors[(attr & 0x0F) as usize], colors[((attr >> 4) & 0x07) as usize], false)
+    } else {
+        (colors[(attr & 0x0F) as usize], colors[(attr >> 4) as usize], false)
+    };
+    let font_map = g.font_maps.map(|maps| maps[(attr >> 3 & 1) as usize]);
+    let glyph = match font_map {
+        Some(_) => None,
+        None => alternate_glyph(g.alternate, char_code, g.font_h),
+    };
+    // The line-drawing characters reach into a 9-dot cell's ninth
+    // column; the others leave it blank.
+    let line_drawing = (0xC0..=0xDF).contains(&char_code);
+
+    for y in 0..g.font_h {
+        let bits = match (font_map, glyph) {
+            (Some(map), _) if y < 32 => vga.font_row(map, char_code, y),
+            (Some(_), _) => 0,
+            (None, Some(glyph)) => glyph[y],
+            (None, None) if y < g.stride => g.font[char_code as usize * g.stride + y],
+            (None, None) => 0,
+        };
+        let underlined = underline && y == g.underline;
+        for x in 0..g.dots {
+            let lit = match x {
+                8 => line_drawing && bits & 1 != 0,
+                _ => (bits >> (7 - x)) & 1 == 1,
+            };
+            let on = !hidden && (lit || underlined);
+            let (r, gr, b) = if on { fg } else { bg };
+            for dy in 0..g.y_scale {
+                let py = row * cell_h + y * g.y_scale + dy;
+                if py >= canvas_h {
+                    continue;
+                }
+                for dx in 0..g.x_scale {
+                    let px = col * cell_w + x * g.x_scale + dx;
+                    if px >= canvas_w {
+                        continue;
                     }
+                    let i = (py * canvas_w + px) * 4;
+                    canvas[i] = r;
+                    canvas[i + 1] = gr;
+                    canvas[i + 2] = b;
                 }
             }
         }

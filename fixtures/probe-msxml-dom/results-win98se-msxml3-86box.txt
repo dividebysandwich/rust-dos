@@ -1,0 +1,675 @@
+IID_IXMLDOMDocument {2933BF81-7B36-11D2-B20E-00C04F983E60}
+IID_IXMLDOMParseError {3EFAA426-272F-11D2-836F-0000F87A7782}
+IID_IXMLDOMNodeList {2933BF82-7B36-11D2-B20E-00C04F983E60}
+IID_IXMLDOMNamedNodeMap {2933BF83-7B36-11D2-B20E-00C04F983E60}
+IID_IXMLDOMDocumentFragment {3EFAA413-272F-11D2-836F-0000F87A7782}
+IID_IXTLRuntime {3EFAA425-272F-11D2-836F-0000F87A7782}
+regsvr32 msxml3: exit code 0
+CLSIDFromProgID(Microsoft.XMLDOM): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Microsoft.XMLDOM.1.0): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(MSXML.DOMDocument): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Microsoft.FreeThreadedXMLDOM): hr 00000000 {2933BF91-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Msxml2.DOMDocument): hr 00000000 {F6D90F11-9C73-11D3-B32E-00C04F990BB4}
+CLSIDFromProgID(Msxml2.DOMDocument.3.0): hr 00000000 {F5078F32-C551-11D3-89B9-0000F81FE221}
+CLSIDFromProgID(Microsoft.XMLHTTP): hr 00000000 {ED8C108E-4349-11D2-91A4-00C04F7969E8}
+CLSIDFromProgID(Msxml): hr 00000000 {CFC399AF-D876-11D0-9C10-00C04FC99C8E}
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}]
+reg   "@"="Msxml"
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}\ProgID]
+reg   "@"="Msxml"
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}\TypeLib]
+reg   "@"="{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="XML DOM Document"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLDOM"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="1.0"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\TypeLib]
+reg   "@"="{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\SideBySide]
+reg   "RegVersion"="3.0"
+reg   "RefCount"=dword:00000001
+reg   "Version30RefCount"=dword:00000001
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\VersionList]
+reg   "3.0"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="Free Threaded XML DOM Document"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Microsoft.FreeThreadedXMLDOM"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="1.0"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\TypeLib]
+reg   "@"="{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}"
+reg [CLSID\{379E501F-B231-11d1-ADC1-00805FC752D8}]
+reg   "@"="MsxmlIsland"
+reg [CLSID\{379E501F-B231-11d1-ADC1-00805FC752D8}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{379E501F-B231-11d1-ADC1-00805FC752D8}\TypeLib]
+reg   "@"="{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}]
+reg   "@"="XML Script Engine"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\ProgID]
+reg   "@"="XML"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\OLEScript]
+reg   "@"=""
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\Implemented Categories]
+reg   "@"=""
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\Implemented Categories\{F0B7A1A1-9847-11CF-8F20-00805F2CD064}]
+reg   "@"=""
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\Implemented Categories\{F0B7A1A2-9847-11CF-8F20-00805F2CD064}]
+reg   "@"=""
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}]
+reg   "@"="XML Parser"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\ProgID]
+reg   "@"="Microsoft.XMLParser.1.0"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLParser"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\Version]
+reg   "@"="1.0"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}]
+reg   "@"="XML Data Source Object"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\ProgID]
+reg   "@"="Microsoft.XMLDSO.1.0"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLDSO"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\Version]
+reg   "@"="1.0"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\TypeLib]
+reg   "@"="{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}]
+reg   "@"="XML HTTP Request"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\ProgID]
+reg   "@"="Microsoft.XMLHTTP.1.0"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLHTTP"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\TypeLib]
+reg   "@"="{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}]
+reg   "@"="XML Document"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\BrowseInPlace]
+reg   "@"=""
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL,0"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\MiscStatus]
+reg   "@"="2228625"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\ProgID]
+reg   "@"="xmlfile"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\Version]
+reg   "@"="1.0"
+reg [CLSID\{4419DD31-28A5-11d2-AE08-0080C7337EA1}]
+reg   "@"="XML Viewer Behavior"
+reg [CLSID\{4419DD31-28A5-11d2-AE08-0080C7337EA1}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{7E3FCEA1-31B4-11d2-AE1F-0080C7337EA1}]
+reg   "@"="XML Viewer Moniker"
+reg [CLSID\{7E3FCEA1-31B4-11d2-AE1F-0080C7337EA1}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{57B4B693-2388-11d3-8E39-0080C7ACC199}]
+reg   "@"="XSL Pattern Factory"
+reg [CLSID\{57B4B693-2388-11d3-8E39-0080C7ACC199}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{57B4B693-2388-11d3-8E39-0080C7ACC199}\ProgID]
+reg   "@"="Microsoft.XSLPatternFactory.1.0"
+reg [CLSID\{57B4B693-2388-11d3-8E39-0080C7ACC199}\VersionIndependentProgID]
+reg   "@"="Microsoft.XSLPatternFactory"
+reg [CLSID\{57B4B693-2388-11d3-8E39-0080C7ACC199}\Version]
+reg   "@"="1.0"
+reg [CLSID\{f5078f32-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML DOM Document 3.0"
+reg [CLSID\{f5078f32-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{f5078f32-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.DOMDocument.3.0"
+reg [CLSID\{f5078f32-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.DOMDocument"
+reg [CLSID\{f5078f32-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f32-c551-11d3-89b9-0000f81fe221}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{f5078f33-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="Free Threaded XML DOM Document 3.0"
+reg [CLSID\{f5078f33-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{f5078f33-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.FreeThreadedDOMDocument.3.0"
+reg [CLSID\{f5078f33-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.FreeThreadedDOMDocument"
+reg [CLSID\{f5078f33-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f33-c551-11d3-89b9-0000f81fe221}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{f5078f41-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Island 3.0"
+reg [CLSID\{f5078f41-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f41-c551-11d3-89b9-0000f81fe221}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Document 3.0"
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}\BrowseInPlace]
+reg   "@"=""
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL,0"
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}\MiscStatus]
+reg   "@"="2228625"
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="xmlfile"
+reg [CLSID\{f5078f40-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f3f-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Moniker 3.0"
+reg [CLSID\{f5078f3f-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f31-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Parser 3.0"
+reg [CLSID\{f5078f31-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{f5078f31-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.XMLParser.3.0"
+reg [CLSID\{f5078f31-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.XMLParser"
+reg [CLSID\{f5078f31-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f39-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Data Source Object 3.0"
+reg [CLSID\{f5078f39-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f39-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.DSOControl.3.0"
+reg [CLSID\{f5078f39-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.DSOControl"
+reg [CLSID\{f5078f39-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f39-c551-11d3-89b9-0000f81fe221}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{f5078f35-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML HTTP 3.0"
+reg [CLSID\{f5078f35-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f35-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.XMLHTTP.3.0"
+reg [CLSID\{f5078f35-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.XMLHTTP"
+reg [CLSID\{f5078f35-c551-11d3-89b9-0000f81fe221}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{afb40ffd-b609-40a3-9828-f88bbe11e4e3}]
+reg   "@"="Server XML HTTP 3.0"
+reg [CLSID\{afb40ffd-b609-40a3-9828-f88bbe11e4e3}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{afb40ffd-b609-40a3-9828-f88bbe11e4e3}\ProgID]
+reg   "@"="Msxml2.ServerXMLHTTP.3.0"
+reg [CLSID\{afb40ffd-b609-40a3-9828-f88bbe11e4e3}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{f5078f34-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Schema Cache 3.0"
+reg [CLSID\{f5078f34-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{f5078f34-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.XMLSchemaCache.3.0"
+reg [CLSID\{f5078f34-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.XMLSchemaCache"
+reg [CLSID\{f5078f34-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f36-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XSL Template 3.0"
+reg [CLSID\{f5078f36-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{f5078f36-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.XSLTemplate.3.0"
+reg [CLSID\{f5078f36-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.XSLTemplate"
+reg [CLSID\{f5078f36-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f37-c551-11d3-89b9-0000f81fe221}]
+reg [CLSID\{f5078f37-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f37-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{3124c396-fb13-4836-a6ad-1317f1713688}]
+reg   "@"="SAX XML Reader 3.0"
+reg [CLSID\{3124c396-fb13-4836-a6ad-1317f1713688}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{3124c396-fb13-4836-a6ad-1317f1713688}\ProgID]
+reg   "@"="Msxml2.SAXXMLReader.3.0"
+reg [CLSID\{3124c396-fb13-4836-a6ad-1317f1713688}\VersionIndependentProgID]
+reg   "@"="Msxml2.SAXXMLReader"
+reg [CLSID\{3124c396-fb13-4836-a6ad-1317f1713688}\Version]
+reg   "@"="3.0"
+reg [CLSID\{3d813dfe-6c91-4a4e-8f41-04346a841d9c}]
+reg   "@"="MXXMLWriter 3.0"
+reg [CLSID\{3d813dfe-6c91-4a4e-8f41-04346a841d9c}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{3d813dfe-6c91-4a4e-8f41-04346a841d9c}\ProgID]
+reg   "@"="Msxml2.MXXMLWriter.3.0"
+reg [CLSID\{3d813dfe-6c91-4a4e-8f41-04346a841d9c}\VersionIndependentProgID]
+reg   "@"="Msxml2.MXXMLWriter"
+reg [CLSID\{3d813dfe-6c91-4a4e-8f41-04346a841d9c}\Version]
+reg   "@"="3.0"
+reg [CLSID\{3e784a01-f3ae-4dc0-9354-9526b9370eba}]
+reg   "@"="SAXAttributes 3.0"
+reg [CLSID\{3e784a01-f3ae-4dc0-9354-9526b9370eba}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{3e784a01-f3ae-4dc0-9354-9526b9370eba}\ProgID]
+reg   "@"="Msxml2.SAXAttributes.3.0"
+reg [CLSID\{3e784a01-f3ae-4dc0-9354-9526b9370eba}\VersionIndependentProgID]
+reg   "@"="Msxml2.SAXAttributes"
+reg [CLSID\{3e784a01-f3ae-4dc0-9354-9526b9370eba}\Version]
+reg   "@"="3.0"
+reg [CLSID\{F6D90F11-9C73-11D3-B32E-00C04F990BB4}]
+reg   "@"="XML DOM Document"
+reg [CLSID\{F6D90F11-9C73-11D3-B32E-00C04F990BB4}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{F6D90F11-9C73-11D3-B32E-00C04F990BB4}\ProgID]
+reg   "@"="Msxml2.DOMDocument"
+reg [CLSID\{F6D90F11-9C73-11D3-B32E-00C04F990BB4}\VersionIndependentProgID]
+reg   "@"="Msxml2.DOMDocument"
+reg [CLSID\{F6D90F11-9C73-11D3-B32E-00C04F990BB4}\Version]
+reg   "@"="3.0"
+reg [CLSID\{F6D90F11-9C73-11D3-B32E-00C04F990BB4}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{F6D90F12-9C73-11D3-B32E-00C04F990BB4}]
+reg   "@"="Free Threaded XML DOM Document"
+reg [CLSID\{F6D90F12-9C73-11D3-B32E-00C04F990BB4}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{F6D90F12-9C73-11D3-B32E-00C04F990BB4}\ProgID]
+reg   "@"="Msxml2.FreeThreadedDOMDocument"
+reg [CLSID\{F6D90F12-9C73-11D3-B32E-00C04F990BB4}\VersionIndependentProgID]
+reg   "@"="Msxml2.FreeThreadedDOMDocument"
+reg [CLSID\{F6D90F12-9C73-11D3-B32E-00C04F990BB4}\Version]
+reg   "@"="3.0"
+reg [CLSID\{F6D90F12-9C73-11D3-B32E-00C04F990BB4}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{f5078f19-c551-11d3-89b9-0000f81fe221}]
+reg   "@"="XML Parser"
+reg [CLSID\{f5078f19-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{f5078f19-c551-11d3-89b9-0000f81fe221}\ProgID]
+reg   "@"="Msxml2.XMLParser"
+reg [CLSID\{f5078f19-c551-11d3-89b9-0000f81fe221}\VersionIndependentProgID]
+reg   "@"="Msxml2.XMLParser"
+reg [CLSID\{f5078f19-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{F6D90F14-9C73-11D3-B32E-00C04F990BB4}]
+reg   "@"="XML Data Source Object "
+reg [CLSID\{F6D90F14-9C73-11D3-B32E-00C04F990BB4}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{F6D90F14-9C73-11D3-B32E-00C04F990BB4}\ProgID]
+reg   "@"="Msxml2.DSOControl"
+reg [CLSID\{F6D90F14-9C73-11D3-B32E-00C04F990BB4}\VersionIndependentProgID]
+reg   "@"="Msxml2.DSOControl"
+reg [CLSID\{F6D90F14-9C73-11D3-B32E-00C04F990BB4}\Version]
+reg   "@"="3.0"
+reg [CLSID\{F6D90F14-9C73-11D3-B32E-00C04F990BB4}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{F6D90F16-9C73-11D3-B32E-00C04F990BB4}]
+reg   "@"="XML HTTP"
+reg [CLSID\{F6D90F16-9C73-11D3-B32E-00C04F990BB4}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{F6D90F16-9C73-11D3-B32E-00C04F990BB4}\ProgID]
+reg   "@"="Msxml2.XMLHTTP"
+reg [CLSID\{F6D90F16-9C73-11D3-B32E-00C04F990BB4}\VersionIndependentProgID]
+reg   "@"="Msxml2.XMLHTTP"
+reg [CLSID\{F6D90F16-9C73-11D3-B32E-00C04F990BB4}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{afba6b42-5692-48ea-8141-dc517dcf0ef1}]
+reg   "@"="Server XML HTTP"
+reg [CLSID\{afba6b42-5692-48ea-8141-dc517dcf0ef1}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{afba6b42-5692-48ea-8141-dc517dcf0ef1}\ProgID]
+reg   "@"="Msxml2.ServerXMLHTTP"
+reg [CLSID\{afba6b42-5692-48ea-8141-dc517dcf0ef1}\VersionIndependentProgID]
+reg   "@"="Msxml2.ServerXMLHTTP"
+reg [CLSID\{afba6b42-5692-48ea-8141-dc517dcf0ef1}\TypeLib]
+reg   "@"="{f5078f18-c551-11d3-89b9-0000f81fe221}"
+reg [CLSID\{373984C9-B845-449B-91E7-45AC83036ADE}]
+reg   "@"="XML Schema Cache"
+reg [CLSID\{373984C9-B845-449B-91E7-45AC83036ADE}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{373984C9-B845-449B-91E7-45AC83036ADE}\ProgID]
+reg   "@"="Msxml2.XMLSchemaCache"
+reg [CLSID\{373984C9-B845-449B-91E7-45AC83036ADE}\VersionIndependentProgID]
+reg   "@"="Msxml2.XMLSchemaCache"
+reg [CLSID\{373984C9-B845-449B-91E7-45AC83036ADE}\Version]
+reg   "@"="3.0"
+reg [CLSID\{2933BF94-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="XSL Template"
+reg [CLSID\{2933BF94-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF94-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Msxml2.XSLTemplate"
+reg [CLSID\{2933BF94-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Msxml2.XSLTemplate"
+reg [CLSID\{2933BF94-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="3.0"
+reg [CLSID\{f5078f27-c551-11d3-89b9-0000f81fe221}]
+reg [CLSID\{f5078f27-c551-11d3-89b9-0000f81fe221}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{f5078f27-c551-11d3-89b9-0000f81fe221}\Version]
+reg   "@"="3.0"
+reg [CLSID\{079aa557-4a18-424a-8eee-e39f0a8d41b9}]
+reg   "@"="SAX XML Reader"
+reg [CLSID\{079aa557-4a18-424a-8eee-e39f0a8d41b9}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{079aa557-4a18-424a-8eee-e39f0a8d41b9}\ProgID]
+reg   "@"="Msxml2.SAXXMLReader"
+reg [CLSID\{079aa557-4a18-424a-8eee-e39f0a8d41b9}\VersionIndependentProgID]
+reg   "@"="Msxml2.SAXXMLReader"
+reg [CLSID\{079aa557-4a18-424a-8eee-e39f0a8d41b9}\Version]
+reg   "@"="3.0"
+reg [CLSID\{fc220ad8-a72a-4ee8-926e-0b7ad152a020}]
+reg   "@"="MXXMLWriter"
+reg [CLSID\{fc220ad8-a72a-4ee8-926e-0b7ad152a020}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{fc220ad8-a72a-4ee8-926e-0b7ad152a020}\ProgID]
+reg   "@"="Msxml2.MXXMLWriter"
+reg [CLSID\{fc220ad8-a72a-4ee8-926e-0b7ad152a020}\VersionIndependentProgID]
+reg   "@"="Msxml2.MXXMLWriter"
+reg [CLSID\{fc220ad8-a72a-4ee8-926e-0b7ad152a020}\Version]
+reg   "@"="3.0"
+reg [CLSID\{4dd441ad-526d-4a77-9f1b-9841ed802fb0}]
+reg   "@"="SAXAttributes"
+reg [CLSID\{4dd441ad-526d-4a77-9f1b-9841ed802fb0}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{4dd441ad-526d-4a77-9f1b-9841ed802fb0}\ProgID]
+reg   "@"="Msxml2.SAXAttributes"
+reg [CLSID\{4dd441ad-526d-4a77-9f1b-9841ed802fb0}\VersionIndependentProgID]
+reg   "@"="Msxml2.SAXAttributes"
+reg [CLSID\{4dd441ad-526d-4a77-9f1b-9841ed802fb0}\Version]
+reg   "@"="3.0"
+reg [Msxml]
+reg   "@"="Msxml"
+reg [Msxml\CLSID]
+reg   "@"="{CFC399AF-D876-11d0-9C10-00C04FC99C8E}"
+reg [Microsoft.XMLDOM]
+reg   "@"="XML DOM Document"
+reg [Microsoft.XMLDOM\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.XMLDOM\CurVer]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [MSXML.DOMDocument]
+reg   "@"="XML DOM Document"
+reg [MSXML.DOMDocument\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.DOMDocument\CurVer]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [Microsoft.XMLDOM.1.0]
+reg   "@"="XML DOM Document"
+reg [Microsoft.XMLDOM.1.0\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.FreeThreadedXMLDOM]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Microsoft.FreeThreadedXMLDOM\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.FreeThreadedXMLDOM\CurVer]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [MSXML.FreeThreadedDOMDocument]
+reg   "@"="Free Threaded XML DOM Document"
+reg [MSXML.FreeThreadedDOMDocument\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.FreeThreadedDOMDocument\CurVer]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [Microsoft.FreeThreadedXMLDOM.1.0]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Microsoft.FreeThreadedXMLDOM.1.0\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [XML]
+reg   "@"="XML Script Engine"
+reg [XML\CLSID]
+reg   "@"="{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}"
+reg [XML\OLEScript]
+reg   "@"=""
+reg [Microsoft.XMLParser]
+reg   "@"="XML Parser"
+reg [Microsoft.XMLParser\CLSID]
+reg   "@"="{d2423620-51a0-11d2-9caf-0060b0ec3d39}"
+reg [Microsoft.XMLParser\CurVer]
+reg   "@"="Microsoft.XMLParser.1.0"
+reg [Microsoft.XMLParser.1.0]
+reg   "@"="XML Parser0"
+reg [Microsoft.XMLParser.1.0\CLSID]
+reg   "@"="{d2423620-51a0-11d2-9caf-0060b0ec3d39}"
+reg [Microsoft.XMLDSO]
+reg   "@"="XML Data Source Object"
+reg [Microsoft.XMLDSO\CLSID]
+reg   "@"="{550dda30-0541-11d2-9ca9-0060b0ec3d39}"
+reg [Microsoft.XMLDSO\CurVer]
+reg   "@"="Microsoft.XMLDSO.1.0"
+reg [Microsoft.XMLDSO.1.0]
+reg   "@"="XML Data Source Object"
+reg [Microsoft.XMLDSO.1.0\CLSID]
+reg   "@"="{550dda30-0541-11d2-9ca9-0060b0ec3d39}"
+reg [Microsoft.XMLHTTP]
+reg   "@"="XML HTTP Request"
+reg [Microsoft.XMLHTTP\CLSID]
+reg   "@"="{ED8C108E-4349-11D2-91A4-00C04F7969E8}"
+reg [Microsoft.XMLHTTP\CurVer]
+reg   "@"="Microsoft.XMLHTTP.1.0"
+reg [Microsoft.XMLHTTP.1]
+reg   "@"="XML HTTP Request"
+reg [Microsoft.XMLHTTP.1\CLSID]
+reg   "@"="{ED8C108E-4349-11D2-91A4-00C04F7969E8}"
+reg [xmlfile]
+reg   "@"="XML Document"
+reg   "EditFlags"=type 3, 4 bytes
+reg   "FriendlyTypeName"="@C:\WINDOWS\SYSTEM\msxml3r.dll,-1"
+reg [xmlfile\BrowseInPlace]
+reg   "@"=""
+reg [xmlfile\CLSID]
+reg   "@"="{48123bc4-99d9-11d1-a6b3-00c04fd91555}"
+reg [xmlfile\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL,0"
+reg [xmlfile\shell]
+reg   "@"="Open"
+reg [xmlfile\shell\Open]
+reg   "@"=""
+reg [xmlfile\shell\Open\command]
+reg   "@"=""C:\PROGRA~1\INTERN~1\iexplore.exe" -nohome"
+reg [xmlfile\shell\Open\ddeexec]
+reg   "@"=""file:%1",,-1,,,,,"
+reg [xslfile]
+reg   "@"="XSL Stylesheet"
+reg   "EditFlags"=type 3, 4 bytes
+reg   "FriendlyTypeName"="@C:\WINDOWS\SYSTEM\msxml3r.dll,-2"
+reg [xslfile\BrowseInPlace]
+reg   "@"=""
+reg [xslfile\CLSID]
+reg   "@"="{48123bc4-99d9-11d1-a6b3-00c04fd91555}"
+reg [xslfile\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML3.DLL,1"
+reg [xslfile\shell]
+reg   "@"="Open"
+reg [xslfile\shell\Open]
+reg   "@"="&Open"
+reg [xslfile\shell\Open\command]
+reg   "@"=""C:\PROGRA~1\INTERN~1\iexplore.exe" -nohome"
+reg [xslfile\shell\Open\ddeexec]
+reg   "@"=""file:%1",,-1,,,,,"
+reg [Microsoft.XMLHTTP.1.0]
+reg   "@"="XML HTTP Request"
+reg [Microsoft.XMLHTTP.1.0\CLSID]
+reg   "@"="{ED8C108E-4349-11D2-91A4-00C04F7969E8}"
+reg [Msxml2.DOMDocument.3.0]
+reg   "@"="XML DOM Document 3.0"
+reg [Msxml2.DOMDocument.3.0\CLSID]
+reg   "@"="{f5078f32-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.FreeThreadedDOMDocument.3.0]
+reg   "@"="Free Threaded XML DOM Document 3.0"
+reg [Msxml2.FreeThreadedDOMDocument.3.0\CLSID]
+reg   "@"="{f5078f33-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.XMLParser.3.0]
+reg   "@"="XML Parser 3.0"
+reg [Msxml2.XMLParser.3.0\CLSID]
+reg   "@"="{f5078f31-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.DSOControl.3.0]
+reg   "@"="XML Data Source Object 3.0"
+reg [Msxml2.DSOControl.3.0\CLSID]
+reg   "@"="{f5078f39-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.XMLHTTP.3.0]
+reg   "@"="XML HTTP 3.0"
+reg [Msxml2.XMLHTTP.3.0\CLSID]
+reg   "@"="{f5078f35-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.ServerXMLHTTP.3.0]
+reg   "@"="Server XML HTTP 3.0"
+reg [Msxml2.ServerXMLHTTP.3.0\CLSID]
+reg   "@"="{afb40ffd-b609-40a3-9828-f88bbe11e4e3}"
+reg [Msxml2.XMLSchemaCache.3.0]
+reg   "@"="XML Schema Cache 3.0"
+reg [Msxml2.XMLSchemaCache.3.0\CLSID]
+reg   "@"="{f5078f34-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.XSLTemplate.3.0]
+reg   "@"="XSL Template 3.0"
+reg [Msxml2.XSLTemplate.3.0\CLSID]
+reg   "@"="{f5078f36-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.SAXXMLReader.3.0]
+reg   "@"="SAX XML Reader 3.0"
+reg [Msxml2.SAXXMLReader.3.0\CLSID]
+reg   "@"="{3124c396-fb13-4836-a6ad-1317f1713688}"
+reg [Msxml2.MXXMLWriter.3.0]
+reg   "@"="MXXMLWriter 3.0"
+reg [Msxml2.MXXMLWriter.3.0\CLSID]
+reg   "@"="{3d813dfe-6c91-4a4e-8f41-04346a841d9c}"
+reg [Msxml2.SAXAttributes.3.0]
+reg   "@"="SAXAttributes 3.0"
+reg [Msxml2.SAXAttributes.3.0\CLSID]
+reg   "@"="{3e784a01-f3ae-4dc0-9354-9526b9370eba}"
+reg [Msxml2.DOMDocument]
+reg   "@"="XML DOM Document"
+reg [Msxml2.DOMDocument\CLSID]
+reg   "@"="{F6D90F11-9C73-11D3-B32E-00C04F990BB4}"
+reg [Msxml2.DOMDocument\CurVer]
+reg   "@"="Msxml2.DOMDocument.3.0"
+reg [Msxml2.FreeThreadedDOMDocument]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Msxml2.FreeThreadedDOMDocument\CLSID]
+reg   "@"="{F6D90F12-9C73-11D3-B32E-00C04F990BB4}"
+reg [Msxml2.FreeThreadedDOMDocument\CurVer]
+reg   "@"="Msxml2.FreeThreadedDOM.3.0"
+reg [Msxml2.XMLParser]
+reg   "@"="XML Parser"
+reg [Msxml2.XMLParser\CLSID]
+reg   "@"="{f5078f19-c551-11d3-89b9-0000f81fe221}"
+reg [Msxml2.XMLParser\CurVer]
+reg   "@"="Msxml2.XMLParser.3.0"
+reg [Msxml2.DSOControl]
+reg   "@"="XML Data Source Object "
+reg [Msxml2.DSOControl\CLSID]
+reg   "@"="{F6D90F14-9C73-11D3-B32E-00C04F990BB4}"
+reg [Msxml2.DSOControl\CurVer]
+reg   "@"="Msxml2.DSOControl.3.0"
+reg [Msxml2.XMLHTTP]
+reg   "@"="XML HTTP"
+reg [Msxml2.XMLHTTP\CLSID]
+reg   "@"="{F6D90F16-9C73-11D3-B32E-00C04F990BB4}"
+reg [Msxml2.XMLHTTP\CurVer]
+reg   "@"="Msxml2.XMLHTTP.3.0"
+reg [Msxml2.ServerXMLHTTP]
+reg   "@"="Server XML HTTP"
+reg [Msxml2.ServerXMLHTTP\CLSID]
+reg   "@"="{afba6b42-5692-48ea-8141-dc517dcf0ef1}"
+reg [Msxml2.ServerXMLHTTP\CurVer]
+reg   "@"="Msxml2.ServerXMLHTTP.3.0"
+reg [Msxml2.XMLSchemaCache]
+reg   "@"="XML Schema Cache"
+reg [Msxml2.XMLSchemaCache\CLSID]
+reg   "@"="{373984C9-B845-449B-91E7-45AC83036ADE}"
+reg [Msxml2.XMLSchemaCache\CurVer]
+reg   "@"="Msxml2.XMLSchemaCache.3.0"
+reg [Msxml2.XSLTemplate]
+reg   "@"="XSL Template"
+reg [Msxml2.XSLTemplate\CLSID]
+reg   "@"="{2933BF94-7B36-11d2-B20E-00C04F983E60}"
+reg [Msxml2.XSLTemplate\CurVer]
+reg   "@"="Msxml2.XSLTemplate.3.0"
+reg [Msxml2.SAXXMLReader]
+reg   "@"="SAX XML Reader"
+reg [Msxml2.SAXXMLReader\CLSID]
+reg   "@"="{079aa557-4a18-424a-8eee-e39f0a8d41b9}"
+reg [Msxml2.SAXXMLReader\CurVer]
+reg   "@"="Msxml2.SAXXMLReader.3.0"
+reg [Msxml2.MXXMLWriter]
+reg   "@"="MXXMLWriter"
+reg [Msxml2.MXXMLWriter\CLSID]
+reg   "@"="{fc220ad8-a72a-4ee8-926e-0b7ad152a020}"
+reg [Msxml2.MXXMLWriter\CurVer]
+reg   "@"="Msxml2.MXXMLWriter.3.0"
+reg [Msxml2.SAXAttributes]
+reg   "@"="SAXAttributes"
+reg [Msxml2.SAXAttributes\CLSID]
+reg   "@"="{4dd441ad-526d-4a77-9f1b-9841ed802fb0}"
+reg [Msxml2.SAXAttributes\CurVer]
+reg   "@"="Msxml2.SAXAttributes.3.0"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}]
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0]
+reg   "@"="Microsoft XML, version 2.0"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\FLAGS]
+reg   "@"="0"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\0]
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\0\win32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\HELPDIR]
+reg   "@"="C:\WINDOWS\SYSTEM"
+Microsoft.XMLDOM made: hr 00000000; MSXML.DLL not loaded, MSXML3.DLL loaded
+its text of <a> x </a>: hr 00000000 "x"
+done

@@ -1,0 +1,12 @@
+before wp=0000 lp=00000000 W.enabled=1 box.window=0 box.visible=0 active=W
+WM_ENABLE wp=0000 lp=00000000 W.enabled=0 box.window=0 box.visible=0 active=W
+WM_NCACTIVATE wp=0000 lp=00001994 W.enabled=0 box.window=0 box.visible=0 active=W
+WM_ACTIVATE wp=0000 lp=00001994 W.enabled=0 box.window=0 box.visible=0 active=W
+timer: pressing OK wp=0000 lp=00000000 W.enabled=0 box.window=1 box.visible=1 active=box
+WM_ENABLE wp=0001 lp=00000000 W.enabled=1 box.window=1 box.visible=1 active=box
+WM_NCACTIVATE wp=0001 lp=00000000 W.enabled=1 box.window=1 box.visible=0 active=W
+WM_ACTIVATE wp=0001 lp=00000000 W.enabled=1 box.window=1 box.visible=0 active=W
+MessageBox returned 1
+after wp=0000 lp=00000000 W.enabled=1 box.window=0 box.visible=0 active=W
+after messages wp=0000 lp=00000000 W.enabled=1 box.window=0 box.visible=0 active=W
+done

@@ -1,0 +1,4 @@
+off-show: dirty=0 [0,0,0,0] update=1 paint=0 post=0 inv=0
+off-explicit: dirty=0 [0,0,0,0] update=1 paint=0 post=0 inv=1
+partial-show: dirty=1 [150,150,300,300] update=1 paint=1 post=0 inv=0
+on-show: dirty=1 [0,0,300,300] update=1 paint=1 post=0 inv=0
