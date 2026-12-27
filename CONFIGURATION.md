@@ -2225,8 +2225,10 @@ order.
   scenes ran at, and starts from it the next time. It is in the file
   `held-speeds` in your Rust-DOS folder, and is measured again with another
   version of Rust-DOS, `renderer`, graphics card, `cpu`, `core` or range.
-  The RetroArch core keeps its own, in `saves/rust-dos/`. The browser
-  version remembers nothing.
+  It isn't a setting: a configuration with
+  [known-good settings](#known-good-settings) records and compares the
+  range alone. The RetroArch core keeps its own speeds, in
+  `saves/rust-dos/`. The browser version remembers nothing.
 
   In RetroArch, type the range in the settings window (L3+R3 or Ctrl+F12)
   while the game plays, and save it with F2: the core option for the CPU
