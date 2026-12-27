@@ -3758,8 +3758,11 @@ impl AutoSpeed {
     /// The least speed for a protected-mode program whose frames the host
     /// can't run in time (`SoundGuard`): a 486's whatever the CPU model,
     /// whose own least (`set_protected_least`) can be more than the host
-    /// runs in a load.
+    /// runs in a load. A game under the least speed has its own.
     pub(crate) fn least_held(&self) -> u32 {
+        if let Some(low) = self.low.at() {
+            return low;
+        }
         if let Some(range) = self.range {
             return range.minimum();
         }

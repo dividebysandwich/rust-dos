@@ -37,8 +37,10 @@ const GAINS: f64 = 0.03;
 /// The part of the loss that is gone at the lowest speed, or the speed isn't
 /// what the game is late for.
 const HELPS: f64 = 0.25;
-/// A step up, and the windows on time that show that it holds.
+/// The first step up, and the windows on time that show that one holds. The
+/// next is about twice as far then, up to `CLIMB_MOST`.
 const CLIMB_STEP: f64 = 1.1;
+const CLIMB_MOST: f64 = 2.0;
 const CLIMBED: u32 = 8;
 /// The windows on time before the first step up, at which a speed counts as
 /// proven, and at the least speed before the search has it back: 10 s. Steps
@@ -85,11 +87,15 @@ pub struct LowSpeed {
     kept: u32,
     due: u32,
     retry: u32,
-    /// The speed before a step up that hasn't shown yet that it holds.
+    /// The speed before a step up that hasn't shown yet that it holds, and
+    /// how far the next one goes.
     tried: Option<u32>,
+    climb: f64,
     /// The highest speed that held for `HOLDS`: after a heavy scene, the
-    /// speed goes back to that in one step.
+    /// speed goes back to that in one step. Before this takes over, whether
+    /// the least speed did, or more.
     proven: u32,
+    held: bool,
     /// The windows at the least speed before the search has it back.
     hands_back: u32,
     /// The windows until a lower speed is tried again where it didn't help,
@@ -113,7 +119,9 @@ impl Default for LowSpeed {
             due: HOLDS,
             retry: HOLDS,
             tried: None,
+            climb: CLIMB_STEP,
             proven: 0,
+            held: false,
             hands_back: HOLDS,
             rest: 0,
             next_rest: REST,
@@ -141,7 +149,10 @@ impl LowSpeed {
         }
         self.windows += seen.windows;
         self.took += seen.windows as f64 / seen.pace.max(0.01);
-        if self.windows < JUDGED {
+        // A step up ends as soon as it has lost what a judged one may.
+        let lost = self.took - self.windows as f64;
+        let fails = self.tried.is_some() && lost > (LATE - 1.0) * JUDGED as f64;
+        if self.windows < JUDGED && !fails {
             return self.at;
         }
         let (windows, took) = (self.windows, self.took / self.windows as f64);
@@ -156,21 +167,25 @@ impl LowSpeed {
     /// At the search's speed: takes over once the game stays late at the
     /// least one.
     fn watch(&mut self, seen: Seen) -> Option<u32> {
+        self.kept = if seen.pace < KEPT_UP {
+            0
+        } else {
+            self.kept + seen.windows
+        };
+        if self.kept >= HOLDS {
+            (self.held, self.next_rest) = (true, REST);
+        }
         if seen.lowest >= seen.least || seen.current > seen.least || self.rest > 0 {
             (self.windows, self.took, self.behind) = (0, 0.0, 0);
             return None;
         }
         self.windows += seen.windows;
         self.took += seen.windows as f64 / seen.pace.max(0.01);
-        if seen.pace < KEPT_UP {
-            (self.behind, self.kept) = (self.behind + seen.windows, 0);
+        self.behind = if seen.pace < KEPT_UP {
+            self.behind + seen.windows
         } else {
-            self.behind = self.behind.saturating_sub(seen.windows);
-            self.kept += seen.windows;
-            if self.kept >= HOLDS {
-                self.next_rest = REST;
-            }
-        }
+            self.behind.saturating_sub(seen.windows)
+        };
         if self.behind == 0 {
             (self.windows, self.took) = (0, 0.0);
         }
@@ -178,7 +193,12 @@ impl LowSpeed {
             return None;
         }
         let took = self.took / self.windows as f64;
-        (self.due, self.retry, self.proven) = (HOLDS, HOLDS, 0);
+        self.retry = HOLDS;
+        self.proven = if std::mem::take(&mut self.held) {
+            seen.least
+        } else {
+            0
+        };
         (self.tried, self.behind) = (None, 0);
         self.go(seen.current);
         self.late(seen, took)
@@ -186,6 +206,7 @@ impl LowSpeed {
 
     fn late(&mut self, seen: Seen, took: f64) -> Option<u32> {
         let at = seen.current;
+        (self.climb, self.kept) = (CLIMB_STEP, 0);
         // More was too much: back to the speed before it.
         if let Some(before) = self.tried.take() {
             if at <= self.proven {
@@ -196,7 +217,6 @@ impl LowSpeed {
             return self.go(before);
         }
         if self.rest > 0 {
-            self.kept = 0;
             return self.at;
         }
         let from = *self.from.get_or_insert((at, took));
@@ -238,12 +258,18 @@ impl LowSpeed {
             self.proven = self.proven.max(at);
         }
         if self.kept >= CLIMBED && self.tried.take().is_some() {
-            self.due = if at > self.proven { CLIMBED } else { self.retry };
+            self.due = if at > self.proven {
+                CLIMBED
+            } else {
+                self.retry
+            };
+            self.climb = (self.climb * self.climb).min(CLIMB_MOST);
         }
         if at >= seen.least {
             if self.kept >= self.hands_back {
                 self.hands_back = (self.hands_back * 2).min(LONGEST_WAIT);
                 self.leave();
+                self.held = true;
                 return Some(seen.least);
             }
             return self.at;
@@ -252,7 +278,7 @@ impl LowSpeed {
             return self.at;
         }
         self.tried = Some(at);
-        let next = ((at as f64 * CLIMB_STEP) as u32).max(self.proven);
+        let next = ((at as f64 * self.climb) as u32).max(self.proven);
         self.go(next.min(seen.least))
     }
 
@@ -316,11 +342,7 @@ mod tests {
         /// real time that each window ran at. The loss is reported in pieces
         /// over 50 ms, and one not reported yet is forgotten with a new speed
         /// (`FrontendLag`).
-        fn plays(
-            &mut self,
-            windows: usize,
-            cost: impl Fn(usize, u32) -> f64,
-        ) -> Vec<(u32, f64)> {
+        fn plays(&mut self, windows: usize, cost: impl Fn(usize, u32) -> f64) -> Vec<(u32, f64)> {
             let mut current = self.low.at().unwrap_or(LEAST);
             (0..windows)
                 .map(|i| {
@@ -330,8 +352,13 @@ mod tests {
                     self.owed -= lost;
                     let pace = 500.0 / (500.0 + lost);
                     let ran = (current, real);
-                    let seen =
-                        Seen { current, least: LEAST, lowest: LOWEST, pace, windows: 1 };
+                    let seen = Seen {
+                        current,
+                        least: LEAST,
+                        lowest: LOWEST,
+                        pace,
+                        windows: 1,
+                    };
                     let next = self.low.decide(seen).unwrap_or(LEAST);
                     if next.abs_diff(current) > current / 20 {
                         self.owed = 0.0;
@@ -386,9 +413,15 @@ mod tests {
         let steps = |_, speed: u32| if speed < 5_000 { 16.0 } else { 21.2 };
         let ran = Device::default().plays(600, steps);
         let down = ran.iter().position(|&(speed, _)| speed < 5_000).unwrap();
-        let falls = ran[..=down].windows(2).filter(|two| two[0].0 != two[1].0).count();
+        let falls = ran[..=down]
+            .windows(2)
+            .filter(|two| two[0].0 != two[1].0)
+            .count();
         assert!(down <= 24 && falls <= 4, "{down} {falls} {ran:?}");
-        assert!(ran[down..].iter().all(|&(speed, _)| speed < 10_000), "{ran:?}");
+        assert!(
+            ran[down..].iter().all(|&(speed, _)| speed < 10_000),
+            "{ran:?}"
+        );
         let (speed, real) = mean(&ran[down..]);
         assert!(speed >= 3_500.0 && real >= 0.97, "{speed} {real} {ran:?}");
     }
@@ -400,7 +433,10 @@ mod tests {
         let ran =
             Device::default().plays(1200, |_, speed| 20.9 + 0.3 * speed as f64 / LEAST as f64);
         let low = ran.iter().filter(|&&(speed, _)| speed < LEAST).count();
-        let tries = ran.windows(2).filter(|two| two[0].0 == LEAST && two[1].0 < LEAST).count();
+        let tries = ran
+            .windows(2)
+            .filter(|two| two[0].0 == LEAST && two[1].0 < LEAST)
+            .count();
         assert!((2..=6).contains(&tries), "{tries}");
         assert!(low <= 20 + (tries - 1) * JUDGED as usize, "{tries} {low}");
         assert_eq!(ran[1199].0, LEAST);
@@ -417,7 +453,7 @@ mod tests {
         assert!(speed >= 10_800.0 && real >= 0.98, "{speed} {real} {ran:?}");
     }
 
-    /// 20 s of a heavy scene, then the game is light again. The speed climbs
+    /// A heavy scene of 20 s, then the game is light again. The speed climbs
     /// back to the least one, and the search has it again.
     #[test]
     fn a_game_that_gets_lighter_comes_back_up() {
@@ -429,11 +465,29 @@ mod tests {
         assert!(turns(&ran) == 0, "{ran:?}");
     }
 
+    /// Something else keeps the device busy for 3 s, in a game that held the
+    /// least speed: it is back there within 10 s.
+    #[test]
+    fn a_dip_of_seconds_is_soon_over() {
+        let mut device = Device::default();
+        let ran = device.plays(100, |i, _| if (30..36).contains(&i) { 28.0 } else { 12.0 });
+        assert!(ran.iter().any(|&(speed, _)| speed < LEAST), "{ran:?}");
+        assert!(
+            ran[56..].iter().all(|&(speed, _)| speed == LEAST),
+            "{ran:?}"
+        );
+        assert_eq!(device.low.at(), None);
+    }
+
     /// A heavy scene every 20 s: the speed turns at most six times a minute.
     #[test]
     fn heavy_and_light_scenes_in_turn_do_not_flap() {
         let ran = Device::default().plays(1200, |i, speed| {
-            if i / 40 % 2 == 0 { holds(PERIOD / 2.0, 12_000)(i, speed) } else { 12.0 }
+            if i / 40 % 2 == 0 {
+                holds(PERIOD / 2.0, 12_000)(i, speed)
+            } else {
+                12.0
+            }
         });
         assert!(turns(&ran) <= 60, "{} {ran:?}", turns(&ran));
     }
@@ -442,14 +496,28 @@ mod tests {
     /// the least speed, and one that has nothing lower to go to.
     #[test]
     fn the_search_decides_everywhere_else() {
-        let seen =
-            Seen { current: LEAST, least: LEAST, lowest: LOWEST, pace: 0.8, windows: 1 };
+        let seen = Seen {
+            current: LEAST,
+            least: LEAST,
+            lowest: LOWEST,
+            pace: 0.8,
+            windows: 1,
+        };
         let mut low = LowSpeed::default();
         for i in 0..400 {
             let pace = if i % 4 == 0 { 500.0 / 560.0 } else { 1.0 };
             assert_eq!(low.decide(Seen { pace, ..seen }), None, "{i}");
         }
-        for other in [Seen { current: 21_000, ..seen }, Seen { lowest: LEAST, ..seen }] {
+        for other in [
+            Seen {
+                current: 21_000,
+                ..seen
+            },
+            Seen {
+                lowest: LEAST,
+                ..seen
+            },
+        ] {
             let mut low = LowSpeed::default();
             assert!((0..100).all(|_| low.decide(other).is_none()), "{other:?}");
         }
@@ -463,8 +531,13 @@ mod tests {
         device.plays(40, holds(PERIOD / 2.0, 12_000));
         let held = device.low.at();
         assert!(held.is_some());
-        let seen =
-            Seen { current: LEAST, least: LEAST, lowest: LOWEST, pace: 0.8, windows: 1 };
+        let seen = Seen {
+            current: LEAST,
+            least: LEAST,
+            lowest: LOWEST,
+            pace: 0.8,
+            windows: 1,
+        };
         assert_eq!(device.low.decide(seen), held);
     }
 }
