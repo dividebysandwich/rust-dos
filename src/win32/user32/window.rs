@@ -267,6 +267,31 @@ pub struct Window {
     /// The popup of it that was active last.
     pub last_popup: u32,
     pub help_id: u32,
+    pub bar: BarRoom,
+}
+
+/// How high the menu bar was when WM_NCCALCSIZE last made room for it, 0
+/// before the first time. The menu can have other items since, or be
+/// another window's too.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BarRoom(pub i32);
+
+/// The W32 section version whose states keep `BarRoom`. In an older one
+/// every bar has one row.
+pub const BAR_ROOM_SAVED: u16 = 255;
+
+impl crate::savestate::State for BarRoom {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        self.0 = 0;
+        if r.version().is_none_or(|v| v >= BAR_ROOM_SAVED) {
+            self.0.load(r)?;
+        }
+        Ok(())
+    }
 }
 
 /// WM_NCCALCSIZE's and AdjustWindowRectEx's frame: whether the style has
@@ -5136,7 +5161,8 @@ crate::state_fields!(Window {
     region,
     control,
     last_popup,
-    help_id
+    help_id,
+    bar
 });
 
 #[cfg(test)]

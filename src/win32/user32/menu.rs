@@ -1355,15 +1355,15 @@ fn frame(w: &Window) -> Rect {
     super::window::adjust(Rect::default(), w.style, ex, false)
 }
 
-/// How high the menu bar of `hwnd` is, as it was laid out last: the rows
-/// of its items and a line below them. SM_CYMENU before the first time.
+/// How high the menu bar of `hwnd` is: the room WM_NCCALCSIZE last made
+/// for it, or SM_CYMENU before the first time.
 pub fn bar_height(state: &State, hwnd: u32) -> i32 {
-    let laid_out = get(state, bar_menu(state, hwnd)).filter(|m| m.hwnd == hwnd);
-    laid_out.map_or(0, |m| m.height).max(metric(15))
+    state.window(hwnd).map_or(0, |w| w.bar.0).max(metric(15))
 }
 
-/// Lay out the menu bar of `hwnd` for a window `width` wide: the bar's
-/// height, 0 when it takes no room.
+/// Lay out the menu bar of `hwnd` for a window `width` wide, as
+/// WM_NCCALCSIZE makes room for it: the bar's height, 0 when it takes no
+/// room.
 pub fn fit_bar(cpu: &mut Cpu, hwnd: u32, width: i32) -> i32 {
     let state = user(cpu);
     if !shows_bar(state, hwnd) {
@@ -1376,9 +1376,12 @@ pub fn fit_bar(cpu: &mut Cpu, hwnd: u32, width: i32) -> i32 {
     let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[0]).filter(|&d| d != 0) else {
         return metric(15);
     };
-    with_font(cpu, mem, |cpu| layout_bar(cpu, h, hwnd, mem, rect));
+    let height = with_font(cpu, mem, |cpu| layout_bar(cpu, h, hwnd, mem, rect));
     gdi32::dc::delete_dc(cpu, &[mem]);
-    bar_height(user(cpu), hwnd)
+    if let Some(w) = user(cpu).window_mut(hwnd) {
+        w.bar = super::window::BarRoom(height);
+    }
+    height
 }
 
 /// The first row of the menu bar of `w`, its window `width` wide, in the
@@ -1740,14 +1743,13 @@ fn submenu_arrow(cpu: &mut Cpu, hdc: u32, r: Rect, color: u32) {
 const BAR_ITEM_SPACE: i32 = 12;
 
 /// The size an item needs: the width of its text before a tab and after
-/// it, and its height. A menu bar item is one pixel lower than the bar
-/// (SM_CYMENU), and a popup item with text is 4 pixels taller than it:
-/// 18 and 17 on Windows 98.
+/// it, and its height. A popup item with text is 4 pixels taller than it,
+/// 17 on Windows 98. Every item of a menu bar is as high as its row
+/// (`layout_bar`), so its height is 0 here.
 fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     let fm = font::metrics(cpu, hdc).unwrap_or_default();
     let th = fm.height;
     let line = (th + 4).max(metric(55));
-    let bar_h = th.max(metric(15) - 1);
     if it.kind & MF_OWNERDRAW != 0 {
         // A separator is sized this way too, as on Windows 98 SE
         // (fixtures/probe-menu-arrow).
@@ -1761,10 +1763,8 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
         let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         let w = font::text_extent(cpu, hdc, letters).map_or(0, |(w, _)| w);
         let chars = (w / 26 + 1) / 2;
-        // A menu bar's item is as high as the bar, whatever height the
-        // owner asked for.
         return if bar {
-            (it.measured.0.0 + 2 * chars, 0, bar_h)
+            (it.measured.0.0 + 2 * chars, 0, 0)
         } else {
             (it.measured.0.0 + 2 * chars, 0, it.measured.0.1)
         };
@@ -1775,7 +1775,7 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     if let Some(text) = &it.text {
         if bar {
             let (w, _) = text_size(cpu, hdc, bar_text(text));
-            return (w + BAR_ITEM_SPACE, 0, bar_h);
+            return (w + BAR_ITEM_SPACE, 0, 0);
         }
         let (left, right) = split_tab(text);
         let (lw, lh) = text_size(cpu, hdc, left);
@@ -1785,7 +1785,9 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     if it.bitmap != 0 {
         let (bw, bh) = bitmap_size(cpu, it.bitmap);
         return if bar {
-            (bw + 4, 0, bh.max(bar_h))
+            // 51 for a bitmap 50 wide (fixtures/probe-menu-bar-rows), which
+            // has none of the system's own.
+            (bw + if is_special_bitmap(it.bitmap) { 4 } else { 1 }, 0, 0)
         } else {
             (bw, 0, (bh + 2).max(line))
         };
@@ -1802,11 +1804,14 @@ const BAR_ROOM: i32 = 10;
 /// row with MF_MENUBREAK or MF_MENUBARBREAK, or when fewer than `BAR_ROOM`
 /// pixels would be left beside it. The items from the first with
 /// MF_RIGHTJUSTIFY on go to the right end, each up to the next one,
-/// whatever its row, but none to the left of where it was.
-fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
+/// whatever its row, but none to the left of where it was. Each row is one
+/// pixel lower than SM_CYMENU, whatever its items ask for. The height of
+/// the rows and the line below them.
+fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) -> i32 {
     let Some(items) = get(user(cpu), h).map(|m| m.items.clone()) else {
-        return;
+        return metric(15);
     };
+    let row = metric(15) - 1;
     let mut rects: Vec<Rect> = Vec::with_capacity(items.len());
     let (mut x, mut y) = (rect.left, rect.top);
     let mut right_from = None;
@@ -1814,15 +1819,16 @@ fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
         if right_from.is_none() && it.kind & MF_RIGHTJUSTIFY != 0 {
             right_from = Some(i);
         }
-        let (w, _, h) = measure(cpu, hdc, it, true);
+        let (w, _, _) = measure(cpu, hdc, it, true);
         let breaks = it.kind & (MF_MENUBREAK | MF_MENUBARBREAK) != 0;
         if x > rect.left && (breaks || x + w + BAR_ROOM > rect.right) {
             x = rect.left;
-            y += h;
+            y += row;
         }
-        rects.push(Rect::new(x, y, x + w, y + h));
+        rects.push(Rect::new(x, y, x + w, y + row));
         x += w;
     }
+    let height = y - rect.top + metric(15);
     if let Some(i) = right_from {
         let mut end = rect.right;
         for r in rects[i..].iter_mut().rev() {
@@ -1836,9 +1842,10 @@ fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
             it.tab = 0;
         }
         m.width = rect.width();
-        m.height = y - rect.top + metric(15);
+        m.height = height;
         m.hwnd = hwnd;
     }
+    height
 }
 
 /// Lay out the menu bar of `hwnd` where it is, measuring on a DC of its
@@ -3780,6 +3787,11 @@ fn measure_bar_next(cpu: &mut Cpu, t: &mut Task, h: u32) -> Option<Next> {
     t.vars[4] = i as u32 + 1;
     t.set(V_MENU, h);
     t.set(V_ITEM, id);
+    // A window that resizes itself as it is asked isn't asked for the same
+    // item again meanwhile, which would never end.
+    if let Some(it) = item_mut(user(cpu), (h, i)) {
+        *it.measured = (0, 1);
+    }
     Some(super::window::send(cpu, t.var(1), WM_MEASUREITEM, 0, t.scratch, S_MEASURED))
 }
 
@@ -4035,6 +4047,49 @@ mod tests {
         assert_ne!(hit(client.top), super::super::input::HTMENU);
         let items = &get(state, h).unwrap().items;
         (client.top, items.iter().map(|it| (it.rect.left, it.rect.top)).collect())
+    }
+
+    /// A bar is as high as the room WM_NCCALCSIZE made for it: another
+    /// window with the same menu, or a menu that changes without
+    /// DrawMenuBar, doesn't change where a window's client area starts.
+    /// The hit test and the frame went by the last layout, and left a gap
+    /// in the frame or covered the client area.
+    #[test]
+    fn a_menu_bar_keeps_the_room_its_window_has() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), 0, 0);
+        for i in 0..6 {
+            let info = info_of(0, i + 1, 0, Some(b"Longer title".to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let [narrow, wide] = [180, 600].map(|width| {
+            let r = Rect::new(0, 0, width, 200);
+            let w = Window {
+                style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+                rect: r,
+                id: h,
+                ..Window::default()
+            };
+            let hwnd = user(&mut cpu).new_window(w).expect("a window");
+            let client = super::super::window::client_for(&mut cpu, hwnd, r);
+            user(&mut cpu).window_mut(hwnd).unwrap().client = client;
+            (hwnd, client.top)
+        });
+        // Three rows of two titles, and one row.
+        assert_eq!((narrow.1, wide.1), (78, 42));
+        let check = |cpu: &mut Cpu, what| {
+            for (hwnd, top) in [narrow, wide] {
+                layout_bar_now(cpu, hwnd);
+                let state = user(cpu);
+                assert_eq!(bar_rect(state, hwnd).unwrap().bottom, top, "{what}");
+                let hit = super::super::input::hit_test(state, hwnd, 30, top - 1);
+                assert_eq!(hit, super::super::input::HTMENU, "{what}");
+            }
+        };
+        check(&mut cpu, "a shared menu");
+        get_mut(user(&mut cpu), h).unwrap().items.truncate(1);
+        check(&mut cpu, "a menu with one item left");
     }
 
     /// The titles that don't fit go to more rows, and the client area

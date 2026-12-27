@@ -195,7 +195,8 @@ const WIN32_VERSION: u16 = 255;
 /// whether they still hold, are missing through 253
 /// (`gdi32::palette::SCREEN_SAVED`).
 /// The 16-bit module that a font file added holds is missing through 254
-/// (`gdi32::fnt::MODULE_SAVED`).
+/// (`gdi32::fnt::MODULE_SAVED`), and so is the height of each window's menu
+/// bar (`user32::window::BAR_ROOM_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1812,7 +1813,7 @@ mod tests {
         (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
         (253, 0xEA4C_DEEA_2C2B_7062), // Retained Mode's user visuals and loaded textures
         (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
-        (255, 0x5618_3490_BF40_DE77), // the module an added font file holds
+        (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

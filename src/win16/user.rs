@@ -591,8 +591,12 @@ fn with_menu_template<T>(
 /// USER32 loaded the menu `name` of the module whose image of resources is
 /// `image` as `menu`, for a window class or a dialog template. On Windows
 /// 98 SE its owner-drawn items point to their texts as LoadMenu's do
-/// (fixtures/probe-menu-template-data). Nothing for a 32-bit module's.
+/// (fixtures/probe-menu-template-data). Nothing for a 32-bit module's, or
+/// in another process, where something else can be at that address.
 pub fn menu_loaded(cpu: &mut Cpu, image: u32, name: u32, menu: u32) {
+    if !super::in_win16(cpu) {
+        return;
+    }
     let modules = &cpu.bus.win32.win16.modules;
     let Some(m) = modules.iter().find(|m| m.resources32 != 0 && m.resources32 == image) else {
         return;

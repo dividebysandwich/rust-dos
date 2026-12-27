@@ -12,8 +12,8 @@ several heights and as text, and with one of them selected. It writes the
 last 24 columns of each popup's window, a character for each pixel. Then it
 shows popups of two texts and writes their size, and each text's width in
 8-point MS Sans Serif, and the size of popups with an owner-drawn item and
-an owner-drawn separator. It writes to `C:\PRB\ODARROW.TXT`. `build.sh` builds
-it with Open Watcom 2.0 beta (the build of 2026-10-01).
+an owner-drawn separator. It writes to `C:\PRB\ODARROW.TXT`. `build.sh`
+builds it with Open Watcom 2.0 beta (the build of 2026-10-01).
 
 ## Where it ran
 
