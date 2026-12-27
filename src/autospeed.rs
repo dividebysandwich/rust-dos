@@ -2365,6 +2365,9 @@ pub struct AutoSpeed {
     /// left the host and when that was, and what each of the last ones added
     /// to how much emulated time, with how much work.
     start_cut: u64,
+    /// What the host ran before that step, until it falls behind again: a
+    /// range's search goes up to it, also past a lower estimate.
+    start_ran: u32,
     start_late: u64,
     start_clock: u64,
     start_adds: VecDeque<(i64, i64, i64)>,
@@ -2487,6 +2490,7 @@ impl AutoSpeed {
             begun: (0, 0),
             in_frontend: false,
             start_cut: 0,
+            start_ran: 0,
             start_late: 0,
             start_clock: 0,
             start_adds: VecDeque::new(),
@@ -3476,7 +3480,8 @@ impl AutoSpeed {
         // just missed costs a whole one, that reads as half, and its work
         // says more, with room for the frontend's.
         let ran = ran as f64;
-        let by_time = ran / (ran + sum as f64) * START_KEEPS;
+        let runs = ran / (ran + sum as f64);
+        let by_time = runs * START_KEEPS;
         let by_work = (ran - (frames * START_OTHERS) as f64) / worked.max(1) as f64;
         let holds = host_max.min((current as f64 * by_time.max(by_work)) as u32);
         let least = self.least(protected, holds);
@@ -3511,6 +3516,7 @@ impl AutoSpeed {
             dipped: 0,
         };
         self.start_cut = now;
+        self.start_ran = (current as f64 * runs) as u32;
         self.start_adds.clear();
         self.settle_until = now + SETTLE_NS;
         if trace() {
@@ -3781,7 +3787,10 @@ impl AutoSpeed {
         }
         self.load_over();
         let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
-        let most = range.clamp(have.min(limit));
+        if !kept_up {
+            self.start_ran = 0;
+        }
+        let most = range.clamp(have.max(self.start_ran).min(limit));
         let here = range.clamp(current.min(limit));
         // The host just fell behind here, whatever its estimate says.
         if !kept_up {
@@ -5215,6 +5224,38 @@ mod tests {
         let (_, speed) = first_scene(&mut auto, 24_000, 20_000, 4).unwrap();
         assert_eq!(speed, 20_000);
         assert!(auto.lagged.is_none());
+    }
+
+    /// Carmageddon II's race on an RG Vita Pro, which runs 73,000 of it and
+    /// estimates 62,000: the step goes under both, and the speed comes back
+    /// up to what the device runs.
+    #[test]
+    fn a_start_comes_back_up_past_an_estimate_too_low() {
+        let mut auto = ranged(40_000, 90_000);
+        let step = scene(&mut auto, 90_000, 62_000, |_| (16, 4, 20)).unwrap();
+        assert!(step.1 <= 62_000, "{step:?}");
+        let speeds = play_estimated(&mut auto, step.1, 73_000, 62_000, 100);
+        assert!(speeds[60..].iter().all(|&s| s >= 64_000), "{speeds:?}");
+        assert!(speeds.iter().all(|&s| s <= 80_000), "{speeds:?}");
+    }
+
+    /// The speeds as a game plays on a host that runs `host` cycles and
+    /// estimates `estimate`.
+    fn play_estimated(
+        auto: &mut AutoSpeed,
+        mut speed: u32,
+        host: u32,
+        estimate: u32,
+        windows: usize,
+    ) -> Vec<u32> {
+        (0..windows)
+            .map(|_| {
+                let pace = (host as f64 / speed as f64).min(1.0);
+                let m = Measurement { pace, ..plays(0) };
+                speed = auto.decide(speed, &m, true, estimate);
+                speed
+            })
+            .collect()
     }
 
     /// The estimate reads 14,000 right after a load, on a host that runs
