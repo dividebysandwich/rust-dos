@@ -1528,7 +1528,8 @@ impl Core {
         // RetroArch on Android and iOS reports no press for a finger on the
         // border around the picture, but counts it.
         let fingers = cb.input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_COUNT);
-        let slid_in = std::mem::replace(&mut self.fingers, fingers) > 0;
+        let fingers_before = std::mem::replace(&mut self.fingers, fingers);
+        let slid_in = fingers_before > 0;
         let mut on_osk = false;
         if self.osk.is_open() || self.osk_click {
             let (w, h) = (self.screen.width as i32, self.screen.height as i32);
@@ -1574,6 +1575,7 @@ impl Core {
                 (first && !self.osk_click).then(|| place(0)),
                 (second || fingers > 1).then(|| place(1)),
             ];
+            self.touch.fewer = fingers < fingers_before;
             self.touch.hold_right = self.m.options.touch_hold_right();
             buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, pressed);
         } else {
@@ -1717,6 +1719,8 @@ struct Touch {
     places: [Option<(i32, i32)>; 2],
     /// `places` in the last frame.
     before: [Option<(i32, i32)>; 2],
+    /// The frontend counts fewer fingers than in the last frame.
+    fewer: bool,
     /// A long press clicks right. Otherwise it holds the left button.
     hold_right: bool,
 }
@@ -1762,11 +1766,11 @@ impl Touch {
     /// The fingers: a new tap, or how the last one goes on. A finger that
     /// starts no tap is ignored until it lifts.
     fn follow(&mut self, began: Option<(i32, i32)>, (first, second): (bool, bool)) {
-        // Once the first of two fingers lifts, the frontend can give the one
-        // that stays as the first: it is where the second was.
+        // Once the first of several fingers lifts, the frontend can give the
+        // second as the first: it is where the second was.
         let before = std::mem::replace(&mut self.before, self.places);
         let replaced = match (before, self.places) {
-            ([Some(one), Some(other)], [Some(finger), None]) => {
+            ([Some(one), Some(other)], [Some(finger), next]) if next.is_none() || self.fewer => {
                 apart(finger, other) < apart(finger, one)
             }
             _ => false,
@@ -2111,27 +2115,33 @@ mod tests {
     /// place. The drag goes on only where the first stays.
     #[test]
     fn a_second_finger_does_not_take_over_a_drag() {
-        let second = (-30000, 0);
-        for (stays, held) in [((10400, 0), BUTTON_LEFT), (second, 0)] {
+        let (second, third) = ((-30000, 0), Some((-20000, 20000)));
+        for (stays, next, held) in [
+            ((10400, 0), None, BUTTON_LEFT),
+            (second, None, 0),
+            // With a third finger down, one is second before and after.
+            ((10400, 0), third, BUTTON_LEFT),
+            (second, third, 0),
+        ] {
             let (mut cpu, frame) = machine();
             let bus = &mut cpu.bus;
             let mut touch = Touch::default();
-            let mut poll = |began: bool, places: [Option<(i32, i32)>; 2]| {
-                touch.places = places;
+            let mut poll = |began: bool, places: [Option<(i32, i32)>; 2], fewer| {
+                (touch.places, touch.fewer) = (places, fewer);
                 let fingers = (places[0].is_some(), places[1].is_some());
                 let buttons = touch.poll(bus, &frame, places[0].filter(|_| began), fingers);
                 (buttons, bus.mouse.x)
             };
-            poll(true, [Some((0, 0)), None]);
+            poll(true, [Some((0, 0)), None], false);
             for _ in 0..20 {
-                poll(false, [Some((10000, 0)), None]);
+                poll(false, [Some((10000, 0)), None], false);
             }
-            let dragged = poll(false, [Some((10000, 0)), Some(second)]);
+            let dragged = poll(false, [Some((10000, 0)), Some(second)], false);
             assert_eq!(dragged.0, BUTTON_LEFT);
-            for _ in 0..10 {
-                let (buttons, x) = poll(false, [Some(stays), None]);
-                assert_eq!(buttons, held, "{stays:?}");
-                assert!((x - dragged.1).abs() <= 4, "{stays:?}: {x}");
+            for i in 0..10 {
+                let (buttons, x) = poll(false, [Some(stays), next], i == 0);
+                assert_eq!(buttons, held, "{stays:?}, {next:?}");
+                assert!((x - dragged.1).abs() <= 4, "{stays:?}, {next:?}: {x}");
             }
         }
     }
