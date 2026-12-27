@@ -2242,11 +2242,11 @@ order.
   for a real-mode one, and 3000 for both in RetroArch. If the game is as late
   at the lowest speed, it goes back up. From below it tries more in steps,
   and the lower speed counts again once the host has held it for 10 seconds,
-  or longer if that went wrong before. A game that runs badly even
-  so gets a warning, once in a start: it draws under 15 pictures a second,
-  and fewer than at the lower speed of the range, or stays more than a tenth
-  behind real time. A start that begins below the lower speed, as the one
-  before ended there, warns only of the latter.
+  or longer if that went wrong before. A game that runs badly even so gets a
+  warning, once in a start: it draws under 15 pictures a second, and fewer
+  than at the lower speed of the range, or stays more than a tenth behind
+  real time. A start that begins below the lower speed, as the one before
+  ended there, warns only of the latter.
 
   If you see that warning on a computer that runs other games of the same
   age well, please [open an
