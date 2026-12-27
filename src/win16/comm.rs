@@ -719,6 +719,11 @@ pub fn build_comm_dcb(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// a port that isn't open.
 pub fn get_comm_error(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = open_port(cpu, args[0]) else {
+        // The answer stays the same until the program opens the port, and
+        // an idle proof goes on: Battle Chess asks after a port it hasn't
+        // opened in each pass of the loop that waits for a move.
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
         return ret(-1);
     };
     let n = cpu.bus.win32.win16.comm[i].id as usize;
