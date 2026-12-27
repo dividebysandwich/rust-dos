@@ -1,6 +1,8 @@
 # Battle Chess (1991)
 
-Interplay's Windows 3.1 version of Battle Chess, a Win16 program.
+Interplay's Windows version of Battle Chess, a Win16 program from 1991
+that asks for Windows 3.0. Its version is unknown, and so is whether it
+has a patch.
 
 ## Setup
 
@@ -51,8 +53,8 @@ On Windows with `955fb30bd9c970a601573f223249c6a6dca14991`:
 
 The instructions the host ran up to each stop, and those that idle skip
 took over, there and on main (`f69bb0662c6fdcd9399ad1a3598e73fc715aefeb`),
-where GetCommError broke off each proof. The pictures and the machine's
-results are the same on both.
+where GetCommError broke off each proof of the loop that waits for a move.
+The pictures and the machine's results are the same on both.
 
 | Stop (ms) | Run, main | Skipped, main | Run | Skipped |
 |---|---|---|---|---|
