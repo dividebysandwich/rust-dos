@@ -62,7 +62,7 @@ use rust_dos::{
     video,
 };
 use rust_dos::achievements::{Achievements, http::HttpTransport};
-use rust_dos::consent::{Consent, Request};
+use rust_dos::consent::{self, Consent};
 use rust_dos::games::ActiveGame;
 use rust_dos::hardware::Hardware;
 use rust_dos::hostframes::Phase;
@@ -335,7 +335,7 @@ fn main() -> Result<ExitCode, String> {
             let own = config::parse(text, dir, None).version_check;
             own.is_some_and(|setting| !setting.is_on())
         });
-    let mut update_check = (checks && consent.given(&settings, Request::Versions))
+    let mut update_check = (checks && consent.given(&settings, consent::Request::Versions))
         .then(rust_dos::version_check::Check::start);
     // Whether that is still to be asked.
     let mut ask_at_start = checks;
