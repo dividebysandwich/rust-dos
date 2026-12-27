@@ -3485,6 +3485,72 @@ pub(crate) mod tests {
         }
     }
 
+    /// A fill of the colours leaves the alpha planes that the buffer
+    /// holds, also once a write to the auxiliary buffer has changed some
+    /// of them. Without any, and once depths took their place, it writes
+    /// all of the pixel, for GPUs that draw in tiles.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_fill_of_the_colours_leaves_the_alpha_planes() {
+        use super::*;
+        use crate::voodoo::mirror::{Fill, Layout};
+        let t = test_context_either("Alpha planes");
+        let gl = &t.gl;
+        let mut renderer = VoodooGl::with_glsl(gl, t.glsl, 1, 1, 1).unwrap();
+        let (w, h) = (16u32, 8u32);
+        let layout = Layout {
+            width: w,
+            height: h,
+            color: vec![0],
+            aux: Some(0x1_0000),
+        };
+        let fill = |color: Option<u32>, aux: Option<u16>, alpha_planes: bool| {
+            Command::Fill(Fill {
+                dest: 0,
+                rect: [0, 0, w, h],
+                color,
+                aux,
+                alpha_planes,
+                pattern: None,
+            })
+        };
+        let alphas = |renderer: &VoodooGl| {
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(renderer.targets[&0].fbo));
+                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
+                let (w, h) = (w as i32, h as i32);
+                gl.read_pixels(0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| p[3])
+                .collect::<Vec<u8>>()
+        };
+        let start = Command::Resync(Box::new(Snapshot {
+            layout,
+            color: vec![vec![0; (w * h) as usize]],
+            aux: Some(vec![0; (w * h) as usize]),
+        }));
+        renderer.run_early(gl, &[start, fill(Some(0x20_4060), Some(0x40), true)]);
+        assert_eq!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        let depth = Command::Pixels(Pixels {
+            dest: None,
+            x: 3,
+            y: 2,
+            values: vec![0x1234],
+        });
+        renderer.run_early(gl, &[depth, fill(Some(0x60_4020), None, false)]);
+        assert_eq!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        let depths = fill(Some(0), Some(0xFFFF), false);
+        renderer.run_early(gl, &[depths, fill(Some(0x60_4020), None, false)]);
+        assert_ne!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        renderer.destroy(gl);
+    }
+
     /// A program with a draw's registers compiled in draws every pixel as
     /// the common one with uniforms does, whatever the registers: both
     /// draw the same triangles over each other with random ones, and
