@@ -44,12 +44,6 @@ const DROPS_WITHIN: Duration = Duration::from_secs(10);
 /// keeps up with the speed.
 const GAP: Duration = Duration::from_secs(2);
 
-/// How far behind the wall clock `Auto` eases its speed (`Pacer::ease`).
-/// A frame's own time counts, so a host that keeps up is up to a frame
-/// behind here. Chosen: half a frame more, half the way to `MAX_LAG`,
-/// where time is lost, and what `AutoSpeed` calls a late frame.
-const EASE_BEHIND: Duration = Duration::from_millis(25);
-
 /// How many frames of emulated time a frame runs while fast forwarding,
 /// as far as the host keeps up.
 const FAST_FORWARD_FRAMES: u32 = 8;
@@ -845,9 +839,6 @@ pub struct Pacer {
     /// While the program gets all the host has, whether the last frame
     /// timed said the host can't run the speed it ran at (`cap_boost`).
     boost_short: bool,
-    /// While `Auto` runs under the speed it holds, for a host that is
-    /// behind (`ease`): that speed, and the one it runs at.
-    eased: Option<(u32, u32)>,
     /// The frames measured for the host's speed so far: the instructions
     /// they ran, the time those took and the rest of their work.
     sample: HostSample,
@@ -1021,7 +1012,6 @@ impl Pacer {
             protected: false,
             host: HostEstimate::default(),
             boost_short: false,
-            eased: None,
             sample: HostSample::default(),
             offloaded: 0,
             charged: 0,
@@ -1450,7 +1440,6 @@ impl Pacer {
             _ => (exec, overhead),
         };
         let next = self.end_frame(&cpu.bus, cpu.pm_latched, executed, exec, overhead);
-        let next = self.ease(&cpu.bus, cpu.pm_latched, next);
         self.hint_real_most(cpu, next);
         cpu.os_idles = self.auto.idles();
         // What a device may go back to in the middle of the next frame
@@ -1723,11 +1712,14 @@ impl Pacer {
                     self.host.add(ideal, current);
                 }
                 self.cap_boost(frame_ideal, current);
-                // What it holds, which isn't what the frame ran at where
-                // the host was behind (`ease`).
-                let current = self.held(current);
-                self.auto.eased_from = (current != bus.clock.cycles_per_ms()).then_some(current);
-                let host_max = self.host_max();
+                // No lower than frames can be timed at, or a busy host could
+                // cap the speed where nothing measures it again (with a base
+                // speed below that, as `auto 300` has in real mode).
+                let least = self.least_timed();
+                let host_max = self
+                    .host
+                    .max
+                    .map_or(MAX_CYCLES, |max| (max as u32).clamp(least, MAX_CYCLES));
                 if protected != self.protected {
                     self.protected = protected;
                     // A program switched to protected mode: the search
@@ -1752,7 +1744,15 @@ impl Pacer {
                     return None;
                 }
                 if self.wall_paced {
-                    let behind_ns = self.behind(bus).as_nanos() as u64;
+                    // How far the emulated time is behind the wall clock
+                    // now: what the next batch runs to catch up, as
+                    // `batch_end` reckons it, but for the time the frame
+                    // spent blocked in the host's file reads (`blocked`).
+                    let since = Instant::now().saturating_duration_since(self.anchor_wall);
+                    let wall = self.anchor_ticks + duration_to_ticks(since);
+                    let behind = ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks()))
+                        .saturating_sub(self.blocked);
+                    let behind_ns = behind.as_nanos() as u64;
                     // A frame of a paused machine (the debugger, the
                     // settings window, a rewind) runs nothing and falls
                     // behind the wall clock by the pause: no batch_end
@@ -1782,81 +1782,6 @@ impl Pacer {
                 }
             }
         }
-    }
-
-    /// How far the emulated time is behind the wall clock now: what the
-    /// next batch runs to catch up, as `batch_end` reckons it, but for the
-    /// time the frame spent blocked in the host's file reads (`blocked`).
-    fn behind(&self, bus: &Bus) -> Duration {
-        let since = Instant::now().saturating_duration_since(self.anchor_wall);
-        let wall = self.anchor_ticks + duration_to_ticks(since);
-        ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks())).saturating_sub(self.blocked)
-    }
-
-    /// `Auto`'s estimate of the host as a speed. No lower than frames can
-    /// be timed at, or a busy host could cap the speed where nothing
-    /// measures it again (with a base speed below that, as `auto 300` has
-    /// in real mode).
-    fn host_max(&self) -> u32 {
-        let least = self.least_timed();
-        self.host
-            .max
-            .map_or(MAX_CYCLES, |max| (max as u32).clamp(least, MAX_CYCLES))
-    }
-
-    /// The speed `Auto` holds while the machine runs at `current`: another
-    /// one than `ease` gave was set since, by the user or a state's load.
-    fn held(&self, current: u32) -> u32 {
-        match self.eased {
-            Some((held, speed)) if speed == current => held,
-            _ => current,
-        }
-    }
-
-    /// `next` is the speed `Auto` wants from here, if not the one it holds.
-    /// The speed to run at, if not the one the frame ran at.
-    ///
-    /// `Auto` finds a speed by the program's frames and holds it for
-    /// seconds, and a measurement of half a second or more has to fall
-    /// behind before it goes. A scene that takes the host more time an
-    /// instruction meanwhile runs behind the wall clock, and time is lost
-    /// at `MAX_LAG`: in Quake II's demo on a handheld, `Auto` held 35,537
-    /// and then 30,902 where its estimate of the host said 19,000 to
-    /// 26,000. So while the machine is behind (`EASE_BEHIND`) and what it
-    /// holds is over the estimate, it runs at the estimate, until it is
-    /// less than a frame behind. The search doesn't see it: it goes by the
-    /// speed held.
-    ///
-    /// The estimate can read far too low where much of the host's time
-    /// goes to each frame rather than to its instructions
-    /// (`AutoSpeed::decide`), so the speed is never less than half of what
-    /// is held, nor under `Auto`'s own least. A program that gets all the
-    /// host has follows the estimate as it is (`AutoSpeed::flat_out`), and
-    /// a step up under watch ends by `AutoSpeed::falling_behind`.
-    fn ease(&mut self, bus: &Bus, protected: bool, next: Option<u32>) -> Option<u32> {
-        if !self.speed.is_auto() {
-            return next;
-        }
-        let current = bus.clock.cycles_per_ms();
-        let was = self.eased.take().filter(|&(_, speed)| speed == current);
-        let held = next.unwrap_or(was.map_or(current, |(held, _)| held));
-        let paced = self.wall_paced && self.unpaced.is_none() && !self.fast_forward && self.ran;
-        let to = if paced && self.auto.follows_the_host() {
-            let host_max = self.host_max();
-            host_max
-                .max(self.auto.least(protected, host_max))
-                .max(held / 2)
-        } else {
-            held
-        };
-        let from = if was.is_some() { self.period } else { EASE_BEHIND };
-        let speed = if to < held && self.behind(bus) >= from {
-            self.eased = Some((held, to));
-            to
-        } else {
-            held
-        };
-        (speed != current).then_some(speed)
     }
 
     /// The least speed whose frames have room for `TIMED_HEADROOM` times
@@ -3478,68 +3403,6 @@ mod tests {
         assert!(share > 0.1, "{share} of the time lost");
         let speed = cpu.bus.clock.cycles_per_ms();
         assert!((80_000..=400_000).contains(&speed), "{speed}");
-    }
-
-    /// `Auto` holds `held` for a game while the host runs each of `scenes`:
-    /// so many instructions a ms, for so many frames. Each batch runs to
-    /// the wall clock, which the time its instructions take moves on, and
-    /// the backlog over `MAX_LAG` is lost. Returns the time lost in each
-    /// scene, and the speeds run at.
-    fn scenes(held: u32, scenes: &[(f64, u32)]) -> (Vec<Duration>, Vec<u32>) {
-        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
-        cpu.pm_latched = true;
-        cpu.bus.set_cycles_per_ms(held);
-        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
-        pacer.wall_paced = true;
-        let mut game = Shooter {
-            frame: 1_000_000,
-            ..Shooter::default()
-        };
-        let (mut behind, mut lost, mut speeds) = (FRAME, Vec::new(), Vec::new());
-        for &(host, frames) in scenes {
-            let before = pacer.lost_ns;
-            for _ in 0..frames {
-                if behind > MAX_LAG {
-                    pacer.lost_ns += (behind - FRAME).as_nanos() as u64;
-                    behind = FRAME;
-                }
-                let speed = cpu.bus.clock.cycles_per_ms();
-                speeds.push(speed);
-                let run = (behind.max(FRAME).as_secs_f64() * 1e3 * speed as f64) as u64;
-                cpu.bus.clock.icount += run;
-                game.ran(&mut cpu.bus, run);
-                behind = Duration::from_secs_f64(run as f64 / host / 1e3);
-                pacer.anchor_ticks = cpu.bus.clock.now_ticks();
-                pacer.anchor_wall = Instant::now().checked_sub(behind).unwrap();
-                if let Some(next) = pacer.end_cpu_frame(&mut cpu, run, behind, Duration::ZERO) {
-                    cpu.bus.set_cycles_per_ms(next);
-                }
-            }
-            lost.push(Duration::from_nanos(pacer.lost_ns - before));
-        }
-        (lost, speeds)
-    }
-
-    /// A game's light scene, in which `Auto` holds a speed the host keeps
-    /// up with, then two seconds of one whose instructions take the host
-    /// longer than that speed has time for. The machine runs at the
-    /// estimate as often as it takes not to lose time, and goes back to
-    /// the speed held in the light scene after it. (Quake II's demo on a
-    /// handheld lost 270 to 460 ms in 25 s so.)
-    #[test]
-    fn auto_runs_at_the_hosts_estimate_while_it_is_behind() {
-        let (lost, speeds) = scenes(30_000, &[(45_000.0, 60), (26_000.0, 120), (45_000.0, 60)]);
-        assert_eq!(lost, [Duration::ZERO; 3], "{speeds:?}");
-        assert!(speeds[60..180].iter().any(|&speed| speed < 26_000), "{speeds:?}");
-        assert!(speeds[200..].iter().all(|&speed| speed >= 30_000), "{speeds:?}");
-    }
-
-    /// One long frame, a hitch of the host, doesn't slow a game down whose
-    /// speed the host has.
-    #[test]
-    fn a_hitch_leaves_a_speed_the_host_has() {
-        let (_, speeds) = scenes(30_000, &[(45_000.0, 60), (15_000.0, 1), (45_000.0, 60)]);
-        assert!(speeds.iter().all(|&speed| speed >= 30_000), "{speeds:?}");
     }
 
     /// The same stalls on a host that can't run the speed the game needs:
