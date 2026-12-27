@@ -48,17 +48,24 @@ const EMPTIES: Duration = Duration::from_millis(75);
 /// What a machine that is late all the time adds in `CATCHES_UP` frames at
 /// least: a fiftieth, more than a slower display does.
 const GROWS: Duration = Duration::from_millis(10);
-/// The most time between the frames of a display that is a little slower
-/// than the machine, at 59 pictures a second.
-const STEADY: Duration = Duration::from_millis(17);
-/// The `STEADY` frames in a row, a second's, after which the level that the
-/// buffer has becomes its usual one, also where that was higher (fast
-/// forward fills it). Sooner, a machine that is late every few frames
-/// would have an empty buffer for its usual one.
-const SETTLED: u32 = 60;
-/// How much of the way to a lower level the usual one goes with each frame
-/// from then on: a second or so for most of it.
+/// A hitch over `MAX_LAG` that comes this many frames after another one, or
+/// sooner, is lost at once: the buffer ran dry in both, and that it is full
+/// again before the next one doesn't bring the sound back.
+const AGAIN: u32 = 45;
+/// The most that the time between two frames averages, in microseconds, on
+/// a display that is a little slower than the machine, at 59 pictures a
+/// second (16,949).
+const STEADY: f64 = 17_050.0;
+/// The share of each frame in that average: it goes over some two seconds.
+const AVERAGED: f64 = 1.0 / 120.0;
+/// While frames are `STEADY`, the level that the buffer has becomes its
+/// usual one, also where that was higher (fast forward fills it). A machine
+/// that is late would have an empty buffer for its usual one. This is how
+/// much of the way it goes with each frame: a second or so for most of it.
 const SETTLES: f64 = 0.02;
+
+/// An average that isn't `STEADY`, until there is one.
+const LATE: f64 = 17_500.0;
 
 #[derive(Clone, Debug)]
 pub struct FrontendLag {
@@ -71,8 +78,13 @@ pub struct FrontendLag {
     /// `late` after each of the last frames, up to `CATCHES_UP` of them. The
     /// least of them is what wasn't caught up.
     after: VecDeque<Duration>,
-    /// The `STEADY` frames in a row, up to `SETTLED`.
-    steady: u32,
+    /// What wasn't, until it is over `MAX_LAG`: the program's pacer drops a
+    /// backlog in one piece too, and `auto` counts the pieces.
+    owed: Duration,
+    /// The frames since the last hitch over `MAX_LAG`.
+    since_hitch: u32,
+    /// The time between two frames in microseconds, averaged.
+    average: f64,
     /// Whether the frame before had a level.
     known: bool,
     /// The time that no buffer made up for: the sound had a gap, or the
@@ -86,7 +98,9 @@ impl Default for FrontendLag {
             usual: HALF,
             late: Duration::ZERO,
             after: VecDeque::with_capacity(CATCHES_UP + 1),
-            steady: 0,
+            owed: Duration::ZERO,
+            since_hitch: AGAIN,
+            average: LATE,
             known: false,
             lost: Duration::ZERO,
         }
@@ -100,7 +114,7 @@ impl FrontendLag {
     /// is, if that is known.
     pub fn frame(&mut self, since: Duration, fill: Option<u32>) -> Option<Duration> {
         let Some(fill) = fill.map(f64::from) else {
-            (self.known, self.steady) = (false, 0);
+            (self.known, self.average) = (false, LATE);
             self.forget();
             return None;
         };
@@ -109,25 +123,30 @@ impl FrontendLag {
         let counts = std::mem::replace(&mut self.known, true) && since < GAP;
         self.usual = self.usual.max(fill);
         if !counts {
-            self.steady = 0;
+            self.average = LATE;
             self.forget();
             return Some(Duration::ZERO);
         }
-        self.steady = if since <= STEADY {
-            (self.steady + 1).min(SETTLED)
-        } else {
-            0
-        };
-        if self.steady == SETTLED {
+        // Fast forward's frames say nothing of how fast others come.
+        let took = since.as_micros() as f64;
+        self.average =
+            (self.average + (took - self.average) * AVERAGED).max(FRAME.as_micros() as f64);
+        if self.average <= STEADY {
             self.usual += (fill - self.usual) * SETTLES;
         }
+        let before = self.late;
         self.late = (self.late + since).saturating_sub(FRAME);
+        self.since_hitch = self.since_hitch.saturating_add(1);
+        let mut again = false;
         if fill >= self.usual * FULL {
             self.forget();
-        } else if self.late > EMPTIES {
-            self.lost += self.late;
+        } else if before <= MAX_LAG && self.late > MAX_LAG {
+            again = std::mem::take(&mut self.since_hitch) < AGAIN;
+        }
+        if again || self.late > EMPTIES {
+            self.lost += self.owed + self.late;
             self.forget();
-        } else {
+        } else if self.late > Duration::ZERO || !self.after.is_empty() {
             self.catch_up();
         }
         let on_time = since <= ON_TIME;
@@ -141,22 +160,26 @@ impl FrontendLag {
         if self.after.len() <= CATCHES_UP {
             return;
         }
-        let first = self.after.pop_front().unwrap_or_default();
+        self.after.pop_front();
+        let first = self.after.front().copied().unwrap_or_default();
         let left = self.after.iter().copied().min().unwrap_or_default();
         let grows = self.late.saturating_sub(first) >= GROWS;
         if grows || left > MAX_LAG {
-            self.lost += left;
+            self.owed += left;
         }
         self.late -= left;
         for late in &mut self.after {
             *late -= left;
+        }
+        if self.owed > MAX_LAG {
+            self.lost += std::mem::take(&mut self.owed);
         }
     }
 
     /// Nothing is behind now, or what was says nothing of what comes: the
     /// machine runs at another speed from here on.
     pub fn forget(&mut self) {
-        self.late = Duration::ZERO;
+        (self.late, self.owed) = (Duration::ZERO, Duration::ZERO);
         self.after.clear();
     }
 
@@ -246,16 +269,49 @@ mod tests {
             assert!(late[31] > MS * 50, "{late:?}");
             assert!(lost.is_zero(), "{every}: {lost:?}");
         }
+        // Eight a second empty the buffer each time.
+        let hitch = |frame: u32| MS * if frame % 8 == 5 { 80 } else { 12 };
+        let (_, lost) = play(None, 600, hitch);
+        assert!(lost > MS * 63 * 70, "{lost:?}");
+    }
+
+    /// A display that shows each picture a moment sooner or later than the
+    /// last, at 59 a second and after a fast forward, and a frame of 30 ms
+    /// now and then: nothing is lost.
+    #[test]
+    fn an_uneven_display_loses_nothing() {
+        let mut lag = FrontendLag::default();
+        for _ in 0..100 {
+            lag.frame(MS * 4, Some(100));
+        }
+        let mut seed = 1u32;
+        for frame in 0..6000 {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let uneven = Duration::from_micros((seed >> 16) as u64 % 4000);
+            let hitch = MS * if frame % 100 == 99 { 13 } else { 0 };
+            lag.frame(Duration::from_micros(14_949) + uneven + hitch, Some(50));
+        }
+        assert!(lag.lost().is_zero(), "{:?}", lag.lost());
+        assert!(lag.usual < 60.0, "{}", lag.usual);
     }
 
     /// A machine that is always a little too slow loses that share of the
-    /// time, and one far too slow is seen in a third of a second.
+    /// time, in pieces over `MAX_LAG` each. One far too slow is seen within
+    /// a second.
     #[test]
     fn a_machine_that_is_a_little_too_slow_loses_time() {
         for (percent, takes) in [(3, 17_170), (10, 18_340), (25, 20_840)] {
             let (_, lost) = play(None, 1200, |_| Duration::from_micros(takes));
             let slow = FRAME * 1200 * percent / 100;
-            assert!(lost > slow * 4 / 5 && lost < slow * 11 / 10, "{percent}%: {lost:?}");
+            let share = lost.as_secs_f64() / slow.as_secs_f64();
+            assert!((0.8..1.1).contains(&share), "{percent}%: {lost:?}");
+        }
+        let mut lag = FrontendLag::default();
+        for frame in 0..600 {
+            let before = lag.lost();
+            lag.frame(Duration::from_micros(17_170), Some(20));
+            let piece = lag.lost() - before;
+            assert!(piece.is_zero() || piece > MAX_LAG, "{frame}: {piece:?}");
         }
         let (_, lost) = play(None, 40, |_| Duration::from_micros(20_840));
         assert!(!lost.is_zero());
