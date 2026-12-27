@@ -500,14 +500,15 @@ mod tests {
         const TABLE: usize = 0x20_1000;
         const LIN: u32 = 0x40_0000;
         // User pages that can be written, and accessed bits set by reads.
+        // Their addresses have bit 20 clear, which A20 masks at power-on.
         const USER: u32 = 7;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let ram = cpu.bus.ram_mut();
         ram[DIRECTORY + 4..][..4].copy_from_slice(&(TABLE as u32 | USER).to_le_bytes());
-        for (page, phys) in [0x30_0000u32, 0xA_0000, 0x30_1000].iter().enumerate() {
+        for (page, phys) in [0x20_2000u32, 0xA_0000, 0x20_3000].iter().enumerate() {
             ram[TABLE + 4 * page..][..4].copy_from_slice(&(phys | USER).to_le_bytes());
         }
-        ram[0x30_0010..0x30_0014].copy_from_slice(&[1, 2, 3, 4]);
+        ram[0x20_2010..0x20_2014].copy_from_slice(&[1, 2, 3, 4]);
         cpu.cr3 = DIRECTORY as u32;
         cpu.cr0 |= CR0_PG;
         // A page that the program hasn't read has its accessed bit clear,
