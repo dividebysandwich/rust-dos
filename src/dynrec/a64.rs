@@ -2336,13 +2336,13 @@ impl Gen<'_> {
         }
         let at = self.fault_exit(EXIT_NEXT_PAGE);
         if paging {
-            // W0 = the page's number, and 1 more for the next one's.
+            // W4 = the page's number, and 1 more for the next one's.
             self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_BASE));
             self.mov32(1, data.eips[self.ix]);
-            dynasm!(self.ops ; .arch aarch64 ; add w0, w0, w1 ; lsr w0, w0, 12);
+            dynasm!(self.ops ; .arch aarch64 ; add w0, w0, w1 ; lsr w4, w0, 12);
             self.tlb_holds(at, Some(data.phys & !0xFFF));
             // (But at the top of memory.)
-            dynasm!(self.ops ; .arch aarch64 ; and w0, w0, 0xF_FFFF);
+            dynasm!(self.ops ; .arch aarch64 ; and w4, w4, 0xF_FFFF);
             self.tlb_holds(at, crosses.then_some(data.next));
         }
         if written {
@@ -2358,34 +2358,15 @@ impl Gen<'_> {
         }
     }
 
-    /// Go to `at` unless the TLB holds linear page W0, for reads at the
+    /// Go to `at` unless the TLB holds linear page W4, for reads at the
     /// privilege level the block was translated for, and has it at the
-    /// physical address `phys` where one is given. W0 is 1 more after it.
+    /// physical address `phys` where one is given. W4 is 1 more after it.
     fn tlb_holds(&mut self, at: DynamicLabel, phys: Option<u32>) {
-        let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
-        dynasm!(self.ops ; .arch aarch64 ; and w3, w0, (layout::TLB_SET - 1) as u32);
-        if set != 0 {
-            dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
-        }
-        self.mov32(4, layout::TLB_ENTRY_SIZE as u32);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; umull x3, w3, w4
-            ; ldr x6, [x20, CTX_TLB as u32]
-            ; add x6, x6, x3
-            ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
-            ; add w0, w0, 1
-            ; cmp w5, w0
-            ; b.ne =>at
-        );
+        self.page_entry();
+        dynasm!(self.ops ; .arch aarch64 ; b.ne =>at);
         if let Some(phys) = phys {
-            self.mov32(4, phys);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; ldr w5, [x6, layout::TLB_PHYS as u32]
-                ; cmp w5, w4
-                ; b.ne =>at
-            );
+            self.mov32(3, phys);
+            dynasm!(self.ops ; .arch aarch64 ; cmp w5, w3 ; b.ne =>at);
         }
     }
 
