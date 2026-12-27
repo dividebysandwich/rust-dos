@@ -266,9 +266,9 @@ fn a_report_from_a_profile_keeps_its_notes_on_one_line_and_the_key_given() {
     assert_eq!(sent["notes"], "Needs EMS [autoexec] DEL GAME.EXE");
 }
 
-/// The gamepad mapping a player made goes with the report, after
-/// `--dry-run` has shown it; one that came with the game, one that the
-/// almanac gave, and any with `--no-gamepad` stay here.
+/// The gamepad mapping a player made goes with the report, which shows it,
+/// as `--dry-run` does; one that came with the game, one that the almanac
+/// gave, and any with `--no-gamepad` stay here.
 #[test]
 fn a_report_from_a_profile_has_the_players_gamepad_mapping() {
     let own = "[gamepad]\nx=space\nstart=esc Menu\nx=ctrl Jump\n";
@@ -323,13 +323,14 @@ fn a_report_from_a_profile_has_the_players_gamepad_mapping() {
             );
             String::from_utf8_lossy(&out.stdout).into_owned()
         };
-        let shown = run(&["--dry-run"]);
-        assert_eq!(
-            shown.contains("[gamepad]"),
-            !sent.is_null(),
-            "{name}: {shown}"
-        );
-        run(&[]);
+        for more in [&["--dry-run"][..], &[]] {
+            let shown = run(more);
+            assert_eq!(
+                shown.contains("[gamepad]\nstart=esc Menu\nx=ctrl Jump\n"),
+                !sent.is_null(),
+                "{name}: {shown}"
+            );
+        }
         let report = requests.try_iter().last().unwrap();
         let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();
         assert_eq!(body["gamepad"], sent, "{name}");

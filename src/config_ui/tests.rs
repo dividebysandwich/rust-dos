@@ -4709,6 +4709,22 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.almanac.as_mut().unwrap().found(vec![candidate(Vec::new(), structured)]);
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(host.launches, [expected]);
+
+    // Nor a report of its settings, but a player's gamepad mapping.
+    let mut mapped = candidate(Vec::new(), StoredLaunch::default());
+    mapped.recommendation.as_mut().unwrap().source = Source::None;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![mapped]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.almanac_pads.len(), 1);
+    let lines = ConfigUi::almanac_lines(ui.almanac.as_ref().unwrap());
+    let saved = "Enemy Infestation: the gamepad plays with its mapping".to_string();
+    assert!(
+        lines.contains(&super::almanac::Line::Note(saved)),
+        "{lines:?}"
+    );
 }
 
 /// The window on its Hotkeys page, with custom profiles kept in a folder
@@ -6042,6 +6058,18 @@ fn the_pad_editor_makes_the_almanacs_mapping_the_players() {
     keys(&mut ui, &mut host, &[Delete, Save]);
     let kept = vec![("b".to_string(), "space Fire".to_string())];
     assert_eq!(host.pad_saves, vec![("keen".to_string(), kept)]);
+
+    // Every row cleared, nothing of it stays, a speed that has no row
+    // included. The player's own speed does.
+    for (almanac, left) in [(true, 0), (false, 1)] {
+        let (mut ui, mut host) = pad_game(&[("b", "space Fire"), ("mousespeed", "150")]);
+        host.pad_is_almanacs = almanac;
+        keys(&mut ui, &mut host, &[Char('p')]);
+        pad_row(&mut ui, &mut host, "b");
+        keys(&mut ui, &mut host, &[Delete, Save]);
+        let (_, lines) = host.pad_saves.pop().unwrap();
+        assert_eq!(lines.len(), left, "{lines:?}");
+    }
 }
 
 #[test]

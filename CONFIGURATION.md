@@ -6964,11 +6964,11 @@ the configuration file's (or `--config`'s), the options given before
 `report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
 game profile's over them. As from the settings window, only the machine's
 settings and the profile's own [gamepad mapping](#gamepad-mappings) go: no
-drives, paths or commands. A mapping in a profile that came with its game
-isn't sent, nor one that the almanac would refuse, which `report` tells you.
-Of the settings, the report has the ones that you, the profile or the
-almanac chose, and says that the game ran with the defaults besides ([a
-setting's value, its default, or
+drives, paths or commands. `report` prints the mapping that it sends. One in
+a profile that came with its game isn't sent, nor one that the almanac would
+refuse, which `report` tells you. Of the settings, the report has the ones
+that you, the profile or the almanac chose, and says that the game ran with
+the defaults besides ([a setting's value, its default, or
 nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
 unreadable` goes as `cd_pregap=unreadable`.
 

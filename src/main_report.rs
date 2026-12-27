@@ -52,11 +52,13 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         machine = machine_drives(args, &config, &prepared.drives);
         settings = prepared.settings;
         drives = prepared.drives;
+        // Without a look at the drives that `prepare_game` left out.
+        let _off = rust_dos::hostfs::keep_off_shares(&[dir]);
         launch = rust_dos::config::parse(text, dir, home.as_deref())
             .launch
             .map(|l| l.game);
         about = About::of_profile(text);
-        pad = OwnPad::of_profile(text).filter(|_| !report.no_gamepad);
+        pad = OwnPad::of_profile(text, dir).filter(|_| !report.no_gamepad);
         name = name.or_else(|| Some(entry.name.clone()));
     }
     about.year = report.year.or(about.year);
@@ -183,6 +185,15 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
             println!("Speed range: {range}");
         }
         return Ok(());
+    }
+    // The almanac shows it to everybody, with the player's words: they see
+    // here what goes.
+    if !about.gamepad.is_empty() {
+        println!(
+            "The profile's gamepad mapping goes with the report (--no-gamepad leaves it out):\n\
+             [gamepad]\n{}",
+            about.gamepad.join("\n")
+        );
     }
     let reported = almanac::report(
         &subject,

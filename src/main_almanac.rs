@@ -138,7 +138,8 @@ pub(crate) struct LookUp {
 
 /// Whether the start of `launch` is to ask the almanac: with `almanac=ask`,
 /// unless its settings are the ones it was given before, by the almanac, a
-/// package or as known-good ones.
+/// package or as known-good ones. A mapping that waited for a gamepad is
+/// asked about with the almanac's settings too.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     if host.settings.almanac != Setting::Ask || !asks_here(host) {
         return None;
@@ -149,13 +150,13 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         return None;
     }
     let note = Note::of_profile(&launch.text);
-    if note.quiet(today()) || host.has_known_good(launch) {
+    let later = note.pad_waits(host.pad_connected);
+    if note.quiet(today()) && !later || host.has_known_good(launch) {
         return None;
     }
     let (own, drives, near, program) = host.prepared(launch)?;
     let package =
         || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
-    let later = note.pad_later && host.pad_connected;
     if own.almanac != Setting::Ask || note.holds(&own) && !later || package() {
         return None;
     }
@@ -301,13 +302,13 @@ impl AutoApply {
         let same = same && asking.note.holds(&asking.own);
         // Only settings that are the player's own come with a mapping for
         // later (`answered`): looking it up leaves none out that they took.
-        let later = asking.note.pad_later && host.pad_connected;
+        let later = asking.note.pad_waits(host.pad_connected);
         let kept = asking
             .note
             .entry
             .clone()
             .filter(|_| !later && (same || asking.note.own_holds(&asking.own)));
-        if asking.note.quiet(today()) || self.declined.contains(&md5) {
+        if asking.note.quiet(today()) && !later || self.declined.contains(&md5) {
             host.cpu.almanac.answer = Some("your own settings".to_string());
         } else if same && !later && asking.note.pad.is_empty() {
             // The player has made them their own.
@@ -482,7 +483,7 @@ impl AutoApply {
         });
         let has_own = match &asking.waiting {
             Waiting::Program(_) => false,
-            Waiting::Game(launch) => OwnPad::of_profile(&launch.text).is_some(),
+            Waiting::Game(launch) => OwnPad::of_profile(&launch.text, &launch.dir).is_some(),
         };
         let new = !mapping.is_empty() && !has_own && mapping != asking.note.pad;
         let offer = Offer {
@@ -504,7 +505,12 @@ impl AutoApply {
             if matches!(asking.waiting, Waiting::Program(_)) && !asking.note.pad.is_empty() {
                 return self.play(host, asking, Offer { pad: None, ..offer });
             }
-            asking.note.accept(offer.entry, offer.set, &asking.own);
+            match best.has_settings() {
+                true => asking.note.accept(offer.entry, offer.set, &asking.own),
+                // It has a mapping alone. Its settings are asked for again,
+                // as for a program that the almanac doesn't know.
+                false => asking.note.unknown(today()),
+            }
             asking.note.pad_later = offer.pad.is_some();
             self.keep(host, &mut asking);
             return self.start(host, asking);
@@ -558,9 +564,13 @@ impl AutoApply {
 
     /// What waits plays with the almanac's settings.
     fn play(&mut self, host: &mut MainHost, mut asking: Asking, offer: Offer) -> Option<String> {
+        let what = match offer.set.is_empty() && offer.entry.source == almanac::UNREPORTED {
+            true => "gamepad mapping",
+            false => "settings",
+        };
         let about = format!(
-            "{}'s settings from the almanac ({})",
-            offer.entry.game, offer.entry.source
+            "{}'s {} from the almanac ({})",
+            offer.entry.game, what, offer.entry.source
         );
         asking.note.accept(offer.entry, offer.set, &asking.own);
         if let Some(pad) = offer.pad {
