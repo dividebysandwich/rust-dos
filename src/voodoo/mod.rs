@@ -1241,7 +1241,7 @@ impl Voodoo {
     /// renderer (`gpu_behind`), only the rows there are read back.
     pub(crate) fn catch_up_in(&self, range: Option<(u32, u32)>) {
         match range {
-            Some((start, end)) => self.gpu_catch_up_hot(start, end),
+            Some((start, end)) => self.gpu_catch_up_read(start, end),
             None => self.gpu_catch_up(),
         }
         self.catch_up_workers();
@@ -2696,22 +2696,31 @@ impl Voodoo {
             tmu.note_written(start, end);
         }
         // With no layout yet, the next snapshot reads the memory.
-        let Some(key) = mirror.layout().copied() else {
+        let Some(pixels_wide) = mirror.layout().map(|key| key.width) else {
             return;
         };
         let ram = &self.fbi.ram;
         let word = |at: usize| if at < ram.len() { ram.get(at) } else { 0 };
         let by_word = |mirror: &mut mirror::Mirror| {
-            for at in start / 2..end.div_ceil(2) {
-                if let Some((dest, x, y)) = key.locate(at) {
-                    mirror.pixel(dest, x, y, word(at as usize), key.width);
-                }
+            let (mut at, end) = (start / 2, end.div_ceil(2));
+            while at < end {
+                let Some((dest, x, y, run)) = mirror.row_at(at) else {
+                    at += 1;
+                    continue;
+                };
+                let words = at..(at + run).min(end);
+                at = words.end;
+                let values = words.map(|at| word(at as usize));
+                mirror.pixel_run(dest, (x, y), values, pixels_wide);
             }
         };
         if end.saturating_sub(start) <= 16 {
             by_word(mirror);
             return;
         }
+        let Some(key) = mirror.layout().copied() else {
+            return;
+        };
         // The rows the bytes may touch, or the words themselves if they
         // are fewer: a tiled buffer's rows come in bands of 32, which a
         // burst into one tile would push whole.
@@ -2843,6 +2852,7 @@ impl Voodoo {
         // What draws the card's 3D now (`renderer`), as the ToadForce's
         // status names its own.
         v["renderer"] = self.renderer().name().into();
+        v["gpu_batches"] = self.gpu_batches().into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
@@ -2858,6 +2868,7 @@ impl Voodoo {
         v["software_jobs"] = self.gpu_too.describe();
         v["gpu_link_problem"] = self.gpu.borrow().link_problem().into();
         v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
+        v["gpu_programs"] = self.gpu.borrow().programs();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v
     }
