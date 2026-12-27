@@ -74,21 +74,41 @@ mod tests {
         }
         let git = |args: &[&str]| {
             let dir = env!("CARGO_MANIFEST_DIR");
-            std::process::Command::new("git").arg("-C").arg(dir).args(args).output()
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(args)
+                .output()
         };
         // The tests can run where the checkout or git is gone.
-        let Ok(head) = git(&["rev-parse", "--verify", "HEAD"]) else { return };
+        let Ok(head) = git(&["rev-parse", "--verify", "HEAD"]) else {
+            return;
+        };
         if !head.status.success() {
             return;
         }
         let head = String::from_utf8(head.stdout).unwrap();
-        let archive = git(&["archive", "--format=tar", head.trim(), "src/source_commit.txt"]).unwrap();
-        assert!(archive.status.success(), "{}", String::from_utf8_lossy(&archive.stderr));
+        let archive = git(&[
+            "archive",
+            "--format=tar",
+            head.trim(),
+            "src/source_commit.txt",
+        ])
+        .unwrap();
+        assert!(
+            archive.status.success(),
+            "{}",
+            String::from_utf8_lossy(&archive.stderr)
+        );
         // Not anywhere in the archive: its first entry is a comment that
         // has the hash too. A file's content follows its header, which is
         // 512 bytes long and begins with the name.
         let name = b"src/source_commit.txt\0";
-        let header = archive.stdout.chunks(512).position(|block| block.starts_with(name)).unwrap();
+        let header = archive
+            .stdout
+            .chunks(512)
+            .position(|block| block.starts_with(name))
+            .unwrap();
         let content = &archive.stdout[(header + 1) * 512..];
         let line = content.split(|&b| b == b'\n').next().unwrap();
         assert_eq!(String::from_utf8_lossy(line).trim(), head.trim());
