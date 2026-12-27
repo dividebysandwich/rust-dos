@@ -4243,14 +4243,16 @@ mod tests {
     fn an_owner_drawn_item_among_others_widens_the_popup() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
-        let separator: Option<&[u8]> = None;
-        let cases: [(&[Option<&[u8]>], i32, i32); 8] = [
+        /// The other items' texts, None for a separator.
+        type Others = &'static [Option<&'static [u8]>];
+        const SEPARATOR: Option<&[u8]> = None;
+        let cases: [(Others, i32, i32); 8] = [
             (&[], 60, 78),
-            (&[separator], 10, 47),
-            (&[separator], 60, 97),
+            (&[SEPARATOR], 10, 47),
+            (&[SEPARATOR], 60, 97),
             (&[Some(b"Plain")], 30, 71),
             (&[Some(b"Plain")], 45, 82),
-            (&[Some(b"Plain"), separator], 60, 97),
+            (&[Some(b"Plain"), SEPARATOR], 60, 97),
             (&[Some(b"Plain\tF1")], 60, 115),
             (&[Some(b"Plain\tF1"), Some(b"A longer text")], 60, 125),
         ];

@@ -14,6 +14,9 @@ use crate::win32::gdi32::Rect;
 use crate::win32::user32::DESKTOP;
 use crate::win32::user32::message::{HWND_BROADCAST, WM_SYSCOLORCHANGE};
 use crate::win32::user32::text::{ansi_case, ansi_case_text};
+use crate::win32::user32::window::{
+    WS_CAPTION, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE, WS_THICKFRAME,
+};
 use rust_dos_ne::ResId;
 
 pub static MODULE: Def = Def {
@@ -904,8 +907,7 @@ const P_SCROLL_RANGE: u32 = 12;
 const P_MODULE: u32 = 13;
 // 14 was GetDlgItemInt's, which `then_dlg_int` took over.
 const P_CLASS_MENU: u32 = 15;
-// 16 hid WS_EX_WINDOWEDGE in GetWindowLong's extended style. Windows 98 SE
-// shows it to a program for Windows 3.0 too (fixtures/probe-window-word).
+// GetWindowLong's extended style, without the bits d(1).
 const P_EX_STYLE: u32 = 16;
 const P_WAIT_MESSAGE: u32 = 17;
 
@@ -984,7 +986,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 class16(cpu, d(1), d(2), d(3), d(4));
             }
         }
-        P_EX_STYLE => return Some(value & !WS_EX_WINDOWEDGE),
+        P_EX_STYLE => return Some(value & !d(1)),
         // The sent messages were handled: WaitMessage waits on.
         P_WAIT_MESSAGE => {
             wait_on(cpu, *ctx);
@@ -1344,6 +1346,7 @@ fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         GWL_WNDPROC => vec![P_PROC16, KIND_WNDPROC as u32],
         DWL_DLGPROC if is_dialog(cpu, hwnd) => vec![P_PROC16, KIND_DLGPROC as u32],
         GWL_HINSTANCE => vec![P_INSTANCE, hwnd],
+        GWL_EXSTYLE => vec![P_EX_STYLE, hidden_ex_style(cpu, hwnd)],
         _ => Vec::new(),
     };
     go_post(cpu, "GetWindowLongA", &[hwnd, index], data)
@@ -1397,13 +1400,38 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             vec![P_INSTANCE, hwnd],
         ),
         i if i as i32 >= 0 => go(cpu, "GetWindowWord", &[hwnd, index]),
-        // The offset of the 16-bit procedure.
-        GWL_WNDPROC => get_window_long(cpu, args),
+        // The offset of the 16-bit procedure, and the extended style as
+        // GetWindowLong gives it.
+        GWL_WNDPROC | GWL_EXSTYLE => get_window_long(cpu, args),
         // The menu of a window that has one, in place of an ID.
         GWL_ID if top_menu(cpu, hwnd) != 0 => {
             Some(super::handles::menu16(top_menu(cpu, hwnd)) as u32)
         }
         _ => go(cpu, "GetWindowLongA", &[hwnd, index]),
+    }
+}
+
+/// The bits of the extended style of `hwnd` that a program for Windows 3.x
+/// doesn't see (`win3_hides`).
+fn hidden_ex_style(cpu: &Cpu, hwnd: u32) -> u32 {
+    let tid = crate::win32::user32::current_tid(cpu);
+    if super::task_expects_win3(cpu, tid) != Some(true) {
+        return 0;
+    }
+    let window = cpu.bus.win32.user.window(hwnd);
+    window.map_or(0, |w| win3_hides(w.style, w.ex_style))
+}
+
+/// WS_EX_WINDOWEDGE, where Windows 98 SE gives it to the windows of a
+/// program for Windows 4.0 but not to those of one for Windows 3.x: with a
+/// caption and no thick frame, and with WS_EX_STATICEDGE
+/// (fixtures/probe-window-word).
+fn win3_hides(style: u32, ex: u32) -> u32 {
+    let caption_only = style & (WS_CAPTION | WS_THICKFRAME) == WS_CAPTION;
+    if ex & WS_EX_DLGMODALFRAME == 0 && (caption_only || ex & WS_EX_STATICEDGE != 0) {
+        WS_EX_WINDOWEDGE
+    } else {
+        0
     }
 }
 

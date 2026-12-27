@@ -2928,6 +2928,8 @@ fn set_window_word_changes_the_styles_low_half() {
     const GWL_WNDPROC: u16 = 0xFFFC;
     const GWL_ID: u16 = 0xFFF4;
     const GWL_STYLE: u16 = 0xFFF0;
+    const GWL_EXSTYLE: u16 = 0xFFEC;
+    const PUSH_AX: u8 = 0x50;
     const PUSH_SI: u8 = 0x56;
     const PUSH_DI: u8 = 0x57;
     fn get(p: &mut Program, window: u8, index: u16) {
@@ -2965,6 +2967,17 @@ fn set_window_word_changes_the_styles_low_half() {
     get(&mut p, PUSH_DI, GWL_WNDPROC);
     p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
     expect_ax(&mut p.code, 0, 9);
+    // WS_EX_WINDOWEDGE is there with a thick frame or a dialog's, and not
+    // with a caption alone, for this program for Windows 3.1.
+    for (frame, ex, code) in [
+        (0x00C0_0000, 0, 10),
+        (0x0040_0000, 0x0100, 11),
+        (0x00C4_0000, 0x0100, 12),
+    ] {
+        p.create_window(b"STATIC\0", CHILD | frame, [0, 0, 50, 20], true, 1);
+        get(&mut p, PUSH_AX, GWL_EXSTYLE);
+        expect_ax(&mut p.code, ex, code);
+    }
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("user_window_word", p.build());
     assert_eq!(exit, 1, "{log}");

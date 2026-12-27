@@ -11,15 +11,21 @@ game then asks for the list's parent.
 overlapped window it writes the word of each index from -2 to -24, and
 then sets each word of a new window. It writes the messages the call sent,
 the old and the new word, and the window's styles, ID, parent, procedure
-and instance after it. It writes to `C:\PRB\WINWORD.TXT`. `build.sh` builds
-it with Open Watcom 2.0 beta (the build of 2026-10-01).
+and instance after it. Then it makes windows of each kind and frame, with
+five extended styles, and writes what GWL_EXSTYLE gives. It writes to
+`C:\PRB\WINWORD.TXT`. `build.sh` builds it with Open Watcom 2.0 beta (the
+build of 2026-10-01), marked for Windows 3.0. The results with `-40` in
+their names are from the same program with 0400h as the expected version in
+its header (the word at 3Eh of the NE header).
 
 ## Where it ran
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
-  `tools/guest_probe.py`: `results-win98se-86box.txt`.
+  `tools/guest_probe.py`: `results-win98se-86box.txt` and
+  `results-win98se-86box-40.txt`.
 - **rust-dos**, main and this pull request's branch, through the same
-  script: `results-rust-dos-main.txt` and `results-rust-dos-branch.txt`.
+  script: `results-rust-dos-main.txt`, `results-rust-dos-branch.txt` and
+  their `-40` ones.
 
 ## What Windows 98 SE does
 
@@ -29,8 +35,12 @@ it with Open Watcom 2.0 beta (the build of 2026-10-01).
 - `GWL_EXSTYLE` (-20) reads the low half of the extended style, but
   setting it changes the low half of the plain style and gives that half's
   old value.
-- `GWL_EXSTYLE` has `WS_EX_WINDOWEDGE` (0x100) for a captioned window, for
-  GetWindowLong too, though the program is marked for Windows 3.0.
+- `GWL_EXSTYLE` has `WS_EX_WINDOWEDGE` (0x100) for a window with a thick
+  frame, a dialog's frame (`WS_DLGFRAME` without `WS_BORDER`) or
+  `WS_EX_DLGMODALFRAME`, whatever the program asked for. A program marked
+  for Windows 4.0 also sees it with a caption alone. With
+  `WS_EX_STATICEDGE` one marked for 3.0 doesn't see it, and one for 4.0
+  only on an overlapped window. GetWindowLong gives the same.
 - `GWW_ID` (-12) can be set on a child. On a window with a menu it reads as
   the menu's handle, and on another as 0; setting it changes nothing there.
 - The word at -4 reads as the offset of the window procedure. Setting it,

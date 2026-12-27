@@ -86,12 +86,12 @@ message at the end.
 
 ## What rust-dos does otherwise
 
-- It makes these menus 81 pixels wide, and Windows 98 SE 83.
+- The system menu is 127 pixels wide, a pixel lower than on Windows 98 SE,
+  which makes it 144 wide.
 - CreateMenu right after DestroyMenu gives the old handle again, and
   tracking then goes on in the new bar. Made in WM_INITMENUPOPUP, its menu
   opens at the window's corner. On Windows 98 SE no menu opens in the log of
   `barmenu.c`, which does the same.
-- DrawMenuBar in WM_INITMENU measures a changed owner-drawn item again.
 - It doesn't send WM_NEXTMENU.
 - It draws an owner-drawn title selected or unselected once the next menu
   is open, and Windows before the WM_MENUSELECT.

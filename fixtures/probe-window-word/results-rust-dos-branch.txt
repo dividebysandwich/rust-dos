@@ -1,4 +1,4 @@
-child: style 50C00123 ex 0 id 1234 parent first procedure same instance same
+child: style 50C00123 ex 100 id 1234 parent first procedure same instance same
   get -2: 0
   get -4: the procedure's offset
   get -6: the instance
@@ -8,22 +8,24 @@ child: style 50C00123 ex 0 id 1234 parent first procedure same instance same
   get -14: 0
   get -16: 123
   get -18: 0
-  get -20: 0
+  get -20: 100
   get -22: 0
   get -24: 0
-  set -16 to 511: gave 123, now 511; style 50C00511 ex 0 id 1234 parent first procedure same instance same
-  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set -20 to 24: gave 123, now 0; style 50C00024 ex 0 id 1234 parent first procedure same instance same
-  set -18 to 0: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set -12 to 77: gave 1234, now 77; style 50C00123 ex 0 id 77 parent first procedure same instance same
-  set -10 to 55: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set -8 to second: <18 0> <46 0> <47 0> <46 0> <22 0> <47 0> gave first, now second; style 50C00123 ex 0 id 1234 parent second procedure same instance same
-  set -6 to the instance: gave the instance, now the instance; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set -4 to another's offset: gave 0, now the procedure's offset; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set -2 to its selector: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set 0 to 99: gave 0, now 99; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-  set 4 to 99, past the extra words: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
-owned popup: style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -16 to 511: gave 123, now 511; style 50C00511 ex 100 id 1234 parent first procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -20 to 24: gave 123, now 100; style 50C00024 ex 100 id 1234 parent first procedure same instance same
+  set -18 to 0: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -18 to 4: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -12 to 77: gave 1234, now 77; style 50C00123 ex 100 id 77 parent first procedure same instance same
+  set -10 to 55: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -8 to second: <18 0> <46 0> <47 0> <46 0> <22 0> <47 0> gave first, now second; style 50C00123 ex 100 id 1234 parent second procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set 0 to 99: gave 0, now 99; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 50C00123 ex 100 id 1234 parent first procedure same instance same
+owned popup: style 84C00123 ex 100 id 0 parent first procedure same instance same
   get -2: 0
   get -4: the procedure's offset
   get -6: the instance
@@ -33,22 +35,24 @@ owned popup: style 84C00123 ex 0 id 0 parent first procedure same instance same
   get -14: 0
   get -16: 123
   get -18: 0
-  get -20: 0
+  get -20: 100
   get -22: 0
   get -24: 0
-  set -16 to 511: gave 123, now 511; style 84C00511 ex 0 id 0 parent first procedure same instance same
-  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set -20 to 24: gave 123, now 0; style 84C00024 ex 0 id 0 parent first procedure same instance same
-  set -18 to 0: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set -12 to 77: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set -10 to 55: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set -8 to second: gave first, now second; style 84C00123 ex 0 id 0 parent second procedure same instance same
-  set -6 to the instance: gave the instance, now the instance; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set -4 to another's offset: gave 0, now the procedure's offset; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set -2 to its selector: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set 0 to 99: gave 0, now 99; style 84C00123 ex 0 id 0 parent first procedure same instance same
-  set 4 to 99, past the extra words: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
-overlapped: style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -16 to 511: gave 123, now 511; style 84C00511 ex 100 id 0 parent first procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -20 to 24: gave 123, now 100; style 84C00024 ex 100 id 0 parent first procedure same instance same
+  set -18 to 0: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -18 to 4: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -12 to 77: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -10 to 55: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -8 to second: gave first, now second; style 84C00123 ex 100 id 0 parent second procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set 0 to 99: gave 0, now 99; style 84C00123 ex 100 id 0 parent first procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 84C00123 ex 100 id 0 parent first procedure same instance same
+overlapped: style 4CF0123 ex 108 id 0 parent none procedure same instance same
   get -2: 0
   get -4: the procedure's offset
   get -6: the instance
@@ -58,19 +62,48 @@ overlapped: style 4CF0123 ex 8 id 0 parent none procedure same instance same
   get -14: 0
   get -16: 123
   get -18: 0
-  get -20: 8
+  get -20: 108
   get -22: 0
   get -24: 0
-  set -16 to 511: gave 123, now 511; style 4CF0511 ex 8 id 0 parent none procedure same instance same
-  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -20 to 24: gave 123, now 8; style 4CF0024 ex 8 id 0 parent none procedure same instance same
-  set -18 to 0: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -12 to 77: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -10 to 55: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -8 to second: gave none, now second; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -6 to the instance: gave the instance, now the instance; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -4 to another's offset: gave 0, now the procedure's offset; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set -2 to its selector: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set 0 to 99: gave 0, now 99; style 4CF0123 ex 8 id 0 parent none procedure same instance same
-  set 4 to 99, past the extra words: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -16 to 511: gave 123, now 511; style 4CF0511 ex 108 id 0 parent none procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -20 to 24: gave 123, now 108; style 4CF0024 ex 108 id 0 parent none procedure same instance same
+  set -18 to 0: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -18 to 4: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -12 to 77: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -10 to 55: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -8 to second: gave none, now second; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set 0 to 99: gave 0, now 99; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 4CF0123 ex 108 id 0 parent none procedure same instance same
+overlapped with a menu: style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  get -2: 0
+  get -4: the procedure's offset
+  get -6: the instance
+  get -8: none
+  get -10: 0
+  get -12: 0
+  get -14: 0
+  get -16: 123
+  get -18: 0
+  get -20: 100
+  get -22: 0
+  get -24: 0
+  set -16 to 511: gave 123, now 511; style 4CF0511 ex 100 id 0 parent none procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -20 to 24: gave 123, now 100; style 4CF0024 ex 100 id 0 parent none procedure same instance same
+  set -18 to 0: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -18 to 4: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -12 to 77: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -10 to 55: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -8 to second: gave none, now second; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set 0 to 99: gave 0, now 99; style 4CF0123 ex 100 id 0 parent none procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 4CF0123 ex 100 id 0 parent none procedure same instance same
 done

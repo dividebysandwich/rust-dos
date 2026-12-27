@@ -53,5 +53,8 @@ nothing here.
   more. Here it is cut off where the row ends.
 - A title that starts with a backspace is 3 pixels wider than on Windows 98
   SE.
+- The sizing corners of the window reach at least 20 pixels along its top and
+  bottom edges on Windows 98 SE (HTTOPLEFT and HTBOTTOMLEFT). Here HTTOP
+  and HTBOTTOM start before that.
 - The program ran without a taskbar in rust-dos, so its maximized window is
   28 pixels higher, and its caption shows another icon.

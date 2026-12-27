@@ -89,6 +89,34 @@ static void set(int kind, int index, WORD v, LPCSTR what) {
     DestroyWindow(w);
 }
 
+/* The low word of the extended style, by kind and frame. */
+static void edges(void) {
+    static LONG kinds[] = {WS_CHILD, WS_POPUP, WS_POPUP | WS_CHILD, WS_OVERLAPPED};
+    static LONG frames[] = {0, WS_BORDER, WS_DLGFRAME, WS_CAPTION, WS_THICKFRAME, WS_BORDER | WS_THICKFRAME,
+                            WS_CAPTION | WS_THICKFRAME};
+    static LONG asked[] = {0, WS_EX_DLGMODALFRAME, 0x100, 0x200, 0x20000};
+    int k, f, e;
+    HWND w;
+    wsprintf(line, "marked for Windows %X", LOWORD(GetProcAddress(GetModuleHandle("KERNEL"), "GetExpWinVer")
+             ? ((DWORD(FAR PASCAL *)(HINSTANCE))GetProcAddress(GetModuleHandle("KERNEL"), "GetExpWinVer"))(inst) : 0));
+    put();
+    for (k = 0; k < 4; k++)
+        for (f = 0; f < 7; f++) {
+            wsprintf(line, "  style %lX:", kinds[k] | frames[f]);
+            for (e = 0; e < 5; e++) {
+                w = CreateWindowEx(asked[e], "Word", "edge", kinds[k] | frames[f], 5, 5, 50, 50, k == 3 ? NULL : first,
+                                   NULL, inst, NULL);
+                wsprintf(END, " ex %lX gives %lX", asked[e], GetWindowLong(w, GWL_EXSTYLE));
+                if (e == 0) {
+                    SetWindowLong(w, GWL_STYLE, GetWindowLong(w, GWL_STYLE) | WS_THICKFRAME);
+                    wsprintf(END, " (thick later %lX)", GetWindowLong(w, GWL_EXSTYLE));
+                }
+                DestroyWindow(w);
+            }
+            put();
+        }
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
     static LPCSTR kinds[] = {"child", "owned popup", "overlapped", "overlapped with a menu"};
     WNDCLASS c;
@@ -136,6 +164,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
         set(kind, 0, 0x99, "99");
         set(kind, 4, 0x99, "99, past the extra words");
     }
+    edges();
     lstrcpy(line, "done");
     put();
     return 0;
