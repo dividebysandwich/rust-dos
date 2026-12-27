@@ -36,6 +36,10 @@ pub(crate) struct Saved {
     /// While a program plays with the almanac's settings, the user's own,
     /// which saving writes to.
     pub(crate) almanac: Option<rust_dos::almanac::Run>,
+    /// The almanac's speed range that no profile says is the almanac's: the
+    /// last one fetched in this run (`Host::range_fetched`), or one that the
+    /// profile couldn't be given. With the id of the game, if one played.
+    pub(crate) fetched_range: Option<(Option<String>, rust_dos::speedrange::SpeedRange)>,
 }
 
 impl Saved {
@@ -480,6 +484,7 @@ mod tests {
             title: None,
             known_good: None,
             almanac: None,
+            fetched_range: None,
             autoexec: Vec::new(),
             foreign: false,
             settings: Settings::default(),
@@ -513,6 +518,7 @@ mod tests {
             title: None,
             known_good: None,
             almanac: None,
+            fetched_range: None,
             autoexec: Vec::new(),
             foreign: false,
             settings: Settings::default(),
