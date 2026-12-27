@@ -2310,6 +2310,10 @@ pub struct AutoSpeed {
     short: Option<(u32, f64)>,
     /// The pictures that the last frame left counted, of every kind.
     pictures: u64,
+    /// When the last of them came, and whether that was within
+    /// `WORK_DONE_NS`.
+    drew_at: Option<u64>,
+    drawing: bool,
     pub(crate) too_slow: Option<(u32, u32)>,
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
@@ -2418,6 +2422,8 @@ impl AutoSpeed {
             played: Played::default(),
             short: Some((0, 0.0)),
             pictures: 0,
+            drew_at: None,
+            drawing: false,
             too_slow: None,
             real_most: None,
             code386: 0,
@@ -2902,6 +2908,12 @@ impl AutoSpeed {
         // the first half a second of play past the ideal.
         let pictures = now.flips + now.presents + now.bursts + now.copies;
         let drew = std::mem::replace(&mut self.pictures, pictures) != pictures;
+        if drew {
+            self.drew_at = Some(now.ns);
+        }
+        self.drawing = self
+            .drew_at
+            .is_some_and(|at| now.ns.saturating_sub(at) < WORK_DONE_NS);
         let done = now.ns.saturating_sub(worked) >= WORK_DONE_NS || drew && self.range.is_some();
         let current = self.speed(bus);
         if let Some(before) = self.work_return().filter(|_| done) {
@@ -3492,10 +3504,10 @@ impl AutoSpeed {
     /// that a limit which ended goes back to.
     ///
     /// Only a program that loads goes past the ideal, to all the host has:
-    /// one in protected mode that moves `LOADS` on its drives and shows no
-    /// frames. That it writes to video memory, as `works` goes by in the
-    /// search, may be a game's own piecemeal drawing here, and that it
-    /// shows nothing for a while a pause in it.
+    /// one in protected mode that moves `LOADS` on its drives, shows no
+    /// frames and drew no picture just now. That it writes to video memory,
+    /// as `works` goes by in the search, may be a game's own piecemeal
+    /// drawing here, and that it shows nothing for a while a pause in it.
     fn in_range(
         &mut self,
         range: SpeedRange,
@@ -3505,13 +3517,16 @@ impl AutoSpeed {
         have: u32,
         back: Option<u32>,
     ) -> u32 {
-        let loads = m.io >= LOADS && m.fps.is_none();
+        let loads = m.io >= LOADS && m.fps.is_none() && !self.drawing;
         let kept_up = m.pace >= KEPT_UP;
-        if m.io < LOADS && self.since_reset > FRESH {
-            if kept_up {
+        if self.since_reset > FRESH {
+            // A game that streams its level shows frames as it reads.
+            if kept_up && (m.io < LOADS || m.fps.is_some()) {
                 self.played.add(range.clamp(current), self.windows);
             }
-            self.watch_minimum(range, current, m);
+            if m.io < LOADS {
+                self.watch_minimum(range, current, m);
+            }
         }
         let most = range.clamp(have);
         if protected && loads && m.halted < IDLES {
@@ -6823,6 +6838,10 @@ mod tests {
         let load: Vec<u32> = (0..240).map(|_| frame(&mut auto, false)).collect();
         assert_eq!(load[239], HOST, "{load:?}");
         let play: Vec<u32> = (0..600).map(|n| frame(&mut auto, n % 4 == 0)).collect();
+        assert!(play.iter().all(|&speed| speed == 60_000), "{play:?}");
+        // Nor do pictures too uneven for a frame rate make it a load.
+        let uneven = |n: u32| n % 5 == 0 || n % 7 == 0;
+        let play: Vec<u32> = (0..600).map(|n| frame(&mut auto, uneven(n))).collect();
         assert!(play.iter().all(|&speed| speed == 60_000), "{play:?}");
     }
 
