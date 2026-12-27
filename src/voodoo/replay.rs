@@ -837,6 +837,7 @@ mod tests {
                 write(v, TRIANGLE_CMD, 0);
                 v.lfb_read(1 << 9 | 1);
             }
+            v.take_mirror();
         };
         let hot = |v: &Voodoo| v.gpu.borrow().tracker.any_hot();
         // Before any list served a read, two waits are enough.
