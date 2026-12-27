@@ -195,7 +195,7 @@ smoltcp = { version = "0.14", default-features = false, features = ["std", "medi
 # and src/bin/rust-dos-lock wraps commands in.
 rust-dos-runlock = { path = "crates/runlock" }
 # HTTPS to retroachievements.org (src/achievements/http.rs), which the
-# libretro core leaves to the frontend.
+# libretro core leaves to the frontend, and to the almanac.
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 
 # The 3D view of the picture (src/display/stage): Blender scenes exported
@@ -249,7 +249,10 @@ mimalloc = { version = "0.1", optional = true }
 default = ["sdl", "downloads", "gravis-patches", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
-sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
+sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "almanac"]
+# Asking almanac.rust-dos.com for a game's settings (src/almanac.rs), which
+# the program and the libretro core do.
+almanac = ["dep:ureq"]
 # The settings window's downloads of other companies' files, which
 # rust-dos works without and doesn't come with: the AWE32's ROM, the Sound
 # Canvas's ROMs and 3dfx's GLIDE2X.OVL. Without it, a user puts those files

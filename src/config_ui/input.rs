@@ -36,6 +36,9 @@ impl ConfigUi {
         if self.setup.is_some() {
             return self.setup_key(key, host);
         }
+        if self.consent_box.is_some() {
+            return self.consent_box_key(key, host);
+        }
         if self.glide_box.is_some() {
             return self.glide_box_key(key, host);
         }
@@ -145,6 +148,9 @@ impl ConfigUi {
             return;
         }
         let Some((target, into)) = hit else { return };
+        if self.consent_box.is_some() {
+            return self.consent_box_clicked(target, host);
+        }
         if self.glide_box.is_some() {
             return self.glide_box_clicked(target, host);
         }
@@ -644,7 +650,7 @@ impl ConfigUi {
             self.settings.mouse_menu_hold = true;
             return self.error("Nothing else opens this window: give settings_window a key first");
         }
-        host.settings_chosen(&keys);
+        host.settings_chosen(&keys, &self.settings);
         let result = host.apply(&self.settings);
         self.status = None;
         let memory_mb = self.settings.memory_mb();
