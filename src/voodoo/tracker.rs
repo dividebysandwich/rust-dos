@@ -531,6 +531,15 @@ impl Tracker {
         self.generation += lost as u64;
     }
 
+    /// Whether the program may have written any page of bytes `start..end`
+    /// without the texture units hearing of it (`take_unstamped`).
+    pub fn unstamped_in(&self, start: u32, end: u32) -> bool {
+        let pages = self.span(start, end);
+        self.unstamped
+            .iter()
+            .any(|&p| pages.contains(&(p as usize)))
+    }
+
     /// The pages given `DIRECT_WRITE` since the last call, as byte ranges
     /// of whole pages, first to last: the program may have written them
     /// without the texture units hearing of it, which the caller tells

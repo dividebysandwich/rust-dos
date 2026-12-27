@@ -82,6 +82,7 @@ pub mod overlay;
 pub mod raster;
 pub mod register;
 pub mod regs;
+mod replay;
 pub mod setup;
 pub mod tables;
 pub mod texture;
@@ -773,6 +774,11 @@ pub struct Voodoo {
     /// the debugger.
     gpu_too: gpu::DrawnToo,
     gpu_writes_ahead: Cell<u64>,
+    /// The triangles and fills left to the renderer, kept for a program
+    /// that reads a few pixels in the middle of its frames (`replay`), and
+    /// whether any are.
+    replay: RefCell<replay::Replay>,
+    replaying: Cell<bool>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
@@ -909,6 +915,8 @@ impl Voodoo {
             gpu_only: Cell::new(0),
             gpu_too: gpu::DrawnToo::default(),
             gpu_writes_ahead: Cell::new(0),
+            replay: RefCell::default(),
+            replaying: Cell::new(false),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
@@ -2860,6 +2868,7 @@ impl Voodoo {
         v["gpu_link_problem"] = self.gpu.borrow().link_problem().into();
         v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
+        v["pixel_reads"] = self.replay.borrow().describe();
         v
     }
 }

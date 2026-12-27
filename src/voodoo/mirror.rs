@@ -810,6 +810,9 @@ pub struct Mirror {
     /// A triangle recorded read alpha planes the renderer didn't have
     /// (`alpha_lost`).
     alpha_lost: bool,
+    /// How often pixels came into the buffers other than from a triangle
+    /// or a fill (`others`).
+    others: u64,
 }
 
 impl Default for Mirror {
@@ -834,6 +837,7 @@ impl Mirror {
             lookups: [(0, 0); 2],
             alpha: AlphaPlanes::default(),
             alpha_lost: false,
+            others: 0,
         }
     }
 
@@ -844,6 +848,13 @@ impl Mirror {
     /// renderer drew it with other values than the card.
     pub(crate) fn alpha_lost(&self) -> bool {
         self.alpha_lost
+    }
+
+    /// A count that goes up whenever pixels come into the buffers other
+    /// than from a triangle or a fill: frame buffer writes, copies, loads
+    /// and the buffers' pixels taken anew.
+    pub(crate) fn others(&self) -> u64 {
+        self.others
     }
 
     /// Start `alpha_lost` over: the card was reset.
@@ -917,6 +928,10 @@ impl Mirror {
             self.dropped = true;
         }
         self.alpha_lost |= self.alpha.command(&command);
+        self.others += matches!(
+            command,
+            Command::Resync(_) | Command::Copy(_) | Command::Load(_)
+        ) as u64;
         self.commands.push(command);
     }
 
@@ -1101,6 +1116,7 @@ impl Mirror {
     /// in colour buffer `dest`, or with None in the auxiliary buffer, of
     /// `width` pixels.
     pub(crate) fn pixel(&mut self, dest: Option<u32>, x: u32, y: u32, value: u16, width: u32) {
+        self.others += 1;
         let goes_on = |p: &Pixels| p.dest == dest && p.y == y && p.x + p.values.len() as u32 == x;
         if let Some(p) = self.open.get_mut(self.last_open)
             && goes_on(p)
