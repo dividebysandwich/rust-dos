@@ -152,7 +152,7 @@ impl Thunk {
         CTX_THUNKS as u32 + 8 * self as u32
     }
 }
-const _: () = assert!(Thunk::Store4 as usize + 1 <= THUNKS);
+const _: () = assert!((Thunk::Store4 as usize) < THUNKS);
 
 pub type Enter = unsafe extern "C" fn(*mut crate::cpu::Cpu, *mut JitCtx, *const u8) -> u64;
 
