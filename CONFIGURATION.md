@@ -2183,23 +2183,26 @@ order.
   A speed the host falls behind at is left for a lower one, and the limit
   that sets rises again while the host keeps up. A real-mode program's
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
-  16000 on a 386. At more, a game that counts the timer ticks each pass of
-  its main loop takes can count none, and Ultimate Domain then divides by
-  zero. The Pentium and later models run more than hosts do, and have no
-  such limit. A fixed speed or `max` runs at what it says, past that too,
-  and the log says once when it does in real mode.
+  16000 on a 386, and 320000 on a Pentium. At more, a game that counts the
+  timer ticks each pass of its main loop takes can count none, and Ultimate
+  Domain then divides by zero. The later models run more than hosts do, and
+  have no such limit. A fixed speed or `max` runs at what it says, past that
+  too, and the log says once when it does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
-  DOSBox's `cycles=auto`, and at max while it reads or writes its drives
-  (loading), unless it would sit halted for 30% of the time or more at the
-  real-mode speed, as a game playing speech from its CD does. A
-  protected-mode one runs at max while it reads and writes (loading,
-  computing), and otherwise goes down to 20000, a 486's speed, or a quarter
-  of a faster `cpu` model's clock (50000 on a Pentium, 112500 on a Pentium
-  II), no more than the host has. Either goes back to its speed 100 ms after
-  the work stops. Resetting the Sound Blaster, as a sound driver does before
-  it times the card with delay loops, ends the loading speed at once.
+  DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
+  runs at max, up to 100000 unless it was written for a 386: past about
+  330000, programs written in Turbo Pascal that time a delay loop then end
+  with "Runtime error 200". It stays at 3000 where it would sit halted for
+  30% of the time or more at the real-mode speed, as a game playing speech
+  from its CD does. A protected-mode one runs at max while it reads and
+  writes (loading, computing), and otherwise goes down to 20000, a 486's
+  speed, or a quarter of a faster `cpu` model's clock (50000 on a Pentium,
+  112500 on a Pentium II), no more than the host has. Either goes back to
+  its speed 100 ms after the work stops. Resetting the Sound Blaster, as a
+  sound driver does before it times the card with delay loops, ends the
+  loading speed at once.
 
   When the host can't run a protected-mode program at this speed for a
   moment, as in a load, and the sound queued for the host's device runs
