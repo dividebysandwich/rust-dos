@@ -645,13 +645,19 @@ impl Chip {
     /// released slot that only adds its sine's sign bit to the mix may
     /// still move, as when the chip goes idle (`Opl::render_chip`).
     pub(crate) fn is_frozen(&self) -> bool {
-        if self.rhy & 0x20 != 0 || self.writebuf.iter().any(|w| w.reg & 0x200 != 0) {
+        // The buffered writes that wait are in a row from `writebuf_cur` on.
+        if self.rhy & 0x20 != 0 || self.writebuf[self.writebuf_cur].reg & 0x200 != 0 {
             return false;
         }
         let sounds = |s: &Slot| !(s.key == 0 && s.eg_rout == 0x1ff);
         let mut relevant = [false; 36];
         for (i, s) in self.slots.iter().enumerate() {
             relevant[i] = sounds(s);
+            // Music has one that moves nearly always: no need to look at
+            // what modulates what.
+            if relevant[i] && !self.slot_frozen(i, true) {
+                return false;
+            }
         }
         // The slots that modulate a relevant one, down a four-operator
         // chain.
