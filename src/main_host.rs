@@ -18,6 +18,7 @@ use crate::mount::MountSpec;
 use crate::timer::{self, CpuSpeed};
 use crate::{capture, config, config_ui, disk, games, keyboard, video};
 use rust_dos::achievements::Achievements;
+use rust_dos::consent::{Consent, Question, Request};
 use rust_dos::games::{ActiveGame, GameEntry, NewGame};
 use rust_dos::hardware::Hardware;
 use rust_dos::savestate::{self, slots};
@@ -42,6 +43,8 @@ pub(crate) struct MainHost<'m, 'd> {
     /// answer about its settings (main_almanac.rs).
     pub(crate) look_up: &'m mut Option<Launch>,
     pub(crate) almanac_said: &'m mut Option<config_ui::AlmanacAnswer>,
+    /// What the player lets Rust-DOS send by itself.
+    pub(crate) consent: &'m mut Consent,
     pub(crate) autoinput: &'m mut Option<rust_dos::autoinput::AutoInput>,
     pub(crate) autoinput_fast: &'m mut bool,
     pub(crate) padmap: &'m mut Option<rust_dos::padmap::PadMapper>,
@@ -218,6 +221,53 @@ impl MainHost<'_, '_> {
         note.program = Some(program.to_string());
         let path = dir.join(format!("{}.conf", id));
         config::replace_file(&path, note.into_profile(&text).as_bytes())
+    }
+
+    /// Whether a game can be looked up in this run, if only after a
+    /// question. What the player agreed to is in the settings below any
+    /// game's: a profile can switch the lookup off, not on.
+    pub(crate) fn may_look_up(&self) -> bool {
+        self.consent.possible(&self.saved.settings, Request::Lookups)
+    }
+
+    /// Whether the player has to be asked before a game is looked up.
+    pub(crate) fn lookup_open(&self) -> bool {
+        self.consent.open(&self.saved.settings, Request::Lookups)
+    }
+
+    /// What to ask the player before anything goes out: about the check
+    /// for a newer version as Rust-DOS starts (`versions`), and about
+    /// lookups with it, or once a game `waits` to be looked up. Not for a
+    /// game whose configuration somebody validated, which needs none.
+    pub(crate) fn consent_due(&self, versions: bool, plays: bool, waits: bool) -> Option<Question> {
+        let start = versions && self.consent.open(&self.saved.settings, Request::Versions);
+        if !start && !waits {
+            return None;
+        }
+        // The game that starts is in `look_up` if it is to be looked up.
+        let starts = match plays {
+            true => self.look_up.is_some(),
+            false => !self.own_known_good(),
+        };
+        let wanted = Question { versions: start, lookups: waits || starts };
+        let question = self.consent.question(&self.saved.settings, wanted);
+        (!question.is_empty()).then_some(question)
+    }
+
+    /// The player's `answer`, kept in their configuration file, or beside
+    /// one that came with a game.
+    pub(crate) fn keep_consent(&mut self, answer: rust_dos::consent::Answer) -> Result<(), String> {
+        answer.apply(self.settings);
+        let before = self.saved.settings.clone();
+        answer.apply(&mut self.saved.settings);
+        match self.saved.file.clone().filter(|_| !self.saved.foreign) {
+            Some(path) => {
+                let home = rust_dos::hostdirs::home_dir();
+                let now = &self.saved.settings;
+                config::save(&path, &before, now, &[], home.as_deref(), config::Saving::Changes)
+            }
+            None => self.consent.keep(&self.saved.settings),
+        }
     }
 
     /// The player wants no game looked up any more: `almanac=off`, kept in
@@ -1166,6 +1216,10 @@ impl Host for MainHost<'_, '_> {
 
     fn almanac_answer(&mut self, answer: config_ui::AlmanacAnswer) {
         *self.almanac_said = Some(answer);
+    }
+
+    fn consent_answer(&mut self, answer: Option<rust_dos::consent::Answer>) {
+        self.consent.said = Some(answer);
     }
 
     fn name_in_profile(&mut self, keys: &[config::SettingKey]) {

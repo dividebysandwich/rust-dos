@@ -41,6 +41,7 @@ struct FakeHost {
     allowed: usize,
     /// The answers to the question about the almanac's settings.
     almanac_answers: Vec<AlmanacAnswer>,
+    consents: Vec<Option<crate::consent::Answer>>,
     /// Whether a game's profile keeps the choice.
     keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
@@ -158,6 +159,7 @@ impl FakeHost {
             outside: None,
             allowed: 0,
             almanac_answers: Vec::new(),
+            consents: Vec::new(),
             keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
@@ -248,6 +250,10 @@ impl Host for FakeHost {
 
     fn almanac_answer(&mut self, answer: AlmanacAnswer) {
         self.almanac_answers.push(answer);
+    }
+
+    fn consent_answer(&mut self, answer: Option<crate::consent::Answer>) {
+        self.consents.push(answer);
     }
 
     fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
@@ -4081,6 +4087,46 @@ fn the_almanacs_settings_are_asked_about() {
         for row in 0..4 {
             let shows = |hit: &Hit| matches!(hit.target, Target::Row(r) if r == row);
             assert!(ui.hits.iter().any(shows), "{width}x{height}: answer {row}");
+        }
+    }
+}
+
+/// The question before the first request: Enter on a line switches it, "Go
+/// on" gives the answer, and Esc none. Only the lines asked for show, in a
+/// small picture too, and an answer covers no other.
+#[test]
+fn what_goes_online_is_asked_about() {
+    use crate::consent::{Answer, Question};
+    let (down, enter, esc) = (UiKey::Down, UiKey::Enter, UiKey::Esc);
+    let answer = |versions, lookups| Some(Answer { versions, lookups });
+    let (on, off) = (Some(true), Some(false));
+    let mut host = FakeHost::new();
+    for (versions, lookups, pressed, said) in [
+        (true, true, &[down, down, enter][..], answer(on, on)),
+        (true, true, &[enter, down, down, enter], answer(off, on)),
+        (true, true, &[down, enter, down, enter], answer(on, off)),
+        (true, true, &[enter, esc], None),
+        (true, false, &[down, enter], answer(on, None)),
+        (false, true, &[enter, down, enter], answer(None, off)),
+    ] {
+        let mut ui = opened(&host);
+        ui.show_consent(Question { versions, lookups });
+        assert!(ui.pauses_machine());
+        keys(&mut ui, &mut host, pressed);
+        assert_eq!(host.consents, [said], "{pressed:?}");
+        assert!(!ui.asks_consent() && !ui.is_open());
+        host.consents.clear();
+    }
+    for (width, height) in [(320, 200), (640, 400), (640, 480)] {
+        for lookups in [true, false] {
+            let mut ui = opened(&host);
+            ui.show_consent(Question { versions: true, lookups });
+            ui.draw(&mut Frame::new(width, height));
+            let rows = ui.hits.iter().filter(|hit| matches!(hit.target, Target::Row(_)));
+            let rows: std::collections::BTreeSet<_> = rows.map(|hit| hit.row).collect();
+            assert!(rows.len() >= 2 + lookups as usize, "{width}x{height}");
+            let leaves = |hit: &Hit| matches!(hit.target, Target::Key(UiKey::Esc));
+            assert!(ui.hits.iter().any(leaves), "{width}x{height}");
         }
     }
 }

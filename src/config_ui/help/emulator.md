@@ -814,16 +814,18 @@ the current locations.
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
-under the box above the first DOS prompt names it. Only the version number
-is fetched; nothing about you or your games is sent. **Off** skips the
-check. Press **F2** to save in the base configuration before starting a
+under the box above the first DOS prompt names it. The request has your
+Rust-DOS's version and the time, and nothing about your games. None goes
+out before you have agreed once: Rust-DOS asks at its first start. **Off**
+skips the check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
 # Almanac lookups {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
-checksums, and nothing else. If the almanac has settings that differ from
+checksums, and nothing else, and only once you have agreed: Rust-DOS asks
+before the first lookup. If the almanac has settings that differ from
 yours, Rust-DOS asks whether to use them.
 
 **ask before using its settings** is the default. **use its settings

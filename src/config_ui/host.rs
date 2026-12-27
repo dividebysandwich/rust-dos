@@ -66,6 +66,9 @@ pub trait Host {
     /// The player's answer about the almanac's settings for the game that
     /// waits to start (almanac_box.rs).
     fn almanac_answer(&mut self, _answer: super::AlmanacAnswer) {}
+    /// The player's answer about what Rust-DOS may send by itself, or None
+    /// to be asked another time (consent_box.rs).
+    fn consent_answer(&mut self, _answer: Option<crate::consent::Answer>) {}
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())

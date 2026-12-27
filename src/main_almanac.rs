@@ -106,6 +106,9 @@ pub(crate) struct AutoApply {
     /// What the window is to ask, and whether it does.
     question: Option<AlmanacQuestion>,
     shown: bool,
+    /// Something waits to be looked up that the player hasn't agreed to
+    /// yet (consent.rs).
+    waits_for_consent: bool,
 }
 
 fn today() -> chrono::NaiveDate {
@@ -116,13 +119,21 @@ fn today() -> chrono::NaiveDate {
 /// nobody watches, where the question would stop the machine for good, but
 /// for a test with an almanac of its own.
 fn asks_here(host: &MainHost) -> bool {
-    let args = host.args;
-    let own = std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty());
+    host.deterministic.is_none() && (own_almanac() || watched(host.args)) && host.may_look_up()
+}
+
+/// Whether the environment names an almanac of a test's own.
+pub(crate) fn own_almanac() -> bool {
+    std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty())
+}
+
+/// Whether somebody watches the run, who could answer a question.
+pub(crate) fn watched(args: &crate::args::Args) -> bool {
     let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
     let server = args.debug_server.is_some();
     let watched = crate::crash_dialog::wanted(args.hidden, &driver, server);
     let scripted = args.input_script.is_some() || args.record_input.is_some();
-    host.deterministic.is_none() && (own || watched && !scripted)
+    watched && !scripted && !args.deterministic
 }
 
 /// What looking a game up takes: the settings it starts with, what its
@@ -161,6 +172,11 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     if own.almanac != Setting::Ask || note.holds(&own) && !later || package() {
         return None;
     }
+    // A game that came with a configuration to be left alone isn't what
+    // the player is first asked at.
+    if host.lookup_open() && rust_dos::consent::shipped(&own) {
+        return None;
+    }
     let program = program.or_else(|| note.program.clone())?;
     Some(LookUp {
         own,
@@ -183,6 +199,7 @@ impl AutoApply {
             pad: None,
             playing: None,
             question: None,
+            waits_for_consent: false,
             shown: false,
         }
     }
@@ -191,6 +208,11 @@ impl AutoApply {
     /// plays with its settings.
     pub(crate) fn pad(&self) -> Option<&PadMapping> {
         self.pad.as_ref().filter(|_| self.applied.is_some())
+    }
+
+    /// Whether something waits for the player to agree to lookups.
+    pub(crate) fn waits_for_consent(&mut self) -> bool {
+        std::mem::take(&mut self.waits_for_consent)
     }
 
     /// The question to show, once.
@@ -330,6 +352,9 @@ impl AutoApply {
             return self.answered(host, asking, candidates);
         } else if self.failed {
             host.cpu.almanac.answer = Some("the almanac wasn't reached before".to_string());
+        } else if host.lookup_open() {
+            // It waits on, and is here again after the answer.
+            self.waits_for_consent = true;
         } else {
             asking.answer = ask(HashMap::new(), move || Ok(file));
             self.asking = Some(asking);
@@ -352,6 +377,11 @@ impl AutoApply {
         else {
             return Some(host.start_looked_up(&launch));
         };
+        if host.lookup_open() {
+            *host.look_up = Some(launch);
+            self.waits_for_consent = true;
+            return None;
+        }
         let answer = ask(self.known.clone(), move || {
             let bytes = almanac::read_from_game(&drives, near.as_deref(), &program)?;
             Ok(almanac::file_info(&program, &bytes))
