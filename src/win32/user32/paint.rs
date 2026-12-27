@@ -4809,9 +4809,12 @@ mod tests {
     fn what_waits_scrolls_past_the_clip_only_before_windows_310() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
+        // Not one of the system's: a button draws in its parent's place.
+        let class = u16::MAX.into();
         let all = Rect::new(0, 0, 160, 120);
         let hwnd = user(&mut cpu)
             .new_window(Window {
+                class,
                 style: WS_VISIBLE,
                 parent: DESKTOP,
                 rect: all,
@@ -4823,6 +4826,7 @@ mod tests {
         let place = Rect::new(50, 40, 90, 80);
         let child = user(&mut cpu)
             .new_window(Window {
+                class,
                 style: WS_CHILD | WS_VISIBLE,
                 parent: hwnd,
                 rect: place,
@@ -4839,6 +4843,8 @@ mod tests {
         let (rect, clip) = (0x1000, 0x1010);
         Rect::new(20, 20, 130, 100).write(&mut cpu, rect);
         Rect::new(30, 10, 140, 90).write(&mut cpu, clip);
+        // The desktop comes on the screen, which paints every window anew.
+        ensure_desktop(&mut cpu);
         for (expected_version, moved) in [(0x0300, true), (0x030A, false), (0x0400, false)] {
             let win16 = &mut cpu.bus.win32.win16;
             win16.modules = vec![crate::win16::Module16 {
@@ -4853,8 +4859,7 @@ mod tests {
             }];
             let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
             user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
-            let c = user(&mut cpu).window_mut(child).unwrap();
-            (c.rect, c.client, c.update) = (place, place, Region::new());
+            user(&mut cpu).window_mut(child).unwrap().update = Region::new();
             scroll_window(&mut cpu, &[hwnd, 20, 0, rect, clip]);
             let update = &user(&mut cpu).window(hwnd).unwrap().update;
             let to_paint = |x, y| !update.and_rect(&Rect::sized(x, y, 1, 1)).is_empty();
@@ -4863,11 +4868,9 @@ mod tests {
             assert!(to_paint(100, 95), "{expected_version:#x}");
             assert!(to_paint(45, 60), "{expected_version:#x}");
             assert!(!to_paint(55, 60), "{expected_version:#x}");
-            // What moves reaches the child at its old place, and what
-            // couldn't be copied at its new one.
             let update = user(&mut cpu).window(child).unwrap().update.bounds();
-            let left = if moved { 30 } else { 0 };
-            let expected = Rect::new(left, 10, 40, 40);
+            let strip = Rect::new(30, 10, 40, 40);
+            let expected = if moved { strip } else { Rect::default() };
             assert_eq!(update, expected, "{expected_version:#x}");
             // An empty clip rectangle keeps nothing from moving either.
             let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
