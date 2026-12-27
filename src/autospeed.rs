@@ -2572,10 +2572,12 @@ impl AutoSpeed {
 
     /// While a program gets all the host has for its reads and writes, the
     /// speed it goes back to once they end: the one it had before, or less
-    /// if the work found the host short of that.
+    /// if the work found the host short of that, or an old program has
+    /// started.
     pub fn work_return(&self) -> Option<u32> {
         let before = self.working?;
-        Some(self.lagged.map_or(before, |limit| before.min(limit.most)))
+        let before = self.lagged.map_or(before, |limit| before.min(limit.most));
+        Some(self.old_top().map_or(before, |most| before.min(most)))
     }
 
     /// The host fell behind at `at`. Where that is no faster than what a
@@ -2862,15 +2864,17 @@ impl AutoSpeed {
             return self.work_done(before, now.ns, current);
         }
         // Flat out, the speed follows the estimate down, and slow frames in
-        // a row may cap it lower (`boost_cap`).
-        // An old program may start in the middle of another's boost, and
-        // time its delay loops at once.
+        // a row may cap it lower (`boost_cap`). An old program that starts
+        // at another's speed may time its delay loops at once, so its limit
+        // holds from its first frame, flat out or not.
         let most = self
             .boost_cap()
-            .map_or(host_max, |cap| host_max.min(cap as u32))
-            .min(self.old_top().unwrap_or(u32::MAX));
+            .map_or(host_max, |cap| host_max.min(cap as u32));
         let cut = (self.flat_out && current > most)
             .then(|| most.max(self.least(protected, most)))
+            .into_iter()
+            .chain(self.old_top())
+            .min()
             .filter(|&speed| speed < current);
         let Some(mark) = self.mark else {
             if now.ns >= self.settle_until {
@@ -3417,7 +3421,8 @@ impl AutoSpeed {
     /// speed it had: one that comes to its frames from all the host has,
     /// after loading, goes down to it with the first measurement that
     /// counts them. The frames it draws before that, while the loading
-    /// boost lasts, still get all the host has (#1820).
+    /// boost lasts, still get all the host has (#1820), but for an old
+    /// program (`old_top`).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
         let next = self.search(current, m, protected, host_max);
         self.real_top(m, protected).map_or(next, |most| next.min(most))
@@ -6294,17 +6299,23 @@ mod tests {
         assert_eq!(slow.decide(3000, &doing(77_304.0, 0.0), false, 20_000), 20_000);
     }
 
-    /// A program that gets all the host has as it loads starts an old one,
-    /// which times its delay loops right away.
+    /// A program that runs at all the host has starts an old one, which
+    /// times its delay loops right away.
     #[test]
-    fn an_old_program_started_during_a_boost_gets_its_limit_at_once() {
+    fn an_old_program_started_at_anothers_speed_gets_its_limit_at_once() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.set_cycles_per_ms(HOST);
         let mut auto = AutoSpeed::new(3000, None);
-        auto.flat_out = true;
-        assert_eq!(auto.update(&mut cpu.bus, false, HOST, 0), None);
-        auto.set_old_most(Some(REAL_HOST_MOST));
-        assert_eq!(auto.update(&mut cpu.bus, false, HOST, 0), Some(REAL_HOST_MOST));
+        for flat_out in [true, false] {
+            auto.flat_out = flat_out;
+            auto.set_old_most(None);
+            assert_eq!(auto.update(&cpu.bus, false, HOST, 0), None);
+            auto.set_old_most(Some(REAL_HOST_MOST));
+            assert_eq!(auto.update(&cpu.bus, false, HOST, 0), Some(REAL_HOST_MOST));
+        }
+        // It doesn't go back to the other's speed after a load, either.
+        auto.working = Some(HOST);
+        assert_eq!(auto.work_return(), Some(REAL_HOST_MOST));
     }
 
     #[test]

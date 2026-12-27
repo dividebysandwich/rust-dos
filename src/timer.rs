@@ -3533,6 +3533,22 @@ mod tests {
         assert!(settled(CoreMode::Normal, false, 0, false) > 800_000);
     }
 
+    /// `auto` hears of an old program each frame.
+    #[test]
+    fn auto_is_told_whether_an_old_program_runs() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(600_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let ms = Duration::from_millis(1);
+        for (core, most) in [(CoreMode::Normal, None), (CoreMode::Auto, Some(REAL_HOST_MOST))] {
+            cpu.core = core;
+            let next = pacer.end_cpu_frame(&mut cpu, 600_000, ms, Duration::ZERO);
+            if core == CoreMode::Normal || crate::dynrec::usable() {
+                assert_eq!(next, most, "{core:?}");
+            }
+        }
+    }
+
     /// A program that waits for most of each frame and spends the time it
     /// runs in services (Omikron's movies: the decoder and the blits to
     /// the 3dfx card) calls them as often at any speed. Their time is the

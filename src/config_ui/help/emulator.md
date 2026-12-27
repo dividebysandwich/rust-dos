@@ -9,12 +9,13 @@ How fast the emulated processor runs, in instructions per millisecond.
   Games that don't draw full frames (mostly early games from the 1980s)
   run at 3000 cycles. Such games can be forced to a higher cycle value 
   by typing **auto 10000**.
-  While they load from their disks, they get all the speed there is.
+  While they load from their disks, they get all the speed there is, up
+  to 200000 for DOS games that need no DOS extender.
   Games for DOS extenders (DOS/4GW) get all the speed there is. 
   Finding the speed takes a few seconds when a game starts.
-- **max**: as fast as your computer allows. Older DOS games get no more
-  than 200000, unless **CPU core** is **dynamic**: faster, some of them
-  stop with "Runtime error 200".
+- **max**: as fast as your computer allows. DOS games that need no DOS
+  extender get no more than 200000, unless **CPU core** is **dynamic**:
+  faster, some of them stop with "Runtime error 200".
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 

@@ -2142,8 +2142,8 @@ order.
     With `core=auto`, real-mode programs get no more than 200000: from
     about 330000, programs that time a delay loop, as those written in
     Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
-    such limit, and neither have programs that reach past 1 MB from real
-    mode, as Ultima VII does.
+    such limit, and neither have programs that address memory above 1 MB
+    straight from real mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2190,8 +2190,9 @@ order.
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
   16000 on a 386. At more, a game that counts the timer ticks each pass of
   its main loop takes can count none, and Ultimate Domain then divides by
-  zero. The Pentium and later models ran far more and have no such limit,
-  only the 200000 that a real-mode program gets at `max`. A fixed speed or
+  zero. The Pentium and later models ran far more and have no such limit.
+  The recompiler never gives a real-mode program more than 200000 at `auto`,
+  with `core=dynamic` too (see `max` above for the reason). A fixed speed or
   `max` runs at what it says, past that too, and the log says once when it
   does in real mode.
 
