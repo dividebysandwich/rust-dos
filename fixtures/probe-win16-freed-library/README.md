@@ -63,7 +63,7 @@ When the last FreeLibrary frees the library, in this order:
    library is gone when the WEP of the one that imports it runs: a call into
    it faults there (case 42). MSVIDEO closes the codecs that are still open,
    in the order they were opened, before the library that imports from it
-   goes (cases 32 and 49).
+   goes (cases 32 and 49) and is counted down (case 50).
 2. It calls the library's WEP with 0. GetModuleHandle still finds the
    library, GetModuleUsage gives 0, and the library's windows are there
    (cases 16 and 23 to 31) and work: they get messages, and so does a window
@@ -104,19 +104,22 @@ it without calling the WEP again. A window that was on its way out gets no
 second WM_DESTROY then (case 53). A library that imports from it stays, and
 another FreeLibrary doesn't free it (case 47).
 
-FreeLibrary of a library whose count is 0 or less frees nothing, and only
-counts further down. So one in the WEP does nothing (case 35). When the WEP
-leaves through Throw or ends the task, the library and its windows stay,
-however often it is freed (cases 38 and 39), until it is loaded and freed
-once more, without the WEP then (case 52). A WEP that does both, a load and
-a FreeLibrary, takes the library away under itself, and the program ends
-(case 51). When a WEP loads its library again, that one still goes, and one
-that it imports from keeps a count too many (case 60). A FreeLibrary in a
-message of the windows, where the count is 1, frees the library there
-without a second WEP, and the program doesn't come back from the first
-FreeLibrary (case 36). Nor does the program when a codec frees the library
-that imports from MSVIDEO while MSVIDEO closes the codec: that library still
-counts 1 then, and its WEP runs in there (case 50).
+FreeLibrary of a library whose count is 0 or less frees nothing. The count
+falls further (cases 35, 38 and 39), but not that of the importer in case
+47, which stays at -32768. So a FreeLibrary in the WEP does nothing (case
+35). When the WEP leaves through Throw or ends the task, the library and its
+windows stay, however often it is freed (cases 38 and 39). Loaded right
+after a Throw and freed again, it goes, without the WEP then (case 52). A
+load after the task ended, or after more calls of FreeLibrary, isn't
+measured. A WEP that does both, a load and a FreeLibrary, takes the library
+away under itself, and the program ends (case 51). When a WEP loads its
+library again, that one still goes, and one that it imports from keeps a
+count too many (case 60). A FreeLibrary in a message of the windows, where
+the count is 1, frees the library there without a second WEP, and the
+program doesn't come back from the first FreeLibrary (case 36). Nor does the
+program when a codec frees the library that imports from MSVIDEO while
+MSVIDEO closes the codec: that library still counts 1 then, and its WEP runs
+in there (case 50).
 
 A fault in a WEP ends the WEP alone, and FreeLibrary goes on (cases 42, 54
 and 55). A WEP can free another library, with its WEP and windows (case 56).
@@ -159,4 +162,7 @@ Windows 98 SE: it asks the hook again and again (case 34).
 - The procedure of a dialog and of its class isn't the address
   GetProcAddress gives for DefDlgProc, with the library loaded or freed
   (cases 7, 19 and 21).
-- Showing and activating a window sends other messages (cases 2, 23 and 24).
+- Showing and activating a window sends other messages (cases 2, 23, 24 and
+  34).
+- The timer of case 8 runs once more before FreeLibrary. How often it runs on
+  Windows 98 SE varies from run to run.

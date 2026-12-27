@@ -8,8 +8,8 @@
 //!
 //! A library whose exit has begun isn't let go of twice: a FreeLibrary of
 //! it in its WEP does nothing, and when the WEP leaves through Throw or
-//! ends the task, the library stays until it is loaded and freed once more,
-//! without the WEP then. When a message of its windows does that, the next
+//! ends the task, the library stays. It goes when it is loaded and freed
+//! once more, without the WEP then (measured after a Throw). When a message of its windows does that, the next
 //! last FreeLibrary goes on without the WEP.
 //!
 //! Macromedia's MACROMIX.DLL has no WEP, and its hidden window is still
