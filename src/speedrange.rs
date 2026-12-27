@@ -474,6 +474,41 @@ mod tests {
         assert_eq!(bus.clock.cycles_per_ms(), 10_000);
     }
 
+    /// The speed that this computer held is no setting: the game's validated
+    /// configuration still matches, in its file and in the settings that it
+    /// plays with.
+    #[test]
+    fn a_held_speed_changes_no_known_good_configuration() {
+        use crate::known_good::{Check, check_file, record};
+        let dir = crate::test_dir::path("held-known-good");
+        let _ = std::fs::remove_file(dir.join(FILE));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conf = dir.join("doom.conf");
+        let text = "[emulator]\ncycles=auto 10000-60000\n";
+        std::fs::write(&conf, text).unwrap();
+        std::fs::write(dir.join("doom.meta"), "[game]\ntitle=Doom\n").unwrap();
+        record(&conf).unwrap();
+        let recorded = Settings::from_config(&crate::config::parse(text, &dir, None));
+        let settings = recorded.clone();
+        let mut kept = HeldSpeeds::open(Some(&dir));
+        let on = Setup::of(Front::Program, &settings, range());
+        kept.keep("doom", &on, 26_000).unwrap();
+
+        let start = Instant::now();
+        let mut bus = Bus::new(".".into());
+        let mut pacer = Pacer::for_settings(&settings, start);
+        let mut speed = GameSpeed::new(Front::Program, Some(&dir));
+        speed.frame(Some("doom"), &settings, &mut pacer, &mut bus, start);
+        assert_eq!(bus.clock.cycles_per_ms(), 26_000);
+        pacer.played().add(31_000, ENOUGH);
+        let later = start + WRITE;
+        speed.frame(Some("doom"), &settings, &mut pacer, &mut bus, later);
+        assert_eq!(HeldSpeeds::open(Some(&dir)).of("doom", &on), Some(31_000));
+
+        assert!(crate::almanac_note::changes(&recorded, &settings).is_empty());
+        assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
+    }
+
     /// Somebody's edit of the file can't take a game out of its range.
     #[test]
     fn a_speed_out_of_the_range_is_brought_into_it() {
