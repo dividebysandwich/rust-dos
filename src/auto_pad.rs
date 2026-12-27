@@ -11,16 +11,20 @@
 
 /// In how many of the last 64 frames a game has to have read the game port
 /// to be taken for one that plays with the joystick: a look for a joystick
-/// as the game starts takes fewer. It counts as one until it has read none
-/// in all of them.
+/// as the game starts takes fewer.
 const PLAYS: u32 = 4;
+
+/// In how many of them it has to have read it to stay one. A game that
+/// looks once a second whether there is a joystick doesn't play with it.
+const STAYS: u32 = 2;
 
 #[derive(Debug, Default)]
 pub struct AutoPad {
-    /// The buttons held at the last frame, and those that went down then.
+    /// The buttons held at the last frame, and those that went down then
+    /// and wait for a key that may come with them.
     held: u32,
     went_down: u32,
-    /// The buttons whose last press came without a key.
+    /// The gamepad's own buttons: each went down once without a key.
     own: u32,
     /// A key went down at this frame, and one at the last that no button
     /// came with.
@@ -38,38 +42,47 @@ impl AutoPad {
     }
 
     /// The RetroPad's `buttons` held in this frame. Returns those that may
-    /// press keys: not the ones the keyboard moves, whose keys the machine
-    /// has already. RetroArch binds keys to the first RetroPad's buttons,
-    /// X to its A for one, and hands the core both unless Game Focus is
-    /// on; a handheld's button can be a key as well.
+    /// press keys: not the ones that are a keyboard's keys too, which the
+    /// machine has already. A handheld's button can be both, and a frontend
+    /// can play the RetroPad with the keyboard and hand the core the key as
+    /// well. RetroArch presses one of the two for a key that is bound to
+    /// the RetroPad: the key while Game Focus is on, else the button. It
+    /// keeps the key's press to itself then, and hands over its release
+    /// alone (`input_keyboard_event_now_act` in its input_driver.c). So
+    /// nothing tells such a button from a gamepad's as it goes down, and
+    /// X, RetroArch's A, is Alt.
     ///
-    /// Such a key comes with its button or a frame before or after it, as
-    /// some of RetroArch's drivers read the keys' state and take their
-    /// events at different moments of a frame. So a button's first press
-    /// waits a frame, and each press shows anew what the button is.
+    /// The key comes with its button or a frame before or after it, as a
+    /// frontend can read the two at different moments of a frame. So a
+    /// button waits a frame until it has come once without a key. From then
+    /// on it is the gamepad's own, and a key that goes down at the same
+    /// moment, such as another player's, doesn't take its press away.
+    ///
+    /// It has to see every frame, those included in which the game gets
+    /// none of the pad, to judge a press when it happens.
     pub fn press(&mut self, buttons: u32) -> u32 {
-        let down = buttons & !self.held;
+        let down = buttons & !self.held & !self.own;
         let key = std::mem::take(&mut self.key);
         let of_key = match (key, self.key_before) {
             (true, _) => down | self.went_down,
             (false, true) => down,
             (false, false) => 0,
         };
-        self.own = (self.own | self.went_down) & !of_key;
+        // (One let go while it waited is still pressed, for this frame.)
+        let waited = self.went_down & !of_key;
+        self.own |= waited;
         self.key_before = key && of_key == 0;
         self.went_down = down & !of_key;
         self.held = buttons;
-        buttons & self.own
+        (buttons | waited) & self.own
     }
 
     /// Whether the game plays with the joystick, `read` telling whether it
     /// read the port since the last frame.
     pub fn plays_joystick(&mut self, read: bool) -> bool {
         self.reads = self.reads << 1 | read as u64;
-        self.joystick = match self.joystick {
-            true => self.reads != 0,
-            false => self.reads.count_ones() >= PLAYS,
-        };
+        let least = if self.joystick { STAYS } else { PLAYS };
+        self.joystick = self.reads.count_ones() >= least;
         self.joystick
     }
 }
@@ -85,8 +98,18 @@ mod tests {
             assert!(!pad.plays_joystick(read));
         }
         // One a second is no play either, however long it goes on.
+        let mut pad = AutoPad::default();
         for frame in 0..600 {
             assert!(!pad.plays_joystick(frame % 60 == 59), "frame {frame}");
+        }
+        // Nor does it keep the joystick after a long look.
+        let mut pad = AutoPad::default();
+        for _ in 0..PLAYS {
+            pad.plays_joystick(true);
+        }
+        for frame in 0..600 {
+            let plays = pad.plays_joystick(frame % 60 == 59);
+            assert!(!plays || frame < 64, "frame {frame}");
         }
     }
 
@@ -137,6 +160,29 @@ mod tests {
         assert_eq!(pressed(&mut pad, 1, 2, Some(5)), [0, 0, 1, 1, 1, 1]);
     }
 
+    #[test]
+    fn a_first_press_of_one_frame_is_not_lost() {
+        let mut pad = AutoPad::default();
+        assert_eq!([1, 0, 0].map(|buttons| pad.press(buttons)), [0, 1, 0]);
+    }
+
+    /// Two players, one at the keyboard: a key that goes down with the
+    /// other's button took the button's press away.
+    #[test]
+    fn a_gamepad_s_button_stays_its_own_beside_a_keyboard() {
+        let mut pad = AutoPad::default();
+        // Taken for a key's as long as it hasn't come alone.
+        assert_eq!(pressed(&mut pad, 1, 2, Some(2)), [0; 6]);
+        assert_eq!(pressed(&mut pad, 1, 2, None), [0, 0, 0, 1, 1, 1]);
+        for key in [1, 2, 3] {
+            assert_eq!(
+                pressed(&mut pad, 1, 2, Some(key)),
+                [0, 0, 1, 1, 1, 1],
+                "key at {key}"
+            );
+        }
+    }
+
     /// A handheld whose D-pad sends keys and whose other buttons send none.
     #[test]
     fn a_button_beside_one_with_a_key_keeps_its_own() {
@@ -145,10 +191,10 @@ mod tests {
         assert_eq!(pad.press(1), 0);
         assert_eq!(pad.press(3), 0);
         assert_eq!(pad.press(3), 2, "the key was the first button's");
-        // Taken for a key's once, by two at the same frame, it isn't for good.
+        // Both at the same frame.
         pad.press(0);
         pad.key_down();
-        assert_eq!(pad.press(3), 0);
-        assert_eq!(pressed(&mut pad, 2, 2, None), [0, 0, 0, 2, 2, 2]);
+        assert_eq!(pad.press(3), 2);
+        assert_eq!(pad.press(3), 2);
     }
 }

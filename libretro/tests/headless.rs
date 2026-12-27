@@ -978,6 +978,20 @@ fn the_first_port_is_the_joystick_of_a_game_that_reads_it() {
     button(RETRO_DEVICE_ID_JOYPAD_SELECT, true);
     run(20);
     assert_eq!(seen().2, 0x011B, "Select is Esc");
+    button(RETRO_DEVICE_ID_JOYPAD_SELECT, false);
+    // Port 2 is a joystick too, and each of two has two buttons: X keeps its
+    // key. The first alone has four, X the last.
+    const SHIFT: u8 = 0x02;
+    let top = || {
+        let fourth = with_ram(|ram| ram[0x4F0] & 0x80 == 0);
+        (fourth, shift_flags() & SHIFT)
+    };
+    button(RETRO_DEVICE_ID_JOYPAD_X, true);
+    run(20);
+    assert_eq!(top(), (false, SHIFT), "beside another joystick");
+    retro_set_controller_port_device(1, RETRO_DEVICE_NONE);
+    run(20);
+    assert_eq!(top(), (true, 0), "alone");
     stop();
 }
 
@@ -1065,8 +1079,9 @@ fn a_game_that_looks_for_a_joystick_once_finds_a_centred_one() {
     stop();
 }
 
-/// RetroArch binds the PC's X to the RetroPad's A and hands the core both:
-/// typing an x must not hold Alt.
+/// A frontend that plays the RetroPad's A with the PC's X, and hands the
+/// core the key as well: typing an x must not hold Alt. (RetroArch hands
+/// over the button alone, or the key alone while Game Focus is on.)
 #[test]
 fn a_key_that_moves_the_first_port_presses_no_other() {
     let dir = scratch("port-auto-keyboard");
@@ -1087,10 +1102,46 @@ fn a_key_that_moves_the_first_port_presses_no_other() {
     unsafe { keyboard(false, b'x' as u32, 0, 0) };
     button(RETRO_DEVICE_ID_JOYPAD_A, false);
     run(5);
-    // A gamepad's A is Alt.
+    // A gamepad's A is Alt, also when a key goes down with it later.
     button(RETRO_DEVICE_ID_JOYPAD_A, true);
     run(5);
     assert_eq!(shift_flags() & ALT, ALT);
+    button(RETRO_DEVICE_ID_JOYPAD_A, false);
+    run(5);
+    assert_eq!(shift_flags() & ALT, 0);
+    unsafe { keyboard(true, b'y' as u32, b'y' as u32, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    run(5);
+    assert_eq!(shift_flags() & ALT, ALT, "with a y");
+    stop();
+}
+
+/// A key that closes the settings window, from a frontend that hands the
+/// core its button as well: Start was Enter in the game then.
+#[test]
+fn a_key_that_closes_the_settings_window_presses_no_button_s_key() {
+    let dir = scratch("port-auto-window-key");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("KEYS.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    for down in [true, false] {
+        button(RETRO_DEVICE_ID_JOYPAD_L3, down);
+        button(RETRO_DEVICE_ID_JOYPAD_R3, down);
+        run(3);
+    }
+    unsafe { keyboard(true, key::ESCAPE, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_START, true);
+    run(20);
+    assert_ne!(map_word(0x320), Some(0x1C0D), "the key's Start");
+    unsafe { keyboard(false, key::ESCAPE, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_START, false);
+    run(5);
+    // The window is closed: the gamepad's Start is Enter.
+    button(RETRO_DEVICE_ID_JOYPAD_START, true);
+    assert!(read_key(0x1C0D));
     stop();
 }
 

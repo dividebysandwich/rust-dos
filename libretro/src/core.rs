@@ -169,8 +169,8 @@ pub struct Core {
     pub ports: [u32; 2],
     pads: [u16; 2],
     auto_pad: AutoPad,
-    /// The first pad's buttons held since it moved the settings window: the
-    /// B that closed it isn't one for the game.
+    /// The first pad's buttons held since it moved the settings window or
+    /// the on-screen keyboard: the B that closed it isn't one for the game.
     window_buttons: u16,
     mouse_buttons: u8,
     touch: Touch,
@@ -970,6 +970,13 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // Whoever takes the key, a button that comes with it isn't the
+        // gamepad's: the Enter that starts a game in the settings window
+        // would be one more in the game. (A key held repeats: only the first
+        // is a press.)
+        if e.down && !self.held.contains_key(&e.keycode) && keys::pc_scan(e.keycode).is_some() {
+            self.auto_pad.key_down();
+        }
         // The gamepad mapping's editor takes the PC's keys a button
         // presses as they are pressed, Enter and Esc ending it, before
         // the core's own keys: Ctrl+F4 is a key a button can press, not
@@ -1023,10 +1030,7 @@ impl Core {
         if e.down {
             if let Some((scan, extended)) = keys::pc_scan(e.keycode) {
                 keyboard::key_event(bus, scan, extended, true, None);
-                // (A key held repeats: only the first is a press.)
-                if self.held.insert(e.keycode, (scan, extended)).is_none() {
-                    self.auto_pad.key_down();
-                }
+                self.held.insert(e.keycode, (scan, extended));
             }
         } else if let Some((scan, extended)) = self.held.remove(&e.keycode) {
             keyboard::key_event(bus, scan, extended, false, None);
@@ -1154,6 +1158,12 @@ impl Core {
             let buttons = (0..16).filter(|&id| cb.input(port as u32, RETRO_DEVICE_JOYPAD, 0, id) != 0).fold(0u16, |b, id| b | 1 << id);
             let before = std::mem::replace(&mut self.pads[port], buttons);
             let pressed = buttons & !before;
+            // Those that may press keys. `AutoPad` sees them at every frame,
+            // also while the pad isn't the game's.
+            let own = match (port, self.ports[port]) {
+                (0, DEVICE_DEFAULT) => self.auto_pad.press(buttons.into()) as u16,
+                _ => buttons,
+            };
             let analog = |index, id| cb.input(port as u32, RETRO_DEVICE_ANALOG, index, id) as f32 / 32768.0;
             let axes = [
                 analog(RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X),
@@ -1170,6 +1180,9 @@ impl Core {
                 osk_kept = self.osk_pad(buttons, axes);
             }
             if osk_kept {
+                if port == 0 {
+                    self.window_buttons = buttons;
+                }
                 if let Some(mapper) = &mut self.padmaps[port] {
                     mapper.release(&mut self.m.cpu.bus);
                 }
@@ -1201,22 +1214,20 @@ impl Core {
                 }
                 continue;
             }
-            let buttons = match port {
-                0 => {
-                    self.window_buttons &= buttons;
-                    buttons & !self.window_buttons
-                }
-                _ => buttons,
-            };
-            let mut snapshot = pad_snapshot(buttons, axes);
-            let mut joystick = snapshot.joystick();
-            if port == 0 && self.ports[0] == DEVICE_DEFAULT {
-                snapshot.buttons = self.auto_pad.press(snapshot.buttons);
+            // The game gets none that were held for the settings window or
+            // the on-screen keyboard until they are let go, nor one let go
+            // at this frame, which can still be in `own`.
+            let mut kept = 0;
+            if port == 0 {
+                kept = self.window_buttons;
+                self.window_buttons &= buttons;
             }
+            let mut snapshot = pad_snapshot(own & !kept, axes);
+            let mut joystick = pad_snapshot(buttons & !kept, axes).joystick();
             if play == PadPlay::Either {
                 let read = self.m.cpu.bus.joystick.take_read();
                 if self.auto_pad.plays_joystick(read) {
-                    snapshot = snapshot.without_joystick();
+                    snapshot = snapshot.without_joystick(self.m.cpu.bus.joystick.shape(0).1);
                 } else {
                     // Plugged in, so that a game finds it, and at rest.
                     joystick = PadState::default();

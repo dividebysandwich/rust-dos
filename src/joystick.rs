@@ -97,7 +97,7 @@ impl PadMode {
     /// As the settings window shows it.
     pub fn describe(self) -> &'static str {
         match self {
-            PadMode::Auto => "auto (keys without a keyboard)",
+            PadMode::Auto => "auto (keys or the joystick)",
             PadMode::Joystick => "the joystick",
             PadMode::Keys => "keys",
         }

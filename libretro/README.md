@@ -383,12 +383,14 @@ no program runs.
     games it presses the PC's keys, as *Gamepad as keyboard* does, until the
     game reads the joystick. Then it is the joystick, and the buttons a
     joystick doesn't have keep their keys: Start is Enter and Select Esc, so
-    you can still open the game's menu. It presses keys again a second after
-    the game stops reading the joystick. `pad=joystick` or `pad=keys` in the
-    `[joystick]` section of `rust-dos.conf` or of a game's profile makes it
-    always the one or the other.
-  * *Gamepad (game port joystick)* is always the joystick: the sticks, the
-    D-pad and four buttons. The others do nothing.
+    you can still open the game's menu, and Y Space and X Shift while there
+    are two joysticks (see below). It presses keys again a second after
+    the game stops reading the joystick. **Gamepad** on the settings window's
+    Emulator page makes it always the one or the other. That is `pad=joystick`
+    or `pad=keys` in the `[joystick]` section of `rust-dos.conf` or of a
+    game's profile.
+  * *Gamepad (game port joystick)* is always the joystick: the left stick
+    or the D-pad, and B and A as its two buttons. The others press no keys.
   * *Gamepad as keyboard* always presses keys, those of the game's gamepad
     mapping or else these: the D-pad and the left stick are the cursor
     keys, B Ctrl, A Alt, Y Space, X Shift, Start Enter, Select Esc, L and R
@@ -399,10 +401,15 @@ no program runs.
   RetroArch forgets the device type unless you save it: *Quick Menu →
   Controls → Manage Remap Files* has *Save Game Remap File* for the game and
   *Save Core Remap File* for all games. The gamepad in port 2 is the second
-  joystick, or a keyboard with those keys if you set it so.
+  joystick, or a keyboard with those keys if you set it so. The game port has
+  that joystick without a second gamepad too, and with two joysticks each has
+  two buttons. Set port 2's device type to *None* to give the first one the
+  right stick too, and Y and X as buttons 3 and 4.
 
-  RetroArch also plays port 1 with some of the keyboard's keys: X is the
-  RetroPad's A, for example. On *Automatic*, such a key presses only itself.
+  RetroArch also plays port 1 with some of the keyboard's keys, and keeps
+  those keys from DOS: X is the RetroPad's A and the right Shift its Select,
+  so they press Alt and Esc where the gamepad presses keys. Turn on *Game
+  Focus* to play or type with the keyboard: then each key is only itself.
 * **Ctrl+F4** puts the next disk in the drives mounted from lists of images.
 * **Ctrl+Shift+M** shows the running game's manuals and extras (its
   profile's `manual=` lines and `saves/rust-dos/games/<name>.extras`) over
