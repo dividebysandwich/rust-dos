@@ -120,8 +120,8 @@ ones that differ from what Direct3D was measured or documented to do:
 - `ZBIAS` is a step of the depth buffer for each step of the state, and for
   a draw of marks on a surface a quarter of the triangle's slope too.
   Direct3D 7 leaves the scale to the driver, and the one that was measured
-  takes the slope for every draw, and drops a pixel that the bias takes past
-  the near end ("Render states").
+  takes the slope for every triangle, and drops a pixel that the bias takes
+  past the near end ("Render states").
 - Depth is rounded to the nearest step. Direct3D 7's software rasteriser
   cuts the fraction off.
 
@@ -1832,15 +1832,19 @@ has the state. 256 to 261 are the card's own.
   NVIDIA GPU of today has through its driver (`fixtures/probe-d3d7-zbias`),
   with a slope in it like the states that replaced this one in Direct3D 9,
   because it makes marks on the ground whole. That GPU takes the slope for
-  every draw, with depth writes and without and at `EQUAL`. Leaving it out
-  for the others is the card's own choice. A draw that writes depth is a
-  surface and not a mark: Project IGI draws its buildings with a bias, and
-  the slope brought side walls seen nearly edge-on through the walls in
-  front of them, as rows of pixels. A draw at `EQUAL` is a second pass over
-  such a surface and has to have its depths. It is its own choice too that a
-  depth the bias takes past the near end stays there: that GPU drops the
-  pixel. Drivers differ: 3dfx's for the Voodoo3 writes 2 steps of 16 bits
-  for each step of the state to rust-dos's emulated card, whatever the slope
+  every triangle measured, with depth writes and without, and at `EQUAL`.
+  Leaving it out for draws that aren't marks is the card's own choice. A
+  draw that writes depth is a surface and not a mark: Project IGI draws its
+  buildings with a bias, and the slope brought side walls seen nearly
+  edge-on through the walls in front of them, as rows of pixels. A draw at
+  `EQUAL` is a second pass over such a surface and has to have its depths.
+  It is its own choice too that a depth the bias takes past the near end
+  stays there: that GPU drops the pixel. The state ends at 16 here. The
+  emulator's Direct3D hands more to the card as the two states below, and
+  takes a number with the top bit set as below 0, again by its own choice:
+  on that GPU 17 and 32 count on, and FFFFFFFFh hides every triangle.
+  Drivers differ: 3dfx's for the Voodoo3 writes 2 steps of 16 bits for each
+  step of the state to rust-dos's emulated card, whatever the slope
   (`fixtures/probe-voodoo3-zbias`). Direct3D 7's software rasteriser was
   seen to ignore the state, with 16 and with 24 bits of depth, in a test
   that wasn't kept.

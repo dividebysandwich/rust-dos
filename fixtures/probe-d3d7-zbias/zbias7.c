@@ -8,10 +8,11 @@
  * KIND 0 a triangle, 1 a line, 2 a point, 3 a triangle's edges, 4 its
  * corners. WHAT 1 also writes Direct3D 9's two depth biases to their numbers,
  * 2 looks at the depth that is written instead of at the test, 3 draws with
- * the bias but without depth writes, 4 draws a second time with the bias,
- * without depth writes and where the depths are equal, and looks at that
- * one, 5 draws near the near end of the range and says what is seen. With 0,
- * 1, 2 and 5 what has the bias also writes depth. The test is LESSEQUAL.
+ * the bias but without depth writes, 4 draws a filled triangle a second
+ * time with the bias, without depth writes and at EQUAL, and looks at that
+ * one, 5 draws near the near end of the range and says what is seen (for
+ * slopes of 0). All else that has the bias writes depth, and all other
+ * tests are LESSEQUAL.
  *
  * i686-w64-mingw32-gcc zbias7.c -o zbias7.exe -lddraw -ldxguid -luser32
  */

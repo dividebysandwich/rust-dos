@@ -979,7 +979,7 @@ fn draws_marks(d: &Device) -> bool {
 /// would, since that GPU drops what goes past the near end. 3dfx's driver
 /// takes FFFFFFFEh for -2, away from the eye
 /// (`fixtures/probe-voodoo3-zbias`), and so is every value with the top bit
-/// set taken here.
+/// set taken here, which is the card's own choice.
 fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {
     let range = |steps: f64| (steps / depth_steps(depth)) as f32;
     if d.opengl {

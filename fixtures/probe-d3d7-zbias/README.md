@@ -40,10 +40,10 @@ What that system does, in every format measured, at every depth:
   come nearer by the same with `D3DRENDERSTATE_ZWRITEENABLE` off.
 - **A second pass at `D3DCMP_EQUAL`** with the first one's bias, and without
   depth writes, is drawn wherever the first one is.
-- **A pixel that the bias takes to the near end of the range or past it is
-  dropped**, though its depth was inside the range: with 24 bits and a flat
-  triangle 8 steps from that end, a `ZBIAS` of 4 shows it and one of 8
-  doesn't.
+- **A pixel that the bias takes past the near end of the range is dropped**,
+  though its depth was inside the range. So is one that lands on that end,
+  to within a rounding: with 24 bits and a flat triangle 8 steps from it, a
+  `ZBIAS` of 4 shows it and one of 8 doesn't.
 - **Lines and points don't move**, with any value of the state.
 - **The edges and the corners of a triangle** drawn with
   `D3DRENDERSTATE_FILLMODE` as lines or points move as the filled
