@@ -197,6 +197,9 @@ pub struct BlockData {
     /// another one, its code leaves before it runs anything (`EXIT_TOP`),
     /// and the engine translates it for every stack top.
     pub fpu_top: Option<u8>,
+    /// With `fpu_top`, the upper byte of the FPU's control word it was
+    /// translated for, which it checks too.
+    pub fpu_rounding: Option<u8>,
 }
 
 impl BlockData {
@@ -716,6 +719,7 @@ impl Decoded {
             live_imms: Box::new([]),
             sized386: 0,
             fpu_top: None,
+            fpu_rounding: None,
         };
         data.note_gens(page_gen);
         data
