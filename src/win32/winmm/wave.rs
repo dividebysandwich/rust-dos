@@ -780,7 +780,9 @@ pub fn wave_out_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// waveOutReset(handle): playing stops, every block is done, and the
-/// position is 0 again.
+/// position is 0 again. A pause ends too: what is written next plays, as
+/// on Windows 98 SE (fixtures/probe-waveout-reset). Betrayal in Antara
+/// pauses a device, resets it and never calls waveOutRestart.
 pub fn wave_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = out_of(cpu, args[0]) else {
         return Some(MMSYSERR_INVALHANDLE);
@@ -792,6 +794,7 @@ pub fn wave_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     o.end = 0;
     o.anchor = 0;
     o.tick = now;
+    o.paused = false;
     o.loop_start = None;
     let mut seen = Vec::new();
     for s in segments {

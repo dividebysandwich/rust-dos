@@ -19,7 +19,11 @@ How fast the emulated processor runs, in instructions per millisecond.
   extender get no more than 200000 of it.
 - **max**: as fast as your computer allows. DOS games that need no DOS
   extender get no more than 200000, unless **CPU core** is **dynamic**:
-  faster, some of them stop with "Runtime error 200".
+  faster, some of them stop with "Runtime error 200". If **auto** was
+  too slow for a game, a range is usually better: it starts at the lower
+  speed at once, and tells you if your computer can't hold that. With a
+  high second number, such as **auto 50000-1000000**, it works much like
+  **max** with a least speed.
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 
@@ -820,16 +824,18 @@ the current locations.
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
-under the box above the first DOS prompt names it. Only the version number
-is fetched; nothing about you or your games is sent. **Off** skips the
-check. Press **F2** to save in the base configuration before starting a
+under the box above the first DOS prompt names it. The request has your
+Rust-DOS's version and the time, and nothing about your games. None goes
+out before you have agreed once: Rust-DOS asks at its first start. **Off**
+skips the check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
 # Almanac lookups {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
-checksums, and nothing else. If the almanac has settings that differ from
+checksums, and nothing else, and only once you have agreed: Rust-DOS asks
+before the first lookup. If the almanac has settings that differ from
 yours, Rust-DOS asks whether to use them.
 
 **ask before using its settings** is the default. **use its settings
@@ -887,6 +893,9 @@ whether the mapping is sent. **Left** and **Right** change that, and
 **Enter** shows its lines. The almanac shows them, with your words, to
 everybody. A mapping that may have come with the game isn't sent unless you
 turn it on.
+
+If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
+it. Turn it on only if you played the game at both speeds.
 
 While a game launched from its profile plays, the year, publisher and
 notes come from the profile and are kept in it, and the profile's UUID

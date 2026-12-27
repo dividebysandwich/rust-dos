@@ -347,14 +347,14 @@
 # but the Mixer and Stats pages, where Space pauses it, or false.
 #pause_in_settings=all
 # Ask rust-dos.com at startup whether a newer version is out, and say so
-# over the picture and under the box above the first prompt: true (the
-# default), false (the default in a Linux distribution's package), or
+# over the picture and under the box above the first prompt. Rust-DOS asks
+# you once before it does. true (the default), false (the default in a Linux distribution's package), or
 # never (off, and left out of the settings window, for a copy shipped with
 # a game and kept at one version).
 #version_check=true
 # Look a game up in almanac.rust-dos.com as it starts, by its program
 # file's name, size and checksums, and offer the settings players found
-# best: ask (the default), apply (programs from the prompt get them
+# best. Rust-DOS asks you once before it does. ask (the default), apply (programs from the prompt get them
 # without a question), off (the default in a Linux distribution's
 # package), or never (off, and left out of the settings window).
 #almanac=ask

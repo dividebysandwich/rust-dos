@@ -324,8 +324,8 @@ impl SharedDisk {
     }
 
     /// Copy what the system changed on the disk into the folder. `last`
-    /// is the copy at its shutdown; others (while it runs) delete nothing,
-    /// as its caches may not have written everything yet.
+    /// is the copy at its shutdown; others (while it runs) delete and empty
+    /// nothing, as its caches may not have written everything yet.
     pub fn sync(&mut self, last: bool) -> SyncReport {
         let mut report = SyncReport::default();
         let volume = match open_volume(&self.disk) {
@@ -371,6 +371,17 @@ impl SharedDisk {
                     {
                         report.errors.push(format!("{}: {}", key, e));
                     }
+                }
+                // DOS gives an entry its size when the file is closed: one
+                // being written again has none yet, and would empty the
+                // file here. It waits for the shutdown, as deletions do.
+                Some(f)
+                    if !last
+                        && f.stamp.size == 0
+                        && known.is_some()
+                        && h.is_some_and(|(dir, now)| !dir && now.size > 0) =>
+                {
+                    kept.push(key.clone());
                 }
                 Some(f) => {
                     let target = if host_changed && h.is_some() {
@@ -466,52 +477,49 @@ fn copy_in(volume: &FatVolume, at: crate::fat::EntryRef, path: &Path) -> Result<
 /// (`disk::host_private`).
 pub(crate) const PARTIAL: &str = ".rust-dos-partial";
 
-/// Write the disk's file `entry` to the host file `target`, through a
-/// file beside it that takes its place when it's whole, dated as on the
-/// disk. Where the frontend keeps the files (`hostfs`), which may not
-/// rename, straight into `target`.
+/// Write the disk's file `entry` to the host file `target`, dated as on
+/// the disk, through a file beside it that takes its place when it's
+/// whole. Under an overlay the overlay does that (`fs::replace`); where a
+/// frontend keeps the files (`hostfs`), which may not rename, it goes
+/// straight into `target`.
 fn copy_out(volume: &FatVolume, entry: &Entry, target: &Path) -> Result<(), String> {
     if let Some(dir) = target.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let direct = fs::is_foreign(target);
-    let partial = if direct {
-        target.to_path_buf()
-    } else {
-        target.with_file_name(format!(
-            ".{}{PARTIAL}",
-            target
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        ))
-    };
-    if !direct {
-        // One left there can be a link.
-        let _ = fs::remove_file(&partial);
-    }
-    let result = (|| {
-        let mut out = fs::File::create(&partial).map_err(|e| e.to_string())?;
+    let mut fill = |mut out: &fs::File| {
         let mut buf = vec![0u8; COPY_CHUNK];
         let mut offset = 0u64;
         while offset < entry.size as u64 {
-            let n = volume.read(entry, offset, &mut buf).map_err(|e| format!("error {:02X}h", e))?;
+            let n = volume
+                .read(entry, offset, &mut buf)
+                .map_err(|e| std::io::Error::other(format!("error {:02X}h", e)))?;
             if n == 0 {
-                return Err("the file's clusters end early".to_string());
+                return Err(std::io::Error::other("the file's clusters end early"));
             }
-            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            out.write_all(&buf[..n])?;
             offset += n as u64;
         }
+        out.flush()?;
         if let Some(time) = crate::disk::dos_to_system_time(entry.time, entry.date) {
             let _ = out.set_modified(time);
         }
-        drop(out);
-        if direct { Ok(()) } else { fs::rename(&partial, target).map_err(|e| e.to_string()) }
-    })();
-    if result.is_err() && !direct {
+        Ok(())
+    };
+    if fs::is_foreign(target) {
+        return fs::replace(target, &mut fill)
+            .unwrap_or_else(|| fs::File::create(target).and_then(|out| fill(&out)))
+            .map_err(|e| e.to_string());
+    }
+    let partial = fs::partial(target.parent().unwrap_or(Path::new("")), target);
+    // One left there can be a link.
+    let _ = fs::remove_file(&partial);
+    let copied = fs::File::create(&partial)
+        .and_then(|out| fill(&out))
+        .and_then(|()| fs::rename(&partial, target));
+    if copied.is_err() {
         let _ = fs::remove_file(&partial);
     }
-    result
+    copied.map_err(|e| e.to_string())
 }
 
 impl Manifest {
@@ -693,6 +701,30 @@ mod tests {
         assert_eq!((report.written, report.deleted), (0, 0), "{:?}", report);
         let modified = fs::metadata(root.join("NOTES.TXT")).unwrap().modified().unwrap();
         assert_eq!(crate::disk::system_time_to_dos(modified), (0x6000, 0x5A21));
+    }
+
+    /// DOS gives a file its size when it is closed: one that a program is
+    /// writing anew as the disk is copied back must not empty the file in
+    /// the folder.
+    #[test]
+    fn a_file_being_written_anew_waits_for_the_shutdown() {
+        let root = folder("open-file");
+        let (mut shared, _) = SharedDisk::build(&root).unwrap();
+        let volume = open_volume(&shared.disk).unwrap();
+        volume.put_file(&["NOTES.TXT"], b"", 0x6000, 0x5A21).unwrap();
+        for _ in 0..2 {
+            let report = shared.sync(false);
+            assert_eq!(report.written, 0, "{:?}", report);
+            assert_eq!(fs::read(root.join("NOTES.TXT")).unwrap(), b"notes");
+        }
+        // Closed, it goes. One left empty at the shutdown is empty.
+        let notes = volume.find(&["NOTES.TXT"]).unwrap();
+        volume.write(notes.at.unwrap(), 0, b"new").unwrap();
+        assert_eq!(shared.sync(false).written, 1);
+        assert_eq!(fs::read(root.join("NOTES.TXT")).unwrap(), b"new");
+        volume.put_file(&["NOTES.TXT"], b"", 0x6000, 0x5A21).unwrap();
+        assert_eq!(shared.sync(true).written, 1);
+        assert_eq!(fs::read(root.join("NOTES.TXT")).unwrap(), b"");
     }
 
     /// A system can write any name on its disk: one that is a path stays

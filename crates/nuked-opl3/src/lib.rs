@@ -875,5 +875,199 @@ mod tests {
         device.reset(None).unwrap();
         assert_eq!(device.stats().samples_generated, 0);
     }
+}
 
+/// rust-dos: the work left out for each sample changes no output. (The
+/// stereo extension has another mix, so other samples.)
+#[cfg(all(test, not(feature = "stereo-ext")))]
+mod output_tests {
+    use super::*;
+
+    /// A generator of the scripts' numbers (xorshift64).
+    struct Random(u64);
+
+    impl Random {
+        fn below(&mut self, n: u32) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 20) as u32 % n
+        }
+    }
+
+    /// What a script writes besides notes on any channel.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Script {
+        Opl2,
+        Rhythm,
+        /// The drums of channels 7 and 8 without a frequency: the noise
+        /// still moves the snare drum, heard in an OPL3 waveform.
+        StillDrums,
+        Opl3,
+        FourOperators,
+        /// Notes stopped by a frequency of 0, without a release.
+        Stopped,
+        /// The same through the buffer that spaces writes out.
+        Buffered,
+    }
+
+    /// Plays 200 rounds of random writes, with 1 to 2000 frames after
+    /// each, and gives a hash (FNV-1a) of every frame's four channels, and
+    /// of the voices active and whether the chip is frozen after each round.
+    fn play(script: Script) -> u64 {
+        let mut random = Random(0x9E37_79B9_7F4A_7C15 ^ script as u64);
+        let mut chip = Opl3Chip::new(44_100);
+        let mut hash = 0xCBF2_9CE4_8422_2325u64;
+        let mut add = |value: u16| {
+            for byte in value.to_le_bytes() {
+                hash = (hash ^ byte as u64).wrapping_mul(0x100_0000_01B3);
+            }
+        };
+        let opl3 = matches!(
+            script,
+            Script::Opl3 | Script::FourOperators | Script::StillDrums
+        );
+        if opl3 {
+            chip.write_register(0x105, 1);
+        }
+        if script == Script::StillDrums {
+            chip.write_register(0xF4, 4);
+        }
+        if script == Script::FourOperators {
+            chip.write_register(0x104, 0x3F);
+        }
+        for _ in 0..200 {
+            for _ in 0..random.below(16) {
+                let channel = random.below(if script == Script::StillDrums { 7 } else { 9 }) as u16;
+                let slot = [0, 1, 2, 8, 9, 10, 16, 17, 18][channel as usize];
+                let slot = slot + 3 * random.below(2) as u16;
+                let value = random.below(256) as u8;
+                let stopped = match script {
+                    Script::Stopped | Script::Buffered => true,
+                    Script::Rhythm => random.below(2) == 0,
+                    _ => false,
+                };
+                let (reg, value) = match random.below(12) {
+                    0 => (0x20 + slot, value),
+                    1 => (0x40 + slot, value & 0x1F),
+                    2 => (0x60 + slot, value | 0x80),
+                    3 => (0x80 + slot, if stopped { value & 0xF0 } else { value }),
+                    4 => (0xE0 + slot, value & 7),
+                    5 => (0xA0 + channel, if stopped { 0 } else { value }),
+                    6..=8 => (0xB0 + channel, if stopped { value & 0x20 } else { value }),
+                    // Heard on the left, on the right or on both.
+                    9 if value & 0x30 == 0 => (0xC0 + channel, value | 0x30),
+                    9 => (0xC0 + channel, value),
+                    10 if matches!(script, Script::Rhythm | Script::StillDrums) => {
+                        (0xBD, value | 0x20)
+                    }
+                    10 => (0xBD, value & 0xC0),
+                    _ => (0xB0 + channel, value & 0x1F),
+                };
+                let bank = if opl3 && reg != 0xBD {
+                    random.below(2) as u16
+                } else {
+                    0
+                };
+                if script == Script::Buffered {
+                    chip.write_register_buffered(bank << 8 | reg, value);
+                } else {
+                    chip.write_register(bank << 8 | reg, value);
+                }
+            }
+            if random.below(20) == 0 {
+                chip.set_mute(random.below(1 << 18) & random.below(1 << 18));
+            }
+            let frames = [1, 3, 100, 2000][random.below(4) as usize];
+            for _ in 0..1 + random.below(frames) {
+                let mut frame = [0; 4];
+                chip.generate_4ch_resampled(&mut frame).unwrap();
+                frame.into_iter().for_each(|sample| add(sample as u16));
+            }
+            add(chip.active_voice_count() as u16);
+            add(chip.is_frozen() as u16);
+        }
+        hash
+    }
+
+    /// The hashes are those of nuked-opl3 0.1.0's synthesis, which works
+    /// out every operator and channel for every sample.
+    #[test]
+    fn scripts_give_the_output_of_the_full_synthesis() {
+        let expected = [
+            (Script::Opl2, 0x0E07_0592_6A2B_4581),
+            (Script::Rhythm, 0xE0BB_BF4D_2309_0BE6),
+            (Script::StillDrums, 0x0D87_8543_7583_4D52),
+            (Script::Opl3, 0x002D_B239_2129_B70A),
+            (Script::FourOperators, 0x5ADC_BF0D_95D4_6012),
+            (Script::Stopped, 0xE082_BD8A_BB86_A116),
+            (Script::Buffered, 0xA15A_DCEA_70AE_EEB3),
+        ];
+        let played = expected.map(|(script, _)| (script, play(script)));
+        assert_eq!(played, expected);
+    }
+
+    /// An operator with feedback, stopped where its sine turns negative and
+    /// released to silence, gives 0, 0 and -1 in turn: its feedback moves
+    /// the phase over that point and back. It never becomes still.
+    #[test]
+    fn feedback_that_goes_round_keeps_an_operator_running() {
+        let mut chip = Opl3Chip::new(49_716);
+        let left = |chip: &mut Opl3Chip| {
+            let mut frame = [0; 2];
+            chip.generate(&mut frame).unwrap();
+            frame[0]
+        };
+        // Channel 0's first operator moves half a wave in the one sample
+        // played, attacks at once and has the fastest release. Both
+        // operators are heard; the second one never attacks.
+        for (reg, value) in [(0x20, 0x08), (0x60, 0xF0), (0x80, 0x0F), (0xC0, 0x0F)] {
+            chip.write_register(reg, value);
+        }
+        chip.write_register(0xB0, 0x3E);
+        left(&mut chip);
+        chip.write_register(0xB0, 0x00);
+        for _ in 0..300 {
+            left(&mut chip);
+        }
+        assert_eq!(chip.active_voice_count(), 0);
+        let heard: Vec<i16> = (0..30).map(|_| left(&mut chip)).collect();
+        assert!(
+            heard
+                .chunks(3)
+                .all(|frames| frames.iter().sum::<i16>() == -1),
+            "{heard:?}"
+        );
+        assert_eq!(chip.chip.still() & 0b1001, 0b1000);
+    }
+
+    /// A program that knows only the OPL2 leaves the second bank's
+    /// operators as the reset has them: they are left out until one of
+    /// their registers is written.
+    #[test]
+    fn unused_operators_are_left_out() {
+        const SECOND_BANK: u64 = 0x3FFFF << 18;
+        let mut chip = Opl3Chip::new(44_100);
+        let mut frame = [0; 2];
+        let mut render = |chip: &mut Opl3Chip, frames| {
+            (0..frames).for_each(|_| chip.generate_resampled(&mut frame).unwrap());
+            frame
+        };
+        for (reg, value) in [(0x20, 0x21), (0x23, 0x21), (0x60, 0xF0), (0x63, 0xF0)] {
+            chip.write_register(reg, value);
+        }
+        chip.write_register(0xA0, 0x44);
+        chip.write_register(0xB0, 0x32);
+        render(&mut chip, 10);
+        assert_eq!(chip.chip.still() & SECOND_BANK, SECOND_BANK);
+        assert_eq!(chip.chip.still() & 0b1001, 0, "the note's operators run");
+        chip.write_register(0x105, 1);
+        chip.write_register(0x1A0, 0x44);
+        chip.write_register(0x1B0, 0x32);
+        render(&mut chip, 10);
+        assert_eq!(
+            chip.chip.still() & SECOND_BANK,
+            SECOND_BANK & !(0b1001 << 18)
+        );
+    }
 }

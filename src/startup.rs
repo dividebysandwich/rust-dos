@@ -507,7 +507,7 @@ fn show_start_error(args: &Args, error: &str) {
 /// `show_start_error` for a run with or without --hidden and
 /// --debug-server, as known before the arguments are parsed.
 fn show_error_box(hidden: bool, debug_server: bool, error: &str) {
-    let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
+    let driver = crate::crash_dialog::asked_driver();
     let watched = crate::crash_dialog::wanted(hidden, &driver, debug_server);
     if !watched || has_console() {
         return;

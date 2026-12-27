@@ -168,7 +168,7 @@ static APIS: &[Api16] = &[
     win32("PtVisible", 103, "wss", G, "PtVisible", b'b'),
     win32("RectVisible", 104, "wR", G, "RectVisible", b'b'),
     rust("SetBitmapBits", 106, "wlp", set_bitmap_bits),
-    win32("AddFontResource", 119, "p", G, "AddFontResourceA", b'w'),
+    rust("AddFontResource", 119, "l", add_font_resource),
     rust("Death", 121, "w", zero),
     rust("Resurrection", 122, "wwwwwww", zero),
     win32("PlayMetaFile", 123, "ww", G, "PlayMetaFile", b'b'),
@@ -180,14 +180,7 @@ static APIS: &[Api16] = &[
     rust("SetEnvironment", 132, "ppw", zero),
     rust("GetEnvironment", 133, "ppw", zero),
     win32("GetRgnBox", 134, "wR", G, "GetRgnBox", b'w'),
-    win32(
-        "RemoveFontResource",
-        136,
-        "p",
-        G,
-        "RemoveFontResourceA",
-        b'b',
-    ),
+    rust("RemoveFontResource", 136, "l", remove_font_resource),
     rust("SetBrushOrg", 148, "wss", set_brush_org),
     rust("GetBrushOrg", 149, "w", get_brush_org),
     win32("UnrealizeObject", 150, "w", G, "UnrealizeObject", b'b'),
@@ -1240,6 +1233,47 @@ fn gdi_select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn realize_default_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::gdi32::palette;
     Some(palette::realize_default_palette(cpu, args[0]))
+}
+
+/// The path of the file of the module whose handle, or instance, a font
+/// call was given in the low word of its file's name.
+fn font_module(cpu: &Cpu, name: u32) -> Option<String> {
+    let index = super::module_index(cpu, name as u16)?;
+    Some(super::module_path(cpu, index).to_string())
+}
+
+/// AddFontResource(file, or the handle of a module in the low word):
+/// Chessmaster 4000 Turbo loads its .FON files with LoadLibrary and adds
+/// them by their handles. GDI holds the module of a file it added, so the
+/// module stays after the program's FreeLibrary until RemoveFontResource
+/// (fixtures/probe-font-module). GDI loads the module of a file added by
+/// its name too, which isn't done here.
+fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let before = font::files_added(cpu);
+    let count = if args[0] >> 16 == 0 {
+        match font_module(cpu, args[0]) {
+            Some(path) => font::add_module_fonts(cpu, &path),
+            None => 0,
+        }
+    } else {
+        let at = super::linear(cpu, args[0]);
+        font::add_font_resource(cpu, &[at])?
+    };
+    if font::files_added(cpu) > before {
+        font::hold_module(cpu);
+    }
+    Some(count)
+}
+
+/// RemoveFontResource(file, or the handle of a module in the low word),
+/// whichever of the two the file was added with.
+fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] >> 16 == 0 {
+        let path = font_module(cpu, args[0]);
+        return Some(path.is_some_and(|p| font::remove_module_fonts(cpu, &p)) as u32);
+    }
+    let at = super::linear(cpu, args[0]);
+    font::remove_font_resource(cpu, &[at])
 }
 
 /// CreateDIBPatternBrush(global block, usage): the packed DIB in the

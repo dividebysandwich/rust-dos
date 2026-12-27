@@ -211,11 +211,28 @@ struct Textures {
     index: HashMap<Texture, usize>,
     slots: Vec<Option<Texels>>,
     free: Vec<usize>,
+    /// Surfaces no texture kept is over (`over`), the ones found so last
+    /// (`drop_over`), oldest first: a program draws into the same few
+    /// surfaces batch after batch.
+    apart: Vec<Surface>,
     /// How many times `index` was looked in for a draw.
     lookups: u64,
+    /// How many times every texture was looked at (`drop_over`).
+    scans: u64,
+}
+
+/// Whether `texture`, kept as `texels`, shares a byte with `surface`
+/// and has no image that is the surface exactly.
+fn over(texture: &Texture, texels: &Texels, surface: &Surface) -> bool {
+    let bytes = gpu::range(surface);
+    texels.ranges.iter().any(|&(r, _)| overlap(r, bytes))
+        && gpu::image_of(texture, surface).is_none()
 }
 
 impl Textures {
+    /// The most surfaces `apart` has.
+    const APART: usize = 8;
+
     fn find(&mut self, texture: &Texture) -> Option<usize> {
         self.lookups += 1;
         self.index.get(texture).copied()
@@ -227,6 +244,7 @@ impl Textures {
             self.slots.push(None);
             self.slots.len() - 1
         });
+        self.apart.retain(|s| !over(&texture, &texels, s));
         self.slots[slot] = Some(texels);
         let before = self.index.insert(texture, slot);
         debug_assert!(before.is_none(), "the texture had a slot");
@@ -241,6 +259,26 @@ impl Textures {
 
     fn len(&self) -> usize {
         self.index.len()
+    }
+
+    /// Give the textures that are over one of `surfaces` to `drop`.
+    fn drop_over(&mut self, surfaces: &[Surface], drop: impl FnMut(Texels)) {
+        if surfaces.iter().all(|s| self.apart.contains(s)) {
+            return;
+        }
+        self.scans += 1;
+        self.retain(
+            |texture, t| !surfaces.iter().any(|s| over(texture, t, s)),
+            drop,
+        );
+        for s in surfaces {
+            if !self.apart.contains(s) {
+                if self.apart.len() == Self::APART {
+                    self.apart.remove(0);
+                }
+                self.apart.push(*s);
+            }
+        }
     }
 
     /// Give the textures `keep` says no for to `drop`, and their slots
@@ -761,6 +799,8 @@ pub struct ToadForceGl {
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).
     framebuffers_made: u64,
+    /// Host time spent compiling programs, which the program waits for.
+    compile_time: Cell<std::time::Duration>,
     /// The colour and the depth buffer attached last (`attach`), and how
     /// often they were others than the time before. A GPU that draws in
     /// tiles stores and loads the whole picture at each.
@@ -888,6 +928,7 @@ impl ToadForceGl {
                 converts: 0,
                 clears: 0,
                 framebuffers_made: 0,
+                compile_time: Cell::default(),
                 attached: None,
                 target_changes: 0,
                 reads: 0,
@@ -1174,16 +1215,9 @@ impl ToadForceGl {
     /// The context is current.
     unsafe fn drop_textures(&mut self, surfaces: &[Surface]) {
         let gl = &*self.gl;
-        let keep = |texture: &Texture, t: &Texels| {
-            surfaces.iter().all(|s| {
-                let bytes = gpu::range(s);
-                !t.ranges.iter().any(|&(r, _)| overlap(r, bytes))
-                    || gpu::image_of(texture, s).is_some()
-            })
-        };
         // SAFETY: the textures are this context's.
         self.textures
-            .retain(keep, |t| unsafe { delete_texels(gl, &t) });
+            .drop_over(surfaces, |t| unsafe { delete_texels(gl, &t) });
     }
 
     /// The host's copy `at` has new pixels, which card memory hasn't.
@@ -1592,7 +1626,7 @@ impl ToadForceGl {
     }
 
     /// Whether the host has the program of key `number` (`keys`),
-    /// compiled now if it is new. `declines` asks first, so a state whose
+    /// compiled now if it is new. `draws` asks first, so a state whose
     /// program doesn't compile goes to the software renderer from its
     /// first draw on, and no draw the host took is left undrawn.
     ///
@@ -1609,6 +1643,7 @@ impl ToadForceGl {
             let (key, caps) = (&programs.key, self.caps);
             (shader::vertex(key, caps), shader::fragment(key, caps))
         };
+        let started = web_time::Instant::now();
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1617,6 +1652,8 @@ impl ToadForceGl {
             &fragment,
             &shader::ATTRIBUTES,
         );
+        self.compile_time
+            .set(self.compile_time.get() + started.elapsed());
         // `compile` leaves the program in use.
         // SAFETY: the caller's.
         unsafe { self.gl.use_program(None) };
@@ -1650,6 +1687,7 @@ impl ToadForceGl {
             let (key, caps) = (&programs.key, self.caps);
             (shader::vertex_tnl(key, caps), shader::fragment_tnl(key, caps))
         };
+        let started = web_time::Instant::now();
         let made = compile_with::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1659,6 +1697,8 @@ impl ToadForceGl {
             &fragment,
             &shader::ATTRIBUTES_TNL,
         );
+        self.compile_time
+            .set(self.compile_time.get() + started.elapsed());
         // `compile` leaves the program in use.
         // SAFETY: the caller's.
         unsafe { self.gl.use_program(None) };
@@ -2470,11 +2510,13 @@ impl ToadForceGl {
             };
             let on = |bit: u8| mask >> bit & 1 != 0;
             // The alpha of a target that has none: the unused byte,
-            // which a draw makes 0, or nothing the card ever sees.
+            // which a draw makes 0, or nothing the card ever sees. That
+            // is written with the colours, as a GPU that draws in tiles
+            // takes twice as long for a pixel of which it keeps a part.
             let alpha = match colour {
                 Colour::Argb => on(3),
                 Colour::Xrgb => true,
-                Colour::Wide => false,
+                Colour::Wide => mask & 7 == 7,
             };
             gl.color_mask(on(0), on(1), on(2), alpha);
             let has_alpha = colour == Colour::Argb;
@@ -2720,12 +2762,12 @@ impl Host for ToadForceGl {
                 _ => {}
             }
         }
+        None
+    }
+
+    fn draws(&self, state: &DrawState) -> bool {
         // SAFETY: the context is current (see the module comment).
-        if unsafe { self.compiled(self.program(state)) } {
-            None
-        } else {
-            Some(Decline::ProgramFailed)
-        }
+        !self.broken && unsafe { self.compiled(self.program(state)) }
     }
 
     fn transforms(&self, state: &DrawState) -> bool {
@@ -2757,6 +2799,7 @@ impl Host for ToadForceGl {
             "transforming_programs": tnl,
             "program_lookups": keys.lookups,
             "texture_lookups": self.textures.lookups,
+            "texture_scans": self.textures.scans,
             "transformed_runs": self.transformed,
             "failed_programs": screen(Option::is_none),
             "surfaces": self.copies.len(),
@@ -2768,6 +2811,7 @@ impl Host for ToadForceGl {
             "presents": self.presents,
             "overlay_rows": self.overlay_rows,
             "framebuffers_made": self.framebuffers_made,
+            "compile_ms": self.compile_time.get().as_millis() as u64,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),
             "target_changes": self.target_changes,
@@ -3054,6 +3098,8 @@ impl Host for ToadForceGl {
             (clear.value >> 8, 0xFF_FFFF)
         };
         let writes_depth = depth_format && (d16 || clear.mask & 0xFFFF_FF00 != 0);
+        // The unused byte of a `D24X8` pixel is the host's stencil, and
+        // `CLEAR` writes it with the depth (`depth_bits` in level 1).
         let writes_stencil = depth_format && !d16 && clear.mask & 0xFF != 0;
         let exact = !writes_depth || depth == 0 || depth == most;
         if depth_format && !exact && !clear.whole() {
@@ -3087,8 +3133,28 @@ impl Host for ToadForceGl {
                 self.leave();
                 return Some(written);
             }
+            // The target's other buffer too, if its copy has the same
+            // size, so that the clear is in the pass of the draws.
+            let beside = clear.beside.and_then(|b| {
+                let (size, scale) = (self.copies[at].surface, scale);
+                let same = |c: &&Copy| {
+                    (c.surface.width, c.surface.height) == (size.width, size.height)
+                        && c.scale == scale
+                        && gpu::within(&b, &c.surface)
+                };
+                let texture = self.copies.iter().find(same)?.texture;
+                Some((texture, b.format))
+            });
             let bits = if depth_format {
-                self.attach_depth(texture, surface.format);
+                match beside {
+                    Some((colour, _)) => {
+                        if !self.attach(colour, Some((texture, surface.format))) {
+                            self.leave();
+                            return None;
+                        }
+                    }
+                    None => self.attach_depth(texture, surface.format),
+                }
                 gl.depth_mask(true);
                 gl.stencil_mask(0xFF);
                 if self.caps.es {
@@ -3109,7 +3175,7 @@ impl Host for ToadForceGl {
                 };
                 depth | stencil
             } else {
-                if !self.attach(texture, None) {
+                if !self.attach(texture, beside) {
                     self.leave();
                     return None;
                 }
@@ -3124,7 +3190,7 @@ impl Host for ToadForceGl {
                         [v >> 16, v >> 8, v, v >> 24].map(|c| (c & 0xFF) as f32 / 255.0)
                     }
                 };
-                gl.color_mask(true, true, true, colour != Colour::Wide);
+                gl.color_mask(true, true, true, true);
                 gl.clear_color(rgba[0], rgba[1], rgba[2], rgba[3]);
                 glow::COLOR_BUFFER_BIT
             };
@@ -3163,6 +3229,7 @@ impl Host for ToadForceGl {
             rects: std::slice::from_ref(rect),
             value,
             mask: 0xFFFF_FFFF,
+            beside: None,
         };
         self.clear(&clear, memory, pages)
     }
