@@ -852,7 +852,8 @@ fn adds_a_disk_driver() -> Vec<u8> {
 
 /// The folder of Windows' disk drivers is there, empty, for programs that
 /// copy a driver into it without making it (Chrome: SpecForce, whose copy
-/// protection stops with "Error code: 3" without it).
+/// protection stops with "Error code: 3" without it). Windows 98 SE has
+/// 16 drivers in it, which the built-in Windows doesn't show.
 #[test]
 fn the_disk_drivers_folder_is_there() {
     assert_eq!(run("iosubsys", None, &[], adds_a_disk_driver()), 0x1F);

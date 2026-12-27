@@ -58,11 +58,12 @@
 //! there, and SETUPAPI copies a setup's into it (SetupCopyOEMInfA) and
 //! looks for them there.
 //!
-//! C:\WINDOWS\SYSTEM\IOSUBSYS shows empty too. Windows keeps the drivers
-//! of its disk and CD drives there and loads them as it starts, and
-//! programs copy drivers of their own into it without making it, as the
-//! copy protection of Chrome: SpecForce does (#5530). The built-in
-//! Windows has none of those drivers and loads none.
+//! C:\WINDOWS\SYSTEM\IOSUBSYS shows empty too. Windows' I/O supervisor
+//! loads the drivers of the disk and CD drives from there (Windows 95
+//! DDK, "Device Driver Loading"), and the copy protection of Chrome:
+//! SpecForce copies a driver into it without making it (#5530). Windows
+//! 98 SE has 16 drivers there. The built-in Windows has none of them and
+//! loads none.
 //!
 //! WIN.INI and SYSTEM.INI show too, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to

@@ -267,10 +267,10 @@ same way. Setups copy their INF files into it, as DirectX's do, and
 SETUPAPI looks for INF files there.
 
 `C:\WINDOWS\SYSTEM\IOSUBSYS`, where Windows keeps the drivers of its disk
-and CD drives, is there too, empty, and made on the drive in the same way.
-Some copy protections copy a driver of their own into it. The built-in
-Windows loads no driver from it, so a program that needs its driver loaded
-still doesn't start.
+and CD drives, is there too, but without those drivers, and made on the
+drive in the same way. The copy protection of Chrome: SpecForce copies a
+driver of its own into it. The built-in Windows loads no driver from it, so
+a program that needs its driver loaded still doesn't start.
 
 ### DOS programs started from Windows
 
