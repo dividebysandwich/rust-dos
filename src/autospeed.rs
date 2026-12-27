@@ -5098,6 +5098,15 @@ mod tests {
         assert_eq!(speeds, [40_000, 40_000, 52_000, 52_000]);
     }
 
+    /// No One Lives Forever on an RG Vita Pro: the first estimate after its
+    /// state loaded is far too low, and costs one measurement.
+    #[test]
+    fn a_first_estimate_far_too_low_doesnt_hold_the_speed_down() {
+        let mut auto = AutoSpeed::new(3000, None);
+        let speeds = on_hosts_under_the_least(&mut auto, &[5_682, 33_527, 33_407, 40_401]);
+        assert_eq!(speeds, [22_000, 33_527, 33_527, 40_401]);
+    }
+
     /// A limit from lag holds, whatever the estimate says of the host.
     #[test]
     fn a_host_under_the_least_speed_keeps_to_a_limit() {
