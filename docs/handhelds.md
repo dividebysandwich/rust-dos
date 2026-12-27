@@ -93,15 +93,11 @@ a game gives you a reason. A change counts for all games, unless you choose
   but it runs in time and sounds right. On the RG35XX Pro, Realms of Chaos
   goes from about 90% of its speed to 99% at 6000. Too low a number makes a
   3D game jerky: at 20000, Doom draws 12 pictures a second there.
-* **A range** such as `auto 10000-60000` is for a game whose good speeds are
-  known. It runs at the higher number, or at what the device holds. Press L3
-  and R3 together while the game plays, set it as the CPU speed on the
-  *Emulator* page, and press X to save it for this game.
 
-If a message says that the device is too slow for a game, the game is
-unlikely to play well, whatever you set. Lower the details and the resolution
-in the game's own options. If the message is still there, choose another
-game. When games of the same age run well on your device, please [report
+If a game stays slow or its sound keeps breaking up, whatever you set, the
+device is too slow for it. Lower the details and the resolution in the
+game's own options. If that isn't enough, choose another game. When games of
+the same age run well on your device, please [report
 it](https://github.com/dividebysandwich/rust-dos/issues).
 
 ### Picture
