@@ -7,6 +7,9 @@ sound, gamepads, save states and RetroAchievements. It is also how Rust-DOS
 runs on Android phones and tablets: in RetroArch for Android, with the core
 from the `-libretro-android-` zip (see [Installing](#installing)).
 
+For a handheld, [handhelds.md](../docs/handhelds.md) says which file to take,
+which games suit the device, and which settings to change.
+
 ## Installing
 
 Take the `rust-dos-<version>-libretro-<system>.zip` for your system from the
@@ -401,19 +404,19 @@ folder can be deleted, and the core then tries again.
 
 ## The ToadForce with OpenGL
 
-With `machine=svga_toadforce`, the frontend's OpenGL draws the
-ToadForce's triangles, as the program's window does, unless `renderer` is
-`software` (the core option **3D renderer** set to Software). That
-needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2 or
-OpenGL ES 3.0, as RetroArch has on Android; the core asks for it when
-content with a ToadForce is loaded. Without it the card draws on the
-processor, which a 3D game at a high resolution doesn't keep up with, and a
-message says so where **3D renderer** is OpenGL. A 16- or 32-bit picture is
-shown from the GPU's copy when that has all of it, and is read back into the
-card's memory while the settings window, the performance overlay, the action
-wheel or a monochrome monitor needs it. Other pictures, save states and the
-program's own reads of card memory are read back too, as is everything the
-GPU has before the frontend takes its OpenGL context away.
+With `machine=svga_toadforce`, the frontend's OpenGL draws the ToadForce's
+triangles, as the program's window does, unless `renderer` is `software`
+(the core option **3D renderer** set to Software). That needs desktop OpenGL
+3.2 or OpenGL ES 3.0, as RetroArch has on Android, through the same video
+drivers; the core asks for it when content with a ToadForce is loaded.
+Without it the card draws on the processor, which a 3D game at a high
+resolution doesn't keep up with, and a message says so where **3D renderer**
+is OpenGL. A 16- or 32-bit picture is shown from the GPU's copy when that
+has all of it, and is read back into the card's memory while the settings
+window, the performance overlay, the action wheel or a monochrome monitor
+needs it. Other pictures, save states and the program's own reads of card
+memory are read back too, as is everything the GPU has before the frontend
+takes its OpenGL context away.
 
 The core options **ToadForce memory**, **ToadForce OpenGL scale**,
 **ToadForce gamma** and **ToadForce identity** (*Advanced*) set
@@ -437,14 +440,22 @@ no program runs.
 * **Mouse**: RetroArch's mouse is the DOS mouse (*Mouse speed* scales it).
   With *Right stick moves the mouse*, the gamepad's right stick moves it and
   R2 and L2 are its buttons.
-* **Direct touch** (off by default): tap to left-click instead of using
-  the frontend's relative mouse. Put a second finger down within 100 ms
-  to right-click at the first finger's position. The right button stays
-  down until both fingers lift. Otherwise a long press holds the left
-  button. Moving a finger does not drag. A second tap close to the first
-  and within 300 ms of it clicks in the same place, for a double-click.
-  While Direct touch is on, *Right stick moves the mouse* does nothing.
-  Choose *On, hide pointer* to hide the pointer the core draws, not a
+* **Direct touch** (off by default): for a touchscreen and games in which
+  you point at things, such as adventures, strategy and management games.
+  Tap to left-click instead of using the frontend's relative mouse. Move the
+  finger to drag, for a selection box, a slider or an item: the left button
+  goes down where the finger first touched, and comes up where it lifts. A
+  drag that leaves the picture goes on at its edge. A finger that moves less
+  than a fortieth of the picture still taps. Put a second finger down within
+  100 ms to right-click at the first finger's position. The right button
+  stays down until both fingers lift. Otherwise a long press holds the left
+  button. With *Direct touch: long press* on *Right click*, it right-clicks
+  after half a second instead, and the second finger has that long too. A
+  second tap close to the first and within 300 ms of it clicks in the same
+  place, for a double-click. While Direct touch is on, *Right stick moves
+  the mouse* does nothing. To have it in one game only, choose *Manage Core
+  Options → Save Game Options* in RetroArch's core options before you turn
+  it on. Choose *On, hide pointer* to hide the pointer the core draws, not a
   game's own pointer. It is for programs that ask the mouse driver or the
   built-in Windows where the pointer is. Leave it off for a system started
   from a disk image, such as Windows 98, and for games that steer by the
