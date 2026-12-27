@@ -4987,6 +4987,53 @@ pub fn sprite_blit_bench_run(b: &mut SpriteBlitBench) -> u32 {
     done
 }
 
+/// A film's picture and the desktop it is drawn on, for the benchmark of a
+/// film shown full screen.
+#[doc(hidden)]
+pub struct FilmBlitBench {
+    cpu: Box<Cpu>,
+    screen: u32,
+    picture: Vec<u8>,
+}
+
+/// A `FilmBlitBench` with a picture of 320 by 240 pixels of 24 bits, on a
+/// desktop of 640 by 480 with 16 bits, its machine's folder `root`.
+#[doc(hidden)]
+pub fn film_blit_bench(root: std::path::PathBuf) -> FilmBlitBench {
+    use crate::win32::user32::paint;
+    let mut cpu = Cpu::new(root);
+    cpu.bus.win32.processes.push(Default::default());
+    cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::HighColor;
+    cpu.bus
+        .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+    paint::ensure_desktop(&mut cpu);
+    let screen = paint::get_dc(&mut cpu, &[0]).expect("the screen's DC");
+    FilmBlitBench {
+        cpu,
+        screen,
+        picture: (0..320 * 240 * 3u32).map(|i| (i * 7 >> 3) as u8).collect(),
+    }
+}
+
+/// Draw the picture over the whole desktop, as the MCI drivers draw a
+/// film's. Gives whether it was drawn.
+#[doc(hidden)]
+pub fn film_blit_bench_run(b: &mut FilmBlitBench) -> bool {
+    let mut surface = Surface::memory(320, 240, 24, Vec::new(), default_masks(24));
+    surface.data = b.picture.clone();
+    let source = Source {
+        surface,
+        bk_color: 0xFF_FFFF,
+        bk_through: None,
+        origin: (0, 0),
+        drawn: None,
+    };
+    let from = Some((source, (0, 0, 320, 240)));
+    let to = (0, 0, 640, 480);
+    const SRCCOPY: u32 = 0x00CC_0020;
+    blit_from(&mut b.cpu, b.screen, to, from, SRCCOPY)
+}
+
 #[cfg(test)]
 mod sprite_blit_tests {
     use super::*;

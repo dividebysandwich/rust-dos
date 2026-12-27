@@ -9,8 +9,8 @@
 //! counted in Direct3D's clip status, the 3D cards' raster threads handing
 //! out a frame's rows, the band of rows the window draws over their
 //! picture, the lookup of a COM interface's vtable, the Win32 heap's
-//! allocations and frees among thousands of blocks, and sprites drawn
-//! through GDI's blits.
+//! allocations and frees among thousands of blocks, and sprites and a
+//! film's picture drawn through GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -359,7 +359,19 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
+    // One picture of a film, 320x240 with 24 bits a pixel, drawn over a
+    // screen of 640x480 with 16 bits (`gdi32::draw::blit_with`).
+    #[library_benchmark]
+    #[bench::to_640x480(rust_dos::win32::film_blit_bench(scratch("icount_film_blit")))]
+    fn film_blit(mut b: rust_dos::win32::FilmBlitBench) -> rust_dos::win32::FilmBlitBench {
+        assert!(black_box(rust_dos::win32::film_blit_bench_run(&mut b)));
+        b
+    }
+
+    library_benchmark_group!(
+        name = win32;
+        benchmarks = heap_churn, sprite_blit, film_blit, dynamic_cast
+    );
 }
 
 #[cfg(target_os = "linux")]

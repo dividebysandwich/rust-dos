@@ -113,6 +113,9 @@ takes. It covers:
   in a Win32 heap of thousands of small blocks with holes among them,
   as MSVCRT's malloc and free use the process heap (`heap::Heap`): in
   a heap of one range, and in one with five full ranges in front;
+- `win32/film_blit`: one picture of a film, 320x240 with 24 bits a pixel,
+  stretched over a 640x480 screen with 16 bits, as the MCI drivers draw
+  it;
 - `win32/dynamic_cast`: 400 of MSVCRT's `__RTDynamicCast` of an object
   whose class has 12 bases, with the target the eighth, as Star Wars:
   Force Commander casts its materials.
