@@ -5286,6 +5286,7 @@ mod tests {
             stubs,
             sites: vec![(0, 16)],
             lag: Box::new([]),
+            sum: None,
         };
         // 400h words on.
         code.place(0x1000);
