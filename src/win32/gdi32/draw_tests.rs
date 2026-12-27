@@ -2268,10 +2268,11 @@ fn failed_uploads_take_the_time_windows_took_to_refuse_them() {
 fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
     const MERGECOPY: u32 = 0x00C0_00CA;
     let (w, h) = (37, 23);
-    let source = |bpp: u32| {
+    let source = |bpp: u32, origin: (i32, i32)| {
         let mut s = Surface::memory(w, h, bpp, Vec::new(), default_masks(bpp));
-        if bpp == 8 {
+        if bpp <= 8 {
             s.colors = game_colors();
+            s.colors.truncate(1 << bpp);
         }
         // Without a 32-bit pixel's top byte, which the brush hasn't.
         let mask = s.value_mask() & 0xFF_FFFF;
@@ -2285,7 +2286,7 @@ fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
             surface: s,
             bk_color: 0xFF_FFFF,
             bk_through: None,
-            origin: (0, 0),
+            origin,
             drawn: None,
         }
     };
@@ -2304,13 +2305,20 @@ fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
         ((30, 300, 130, 360), (-6, -4, w + 9, h + 7)),
         ((600, 440, 700, 520), all),
         ((-50, -40, 60, 70), all),
+        ((560, 10, 564, 15), all),
     ];
+    // The same source from its corner on, and with its first pixels before
+    // the DC's origin.
+    let origins = [(0, 0), (4, 3)];
     for depth in [
         DesktopDepth::Palette,
         DesktopDepth::HighColor,
         DesktopDepth::TrueColor32,
     ] {
-        for bpp in [8, 16, 24, 32] {
+        for (bpp, origin) in [4, 8, 16, 24, 32]
+            .into_iter()
+            .flat_map(|b| origins.map(|o| (b, o)))
+        {
             for how in [Stretch::Plain, Stretch::Gdi, Stretch::DrawDib] {
                 let pixels = [SRCCOPY, MERGECOPY].map(|rop| {
                     let (mut cpu, screen) = machine(depth, &game_colors());
@@ -2318,13 +2326,13 @@ fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
                     dc::set_stretch_blt_mode(&mut cpu, &[screen, 3]);
                     dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
                     for (to, from) in rects {
-                        let from = Some((source(bpp), from));
+                        let from = Some((source(bpp, origin), from));
                         assert!(draw::blit_with(&mut cpu, screen, to, from, rop, how));
                     }
                     screen_pixels(&mut cpu)
                 });
                 assert!(pixels[0].iter().any(|&b| b != pixels[0][0]));
-                assert!(pixels[0] == pixels[1], "{depth:?}, {bpp} bits");
+                assert!(pixels[0] == pixels[1], "{depth:?}, {bpp} bits, {origin:?}");
             }
         }
     }

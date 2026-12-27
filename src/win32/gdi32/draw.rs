@@ -3647,10 +3647,14 @@ pub fn blit_with(
             && !rare
             && src.drawn.is_none()
             && !columns.is_empty()
-            && columns.iter().all(|&((l, r), past)| l == r && l != SKIP.0 && !past);
-        let shown = columns.iter().fold((i32::MAX, i32::MIN), |(lo, hi), &((l, _), _)| {
-            (lo.min(l), hi.max(l))
-        });
+            && columns
+                .iter()
+                .all(|&((l, r), past)| l == r && l != SKIP.0 && !past);
+        let shown = columns
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(lo, hi), &((l, _), _)| {
+                (lo.min(l), hi.max(l))
+            });
         let mut row_of = None;
         for y in area.top..area.bottom {
             let ((top, bottom), past_y) = pick(y - oy, (y0, y1), (*sy0, *sy1), true, down);
@@ -3662,17 +3666,21 @@ pub fn blit_with(
             {
                 if row_of != Some(top) {
                     row_of = Some(top);
-                    line.resize((shown.1 - shown.0 + 1) as usize, 0);
-                    src.surface.get_row(shown.0 + src.origin.0, top, &mut line);
-                    // Of a row that shrinks, only the pixels shown are
-                    // translated.
-                    let grows = line.len() <= columns.len();
-                    if grows {
-                        t.row(&src.surface, &mut line, &c.surface);
-                    }
+                    let count = (shown.1 - shown.0 + 1) as usize;
                     values.clear();
-                    values.extend(columns.iter().map(|&((l, _), _)| line[(l - shown.0) as usize]));
-                    if !grows {
+                    if count <= columns.len() {
+                        line.resize(count, 0);
+                        src.surface.get_row(shown.0 + src.origin.0, top, &mut line);
+                        t.row(&src.surface, &mut line, &c.surface);
+                        let of = |&((l, _), _): &((i32, i32), bool)| line[(l - shown.0) as usize];
+                        values.extend(columns.iter().map(of));
+                    } else {
+                        // Of a row that shrinks, only the pixels shown are
+                        // read.
+                        let of = |&((l, _), _): &((i32, i32), bool)| {
+                            src.surface.get(l + src.origin.0, top)
+                        };
+                        values.extend(columns.iter().map(of));
                         t.row(&src.surface, &mut values, &c.surface);
                     }
                     values.iter_mut().for_each(|v| *v &= mask);
@@ -5011,7 +5019,7 @@ pub fn film_blit_bench(root: std::path::PathBuf) -> FilmBlitBench {
     FilmBlitBench {
         cpu,
         screen,
-        picture: (0..320 * 240 * 3u32).map(|i| (i * 7 >> 3) as u8).collect(),
+        picture: (0..320 * 240 * 3u32).map(|i| ((i * 7) >> 3) as u8).collect(),
     }
 }
 
