@@ -1159,7 +1159,7 @@ impl Pacer {
         // state's, and the host's speed twice what it runs (`MOST_PER_RUN`).
         self.sync_counts(bus);
         self.waited = 0;
-        self.measuring = Measuring::default();
+        self.measuring = Measuring::from(bus.clock.now_ns(), bus.frames_drawn);
     }
 
     /// Take the counts the next frame's are measured from
@@ -1215,6 +1215,8 @@ impl Pacer {
             self.auto.set_range(range);
         }
         self.speed = speed;
+        // A hold from before the change says nothing of the speed now.
+        self.measuring.samples = 0;
         self.real_most_hinted = false;
         // What the host's time went into was at the speed before.
         self.cost = HostCost::from(self.cost.until);
@@ -1991,7 +1993,8 @@ const MEASURING_NS: u64 = 500_000_000;
 const MEASURING_WAITS: std::ops::Range<f64> = 0.02..0.9;
 /// How long `max` holds the speed for one.
 const HOLD_NS: u64 = 1_000_000_000;
-/// The host's measurements this close to the speed don't end the hold.
+/// The host's measurements this close to the speed don't end the hold, nor
+/// does a single one further off.
 const HOLD_WITHIN: f64 = 0.1;
 
 /// Finds a program that measures the processor, so that `max` can hold the
@@ -2017,18 +2020,27 @@ struct Measuring {
     sum: f64,
     samples: u32,
     held_since: u64,
+    /// Which way the last measurement was more than `HOLD_WITHIN` off the
+    /// speed: 1 or -1, or 0 for one that wasn't.
+    far: f64,
 }
 
 impl Measuring {
+    /// Counting anew from the emulated time `now`, with `drawn` pictures
+    /// so far.
+    fn from(now: u64, drawn: u64) -> Self {
+        Self {
+            since: now,
+            drawn,
+            ..Self::default()
+        }
+    }
+
     /// Count a frame of `ran` counts, `idle` of them waited by the
     /// program's choice, that ended at `now`, with `drawn` pictures so far.
     fn frame(&mut self, now: u64, drawn: u64, ran: u64, idle: u64) {
         if drawn != self.drawn {
-            *self = Self {
-                since: now,
-                drawn,
-                ..Self::default()
-            };
+            *self = Self::from(now, drawn);
             return;
         }
         self.ran += ran;
@@ -2041,10 +2053,20 @@ impl Measuring {
 
     /// The speed for `max` to go to from `current` where the host's
     /// measurement asks for `ideal`: `ideal`, or `current` while it is held
-    /// still, and the average of the measurements at the end of the hold. A
-    /// host that turns out much slower or faster ends the hold at once.
+    /// still, and the average of the measurements at the end of the hold.
+    /// Two measurements in a row that say the host is much slower, or much
+    /// faster, end the hold. One alone may be a hiccup of the host, which
+    /// would spoil the program's count for nothing.
     fn steady(&mut self, ideal: f64, current: f64, now: u64) -> f64 {
-        if !self.found || (ideal / current - 1.0).abs() > HOLD_WITHIN {
+        let off = ideal / current - 1.0;
+        let far = if off.abs() > HOLD_WITHIN {
+            off.signum()
+        } else {
+            0.0
+        };
+        let again = far != 0.0 && far == self.far;
+        self.far = far;
+        if !self.found || again {
             self.samples = 0;
             return ideal;
         }
@@ -4409,7 +4431,11 @@ mod tests {
             ..Measuring::default()
         };
         assert_eq!(measuring.steady(790_000.0, 800_000.0, 0), 800_000.0);
-        assert_eq!(measuring.steady(400_000.0, 800_000.0, 16), 400_000.0);
+        // One slow frame, or one each way, may be a hiccup.
+        assert_eq!(measuring.steady(400_000.0, 800_000.0, 16), 800_000.0);
+        assert_eq!(measuring.steady(1_000_000.0, 800_000.0, 20), 800_000.0);
+        assert_eq!(measuring.steady(400_000.0, 800_000.0, 24), 800_000.0);
+        assert_eq!(measuring.steady(400_000.0, 800_000.0, 28), 400_000.0);
         // The hold after it counts from its own start.
         let late = HOLD_NS + 32;
         assert_eq!(measuring.steady(730_000.0, 720_000.0, late), 720_000.0);
