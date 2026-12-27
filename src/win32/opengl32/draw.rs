@@ -1187,7 +1187,7 @@ fn draw_waiting(cpu: &mut Cpu, w: &Waiting) {
 
 /// Memory of draws that waited and are drawn, for the next ones: a
 /// program that changes its state often makes thousands of them a second.
-/// None of it holds anything.
+/// What is in it is of no use to them, and is cleared before they use it.
 #[derive(Clone, Debug, Default)]
 pub struct Spare {
     packed: Vec<u32>,

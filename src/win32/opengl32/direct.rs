@@ -167,7 +167,7 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
     let caller = u32::from_le_bytes(stack[0]);
     let mut args = [0u32; WORDS];
     // Each count of its own: a loop over `words` of them is compiled to a
-    // call of the C library's memcpy, for 4 to 16 bytes.
+    // call of the C library's memcpy, for a few words.
     match words {
         1 => arguments::<1>(&mut args, stack),
         2 => arguments::<2>(&mut args, stack),

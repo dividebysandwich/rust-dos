@@ -2082,7 +2082,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
             format: Format::A8R8G8B8,
             width: w,
             height: h,
-            levels: levels.len() as u32,
+            levels: (levels.len() / faces) as u32,
             cube,
             palette: None,
             key: keyed.then_some(0),
