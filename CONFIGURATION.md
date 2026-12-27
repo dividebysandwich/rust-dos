@@ -2146,11 +2146,12 @@ order.
     It runs at the higher one, or at the most your computer holds under
     it (see "A range" below).
   * `max` runs everything as fast as the host keeps up with in real time.
-    With `core=auto`, real-mode programs get no more than 200000: from
-    about 330000, programs that time a delay loop, as those written in
-    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
-    such limit, and neither have programs that address memory above 1 MB
-    straight from real mode, as Ultima VII does.
+    It starts at 20000, or at the machine's speed if that is higher, and
+    goes up or down from there. With `core=auto`, real-mode programs get
+    no more than 200000: from about 330000, programs that time a delay
+    loop, as those written in Turbo Pascal do, end with "Runtime error
+    200". `core=dynamic` has no such limit, and neither have programs that
+    address memory above 1 MB straight from real mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.

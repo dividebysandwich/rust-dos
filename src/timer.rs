@@ -786,6 +786,21 @@ impl CpuSpeed {
         }
     }
 
+    /// The rate the clock goes to when the setting becomes this speed on
+    /// a machine that runs at `current`, if it changes at once. At max,
+    /// the pacer tunes the speed from the current one, but from no less
+    /// than max starts a machine at: a game's profile with `max` starts
+    /// from the prompt's 3000 at `auto`, and the faster the host, the
+    /// more frames each step up from there takes (`HOST_SAMPLE`). At
+    /// auto, the pacer picks the speed at the end of the frame.
+    pub fn switched_from(self, current: u32) -> Option<u32> {
+        match self {
+            CpuSpeed::Fixed(n) => Some(n),
+            CpuSpeed::Max => (current < MAX_INITIAL_CYCLES).then_some(MAX_INITIAL_CYCLES),
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => None,
+        }
+    }
+
     /// The speed a step slower or faster (the hotkeys): 10% of the speed
     /// the CPU runs at, `current`, rounded to hundreds. Slower from max or
     /// auto starts from the speed they reached, as does faster from auto;
@@ -4204,6 +4219,22 @@ mod tests {
         // No slower than the slowest.
         assert_eq!(CpuSpeed::Fixed(150).stepped(150, false), CpuSpeed::Fixed(MIN_CYCLES));
         assert_eq!(CpuSpeed::Fixed(MIN_CYCLES).stepped(MIN_CYCLES, false), CpuSpeed::Fixed(MIN_CYCLES));
+    }
+
+    /// A game whose profile says `max` starts from the prompt, which runs
+    /// at `auto`'s 3000. Going up from there took a fast host 25 seconds.
+    #[test]
+    fn a_switch_to_max_starts_no_slower_than_a_machine_at_max() {
+        let start = CpuSpeed::Max.initial_cycles();
+        assert_eq!(
+            CpuSpeed::Max.switched_from(AUTO_REAL_MODE_CYCLES),
+            Some(start)
+        );
+        // One that runs faster already goes on from there.
+        assert_eq!(CpuSpeed::Max.switched_from(start), None);
+        assert_eq!(CpuSpeed::Max.switched_from(180_000), None);
+        assert_eq!(CpuSpeed::Fixed(9000).switched_from(180_000), Some(9000));
+        assert_eq!(CpuSpeed::Auto(3000).switched_from(180_000), None);
     }
 
     #[test]
