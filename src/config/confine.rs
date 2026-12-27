@@ -69,11 +69,6 @@ pub(crate) fn confine_but(
     check(text, base, root, also, allowed, home, kept_apart)
 }
 
-/// `confine` for the text of a profile in `dir`, the folder it came with.
-pub fn confine_profile(text: &str, dir: &Path, home: Option<&Path>) -> Confined {
-    confine_but(text, dir, dir, &[], &[], home)
-}
-
 fn check(
     text: &str,
     base: &Path,
