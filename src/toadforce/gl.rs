@@ -211,9 +211,9 @@ struct Textures {
     index: HashMap<Texture, usize>,
     slots: Vec<Option<Texels>>,
     free: Vec<usize>,
-    /// Surfaces no texture kept is over (`over`), the ones asked about
-    /// last (`drop_over`): a program draws into the same few surfaces
-    /// batch after batch.
+    /// Surfaces no texture kept is over (`over`), the ones found so last
+    /// (`drop_over`), oldest first: a program draws into the same few
+    /// surfaces batch after batch.
     apart: Vec<Surface>,
     /// How many times `index` was looked in for a draw.
     lookups: u64,
@@ -267,7 +267,10 @@ impl Textures {
             return;
         }
         self.scans += 1;
-        self.retain(|texture, t| !surfaces.iter().any(|s| over(texture, t, s)), drop);
+        self.retain(
+            |texture, t| !surfaces.iter().any(|s| over(texture, t, s)),
+            drop,
+        );
         for s in surfaces {
             if !self.apart.contains(s) {
                 if self.apart.len() == Self::APART {
