@@ -2472,6 +2472,11 @@ speed, as what a start does once (opening files, compiling code) says
 nothing of what the host has. A real-mode program started from the DOS
 prompt doesn't start the count over.
 
+`auto.eased_frames` counts the frames that ran under the speed `auto`
+holds, for a host that was 25 ms or more behind the wall clock
+(`Pacer::ease` in `src/timer.rs`). `cycles_per_ms` in `/api/status` is the
+speed the machine runs at, so it is the lower one in such a frame.
+
 A measurement that fell behind sets a limit on the speed, and the limit
 is tried once the host has kept up for a while: after 2 s of emulated
 time at it at first, and after 4, 8 and then 15 s for each trial that

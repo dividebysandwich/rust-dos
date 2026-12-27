@@ -180,6 +180,7 @@ impl Bus {
             host_frames: crate::hostframes::HostFrames::new(),
             service_time: None,
             host_blocked: Default::default(),
+            eased: None,
             unhandled_writes: vec![0; 0x10000],
             limited_logs: std::collections::HashMap::new(),
             warnings: Vec::new(),

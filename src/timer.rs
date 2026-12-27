@@ -144,6 +144,7 @@ pub fn frame_ticks() -> u64 {
 /// Translated code adds to `icount` and compares it with `deadline` in
 /// every block, so the two start a cache line, which the rest of the clock
 /// fills, at the start of `Bus` (`cpu::layout`).
+#[derive(Clone)]
 #[repr(C, align(64))]
 pub struct Clock {
     /// Instructions executed since start (plus instructions skipped while
@@ -332,6 +333,24 @@ impl Clock {
         self.base_ns = self.now_ns();
         self.base_icount = self.icount;
         self.cycles_per_ms = cycles_per_ms.clamp(MIN_CYCLES, MAX_CYCLES);
+    }
+
+    /// The clock as `set_cycles_per_ms` leaves it at that speed.
+    pub(crate) fn at_speed(&self, cycles_per_ms: u32) -> Self {
+        let mut clock = self.clone();
+        if cycles_per_ms != self.cycles_per_ms {
+            clock.set_cycles_per_ms(cycles_per_ms);
+        }
+        clock
+    }
+
+    /// The speed held where `eased` (`Bus::eased`) has one for the speed the
+    /// clock runs at, or that speed.
+    pub(crate) fn held_speed(&self, eased: Option<(u32, u32)>) -> u32 {
+        match eased {
+            Some((held, speed)) if speed == self.cycles_per_ms => held,
+            _ => self.cycles_per_ms,
+        }
     }
 
     /// The time stamp counter, before the processor's offset: it goes on
@@ -829,8 +848,8 @@ pub struct Pacer {
     /// timed said the host can't run the speed it ran at (`cap_boost`).
     boost_short: bool,
     /// While `Auto` runs under the speed it holds, for a host that is
-    /// behind (`ease`): that speed, and the one it runs at.
-    eased: Option<(u32, u32)>,
+    /// behind (`ease`).
+    eased: Option<Eased>,
     /// The frames measured for the host's speed so far: the instructions
     /// they ran, the time those took and the rest of their work.
     sample: HostSample,
@@ -911,6 +930,16 @@ pub struct Pacer {
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
     real_most_hinted: bool,
+}
+
+/// `Auto` runs under the speed it holds (`Pacer::ease`).
+#[derive(Clone, Copy)]
+struct Eased {
+    /// The speed it holds, and the one it runs at.
+    held: u32,
+    speed: u32,
+    /// The frames in a row since that ended less than `EASE_BEHIND` behind.
+    on_time: u32,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -1106,9 +1135,11 @@ impl Pacer {
     /// would stand still until the wall clock caught up, and time behind it
     /// would race to catch up. `Auto` starts over, and the bus forgets the
     /// speed it had to go back to (`Bus::end_work_boost`) and the status
-    /// reads and swap it judges retraces by (`Activity::jumped`).
+    /// reads and swap it judges retraces by (`Activity::jumped`). The speed
+    /// a state brings is the one that was held (`Bus::eased`).
     pub fn rebase(&mut self, bus: &mut Bus, now: Instant) {
         self.auto.reset();
+        (self.eased, bus.eased) = (None, None);
         // The load's own reads and opens aren't the program's.
         crate::hostio::take();
         self.backlog.start_over();
@@ -1169,6 +1200,9 @@ impl Pacer {
     pub fn set_speed(&mut self, speed: CpuSpeed) {
         if let CpuSpeed::Auto(base) = speed {
             self.auto = self.auto.with(base, self.auto.target_fps());
+        } else {
+            // Back at `Auto` later, it holds what the machine runs at then.
+            self.eased = None;
         }
         self.speed = speed;
         self.real_most_hinted = false;
@@ -1392,6 +1426,7 @@ impl Pacer {
         };
         let next = self.end_frame(&cpu.bus, cpu.pm_latched, executed, exec, overhead);
         let next = self.ease(&cpu.bus, cpu.pm_latched, next);
+        cpu.bus.eased = self.eased.map(|eased| (eased.held, eased.speed));
         self.hint_real_most(cpu, next);
         cpu.os_idles = self.auto.idles();
         // What a device may go back to in the middle of the next frame
@@ -1401,6 +1436,7 @@ impl Pacer {
             _ => None,
         };
         cpu.bus.activity.fresh_lags = self.auto.fresh_lags();
+        cpu.bus.activity.eased_frames = self.auto.eased_frames;
         cpu.bus.activity.limits = self.auto.limit_counts();
         next
     }
@@ -1666,8 +1702,9 @@ impl Pacer {
                 self.cap_boost(frame_ideal, current);
                 // What it holds, which isn't what the frame ran at where
                 // the host was behind (`ease`).
-                let current = self.held(current);
-                self.auto.eased_from = (current != bus.clock.cycles_per_ms()).then_some(current);
+                let ran_at = current;
+                let current = self.held(ran_at);
+                self.auto.frame_ran(current, ran_at, executed);
                 let host_max = self.host_max();
                 if protected != self.protected {
                     self.protected = protected;
@@ -1741,7 +1778,7 @@ impl Pacer {
     /// one than `ease` gave was set since, by the user or a state's load.
     fn held(&self, current: u32) -> u32 {
         match self.eased {
-            Some((held, speed)) if speed == current => held,
+            Some(eased) if eased.speed == current => eased.held,
             _ => current,
         }
     }
@@ -1757,8 +1794,19 @@ impl Pacer {
     /// and then 30,902 where its estimate of the host said 19,000 to
     /// 26,000. So while the machine is behind (`EASE_BEHIND`) and what it
     /// holds is over the estimate, it runs at the estimate, until it is
-    /// less than a frame behind. The search doesn't see it: it goes by the
-    /// speed held.
+    /// less than a frame behind. The search goes by the speed held, and
+    /// leaves out a measurement that lost much in such frames, but no two
+    /// in a row (`AutoSpeed::frame_ran`). A state keeps the speed held
+    /// (`Bus::eased`).
+    ///
+    /// A host whose frames cost it much besides the instructions, a picture
+    /// that takes 12 ms to draw, say, can stay more than a frame behind at
+    /// any speed without losing time. So the speed held comes back too
+    /// after `STALL_RUN` frames in a row less than `EASE_BEHIND` behind,
+    /// which is as far as easing catches such a host up.
+    ///
+    /// A real-mode program keeps its speed, as it does from `SoundGuard`
+    /// (`guards_sound`): its interrupt handlers may need it.
     ///
     /// The estimate can read far too low where much of the host's time
     /// goes to each frame rather than to its instructions
@@ -1771,10 +1819,10 @@ impl Pacer {
             return next;
         }
         let current = bus.clock.cycles_per_ms();
-        let was = self.eased.take().filter(|&(_, speed)| speed == current);
-        let held = next.unwrap_or(was.map_or(current, |(held, _)| held));
+        let was = self.eased.take().filter(|eased| eased.speed == current);
+        let held = next.unwrap_or(was.map_or(current, |eased| eased.held));
         let paced = self.wall_paced && self.unpaced.is_none() && !self.fast_forward && self.ran;
-        let to = if paced && self.auto.follows_the_host() {
+        let to = if paced && protected && self.auto.follows_the_host() {
             let host_max = self.host_max();
             host_max
                 .max(self.auto.least(protected, host_max))
@@ -1782,9 +1830,20 @@ impl Pacer {
         } else {
             held
         };
-        let from = if was.is_some() { self.period } else { EASE_BEHIND };
-        let speed = if to < held && self.behind(bus) >= from {
-            self.eased = Some((held, to));
+        let behind = self.behind(bus);
+        let late = behind >= EASE_BEHIND;
+        let on_time = match was {
+            Some(eased) if !late => eased.on_time + 1,
+            _ => 0,
+        };
+        let goes_on =
+            was.is_some() && behind >= self.period && on_time < crate::autospeed::STALL_RUN;
+        let speed = if to < held && (late || goes_on) {
+            self.eased = Some(Eased {
+                held,
+                speed: to,
+                on_time,
+            });
             to
         } else {
             held
@@ -3416,13 +3475,15 @@ mod tests {
     /// `Auto` holds `held` for a game while the host runs each of `scenes`:
     /// so many instructions a ms, for so many frames. Each batch runs to
     /// the wall clock, which the time its instructions take moves on, and
-    /// the backlog over `MAX_LAG` is lost. Returns the time lost in each
-    /// scene, and the speeds run at.
+    /// the backlog over `MAX_LAG` is lost. The game draws the 30 frames a
+    /// second that `Auto` aims for at 30,000, so there it holds that speed:
+    /// a step up would be watched, and `ease` leaves those alone. Returns
+    /// the time lost in each scene, and the speeds run at.
     fn scenes(held: u32, scenes: &[(f64, u32)]) -> (Vec<Duration>, Vec<u32>) {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
         cpu.bus.set_cycles_per_ms(held);
-        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), Some(30), Instant::now());
         pacer.wall_paced = true;
         let mut game = Shooter {
             frame: 1_000_000,
@@ -3463,8 +3524,14 @@ mod tests {
     fn auto_runs_at_the_hosts_estimate_while_it_is_behind() {
         let (lost, speeds) = scenes(30_000, &[(45_000.0, 60), (26_000.0, 120), (45_000.0, 60)]);
         assert_eq!(lost, [Duration::ZERO; 3], "{speeds:?}");
-        assert!(speeds[60..180].iter().any(|&speed| speed < 26_000), "{speeds:?}");
-        assert!(speeds[200..].iter().all(|&speed| speed >= 30_000), "{speeds:?}");
+        assert!(
+            speeds[60..180].iter().any(|&speed| speed < 26_000),
+            "{speeds:?}"
+        );
+        assert!(
+            speeds[200..].iter().all(|&speed| speed >= 30_000),
+            "{speeds:?}"
+        );
     }
 
     /// One long frame, a hitch of the host, doesn't slow a game down whose
@@ -3473,6 +3540,80 @@ mod tests {
     fn a_hitch_leaves_a_speed_the_host_has() {
         let (_, speeds) = scenes(30_000, &[(45_000.0, 60), (15_000.0, 1), (45_000.0, 60)]);
         assert!(speeds.iter().all(|&speed| speed >= 30_000), "{speeds:?}");
+    }
+
+    /// A machine at `Auto` that holds 60,000, on a host whose estimate says
+    /// 10,000, so that it eases to half of what it holds.
+    fn holding() -> (Box<crate::cpu::Cpu>, Pacer) {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        cpu.bus.set_cycles_per_ms(60_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        (pacer.wall_paced, pacer.ran) = (true, true);
+        pacer.host.max = Some(10_000.0);
+        (cpu, pacer)
+    }
+
+    /// The speed `ease` leaves `cpu`'s machine at after a frame that ended
+    /// `behind` ms behind the wall clock.
+    fn eased(cpu: &mut crate::cpu::Cpu, pacer: &mut Pacer, behind: u64) -> u32 {
+        pacer.anchor_ticks = cpu.bus.clock.now_ticks();
+        pacer.anchor_wall = Instant::now()
+            .checked_sub(Duration::from_millis(behind))
+            .unwrap();
+        if let Some(next) = pacer.ease(&cpu.bus, cpu.pm_latched, None) {
+            cpu.bus.set_cycles_per_ms(next);
+        }
+        cpu.bus.clock.cycles_per_ms()
+    }
+
+    /// A host that stays a little over a frame behind, and loses no time,
+    /// gets the speed held back: it would have run at half of it for as
+    /// long as its frames cost that much.
+    #[test]
+    fn easing_ends_on_a_host_that_stays_a_little_behind() {
+        let (mut cpu, mut pacer) = holding();
+        assert_eq!(eased(&mut cpu, &mut pacer, 30), 30_000);
+        assert_eq!(eased(&mut cpu, &mut pacer, 30), 30_000);
+        assert!((0..60).any(|_| eased(&mut cpu, &mut pacer, 18) == 60_000));
+    }
+
+    /// A real-mode program's interrupt handlers may need its speed.
+    #[test]
+    fn a_real_mode_program_keeps_its_speed_on_a_host_that_is_behind() {
+        let (mut cpu, mut pacer) = holding();
+        cpu.pm_latched = false;
+        assert_eq!(eased(&mut cpu, &mut pacer, 40), 60_000);
+    }
+
+    /// A fixed speed between, the same as the one the machine was eased to,
+    /// is the user's, and `Auto` goes on from it.
+    #[test]
+    fn a_speed_set_meanwhile_ends_the_easing() {
+        let (mut cpu, mut pacer) = holding();
+        assert_eq!(eased(&mut cpu, &mut pacer, 30), 30_000);
+        pacer.set_speed(CpuSpeed::Fixed(30_000));
+        pacer.set_speed(CpuSpeed::Auto(3000));
+        assert_eq!(pacer.held(30_000), 30_000);
+    }
+
+    /// A state saved while the machine runs under the speed held has the
+    /// speed held, from which `Auto` goes on after a load.
+    #[test]
+    fn a_state_keeps_the_speed_held() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(30_000);
+        cpu.bus.clock.icount += 1_000_000;
+        cpu.bus.eased = Some((60_000, 30_000));
+        let now = cpu.bus.clock.now_ns();
+        let state = crate::savestate::machine::save(&cpu);
+        assert_eq!(cpu.bus.clock.cycles_per_ms(), 30_000);
+        crate::savestate::machine::load(&mut cpu, &state).unwrap();
+        assert_eq!(cpu.bus.clock.cycles_per_ms(), 60_000);
+        assert_eq!(cpu.bus.clock.now_ns(), now);
+        // Another speed set since isn't the eased one.
+        cpu.bus.set_cycles_per_ms(20_000);
+        assert_eq!(cpu.bus.held_speed(), 20_000);
     }
 
     /// The same stalls on a host that can't run the speed the game needs:
