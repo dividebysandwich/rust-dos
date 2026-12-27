@@ -19,17 +19,15 @@ settings window's Emulator page) picks what runs the instructions:
 
 | `core` | Runs |
 |---|---|
-| `auto` (default) | The interpreter, and the recompiler for a program from its first switch to protected mode (CR0.PE 0 to 1) until it ends, as DOSBox's `core=auto` does. The latch is `Cpu::pm_latched`: `note_mode_switch` sets it, `restore_process_context` and `load_shell` clear it. The recompiler also runs while the CPU is in real mode with a data segment limit above 64 KB (`Cpu::big_real`, "big real mode"): a program that switched to protected mode set it, and the program running may be a later one, as Ultima VII's U7.EXE runs in the limits MAINMENU.EXE left. |
-| `dynamic` | The recompiler throughout. |
+| `auto` (default) | The recompiler where translated code can run on the host (`dynrec::usable`), else the interpreter. |
+| `dynamic` | The recompiler wherever it has a code generator (`dynrec::AVAILABLE`). |
 | `normal` | The interpreter. |
 
-`Cpu::dynamic_active()` says which applies now. `run_batch` picks its loop
-by it at the start of a batch, so a program that switches to protected
-mode goes on the recompiler from the next batch. The debugger's
-per-instruction hooks (breakpoints, stepping, tracing) run on the
-interpreter; a hook whose `ExecHook::per_instruction` is false (the tests'
-`StopAtHlt`) sees the instructions the execution loop dispatches, which
-include every HLT.
+`Cpu::dynamic_active()` says which applies. `run_batch` picks its loop by
+it at the start of a batch. The debugger's per-instruction hooks
+(breakpoints, stepping, tracing) run on the interpreter; a hook whose
+`ExecHook::per_instruction` is false (the tests' `StopAtHlt`) sees the
+instructions the execution loop dispatches, which include every HLT.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the
@@ -173,11 +171,11 @@ that code with `if`s runs in fewer, longer blocks:
 - A jump to an instruction later in the block (`BlockData::target`) goes
   there in the code. Where taken, the code brings the counts to where they
   are at the target but for the instructions it skipped (the instruction
-  count and `executed` are counted per position in the block, so it takes
-  the skipped ones off), and the cached registers and flags to where the
-  code at the target has them; that code knows only what holds both ways
-  (an FPU guard's checks). The flags plan computes the flags at the
-  target (`flags::plan`).
+  count is counted per position in the block, so it takes the skipped
+  ones off), and the cached registers and flags to where the code at the
+  target has them; that code knows only what holds both ways (an FPU
+  guard's checks). The flags plan computes the flags at the target
+  (`flags::plan`).
 - A jump out of the block leaves through a link of its own where taken
   (`SIDE_LINK`, up to `SIDE_EXITS` of them), with the counts of the
   instructions up to it. The block ends at the one after them.
@@ -215,7 +213,8 @@ Each block's prologue checks three things:
 1. **The deadline:** it fits before the next timer event,
    `icount + n <= deadline`.
 2. **The CS limit:** it is at least what the block needs to be fetched
-   through the code window.
+   through the code window. Code for a CS with a 4 GB limit has no check
+   of it (see [Environments](#environments)).
 3. **The code:** its bytes are unchanged. The sum of the code generations
    (`Bus::page_gen`, one per 64-byte chunk, see [Code chunks](#code-chunks))
    of its chunks is the one it was translated with. If the sum differs,
@@ -230,14 +229,19 @@ Each block's prologue checks three things:
    that keeps writing beside its code doesn't make the host fetch changed
    code each time.
 
-If any check fails, the block stops before its first instruction.
+A block translated for one stack top of the FPU checks that as well (see
+[The FPU](#the-fpu)). If any check fails, the block stops before
+its first instruction.
 
 Other exactness rules:
 
 - **Counters.** The instruction count is brought up to date before every
   call into Rust that could read it (devices read the time from it at port
-  access), and at every exit. The count of executed instructions is only
-  brought up to date at exits.
+  access), and at every exit. The code keeps no count of the executed
+  instructions: the instruction count goes up by as many, but for what
+  `Clock::stalled` has too and what a handler lets pass. The execution
+  loop, `jit_fallback` and `win32_call` work it out from that
+  (`JitCtx::executed`).
 - **Faults.** An instruction that faults is undone as the interpreter
   undoes it: every instruction checks what can fault before it changes
   anything, and ESP is restored. It leaves the block with its index. The
@@ -440,6 +444,25 @@ compiler made the destination in the handler; nothing else differs.
 The lockstep tests compare the FPU's registers (their 80 bits), tags,
 stack top, status and control words after every batch.
 
+A block of 32-bit code with several FPU instructions is translated for the
+stack top it runs with then (`BlockData::fpu_top`), on ARM64 hosts. The
+code checks it as the block starts, and has each register at a fixed place
+in the `Cpu`. It still stores every new stack top, so what doesn't know it
+reads it there: helpers, code after a handler ran an instruction, and code
+that two ways reach with different ones. A block that starts with another
+stack top leaves before it runs anything (`EXIT_TOP`), and the engine
+translates it again for any (`Engine::any_top`).
+
+Where one of its operations depends on the control word's precision or
+rounding (`uop::rounds`), such a block is also translated for those, and
+checks them with the stack top (`BlockData::fpu_rounding`). Its sums then
+don't look at the control word, and FST as a single and FIST have only the
+code for rounding to nearest, where that is set. An FLDCW in the block ends
+this, and so does an instruction that its handler runs: the code after it
+reads the control word again. A block that starts with another precision or
+rounding is translated again for any, with its sums inline for the one it
+had first, unless only the other one has inline sums.
+
 #### Sums and the control word
 
 A 387 rounds a sum once to the precision its control word asks for (64,
@@ -479,15 +502,15 @@ sum on 80 bits leaves bits a double hasn't and sends them to the
 handlers. The routine checks the control word on every call, so one
 block serves threads that run with different control words.
 
-On x86-64 hosts a block has the common case of its sums inline
-(`x64::Gen::fpu_sum`) where the control word rounded to nearest or chopped
-at 24 or 53 bits as the block was translated: registers that hold doubles
-alone, and a sum that is a zero or a normal double. A chopped sum steps the
-double sum down by one where the exact sum is nearer to zero, and at 24
-bits then clears the low 29 bits. The step takes no branch, since a game's
-sums go either way. At 24 bits a branch skips it where any of those 29 bits
-is set, as it can't change the result there. Each sum checks that the
-control word still asks for that rounding, and calls the routine otherwise.
+A block has the common case of its sums inline (`fpu_sum` in both code
+generators) where the control word rounded to nearest or chopped at 24 or
+53 bits as the block was translated: registers that hold doubles alone, and
+a sum that is a zero or a normal double. A chopped sum steps the double sum
+down by one where the exact sum is nearer to zero, and at 24 bits then
+clears the low 29 bits. The step takes no branch, since a game's sums go
+either way. At 24 bits a branch skips it where any of those 29 bits is set,
+as it can't change the result there. Each sum checks that the control word
+still asks for that rounding, and calls the routine otherwise.
 
 #### Fast mode
 
@@ -730,7 +753,10 @@ along with the code and stack sizes:
   for the end of RAM catches;
 - which are plain: expand-up, readable and writable, with any base and
   limit, as a texture's segment is. An access through one checks only
-  the end of the limit (and a wraparound), and adds the base.
+  the end of the limit (and a wraparound), and adds the base;
+- whether CS has a 4 GB limit, as Windows' and most DOS extenders' code
+  has. Neither the block's start nor its jumps, calls and returns then
+  compare an EIP with the limit.
 
 The execution loop finds the block for the environment it runs in, and
 none of it changes within a block or a chain of linked blocks: paging
@@ -765,6 +791,22 @@ paging on, that address comes from the entry's `read_tag` or `write_tag`
 and `phys`.) In each case they make the handle of an operand that isn't in
 plain RAM (`DEV_BIT`) out of line.
 
+ARM64's code checks several accesses at constant distances from the same
+value, such as a routine's locals at `[esp+n]` or the fields of a vertex,
+as one range (`dynrec/ranges.rs`, `a64::Gen::ranged`). The first access
+looks up the TLB entry of the range's first byte, whose tag must be the
+page of its last, for writing if one of the accesses writes. The range's
+address in RAM then stays in a register for the others. Where that check
+fails, the register is 0, and each access makes its own check, in a routine
+of the trampoline: the check of a range never faults and never sets an
+Accessed or Dirty bit, and an access that faults does so in its turn. After
+every call, of Rust or of one of the trampoline's routines, the registers
+are 0 as well, since it may have changed the TLB or what a page is. (The
+routine that checks an access of such a run leaves them where the TLB has
+the access in RAM, as nothing changed then.) So an operation whose code
+always calls one, such as FCHS, ends the runs, and the accesses after it
+are checked anew. A store still looks up whether its 64 bytes have code.
+
 A link to another page checks the TLB's translation of its target, but not
 the A20 gate and paging, which are as when the link was made.
 
@@ -780,6 +822,10 @@ A link is a direct jump in the code (JMP rel32, B), which the engine
 points where `links` says (`BlockData::sites`, `patch_link`):
 
 - A link starts at a stub that returns to the execution loop.
+- On ARM64 a link to a known EIP leaves the CPU's EIP as it is, which a
+  store and up to two instructions for the constant would set. A handler's
+  call sets it, so does the link's stub, and the execution loop where the
+  next block stops before its first instruction.
 - The execution loop then finds or translates the block at the target and
   sets the link.
 - When a block is thrown away, the links to it are set back to their stubs
@@ -822,6 +868,11 @@ takes more care:
     its places in the table with it. So a function called from more
     places in turn than its return has links goes back to each without
     the execution loop.
+    On ARM64 the table comes first, through a routine the blocks share
+    (`a64::return_routine`): the check of four links in each block that
+    returns took 440 bytes. The block's own links, for places that take
+    each other's entry in the table, are looked at in Rust (`jit_return`),
+    which gives the place it finds there its entry back.
   - A return after a segment load in its block may have links to blocks of
     more than one mode at the same EIP, as the load leaves the segments
     flat or not: it takes only the one made in the mode it is in
@@ -930,7 +981,7 @@ The host's time is fixed for both (`hosttime::fix`).
 | Test | Checks |
 |---|---|
 | `tests/cpu/dyndiff_tests.rs` | A protected-mode program with a fast timer interrupt, two pages that push each other out of the TLB, and that the comparison itself reports a difference between the TLBs |
-| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, the auto latch, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, returns and jumps through a register after a segment load that leaves the segment flat, with a base, short or read-only, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
+| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, `core=auto` in real mode, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, returns and jumps through a register after a segment load that leaves the segment flat, with a base, short or read-only, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
 
 Local DOS programs run in lockstep opt-in, from the git-ignored
 `programs/` directory:

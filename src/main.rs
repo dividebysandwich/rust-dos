@@ -30,6 +30,7 @@ use crate::capture::avi::VideoRecorder;
 use crate::clipboard::Clipboard;
 use crate::capture::wav::WavWriter;
 use crate::recorder::ScreenRecorder;
+use rust_dos::speedrange::{Front, GameSpeed};
 use crate::timer::CpuSpeed;
 
 mod args;
@@ -513,6 +514,8 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    // What the host holds in the game that plays, kept for its next start.
+    let mut game_speed = GameSpeed::new(Front::Program, rust_dos::config::user_dir().as_deref());
     if det.is_none() {
         pacer.show_each_frame();
     }
@@ -707,6 +710,11 @@ fn main() -> Result<ExitCode, String> {
     // The settings the window, the sound and the headset were opened with,
     // which a game's profile can't change (`hardware::restart_settings`).
     let started = settings.clone();
+    // Whether there is a gamepad, as each frame finds it, and until the
+    // first one, SDL: a game named on the command line starts before it.
+    let mut pad_connected = controller_subsystem
+        .as_ref()
+        .is_some_and(|pads| pads.has_gamepad());
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
     macro_rules! host {
@@ -727,6 +735,7 @@ fn main() -> Result<ExitCode, String> {
                 autoinput: &mut autoinput,
                 autoinput_fast: &mut autoinput_fast,
                 padmap: &mut padmap,
+                pad_connected,
                 states: &states_root,
                 picture: &cached_frame,
                 state_done: &state_done,
@@ -2353,6 +2362,7 @@ fn main() -> Result<ExitCode, String> {
         // window, before the window's opening or closing below takes the
         // keyboard and mouse and pauses the machine in this frame.
         let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
+        pad_connected = !controllers.is_empty() || dbg.remote_pad().is_some() || vr_pad.is_some();
         let now = std::time::Instant::now();
         // A button pressed on any pad while the list of the hotkeys shows
         // closes it, as the list says. That press does nothing else: the
@@ -2509,6 +2519,7 @@ fn main() -> Result<ExitCode, String> {
         let mapping = game
             .as_ref()
             .and_then(|g| g.pad.as_ref())
+            .or_else(|| lookups.pad())
             .or_else(|| pad_keys.then(|| &keyboard_pads[settings.joystick.pad_mouse as usize]));
         if mapping != padmap.as_ref().map(|m| m.mapping()) {
             if let Some(mut old) = padmap.take() {
@@ -3300,6 +3311,10 @@ fn main() -> Result<ExitCode, String> {
         // host's memory bandwidth every frame for nothing. The action
         // wheel and the on-screen keyboard are in it, so that the frame
         // after one closes erases it from a picture that stands still.
+        // The machine's picture isn't drawn while a ToadForce's shows
+        // from the renderer's copy, and stays marked for the frame that
+        // is: the display says whether the card's changed
+        // (`show_toadforce`).
         let screen_key = (
             video::overlay::cursors_key(&cpu.bus, cursor_visible),
             settings.monochrome,
@@ -3322,11 +3337,10 @@ fn main() -> Result<ExitCode, String> {
         let power_now = std::time::Instant::now();
         let power_look = power.active(power_now).then(|| power.look(power_now)).flatten();
 
-        let still = !rendered
+        let still = (!rendered || toadforce_gl)
             && power_look.is_none()
             && last_screen_key == Some(screen_key)
             && !voodoo_gl
-            && !toadforce_gl
             && !ui.is_open()
             && !ui.overlay_shown()
             && !ui.sound_viz_shown()
@@ -3573,7 +3587,9 @@ fn main() -> Result<ExitCode, String> {
                 composed_rows,
                 (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
-            last_screen_key = Some(screen_key);
+            // The frame after a power effect's last one is drawn too, which
+            // erases that look from a picture that stands still.
+            last_screen_key = power_look.is_none().then_some(screen_key);
             if voodoo_gl {
                 // The frame counts for the debugger's fps whether or not
                 // anything wants its picture.
@@ -3609,6 +3625,12 @@ fn main() -> Result<ExitCode, String> {
             exec_time + cards_drew,
             overhead.saturating_sub(cards_drew),
         );
+        let plays = game.as_ref().map(|game| game.id.as_str());
+        let now = std::time::Instant::now();
+        let told = game_speed.frame(plays, &settings, &machine, &mut pacer, &mut cpu.bus, now);
+        if let Some(text) = told {
+            osd.remark(text);
+        }
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);
         }
@@ -3634,6 +3656,7 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    game_speed.write(&mut cpu.bus);
     // A game that still plays ends with the window.
     lookups.game_left(&mut host!());
     shut_down(
@@ -3692,6 +3715,7 @@ fn speed_message(speed: CpuSpeed) -> String {
         CpuSpeed::Fixed(n) => format!("CPU speed {} cycles", n),
         CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "CPU speed auto".to_string(),
         CpuSpeed::Auto(n) => format!("CPU speed auto, at least {} cycles", n),
+        CpuSpeed::Range(r) => format!("CPU speed auto, {} to {} cycles", r.minimum(), r.ideal()),
     }
 }
 

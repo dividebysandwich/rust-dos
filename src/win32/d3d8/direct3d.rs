@@ -77,8 +77,8 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size,
 /// or only those of 16 bits on a Voodoo, whose full-screen back buffers
 /// are all 565.
-/// Windows 98 SE's D3D8.DLL on a Voodoo3 lists only R5G6B5 modes
-/// (`fixtures/probe-d3d8-rt-texture`).
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 lists only R5G6B5 modes, with
+/// 3dfx's driver 4.11.01.1151 (`fixtures/probe-d3d8-rt-texture`).
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
     let wide = resource::target_format(cpu, FMT_X8R8G8B8);
     super::super::ddraw::display::modes(cpu)
