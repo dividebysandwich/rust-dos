@@ -26,6 +26,10 @@ mod flags;
 mod fpu;
 #[cfg(dynrec)]
 mod helpers;
+// (Only ARM64's code has runs; its tests run everywhere.)
+#[cfg(dynrec)]
+#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+mod ranges;
 #[cfg(dynrec)]
 mod simd;
 #[cfg(dynrec)]
@@ -65,6 +69,10 @@ pub fn usable() -> bool {
 /// Most instructions in a block.
 #[cfg(dynrec)]
 pub(crate) const MAX_BLOCK: usize = 64;
+/// The FPU instructions a block has at least to be translated for one
+/// stack top (`block::BlockData::fpu_top`), which it checks as it starts.
+#[cfg(dynrec)]
+const KNOWN_TOP_USES: usize = 3;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
@@ -145,7 +153,7 @@ pub struct DynStats {
     /// Exits of translated code, by their code (`helpers::EXIT_*`), and
     /// the returns among them that went to a place none of their links
     /// had (`RETURN_MISS`).
-    pub exits: [u64; 16],
+    pub exits: [u64; 17],
     pub return_misses: u64,
 }
 
@@ -170,8 +178,8 @@ pub struct Env {
     /// entered.
     pub profile: Option<u64>,
     /// The FPU's control word as the block is translated. It picks which
-    /// rounding of a sum the x86-64 code has inline (`x64::Gen::fpu_sum`),
-    /// and isn't part of the block's key: the code checks the control word
+    /// rounding of a sum the code has inline (`x64::Gen::fpu_sum`), and
+    /// isn't part of the block's key: the code checks the control word
     /// as it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
     /// The code's bytes can be changed later (`CodeMemory::patchable`): the
@@ -209,15 +217,20 @@ pub const ENV_PLAIN: u32 = 1 << 16;
 /// every offset in its limits (any base).
 #[cfg(dynrec)]
 pub const ENV_BIG: u32 = 1 << 24;
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits.
+/// Every EIP is in CS's limit (4 GB), whatever CS's base and rights are: a
+/// block needs no check of it, nor does a jump.
 #[cfg(dynrec)]
-pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24;
+pub const ENV_CS_4G: u32 = 1 << 14;
+/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits, and `ENV_CS_4G`.
+#[cfg(dynrec)]
+pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24 | ENV_CS_4G;
 
 /// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg`.
+/// `seg`, and CS's `ENV_CS_4G`.
 #[cfg(dynrec)]
 pub const fn seg_env_mask(seg: crate::cpu::Seg) -> u32 {
-    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32
+    let own = if matches!(seg, crate::cpu::Seg::CS) { ENV_CS_4G } else { 0 };
+    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32 | own
 }
 
 /// Whether blocks of the mode `mode` (`Key::mode`) may hold traps into
@@ -268,15 +281,14 @@ pub fn env_bits(cpu: &Cpu) -> u32 {
     bits
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of the segment registers
-/// now.
+/// The `ENV_FLAT_ALL` bits of the segment registers now.
 #[cfg(dynrec)]
 pub fn flat_bits(cpu: &Cpu) -> u32 {
     crate::cpu::Seg::ALL.iter().fold(0, |bits, &seg| bits | flat_bit(cpu, seg))
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg` now.
+/// The `ENV_FLAT_ALL` bits of segment register `seg` now
+/// (`seg_env_mask`'s).
 #[cfg(dynrec)]
 #[inline]
 pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
@@ -285,7 +297,10 @@ pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
     let plain = c.lo == 0 && c.rights & (RIGHT_READ | RIGHT_WRITE) == RIGHT_READ | RIGHT_WRITE;
     let big = plain && c.hi == u32::MAX;
     let flat = big && c.base == 0;
-    ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32
+    let bits = ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32;
+    // (A code segment is never writable in protected mode, so never plain.)
+    let cs_4g = seg == crate::cpu::Seg::CS && c.limit == u32::MAX;
+    bits | if cs_4g { ENV_CS_4G } else { 0 }
 }
 
 /// What `DynState::run` did.
@@ -580,15 +595,17 @@ mod engine {
         /// The blocks of keys' slots.
         front: Box<[Front]>,
         /// Places returns and indirect calls went to, for all blocks
-        /// (`Return`, at a fixed address the code has), and the index + 1
-        /// of the block each leads to (0 for none). That block starts at
-        /// the entry's EIP, so retiring it clears that entry alone.
+        /// (`Return`, at a fixed address the code has; `jit_return`
+        /// writes them too). The block an entry leads to starts at the
+        /// entry's EIP, so retiring it clears that entry alone.
         returns: Box<[Return]>,
-        return_blocks: Box<[u32]>,
         /// Per physical page, how often each byte was poked: changed where
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
+        /// The keys of blocks that ran with several stack tops of the FPU
+        /// (`EXIT_TOP`): they aren't translated for one.
+        any_top: std::collections::HashSet<Key, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
         starts: HashMap<u32, Starts>,
@@ -614,13 +631,13 @@ mod engine {
             // SAFETY: `enter` is the trampoline's entry, whose signature
             // `Enter` is.
             let enter = unsafe { std::mem::transmute::<usize, backend::Enter>(base + tramp.enter) };
-            let returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
+            let mut returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
             let mut ctx = Box::new(JitCtx::new(base + tramp.exit));
             ctx.fpu[4] = base + tramp.addsub;
             for (thunk, at) in ctx.thunks.iter_mut().zip(tramp.thunks) {
                 *thunk = base + at;
             }
-            ctx.returns = returns.as_ptr();
+            ctx.returns = returns.as_mut_ptr();
             Ok(Engine {
                 mem,
                 pending: None,
@@ -632,8 +649,8 @@ mod engine {
                 none: vec![None; 1 << NONE_BITS].into_boxed_slice(),
                 front: vec![Front::EMPTY; 1 << FRONT_BITS].into_boxed_slice(),
                 returns,
-                return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
+                any_top: Default::default(),
                 starts: HashMap::new(),
                 stepping_to: None,
                 model,
@@ -652,8 +669,8 @@ mod engine {
             self.none.fill(None);
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
-            self.return_blocks.fill(0);
             self.pokes.clear();
+            self.any_top.clear();
             self.mem.clear();
             stats.flushes += 1;
             stats.live_blocks = 0;
@@ -812,6 +829,19 @@ mod engine {
                     .collect();
                 if live.contains(&true) {
                     data.live_imms = live.into_boxed_slice();
+                }
+            }
+            // A block with several FPU instructions is translated for the
+            // stack top as it is now, unless it ran with others before: a
+            // check as it starts, instead of a load of the stack top and
+            // the registers' numbers worked out for each.
+            // (Not 16-bit code, which another translation would count again
+            // in `Cpu::code386`.)
+            if backend::KNOWN_TOP && at.code32 && !self.any_top.contains(&key) {
+                let fpu =
+                    |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
+                if items.iter().flatten().filter(fpu).count() >= KNOWN_TOP_USES {
+                    data.fpu_top = Some(cpu.fpu_top as u8 & 7);
                 }
             }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
@@ -1020,7 +1050,6 @@ mod engine {
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
                 self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
-                self.return_blocks[i] = to + 1;
             }
         }
 
@@ -1100,8 +1129,7 @@ mod engine {
                 // the block for it starts there: only that entry can lead
                 // here.
                 let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
-                if self.return_blocks[i] == index + 1 {
-                    self.return_blocks[i] = 0;
+                if self.returns[i].code == block.code as usize {
                     self.returns[i] = Return::NONE;
                 }
             }
@@ -1168,6 +1196,7 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.count_from(cpu, 0);
                 self.ctx.ready = Default::default();
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
@@ -1193,13 +1222,14 @@ mod engine {
                 if let Some(payload) = self.ctx.panic.take() {
                     // Rust code the block called panicked (it went on with
                     // made-up values): nothing it did counts.
+                    cpu.executed = self.ctx.executed(cpu);
                     return Run::Panic(payload);
                 }
                 let (kind, ix) = (ret as u32 & 0xFF, (ret as u32 >> 8 & 0xFF) as usize);
                 // (A far transfer may have gone on in blocks of another
                 // mode: the context has theirs.)
                 mode = self.ctx.mode | mode & 2;
-                stats.exits[kind as usize & 15] += 1;
+                stats.exits[kind as usize] += 1;
                 stats.return_misses += (kind == EXIT_UNLINKED && ix == RETURN_MISS) as u64;
                 // SAFETY: the block the code returned from (the one entered,
                 // or one linked from it) is still alive: nothing retires
@@ -1220,7 +1250,9 @@ mod engine {
                     // ran by the instructions of a block it jumped into:
                     // they wrap here.)
                     cpu.bus.clock.icount = cpu.bus.clock.icount.wrapping_add(data.lag[ix] as u64);
-                    cpu.executed = cpu.executed.wrapping_add(ix as u64 + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64);
+                    cpu.executed = self.ctx.executed(cpu) + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64;
+                } else {
+                    cpu.executed = self.ctx.executed(cpu);
                 }
                 let exited = data.id;
                 let none_ran = cpu.bus.clock.icount == start;
@@ -1269,6 +1301,8 @@ mod engine {
                     }
                     EXIT_ENV => Run::Ran { page },
                     EXIT_DEADLINE | EXIT_LIMIT => {
+                        // (Its links don't set EIP on ARM64.)
+                        cpu.set_eip(data.eip);
                         if kind == EXIT_DEADLINE {
                             stats.deadline += 1;
                             self.stepping_to = Some(cpu.bus.clock.deadline);
@@ -1280,10 +1314,17 @@ mod engine {
                         // TLB (or paging off) just now.
                         if none_ran { Run::Interpret } else { Run::Ran { page } }
                     }
-                    EXIT_STALE => {
-                        stats.stale += 1;
-                        if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
-                            page.stale += 1;
+                    EXIT_STALE | EXIT_TOP => {
+                        cpu.set_eip(data.eip);
+                        if kind == EXIT_TOP {
+                            let block = self.blocks[exited as usize].as_ref().unwrap();
+                            self.any_top.insert(block.key);
+                        } else {
+                            stats.stale += 1;
+                            let profile = cpu.bus.profile.as_mut();
+                            if let Some(page) = profile.and_then(|p| p.code_page(data.phys)) {
+                                page.stale += 1;
+                            }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
                         self.retire(exited, stats);

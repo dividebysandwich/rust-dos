@@ -2171,9 +2171,10 @@ costs and misses:
   images, levels and cube faces, decoded for those),
   `texture_converts` (images of textures filled from a surface the
   GPU has, with nothing read back), `clears` and `blits` done on the
-  GPU, `presents` (frames the window showed from the GPU's surface),
-  `overlay_rows` (the rows of those frames given to compare with the
-  machine's picture for what is drawn over it, of which the
+  GPU, `presents` (frames the window drew from the GPU's surface; one
+  that shows the picture and what is over it as they were isn't
+  drawn), `overlay_rows` (the rows of those frames given to compare
+  with the machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
   `programs` compiled and `failed_programs`,
   `program_lookups` (program keys made and looked up: one for each
@@ -2325,8 +2326,11 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   OpenGL can't give back what it drew (`no_link` below). Elsewhere it
   counts the shaders with a mode's registers compiled in: `there` is how
   many there are, `compiling` how many another thread has yet to finish,
-  and `compiled` how many it has tried since the renderer was set up,
-  those the driver refused included.
+  `compiled` how many it has tried since the renderer was set up, those
+  the driver refused included, and `loaded` how many came finished from
+  an earlier run (`src/render/saved.rs`). `waited_ms` is the time the
+  drawing waited for them in the libretro core, which has no other thread
+  for it.
 - **A few pixels read in a frame:** `pixel_reads` counts the reads of a
   few pixels that didn't wait for OpenGL (`served`), as software drew just
   those pixels from the frame's triangles (`src/voodoo/replay.rs`), and

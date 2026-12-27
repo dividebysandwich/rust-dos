@@ -258,6 +258,23 @@ impl LayoutKey {
         })
     }
 
+    /// `locate`, and how many words from `at` on are the buffer's next
+    /// pixels in that row: to its end, or to the end of the tile's part of
+    /// it. Only the auxiliary buffer can share memory with the others
+    /// (`aux_overlaps`), which come first there, word by word.
+    pub fn locate_run(&self, at: u32) -> Option<(Option<u32>, u32, u32, u32)> {
+        let (dest, x, y) = self.locate(at)?;
+        let buffer = self.buffer(dest)?;
+        let run = if dest.is_none() && self.aux_overlaps() {
+            1
+        } else if buffer.stride.tiled {
+            (64 - x % 64).min(buffer.width - x)
+        } else {
+            buffer.width - x
+        };
+        Some((dest, x, y, run))
+    }
+
     /// Whether bytes `start..end` of the frame buffer hold any of the
     /// buffers' memory.
     pub fn overlaps(&self, start: u32, end: u32) -> bool {
@@ -782,6 +799,16 @@ fn alpha_read(fbz: u32, am: u32, aux: bool) -> AlphaRead {
     }
 }
 
+/// Words of the frame buffer that are pixels beside each other in one
+/// row of a buffer (`LayoutKey::locate_run`); none by default.
+#[derive(Default)]
+struct Row {
+    words: std::ops::Range<u32>,
+    dest: Option<u32>,
+    x: u32,
+    y: u32,
+}
+
 /// The recording.
 pub struct Mirror {
     /// Commands were dropped since the card last asked (`take_dropped`),
@@ -793,6 +820,8 @@ pub struct Mirror {
     frame: u64,
     /// The layout of the last snapshot; None to take one.
     layout: Option<LayoutKey>,
+    /// The part of a row that `row_at` found last, in that layout.
+    row: Row,
     /// The row of pixels each buffer's frame buffer writes go on adding
     /// to, one a buffer, and the one written last: commands once the
     /// writes go elsewhere or something draws.
@@ -830,6 +859,7 @@ impl Mirror {
             next_id: 1,
             frame: 0,
             layout: None,
+            row: Row::default(),
             open: Vec::new(),
             last_open: 0,
             last_texture: [None; 2],
@@ -874,6 +904,19 @@ impl Mirror {
         self.layout.as_ref()
     }
 
+    /// `LayoutKey::locate_run` in the recording's layout. Programs write
+    /// pictures a word or two at a time, so the row found last answers for
+    /// the words after it.
+    pub(crate) fn row_at(&mut self, at: u32) -> Option<(Option<u32>, u32, u32, u32)> {
+        if !self.row.words.contains(&at) {
+            let (dest, x, y, run) = self.layout.as_ref()?.locate_run(at)?;
+            let words = at..at + run;
+            self.row = Row { words, dest, x, y };
+        }
+        let Row { words, dest, x, y } = &self.row;
+        Some((*dest, x + (at - words.start), *y, words.end - at))
+    }
+
     pub(crate) fn resync(&mut self, snapshot: Snapshot, key: LayoutKey) {
         // What was recorded before is drawn over, but for what isn't in
         // the buffers.
@@ -883,6 +926,7 @@ impl Mirror {
         self.open.clear();
         self.layout = Some(key);
         self.others += 1;
+        self.row = Row::default();
         let command = Command::Resync(Box::new(snapshot));
         self.alpha.command(&command);
         self.commands.push(command);
@@ -892,6 +936,7 @@ impl Mirror {
     /// the recording (a state loaded).
     pub(crate) fn invalidate(&mut self) {
         self.layout = None;
+        self.row = Row::default();
     }
 
     /// Forget the decoded textures: the TMUs start over.
@@ -927,6 +972,7 @@ impl Mirror {
             self.open.clear();
             self.forget_textures();
             self.layout = None;
+            self.row = Row::default();
             self.dropped = true;
         }
         self.alpha_lost |= self.alpha.command(&command);
@@ -1153,9 +1199,24 @@ impl Mirror {
     /// `values` from pixel `(x, y)` of `dest` to the right, as `pixel`
     /// gives them one at a time.
     pub(crate) fn pixels(&mut self, dest: Option<u32>, x: u32, y: u32, values: &[u16], width: u32) {
-        let Some((&first, rest)) = values.split_first() else { return };
+        self.pixel_run(dest, (x, y), values.iter().copied(), width);
+    }
+
+    /// `pixels`, of values that aren't in a slice.
+    pub(crate) fn pixel_run(
+        &mut self,
+        dest: Option<u32>,
+        (x, y): (u32, u32),
+        mut values: impl Iterator<Item = u16>,
+        width: u32,
+    ) {
+        let Some(first) = values.next() else { return };
         self.pixel(dest, x, y, first, width);
-        self.open[self.last_open].values.extend_from_slice(rest);
+        // None after too many commands (`push_command`), which the next
+        // snapshot makes up for.
+        if let Some(row) = self.open.get_mut(self.last_open) {
+            row.values.extend(values);
+        }
     }
 
     /// The texture unit `unit` draws with, decoded if it isn't yet or its
@@ -1414,6 +1475,106 @@ mod tests {
         let at = base + 2 * 2048 + 2048 + 64 + 1;
         assert_eq!(tiled.locate(at), Some((Some(base), 65, 33)));
         assert_eq!(tiled.locate(base - 1), None);
+    }
+
+    #[test]
+    fn runs_are_the_words_located_one_by_one() {
+        // Two colour buffers beside each other and an auxiliary buffer on
+        // its own, over the end of the second one, or from the middle of
+        // the first one's rows on.
+        for tiled in [false, true] {
+            let two = key(tiled);
+            let second = BufferKey {
+                at: two.color[0].span(40).1 as u32,
+                ..two.color[0]
+            };
+            for aux in [two.aux.at, second.at + 6 * 1024, two.color[0].at + 2 * 90] {
+                let mut color = two.color;
+                color[1] = second;
+                let key = LayoutKey::new(40, color, BufferKey { at: aux, ..two.aux });
+                let end = key.spans().map(|(_, last)| last as u32 / 2).max().unwrap() + 9;
+                for from in [0, 1, 63] {
+                    let mut at = key.color[0].at / 2 - 9 + from;
+                    while at < end {
+                        let run = key.locate_run(at);
+                        assert_eq!(run.map(|(dest, x, y, _)| (dest, x, y)), key.locate(at));
+                        let Some((dest, x, y, words)) = run else {
+                            at += 1;
+                            continue;
+                        };
+                        assert!(words > 0);
+                        for i in 0..words {
+                            assert_eq!(key.locate(at + i), Some((dest, x + i, y)), "{at} + {i}");
+                        }
+                        at += words;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn runs_go_to_the_end_of_the_row_or_tile() {
+        let run = |tiled, x| {
+            let key = key(tiled);
+            key.locate_run(key.color[0].at / 2 + x).map(|(_, _, _, words)| words)
+        };
+        // The buffer is 96 pixels wide.
+        assert_eq!([run(false, 0), run(false, 7)], [Some(96), Some(89)]);
+        assert_eq!([run(true, 5), run(true, 63)], [Some(59), Some(1)]);
+    }
+
+    #[test]
+    fn the_row_found_last_goes_with_its_layout() {
+        let mut mirror = Mirror::new();
+        // The same words are other pixels in the second layout.
+        for tiled in [false, true] {
+            let key = key(tiled);
+            let snapshot = Snapshot {
+                layout: key.layout(),
+                color: Vec::new(),
+                aux: None,
+            };
+            mirror.resync(snapshot, key);
+            let first = key.color[0].at / 2;
+            // The row is kept from the first word to its end.
+            mirror.row_at(first);
+            assert_eq!(mirror.row.words, first..first + if tiled { 64 } else { 96 });
+            for at in (first - 3..first + 220).chain((first - 3..first + 220).rev()) {
+                assert_eq!(mirror.row_at(at), key.locate_run(at), "{tiled} {at}");
+            }
+        }
+        let first = key(true).color[0].at / 2;
+        mirror.row_at(first);
+        // Too many commands drop the layout, and the row with it.
+        mirror.commands = (0..MAX_COMMANDS)
+            .map(|id| Command::FreeTexture(id as u32))
+            .collect();
+        mirror.push(Command::FreeTexture(0));
+        assert_eq!(mirror.row_at(first), None);
+        let snapshot = Snapshot {
+            layout: key(true).layout(),
+            color: Vec::new(),
+            aux: None,
+        };
+        mirror.resync(snapshot, key(true));
+        assert!(mirror.row_at(first).is_some());
+        mirror.invalidate();
+        assert_eq!(mirror.row_at(first), None);
+    }
+
+    #[test]
+    fn a_run_at_the_limit_of_commands_is_dropped() {
+        let mut mirror = Mirror::new();
+        mirror.pixels(None, 0, 0, &[1, 2], 4);
+        mirror.commands = (0..MAX_COMMANDS)
+            .map(|id| Command::FreeTexture(id as u32))
+            .collect();
+        // The row that was open goes to the commands, which are full.
+        mirror.pixels(None, 0, 1, &[3, 4], 4);
+        assert!(mirror.dropped);
+        mirror.pixels(None, 0, 2, &[5, 6], 4);
+        assert_eq!(mirror.open[mirror.last_open].values, [5, 6]);
     }
 
     #[test]

@@ -67,31 +67,44 @@ pub(crate) fn compile_with<U: Locations>(
     fragment: &str,
     attributes: &[(u32, &str)],
 ) -> Result<Program<U>, String> {
-    // SAFETY: as everywhere in the cards' renderers, `gl`'s context is
-    // current on this thread (`VoodooGl`, `toadforce::gl`). The objects
-    // made here are this call's own.
-    unsafe {
-        let program = gl.create_program()?;
-        let mut stages = Vec::new();
-        let mut problem = None;
-        for (kind, extensions, source) in [
-            (glow::VERTEX_SHADER, extensions.0, vertex),
-            (glow::FRAGMENT_SHADER, extensions.1, fragment),
-        ] {
-            let stage = gl.create_shader(kind)?;
-            gl.shader_source(stage, &(preamble_with(glsl, extensions) + source));
-            gl.compile_shader(stage);
-            gl.attach_shader(program, stage);
-            stages.push(stage);
-            if !gl.get_shader_compile_status(stage) {
-                problem = Some(format!(
-                    "a {card} shader doesn't compile: {}",
-                    gl.get_shader_info_log(stage)
-                ));
-                break;
+    Linking::start(gl, glsl, extensions, card, vertex, fragment, attributes)?.finish(gl)
+}
+
+/// A program given to the driver, which may still be at it: no call that
+/// waits for it was made yet.
+pub(crate) struct Linking {
+    program: glow::Program,
+    stages: Vec<glow::Shader>,
+    card: String,
+}
+
+impl Linking {
+    /// `compile_with` up to where the driver has all it needs.
+    pub fn start(
+        gl: &glow::Context,
+        glsl: Glsl,
+        extensions: (&str, &str),
+        card: &str,
+        vertex: &str,
+        fragment: &str,
+        attributes: &[(u32, &str)],
+    ) -> Result<Self, String> {
+        // SAFETY: as everywhere in the cards' renderers, `gl`'s context
+        // is current on this thread (`VoodooGl`, `toadforce::gl`). The
+        // objects made here are this call's own.
+        unsafe {
+            let program = gl.create_program()?;
+            let mut stages = Vec::new();
+            for (kind, extensions, source) in [
+                (glow::VERTEX_SHADER, extensions.0, vertex),
+                (glow::FRAGMENT_SHADER, extensions.1, fragment),
+            ] {
+                let stage = gl.create_shader(kind)?;
+                gl.shader_source(stage, &(preamble_with(glsl, extensions) + source));
+                gl.compile_shader(stage);
+                gl.attach_shader(program, stage);
+                stages.push(stage);
             }
-        }
-        if problem.is_none() {
             for &(index, name) in attributes {
                 gl.bind_attrib_location(program, index, name);
             }
@@ -101,24 +114,66 @@ pub(crate) fn compile_with<U: Locations>(
                 gl.bind_frag_data_location(program, 0, "o_color");
             }
             gl.link_program(program);
-            if !gl.get_program_link_status(program) {
-                problem = Some(format!(
-                    "a {card} shader doesn't link: {}",
-                    gl.get_program_info_log(program)
-                ));
-            }
+            Ok(Self {
+                program,
+                stages,
+                card: card.to_string(),
+            })
         }
-        for stage in stages {
-            gl.detach_shader(program, stage);
-            gl.delete_shader(stage);
-        }
-        if let Some(problem) = problem {
-            gl.delete_program(program);
-            return Err(problem);
-        }
-        Ok(Program {
+    }
+
+    /// Whether the driver has finished. Only for one that compiles on
+    /// threads of its own (GL_KHR_parallel_shader_compile).
+    pub fn done(&self, gl: &glow::Context) -> bool {
+        // SAFETY: as in `start`.
+        unsafe { gl.get_program_completion_status(self.program) }
+    }
+
+    /// The program, once the driver has it, or what is wrong with it.
+    pub fn finish<U: Locations>(self, gl: &glow::Context) -> Result<Program<U>, String> {
+        let Self {
             program,
-            uniforms: U::resolve(gl, program),
-        })
+            stages,
+            card,
+        } = self;
+        // SAFETY: as in `start`.
+        unsafe {
+            let problem = (!gl.get_program_link_status(program)).then(|| {
+                let bad = stages.iter().find(|s| !gl.get_shader_compile_status(**s));
+                match bad {
+                    Some(stage) => format!(
+                        "a {card} shader doesn't compile: {}",
+                        gl.get_shader_info_log(*stage)
+                    ),
+                    None => format!(
+                        "a {card} shader doesn't link: {}",
+                        gl.get_program_info_log(program)
+                    ),
+                }
+            });
+            for stage in stages {
+                gl.detach_shader(program, stage);
+                gl.delete_shader(stage);
+            }
+            if let Some(problem) = problem {
+                gl.delete_program(program);
+                return Err(problem);
+            }
+            Ok(Program {
+                program,
+                uniforms: U::resolve(gl, program),
+            })
+        }
+    }
+
+    /// Give up on it.
+    pub fn delete(self, gl: &glow::Context) {
+        // SAFETY: as in `start`.
+        unsafe {
+            for stage in self.stages {
+                gl.delete_shader(stage);
+            }
+            gl.delete_program(self.program);
+        }
     }
 }
