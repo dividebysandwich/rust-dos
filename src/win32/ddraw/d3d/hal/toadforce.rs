@@ -241,8 +241,9 @@ pub struct Hal {
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
     /// The buffers of `direct::draw`.
     pub scratch: direct::Scratch,
-    /// The buffers of `bind_as` and `draw_gl`, empty between their calls:
-    /// a program can change its state thousands of times a second.
+    /// The buffers of `bind_as`, `draw_gl` and `draw_geometry`, whose
+    /// contents no later call uses: a program can change its state
+    /// thousands of times a second.
     pub room: Room,
 }
 
@@ -2583,7 +2584,8 @@ fn geometry_words(
     }
 }
 
-/// What `words_of` works in, kept from draw to draw for its room.
+/// What `words_of` works in. `draw_geometry` keeps it from draw to draw
+/// for its room.
 #[derive(Clone, Debug, Default)]
 struct Named {
     /// The place each of the draw's vertices has in the command, or
@@ -2730,7 +2732,10 @@ pub(super) fn draw_geometry(
         geometry_words(words, &mut named, layout, weights, vertices, kind, order, limit);
         words.len() != before
     });
-    hal(cpu).room.named = named;
+    // Not a rare large draw's, which can have millions of vertices.
+    if named.places.capacity().max(named.indices.capacity()) <= 1 << 18 {
+        hal(cpu).room.named = named;
+    }
     if any {
         drew(cpu, &card);
     }
@@ -3304,10 +3309,15 @@ mod tests {
         };
         let order: Vec<u32> = (0..30).map(|i| i * 7 % 24).collect();
         let mut layouts = 0;
-        for position in [0x002, 0x006, 0x008, 0x00A, 0x00C, 0x00E, 0x1006, 0x100C] {
+        // XYZ and XYZB1 to B5, and those with the matrices' indices.
+        let positions = [0x002, 0x006, 0x008, 0x00A, 0x00C, 0x00E]
+            .into_iter()
+            .chain([0x1006, 0x1008, 0x100A, 0x100C, 0x100E]);
+        for position in positions {
+            // The normal, the reserved dword and the two colours.
             for parts in 0..16 {
                 for sets in 0..=8 {
-                    // The normal, the reserved dword and the two colours.
+                    // How many numbers each set has.
                     let sizes = random() << 16;
                     let fvf = position | parts << 4 | sets << 8 | sizes;
                     let Some(layout) = Layout::of_d3d8(fvf) else {

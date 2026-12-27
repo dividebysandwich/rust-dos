@@ -761,7 +761,8 @@ fn draw_range(
 /// (`hal::draw_screen`), which most draws of them do: the pipeline has
 /// nothing to work out for a triangle that needs no cutting. The
 /// others, and every draw of vertices to transform, are drawn by
-/// `draw`'s path, which reads them where the card doesn't transform them.
+/// `draw`'s path. It decodes the latter's bytes only where the card
+/// doesn't transform them.
 #[allow(clippy::too_many_arguments)]
 fn draw_from(
     cpu: &mut Cpu,
