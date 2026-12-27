@@ -18,6 +18,7 @@
 //! vid_voodoo_banshee.c (86Box is under the GPL 2.0 or later): Copyright
 //! 2008-2020 Sarah Walker.
 
+use super::super::backlog::USES_AUX;
 use super::super::mirror::{BufferKey, COLOR_BUFFERS, LayoutKey};
 use super::super::raster::Stride;
 use super::super::regs::*;
@@ -213,8 +214,11 @@ impl Voodoo {
             return *old;
         }
         let (height, col, aux) = self.banshee_drawn_buffers(old);
-        // The auxiliary buffer joins the colour buffers there are.
-        let goes_on = |o: &&LayoutKey| o.height == height && (o.aux == aux || !o.aux.is_some());
+        // The auxiliary buffer joins the colour buffers there are, or
+        // leaves them.
+        let goes_on = |o: &&LayoutKey| {
+            o.height == height && (o.aux == aux || !o.aux.is_some() || !aux.is_some())
+        };
         let Some(old) = old.filter(goes_on) else {
             let mut color = [BufferKey::NONE; COLOR_BUFFERS];
             color[0] = col;
@@ -256,11 +260,11 @@ impl Voodoo {
     ///
     /// The card has no register for whether there is an auxiliary buffer.
     /// A program that draws without depth can leave auxBufferAddr where its
-    /// textures are: Glide's is 0 for a game that asks for no auxiliary
-    /// buffer. Taken for a buffer, each texture written there would go to
-    /// the renderer as pixels too. Once in the layout (`old`), it stays
-    /// while the buffers have as many rows, so that a program that turns
-    /// depth on and off doesn't make the recording start over.
+    /// textures or its picture are: Glide's is 0 for a game that asks for
+    /// no auxiliary buffer. Taken for a buffer, what is written there would
+    /// go to the renderer as its pixels too. Once in the layout (`old`), it
+    /// stays while it is where it was, so that a program that turns depth on
+    /// and off doesn't make the recording start over.
     fn banshee_drawn_buffers(&self, old: Option<&LayoutKey>) -> (u32, BufferKey, BufferKey) {
         let fbi = &self.fbi;
         let height = self.banshee.as_ref().map_or(1, |b| {
@@ -274,9 +278,10 @@ impl Voodoo {
             BufferKey::new(at, stride, (stride.pixels() as u32).clamp(1, 2048))
         };
         let col = buffer(fbi.rgboffs[0], fbi.stride);
-        let kept = old.is_some_and(|old| old.height == height && old.aux.is_some());
+        let aux = buffer(fbi.auxoffs, fbi.aux_stride);
+        let kept = old.is_some_and(|old| (old.height, old.aux) == (height, aux));
         let aux = if kept || self.uses_aux() {
-            buffer(fbi.auxoffs, fbi.aux_stride)
+            aux
         } else {
             BufferKey::NONE
         };
@@ -284,12 +289,10 @@ impl Voodoo {
     }
 
     /// Whether what is drawn or written now can read or write the auxiliary
-    /// buffer: fbzMode has depth buffering (bit 4), writes to that buffer
-    /// (bit 10) or alpha planes (bit 18), or lfbMode's writes have depth
-    /// (formats 12 to 15).
+    /// buffer: with fbzMode's bits for it, or lfbMode's formats with depth
+    /// (12 to 15).
     fn uses_aux(&self) -> bool {
-        const USES: u32 = 1 << 4 | 1 << 10 | 1 << 18;
-        self.reg[FBZ_MODE] & USES != 0 || self.reg[LFB_MODE] & 0xF >= 12
+        self.reg[FBZ_MODE] & USES_AUX != 0 || self.reg[LFB_MODE] & 0xF >= 12
     }
 
     /// The colour buffer of the recording (its word offset) the video
@@ -1871,10 +1874,11 @@ pub(crate) mod tests {
 
     #[test]
     fn textures_where_the_auxiliary_buffer_was_left_are_no_pixels() {
-        // Glide leaves auxBufferAddr at 0, its textures, for a game that
-        // asks for no auxiliary buffer. The first draw that uses the
-        // buffer brings it into the recording, with what is there then,
-        // and it stays when a later one doesn't use it.
+        // Glide leaves auxBufferAddr at 0 for a game that asks for no
+        // auxiliary buffer, over whatever is there. The first draw that
+        // uses the buffer brings it into the recording, with what is there
+        // then, and it stays when a later one doesn't use it, until the
+        // address changes.
         let mut v = mirrored();
         reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);
         reg3d(&mut v, COL_BUFFER_STRIDE, 1 << 15 | 10);
@@ -1903,6 +1907,13 @@ pub(crate) mod tests {
         // It is a buffer now, whose pixels a program can write.
         v.banshee_texture_download(0, &[0x78, 0x56]);
         assert_eq!(pixels(&v.take_mirror().unwrap()).len(), 1);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        v.banshee_texture_download(0x20_0000, &[0x34, 0x12]);
+        let frame = v.take_mirror().unwrap();
+        assert!(snapshots(&frame)[0].aux.is_none());
+        assert!(pixels(&frame).is_empty(), "{:?}", pixels(&frame));
     }
 
     #[test]

@@ -689,8 +689,12 @@ pub fn open(
     for buffer in [BUFFER_FRONTBUFFER, BUFFER_BACKBUFFER] {
         render_buffer(cpu, buffer);
         let mask = gc(cpu).fbz_mode;
-        // Without an auxiliary buffer, what would be cleared is textures.
-        let aux = if auxes > 0 { ZAWRMASK } else { 0 };
+        // A Banshee without an auxiliary buffer would clear other memory.
+        let aux = if auxes > 0 || !hw::banshee(cpu) {
+            ZAWRMASK
+        } else {
+            0
+        };
         set_fbz_mode(cpu, mask | RGBWRMASK | aux);
         buffer_clear(cpu, 0, 0, 0);
         set_fbz_mode(cpu, mask);
