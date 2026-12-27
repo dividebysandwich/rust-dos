@@ -669,7 +669,6 @@ pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const DEV_BIT: u8 = 32;
 pub const DATA_GEN_SUM: i32 = offset_of!(BlockData, gen_sum) as i32;
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const DATA_NEXT_GEN: i32 = offset_of!(BlockData, next_gen) as i32;
 pub const DATA_LINKS: i32 = offset_of!(BlockData, links) as i32;
 pub const DATA_STUBS: i32 = offset_of!(BlockData, stubs) as i32;

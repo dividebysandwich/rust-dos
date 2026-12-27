@@ -288,8 +288,8 @@ fn a_bitmap_made_in_free_entries_shows_through_a_background_palette() {
     // Each next to one of the other palette's, which has no green.
     let colors: Vec<u32> = (0..63).map(|k| other[200 - k] | 0x100).collect();
     let (_, mem, hpal) = toolbar_bitmap(cpu, screen, &colors);
-    // The palette's colors fill the free entries it maps to.
-    assert_eq!(palette::system_colors(cpu)[11], colors[1]);
+    // The palette's colors fill the free entries, which start at 11.
+    assert_eq!(palette::system_colors(cpu)[11..74], colors);
     let front = logical_palette(cpu, &other);
     palette::gdi_select_palette(cpu, screen, front, false);
     palette::realize(cpu, screen);
@@ -649,12 +649,27 @@ fn fnv(data: &[u8]) -> u64 {
 }
 
 /// The palette is realized in GetDC(NULL)'s DC, in the background, so
-/// the colors of the gray DIB take the nearest of the system palette's
-/// colors (`DeviceMap::on_screen`).
+/// the colors of the gray DIB take the entries that the nearest of the
+/// palette's own colors got on the screen (`DeviceMap::on_screen`,
+/// fixtures/probe-background-palette, "diboff").
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
-    let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0xa2b8_a76d_ff2f_67ed, "{hash:#018x}");
+    let mut cpu = blit_everything_on(Adapter::Voodoo3, DesktopDepth::Palette);
+    let pixels = screen_pixels(&mut cpu);
+    let state = gdi(&mut cpu);
+    let palette = state.palette(state.last_realized).unwrap();
+    // The part of the gray blit to (300, 20) that no later one covers.
+    for (x, y) in (20..60).flat_map(|y| (300..330).map(move |x| (x, y))) {
+        let gray = (x - 200 + 2 * (y + 80)) % 256;
+        let far = |e: &[u8; 4]| e[..3].iter().map(|&v| (v as i32 - gray).pow(2)).sum::<i32>();
+        let nearest = palette.entries.iter().map(far).min().unwrap();
+        let value = pixels[(y * 640 + x) as usize];
+        let entries = palette.entries.iter().zip(palette.screen.iter());
+        let mut own = entries.filter(|&(e, _)| far(e) == nearest);
+        assert!(own.any(|(_, &i)| i == value), "({x}, {y}): {value}");
+    }
+    let hash = fnv(&pixels);
+    assert_eq!(hash, 0x03bc_e3bc_7f25_f2c4, "{hash:#018x}");
 }
 
 /// The Voodoo3's own desktop is 16 bits a pixel. SRCINVERT and NOTSRCCOPY

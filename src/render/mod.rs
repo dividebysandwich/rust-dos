@@ -39,8 +39,8 @@ pub enum Renderer {
     /// rasterizer elsewhere (`resolve`).
     #[default]
     Auto,
-    /// The host's OpenGL; where there is none, the log says so and the
-    /// card's own rasterizer draws.
+    /// The host's OpenGL; where there is none, the screen and the log say so
+    /// and the card's own rasterizer draws.
     OpenGl,
     /// The card's own rasterizer, on the processor.
     Software,

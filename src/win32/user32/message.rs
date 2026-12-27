@@ -1622,7 +1622,16 @@ const GET_ORIGINAL: usize = GET_ASKED + 1 + ASKED_MAX as usize * 7;
 const WAITS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
+///
+/// A Win16 task first makes the calls queued for it, as Windows makes them
+/// at interrupt time, and then the function runs again from its start. So
+/// a multimedia timer's call that came due with a window timer, which
+/// ended the task's wait here, runs before the WM_TIMER is taken, and what
+/// it posts comes first (fixtures/probe-timer-phase).
 pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win16::call_queued16(cpu) {
+        return None;
+    }
     let &[msg, hwnd, min, max] = args else {
         unreachable!()
     };
@@ -1638,8 +1647,12 @@ pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// PeekMessageA(msg, hwnd, min, max, flags).
+/// PeekMessageA(msg, hwnd, min, max, flags). A Win16 task makes its
+/// queued calls first, as in `get_message`.
 pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win16::call_queued16(cpu) {
+        return None;
+    }
     let &[msg, hwnd, min, max, flags] = args else {
         unreachable!()
     };

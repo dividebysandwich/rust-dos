@@ -2168,8 +2168,17 @@ const CALL_FRAME: usize = 10;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
-/// when there are none.
+/// when there are none, or when the running thread isn't a task's.
+///
+/// USER's GetMessage and PeekMessage start with this, and so do
+/// USER32's: a wait in GetMessageA starts over there as it ends, and
+/// USER32's own loops, which track a menu or a scroll bar or run a
+/// message box, ask there. None of the task's 16-bit code may run in
+/// those loops, so nothing else would make the calls.
 pub fn call_queued16(cpu: &mut Cpu) -> bool {
+    if next_call16(cpu).is_none() {
+        return false;
+    }
     let mut resume = Context::of(cpu);
     resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
     make_call16(cpu, resume)
