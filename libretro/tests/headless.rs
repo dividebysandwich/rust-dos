@@ -17,6 +17,8 @@ use rust_dos_libretro::*;
 struct Frontend {
     system: CString,
     save: CString,
+    /// The folder its file browser starts in, if it has one.
+    roms: Option<CString>,
     /// The core options, and a value handed out, kept alive.
     variables: HashMap<String, CString>,
     options_changed: bool,
@@ -58,6 +60,11 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
             }
             RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.save.as_ptr());
+                true
+            }
+            RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY => {
+                let roms = with(|fe| fe.roms.as_ref().map(|dir| dir.as_ptr()));
+                *(data as *mut *const c_char) = roms.unwrap_or(ptr::null());
                 true
             }
             RETRO_ENVIRONMENT_GET_VARIABLE => {
@@ -483,7 +490,16 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
         assert_eq!((fe.width, fe.height), (640, 400));
         assert!(fe.pixels.iter().any(|&p| p != 0), "something on the screen");
     });
+    // The setting asks for OpenGL, so the screen says once why it isn't
+    // drawn with that.
+    assert_eq!(told_of_the_cpu(), 1, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// How many messages say that the CPU draws the 3dfx card.
+fn told_of_the_cpu() -> usize {
+    let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
+    with(|fe| fe.messages.iter().filter(told).count())
 }
 
 #[test]
@@ -493,6 +509,9 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     assert!(load(None));
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
+    // It settles for the CPU, which only the log says.
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
     stop();
 }
 
@@ -667,6 +686,40 @@ fn an_archive_is_a_game_made_once_and_launched() {
     assert_eq!(games, ["marker-game.conf"], "its profile, and no folder");
 }
 
+/// Paths can start with the frontend's folders by name: in rust-dos.conf,
+/// and in a game's own configuration, whose profile keeps the names for the
+/// same game on another computer.
+#[test]
+fn a_configuration_names_the_frontend_s_folders() {
+    let dir = scratch("frontend-folders");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::create_dir_all(dir.join("roms/tools")).unwrap();
+    fs::write(dir.join("roms/tools/MARKER.COM"), MARKER).unwrap();
+    let base = dir.join("system/rust-dos/rust-dos.conf");
+    fs::write(&base, "[drives]\nE=${RETROARCH_ROMS}/tools\n").unwrap();
+    let game = "[game]\nmanual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules\n\
+                [sound]\nsoundfont=${RETROARCH_SYSTEM}/General.sf2\n\
+                [autoexec]\nE:\nMARKER\n";
+    let files: [(&str, &[u8]); 2] = [("README.TXT", b"x"), ("rust-dos.conf", game.as_bytes())];
+    fs::write(dir.join("Game.zip"), zip(&files)).unwrap();
+    with(|fe| {
+        let roms = dir.join("roms");
+        fe.roms = Some(CString::new(roms.to_string_lossy().as_bytes()).unwrap());
+    });
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Game.zip"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the program in the file browser's folder runs");
+    stop();
+    let profile = fs::read_to_string(dir.join("saves/rust-dos/games/game.conf")).unwrap();
+    for line in [
+        "manual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules",
+        "soundfont=${RETROARCH_SYSTEM}/General.sf2",
+    ] {
+        assert!(profile.lines().any(|l| l == line), "{line}: {profile}");
+    }
+}
+
 /// GAME.conf beside GAME.dosz, which has the archive as C:
 /// before its commands, and moves it to D:.
 #[test]
@@ -701,6 +754,122 @@ fn read_key(key: u16) -> bool {
 
 fn set_input(port: u32, device: u32, index: u32, id: u32, value: i16) {
     with(|fe| fe.input.insert((port, device, index, id), value));
+}
+
+/// A program that reads the mouse driver's state (INT 33h AX=0003h) once
+/// a tick of the BIOS's timer, and keeps what it saw with a button down in
+/// the BIOS's area for programs: the buttons at 4F0h, the position at
+/// 4F2h and 4F4h.
+#[rustfmt::skip]
+const MOUSE_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xCD, 0x33,             // int 33h
+    0xA0, 0x6C, 0x04,       // tick: mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xB8, 0x03, 0x00,       // mov ax, 3
+    0xCD, 0x33,             // int 33h
+    0x84, 0xDB,             // test bl, bl
+    0x74, 0xEE,             // jz tick
+    0x88, 0x1E, 0xF0, 0x04, // mov [04F0h], bl
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x89, 0x16, 0xF4, 0x04, // mov [04F4h], dx
+    0xEB, 0xE0,             // jmp tick
+];
+
+/// What `MOUSE_READER` saw last: the buttons and the position.
+fn mouse_seen() -> (u8, i32, i32) {
+    let word = |ram: &[u8], at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]) as i32;
+    with_ram(|ram| (ram[0x4F0], word(ram, 0x4F2), word(ram, 0x4F4)))
+}
+
+/// A program that looks at the buttons 18 times a second missed taps
+/// whose press lasted a frame.
+#[test]
+fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
+    let dir = scratch("direct-touch");
+    fs::create_dir_all(dir.join("game")).unwrap();
+    fs::write(dir.join("game/MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("game/MOUSE.COM"))));
+    run(180);
+    let finger = |index, down| {
+        set_input(0, RETRO_DEVICE_POINTER, index, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // Each tap is somewhere else, and at another point of the tick.
+    for tap in 0..24i32 {
+        let (x, y) = ((-30000 + tap * 2500) as i16, (28000 - tap * 2300) as i16);
+        let button = if tap % 3 == 2 { 2 } else { 1 };
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y, y);
+        finger(0, 1);
+        run(1);
+        if button == 2 {
+            finger(1, 1);
+            run(1);
+        }
+        finger(0, 0);
+        finger(1, 0);
+        run(12 + tap as usize % 4);
+        // The text screen is 640x200 to the driver.
+        let on = |v: i16, size: i32| (v as i32 + 32767) * size / 65534;
+        let (buttons, seen_x, seen_y) = mouse_seen();
+        assert_eq!(buttons, button, "tap {tap}");
+        assert!((seen_x - on(x, 640)).abs() <= 8, "tap {tap}: x {seen_x}");
+        assert!((seen_y - on(y, 200)).abs() <= 8, "tap {tap}: y {seen_y}");
+    }
+    stop();
+}
+
+/// RetroArch on Android reports a finger that slides in from the black
+/// border as pressed once it is in the picture, and that clicked at the
+/// picture's edge.
+#[test]
+fn a_finger_that_slides_into_the_picture_does_not_click() {
+    let dir = scratch("direct-touch-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let pointer = |id, value| set_input(0, RETRO_DEVICE_POINTER, 0, id, value);
+    // On the border for a few frames first, then straight down inside.
+    for (border, clicked) in [(5, 0), (0, 1)] {
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 1);
+        run(border);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 1);
+        run(15);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 0);
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 0);
+        run(15);
+        assert_eq!(mouse_seen().0, clicked, "{border} frames on the border");
+    }
+    stop();
+}
+
+/// Direct touch replaces the right stick's mouse on a port played as
+/// keyboard too: R2, that mouse's left button, still clicked there.
+#[test]
+fn direct_touch_replaces_the_right_stick_s_mouse_on_a_port_as_keyboard() {
+    let dir = scratch("direct-touch-stick");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    for (direct_touch, clicked) in [("off", 1), ("on", 0)] {
+        let options = [
+            ("rust_dos_direct_touch", direct_touch),
+            ("rust_dos_analog_mouse", "true"),
+        ];
+        start(&dir, &options);
+        assert!(load(Some(&dir.join("MOUSE.COM"))));
+        let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+        retro_set_controller_port_device(0, keys);
+        run(180);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 1);
+        run(12);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 0);
+        run(12);
+        assert_eq!(mouse_seen().0, clicked, "direct touch {direct_touch}");
+        stop();
+    }
 }
 
 /// A .dosz's DOS.YML: keys typed as it starts, and a gamepad mapping with
