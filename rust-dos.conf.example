@@ -100,7 +100,9 @@
 # game as much speed as makes its frames come faster, up to the
 # display's refresh rate, and runs programs with no frames to go by at
 # 3000 in real mode and at max in protected mode. "auto 10000" makes
-# 10000 the least it runs at. Lower it for old games that run too fast.
+# 10000 the least it runs at, and "auto 10000-60000" runs a game at 60000,
+# or at what the host holds under it, but at 10000 at least.
+# Lower it for old games that run too fast.
 # --cycles overrides it.
 #cycles=auto
 # The frame rate cycles=auto aims for: auto (the default) for the

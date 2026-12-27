@@ -363,7 +363,11 @@ pub fn glide_picture(cpu: &Cpu) -> bool {
 /// The modes DirectDraw offers, as width, height and bits a pixel,
 /// using the display driver's list.
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    screen::modes_at_sizes(cpu, &screen::SIZES)
+    if screen::is_voodoo3(cpu) {
+        screen::voodoo3_modes()
+    } else {
+        screen::modes_at_sizes(cpu, &screen::SIZES)
+    }
 }
 
 /// The display's mode as programs see it: width, height, bits a pixel
