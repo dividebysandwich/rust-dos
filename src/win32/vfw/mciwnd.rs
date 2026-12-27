@@ -613,8 +613,7 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         | MCIWNDM_GETZOOM
         | MCIWNDM_GETVOLUME
         | MCIWNDM_GETPALETTE => command(cpu, args),
-        // A top-level window gets these from USER32, and a child from the
-        // program that owns it. Each returns 0.
+        // Each returns 0 (fixtures/probe-mciwnd-palette).
         message::WM_QUERYNEWPALETTE => {
             if let Some(i) = device(cpu, hwnd) {
                 realize(cpu, i, false);

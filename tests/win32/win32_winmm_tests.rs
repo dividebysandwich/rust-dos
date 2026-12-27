@@ -4821,13 +4821,15 @@ fn mciwnd_plays_an_avi_file_in_a_child_window() {
 /// another palette (bit 4) until MCI_PLAY, and then the program's (bit 5).
 /// A number that is no handle gives MCIAVI's error 620 with the device's
 /// id, 1, in the high word (bit 6). MCIWNDM_SETPALETTE of 0 and a seek give
-/// the movie its own palette again and draw with it (bit 7).
+/// the movie its own palette again (bit 7): the seek is to the last frame,
+/// which is shown already, and draws it again with that palette.
 #[test]
 fn mciwnd_gives_and_realizes_a_palette() {
     const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
     const STYLE: i32 = 0xC00A;
     const MCI_PLAY: i32 = 0x806;
     const MCI_SEEK: i32 = 0x807;
+    const MCIWND_END: i32 = -2;
     const MCIWNDM_REALIZE: i32 = 0x476;
     const MCIWNDM_GETPALETTE: i32 = 0x47E;
     const MCIWNDM_SETPALETTE: i32 = 0x47F;
@@ -4865,6 +4867,7 @@ fn mciwnd_gives_and_realizes_a_palette() {
                 "GetSystemPaletteEntries",
             ],
         ),
+        ("KERNEL32.DLL", &["Sleep"]),
     ];
     let exe = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
@@ -4936,18 +4939,35 @@ fn mciwnd_gives_and_realizes_a_palette() {
         check_eax(a, 1, 5)?;
         send(a, MCIWNDM_SETPALETTE, Some(0x1234))?;
         check_eax(a, 1 << 16 | 620, 6)?;
+        // The whole movie plays with the program's palette in front.
+        call(a, l.import(11), &[1000])?;
+        let entry = |a: &mut CodeAssembler| {
+            a.push(l.at(ENTRY) as i32)?;
+            a.push(1)?;
+            a.push(10)?;
+            a.push(esi)?;
+            a.call(l.import(10))?;
+            a.mov(eax, dword_ptr(l.at(ENTRY)))
+        };
+        entry(a)?;
+        a.push(eax)?;
         send(a, MCIWNDM_SETPALETTE, Some(0))?;
-        send(a, MCI_SEEK, Some(0))?;
+        a.push(MCIWND_END)?;
+        a.push(0)?;
+        a.push(MCI_SEEK)?;
+        a.push(edi)?;
+        a.call(l.import(4))?;
         is_own(a)?;
         a.mov(ebp, eax)?;
-        a.push(l.at(ENTRY) as i32)?;
-        a.push(1)?;
-        a.push(10)?;
-        a.push(esi)?;
-        a.call(l.import(10))?;
-        a.mov(eax, dword_ptr(l.at(ENTRY)))?;
-        a.add(eax, ebp)?;
-        check_eax(a, movie, 7)?;
+        entry(a)?;
+        a.pop(ecx)?;
+        // Zero if the entry was the program's, and is the movie's, and the
+        // device's palette isn't the program's.
+        a.xor(ecx, 0x0201)?;
+        a.xor(eax, movie)?;
+        a.or(eax, ecx)?;
+        a.or(eax, ebp)?;
+        check_eax(a, 0, 7)?;
         a.push(ebx)?;
         a.call(l.import(0))?;
         a.int3()

@@ -46,9 +46,11 @@ windows_color_depth=8 --rust-dos-out FILE` take the place of `--image` and
 
 - `MCIWNDM_SETPALETTE` returns 0. The window is to paint, all of it and with
   an erase. The device goes on with the palette it had, also while it plays,
-  and takes the new one at the next `MCI_PLAY`, `MCI_SEEK` or `MCI_STEP`.
-  `MCI_RESUME` doesn't take it. Until then `MCIWNDM_GETPALETTE` gives the
-  old one.
+  and takes the new one at the next `MCI_PLAY`, `MCI_SEEK` or `MCI_STEP`
+  (only the 16-bit log has a step that worked). `MCI_RESUME` doesn't take
+  it, nor a seek that fails. Until then `MCIWNDM_GETPALETTE` gives the old
+  one, but after a seek or a step to a frame in the middle a paint is enough
+  to take the new one.
 - A handle of 0 gives the device its own palette again, in the same way.
 - A number that is no handle gives MCIAVI's error 620, with the device's id
   in the high word. Nothing is to paint, and a palette that waits stays.
@@ -81,14 +83,17 @@ windows_color_depth=8 --rust-dos-out FILE` take the place of `--image` and
 - A brush given as a palette is ignored.
 - A device's own palette that another one draws with stays until that one
   goes on to another palette. Windows deletes it with its device.
-- After a seek to a frame in the middle, Windows takes a new palette as soon
-  as the window paints. It waits here for the next command.
+- A paint after a seek or a step to a frame in the middle doesn't take a new
+  palette here: it waits for the next command.
+- `MCI_STEP` past the last frame stays on it and gives 0 here, and takes the
+  palette. The 32-bit log has 282 (MCIERR_OUTOFRANGE), and the palette still
+  waits.
 - In the lines from the 8-bit movie's last plays on, 36 entries of the
   system palette hold blues in Windows' 32-bit log and old greens or reds in
   its 16-bit one. Here they hold blues in both.
 - `MCI_WINDOW` leaves the movie's place to paint on Windows, and that place
-  keeps the size it had in the device's own window (100x24 of a window of
-  100x60). Here nothing is to paint, and the place is the whole window.
+  is smaller than the window (24 lines of 60). Here nothing is to paint, and
+  the place is the whole window.
 - A device that plays in its own window, as at the end of the log, realizes
   its palette in front on Windows and in the background here.
 - MPEGVideo wasn't tried.

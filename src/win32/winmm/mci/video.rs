@@ -1415,9 +1415,9 @@ fn own_palette(cpu: &mut Cpu, hpal: u32) -> bool {
 /// its own again, as DrawDibSetPalette of NULL does. The device's window is
 /// to paint, and a handle that is no object of GDI's gives MCIAVI's own
 /// error, with the device's id in the high word
-/// (fixtures/probe-mciwnd-palette on Windows 98 SE). MPEGVideo, which
-/// wasn't probed, does the same. "on" and "off" are taken and change
-/// nothing.
+/// (fixtures/probe-mciwnd-palette on Windows 98 SE; its README has where
+/// this differs). MPEGVideo does the same here, and Windows' wasn't probed.
+/// "on" and "off" are taken and change nothing.
 fn set_video(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     if flags & MCI_SET_ON != 0 && flags & MCI_SET_OFF != 0 {
         return MCIERR_FLAGS_NOT_COMPATIBLE;
