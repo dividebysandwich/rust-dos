@@ -583,6 +583,8 @@ impl DebugHub {
                 "win32": c.win32,
                 "win32_left": c.win32_left,
                 "fpu": c.fpu,
+                "sum_patches": c.sum_patches,
+                "sums_left": c.sums_left,
             })
         }
         let st = &self.stats;
