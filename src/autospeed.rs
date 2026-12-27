@@ -680,6 +680,16 @@ const NO_PLAY: u32 = 240;
 /// an RG35XX Pro read 56,000 to 57,000 as its first demo began, which the
 /// device then ran at 45,000 to 50,000.
 const START_KEEPS: f64 = 0.85;
+/// The frames in a row that say how much too slow it is, and what they add
+/// to how far it is behind, in nanoseconds: at least `START_ADDS`. One that
+/// adds more than `START_STALL` doesn't count, and one that takes off
+/// `START_CAUGHT_UP` ends the row. With these, the start of Doom in ten runs
+/// on that device would have been 40 to 130 ms behind at most, not up to a
+/// second; what is left are single stalls of its loads.
+const START_FRAMES: usize = 12;
+const START_ADDS: i64 = 8_000_000;
+const START_STALL: i64 = 13_000_000;
+const START_CAUGHT_UP: i64 = 1_500_000;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -2451,10 +2461,11 @@ pub struct AutoSpeed {
     begun: (u32, u32),
     /// Whether a frontend asks for the frames (`start_too_fast`).
     in_frontend: bool,
-    /// When the last step of a start too fast ended, and the time lost by
-    /// the last frame.
+    /// When the last step of a start too fast was, how far behind the last
+    /// frame left the host, and what each of the last ones added.
     start_cut: u64,
-    start_lost: u64,
+    start_behind: u64,
+    start_adds: VecDeque<i64>,
     /// The pictures that the last frame left counted, of every kind.
     pictures: u64,
     /// When the last of them came, and whether that was within
@@ -2575,7 +2586,8 @@ impl AutoSpeed {
             begun: (0, 0),
             in_frontend: false,
             start_cut: 0,
-            start_lost: 0,
+            start_behind: 0,
+            start_adds: VecDeque::new(),
             pictures: 0,
             drew_at: None,
             drawing: false,
@@ -3509,24 +3521,49 @@ impl AutoSpeed {
         &mut self,
         bus: &Bus,
         protected: bool,
-        lag: Lag,
+        behind_ns: u64,
         host_max: u32,
     ) -> Option<u32> {
-        let dropped = lag.lost_ns > std::mem::replace(&mut self.start_lost, lag.lost_ns);
         let applies = self.range.is_some() || self.in_frontend;
         if !(applies && self.starts() && self.working.is_none()) {
+            self.start_adds.clear();
             return None;
         }
+        // What each frame adds. A frame that takes much longer is a load's
+        // or a stall's, which no speed changes.
+        let before = std::mem::replace(&mut self.start_behind, behind_ns);
+        let added = behind_ns as i64 - before as i64;
+        if added < -START_CAUGHT_UP {
+            self.start_adds.clear();
+            return None;
+        }
+        self.start_adds.push_back(added);
+        if self.start_adds.len() > START_FRAMES {
+            self.start_adds.pop_front();
+        }
+        let slow = self.start_adds.iter().filter(|&&ns| ns <= START_STALL);
+        let (frames, sum) = slow.fold((0, 0), |(n, sum), ns| (n + 1, sum + ns));
         let now = bus.clock.now_ns();
-        let behind = lag.late > 0 && lag.behind_ns >= MAX_LAG_NS;
         // The frames right after a step still catch up. A state loaded can
         // take the clock back to before it.
         let settles = now.checked_sub(self.start_cut).is_some_and(|since| since < SETTLE_NS);
-        if !(behind || dropped) || (settles && self.start_cut > 0) {
+        if behind_ns < MAX_LAG_NS
+            || frames < 4
+            || sum < START_ADDS
+            || (settles && self.start_cut > 0)
+        {
             return None;
         }
         let current = bus.clock.cycles_per_ms();
         let holds = (host_max as f64 * START_KEEPS) as u32;
+        if holds >= current {
+            return None;
+        }
+        // The estimate takes a while to follow a scene that gets heavier,
+        // so no more than what the host ran just now either.
+        let slower = sum as f64 / frames as f64 / crate::timer::FRAME.as_nanos() as f64;
+        let ran = (current as f64 / (1.0 + slower) * START_KEEPS) as u32;
+        let holds = holds.min(ran);
         let least = self.least(protected, holds);
         let next = holds.max(current / 2).max(least);
         if next as f64 > current as f64 / 1.01 {
@@ -3557,11 +3594,12 @@ impl AutoSpeed {
             dipped: 0,
         };
         self.start_cut = now;
+        self.start_adds.clear();
         self.settle_until = now + SETTLE_NS;
         if trace() {
             eprintln!(
                 "[auto] {current} -> {next}: the start is {:.1}ms behind (host {host_max})",
-                lag.behind_ns as f64 / 1e6
+                behind_ns as f64 / 1e6
             );
         }
         Some(next)
@@ -5292,8 +5330,8 @@ mod tests {
         bus.set_cycles_per_ms(speed);
         (1..60).find_map(|frame| {
             bus.clock.icount += 1000 * speed as u64 / 60;
-            let lag = unsorted((12 + frame * behind_ms) * 1_000_000, 0);
-            Some((frame, auto.start_too_fast(bus, true, lag, estimate)?))
+            let behind_ns = (12 + frame * behind_ms) * 1_000_000;
+            Some((frame, auto.start_too_fast(bus, true, behind_ns, estimate)?))
         })
     }
 
@@ -5309,6 +5347,13 @@ mod tests {
         assert!(speeds.iter().all(|&s| s == speed), "{speeds:?}");
         // On time, nothing happens.
         assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 56_500, 0), None);
+        // The estimate hasn't followed the scene yet: by what the frames
+        // took, a quarter too long, the device runs 64,500 of it.
+        let late = first_scene(&mut ranged(20_000, 80_000), 80_000, 82_000, 4);
+        assert!((52_000..=56_000).contains(&late.unwrap().1), "{late:?}");
+        // Frames of 60 ms as it loads: no speed changes those.
+        let load = first_scene(&mut ranged(20_000, 80_000), 80_000, 56_500, 43);
+        assert_eq!(load, None);
         // The range's minimum is the least here.
         let start = first_scene(&mut ranged(45_000, 250_000), 60_000, 30_000, 4);
         assert_eq!(start.unwrap().1, 45_000);
@@ -5319,8 +5364,8 @@ mod tests {
     /// far over the range: it stays at the ideal.
     #[test]
     fn a_fast_computers_start_keeps_the_ideal() {
-        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 400_000, 20), None);
-        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 95_000, 20), None);
+        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 400_000, 5), None);
+        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 95_000, 5), None);
     }
 
     /// The estimate reads 14,000 right after a load, on a host that runs

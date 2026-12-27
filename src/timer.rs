@@ -892,6 +892,8 @@ pub struct Pacer {
     /// How far behind a machine is that a frontend paces, as its sound
     /// buffer tells (`frontendlag.rs`), if it does.
     told: Option<Duration>,
+    /// What the late frames of such a machine add up to.
+    owes: Duration,
     /// What the last frame itself took, without the time it was `blocked`.
     took: Duration,
     /// Wall-clock instant that corresponds to emulated time `anchor_ticks`.
@@ -1045,6 +1047,7 @@ impl Pacer {
             slowed: false,
             wall_paced: false,
             told: None,
+            owes: Duration::ZERO,
             took: Duration::ZERO,
             anchor_wall: now,
             anchor_ticks: 0,
@@ -1776,7 +1779,11 @@ impl Pacer {
                     if self.ran {
                         let lag = self.backlog.frame(behind_ns, self.lost_ns, current);
                         let cut = self.auto.falling_behind(bus, lag);
-                        let start = self.auto.start_too_fast(bus, protected, lag, host_max);
+                        let debt_ns = match self.told {
+                            Some(_) => (self.owes + self.took).as_nanos() as u64,
+                            None => behind_ns,
+                        };
+                        let start = self.auto.start_too_fast(bus, protected, debt_ns, host_max);
                         if let Some(cut) = start.or(cut) {
                             return Some(cut);
                         }
@@ -1810,8 +1817,10 @@ impl Pacer {
     /// The frontend that paces the machine says how far `late` it is, None
     /// where it can't tell, and how much time it has `lost` in all. For
     /// `Auto`, that is the backlog of a machine that runs by the wall clock.
-    pub fn set_frontend_lag(&mut self, late: Option<Duration>, lost: Duration) {
+    /// `owes` is what late frames add up to, also while that does no harm.
+    pub fn set_frontend_lag(&mut self, late: Option<Duration>, owes: Duration, lost: Duration) {
         self.told = late;
+        self.owes = owes;
         self.auto.set_in_frontend();
         self.lost_ns = lost.as_nanos() as u64;
     }
@@ -3544,7 +3553,7 @@ mod tests {
         let ms = Duration::from_millis;
         let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
         crate::hostio::take();
-        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO);
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, Duration::ZERO);
         crate::hostio::add(ms(300));
         pacer.end_cpu_frame(&mut cpu, 1000, ms(310), ms(1));
         assert_eq!(pacer.behind(&cpu.bus), ms(16));
@@ -3562,7 +3571,7 @@ mod tests {
         let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
         pacer.host.max = Some(20_000.0);
         let mut frame = |cpu: &mut crate::cpu::Cpu| {
-            pacer.set_frontend_lag(None, Duration::ZERO);
+            pacer.set_frontend_lag(None, Duration::ZERO, Duration::ZERO);
             pacer.end_cpu_frame(cpu, 0, Duration::ZERO, Duration::from_millis(1))
         };
         assert_eq!(frame(&mut cpu), None);
