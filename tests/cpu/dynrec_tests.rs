@@ -7982,8 +7982,11 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
 /// lose them (operands in the video memory, a store beside the block's
 /// code, an instruction its handler runs, sums the inline code doesn't
 /// have), after a jump within the block and after a #GP whose handler
-/// changes ST(0) in the middle of it. Every pass of a sequence's loop has
-/// other operands and saves the whole state.
+/// changes ST(0) in the middle of it. Among them the whole state is saved
+/// and loaded again (FNSAVE and FXSAVE), MMX instructions take the
+/// registers over, a register is emptied, more values are pushed than
+/// there are registers, and the tag word is stored. Every pass of a
+/// sequence's loop has other operands and saves the whole state.
 /// `FPU_SEQUENCES` sets how many sequences run, 150 by default.
 #[test]
 fn fpu_values_kept_through_random_sequences_are_the_handlers() {
@@ -7996,10 +7999,13 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
     let (input, output) = (0x11_0000u32, 0x20_0000u32);
     // A dword in the first chunk of the loop's code, written as data.
     let (body, beside) = (CODE + 0x210, CODE + 0x200);
-    let controls = [0x027Fu32, 0x007F, 0x0E7F, 0x0C7F, 0x037F, 0x077F, 0x0B7F];
+    // (The last one has the exceptions unmasked.)
+    let controls = [0x027Fu32, 0x007F, 0x0E7F, 0x0C7F, 0x037F, 0x077F, 0x0B7F, 0x0240];
+    // Room for a saved state, 16 bytes aligned.
+    let image = output + OUT * PASSES + 0x1000;
     for sequence in 0..sequences {
         let mut rng = SplitMix(0x5EC0_0000 ^ sequence);
-        let control = controls[rng.below(7) as usize];
+        let control = controls[rng.below(8) as usize];
         let operands: Vec<u8> = (0..PASSES)
             .flat_map(|_| {
                 let (x, y, single, int) = sum_operands(&mut rng);
@@ -8017,6 +8023,8 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
         let choices: Vec<[u64; 4]> = (0..60).map(|_| std::array::from_fn(|_| rng.next())).collect();
         let fault_at = rng.below(60) as usize;
         let (mut a, mut b) = twins(|rig| {
+            // (With MMX and FXSAVE.)
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
             rig.set_gdt(FREE, seg_desc(input, 0xFF, DATA_R0, 0x4));
             rig.handler(GP, 0, |a| {
                 a.add(esp, 4)?;
@@ -8061,6 +8069,53 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                     let to = edi + 112 + 8 * (m % 16) as i32;
                     let stores = [dword_ptr(to), dword_ptr(TEXT + 8 * (m % 16) as u32), dword_ptr(beside)];
                     let store = stores[if more % 4 == 0 { 1 + (more / 4 % 2) as usize } else { 0 }];
+                    // Now and then, what changes or stores all registers.
+                    match more >> 32 & 63 {
+                        0 | 1 => {
+                            a.fnsave(ptr(image))?;
+                            a.frstor(ptr(image))?;
+                        }
+                        2 | 3 => {
+                            a.fxsave(ptr(image))?;
+                            a.fmul_2(st0, sti)?;
+                            a.fxrstor(ptr(image))?;
+                        }
+                        4 | 5 => {
+                            a.fnsave(ptr(image))?;
+                            a.movq(mm1, qword_ptr(esi))?;
+                            a.paddd(mm1, qword_ptr(esi + 8))?;
+                            a.movq(qword_ptr(to), mm1)?;
+                            a.emms()?;
+                            a.frstor(ptr(image))?;
+                        }
+                        6 => {
+                            // The registers' low 64 bits are MMX's.
+                            a.movq(mm0, qword_ptr(esi))?;
+                            a.movq(qword_ptr(to), mm2)?;
+                        }
+                        7 => {
+                            a.emms()?;
+                            a.fld(single)?;
+                            a.fld(double)?;
+                            depth = 2;
+                        }
+                        8 | 9 => a.ffree(sti)?,
+                        10 => {
+                            // The last ones find no empty register.
+                            for _ in 0..9 {
+                                a.fld(single)?;
+                            }
+                            a.fmul_2(st0, sti)?;
+                            for _ in 0..9 {
+                                a.fstp(dword_ptr(to))?;
+                            }
+                        }
+                        11 | 12 => a.fnstenv(ptr(image + 0x400))?,
+                        13 => a.fnclex()?,
+                        _ => {}
+                    }
+                    let i = (of % depth) as usize;
+                    let sti = [st0, st1, st2, st3, st4, st5, st6, st7][i];
                     // Pushes while few registers are in use, pops while
                     // many are.
                     let op = match depth {
