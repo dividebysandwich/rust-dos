@@ -3703,12 +3703,7 @@ pub(crate) mod tests {
         let texture = |id: u32, noise: &mut dyn FnMut() -> u32| {
             let level = |l: u32| {
                 let side = 64 >> l;
-                let argb = (0..side * side).map(|_| noise() << 16 | noise()).collect();
-                Level {
-                    width: side,
-                    height: side,
-                    argb,
-                }
+                Level::of(side, side, |_| noise() << 16 | noise())
             };
             let levels = (0..7).map(level).collect();
             Command::Texture(Box::new(Texture { id, levels }))
@@ -5836,19 +5831,13 @@ pub(crate) mod tests {
         let t = test_context("Repeat");
         let gl = t.gl;
         // The first column and row red, the others blue.
-        let argb = (0..64)
-            .map(|i| match (i % 8, i / 8) {
-                (0, _) | (_, 0) => 0xFFFF_0000,
-                _ => 0xFF00_00FF,
-            })
-            .collect();
+        let level = Level::of(8, 8, |i| match (i % 8, i / 8) {
+            (0, _) | (_, 0) => 0xFFFF_0000,
+            _ => 0xFF00_00FF,
+        });
         let texture = Texture {
             id: 1,
-            levels: vec![Level {
-                width: 8,
-                height: 8,
-                argb,
-            }],
+            levels: vec![level],
         };
         let combine = (1 << 12) | (1 << 18) | (1 << 21) | (1 << 27);
         let unit = TexUnit {

@@ -392,7 +392,14 @@ impl Level {
     /// A level of `width` by `height` texels of the ARGB colour `argb`.
     #[cfg(test)]
     pub fn solid(width: u32, height: u32, argb: u32) -> Level {
-        let rgba = rgba_bytes(argb).repeat((width * height) as usize);
+        Level::of(width, height, |_| argb)
+    }
+
+    /// A level of `width` by `height` texels, texel `i` of the ARGB colour
+    /// `argb(i)`.
+    #[cfg(test)]
+    pub fn of(width: u32, height: u32, mut argb: impl FnMut(u32) -> u32) -> Level {
+        let rgba = (0..width * height).flat_map(|i| rgba_bytes(argb(i))).collect();
         Level {
             width,
             height,
