@@ -15,8 +15,9 @@
 //! second or third one of the display is late until it draws fewer. So it is
 //! judged at the lowest speed. If that didn't help either, the game is late
 //! for another reason, such as drawing that takes too long by itself, and the
-//! speed goes back to where it came from. Later tries look at the lowest
-//! speed first, ever more rarely.
+//! search has it back at its least speed. Later tries look at the lowest
+//! speed first, ever more rarely. A game that stays late at the lowest speed
+//! for long goes back up too, to see whether that is still less late.
 
 /// The windows (`WINDOW_NS`, half a second each) at one speed that are judged
 /// together. A frontend's lateness comes in pieces of 50 ms and more, so one
@@ -44,15 +45,17 @@ const CLIMB_MOST: f64 = 2.0;
 const CLIMBED: u32 = 8;
 /// The windows on time before the first step up, at which a speed counts as
 /// proven, and at the least speed before the search has it back: 10 s. Steps
-/// up that fail double the first, up to five minutes, and taking over again
-/// doubles the last.
+/// up that fail double the first, up to five minutes, and so does the last
+/// where the game is late again within twice that time.
 const HOLDS: u32 = 20;
 const LONGEST_WAIT: u32 = 600;
 /// The windows on time before the speed goes back up to a proven one.
 const RETURNS: u32 = 8;
-/// The windows before a lower speed is tried again where it didn't help, and
-/// the most that they double to: 15 s and ten minutes.
+/// The windows before a lower speed is tried again where it didn't help, those
+/// before the least one is while the game is late at the lowest, which can cost
+/// more, and the most that both double to: 15 s, a minute and ten minutes.
 const REST: u32 = 30;
+const STUCK: u32 = 120;
 const LONGEST_REST: u32 = 1200;
 
 /// What a measurement of a game in play showed.
@@ -96,14 +99,20 @@ pub struct LowSpeed {
     /// the least speed did, or more.
     proven: u32,
     held: bool,
-    /// The windows at the least speed before the search has it back.
+    /// The windows at the least speed before the search has it back, and
+    /// those since it had.
     hands_back: u32,
+    since: u32,
     /// The windows until a lower speed is tried again where it didn't help,
     /// and the next such rest.
     rest: u32,
     next_rest: u32,
     /// Whether the lowest speed is only looked at.
     looks: bool,
+    /// The windows late at the lowest speed, and those after which the least
+    /// one is tried again.
+    stuck: u32,
+    next_stuck: u32,
 }
 
 impl Default for LowSpeed {
@@ -123,9 +132,12 @@ impl Default for LowSpeed {
             proven: 0,
             held: false,
             hands_back: HOLDS,
+            since: u32::MAX,
             rest: 0,
             next_rest: REST,
             looks: false,
+            stuck: 0,
+            next_stuck: STUCK,
         }
     }
 }
@@ -158,7 +170,7 @@ impl LowSpeed {
         let (windows, took) = (self.windows, self.took / self.windows as f64);
         (self.windows, self.took) = (0, 0.0);
         if took > LATE {
-            self.late(seen, took)
+            self.late(seen, windows, took)
         } else {
             self.on_time(seen, windows)
         }
@@ -167,6 +179,7 @@ impl LowSpeed {
     /// At the search's speed: takes over once the game stays late at the
     /// least one.
     fn watch(&mut self, seen: Seen) -> Option<u32> {
+        self.since = self.since.saturating_add(seen.windows);
         self.kept = if seen.pace < KEPT_UP {
             0
         } else {
@@ -192,7 +205,12 @@ impl LowSpeed {
         if self.behind < TAKES_OVER {
             return None;
         }
-        let took = self.took / self.windows as f64;
+        let (windows, took) = (self.windows, self.took / self.windows as f64);
+        self.hands_back = if self.since < self.hands_back * 2 {
+            (self.hands_back * 2).min(LONGEST_WAIT)
+        } else {
+            HOLDS
+        };
         self.retry = HOLDS;
         self.proven = if std::mem::take(&mut self.held) {
             seen.least
@@ -201,10 +219,10 @@ impl LowSpeed {
         };
         (self.tried, self.behind) = (None, 0);
         self.go(seen.current);
-        self.late(seen, took)
+        self.late(seen, windows, took)
     }
 
-    fn late(&mut self, seen: Seen, took: f64) -> Option<u32> {
+    fn late(&mut self, seen: Seen, windows: u32, took: f64) -> Option<u32> {
         let at = seen.current;
         (self.climb, self.kept) = (CLIMB_STEP, 0);
         // More was too much: back to the speed before it.
@@ -216,19 +234,10 @@ impl LowSpeed {
             self.due = self.retry;
             return self.go(before);
         }
-        if self.rest > 0 {
-            return self.at;
+        if at <= seen.lowest {
+            return self.late_at_lowest(seen, windows, took);
         }
         let from = *self.from.get_or_insert((at, took));
-        if at <= seen.lowest && at < from.0 {
-            let helped = from.1 - took >= (from.1 - 1.0) * HELPS;
-            if !helped {
-                self.rest = self.next_rest;
-                self.next_rest = (self.next_rest * 2).min(LONGEST_REST);
-                return self.back_up(from.0, seen.least);
-            }
-            return self.looked(from.0);
-        }
         // It didn't help the last time: the lowest speed says whether it does
         // now.
         if self.next_rest > REST && from.0 == at {
@@ -244,13 +253,32 @@ impl LowSpeed {
         self.step(((at as f64 * share) as u32).max(seen.lowest))
     }
 
+    /// There is nothing lower: it helps, or the least speed is as good.
+    fn late_at_lowest(&mut self, seen: Seen, windows: u32, took: f64) -> Option<u32> {
+        let Some((speed, before)) = self.from.take() else {
+            // Another scene may have come since that was judged.
+            self.stuck += windows;
+            if self.stuck < self.next_stuck {
+                return self.at;
+            }
+            self.next_stuck = (self.next_stuck * 2).min(LONGEST_REST);
+            return self.give_up(seen);
+        };
+        if before - took >= (before - 1.0) * HELPS {
+            return self.looked(speed);
+        }
+        self.rest = self.next_rest;
+        self.next_rest = (self.next_rest * 2).min(LONGEST_REST);
+        self.give_up(seen)
+    }
+
     fn on_time(&mut self, seen: Seen, windows: u32) -> Option<u32> {
         if let Some((from, _)) = self.from
             && self.looks
         {
             return self.looked(from);
         }
-        (self.from, self.last) = (None, None);
+        (self.from, self.last, self.stuck) = (None, None, 0);
         self.next_rest = REST;
         let at = seen.current;
         self.kept += windows;
@@ -267,10 +295,9 @@ impl LowSpeed {
         }
         if at >= seen.least {
             if self.kept >= self.hands_back {
-                self.hands_back = (self.hands_back * 2).min(LONGEST_WAIT);
-                self.leave();
-                self.held = true;
-                return Some(seen.least);
+                (self.held, self.since) = (true, 0);
+                self.next_stuck = STUCK;
+                return self.give_up(seen);
             }
             return self.at;
         }
@@ -292,13 +319,11 @@ impl LowSpeed {
         self.go(from)
     }
 
-    /// Back to where the speed came from: `speed`, or the search at `least`.
-    fn back_up(&mut self, speed: u32, least: u32) -> Option<u32> {
-        self.go(speed);
-        if speed >= least {
-            self.leave();
-        }
-        Some(speed)
+    /// The search has the game back, at its least speed.
+    fn give_up(&mut self, seen: Seen) -> Option<u32> {
+        self.go(seen.least);
+        self.leave();
+        Some(seen.least)
     }
 
     fn leave(&mut self) {
@@ -314,6 +339,7 @@ impl LowSpeed {
 
     fn step(&mut self, speed: u32) -> Option<u32> {
         (self.windows, self.took, self.kept) = (0, 0.0, 0);
+        self.stuck = 0;
         self.at = Some(speed);
         self.at
     }
@@ -463,6 +489,42 @@ mod tests {
         let ran = device.plays(300, |_, _| 12.0);
         assert_eq!(device.low.at(), None, "{ran:?}");
         assert!(turns(&ran) == 0, "{ran:?}");
+    }
+
+    /// The game was in time at a low speed, and then its drawing alone takes
+    /// too long. It doesn't stay low for that, also not at the lowest speed,
+    /// and is at the least one for nearly all of the ten minutes.
+    #[test]
+    fn a_later_scene_that_a_lower_speed_does_not_help_goes_back_up() {
+        for holds_most in [12_000, 3_300] {
+            let mut device = Device::default();
+            device.plays(100, holds(PERIOD / 2.0, holds_most));
+            assert!(device.low.at().is_some());
+            let ran = device.plays(1200, |_, speed| 20.9 + 0.3 * speed as f64 / LEAST as f64);
+            let low = ran.iter().filter(|&&(speed, _)| speed < LEAST).count();
+            assert!(low <= 200, "{holds_most}: {low} {ran:?}");
+        }
+    }
+
+    /// The device can't even hold the lowest speed, which still helps. The
+    /// game stays there but for ever rarer tries.
+    #[test]
+    fn a_device_too_slow_for_the_lowest_speed_stays_there() {
+        let ran = Device::default().plays(1200, holds(PERIOD / 2.0, 1_500));
+        let low = ran.iter().filter(|&&(speed, _)| speed < LEAST).count();
+        assert!(low >= 1100, "{low}: {ran:?}");
+    }
+
+    /// A dip of 3 s each minute for half an hour: each time the search has
+    /// the game back long before the next one.
+    #[test]
+    fn dips_far_apart_do_not_keep_the_search_away() {
+        let mut device = Device::default();
+        for dip in 0..30 {
+            device.plays(114, |_, _| 12.0);
+            assert_eq!(device.low.at(), None, "{dip}");
+            device.plays(6, |_, _| 28.0);
+        }
     }
 
     /// Something else keeps the device busy for 3 s, in a game that held the

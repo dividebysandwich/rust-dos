@@ -660,6 +660,9 @@ const STATUS_READ_NS: f64 = 1200.0;
 /// tried (`AutoSpeed::start_from`): 4 s, twice what a limit of this run
 /// waits at first, since a game's start is lighter than its play.
 const RESUMED: u32 = 8;
+/// The windows that a game under the least speed (`LowSpeed`) reads for and
+/// still shows pictures, before it is a load, which gets more: 2 s.
+const READS_AS_IT_PLAYS: u32 = 4;
 /// The windows of play that count as the start of a game: 30 s. Its menu is
 /// lighter than its play, and takes the speed past what that needs, or a
 /// range starts at its ideal (`start_too_fast`).
@@ -2376,6 +2379,8 @@ pub struct AutoSpeed {
     /// speed under the least one that a late game gets there.
     in_frontend: bool,
     low: LowSpeed,
+    /// The windows in a row that loaded and showed pictures while it had one.
+    low_reads: u32,
     /// When the last step of a start too fast was, how late the last frame
     /// left the host and when that was, and what each of the last ones added
     /// to how much emulated time, with how much work.
@@ -2510,6 +2515,7 @@ impl AutoSpeed {
             begun: (0, 0),
             in_frontend: false,
             low: LowSpeed::default(),
+            low_reads: 0,
             start_cut: 0,
             start_ran: 0,
             start_to: None,
@@ -3458,7 +3464,17 @@ impl AutoSpeed {
     /// (`LowSpeed`), or None where the search decides: it has the loads, and
     /// a range's minimum is the player's.
     fn low_speed(&mut self, current: u32, m: &Measurement, protected: bool) -> Option<u32> {
-        let plays = m.io < LOADS && (m.fps.is_some() || self.drawing);
+        let shows = m.fps.is_some() || self.drawing;
+        let plays = m.io < LOADS && shows;
+        // A game that reads now and then as it plays stays at its speed.
+        self.low_reads = if plays { 0 } else { self.low_reads + self.windows };
+        if shows
+            && (1..=READS_AS_IT_PLAYS).contains(&self.low_reads)
+            && let Some(at) = self.low.at()
+        {
+            self.flat_out = false;
+            return Some(at);
+        }
         if !self.in_frontend || self.range.is_some() || !plays || self.since_reset < FRESH {
             return None;
         }
@@ -3473,6 +3489,7 @@ impl AutoSpeed {
         });
         if next.is_some() {
             self.flat_out = false;
+            self.begun.0 = (self.begun.0 + self.windows).min(STARTS);
         }
         if was.is_some() && self.low.at().is_none() {
             // The search goes on from the least speed, and what it knew was
@@ -3784,9 +3801,17 @@ impl AutoSpeed {
     /// boost lasts, still get all the host has (#1820), but for an old
     /// program (`old_top`).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
-        let next = self
-            .low_speed(current, m, protected)
-            .unwrap_or_else(|| self.search(current, m, protected, host_max));
+        let next = match self.low_speed(current, m, protected) {
+            Some(next) => next,
+            None => {
+                let next = self.search(current, m, protected, host_max);
+                // A load has at least the search's speed.
+                match self.low.at() {
+                    Some(_) => next.max(self.least(protected, 0)),
+                    None => next,
+                }
+            }
+        };
         self.real_top(m, protected).map_or(next, |most| next.min(most))
     }
 
@@ -5386,6 +5411,17 @@ mod tests {
             let load = Measurement { io: 1e6, ..plays(0) }.with_fps(None);
             let speed = auto.decide(ran[99].0, &load, true, 90_000);
             assert!(speed >= PROTECTED_LEAST, "{speed}");
+            // Also one that shows a picture now and then, after 2 s.
+            let load = Measurement { io: 1e6, ..plays(0) };
+            let mut now = low.unwrap();
+            let mut went = Vec::new();
+            for _ in 0..8 {
+                now = auto.decide(now, &load, true, 90_000);
+                went.push(now);
+            }
+            assert!(went[..4].iter().all(|&at| Some(at) == low), "{went:?}");
+            assert!(went[4..].iter().all(|&at| at >= PROTECTED_LEAST), "{went:?}");
+            let speed = now;
             let back = Measurement { pace: 0.8, ..plays(0) };
             assert_eq!(Some(auto.decide(speed, &back, true, host_max)), low);
         }
