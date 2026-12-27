@@ -1219,19 +1219,18 @@ impl Core {
         // first port's with the right stick as the mouse if `analog_mouse`
         // says so, unless direct touch replaces that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let game = self.m.pad_mapping();
         let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
         for port in 0..2 {
-            let wanted = match (plays[port], port, game) {
+            let wanted = match (plays[port], port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
                 (PadPlay::Mapping, 0, Some(mapping)) => Some(mapping),
                 _ => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
             };
             if wanted != self.padmaps[port].as_ref().map(|m| m.mapping()) {
-                if let Some(mut old) = self.padmaps[port].take() {
+                let new = wanted.cloned().map(rust_dos::padmap::PadMapper::new);
+                if let Some(mut old) = std::mem::replace(&mut self.padmaps[port], new) {
                     old.release(&mut self.m.cpu.bus);
                 }
-                self.padmaps[port] = wanted.cloned().map(rust_dos::padmap::PadMapper::new);
             }
         }
         self.wheel_view = None;
