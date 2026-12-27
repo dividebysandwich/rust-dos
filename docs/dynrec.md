@@ -182,7 +182,9 @@ Each block's prologue checks three things:
    something else in its chunks was written, or only its watched bytes
    (see [Poked code](#poked-code)).
 
-If any check fails, the block stops before its first instruction.
+A block translated for one stack top of the FPU checks that as well (see
+[The FPU](#the-fpu)). If any check fails, the block stops before
+its first instruction.
 
 Other exactness rules:
 
