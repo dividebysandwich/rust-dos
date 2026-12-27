@@ -120,12 +120,11 @@
 # pentium_iii with machine=svga_toadforce.
 #cpu=486
 # What runs the programs' instructions:
-#   auto     the interpreter, and the dynamic recompiler for a program
-#            from when it switches to protected mode until it ends (the
-#            default, as in DOSBox)
+#   auto     the dynamic recompiler where it can run, else the
+#            interpreter (the default). With cycles=max, real-mode
+#            programs get no more than 200000: some fail at more
 #   dynamic  the dynamic recompiler, which translates the programs' code
-#            into the host's and runs protected-mode games several times
-#            faster
+#            into the host's and runs it several times faster
 #   normal   the interpreter
 # Both run programs exactly the same way. The recompiler needs an x86-64
 # or ARM64 host; on others the interpreter runs everything. --core

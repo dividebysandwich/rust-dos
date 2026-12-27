@@ -2,7 +2,7 @@
 //! the recompiler side by side (tests/dyndiff), which must agree after
 //! every batch: code that rewrites the block it is in, faults in the
 //! middle of a block, interrupt shadows, the timer deadline, a full code
-//! memory, and `core=auto`'s switching.
+//! memory, and `core=auto` in real mode.
 
 use crate::dyndiff;
 use crate::pmrig;
@@ -2752,80 +2752,39 @@ fn a_full_code_memory_starts_over() {
 }
 
 #[test]
-fn auto_uses_the_recompiler_from_protected_mode_until_the_program_ends() {
+fn the_shell_starts_over_in_real_mode_after_a_protected_mode_program() {
     let mut rig = Rig::new();
-    rig.cpu.core = CoreMode::Auto;
-    assert!(!rig.cpu.dynamic_active(), "real mode starts on the interpreter");
-    rig.load(CODE, &asm32(CODE, |a| {
-        a.xor(eax, eax)?;
-        a.mov(ecx, 1000u32)?;
-        let mut top = a.create_label();
-        a.set_label(&mut top)?;
-        a.inc(eax)?;
-        a.dec(ecx)?;
-        a.jnz(top)?;
-        a.hlt()
-    }));
+    rig.load(CODE, &asm32(CODE, |a| a.hlt()));
     rig.enter_pm();
-    assert_eq!(rig.cpu.dynamic_active(), AVAILABLE, "on the recompiler once in protected mode");
-    rig.run_batched_to_halt();
-    assert_eq!(rig.cpu.eax(), 1000);
-    if AVAILABLE {
-        assert!(rig.cpu.dynrec.stats().runs > 0);
-    }
-    // The program ends: back to the shell, on the interpreter.
+    assert!(rig.cpu.pm_latched);
     rig.cpu.load_shell();
-    assert!(!rig.cpu.dynamic_active());
+    assert!(!rig.cpu.pm_latched, "`cycles` treats what runs next as a real-mode program");
 }
 
 #[test]
-fn auto_uses_the_recompiler_in_big_real_mode_a_program_before_set_up() {
-    // A program switches to protected mode, where the rig loads the data
-    // segments with 4 GB limits, switches back to real mode, which keeps
-    // them ("big real mode"), and ends. The next program runs in real
-    // mode with those limits without switching itself, as Ultima VII's
-    // U7.EXE does after MAINMENU.EXE, and reads and writes above 1 MB
-    // through DS = 0: it runs on the recompiler too.
-    const PM16: u32 = 0x8000;
+fn auto_runs_real_mode_programs_on_the_recompiler() {
     const REAL: u32 = 0x9000;
-    let mut rig = Rig::new();
-    rig.cpu.core = CoreMode::Auto;
-    rig.load(CODE, &asm32(CODE, |a| {
-        a.db(&[0xEA])?;
-        a.dd(&[PM16])?;
-        a.dw(&[CODE16])
-    }));
-    rig.load(PM16, &asm16(PM16, |a| {
-        a.mov(eax, cr0)?;
-        a.and(eax, 0xFFFF_FFFEu32 as i32)?;
-        a.mov(cr0, eax)?;
-        a.db(&[0xEA])?;
-        a.dw(&[0, (REAL >> 4) as u16])
-    }));
-    rig.load(REAL, &asm16(0, |a| a.hlt()));
-    rig.enter_pm();
-    rig.run_batched_to_halt();
-    assert!(!rig.cpu.pe(), "back in real mode");
-    // The program ends (`Cpu::restore_context`), and the limits stay.
-    rig.cpu.pm_latched = false;
-    assert_eq!(rig.cpu.dynamic_active(), AVAILABLE, "big real mode runs on the recompiler");
-    rig.load(REAL + 0x100, &asm16(0x100, |a| {
-        let mut top = a.create_label();
-        a.xor(ax, ax)?;
-        a.mov(ds, ax)?;
-        a.mov(ebx, 0x20_0000u32)?;
-        a.mov(cx, 1000)?;
-        a.set_label(&mut top)?;
-        a.add(word_ptr(ebx), cx)?;
-        a.loop_(top)?;
-        a.hlt()
-    }));
-    rig.cpu.set_ip(0x100);
-    rig.run_batched_to_halt();
-    assert_eq!(rig.cpu.bus.read_16(0x20_0000), (500_500 % 65_536) as u16);
-    if AVAILABLE {
-        assert!(rig.cpu.dynrec.stats().runs > 0, "{:?}", rig.cpu.dynrec.stats());
-    }
+    let run = |core| {
+        let mut rig = Rig::new();
+        rig.cpu.core = core;
+        rig.load(REAL, &asm16(0, |a| {
+            let mut top = a.create_label();
+            a.xor(ax, ax)?;
+            a.mov(cx, 1000)?;
+            a.set_label(&mut top)?;
+            a.add(ax, cx)?;
+            a.loop_(top)?;
+            a.hlt()
+        }));
+        rig.cpu.set_cs((REAL >> 4) as u16);
+        rig.cpu.set_ip(0);
+        assert!(!rig.cpu.pe());
+        rig.run_batched_to_halt();
+        assert_eq!(rig.cpu.ax(), (500_500 % 65_536) as u16);
+        rig.cpu.dynrec.stats().executed
+    };
+    assert_eq!(run(CoreMode::Normal), 0);
+    assert_eq!(run(CoreMode::Auto) > 0, rust_dos::dynrec::usable());
 }
 
 #[test]

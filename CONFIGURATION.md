@@ -2140,6 +2140,11 @@ order.
     real-mode program with no frames to go by, which is also the least
     `auto` goes down to.
   * `max` runs everything as fast as the host keeps up with in real time.
+    With `core=auto`, real-mode programs get no more than 200000: from
+    about 330000, programs that time a delay loop, as those written in
+    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
+    such limit, and neither have programs that address memory above 1 MB
+    straight from real mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2186,14 +2191,17 @@ order.
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
   16000 on a 386. At more, a game that counts the timer ticks each pass of
   its main loop takes can count none, and Ultimate Domain then divides by
-  zero. The Pentium and later models run more than hosts do, and have no
-  such limit. A fixed speed or `max` runs at what it says, past that too,
-  and the log says once when it does in real mode.
+  zero. The Pentium and later models ran far more and have no such limit.
+  The recompiler never gives a real-mode program more than 200000 at `auto`,
+  with `core=dynamic` too (see `max` above for the reason). A fixed speed or
+  `max` runs at what it says, past that too, and the log says once when it
+  does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
-  DOSBox's `cycles=auto`, and at max while it reads or writes its drives
-  (loading), unless it would sit halted for 30% of the time or more at the
+  DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
+  runs at max, with the recompiler up to 200000 as at `max`. It stays at
+  3000 where it would sit halted for 30% of the time or more at the
   real-mode speed, as a game playing speech from its CD does. A
   protected-mode one runs at max while it reads and writes (loading,
   computing), and otherwise goes down to 20000, a 486's speed, or a quarter
@@ -2293,18 +2301,16 @@ order.
   `cpu` line, or press Delete on the processor in the settings window, to
   have the card's default. A save state keeps the processor it was saved
   with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
-* `core` is what runs the programs' instructions: `auto` (the default)
-  runs the interpreter, and the dynamic recompiler for a program from the
-  moment it switches to protected mode until it ends, as DOSBox's
-  `core=auto` does, and for one that runs in real mode with segment
-  limits above 64 KB ("big real mode", which Ultima VII runs in);
-  `dynamic` always runs the recompiler, and `normal` the interpreter.
-  The recompiler translates blocks of the program's code into the host's
-  own and runs CPU-bound code several times faster. Both run programs
-  exactly the same way, instruction for instruction, so there is no need
-  to switch back for a game that misbehaves. The recompiler needs an
+* `core` is what runs the programs' instructions: `auto` (the default) and
+  `dynamic` the dynamic recompiler, and `normal` the interpreter. The
+  recompiler translates blocks of the program's code into the host's own
+  and runs CPU-bound code several times faster. Both run programs exactly
+  the same way, instruction for instruction, so there is no need to switch
+  to the interpreter for a game that misbehaves. The recompiler needs an
   x86-64 or ARM64 host; on others and in the browser the interpreter runs
-  everything. `--core` overrides it. See [docs/dynrec.md](docs/dynrec.md).
+  everything, as `auto` has it do on a device that doesn't let programs
+  make code of their own (iOS). `--core` overrides it. See
+  [docs/dynrec.md](docs/dynrec.md).
 * `fpu` is how the FPU adds and subtracts: `exact` (the default) as a real
   387 does, or `fast` on the host's 64-bit doubles, as it multiplies and
   divides anyway. `exact` rounds every sum once to the precision the control

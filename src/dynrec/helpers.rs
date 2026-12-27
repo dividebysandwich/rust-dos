@@ -1076,7 +1076,6 @@ fn call_goes_on(cpu: &Cpu, ctx: &JitCtx) -> bool {
         && !cpu.irq_shadow
         && !cpu.get_cpu_flag(crate::cpu::CpuFlags::TF)
         && !cpu.code_breakpoints()
-        && cpu.dynamic_active()
 }
 
 /// `jit_far_ret`'s result where the instruction's handler runs it.
