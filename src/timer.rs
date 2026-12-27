@@ -12,7 +12,7 @@
 
 use crate::autospeed::{AutoSpeed, Backlog};
 use crate::bus::Bus;
-use crate::savestate::{Reader, Result, State, Writer};
+use crate::savestate::{Reader, State, Writer};
 use crate::soundguard::SoundGuard;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
@@ -211,7 +211,7 @@ impl State for Tsc {
         self.hz.map(NonZeroU64::get).save(w);
     }
 
-    fn load(&mut self, r: &mut Reader) -> Result<()> {
+    fn load(&mut self, r: &mut Reader) -> crate::savestate::Result<()> {
         self.base.load(r)?;
         self.icount.load(r)?;
         let mut hz: Option<u64> = None;
