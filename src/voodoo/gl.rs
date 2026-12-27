@@ -1061,7 +1061,7 @@ impl VoodooGl {
             }
         };
         if made.reads.is_some() {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             made.read_problem = made.check_reads(gl).err();
             if made.read_problem.is_some() {
                 // What the driver refused left its errors queued, where the
