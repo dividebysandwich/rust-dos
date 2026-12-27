@@ -2308,6 +2308,8 @@ pub struct AutoSpeed {
     /// `TOO_SLOW`, and the speed the host ran in them, smoothed. The host
     /// is told of once (`too_slow`), and then None counts no more.
     short: Option<(u32, f64)>,
+    /// The pictures that the last frame left counted, of every kind.
+    pictures: u64,
     pub(crate) too_slow: Option<(u32, u32)>,
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
@@ -2415,6 +2417,7 @@ impl AutoSpeed {
             range: None,
             played: Played::default(),
             short: Some((0, 0.0)),
+            pictures: 0,
             too_slow: None,
             real_most: None,
             code386: 0,
@@ -2894,7 +2897,12 @@ impl AutoSpeed {
         // In a range too (`in_range`).
         let writes = protected && self.range.is_none();
         let worked = if writes { self.output.1 } else { self.io.1 };
-        let done = now.ns.saturating_sub(worked) >= WORK_DONE_NS;
+        // A picture tells a game that streams its level as it plays from a
+        // load, and ends a range's boost at once: a measurement would run
+        // the first half a second of play past the ideal.
+        let pictures = now.flips + now.presents + now.bursts + now.copies;
+        let drew = std::mem::replace(&mut self.pictures, pictures) != pictures;
+        let done = now.ns.saturating_sub(worked) >= WORK_DONE_NS || drew && self.range.is_some();
         let current = self.speed(bus);
         if let Some(before) = self.work_return().filter(|_| done) {
             return self.work_done(before, now.ns, current);
@@ -6789,6 +6797,33 @@ mod tests {
         assert_eq!(auto.decide(PROTECTED_LEAST, &loading, true, HOST), HOST);
         assert_eq!(auto.update(bus, true, HOST, 0), None);
         assert_eq!(auto.work_return(), Some(PROTECTED_LEAST));
+    }
+
+    /// A game that reads its level as it plays, at twice what a load reads.
+    /// Its first picture after a load ends the load's speed with that
+    /// frame, and it stays at the ideal from then on.
+    #[test]
+    fn a_game_that_streams_its_level_stays_at_the_ideal() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = ranged(10_000, 60_000);
+        bus.set_cycles_per_ms(60_000);
+        let mut frame = |auto: &mut AutoSpeed, draws: bool| {
+            let speed = bus.clock.cycles_per_ms();
+            bus.clock.icount += speed as u64 * 1000 / 60;
+            bus.activity.io_bytes += (2.0 * LOADS / 60.0) as u64;
+            if draws {
+                bus.activity.swapped(1);
+            }
+            if let Some(next) = auto.update(bus, true, HOST, 0) {
+                bus.set_cycles_per_ms(next);
+            }
+            bus.clock.cycles_per_ms()
+        };
+        let load: Vec<u32> = (0..240).map(|_| frame(&mut auto, false)).collect();
+        assert_eq!(load[239], HOST, "{load:?}");
+        let play: Vec<u32> = (0..600).map(|n| frame(&mut auto, n % 4 == 0)).collect();
+        assert!(play.iter().all(|&speed| speed == 60_000), "{play:?}");
     }
 
     #[test]
