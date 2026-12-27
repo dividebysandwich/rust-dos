@@ -1993,8 +1993,7 @@ const MEASURING_NS: u64 = 500_000_000;
 const MEASURING_WAITS: std::ops::Range<f64> = 0.02..0.9;
 /// How long `max` holds the speed for one.
 const HOLD_NS: u64 = 1_000_000_000;
-/// The host's measurements this close to the speed don't end the hold, nor
-/// does a single one further off.
+/// The host's measurements this close to the speed don't end the hold.
 const HOLD_WITHIN: f64 = 0.1;
 
 /// Finds a program that measures the processor, so that `max` can hold the
@@ -2020,9 +2019,6 @@ struct Measuring {
     sum: f64,
     samples: u32,
     held_since: u64,
-    /// Which way the last measurement was more than `HOLD_WITHIN` off the
-    /// speed: 1 or -1, or 0 for one that wasn't.
-    far: f64,
 }
 
 impl Measuring {
@@ -2054,19 +2050,11 @@ impl Measuring {
     /// The speed for `max` to go to from `current` where the host's
     /// measurement asks for `ideal`: `ideal`, or `current` while it is held
     /// still, and the average of the measurements at the end of the hold.
-    /// Two measurements in a row that say the host is much slower, or much
-    /// faster, end the hold. One alone may be a hiccup of the host, which
-    /// would spoil the program's count for nothing.
+    /// One measurement that says the host is much slower or faster ends the
+    /// hold. Waiting for a second one made half as many frames again run
+    /// late in a model of the program's loop, which ended no sooner.
     fn steady(&mut self, ideal: f64, current: f64, now: u64) -> f64 {
-        let off = ideal / current - 1.0;
-        let far = if off.abs() > HOLD_WITHIN {
-            off.signum()
-        } else {
-            0.0
-        };
-        let again = far != 0.0 && far == self.far;
-        self.far = far;
-        if !self.found || again {
+        if !self.found || (ideal / current - 1.0).abs() > HOLD_WITHIN {
             self.samples = 0;
             return ideal;
         }
@@ -4431,11 +4419,7 @@ mod tests {
             ..Measuring::default()
         };
         assert_eq!(measuring.steady(790_000.0, 800_000.0, 0), 800_000.0);
-        // One slow frame, or one each way, may be a hiccup.
-        assert_eq!(measuring.steady(400_000.0, 800_000.0, 16), 800_000.0);
-        assert_eq!(measuring.steady(1_000_000.0, 800_000.0, 20), 800_000.0);
-        assert_eq!(measuring.steady(400_000.0, 800_000.0, 24), 800_000.0);
-        assert_eq!(measuring.steady(400_000.0, 800_000.0, 28), 400_000.0);
+        assert_eq!(measuring.steady(400_000.0, 800_000.0, 16), 400_000.0);
         // The hold after it counts from its own start.
         let late = HOLD_NS + 32;
         assert_eq!(measuring.steady(730_000.0, 720_000.0, late), 720_000.0);
