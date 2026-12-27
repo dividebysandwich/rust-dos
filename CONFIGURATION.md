@@ -3028,12 +3028,12 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`), once you have
   [agreed](#before-rust-dos-goes-online). The request has Rust-DOS's name
-  and version and the time. A newer version shows in a
-  notification over the picture and in a line under the box above the
-  first DOS prompt. When the answer is slow to come, the line names the
-  version the last check found, and the notification follows once the
-  answer is in. `true` (the default), `false` (the default in a Linux
-  distribution's package, which the distribution updates), or `never`.
+  and version and the time. A newer version shows in a notification over
+  the picture and in a line under the box above the first DOS prompt. When
+  the answer is slow to come, the line names the version the last check
+  found, and the notification follows once the answer is in. `true` (the
+  default), `false` (the default in a Linux distribution's package, which
+  the distribution updates), or `never`.
   Deterministic mode and the debug server never check, and a game's
   profile can turn the check off for its own start. `never` is for a
   copy shipped with a game and kept at one version: the check is off, the
