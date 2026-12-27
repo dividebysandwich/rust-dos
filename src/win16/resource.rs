@@ -17,7 +17,7 @@ use rust_dos_ne as ne;
 use rust_dos_pe as pe;
 
 /// The resource types whose 32-bit forms differ.
-const RT_MENU: u16 = 4;
+pub(super) const RT_MENU: u16 = 4;
 const RT_DIALOG: u16 = 5;
 const RT_STRING: u16 = 6;
 const RT_ACCELERATOR: u16 = 9;
@@ -419,29 +419,75 @@ const MF_END: u16 = 0x0080;
 /// between itself and the first item (`offset` of the Windows SDK's
 /// MENUITEMTEMPLATEHEADER), which the 32-bit form leaves out.
 pub fn menu32(page: CodePage, bytes: &[u8]) -> Vec<u8> {
+    menu32_texts(page, bytes).0
+}
+
+/// `menu32`, and where the text of each item is in the 16-bit template, in
+/// the items' order there: None for an empty one.
+pub fn menu32_texts(page: CodePage, bytes: &[u8]) -> (Vec<u8>, Vec<Option<u16>>) {
     let mut r = Reader { bytes, at: 0 };
     let mut w = Writer(Vec::new(), page);
+    let mut texts = Vec::new();
     let (version, offset) = (r.u16(), r.u16());
     w.u16(version);
-    w.u16(0);
     r.at += offset as usize;
-    menu_items(&mut r, &mut w, 0);
-    w.0
+    if version == 1 {
+        // A MENUEX template's header has the bar's help id too.
+        w.u16(4);
+        w.u32(0);
+        menu_items_ex(&mut r, &mut w, &mut texts, 0);
+    } else {
+        w.u16(0);
+        menu_items(&mut r, &mut w, &mut texts, 0);
+    }
+    (w.0, texts)
+}
+
+/// An item's text, whose place goes to `texts`.
+fn menu_text(r: &mut Reader, w: &mut Writer, texts: &mut Vec<Option<u16>>) {
+    let at = r.at as u16;
+    let text = r.sz().to_vec();
+    texts.push((!text.is_empty()).then_some(at));
+    w.wsz(&text);
 }
 
 /// A menu's items, to the one with MF_END, each popup's own items after
 /// it.
-fn menu_items(r: &mut Reader, w: &mut Writer, depth: u32) {
+fn menu_items(r: &mut Reader, w: &mut Writer, texts: &mut Vec<Option<u16>>, depth: u32) {
     while !r.done() {
         let flags = r.u16();
         w.u16(flags);
         if flags & MF_POPUP == 0 {
             w.u16(r.u16());
         }
-        let text = r.sz().to_vec();
-        w.wsz(&text);
+        menu_text(r, w, texts);
         if flags & MF_POPUP != 0 && depth < 16 {
-            menu_items(r, w, depth + 1);
+            menu_items(r, w, texts, depth + 1);
+        }
+        if flags & MF_END != 0 {
+            return;
+        }
+    }
+}
+
+/// `menu_items` for a MENUEX template. A 16-bit item has its type and its
+/// state in doublewords, its id in a word and a byte of flags (1 for a
+/// popup, MF_END), with nothing aligned
+/// (fixtures/probe-menu-template-data).
+fn menu_items_ex(r: &mut Reader, w: &mut Writer, texts: &mut Vec<Option<u16>>, depth: u32) {
+    while !r.done() {
+        let (kind, state, id, flags) = (r.u32(), r.u32(), r.u16(), r.u8() as u16);
+        w.u32(kind);
+        w.u32(state);
+        w.u32(id as u32);
+        w.u16(flags);
+        menu_text(r, w, texts);
+        w.0.resize(w.0.len().next_multiple_of(4), 0);
+        if flags & 1 != 0 {
+            w.u32(r.u32());
+            if depth < 16 {
+                menu_items_ex(r, w, texts, depth + 1);
+            }
         }
         if flags & MF_END != 0 {
             return;

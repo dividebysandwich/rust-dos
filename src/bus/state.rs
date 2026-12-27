@@ -38,7 +38,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 254;
+const WIN32_VERSION: u16 = 255;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -194,12 +194,15 @@ const WIN32_VERSION: u16 = 254;
 /// The system palette's entries that a palette has on the screen, and
 /// whether they still hold, are missing through 253
 /// (`gdi32::palette::SCREEN_SAVED`).
+/// The 16-bit module that a font file added holds is missing through 254
+/// (`gdi32::fnt::MODULE_SAVED`), and so is the height of each window's menu
+/// bar (`user32::window::BAR_ROOM_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 113] = [
+const WIN32_LOADS: [u16; 114] = [
     136,
     137,
     138,
@@ -312,6 +315,7 @@ const WIN32_LOADS: [u16; 113] = [
     251,
     252,
     253,
+    254,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1809,6 +1813,7 @@ mod tests {
         (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
         (253, 0xEA4C_DEEA_2C2B_7062), // Retained Mode's user visuals and loaded textures
         (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
+        (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
