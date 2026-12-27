@@ -1774,7 +1774,9 @@ impl Pacer {
                     // moves the anchor until it resumes.
                     if self.ran {
                         let lag = self.backlog.frame(behind_ns, self.lost_ns, current);
-                        if let Some(cut) = self.auto.falling_behind(bus, lag) {
+                        let cut = self.auto.falling_behind(bus, lag);
+                        let start = self.auto.start_too_fast(bus, lag, host_max);
+                        if let Some(cut) = start.or(cut) {
                             return Some(cut);
                         }
                     }
