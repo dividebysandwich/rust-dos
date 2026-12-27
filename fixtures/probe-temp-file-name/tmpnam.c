@@ -144,6 +144,51 @@ static void create_files(void)
     old_opens("C:\\TMPNAM\\D.DLL");
 }
 
+/* CopyFileA onto B.TMP, logged with its error. */
+static void copy_onto(const char *what)
+{
+    BOOL ok;
+    DWORD e;
+    SetLastError(0xBEEF);
+    ok = CopyFileA(DIR "\\S.TMP", DIR "\\B.TMP", FALSE);
+    e = GetLastError();
+    put("CopyFileA onto a file %s: %s err %u\r\n", what, ok ? "copies" : "fails", e);
+}
+
+/* What shares the rules above: a DLL loaded as data alone, and
+   CopyFileA's opening of its target. */
+static void others(void)
+{
+    HANDLE h;
+    HMODULE dll;
+
+    /* Windows 98 doesn't load D.DLL as data, so a DLL of its own is used
+       as well. */
+    SetLastError(0xBEEF);
+    dll = LoadLibraryExA("C:\\TMPNAM\\D2.DLL", 0, LOAD_LIBRARY_AS_DATAFILE);
+    put("a copy of D.DLL loaded as data %d err %u\r\n", dll != 0, GetLastError());
+    put("VERSION.DLL copied %d\r\n",
+        CopyFileA("C:\\WINDOWS\\SYSTEM\\VERSION.DLL", "C:\\TMPNAM\\E.DLL", FALSE));
+    SetLastError(0xBEEF);
+    dll = LoadLibraryExA("C:\\TMPNAM\\E.DLL", 0, LOAD_LIBRARY_AS_DATAFILE);
+    put("E.DLL loaded as data %d err %u\r\n", dll != 0, GetLastError());
+    each_open("the file of a DLL loaded as data", "C:\\TMPNAM\\E.DLL");
+    CloseHandle(CreateFileA(DIR "\\S.TMP", GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0));
+    CloseHandle(CreateFileA(DIR "\\B.TMP", GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0));
+    copy_onto("that is closed");
+    DeleteFileA(DIR "\\B.TMP");
+    copy_onto("that isn't there");
+    h = CreateFileA(DIR "\\B.TMP", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+    copy_onto("held open for reading, share 0");
+    CloseHandle(h);
+    SetFileAttributesA(DIR "\\B.TMP", FILE_ATTRIBUTE_READONLY);
+    copy_onto("that is closed, read-only");
+    h = CreateFileA(DIR "\\B.TMP", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+    put("B.TMP opened %d\r\n", h != INVALID_HANDLE_VALUE);
+    copy_onto("read-only, held open for reading, share 0");
+    CloseHandle(h);
+}
+
 /* GetTempFileNameA with 0 CALLS times in a row, with each file held open
    (no sharing) before the next call when `hold`, then what came of it. */
 static void names(const char *prefix, int hold)
@@ -246,6 +291,7 @@ void WINAPI start(void)
     put("version %08X\r\n", GetVersion());
     CreateDirectoryA(DIR, 0);
     create_files();
+    others();
     given();
     names("HLD", 1);
     names("CLO", 0);

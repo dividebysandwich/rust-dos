@@ -1302,6 +1302,10 @@ pub(super) fn copy_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let done = copy_path(cpu, &from, &to, args[2] != 0);
     note_copy(cpu, &from, &to, done);
+    if done.is_ok() {
+        // Windows 98 SE clears it (fixtures/probe-temp-file-name).
+        set_error(cpu, 0);
+    }
     Some(result(cpu, done))
 }
 
