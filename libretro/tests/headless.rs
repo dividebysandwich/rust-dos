@@ -828,6 +828,41 @@ fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
     stop();
 }
 
+/// A drag, as a selection box needs it: the program sees the button go
+/// down where the finger did, and the pointer where the finger went.
+/// Without it, the pointer stayed where the finger came down.
+#[test]
+fn a_program_sees_a_finger_drag() {
+    let dir = scratch("direct-touch-drag");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, down: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // The places that the program sees with the button down.
+    let mut seen = Vec::new();
+    for i in 0..40i16 {
+        finger(-20000 + 1000 * i, 1);
+        run(1);
+        let (buttons, x, _) = mouse_seen();
+        if buttons != 0 && seen.last() != Some(&x) {
+            seen.push(x);
+        }
+    }
+    finger(0, 0);
+    run(15);
+    let on = |v: i32| (v + 32767) * 640 / 65534;
+    assert!((seen[0] - on(-20000)).abs() <= 8, "{seen:?}");
+    assert!(seen.len() > 5 && seen.is_sorted(), "{seen:?}");
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!((x - on(19000)).abs() <= 8, "ended at {x}");
+    stop();
+}
+
 /// RetroArch on Android reports a finger that slides in from the black
 /// border as pressed once it is in the picture, and that clicked at the
 /// picture's edge.
