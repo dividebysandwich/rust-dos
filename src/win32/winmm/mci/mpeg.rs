@@ -629,6 +629,36 @@ pub(super) mod tests {
         assert!((6000..10000).contains(&loud), "{loud}");
     }
 
+    /// A damaged or cut-off stream gives the pictures it can, or none, and
+    /// the decoder neither panics nor goes on for ever.
+    #[test]
+    fn a_damaged_stream_doesnt_stop_the_program() {
+        let whole = video();
+        let play = |d: &[u8]| {
+            let Ok(m) = parse(d) else { return };
+            if let Kind::Mpeg(v) = &m.video {
+                let mut p = Pictures::default();
+                for n in 0..m.frames + 1 {
+                    p.frame(v, n);
+                }
+            }
+        };
+        for cut in 0..whole.len() {
+            play(&whole[..cut]);
+        }
+        let mut seed = 0x1234_5678u32;
+        for _ in 0..3000 {
+            let mut d = whole.clone();
+            for _ in 0..1 + seed % 4 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // Past the sequence header, whose sizes are checked.
+                let at = 12 + (seed >> 8) as usize % (d.len() - 12);
+                d[at] = seed as u8;
+            }
+            play(&d);
+        }
+    }
+
     #[test]
     fn frames_decode_in_order_and_after_a_seek_back() {
         let m = parse(&video()).unwrap();
