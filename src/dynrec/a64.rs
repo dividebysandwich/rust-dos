@@ -632,7 +632,8 @@ fn bus_time(ops: &mut Asm, slot: usize) {
 /// does; a routine of the trampoline's that translated code calls with
 /// the physical registers a, b and dst in W0-W2 (8 for the double in
 /// D16), which returns W0 = 0 and the sum's double in X7, or W0 = 1 with
-/// nothing changed for the handler's code. X0-X15, X17 and D17-D21 are changed.
+/// nothing changed for the handler's code. X0-X15, X17 and D17-D21 are
+/// changed.
 fn fpu_addsub(ops: &mut Asm) {
     let slow = ops.new_dynamic_label();
     dynasm!(ops ; .arch aarch64 ; mov w8, w0 ; mov w9, w1 ; mov w15, w2 ; mov w17, w3);
@@ -1472,8 +1473,9 @@ struct Gen<'a> {
     /// The host registers that hold FPU registers' doubles, and per
     /// instruction where it ends; the FPU registers read after each
     /// operation, and after the one being translated (`values`). Calls
-    /// keep D8 to D15, so only what changes the FPU registers without an
-    /// operation of its own makes the block forget them.
+    /// keep D8 to D15, so the block forgets them only where a handler or a
+    /// routine changes the FPU registers themselves, and where a jump comes
+    /// in.
     values: Values,
     values_end: Vec<Values>,
     values_live: Vec<Vec<u8>>,
@@ -2110,8 +2112,10 @@ impl Gen<'_> {
 
     /// Where the tests ask for it (`DynState::check_fpu_values`), before an
     /// instruction: every host register that is kept for an ST(i) holds the
-    /// double the `Cpu` has, and one that is marked as a single's value is
-    /// one. The host's flags stay as they are.
+    /// double the `Cpu` has, one that is marked as a single's value is one,
+    /// and every ST(i) in `fpu_doubles` is stale (its stores leave the mark
+    /// as it is). The host's flags stay as they are. X0 to X5, X16, D17 and
+    /// D18 are changed.
     fn check_values(&mut self) {
         if !self.env.check_values {
             return;
@@ -2119,7 +2123,8 @@ impl Gen<'_> {
         let kept: Vec<(u8, u8)> = (0..8).filter_map(|i| Some((i, self.values.st(i)?))).collect();
         for (i, host) in kept {
             self.fpu_load(17, i);
-            dynasm!(self.ops ; .arch aarch64 ; fmov x2, D(host) ; fmov x3, d17 ; eor x1, x2, x3);
+            dynasm!(self.ops ; .arch aarch64 ; fmov x4, D(host) ; fmov x5, d17 ; eor x1, x4, x5);
+            self.value_check(i, super::helpers::DIFFERS);
             if self.values.st_single(i) {
                 // (A NaN's way through a single makes it quiet, which a
                 // loaded one is already.)
@@ -2127,18 +2132,40 @@ impl Gen<'_> {
                     ; .arch aarch64
                     ; fcvt s18, D(host)
                     ; fcvt d18, s18
-                    ; fmov x4, d18
-                    ; eor x4, x4, x2
-                    ; orr x1, x1, x4
+                    ; fmov x1, d18
+                    ; eor x1, x1, x4
                 );
+                self.value_check(i, super::helpers::NOT_A_SINGLE);
             }
-            dynasm!(self.ops ; .arch aarch64 ; cbz x1, >same);
-            self.mov32(0, self.data.eips[self.ix]);
-            self.mov32(1, i as u32);
-            let stop: extern "C" fn(u32, u32, u64, u64) -> ! = super::helpers::value_differs;
-            mov64(&mut self.ops, 16, stop as usize as u64);
-            dynasm!(self.ops ; .arch aarch64 ; blr x16 ; same:);
         }
+        for i in (0..8).filter(|i| self.fpu_doubles >> i & 1 != 0) {
+            if let Some(p) = self.fpu_reg(i) {
+                self.field(Access::Ldr8, 1, layout::fpu::STALE + p);
+            } else {
+                self.fpu_phys(1, i);
+                self.cpu_addr(2, layout::fpu::STALE);
+                dynasm!(self.ops ; .arch aarch64 ; ldrb w1, [x2, x1]);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; eor x1, x1, 1);
+            self.value_check(i, super::helpers::NOT_STALE);
+        }
+    }
+
+    /// Report `what` for ST(i) (`value_differs`, with X4 and X5) unless X1
+    /// is 0.
+    fn value_check(&mut self, i: u8, what: u32) {
+        let same = self.ops.new_dynamic_label();
+        dynasm!(self.ops ; .arch aarch64 ; cbz x1, =>same ; mov x0, x20);
+        self.mov32(1, self.data.eips[self.ix]);
+        self.mov32(2, i as u32);
+        self.mov32(3, what);
+        let report: extern "C" fn(*mut JitCtx, u32, u32, u32, u64, u64) =
+            super::helpers::value_differs;
+        mov64(&mut self.ops, 16, report as usize as u64);
+        dynasm!(self.ops ; .arch aarch64 ; blr x16);
+        // (It comes back: the block goes on to where it returns to Rust.)
+        self.called();
+        dynasm!(self.ops ; .arch aarch64 ; =>same);
     }
 
     /// The host register with ST(i)'s double, loaded if none has it. X1 and
@@ -2154,7 +2181,8 @@ impl Gen<'_> {
 
     /// The host registers of a's and b's doubles, and the one for the
     /// result of an operation on them, which is a's from here on: a's own
-    /// where no ST(i) read later has it.
+    /// where no ST(i) read later has it. (Where b is a, its register is the
+    /// result's too, and `b` still names it: read it before the operation.)
     fn fpu_operands(&mut self, a: X, b: X) -> (u8, u8, u8) {
         let (from, b) = (self.values.x(a).0, self.values.x(b).0);
         self.values.keep(self.values_after);

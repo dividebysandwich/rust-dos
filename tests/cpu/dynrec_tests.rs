@@ -8053,8 +8053,8 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
 /// (`dynrec::values`), and has to take each instruction's operands from the
 /// right one after pushes, pops, exchanges and copies, after the calls that
 /// lose them (operands of 8 bytes in the video memory, a store beside the
-/// block's code, an instruction its handler runs, sums the inline code doesn't
-/// have), after a jump within the block and after a #GP whose handler
+/// block's code, an instruction its handler runs, sums the inline code
+/// doesn't have), after a jump within the block and after a #GP whose handler
 /// changes ST(0) in the middle of it. Among them the whole state is saved
 /// and loaded again (FNSAVE and FXSAVE), MMX instructions take the
 /// registers over, a register is emptied, more values are pushed than
@@ -8080,10 +8080,12 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
 /// - An operation changes a register in place that a copy shares
 ///   (`Gen::fpu_operands`).
 /// - An operation's result keeps the mark of a single.
-/// - `Values::forget` isn't called for an instruction its handler runs.
+/// - The registers are kept past an instruction its handler runs: neither
+///   `Values::forget` nor `values::live_after` drops them there.
 /// - The registers aren't loaded again after a handler on a slow path
 ///   (`Values::reloads`).
-/// - They aren't forgotten where a jump of the block comes in.
+/// - They are kept where a jump of the block comes in, in the same two
+///   places.
 #[test]
 fn fpu_values_kept_through_random_sequences_are_the_handlers() {
     let sequences: u64 = std::env::var("FPU_SEQUENCES")
@@ -8100,6 +8102,15 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
         (mnemonic, i.op0_kind() == OpKind::Memory, i.memory_size())
     };
     let mut seen = std::collections::HashSet::new();
+    /// Says which sequence a failure was in.
+    struct Running(u64);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                eprintln!("in sequence {} (FPU_SEQUENCES_FROM)", self.0);
+            }
+        }
+    }
     const PASSES: u32 = 24;
     const IN: u32 = 48;
     const OUT: u32 = 256;
@@ -8112,6 +8123,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
     // Room for a saved state, 16 bytes aligned.
     let image = output + OUT * PASSES + 0x1000;
     for sequence in first..first + sequences {
+        let _running = Running(sequence);
         let mut rng = SplitMix(0x5EC0_0000 ^ sequence);
         let control = controls[rng.below(8) as usize];
         let operands: Vec<u8> = (0..PASSES)
@@ -8255,7 +8267,9 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                         let word = word_ptr(esi + 32);
                         let others = [(0, 2); 38].into_iter().chain([(1, 0); 10]);
                         let mut others = others.chain([(-1, 3); 11]).chain([(-2, 4); 2]);
-                        let n = (sequence * 15 + k as u64 / 4) % 61;
+                        // (Out of order: those that pop are together above,
+                        // and would find the stack empty.)
+                        let n = (sequence * 15 + k as u64 / 4) * 17 % 61;
                         let (pushes, needs) = others.nth(n as usize).unwrap();
                         if depth >= needs && depth as i64 + pushes <= 7 {
                             match n {
@@ -8450,7 +8464,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
         let native = stats.native * 2 > stats.instructions;
         assert!(!AVAILABLE || native, "handlers ran them: {stats:?}");
     }
-    // Every form of the FPU's opcodes that is translated ran.
+    // Every form of the FPU's opcodes that is translated is in a loop.
     #[cfg(dynrec)]
     if sequences >= 150 {
         let bytes = (0xD8..=0xDFu8).flat_map(|op| (0..=0xFFu8).map(move |modrm| [op, modrm]));

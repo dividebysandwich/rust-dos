@@ -42,7 +42,8 @@ impl Values {
     /// The host register of `x`, which an operation gave a value.
     pub fn x(&self, x: X) -> X {
         let host = self.x[x.0 as usize];
-        debug_assert_ne!(host, 0, "{x:?} has no value");
+        // (It would name D0.)
+        assert_ne!(host, 0, "{x:?} has no value");
         X(host)
     }
 
@@ -161,7 +162,13 @@ impl Values {
 /// `uop`, where `after` are after it: another operation of the block reads
 /// them before they are written, and nothing between them makes the block
 /// forget its host registers. It says what is worth keeping; a wrong bit
-/// costs an instruction.
+/// costs an instruction. FXCH, FLD ST(i) and FST ST(i) count as reading a
+/// value only where the register it goes to is read later: their code reads
+/// it from the `Cpu` if it isn't kept.
+///
+/// Nothing is live before a handler's instruction or where a jump comes in
+/// (`live_after`), so the block has dropped its registers there before
+/// `Values::forget` does.
 pub fn live_before(after: u8, uop: &Uop) -> u8 {
     match *uop {
         Uop::FGet { i, .. } => after | 1 << i,
@@ -358,8 +365,8 @@ mod tests {
         assert_eq!(v.reloads().count(), 7);
     }
 
-    /// fld a; fld b; fxch; fstp; fstp: both values are read, and the
-    /// first's place follows the exchange.
+    /// fld a; fld b; fxch; fstp m64; fstp st0: only the first value is
+    /// read, and its place follows the exchange.
     #[test]
     fn reads_are_found_through_the_stack() {
         let push = Uop::FPush {
