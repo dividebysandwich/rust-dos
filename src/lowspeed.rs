@@ -1,0 +1,569 @@
+//! The speed of a game that is late at the least speed of `auto`'s search:
+//! in a speed range, or where a frontend such as RetroArch asks for the
+//! frames.
+//!
+//! The search never goes under a least speed: 20,000 for a protected-mode
+//! program, and a range's minimum. On a slow device that can be too much:
+//! Realms of Chaos ran at 0.8 of real time at it on an RG35XX Pro. Where a
+//! game stays late there, this takes over from the search. It goes down to
+//! what the device holds, tries more once that keeps up, and hands back to the
+//! search once the least speed holds.
+//!
+//! It goes by lateness alone. The host's estimate reads far too little on
+//! that device for some games and too much for others.
+//!
+//! A lower speed may not help at first: a game that draws a picture for every
+//! second or third one of the display is late until it draws fewer. So it is
+//! judged at the lowest speed. If that didn't help either, the game is late
+//! for another reason, such as drawing that takes too long by itself, and the
+//! speed goes back to where it came from. Later tries look at the lowest
+//! speed first, ever more rarely.
+
+/// The windows (`WINDOW_NS`, half a second each) at one speed that are judged
+/// together. A frontend's lateness comes in pieces of 50 ms and more, so one
+/// window at a small loss has a piece or none.
+const JUDGED: u32 = 4;
+/// The share of real time under which a measurement is late at the least
+/// speed, and the windows late there, less those on time, after which this
+/// takes over. A hitch now and then never adds up to that.
+const KEPT_UP: f64 = 0.95;
+const TAKES_OVER: u32 = 5;
+/// The time that a second of the game takes from which a speed is too much.
+const LATE: f64 = 1.03;
+/// How much of what the host ran as it was late the speed goes down to.
+const KEEPS: f64 = 0.97;
+/// The least that a step down gains, as a share of real time. After less, the
+/// next one halves the speed.
+const GAINS: f64 = 0.03;
+/// The part of the loss that is gone at the lowest speed, or the speed isn't
+/// what the game is late for.
+const HELPS: f64 = 0.25;
+/// The first step up, and the windows on time that show that one holds. The
+/// next is about twice as far then, up to `CLIMB_MOST`.
+const CLIMB_STEP: f64 = 1.1;
+const CLIMB_MOST: f64 = 2.0;
+const CLIMBED: u32 = 8;
+/// The windows on time before the first step up, at which a speed counts as
+/// proven, and at the least speed before the search has it back: 10 s. Steps
+/// up that fail double the first, up to five minutes, and taking over again
+/// doubles the last.
+const HOLDS: u32 = 20;
+const LONGEST_WAIT: u32 = 600;
+/// The windows on time before the speed goes back up to a proven one.
+const RETURNS: u32 = 8;
+/// The windows before a lower speed is tried again where it didn't help, and
+/// the most that they double to: 15 s and ten minutes.
+const REST: u32 = 30;
+const LONGEST_REST: u32 = 1200;
+
+/// What a measurement of a game in play showed.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    /// The speed it ran at.
+    pub current: u32,
+    /// The least that the search goes to, and the least of all.
+    pub least: u32,
+    pub lowest: u32,
+    /// The share of real time that the game ran at.
+    pub pace: f64,
+    /// The windows that it took.
+    pub windows: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct LowSpeed {
+    /// The speed, while this decides it.
+    at: Option<u32>,
+    /// The windows measured and not judged yet, and what they took in all.
+    /// Before it takes over, `behind` is those late, less those on time.
+    windows: u32,
+    took: f64,
+    behind: u32,
+    /// Where the game became late, and the last speed that it was late at:
+    /// the speed, and the time that a second of the game took.
+    from: Option<(u32, f64)>,
+    last: Option<(u32, f64)>,
+    /// The windows on time at this speed, those before the next step up, and
+    /// as many after one that failed.
+    kept: u32,
+    due: u32,
+    retry: u32,
+    /// The speed before a step up that hasn't shown yet that it holds, and
+    /// how far the next one goes.
+    tried: Option<u32>,
+    climb: f64,
+    /// The highest speed that held for `HOLDS`: after a heavy scene, the
+    /// speed goes back to that in one step. Before this takes over, whether
+    /// the least speed did, or more.
+    proven: u32,
+    held: bool,
+    /// The windows at the least speed before the search has it back.
+    hands_back: u32,
+    /// The windows until a lower speed is tried again where it didn't help,
+    /// and the next such rest.
+    rest: u32,
+    next_rest: u32,
+    /// Whether the lowest speed is only looked at.
+    looks: bool,
+}
+
+impl Default for LowSpeed {
+    fn default() -> Self {
+        Self {
+            at: None,
+            windows: 0,
+            took: 0.0,
+            behind: 0,
+            from: None,
+            last: None,
+            kept: 0,
+            due: HOLDS,
+            retry: HOLDS,
+            tried: None,
+            climb: CLIMB_STEP,
+            proven: 0,
+            held: false,
+            hands_back: HOLDS,
+            rest: 0,
+            next_rest: REST,
+            looks: false,
+        }
+    }
+}
+
+impl LowSpeed {
+    /// Goes on at the speed `at` from before, if there was one. More is tried
+    /// sooner: the game or the device may be another now.
+    pub fn starting(at: Option<u32>) -> Self {
+        Self {
+            at,
+            due: CLIMBED,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the game keeps up at the least speed.
+    pub fn settled(&self) -> bool {
+        self.at.is_none() && self.behind == 0
+    }
+
+    /// Whether the game is late, and a lower speed didn't help.
+    pub fn rests(&self) -> bool {
+        self.rest > 0
+    }
+
+    /// The speed, while this decides it.
+    pub fn at(&self) -> Option<u32> {
+        self.at
+    }
+
+    /// The speed to go on at after a measurement of a game in play, or None
+    /// where the search decides.
+    pub fn decide(&mut self, seen: Seen) -> Option<u32> {
+        self.rest = self.rest.saturating_sub(seen.windows);
+        let Some(at) = self.at else {
+            return self.watch(seen);
+        };
+        // The least speed is another now.
+        if seen.lowest >= seen.least {
+            self.leave();
+            return None;
+        }
+        // Something else ran in between, such as a load.
+        if seen.current != at {
+            return self.go(at.max(seen.lowest));
+        }
+        self.windows += seen.windows;
+        self.took += seen.windows as f64 / seen.pace.max(0.01);
+        // A step up ends as soon as it has lost what a judged one may.
+        let lost = self.took - self.windows as f64;
+        let fails = self.tried.is_some() && lost > (LATE - 1.0) * JUDGED as f64;
+        if self.windows < JUDGED && !fails {
+            return self.at;
+        }
+        let (windows, took) = (self.windows, self.took / self.windows as f64);
+        (self.windows, self.took) = (0, 0.0);
+        if took > LATE {
+            self.late(seen, took)
+        } else {
+            self.on_time(seen, windows)
+        }
+    }
+
+    /// At the search's speed: takes over once the game stays late at the
+    /// least one.
+    fn watch(&mut self, seen: Seen) -> Option<u32> {
+        self.kept = if seen.pace < KEPT_UP {
+            0
+        } else {
+            self.kept + seen.windows
+        };
+        if self.kept >= HOLDS {
+            (self.held, self.next_rest) = (true, REST);
+        }
+        if seen.lowest >= seen.least || seen.current > seen.least || self.rest > 0 {
+            (self.windows, self.took, self.behind) = (0, 0.0, 0);
+            return None;
+        }
+        self.windows += seen.windows;
+        self.took += seen.windows as f64 / seen.pace.max(0.01);
+        self.behind = if seen.pace < KEPT_UP {
+            self.behind + seen.windows
+        } else {
+            self.behind.saturating_sub(seen.windows)
+        };
+        if self.behind == 0 {
+            (self.windows, self.took) = (0, 0.0);
+        }
+        if self.behind < TAKES_OVER {
+            return None;
+        }
+        let took = self.took / self.windows as f64;
+        self.retry = HOLDS;
+        self.proven = if std::mem::take(&mut self.held) {
+            seen.least
+        } else {
+            0
+        };
+        (self.tried, self.behind) = (None, 0);
+        self.go(seen.current);
+        self.late(seen, took)
+    }
+
+    fn late(&mut self, seen: Seen, took: f64) -> Option<u32> {
+        let at = seen.current;
+        (self.climb, self.kept) = (CLIMB_STEP, 0);
+        // More was too much: back to the speed before it.
+        if let Some(before) = self.tried.take() {
+            if at <= self.proven {
+                self.proven = 0;
+            }
+            self.retry = (self.retry * 2).min(LONGEST_WAIT);
+            self.due = self.retry;
+            return self.go(before);
+        }
+        if self.rest > 0 {
+            return self.at;
+        }
+        let from = *self.from.get_or_insert((at, took));
+        if at <= seen.lowest && at < from.0 {
+            let helped = from.1 - took >= (from.1 - 1.0) * HELPS;
+            if !helped {
+                self.rest = self.next_rest;
+                self.next_rest = (self.next_rest * 2).min(LONGEST_REST);
+                return self.back_up(from.0, seen.least);
+            }
+            return self.looked(from.0);
+        }
+        // It didn't help the last time: the lowest speed says whether it does
+        // now.
+        if self.next_rest > REST && from.0 == at {
+            self.looks = true;
+            return self.step(seen.lowest);
+        }
+        let gained = self
+            .last
+            .replace((at, took))
+            .is_none_or(|(_, before)| 1.0 / took - 1.0 / before >= GAINS);
+        let share = if gained { KEEPS / took } else { 0.5 };
+        self.due = if self.proven > 0 { RETURNS } else { self.retry };
+        self.step(((at as f64 * share) as u32).max(seen.lowest))
+    }
+
+    fn on_time(&mut self, seen: Seen, windows: u32) -> Option<u32> {
+        if let Some((from, _)) = self.from
+            && self.looks
+        {
+            return self.looked(from);
+        }
+        (self.from, self.last) = (None, None);
+        self.next_rest = REST;
+        let at = seen.current;
+        self.kept += windows;
+        if self.kept >= HOLDS {
+            self.proven = self.proven.max(at);
+        }
+        if self.kept >= CLIMBED && self.tried.take().is_some() {
+            self.due = if at > self.proven {
+                CLIMBED
+            } else {
+                self.retry
+            };
+            self.climb = (self.climb * self.climb).min(CLIMB_MOST);
+        }
+        if at >= seen.least {
+            if self.kept >= self.hands_back {
+                self.hands_back = (self.hands_back * 2).min(LONGEST_WAIT);
+                self.leave();
+                self.held = true;
+                return Some(seen.least);
+            }
+            return self.at;
+        }
+        if self.kept < self.due || self.tried.is_some() {
+            return self.at;
+        }
+        self.tried = Some(at);
+        let next = ((at as f64 * self.climb) as u32).max(self.proven);
+        self.go(next.min(seen.least))
+    }
+
+    /// The lowest speed was only looked at, and it helps: the speed goes down
+    /// from `from` again, to one that is enough.
+    fn looked(&mut self, from: u32) -> Option<u32> {
+        if !std::mem::take(&mut self.looks) {
+            return self.at;
+        }
+        self.next_rest = REST;
+        self.go(from)
+    }
+
+    /// Back to where the speed came from: `speed`, or the search at `least`.
+    fn back_up(&mut self, speed: u32, least: u32) -> Option<u32> {
+        self.go(speed);
+        if speed >= least {
+            self.leave();
+        }
+        Some(speed)
+    }
+
+    fn leave(&mut self) {
+        self.at = None;
+        (self.behind, self.kept) = (0, 0);
+    }
+
+    /// Goes to `speed`, where the next loss is the first of its kind.
+    fn go(&mut self, speed: u32) -> Option<u32> {
+        (self.from, self.last, self.looks) = (None, None, false);
+        self.step(speed)
+    }
+
+    fn step(&mut self, speed: u32) -> Option<u32> {
+        (self.windows, self.took, self.kept) = (0, 0.0, 0);
+        self.at = Some(speed);
+        self.at
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEAST: u32 = 20_000;
+    const LOWEST: u32 = 3_000;
+    /// What the display gives a frame, in milliseconds.
+    const PERIOD: f64 = 16.95;
+
+    /// A device that runs a game, and the lateness that its frontend reports.
+    #[derive(Default)]
+    struct Device {
+        low: LowSpeed,
+        /// The time lost and not reported yet, in milliseconds.
+        owed: f64,
+    }
+
+    impl Device {
+        /// Half a second at a time of a game whose frames take `cost`
+        /// milliseconds at a speed in a window: the speeds, and the share of
+        /// real time that each window ran at. The loss is reported in pieces
+        /// over 50 ms, and one not reported yet is forgotten with a new speed
+        /// (`FrontendLag`).
+        fn plays(&mut self, windows: usize, cost: impl Fn(usize, u32) -> f64) -> Vec<(u32, f64)> {
+            let mut current = self.low.at().unwrap_or(LEAST);
+            (0..windows)
+                .map(|i| {
+                    let real = (PERIOD / cost(i, current)).min(1.0);
+                    self.owed += 500.0 * (1.0 - real);
+                    let lost = if self.owed > 50.0 { self.owed } else { 0.0 };
+                    self.owed -= lost;
+                    let pace = 500.0 / (500.0 + lost);
+                    let ran = (current, real);
+                    let seen = Seen {
+                        current,
+                        least: LEAST,
+                        lowest: LOWEST,
+                        pace,
+                        windows: 1,
+                    };
+                    let next = self.low.decide(seen).unwrap_or(LEAST);
+                    if next.abs_diff(current) > current / 20 {
+                        self.owed = 0.0;
+                    }
+                    current = next;
+                    ran
+                })
+                .collect()
+        }
+    }
+
+    /// Frames that take `fixed` milliseconds at any speed, and a picture's
+    /// time at `holds`.
+    fn holds(fixed: f64, holds: u32) -> impl Fn(usize, u32) -> f64 {
+        move |_, speed| fixed + (PERIOD - fixed) * speed as f64 / holds as f64
+    }
+
+    fn mean(ran: &[(u32, f64)]) -> (f64, f64) {
+        let of = |sum: f64| sum / ran.len() as f64;
+        (
+            of(ran.iter().map(|&(speed, _)| speed as f64).sum()),
+            of(ran.iter().map(|&(_, real)| real).sum()),
+        )
+    }
+
+    fn turns(ran: &[(u32, f64)]) -> usize {
+        let steps: Vec<bool> = ran
+            .windows(2)
+            .filter(|two| two[0].0 != two[1].0)
+            .map(|two| two[1].0 > two[0].0)
+            .collect();
+        steps.windows(2).filter(|two| two[0] != two[1]).count()
+    }
+
+    /// Half of a frame's time is the speed's, and the device holds 12,000. It
+    /// gets near that within 10 s, there within 16 s, and from above.
+    #[test]
+    fn the_speed_goes_down_to_what_the_device_holds() {
+        let ran = Device::default().plays(600, holds(PERIOD / 2.0, 12_000));
+        assert!(ran[24].0 <= 13_000, "{ran:?}");
+        assert!((10_500..=12_500).contains(&ran[32].0), "{ran:?}");
+        assert!(ran.iter().all(|&(speed, _)| speed >= 10_000), "{ran:?}");
+        let (speed, real) = mean(&ran[24..]);
+        assert!(speed >= 10_800.0 && real >= 0.98, "{speed} {real} {ran:?}");
+    }
+
+    /// A game that draws a picture less for every step down is as late as
+    /// before until the device holds it. Realms of Chaos takes 21.2 ms a frame
+    /// at 20,000 on an RG35XX Pro, and is in time at about 3,000 to 5,000.
+    #[test]
+    fn a_step_down_that_gains_nothing_is_followed_by_a_bigger_one() {
+        let steps = |_, speed: u32| if speed < 5_000 { 16.0 } else { 21.2 };
+        let ran = Device::default().plays(600, steps);
+        let down = ran.iter().position(|&(speed, _)| speed < 5_000).unwrap();
+        let falls = ran[..=down]
+            .windows(2)
+            .filter(|two| two[0].0 != two[1].0)
+            .count();
+        assert!(down <= 24 && falls <= 4, "{down} {falls} {ran:?}");
+        assert!(
+            ran[down..].iter().all(|&(speed, _)| speed < 10_000),
+            "{ran:?}"
+        );
+        let (speed, real) = mean(&ran[down..]);
+        assert!(speed >= 3_500.0 && real >= 0.97, "{speed} {real} {ran:?}");
+    }
+
+    /// Drawing alone takes too long. The first try goes down once, the later
+    /// ones only look for 2 s, and in ten minutes there are six in all.
+    #[test]
+    fn a_lower_speed_that_does_not_help_is_given_up() {
+        let ran =
+            Device::default().plays(1200, |_, speed| 20.9 + 0.3 * speed as f64 / LEAST as f64);
+        let low = ran.iter().filter(|&&(speed, _)| speed < LEAST).count();
+        let tries = ran
+            .windows(2)
+            .filter(|two| two[0].0 == LEAST && two[1].0 < LEAST)
+            .count();
+        assert!((2..=6).contains(&tries), "{tries}");
+        assert!(low <= 20 + (tries - 1) * JUDGED as usize, "{tries} {low}");
+        assert_eq!(ran[1199].0, LEAST);
+    }
+
+    /// The lowest speed helped after all, in a later scene: the speed goes
+    /// down in steps then, to one that is enough.
+    #[test]
+    fn a_later_scene_that_a_lower_speed_helps_gets_it() {
+        let mut device = Device::default();
+        device.plays(100, |_, _| 21.2);
+        let ran = device.plays(400, holds(PERIOD / 2.0, 12_000));
+        let (speed, real) = mean(&ran[200..]);
+        assert!(speed >= 10_800.0 && real >= 0.98, "{speed} {real} {ran:?}");
+    }
+
+    /// A heavy scene of 20 s, then the game is light again. The speed climbs
+    /// back to the least one, and the search has it again.
+    #[test]
+    fn a_game_that_gets_lighter_comes_back_up() {
+        let mut device = Device::default();
+        device.plays(40, holds(PERIOD / 2.0, 8_000));
+        assert!(device.low.at().is_some());
+        let ran = device.plays(300, |_, _| 12.0);
+        assert_eq!(device.low.at(), None, "{ran:?}");
+        assert!(turns(&ran) == 0, "{ran:?}");
+    }
+
+    /// Something else keeps the device busy for 3 s, in a game that held the
+    /// least speed: it is back there within 10 s.
+    #[test]
+    fn a_dip_of_seconds_is_soon_over() {
+        let mut device = Device::default();
+        let ran = device.plays(100, |i, _| if (30..36).contains(&i) { 28.0 } else { 12.0 });
+        assert!(ran.iter().any(|&(speed, _)| speed < LEAST), "{ran:?}");
+        assert!(
+            ran[56..].iter().all(|&(speed, _)| speed == LEAST),
+            "{ran:?}"
+        );
+        assert_eq!(device.low.at(), None);
+    }
+
+    /// A heavy scene every 20 s: the speed turns at most six times a minute.
+    #[test]
+    fn heavy_and_light_scenes_in_turn_do_not_flap() {
+        let ran = Device::default().plays(1200, |i, speed| {
+            if i / 40 % 2 == 0 {
+                holds(PERIOD / 2.0, 12_000)(i, speed)
+            } else {
+                12.0
+            }
+        });
+        assert!(turns(&ran) <= 60, "{} {ran:?}", turns(&ran));
+    }
+
+    /// The search keeps a game that has a hitch of 60 ms every 2 s, one over
+    /// the least speed, and one that has nothing lower to go to.
+    #[test]
+    fn the_search_decides_everywhere_else() {
+        let seen = Seen {
+            current: LEAST,
+            least: LEAST,
+            lowest: LOWEST,
+            pace: 0.8,
+            windows: 1,
+        };
+        let mut low = LowSpeed::default();
+        for i in 0..400 {
+            let pace = if i % 4 == 0 { 500.0 / 560.0 } else { 1.0 };
+            assert_eq!(low.decide(Seen { pace, ..seen }), None, "{i}");
+        }
+        for other in [
+            Seen {
+                current: 21_000,
+                ..seen
+            },
+            Seen {
+                lowest: LEAST,
+                ..seen
+            },
+        ] {
+            let mut low = LowSpeed::default();
+            assert!((0..100).all(|_| low.decide(other).is_none()), "{other:?}");
+        }
+    }
+
+    /// A load runs at the search's speed. After it, the game goes on where it
+    /// was.
+    #[test]
+    fn a_game_goes_on_at_its_low_speed_after_a_load() {
+        let mut device = Device::default();
+        device.plays(40, holds(PERIOD / 2.0, 12_000));
+        let held = device.low.at();
+        assert!(held.is_some());
+        let seen = Seen {
+            current: LEAST,
+            least: LEAST,
+            lowest: LOWEST,
+            pace: 0.8,
+            windows: 1,
+        };
+        assert_eq!(device.low.decide(seen), held);
+    }
+}
