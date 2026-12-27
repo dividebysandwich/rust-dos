@@ -40,10 +40,16 @@ use crate::{Callbacks, KeyEvent};
 
 /// The frames the core hands over a second.
 pub const FPS: f64 = 60.0;
-/// Frames after which a picture that stands still is handed over again: a
-/// frontend that made its video driver anew meanwhile, as for full screen,
-/// has none to show.
+/// Frames after which a picture that stands still is handed over again at
+/// the latest: a frontend that made its video driver anew meanwhile, as
+/// for full screen, has none to show.
 const RESEND_FRAMES: u64 = 30;
+/// Frames after which a picture that changed, and stands still since, is
+/// handed over again first. The wait doubles each time, up to
+/// `RESEND_FRAMES`. RetroArch's threaded video drops a picture it gets
+/// while it still draws the one before, without a word, and a frame that
+/// says nothing changed doesn't bring it back.
+const FIRST_RESEND_FRAMES: u64 = 3;
 /// The picture's largest size: the S3's 1600x1200.
 pub const MAX_SIZE: (u32, u32) = (1600, 1200);
 /// How long a key that started the content counts as held, in frames.
@@ -181,10 +187,15 @@ pub struct Core {
     picture: Frame,
     screen: Frame,
     composition: Composition,
-    /// `screen` as a frontend without OpenGL gets it, and in which frame
-    /// (`frames`) it was handed over last, if the frontend shows it.
+    /// `screen` as a frontend without OpenGL gets it, in which frame
+    /// (`frames`) it was handed over last, if the frontend shows it, and
+    /// after how many more it is again though it stands still.
     xrgb: Vec<u32>,
     xrgb_shown: Option<u64>,
+    xrgb_resend: u64,
+    /// Whether the frontend takes `video_dupe`, once asked: RetroArch logs
+    /// every time it is.
+    can_dupe: Option<bool>,
     /// The size of the picture handed over: the 3dfx card's OpenGL
     /// picture's while it is shown, else `screen`'s.
     shown: Option<(u32, u32)>,
@@ -433,6 +444,8 @@ impl Core {
             composition: Composition::default(),
             xrgb: Vec::new(),
             xrgb_shown: None,
+            xrgb_resend: FIRST_RESEND_FRAMES,
+            can_dupe: None,
             shown: None,
             voodoo_gl_shown: false,
             toadforce_blank: false,
@@ -974,24 +987,34 @@ impl Core {
         self.xrgb.resize(size, 0);
         let band = rows.start * width..rows.end * width;
         let pixels = &self.screen.rgba.as_chunks::<4>().0[band.clone()];
+        // The rows under a cursor or a message are composed every frame,
+        // most often with the pixels they had.
+        let mut same = true;
         for (out, &[r, g, b, _]) in self.xrgb[band].iter_mut().zip(pixels) {
-            *out = u32::from_be_bytes([0, r, g, b]);
+            let pixel = u32::from_be_bytes([0, r, g, b]);
+            same &= *out == pixel;
+            *out = pixel;
         }
         self.shown = None;
         let told = self.set_geometry(cb);
         let (w, h) = (self.screen.width, self.screen.height);
         // A frame the frontend doesn't show, as run-ahead's, leaves the
-        // one before it on the screen, though this one's rows count as
+        // one before it on the screen, though this one's pixels count as
         // handed over here.
         let shows = cb.shows_video();
-        let still = rows.is_empty()
-            && !told
-            && self.xrgb_shown.is_some_and(|at| self.frames - at < RESEND_FRAMES);
+        if !same || told || !shows {
+            self.xrgb_shown = None;
+        }
+        let still = self.xrgb_shown.is_some_and(|at| self.frames - at < self.xrgb_resend);
         let video_start = Instant::now();
-        if still && shows && cb.can_dupe() {
+        if still && *self.can_dupe.get_or_insert_with(|| cb.can_dupe()) {
             cb.video_dupe(w, h);
         } else {
             cb.video(&self.xrgb, w, h);
+            self.xrgb_resend = match self.xrgb_shown {
+                Some(_) => (self.xrgb_resend * 2).min(RESEND_FRAMES),
+                None => FIRST_RESEND_FRAMES,
+            };
             self.xrgb_shown = shows.then_some(self.frames);
         }
         self.frontend += video_start.elapsed();

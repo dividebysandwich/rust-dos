@@ -149,14 +149,16 @@ impl Callbacks {
         unsafe { self.env(RETRO_ENVIRONMENT_GET_CAN_DUPE, data) && can }
     }
 
-    /// Whether the frontend says it shows this frame's picture: not for
-    /// the frames run-ahead throws away.
+    /// Whether the frontend shows this frame's picture: not for the frames
+    /// run-ahead throws away. One without the call shows every frame, as
+    /// libretro.h says.
     pub fn shows_video(&self) -> bool {
         let mut enabled = 0i32;
         let data = &mut enabled as *mut _ as *mut c_void;
         // SAFETY: GET_AUDIO_VIDEO_ENABLE fills in an int of flags, bit 0
         // for the picture.
-        unsafe { self.env(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, data) && enabled & 1 != 0 }
+        let answered = unsafe { self.env(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, data) };
+        !answered || enabled & 1 != 0
     }
 
     /// Stereo samples, interleaved, all of them.

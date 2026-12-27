@@ -38,6 +38,13 @@ struct Frontend {
     /// does.
     dupes: usize,
     hidden: bool,
+    /// Whether it lacks the call that says so (GET_AUDIO_VIDEO_ENABLE).
+    never_says_hidden: bool,
+    /// Whether it drops what it gets without a word, as RetroArch's
+    /// threaded video does while it draws, and how often it was asked
+    /// whether it takes `dupes`.
+    busy: bool,
+    dupes_asked: usize,
     audio_frames: usize,
     input: HashMap<(u32, u32, u32, u32), i16>,
     /// The folder `test://` paths are in, for a frontend with a VFS, and
@@ -60,10 +67,14 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
     unsafe {
         match cmd {
             RETRO_ENVIRONMENT_GET_CAN_DUPE => {
+                with(|fe| fe.dupes_asked += 1);
                 *(data as *mut bool) = true;
                 true
             }
             RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE => {
+                if with(|fe| fe.never_says_hidden) {
+                    return false;
+                }
                 *(data as *mut i32) = if with(|fe| fe.hidden) { 2 } else { 3 };
                 true
             }
@@ -168,7 +179,7 @@ unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: 
         });
         return;
     }
-    if with(|fe| fe.hidden) {
+    if with(|fe| fe.hidden || fe.busy) {
         return;
     }
     assert_eq!(pitch, width as usize * 4);
@@ -457,6 +468,12 @@ fn a_still_picture_is_told_as_one_and_a_change_is_never_lost() {
     run(60);
     let dupes = with(|fe| fe.dupes);
     assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    // A frontend that can't say it hides a frame shows them all.
+    with(|fe| (fe.dupes, fe.never_says_hidden) = (0, true));
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames without the call");
+    with(|fe| fe.never_says_hidden = false);
     type_text("a");
     assert_eq!(white_rows(), 2);
     with(|fe| fe.hidden = true);
@@ -465,6 +482,57 @@ fn a_still_picture_is_told_as_one_and_a_change_is_never_lost() {
     with(|fe| fe.hidden = false);
     run(1);
     assert_eq!(white_rows(), 4);
+    assert_eq!(with(|fe| fe.dupes_asked), 1, "RetroArch logs each time it is asked");
+    stop();
+}
+
+/// The frontend isn't left for half a second with the picture from before
+/// one that it dropped.
+#[test]
+fn a_changed_picture_that_the_frontend_dropped_comes_again_soon() {
+    let dir = scratch("dropped");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    run(600);
+    with(|fe| fe.busy = true);
+    type_text("a");
+    assert_eq!(white_rows(), 0, "the frontend dropped it");
+    with(|fe| fe.busy = false);
+    run(12);
+    assert_eq!(white_rows(), 2);
+    stop();
+}
+
+/// A program in mode 13h that shows the mouse driver's pointer and waits
+/// for keys.
+#[rustfmt::skip]
+const SHOW_POINTER: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, // mov ax, 13h; int 10h
+    0x31, 0xC0, 0xCD, 0x33,       // xor ax, ax; int 33h
+    0xB8, 0x01, 0x00, 0xCD, 0x33, // mov ax, 1; int 33h
+    0x30, 0xE4, 0xCD, 0x16,       // key: xor ah, ah; int 16h
+    0xEB, 0xFA,                   // jmp key
+];
+
+/// The rows under a cursor are drawn anew every frame, but a cursor that
+/// stands still changes nothing.
+#[test]
+fn a_still_picture_with_a_pointer_on_it_is_told_as_one() {
+    let dir = scratch("still-pointer");
+    fs::write(dir.join("POINTER.COM"), SHOW_POINTER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("POINTER.COM"))));
+    run(600);
+    assert!(with(|fe| fe.pixels.contains(&0xFF_FFFF)), "the pointer shows");
+    let before = picture_hash();
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    set_input(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X, 9);
+    run(2);
+    assert_ne!(picture_hash(), before, "the pointer moved");
     stop();
 }
 

@@ -1,7 +1,8 @@
 // No CRT look: the frame as it is, scaled as `filter` says. The window
 // and the web page filter the texture linearly for `sharp` and `linear`
 // and take the nearest texel for `hard` (`u_sharp` 0); the libretro core
-// draws it at its own size with `u_sharp` 0.
+// takes the nearest texel too, and draws the frame at its own size, or a
+// doubled one's native pixels at twice theirs.
 //
 // With `u_sharp` 1 (`filter=sharp`) each texel covers the same number of
 // screen pixels, whole or not. A screen pixel inside a texel samples the
