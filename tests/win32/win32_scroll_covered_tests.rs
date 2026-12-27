@@ -454,7 +454,7 @@ fn scroll_window_uses_the_windows_own_dc() {
 /// pixels, also with a clip rectangle from unit 11, pixel 17, and so is 1
 /// unit up where the y axis points up. The 100 pixels down the window are
 /// 67 units, which are 101 pixels: 1 unit up uncovers 1. With the window
-/// origin at unit 1, the units above it are 2 pixels and 1 in turn.
+/// origin at unit 1, 1 unit down is 2 pixels as well.
 #[test]
 fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
     const CS_OWNDC: u32 = 0x20;
@@ -471,7 +471,7 @@ fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
             (0, 3, -1, N(0), 99, 98),
             (0, 3, 1, At(RECT), 18, 19),
             (0, -3, -1, N(0), 1, 2),
-            (1, -3, -1, N(0), 0, 1),
+            (1, 3, 1, N(0), 1, 2),
         ];
         for (bit, (org, axis, by, clip, yes, no)) in (0..).step_by(2).zip(cases) {
             g.call("SetWindowOrgEx", &[Var(TOP_DC), N(0), N(org), N(0)]);

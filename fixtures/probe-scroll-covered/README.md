@@ -105,12 +105,13 @@ depends on it.
   origin. With the window origin at 0 that is as many to the left as to the
   right and up as down, whichever way the y axis points: at 3 pixels to 2
   units, 1 unit is 2 pixels. With the window origin at 1, 1 unit there is 2
-  pixels down or 1 up. What counts as copied goes by the same pixels, and so
-  does what waits to be painted or is covered. The bits themselves are
-  copied in units, to the nearest unit of the place they go to, which can be
-  another number of pixels: by -1 with a clip rectangle from unit 11 they
-  move by 1, and the child by 2, and by 3 the column at pixel 22 keeps its
-  old colour, though it counts as copied. Where the y axis points up, as in
+  pixels down or 1 up where the axis points down, and 2 up or 1 down where
+  it points up. What counts as copied goes by the same pixels, and so does
+  what waits to be painted or is covered. The bits themselves are copied in
+  units, to the nearest unit of the place they go to, which can be another
+  number of pixels: by -1 with a clip rectangle from unit 11 they move by 1,
+  and the child by 2, and by 3 the column at pixel 22 keeps its old colour,
+  though it counts as copied. Where the y axis points up, as in
   MM_LOENGLISH, a rectangle's top is the greater number, and one with the
   lesser number on top is empty. A class's DC that another window had is
   this window's afterwards. ScrollWindowEx goes by pixels and heeds none of
