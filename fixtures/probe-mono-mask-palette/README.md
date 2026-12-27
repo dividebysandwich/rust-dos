@@ -90,7 +90,6 @@ about the mask itself.
 The unit test `a_mask_blit_matches_the_entry_the_background_color_draws_with`
 in `src/win32/gdi32/palette.rs` checks these values where RealizePalette
 gives both the same entries. With colors that a palette has twice it
-doesn't: Windows maps "index 255" of the PC_NOCOLLAPSE palette, the second
-white, to 20, and the built-in Windows to 255. Without flags Windows maps
-20, 40, 41 and 255 to 20, 40, 40 and 20, and the built-in Windows to 255,
-38, 39 and 255 (#5057). SetPixel and the mask still agree in each.
+doesn't: without flags Windows maps 20, 40, 41 and 255 to 20, 40, 40 and
+20, and the built-in Windows to 255, 38, 38 and 255 (#5057). SetPixel and
+the mask still agree in each.

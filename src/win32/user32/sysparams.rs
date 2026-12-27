@@ -129,7 +129,8 @@ pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),
 /// minimized windows stay on it (`window::keep_minimized_on_screen`), and
 /// each top-level window gets WM_DISPLAYCHANGE with the bits a pixel and
-/// the size.
+/// the size. A mode of more than 256 colours ends what GDI keeps for one of
+/// 256 (`gdi32::palette::display_left_palette`).
 ///
 /// Within a program's call that changes the mode (`holding_notice`) the
 /// message waits until the call sends it (`send_notice`), as Windows 98
@@ -140,6 +141,9 @@ pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     let mode = display_mode(cpu);
     if mode == old {
         return;
+    }
+    if old.2 == 8 && mode.2 != 8 {
+        crate::win32::gdi32::palette::display_left_palette(cpu);
     }
     let (w, h) = (mode.0 as i32, mode.1 as i32);
     if let Some(d) = user(cpu).window_mut(super::DESKTOP) {
