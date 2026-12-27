@@ -396,6 +396,11 @@ const HEAVIER: f64 = 2.0;
 /// The longest wait, in windows, before a limit is tried (see `KEPT_UP`):
 /// a host that fails every trial meets the speed it can't run every 15 s.
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
+/// The same in a range. Its search goes to the estimate, not to the pictures
+/// that a speed brings, so where the estimate reads too much, each trial
+/// fails: Doom on an RG35XX Pro fell behind four or five times in a minute.
+/// A longer wait would hold a scene that gets lighter back for minutes.
+const RANGE_LAGGED_WINDOWS: u32 = 4 * LAGGED_WINDOWS;
 /// The first wait, in windows, before a limit is tried: 2 s of emulated
 /// time, the `JUDGED` windows auto believes a frame rate after. The
 /// stalls in the kept traces leave the host behind for 1 to 3
@@ -2564,6 +2569,9 @@ pub struct AutoSpeed {
     /// what a lifted minimum tries: a range's search goes up to it, also
     /// past a lower estimate.
     start_ran: u32,
+    /// The speed that step went to. An estimate over it has caught up, and
+    /// `start_ran` ends.
+    start_to: Option<u32>,
     start_late: u64,
     start_clock: u64,
     start_adds: VecDeque<(i64, i64, i64)>,
@@ -2688,6 +2696,7 @@ impl AutoSpeed {
             in_frontend: false,
             start_cut: 0,
             start_ran: 0,
+            start_to: None,
             start_late: 0,
             start_clock: 0,
             start_adds: VecDeque::new(),
@@ -2904,16 +2913,21 @@ impl AutoSpeed {
     /// twice as long (see `KEPT_UP`). Whether it failed, and its `back`,
     /// if any. A fall past what it tried says nothing of the trial, which
     /// stays under judgement: a step up past `back` that the search takes
-    /// after a limit ended whole, behind while `back` kept up.
+    /// after a limit ended whole, behind while `back` kept up. A range's goes
+    /// on to the estimate at once, and a step past the trial is part of it.
     fn trial_failed(&mut self, at: u32) -> (bool, Option<u32>) {
+        let (past, longest) = match self.range {
+            Some(_) => (FINE_STEP, RANGE_LAGGED_WINDOWS),
+            None => (1.01, LAGGED_WINDOWS),
+        };
         let Some((most, back)) = self
             .tried
-            .filter(|&(most, _)| at as f64 <= most as f64 * 1.01)
+            .filter(|&(most, _)| at as f64 <= most as f64 * past)
         else {
             return (false, None);
         };
         self.tried = None;
-        self.lag_wait = (self.lag_wait * 2).min(LAGGED_WINDOWS);
+        self.lag_wait = (self.lag_wait * 2).min(longest);
         self.limit_fails += 1;
         if trace() {
             eprintln!(
@@ -3699,6 +3713,8 @@ impl AutoSpeed {
         self.start_over();
         let above = (next as f64 * FINE_STEP) as u32;
         self.fell_at = Some(host_max.max(above).min(current));
+        // A speed that failed before waits longer.
+        self.trial_failed(current);
         self.lag_wait = self.lag_wait.max(RESUMED);
         // As in `search`, the least speed is no limit: a load has more.
         let unlimited = self.lagged.is_none();
@@ -3724,6 +3740,7 @@ impl AutoSpeed {
         };
         self.start_cut = now;
         self.start_ran = (current as f64 * runs) as u32;
+        self.start_to = Some(next);
         self.start_adds.clear();
         self.settle_until = now + SETTLE_NS;
         if trace() {
@@ -3996,6 +4013,9 @@ impl AutoSpeed {
         }
         self.load_over();
         let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
+        if self.start_to.is_some_and(|to| have as f64 > to as f64 * 1.05) {
+            (self.start_ran, self.start_to) = (0, None);
+        }
         if !kept_up {
             // Under a minimum lifted, what it ran just now, a little less.
             let ran = current as f64 * m.pace * LIFTED_KEEPS;
@@ -5692,6 +5712,46 @@ mod tests {
         assert!(behind[0] < 750.0 && behind[1] < 300.0, "{behind:?}");
         // One that holds what the estimate says stays as it is.
         assert_eq!(play(48_000.0), (None, [0.0; 2]));
+    }
+
+    /// The device holds 44,000 and estimates 47,000, so a range's search
+    /// tries too much each time. It waits longer after each fall, whether a
+    /// start's step or a measurement saw it, and comes back up when the
+    /// game gets lighter.
+    #[test]
+    fn a_range_with_an_estimate_too_high_falls_behind_ever_more_rarely() {
+        let mut auto = ranged(22_000, 80_000);
+        let (_, mut speed) = first_scene(&mut auto, 80_000, 29_000, 11).unwrap();
+        assert_eq!(speed, 40_000);
+        let mut falls = Vec::new();
+        // About four minutes.
+        for window in 0..480 {
+            let next = play_estimated(&mut auto, speed, 44_000, 47_000, 1)[0];
+            if next < speed {
+                falls.push(window);
+            }
+            speed = next;
+        }
+        assert!(speed >= 38_000, "{speed}");
+        let after = |from| falls.iter().filter(|&&window| window >= from).count();
+        assert!(after(120) <= 3 && after(300) <= 1, "{falls:?}");
+        let lighter = play_estimated(&mut auto, speed, 70_000, 66_000, 300);
+        assert!(lighter[299] >= 60_000, "{lighter:?}");
+
+        // Where the start's step goes down again, the wait doubles too.
+        let climbs = |windows| {
+            let mut auto = ranged(22_000, 80_000);
+            let (_, speed) = first_scene(&mut auto, 80_000, 29_000, 4).unwrap();
+            let up = play_estimated(&mut auto, speed, 60_000, 47_000, windows);
+            (auto, up)
+        };
+        let (mut auto, up) = climbs(12);
+        first_scene(&mut auto, up[11], 47_000, 11).unwrap();
+        assert_eq!(auto.lag_wait, 2 * RESUMED);
+        // Without one, it goes no further than the estimate, which has
+        // caught up.
+        let (_, up) = climbs(20);
+        assert!(up[19] > 46_000 && up.iter().all(|&s| s <= 47_000), "{up:?}");
     }
 
     /// A host that is far too slow goes down as soon: the program's batches
