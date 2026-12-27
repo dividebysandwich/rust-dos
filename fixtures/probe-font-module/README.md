@@ -34,12 +34,12 @@ Watcom 2.0 beta (the build of 2026-10-01).
   higher, and it stays loaded after FreeLibrary.
 - A handle of a module without fonts, such as USER's or the program's own,
   and one that is no module's give 0.
-
 - A file added by its name while its module isn't loaded loads it, and
   RemoveFontResource frees it.
 - The module of a .FOT file gives 1, each time, and the font is there. GDI
   doesn't hold this module, and RemoveFontResource with it gives 0 and
   leaves the font. The module of one of Windows' own font files gives 1.
 
-rust-dos doesn't load the module of a file added by its name, and one of
-Windows' own font files isn't held.
+rust-dos doesn't load the module of a file added by its name. The Windows
+3.1 `COURE.FON` of these runs isn't one of its own fonts, so its module gives
+the 3 it holds.

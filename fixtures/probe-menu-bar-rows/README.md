@@ -38,3 +38,14 @@ Studio 2019 Build Tools.
 - WM_NCHITTEST gives HTMENU in all rows. AdjustWindowRect counts one row.
 - Left and Right go through the items in order, from row to row, and a
   popup opens under its item's own row. Home and End do nothing on the bar.
+
+In both runs on Windows 98 SE the first list of keys stopped after one
+Right, with the same keys going on in the later lists. That list settles
+nothing here.
+
+## What rust-dos still does differently
+
+- A title that starts with a backspace is 3 pixels wider than on Windows 98
+  SE.
+- The program ran without a taskbar in rust-dos, so its maximized window is
+  28 pixels higher, and its caption shows another icon.

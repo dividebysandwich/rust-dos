@@ -1237,8 +1237,8 @@ child visible, in WM_NCCREATE: visible, SetWindowPos FRAMECHANGED
   CREATESTRUCT style 50800000
   before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
   sent: 7C 7D | was 40800000 | 46/0037 83(1) 47/0037 03 05 = 1
-  after: style 50800000 visible 1 linked 0 clip 1 (0 by 0) update 0
-  then: 83(0) 01 05 03 210 | made |
+  after: style 50800000 visible 1 linked 0 clip 2 (200 by 100) update 1
+  then: 83(0) 01 05 03 210 | made | 0F 85(1) 14
   at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
 child visible, in WM_NCCREATE: visible, RedrawWindow
   CREATESTRUCT style 50800000
@@ -1258,8 +1258,8 @@ child visible, in WM_NCCREATE: visible, SetWindowPos moved
   CREATESTRUCT style 50800000
   before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
   sent: 7C 7D | was 40800000 | 46/0014 83(1) 47/0014 03 05 = 1
-  after: style 50800000 visible 1 linked 0 clip 1 (0 by 0) update 0
-  then: 83(0) 01 05 03 210 | made |
+  after: style 50800000 visible 1 linked 0 clip 2 (210 by 120) update 1
+  then: 83(0) 01 05 03 210 | made | 0F 14 0F 85(1) 14
   at the end: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 0
 child visible, in WM_NCCREATE: visible, SetWindowText
   CREATESTRUCT style 50800000
@@ -1272,8 +1272,8 @@ child visible, in WM_NCCREATE: visible, SetScrollRange
   CREATESTRUCT style 50800000
   before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
   sent: 7C 7D | was 40800000 | 46/0037 83(1) 47/0037 03 05 = -1
-  after: style 50A00000 visible 1 linked 0 clip 1 (0 by 0) update 0
-  then: 83(0) 01 05 03 210 | made |
+  after: style 50A00000 visible 1 linked 0 clip 2 (200 by 100) update 1
+  then: 83(0) 01 05 03 210 | made | 0F 85(1) 14
   at the end: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
 child visible, in WM_NCCREATE: hidden, SetWindowPos FRAMECHANGED
   CREATESTRUCT style 50800000
