@@ -687,7 +687,13 @@ impl Core {
         let busy = frame_start.elapsed().saturating_sub(self.frontend);
         let overhead = busy.saturating_sub(exec_time);
         if let Some(cycles) = m.pacer.end_cpu_frame(&mut m.cpu, executed, exec_time, overhead) {
+            let before = m.cpu.bus.clock.cycles_per_ms();
             m.cpu.bus.set_cycles_per_ms(cycles);
+            // What the frontend still had to catch up says nothing of the
+            // new speed. A load's follows the host by small steps.
+            if cycles.abs_diff(before) > before / 20 {
+                self.lag.forget();
+            }
         }
         let render = render.saturating_sub(self.frontend - audio_wait);
         let code = m.cpu.dynrec.counts();

@@ -9,14 +9,22 @@
 //! The buffer tells the two apart: while it is as full as it usually is,
 //! nothing is behind, and once a machine is late, it drains.
 //!
-//! The program catches a short backlog up in its next batch. A frontend
-//! that waits for the display asks for frames no faster after a late one,
-//! so its buffer stays low for seconds, until it has stretched the sound
-//! far enough to fill it again. That says nothing of the frames that come
-//! on time meanwhile: only a late frame is behind, and what late frames
-//! add up to is forgotten once enough frames in a row were on time.
+//! The program catches a short backlog up in its next batch. RetroArch does
+//! too where it waits for its sound buffer: after a hitch it asks for the
+//! next frames at once, until the buffer is as full as before. With a game
+//! that takes most of the host's time, that is half a second for a hitch of
+//! 50 ms (Doom on an RG35XX Pro). So only what isn't caught up after
+//! `CATCHES_UP` is lost: counted at once, each such hitch took the speed
+//! down, and ended the steps up.
+//!
+//! A frontend that waits for the display asks for frames no faster after a
+//! late one, so its buffer stays low for seconds, until it has stretched the
+//! sound far enough to fill it again. That says nothing of the frames that
+//! come on time meanwhile: only a late frame is behind, and a short hitch is
+//! forgotten once no more is added to it.
 
 use crate::timer::{FRAME, GAP, MAX_LAG};
+use std::collections::VecDeque;
 use std::time::Duration;
 
 /// The usual level until the buffer shows another, in percent: RetroArch
@@ -31,11 +39,19 @@ const FULL: f64 = 0.8;
 /// display may be a little slower than the machine, at 59.94 or 59
 /// pictures a second, and the frontend stretches the sound to it.
 const ON_TIME: Duration = Duration::from_micros(17_500);
-/// The frames on time in a row after which a machine isn't behind any
-/// more. One that misses a picture more often loses over a twentieth of
-/// its time.
-const KEEPS_UP: u32 = 20;
-/// The frames on time in a row, a second's, after which the level that the
+/// The frames that the frontend has to catch a late one up, half a second's.
+const CATCHES_UP: usize = 30;
+/// More than this is no hitch that it catches up: RetroArch's buffer is 64
+/// ms long, and once it is empty, only its filling comes back. That is
+/// lost at once, so a machine far too slow is seen within a measurement.
+const EMPTIES: Duration = Duration::from_millis(75);
+/// What a machine that is late all the time adds in `CATCHES_UP` frames at
+/// least: a fiftieth, more than a slower display does.
+const GROWS: Duration = Duration::from_millis(10);
+/// The most time between the frames of a display that is a little slower
+/// than the machine, at 59 pictures a second.
+const STEADY: Duration = Duration::from_millis(17);
+/// The `STEADY` frames in a row, a second's, after which the level that the
 /// buffer has becomes its usual one, also where that was higher (fast
 /// forward fills it). Sooner, a machine that is late every few frames
 /// would have an empty buffer for its usual one.
@@ -52,8 +68,11 @@ pub struct FrontendLag {
     usual: f64,
     /// What the late frames add up to, less what frames made up for.
     late: Duration,
-    /// The frames on time in a row, up to `SETTLED`.
-    on_time: u32,
+    /// `late` after each of the last frames, up to `CATCHES_UP` of them. The
+    /// least of them is what wasn't caught up.
+    after: VecDeque<Duration>,
+    /// The `STEADY` frames in a row, up to `SETTLED`.
+    steady: u32,
     /// Whether the frame before had a level.
     known: bool,
     /// The time that no buffer made up for: the sound had a gap, or the
@@ -66,7 +85,8 @@ impl Default for FrontendLag {
         Self {
             usual: HALF,
             late: Duration::ZERO,
-            on_time: 0,
+            after: VecDeque::with_capacity(CATCHES_UP + 1),
+            steady: 0,
             known: false,
             lost: Duration::ZERO,
         }
@@ -80,7 +100,8 @@ impl FrontendLag {
     /// is, if that is known.
     pub fn frame(&mut self, since: Duration, fill: Option<u32>) -> Option<Duration> {
         let Some(fill) = fill.map(f64::from) else {
-            (self.known, self.late, self.on_time) = (false, Duration::ZERO, 0);
+            (self.known, self.steady) = (false, 0);
+            self.forget();
             return None;
         };
         // The time that a frame without a level took says nothing, nor does
@@ -88,25 +109,55 @@ impl FrontendLag {
         let counts = std::mem::replace(&mut self.known, true) && since < GAP;
         self.usual = self.usual.max(fill);
         if !counts {
-            (self.late, self.on_time) = (Duration::ZERO, 0);
+            self.steady = 0;
+            self.forget();
             return Some(Duration::ZERO);
         }
-        let on_time = since <= ON_TIME;
-        self.on_time = if on_time {
-            (self.on_time + 1).min(SETTLED)
+        self.steady = if since <= STEADY {
+            (self.steady + 1).min(SETTLED)
         } else {
             0
         };
-        if self.on_time == SETTLED {
+        if self.steady == SETTLED {
             self.usual += (fill - self.usual) * SETTLES;
         }
         self.late = (self.late + since).saturating_sub(FRAME);
-        if fill >= self.usual * FULL || self.on_time >= KEEPS_UP {
-            self.late = Duration::ZERO;
-        } else if self.late > MAX_LAG {
-            self.lost += std::mem::take(&mut self.late);
+        if fill >= self.usual * FULL {
+            self.forget();
+        } else if self.late > EMPTIES {
+            self.lost += self.late;
+            self.forget();
+        } else {
+            self.catch_up();
         }
+        let on_time = since <= ON_TIME;
         Some(if on_time { Duration::ZERO } else { self.late })
+    }
+
+    /// What the frontend hasn't caught up for `CATCHES_UP` frames is over:
+    /// lost, or a short hitch that nothing was added to.
+    fn catch_up(&mut self) {
+        self.after.push_back(self.late);
+        if self.after.len() <= CATCHES_UP {
+            return;
+        }
+        let first = self.after.pop_front().unwrap_or_default();
+        let left = self.after.iter().copied().min().unwrap_or_default();
+        let grows = self.late.saturating_sub(first) >= GROWS;
+        if grows || left > MAX_LAG {
+            self.lost += left;
+        }
+        self.late -= left;
+        for late in &mut self.after {
+            *late -= left;
+        }
+    }
+
+    /// Nothing is behind now, or what was says nothing of what comes: the
+    /// machine runs at another speed from here on.
+    pub fn forget(&mut self) {
+        self.late = Duration::ZERO;
+        self.after.clear();
     }
 
     /// The time lost so far.
@@ -183,6 +234,31 @@ mod tests {
         assert!(late[20..].windows(2).all(behind), "{late:?}");
         let run = MS * 25 * 600;
         assert!(lost > run / 5 && lost < run / 2, "{lost:?}");
+    }
+
+    /// A hitch that the frontend catches up isn't lost, however often one
+    /// comes. The machine has little time to spare: 2.7 ms of a frame.
+    #[test]
+    fn a_hitch_that_is_caught_up_costs_nothing() {
+        for every in [600, 60] {
+            let hitch = |frame: u32| MS * if frame % every == 30 { 70 } else { 14 };
+            let (late, lost) = play(None, 600, hitch);
+            assert!(late[31] > MS * 50, "{late:?}");
+            assert!(lost.is_zero(), "{every}: {lost:?}");
+        }
+    }
+
+    /// A machine that is always a little too slow loses that share of the
+    /// time, and one far too slow is seen in a third of a second.
+    #[test]
+    fn a_machine_that_is_a_little_too_slow_loses_time() {
+        for (percent, takes) in [(3, 17_170), (10, 18_340), (25, 20_840)] {
+            let (_, lost) = play(None, 1200, |_| Duration::from_micros(takes));
+            let slow = FRAME * 1200 * percent / 100;
+            assert!(lost > slow * 4 / 5 && lost < slow * 11 / 10, "{percent}%: {lost:?}");
+        }
+        let (_, lost) = play(None, 40, |_| Duration::from_micros(20_840));
+        assert!(!lost.is_zero());
     }
 
     /// The display keeps the frontend from running the frames faster after
