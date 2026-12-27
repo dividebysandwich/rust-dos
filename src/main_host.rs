@@ -48,6 +48,8 @@ pub(crate) struct MainHost<'m, 'd> {
     pub(crate) autoinput: &'m mut Option<rust_dos::autoinput::AutoInput>,
     pub(crate) autoinput_fast: &'m mut bool,
     pub(crate) padmap: &'m mut Option<rust_dos::padmap::PadMapper>,
+    /// Whether there is a gamepad to play a mapping with.
+    pub(crate) pad_connected: bool,
     /// The save states: their folder, the picture the machine shows, for
     /// theirs, and where the thread writing one says it is done.
     pub(crate) states: &'m Option<PathBuf>,
@@ -890,7 +892,7 @@ impl MainHost<'_, '_> {
             match self.settings.cycles {
                 CpuSpeed::Fixed(n) => self.cpu.bus.set_cycles_per_ms(n),
                 CpuSpeed::Max => self.cpu.bus.set_cycles_per_ms(rate),
-                CpuSpeed::Auto(_) => {}
+                CpuSpeed::Auto(_) | CpuSpeed::Range(_) => {}
             }
         }
         // The state's time stamp counter goes on at this machine's speed.
@@ -981,7 +983,7 @@ impl Host for MainHost<'_, '_> {
         // game's profile, the window) ask for auto or max.
         let pinned;
         let new = match new.cycles {
-            CpuSpeed::Auto(_) | CpuSpeed::Max if self.deterministic.is_some() => {
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) | CpuSpeed::Max if self.deterministic.is_some() => {
                 pinned = Settings { cycles: CpuSpeed::Fixed(self.cpu.bus.clock.cycles_per_ms()), ..new.clone() };
                 &pinned
             }
@@ -1373,17 +1375,16 @@ impl Host for MainHost<'_, '_> {
         self.look_up_and_start(id, &text, &dir)
     }
 
-    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+    fn game_pad(&self, id: &str) -> Result<rust_dos::almanac_note::GamePad, String> {
         let (text, dir) = self.game_profile(id)?;
-        // Reading its drives looks at them.
-        let _off = rust_dos::hostfs::keep_off_shares(&[&dir]);
-        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+        Ok(rust_dos::almanac_note::GamePad::of_profile(&text, &dir))
     }
 
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
         let path = dir.join(format!("{}.conf", id));
         rust_dos::config::save_gamepad(&path, lines)?;
+        rust_dos::almanac_note::Note::drop_pad(&path)?;
         let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
         self.cpu.bus.log_string(&saved);
         // The pad mapper takes the new mapping in the next frame, as it
@@ -1854,7 +1855,10 @@ impl Host for MainHost<'_, '_> {
         if let Some(game) = self.game.as_ref() {
             program.name = game.name.clone();
             let profile = self.game_profile(&game.id).ok();
-            program.about = profile.map(|(text, _)| rust_dos::almanac::About::of_profile(&text));
+            if let Some((text, dir)) = profile {
+                program.about = Some(rust_dos::almanac::About::of_profile(&text));
+                program.pad = rust_dos::almanac::OwnPad::of_profile(&text, &dir);
+            }
         }
         Some(program)
     }
@@ -1898,6 +1902,30 @@ impl Host for MainHost<'_, '_> {
             }
             LaunchFit::Unreadable(problem) => return Err(problem),
         }))
+    }
+
+    fn almanac_save_pad(&mut self, lines: &[(String, String)]) -> Result<Option<String>, String> {
+        let Some(id) = self.game.as_ref().map(|game| game.id.clone()) else {
+            return Ok(None);
+        };
+        let (text, dir) = self.game_profile(&id)?;
+        if rust_dos::almanac::OwnPad::of_profile(&text, &dir).is_some() {
+            return Ok(Some(
+                "its profile keeps its own gamepad mapping".to_string(),
+            ));
+        }
+        let mut note = rust_dos::almanac_note::Note::of_profile(&text);
+        note.pad = lines.to_vec();
+        note.pad_later = false;
+        let path = dir.join(format!("{}.conf", id));
+        rust_dos::config::replace_file(&path, note.into_profile(&text).as_bytes())?;
+        if let Some(game) = self.game.as_mut() {
+            game.pad = rust_dos::padmap::PadMapping::parse(lines).0;
+        }
+        let summary = rust_dos::padmap::summary(lines);
+        Ok(Some(format!(
+            "the gamepad plays with its mapping, {summary}"
+        )))
     }
 
     fn identify_game(&mut self, archive: &std::path::Path) -> Result<String, String> {

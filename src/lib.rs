@@ -153,6 +153,7 @@ pub use rust_dos_gameblaster as gameblaster;
 pub mod sound;
 pub mod soundguard;
 pub mod soundwatch;
+pub mod speedrange;
 pub mod stats;
 #[cfg(test)]
 mod test_dir;
