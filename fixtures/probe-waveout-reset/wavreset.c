@@ -59,8 +59,24 @@ static void look(LPSTR to)
         wsprintf(to + lstrlen(to), " %lX", block[i]->dwFlags);
 }
 
+#ifdef _WIN32
+static BOOL writes;
+static DWORD in_call;
+
+/* Writes the second block at the first one's WOM_DONE. */
+static void CALLBACK called(HWAVEOUT h, UINT msg, DWORD inst, DWORD p1, DWORD p2)
+{
+    if (msg == WOM_DONE && writes) {
+        writes = FALSE;
+        in_call = ((WAVEHDR *)p1)->dwFlags;
+        waveOutWrite(h, block[1], sizeof(WAVEHDR));
+    }
+}
+#endif
+
 /* P, R, S and W call waveOutPause, waveOutReset, waveOutRestart and
- * waveOutWrite, and - lets 150 ms pass. */
+ * waveOutWrite, and - lets 150 ms pass. C calls waveOutClose, and with a w
+ * at the start the device has a function that writes. */
 static void run(UINT device, LPCSTR steps)
 {
     PCMWAVEFORMAT f;
@@ -74,7 +90,13 @@ static void run(UINT device, LPCSTR steps)
     f.wf.nBlockAlign = 1;
     f.wBitsPerSample = 8;
     wsprintf(line, "%s:", steps);
+#ifdef _WIN32
+    writes = *steps == 'w';
+    r = waveOutOpen(&wave, device, (void FAR *)&f, writes ? (DWORD)called : 0, 0,
+                    writes ? CALLBACK_FUNCTION : 0);
+#else
     r = waveOutOpen(&wave, device, (void FAR *)&f, 0, 0, 0);
+#endif
     if (r) {
         wsprintf(line + lstrlen(line), " waveOutOpen gave %u", r);
         put(line);
@@ -95,14 +117,20 @@ static void run(UINT device, LPCSTR steps)
             r = waveOutReset(wave);
         else if (*s == 'S')
             r = waveOutRestart(wave);
+        else if (*s == 'C')
+            r = waveOutClose(wave);
         else if (*s == 'W')
             r = waveOutWrite(wave, block[n++], sizeof(WAVEHDR));
         else
             pass(150);
-        if (*s != '-')
+        if (*s != '-' && *s != 'w')
             wsprintf(line + lstrlen(line), " %u", r);
     }
     look(line + lstrlen(line));
+#ifdef _WIN32
+    if (*steps == 'w')
+        wsprintf(line + lstrlen(line), " | in the function %lX", in_call);
+#endif
     waveOutReset(wave);
     for (i = 0; i < BLOCKS; i++)
         waveOutUnprepareHeader(wave, block[i], sizeof(WAVEHDR));
@@ -114,7 +142,11 @@ static LPCSTR cases[] = {
     "W",     "PW",    "PWS",   "SW",    "RW",    "PRW",   "PRWS",
     "PRSW",  "RPW",   "PPRW",  "PRPW",  "PR",    "PWR",   "PWRW",
     "PWRSW", "W-P",   "W-PS",  "W-R",   "W-RW",  "W-PR",  "W-PRW",
-    "W-PRPW", "W-PRPWS", 0};
+    "W-PRPW", "W-PRPWS", "WC",  "PWC",   "PWCS",
+#ifdef _WIN32
+    "wWR",   "wPWR",  "wPWRP", "wPWRS",
+#endif
+    0};
 
 static void probe(void)
 {

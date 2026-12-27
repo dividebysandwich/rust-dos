@@ -998,6 +998,7 @@ fn reset_paused_program() -> Vec<u8> {
             a.push(l.at(HEADER) as i32)?;
             a.push(handle)?;
             a.call(l.import(4))?;
+            a.mov(esi, eax)?;
             call(a, l.import(0), &[100])?;
             // An MMTIME in bytes.
             a.mov(dword_ptr(l.at(TIME)), 4)?;
@@ -1005,10 +1006,11 @@ fn reset_paused_program() -> Vec<u8> {
             a.push(l.at(TIME) as i32)?;
             a.push(handle)?;
             a.call(l.import(7))?;
-            // Whether it is past the start.
+            // Whether it is past the start. A failed write is neither.
             a.xor(eax, eax)?;
             a.cmp(dword_ptr(l.at(TIME + 4)), 0)?;
             a.setne(al)?;
+            a.or(eax, esi)?;
             check_eax(a, 1 - bit as i32, bit as u32)?;
         }
         a.push(ebx)?;

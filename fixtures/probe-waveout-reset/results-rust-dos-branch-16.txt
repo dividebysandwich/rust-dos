@@ -23,6 +23,9 @@ W-PR: 0 0 0 | at 0, then 0, 0, 0 | flags 3 2 2 | closed 0
 W-PRW: 0 0 0 0 | at 0, then 2204, 4409, 8819 | flags 3 12 2 | closed 0
 W-PRPW: 0 0 0 0 0 | at 0, then 0, 0, 0 | flags 3 12 2 | closed 0
 W-PRPWS: 0 0 0 0 0 0 | at 0, then 2204, 4409, 8819 | flags 3 12 2 | closed 0
+WC: 0 33 | at 0, then 2204, 4409, 8819 | flags 12 2 2 | closed 0
+PWC: 0 0 33 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PWCS: 0 0 33 0 | at 0, then 2204, 4409, 8819 | flags 12 2 2 | closed 0
 == device 0
 W: 0 | at 0, then 2204, 4409, 8819 | flags 12 2 2 | closed 0
 PW: 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
@@ -47,4 +50,7 @@ W-PR: 0 0 0 | at 0, then 0, 0, 0 | flags 3 2 2 | closed 0
 W-PRW: 0 0 0 0 | at 0, then 2204, 4409, 8819 | flags 3 12 2 | closed 0
 W-PRPW: 0 0 0 0 0 | at 0, then 0, 0, 0 | flags 3 12 2 | closed 0
 W-PRPWS: 0 0 0 0 0 0 | at 0, then 2204, 4409, 8819 | flags 3 12 2 | closed 0
+WC: 0 33 | at 0, then 2204, 4409, 8819 | flags 12 2 2 | closed 0
+PWC: 0 0 33 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PWCS: 0 0 33 0 | at 0, then 2204, 4409, 8819 | flags 12 2 2 | closed 0
 done
