@@ -22,7 +22,7 @@ use web_time::Instant;
 pub use rust_dos_audio_core::{PIT_HZ, mul_div, mul_div_ceil};
 
 /// Emulated milliseconds per host video frame.
-const FRAME: Duration = Duration::from_micros(16_667);
+pub(crate) const FRAME: Duration = Duration::from_micros(16_667);
 /// How far emulated time may fall behind the wall clock before the backlog
 /// is dropped rather than caught up.
 pub(crate) const MAX_LAG: Duration = Duration::from_millis(50);
@@ -42,7 +42,7 @@ const DROPS_WITHIN: Duration = Duration::from_secs(10);
 /// `MAX_LAG`. The frontend stopped (a page in the background, a window
 /// being dragged, the host asleep), which says nothing of whether the host
 /// keeps up with the speed.
-const GAP: Duration = Duration::from_secs(2);
+pub(crate) const GAP: Duration = Duration::from_secs(2);
 
 /// How far behind the wall clock `Auto` eases its speed (`Pacer::ease`).
 /// A frame's own time counts, so a host that keeps up is up to a frame
@@ -895,6 +895,11 @@ pub struct Pacer {
     /// that runs them at its own pace (libretro) drops nothing, so that
     /// `lost_ns` says nothing and the host estimate is all there is.
     wall_paced: bool,
+    /// How far behind a machine is that a frontend paces, as its sound
+    /// buffer tells (`frontendlag.rs`), if it does, and what the frame
+    /// itself took.
+    told: Option<Duration>,
+    took: Duration,
     /// Wall-clock instant that corresponds to emulated time `anchor_ticks`.
     anchor_wall: Instant,
     anchor_ticks: u64,
@@ -1042,6 +1047,8 @@ impl Pacer {
             owed: Duration::ZERO,
             slowed: false,
             wall_paced: false,
+            told: None,
+            took: Duration::ZERO,
             anchor_wall: now,
             anchor_ticks: 0,
             next_frame: now,
@@ -1493,7 +1500,10 @@ impl Pacer {
             return exec;
         }
         let kept = blocked.min(exec);
-        if self.wall_paced {
+        if self.told.is_some() {
+            // No batch takes it: it is this frame's.
+            self.blocked = kept;
+        } else if self.wall_paced {
             self.blocked += kept;
         }
         cpu.bus.host_blocked.frames += 1;
@@ -1664,6 +1674,7 @@ impl Pacer {
         let ns = bus.clock.now_ns();
         self.ran = ns > self.last_ns;
         self.last_ns = ns;
+        self.took = exec + overhead;
         let frame_ns = self.period.as_nanos() as f64;
         let waited = std::mem::take(&mut self.waited);
         // A batch slowed down leaves a fifth of its time over by itself
@@ -1751,7 +1762,7 @@ impl Pacer {
                 if self.fast_forward {
                     return None;
                 }
-                if self.wall_paced {
+                if self.knows_lag() {
                     let behind_ns = self.behind(bus).as_nanos() as u64;
                     // A frame of a paused machine (the debugger, the
                     // settings window, a rewind) runs nothing and falls
@@ -1784,10 +1795,28 @@ impl Pacer {
         }
     }
 
+    /// The frontend that paces the machine says how far `late` it is, None
+    /// where it can't tell, and how much time it has `lost` in all. For
+    /// `Auto`, that is the backlog of a machine that runs by the wall clock.
+    pub fn set_frontend_lag(&mut self, late: Option<Duration>, lost: Duration) {
+        self.told = late;
+        self.blocked = Duration::ZERO;
+        self.lost_ns = lost.as_nanos() as u64;
+    }
+
+    /// Whether `behind` says how far behind the machine is.
+    fn knows_lag(&self) -> bool {
+        self.wall_paced || self.told.is_some()
+    }
+
     /// How far the emulated time is behind the wall clock now: what the
     /// next batch runs to catch up, as `batch_end` reckons it, but for the
     /// time the frame spent blocked in the host's file reads (`blocked`).
     fn behind(&self, bus: &Bus) -> Duration {
+        // With the frame's own time, which the wall clock has below too.
+        if let Some(late) = self.told {
+            return (late + self.took).saturating_sub(self.blocked);
+        }
         let since = Instant::now().saturating_duration_since(self.anchor_wall);
         let wall = self.anchor_ticks + duration_to_ticks(since);
         ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks())).saturating_sub(self.blocked)
@@ -1840,7 +1869,7 @@ impl Pacer {
         let current = bus.clock.cycles_per_ms();
         let was = self.eased.take().filter(|&(_, speed)| speed == current);
         let held = next.unwrap_or(was.map_or(current, |(held, _)| held));
-        let paced = self.wall_paced && self.unpaced.is_none() && !self.fast_forward && self.ran;
+        let paced = self.knows_lag() && self.unpaced.is_none() && !self.fast_forward && self.ran;
         let to = if paced && self.auto.follows_the_host() {
             let host_max = self.host_max();
             host_max

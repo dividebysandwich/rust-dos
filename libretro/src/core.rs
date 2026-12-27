@@ -15,6 +15,7 @@ use rust_dos::cpu::Cpu;
 use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
 use rust_dos::exec::{self, NoHook};
 use rust_dos::frontend_dirs;
+use rust_dos::frontendlag::FrontendLag;
 use rust_dos::hardware::{self, Hardware};
 use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y, PadState};
 use rust_dos::keyboard;
@@ -23,6 +24,7 @@ use rust_dos::mount::MountSpec;
 use rust_dos::mouse::{BUTTON_LEFT, BUTTON_RIGHT};
 use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::{Card, no_opengl, wants_opengl};
+use rust_dos::speedrange::{Front, GameSpeed};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
@@ -101,6 +103,10 @@ pub struct Core {
     pub state_size: usize,
     stats: Stats,
     last_frame: Option<(Instant, FrameTimes)>,
+    /// How late the frontend's sound buffer says the machine is, and the
+    /// speed held in the game, kept for its next start.
+    lag: FrontendLag,
+    speed: GameSpeed,
     /// The time the frame spent in the frontend, handing over its sound
     /// and picture: with audio sync or vsync, it waits there.
     frontend: std::time::Duration,
@@ -296,6 +302,8 @@ impl Core {
         let saved_drives = host::mounted_drives(&cpu);
         options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
+        crate::watch_sound_buffer(cb);
+        let speed = GameSpeed::new(Front::Libretro, Some(&dirs.data));
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
             m: Machine {
@@ -326,6 +334,8 @@ impl Core {
             state_size: 0,
             stats: Stats::new(),
             last_frame: None,
+            lag: FrontendLag::default(),
+            speed,
             frontend: std::time::Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
@@ -436,6 +446,13 @@ impl Core {
     /// then the sound and the picture for the frontend.
     pub fn run_frame(&mut self, cb: &Callbacks) {
         let frame_start = Instant::now();
+        // A machine that waits, or runs through a game's own keys, isn't
+        // late, whatever the buffer says.
+        let runs = !self.ui.pauses_machine() && self.autoinput.is_none();
+        let fill = crate::sound_fill().filter(|_| runs);
+        let since = self.last_frame.map(|(start, _)| frame_start - start);
+        let late = since.and_then(|since| self.lag.frame(since, fill));
+        self.m.pacer.set_frontend_lag(late, self.lag.lost());
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
         }
@@ -536,6 +553,10 @@ impl Core {
             m.notices.push(hint.replace('\n', ". "));
         }
         m.cpu.bus.disk.close_idle_files();
+        let plays = m.game.as_ref().map(|game| game.id.as_str());
+        let now = Instant::now();
+        let told = self.speed.frame(plays, &m.settings, &mut m.pacer, &mut m.cpu.bus, now);
+        m.notices.extend(told.map(|text| text.replace('\n', " ")));
         for notice in m.notices.drain(..) {
             cb.message(&notice);
         }
@@ -560,6 +581,11 @@ impl Core {
             code_bytes: code.code_bytes,
         };
         self.last_frame = Some((frame_start, times));
+    }
+
+    /// The content is closed: keep the speed held in its game.
+    pub fn keep_speed(&mut self) {
+        self.speed.write(&mut self.m.cpu.bus);
     }
 
     /// Press the game's next key, once its program has started: whether

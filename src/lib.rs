@@ -63,6 +63,7 @@ pub mod filter_commands;
 pub mod fixed_vec;
 pub mod frame_cap;
 pub mod frontend_dirs;
+pub mod frontendlag;
 pub mod games;
 pub mod hardware;
 pub use rust_dos_hostdirs as hostdirs;

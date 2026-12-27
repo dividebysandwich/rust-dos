@@ -50,6 +50,18 @@ pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: u32 = 67;
 pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK: u32 = 69;
 pub const RETRO_ENVIRONMENT_SET_VARIABLE: u32 = 70;
 
+pub const RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: u32 = 62;
+
+/// Whether the frontend's sound buffer is in use, how full it is in
+/// percent, and whether it is about to run dry. Called before each frame.
+pub type retro_audio_buffer_status_callback_t =
+    unsafe extern "C" fn(active: bool, occupancy: std::ffi::c_uint, underrun_likely: bool);
+
+#[repr(C)]
+pub struct retro_audio_buffer_status_callback {
+    pub callback: Option<retro_audio_buffer_status_callback_t>,
+}
+
 pub const RETRO_PIXEL_FORMAT_XRGB8888: u32 = 1;
 
 // Hardware rendering: the context types, and the data `video_refresh`

@@ -26,7 +26,7 @@ mod vfs;
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_uint, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::ptr;
@@ -168,10 +168,40 @@ thread_local! {
     static CALLBACKS: Cell<Callbacks> = Cell::new(Callbacks::default());
     static CORE: RefCell<Option<Box<Core>>> = const { RefCell::new(None) };
     static KEYS: RefCell<Vec<KeyEvent>> = const { RefCell::new(Vec::new()) };
+    /// How full the frontend's sound buffer is before this frame, in
+    /// percent, if it is in use.
+    static SOUND_FILL: Cell<Option<u32>> = const { Cell::new(None) };
     /// What the frontend set before the content was loaded: the devices
     /// in the ports and the disk to start with.
     static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_GAMEPORT; 2]) };
     pub(crate) static INITIAL_IMAGE: RefCell<Option<(usize, PathBuf)>> = const { RefCell::new(None) };
+}
+
+unsafe extern "C" fn audio_buffer_status(active: bool, occupancy: c_uint, _underrun_likely: bool) {
+    SOUND_FILL.with(|fill| fill.set(active.then_some(occupancy)));
+}
+
+/// The speed the machine runs at, in instructions per millisecond, for the
+/// tests.
+pub fn speed() -> Option<u32> {
+    with_core(|core| core.m.cpu.bus.clock.cycles_per_ms())
+}
+
+/// Ask the frontend for its sound buffer's level before each frame. One
+/// that has none leaves `sound_fill` without a value.
+pub(crate) fn watch_sound_buffer(cb: &Callbacks) {
+    SOUND_FILL.with(|fill| fill.set(None));
+    let status = retro_audio_buffer_status_callback { callback: Some(audio_buffer_status) };
+    // SAFETY: it takes this struct, which the frontend copies.
+    unsafe {
+        cb.env(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, &status as *const _ as *mut c_void);
+    }
+}
+
+/// The level it gave before this frame, each of them once: a frontend that
+/// stops telling leaves no old one behind.
+pub(crate) fn sound_fill() -> Option<u32> {
+    SOUND_FILL.with(Cell::take)
 }
 
 pub(crate) fn callbacks() -> Callbacks {
@@ -587,6 +617,7 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
+    with_core(Core::keep_speed);
     CORE.with(|cell| cell.borrow_mut().take());
 }
 

@@ -41,6 +41,8 @@ struct Frontend {
     vfs_calls: usize,
     /// The hardware rendering contexts asked for, none of which it has.
     hw_render_requests: Vec<u32>,
+    /// The core's callback for the sound buffer's level.
+    sound_status: Option<retro_audio_buffer_status_callback_t>,
 }
 
 thread_local! {
@@ -132,6 +134,11 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                     return false;
                 }
                 info.iface = &raw const vfs::INTERFACE as *mut retro_vfs_interface;
+                true
+            }
+            RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK => {
+                let status = &*(data as *const retro_audio_buffer_status_callback);
+                with(|fe| fe.sound_status = status.callback);
                 true
             }
             RETRO_ENVIRONMENT_SET_HW_RENDER => {
@@ -1019,6 +1026,51 @@ fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
     stop();
     let saved = fs::read_to_string(&file).unwrap();
     assert_eq!(saved, profile.replace("voodoo_renderer", "renderer"));
+}
+
+/// Run `frames`, each with its sound buffer `fill` percent full before it
+/// and `wait` spent in the frontend after it.
+fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
+    let status = with(|fe| fe.sound_status).expect("the core asks for the sound buffer's level");
+    for _ in 0..frames {
+        unsafe { status(true, fill, fill < 25) };
+        retro_run();
+        std::thread::sleep(wait);
+    }
+}
+
+/// A profile's speed range counts with the CPU speed option at its
+/// default. The speed held in the game is kept in the save folder, also
+/// without a proper end, and a frontend that is late lowers it.
+#[test]
+fn a_profile_s_speed_range_holds_what_the_host_does() {
+    let dir = scratch("speed-range");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    let file = dir.join("Marker.conf");
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    let ms = std::time::Duration::from_millis;
+    let held = || {
+        let text = fs::read_to_string(dir.join("saves/rust-dos/held-speeds")).unwrap_or_default();
+        let game = text.lines().find(|line| !line.starts_with('#'))?;
+        let speed = game.split_once('=')?.1.split(' ').next()?;
+        speed.parse::<u32>().ok()
+    };
+    assert!(load(Some(&file)));
+    // Half a minute of play: enough to remember.
+    run_with_sound(2400, 60, ms(0));
+    retro_unload_game();
+    assert_eq!(held(), Some(8000), "a host that has the time");
+
+    // The frontend's own work leaves too little: the buffer drains, and
+    // the speed goes under what was held.
+    assert!(load(Some(&file)));
+    run_with_sound(120, 60, ms(0));
+    run_with_sound(240, 5, ms(30));
+    let late = speed().expect("a game plays");
+    assert!((2000..8000).contains(&late), "{late}");
+    stop();
 }
 
 #[test]
