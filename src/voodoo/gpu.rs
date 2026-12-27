@@ -1645,16 +1645,19 @@ impl Voodoo {
                 return false;
             }
         }
-        let mirror = self.mirror.borrow();
-        let Some(key) = mirror.as_ref().and_then(|m| m.layout()) else {
+        let mut mirror = self.mirror.borrow_mut();
+        let Some(mirror) = mirror.as_mut() else {
             return false;
         };
-        let colour = |word| key.locate(word).is_some_and(|(dest, ..)| dest.is_some());
-        let ahead = (start / 2..end / 2).all(colour);
-        if ahead {
-            self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        let mut word = start / 2;
+        while word < end / 2 {
+            let Some((Some(_), _, _, run)) = mirror.row_at(word) else {
+                return false;
+            };
+            word += run;
         }
-        ahead
+        self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        true
     }
 
     /// Bytes `start..end` of the card's memory are about to be written
