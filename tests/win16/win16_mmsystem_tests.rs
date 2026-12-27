@@ -2425,12 +2425,18 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
     code.emit(&[0x1E]).push(BUFFER).push(32).push(0); // push ds
     code.call("MMSYSTEM", MCI_SEND_STRING);
     expect_ax(&mut code, 0, 5);
-    mci(&mut code, MCI_PLAY, 0, 0, 0, 5);
-    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the program's palette.
+    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the device's own palette
+    // until the play, and then the program's.
     set(&mut code, STATUS, 0);
     set(&mut code, STATUS + 2, 0);
     set(&mut code, STATUS + 8, MCI_DGV_STATUS_HPAL);
     set(&mut code, STATUS + 10, 0);
+    mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
+    code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
+    code.emit(&[0x3B, 0x06, lo(STATUS + 4), hi(STATUS + 4)]);
+    code.emit(&[0x75, 0x06]) // jne over the next
+        .emit(&[0xB0, 20, 0xB4, 0x4C, 0xCD, 0x21]);
+    mci(&mut code, MCI_PLAY, 0, 0, 0, 5);
     mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
     // mov ax,[HPAL]; cmp ax,[STATUS+4]
     code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
