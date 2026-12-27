@@ -626,10 +626,23 @@ pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> 
     windows
 }
 
-/// Those windows go with their children, and get no messages.
+/// Those windows go with their children, and get no messages. Their
+/// threads go on, so what is queued for the windows goes too, as when
+/// DestroyWindow frees one (`window::free_window`): a later window can get
+/// the same handle.
 pub(crate) fn destroy_class_windows(cpu: &mut Cpu, pid: u32, instances: &[u32]) {
-    if class_windows(cpu, pid, instances).is_empty() {
+    let windows = class_windows(cpu, pid, instances);
+    if windows.is_empty() {
         return;
+    }
+    let state = user(cpu);
+    let going: Vec<u32> = windows
+        .iter()
+        .flat_map(|&hwnd| window::pre_order(state, hwnd))
+        .collect();
+    for hwnd in going {
+        message::kill_window_timers(cpu, hwnd);
+        track::window_destroyed(user(cpu), hwnd);
     }
     let state = user(cpu);
     let classes: Vec<u32> = (0..state.classes.len() as u32)
@@ -698,6 +711,11 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     for w in state.windows.iter_mut().flatten() {
         if gone.contains(&w.last_popup) {
             w.last_popup = 0;
+        }
+        // One that stays has no owner any more, as when DestroyWindow
+        // frees the owner: a later window can get its handle.
+        if gone.contains(&w.owner) {
+            w.owner = 0;
         }
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
@@ -1716,5 +1734,66 @@ mod desktop_exit_tests {
         assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
         assert!(cpu.bus.win32.user.is_window(system));
         assert!(cpu.bus.win32.user.is_window(message));
+    }
+}
+
+#[cfg(test)]
+mod freed_class_tests {
+    use super::{DESKTOP, Window, class, destroy_class_windows, message, user};
+    use crate::cpu::Cpu;
+
+    /// A freed library's window goes while its thread goes on. A message
+    /// posted to it and the owner of a popup it owned named its handle
+    /// still, which a later window of the thread's can get: that one got
+    /// the message, and took the popup with it as it was destroyed.
+    #[test]
+    fn a_freed_librarys_window_leaves_its_handle_nowhere() {
+        const LIBRARY: u32 = 0x17;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        // The first class is the other windows', the second the library's.
+        state.classes = [0, LIBRARY]
+            .map(|instance| {
+                Some(class::Class {
+                    instance,
+                    pid: 1,
+                    windows: 1,
+                    ..class::Class::default()
+                })
+            })
+            .into();
+        let gone = state
+            .new_window(Window {
+                class: 1,
+                parent: DESKTOP,
+                pid: 1,
+                tid: 10,
+                ..Window::default()
+            })
+            .expect("the library's window");
+        let popup = state
+            .new_window(Window {
+                parent: DESKTOP,
+                owner: gone,
+                pid: 1,
+                tid: 10,
+                ..Window::default()
+            })
+            .expect("the program's popup");
+        state.window_mut(DESKTOP).unwrap().children = vec![popup, gone];
+        for hwnd in [gone, popup] {
+            state.queue_mut(10).posted.push_back(message::Msg {
+                hwnd,
+                ..message::Msg::default()
+            });
+        }
+
+        destroy_class_windows(&mut cpu, 1, &[LIBRARY]);
+        let state = user(&mut cpu);
+        assert!(!state.is_window(gone));
+        assert_eq!(state.window(popup).expect("the popup stays").owner, 0);
+        let posted: Vec<u32> = state.queue_mut(10).posted.iter().map(|m| m.hwnd).collect();
+        assert_eq!(posted, [popup]);
     }
 }
