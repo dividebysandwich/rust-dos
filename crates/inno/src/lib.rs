@@ -877,8 +877,11 @@ fn open_slices(path: &Path, locations: &[Location], slices_per_disk: u32) -> Res
             &format!("installer slice {shown} must be an ordinary file"),
         )?;
         let size = metadata.len();
+        // The header stores the slice's length as a u32, and Inno 5.5 and
+        // later write slices of up to 4.2 GB, as GOG's larger installers
+        // have them. The slice is streamed, so MAX_SOURCE doesn't apply.
         require(
-            SLICE_HEADER < size && size <= MAX_SOURCE,
+            SLICE_HEADER < size && size <= u64::from(u32::MAX),
             &format!("installer slice {shown} size outside limit"),
         )?;
         let header = read_at(&mut File::open(&part)?, 0, SLICE_HEADER as usize, size)?;
