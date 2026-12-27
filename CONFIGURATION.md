@@ -2210,11 +2210,11 @@ order.
   the number after `auto` if that is higher.
 
   A range (`auto 10000-60000`) needs no search. The game runs at the
-  higher speed. If the host falls behind there, it goes down at once, and
-  up again once the host has kept up for a few seconds. The speed stays in
-  the range also where plain `auto` would use less, as in a menu, and where
-  it would use more: `auto_fps`, `auto_busy_os` and the `cpu` model's
-  limits don't change it. Only a protected-mode program that reads its
+  higher speed. If the host falls behind there for half a second or more,
+  it goes down, and up again once the host has kept up for a few seconds.
+  The speed stays in the range also where plain `auto` would use less, as
+  in a menu, and where it would use more: `auto_fps`, `auto_busy_os` and
+  the `cpu` model's limits don't change it. Only a protected-mode program that reads its
   drives and draws no frames gets all the host has, until the reading ends
   or its next picture comes.
 
