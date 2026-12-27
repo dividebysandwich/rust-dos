@@ -723,15 +723,7 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
             true,
         ),
         coords("texture matrix", &[(TSS_TEXTURETRANSFORMFLAGS, 2)], true),
-        draw("lit flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
-        draw(
-            "flat of one colour",
-            &[(RS_LIGHTING, 0), (RS_SHADEMODE, 1)],
-            4,
-            XYZ,
-            &[],
-            true,
-        ),
+        draw("flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
         draw("wireframe", &[(RS_FILLMODE, 2)], 4, XYZ, &[], false),
         draw("corners", &[(RS_FILLMODE, 1)], 4, XYZ, &[], false),
         draw("lines", unlit, 2, XYZ, &[], false),
@@ -765,66 +757,6 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
         let host = rig.card.describe(Rig::live());
         assert_eq!(host["host"]["declined_draws"], 0, "{}", d.name);
         assert_eq!(log.batches, 1, "{}", d.name);
-    }
-}
-
-/// The host transforms a flat draw whose triangles each have one
-/// colour, and only that: it would shade the others smoothly.
-#[test]
-fn the_host_transforms_flat_triangles_of_one_colour() {
-    const FVF: u32 = 0x002 | 0x040 | 0x080;
-    let [red, blue] = [0xFFFF_0000u32, 0xFF00_00FF];
-    // The primitive, each vertex's two colours, and whether the host
-    // transforms it.
-    type Case = (&'static str, u32, Vec<[u32; 2]>, bool);
-    let cases: [Case; 6] = [
-        ("one colour", 4, vec![[red, 0]; 6], true),
-        (
-            "a colour for each triangle",
-            4,
-            [[[red, 0]; 3], [[blue, 9]; 3]].concat(),
-            true,
-        ),
-        (
-            "a corner of another colour",
-            4,
-            vec![[red, 0], [red, 0], [red, 0], [red, 0], [red, 0], [blue, 0]],
-            false,
-        ),
-        (
-            "a corner of another specular colour",
-            4,
-            vec![[red, 0], [red, 7], [red, 0]],
-            false,
-        ),
-        // The specular colour's alpha is the fog.
-        (
-            "a corner with more fog",
-            4,
-            vec![[red, 0], [red, 0x8000_0000], [red, 0]],
-            true,
-        ),
-        (
-            "a strip whose end is of another colour",
-            5,
-            vec![[red, 0], [red, 0], [red, 0], [blue, 0]],
-            false,
-        ),
-    ];
-    let corners = [[-1.0f32, 1.0, 0.5], [1.0, 1.0, 0.5], [-1.0, -1.0, 0.5]];
-    for (name, primitive, colours, host) in cases {
-        let (mut rig, log) = transforming();
-        rig.states(&[(RS_LIGHTING, 0), (RS_SHADEMODE, 1)]);
-        let count = colours.len() as u32;
-        let vertices: Vec<u32> = colours
-            .iter()
-            .enumerate()
-            .flat_map(|(i, &c)| corners[i % 3].map(f32::to_bits).into_iter().chain(c))
-            .collect();
-        let error = rig.run(|w| encode::draw(w, primitive, FVF, count, &vertices));
-        assert_eq!(error, 0, "{name}");
-        rig.card.settle(&mut rig.memory, None);
-        assert_eq!(log.borrow().transformed_runs > 0, host, "{name}");
     }
 }
 

@@ -941,19 +941,12 @@ impl ToadForce {
                 // what the host drew in them is read back: the depth
                 // buffer is read where a part of its bits is written.
                 let (rects, buffers) = self.level1.clear(flags, colour, z, stencil, rects)?;
-                let target = self.level1.target;
                 for (surface, value, mask) in buffers {
-                    let other = target.map(|t| (t.colour, t.depth_surface()));
-                    let beside = other.and_then(|(colour, depth)| match depth {
-                        Some(depth) if depth == surface => Some(colour),
-                        depth => depth,
-                    });
                     let clear = gpu::Clear {
                         surface,
                         rects: &rects,
                         value,
                         mask,
-                        beside,
                     };
                     let spans = rects.iter().map(|rect| surface.span(rect));
                     if !self.gpu.clear(&clear, memory) {

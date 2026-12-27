@@ -688,7 +688,6 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
         rects: std::slice::from_ref(&all),
         value: 0xFF10_2030,
         mask: 0xFFFF_FFFF,
-        beside: None,
     };
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
     assert!(host.read_back_rows(&surface, (0, 32), &mut memory));
@@ -697,53 +696,6 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
     host.submit();
     assert_eq!(host.flushes, 1);
-}
-
-/// A clear of the colours and one of the depth go into one framebuffer
-/// with both, that of the draws after them: a GPU that draws in tiles
-/// would store and load the buffers again between several. The picture
-/// is that of two clears apart.
-#[test]
-#[ignore = "requires a desktop OpenGL context"]
-fn clears_of_a_target_are_in_one_pass() {
-    use crate::toadforce::gpu::{Clear, Host, Pages};
-    bench!(bench, "toadforce clears");
-    let mut host = bench.host();
-    let surface = |offset, format| Surface {
-        offset,
-        pitch: SIZE * 4,
-        width: SIZE,
-        height: SIZE,
-        format,
-    };
-    let colour = surface(0, Format::X8R8G8B8);
-    let depth = surface(SIZE * SIZE * 4, Format::D24X8);
-    let mut memory = vec![0; (SIZE * SIZE * 8) as usize];
-    let pages = Pages::default();
-    let all = rect(0, 0, SIZE, SIZE);
-    let both = |host: &mut super::ToadForceGl, colours: u32, depths: u32| {
-        for (surface, beside, value) in [(colour, depth, colours), (depth, colour, depths)] {
-            let clear = Clear {
-                surface,
-                rects: std::slice::from_ref(&all),
-                value,
-                mask: 0xFFFF_FFFF,
-                beside: Some(beside),
-            };
-            assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
-        }
-    };
-    // The first makes the copies.
-    both(&mut host, 0xFF10_2030, 0);
-    let before = host.target_changes;
-    both(&mut host, 0xFF40_5060, 0xFFFF_FFFF);
-    both(&mut host, 0xFF70_8090, 0xFFFF_FFFF);
-    assert_eq!(host.target_changes, before);
-    assert!(host.read_back(&colour, &mut memory, None));
-    assert!(host.read_back(&depth, &mut memory, None));
-    let (colours, depths) = memory.as_chunks::<4>().0.split_at((SIZE * SIZE) as usize);
-    assert!(colours.iter().all(|&p| u32::from_le_bytes(p) & 0xFF_FFFF == 0x70_8090));
-    assert!(depths.iter().all(|&p| u32::from_le_bytes(p) >> 8 == 0xFF_FFFF));
 }
 
 #[test]
@@ -864,29 +816,6 @@ fn a_draw_looks_its_program_and_textures_up_once() {
     assert_eq!(lookups(&rig, start), [1, 1]);
     rig.draw(&inside);
     assert_eq!(lookups(&rig, start), [1, 2]);
-}
-
-/// A state gets the program it draws with and no other: a compile holds
-/// the program up, for over 100 ms on some hosts.
-#[test]
-#[ignore = "requires a desktop OpenGL context"]
-fn a_state_gets_only_the_program_it_draws_with() {
-    bench!(bench, "toadforce programs");
-    let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D16));
-    rig.card.set_host(Some(bench.host()), &mut rig.memory);
-    let counted = |rig: &Rig| {
-        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
-        ["programs", "transforming_programs"].map(|name| counts[name].as_u64().unwrap())
-    };
-    let [screen, transforming] = counted(&rig);
-    rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
-    rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1)]);
-    perspective(&mut rig, 0.25, 0.3, 4.0);
-    in_space(&mut rig);
-    assert_eq!(counted(&rig), [screen, transforming + 1]);
-    // Vertices on the screen need the other one.
-    rig.draw(&quad_z(4.0, 4.0, 20.0, 0xFFFF_FFFF, 0.5));
-    assert_eq!(counted(&rig), [screen + 1, transforming + 1]);
 }
 
 /// A texture that goes gives its slot to the next, and the others keep
@@ -3536,7 +3465,6 @@ fn a_depth_fill_passes_over_an_older_copy_of_the_bytes_under_another_format() {
             rects: std::slice::from_ref(&all),
             value: 0xFFFF_FFFF,
             mask: 0xFFFF_FFFF,
-            beside: None,
         };
         assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
         // Before it, a copy of the same bytes under the colour format
@@ -3718,34 +3646,6 @@ fn the_vertices_the_host_transforms_agree() {
             assert_eq!(declined, 0, "{name}");
         }
     }
-    // Flat triangles, whose corners have one colour in the second draw
-    // and not in the first: the host transforms the second only.
-    let flat = |rig: &mut Rig| {
-        rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
-        rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1), (RS_SHADEMODE, 1)]);
-        let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
-        rig.texture(0, 1, &t);
-        filter(rig, 0, 2, 2, 0);
-        perspective(rig, 0.25, 0.3, 4.0);
-        for (left, colours) in [(-2.0, [0xFFFF_4020, 0xFF20_FF40]), (0.2, [0xFFC0_A080; 2])] {
-            let words: Vec<u32> = (0..6u32)
-                .flat_map(|i| {
-                    let (x, y) = ((i % 2) as f32, (i / 2) as f32);
-                    let colour = colours[(i % 2) as usize];
-                    unlit([left + 1.6 * x, y - 1.0, 0.4 * x], colour, x, y)
-                })
-                .collect();
-            rig.run(|w| encode::draw(w, 5, FVF_UNLIT, 6, &words));
-        }
-    };
-    let declined = bench.compare("flat", Format::A8R8G8B8, Some(Format::D16), bound, flat);
-    assert_eq!(declined, 0, "flat");
-    let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));
-    rig.card.set_host(Some(bench.host()), &mut rig.memory);
-    flat(&mut rig);
-    rig.card.settle(&mut rig.memory, None);
-    let counts = &rig.card.describe(Rig::live())["host"]["counts"];
-    assert_eq!(counts["transformed_runs"], 1, "{counts}");
     // The host did transform them: the three draws, each in a
     // command list of its own.
     let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));

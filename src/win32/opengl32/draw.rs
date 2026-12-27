@@ -1558,14 +1558,9 @@ pub fn end(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         error(cpu, GL_INVALID_OPERATION);
         return Some(0);
     };
-    let mut gathered = std::mem::take(&mut c.vertices);
+    let gathered = std::mem::take(&mut c.vertices);
     drop(profile);
     draw(cpu, kind, Source::Vertices(&gathered), None);
-    // The next glBegin's vertices take their room.
-    if let Some(c) = ctx(cpu) {
-        gathered.clear();
-        c.vertices = gathered;
-    }
     Some(0)
 }
 

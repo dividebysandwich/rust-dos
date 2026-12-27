@@ -2173,8 +2173,7 @@ costs and misses:
   `overlay_rows` (the rows of those frames given to compare with the
   machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
-  `programs` compiled, `failed_programs` and `compile_ms` (the host time
-  they took, while the program stood still),
+  `programs` compiled and `failed_programs`,
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
@@ -2314,6 +2313,8 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   last read of that buffer) and `gpu_read_rows_undrawn` (not drawn
   since, which a cache of the rows read would have had). A game with many
   undrawn rows would gain from such a cache; one with few wouldn't.
+  `gpu_batches` counts the batches of triangles OpenGL got ahead of the
+  read, for a game that reads its frames whole.
   `gpu_alpha` turns true once a triangle read alpha planes OpenGL doesn't
   have: alpha written with another colour buffer, by the CPU or by the
   blitter, or a depth test against them. From then on every job is drawn

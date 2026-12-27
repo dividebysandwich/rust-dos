@@ -93,21 +93,12 @@ fn values(
     }
     let at = *args.get(skip)?;
     let len = n * t.size() as usize;
-    if at == 0 {
+    if at == 0 || !cpu.bus.guest_probe(at, len, false) {
         return None;
     }
-    // Four doubles at most.
-    let mut b = [0u8; 32];
-    let b = &mut b[..len];
-    // Nearly always plain memory, which one walk of the page tables
-    // finds and reads.
-    if !cpu.bus.guest_read_ram(at, b) {
-        if !cpu.bus.guest_probe(at, len, false) {
-            return None;
-        }
-        cpu.bus.guest_read_bytes(at, b);
-    }
-    decode(args, skip, n, t, Some(b), kind)
+    let mut b = vec![0u8; len];
+    cpu.bus.guest_read_bytes(at, &mut b);
+    decode(args, skip, n, t, Some(&b), kind)
 }
 
 /// The `n` values of a call from the bytes of its array, or without
