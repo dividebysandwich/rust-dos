@@ -860,7 +860,8 @@ such as the memory size, take effect the next time Rust-DOS starts. Press
 **F2** to save this setting.
 
 The question can offer a player's gamepad mapping too. A game with a
-mapping of your own keeps yours.
+mapping of your own keeps yours. In the libretro core, on a device with a
+touchscreen, it can offer how players use that in the game as well.
 
 # The Almanac {#almanac}
 
@@ -893,6 +894,10 @@ whether the mapping is sent. **Left** and **Right** change that, and
 **Enter** shows its lines. The almanac shows them, with your words, to
 everybody. A mapping that may have come with the game isn't sent unless you
 turn it on.
+
+If the game's profile has a `[touch]` section, the *Touch* row says whether
+its settings are sent. **Left** and **Right** change that. Those that may
+have come with the game aren't sent unless you turn them on.
 
 If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
 it. Turn it on only if you played the game at both speeds.

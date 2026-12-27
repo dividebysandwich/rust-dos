@@ -316,8 +316,9 @@ Rust-DOS draws. Many games draw their own, which stays.
 
 **Leave it off** for games that steer by the mouse's movement, such as
 shooters, and for a Windows or DOS started from a disk image. The pointer
-doesn't land under your finger there. While Direct touch is on, the right
-stick doesn't move the mouse.
+doesn't land under your finger there. With *On*, the right stick doesn't
+move the mouse. With *Automatic*, a stick that you made the mouse still
+does, and a touch switches back to tapping.
 
 To keep your choice for one game, choose *Manage Core Options → Save Game
 Options* in the core options, then set it.

@@ -64,11 +64,17 @@ pub fn profile_waits(
         return false;
     }
     let note = Note::of_profile(text);
-    let held = note.holds(own) && !note.waits_for(inputs);
+    let touchscreen = inputs.touchscreen;
+    let inputs = Inputs {
+        touchscreen: touchscreen.map(|options| options.over(almanac::own_touch(text))),
+        ..inputs
+    };
+    let waits = note.waits_for(inputs);
+    let held = note.holds(own) && !waits;
     own.almanac == Setting::Ask
         && note.may_ask(today(), known_good, inputs)
         && !held
-        && note.package.as_deref() != Some(&almanac_note::hash(text, dir))
+        && (waits || note.package.as_deref() != Some(&almanac_note::hash(text, dir)))
 }
 
 /// Find `file`, and what the almanac has for it unless that is among the
@@ -120,9 +126,8 @@ pub struct Offer {
     /// The almanac's settings for a touchscreen, if the device has one and
     /// the player hasn't taken them before.
     pub touch: Option<Touch>,
-    /// It has some, which don't count now: the device has no touchscreen, or
-    /// the player chose otherwise in the core's options.
-    pub touch_later: bool,
+    /// Those that don't count now (`Note::touch_later`).
+    pub touch_later: Touch,
 }
 
 impl Offer {
@@ -223,13 +228,14 @@ impl Found {
         let new_touch = found.touch.is_news(own_touch, note.touch);
         let chosen = touchscreen.map(|options| options.over(own_touch));
         let touch_counts = chosen.is_some_and(|own| found.touch.is_news(own, note.touch));
-        // With Direct touch left to the game, an option for the rest alone
-        // can cover what is new. That isn't asked about again.
-        let open = touchscreen.is_some_and(|options| options.direct.is_none());
+        let touch_later = match new_touch && !touch_counts {
+            true => found.touch,
+            false => Touch::default(),
+        };
         let offer = Offer {
             pad: new.then_some(mapping),
-            touch: touch_counts.then(|| found.touch.offered_over(own_touch)),
-            touch_later: new_touch && !touch_counts && !open,
+            touch: touch_counts.then(|| found.touch.left_open_by(own_touch)),
+            touch_later,
             entry: Entry {
                 slug: best.slug.clone(),
                 version: best.version.as_ref().map(|(id, _)| *id),
@@ -355,11 +361,8 @@ mod tests {
         let own = Settings::default();
         let profile = profile.map(|text| (text, Path::new("/games")));
         let found = Found::of(&game(), &own, profile, note, touchscreen).unwrap();
-        (
-            found.offer.touch,
-            found.offer.touch_later,
-            found.changes.len(),
-        )
+        let later = !found.offer.touch_later.is_empty();
+        (found.offer.touch, later, found.changes.len())
     }
 
     /// The almanac's touch settings are offered where they count, and wait
@@ -387,6 +390,9 @@ mod tests {
         let own = "[touch]\ndirect_touch=off\n";
         assert_eq!(offered(Some(own), Some(none)), (None, false));
         assert_eq!(offered(Some(own), None), (None, false));
+        // Off there and on in the options: only the long press is left.
+        let hold = touch(None, Some(Hold::Right));
+        assert_eq!(offered(Some(own), Some(on)), (Some(hold), false));
     }
 
     /// The question says what a yes changes now.
@@ -408,17 +414,64 @@ mod tests {
         let first = Found::of(&game(), &own, None, &note, None).unwrap();
         assert!(!first.changes.is_empty());
         first.offer.accept(&mut note, &own);
-        assert!(note.touch_later);
+        let (none, off) = (Touch::default(), touch(Some(Direct::Off), None));
+        let on = touch(Some(Direct::On), None);
+        let waits = |note: &Note, touchscreen| {
+            let gamepad = false;
+            note.waits_for(Inputs {
+                gamepad,
+                touchscreen,
+            })
+        };
+        assert!(
+            waits(&note, Some(none)) && waits(&note, Some(on)),
+            "the long press"
+        );
+        assert!(!waits(&note, None) && !waits(&note, Some(off)));
         let both = touch(Some(Direct::On), Some(Hold::Right));
-        let none = Touch::default();
         assert_eq!(found(None, &note, Some(none)), (Some(both), false, 0));
         let then = Found::of(&game(), &own, None, &note, Some(none)).unwrap();
         then.offer.accept(&mut note, &own);
-        assert!(!note.touch_later);
+        assert!(note.touch_later.is_empty());
         assert_eq!(found(None, &note, Some(none)), (None, false, 0));
-        // An option that covers the rest doesn't make it wait for ever.
+        // The rest waits while an option covers it, and isn't asked for at
+        // each start until then.
         note.touch.hold = None;
         let hold = touch(None, Some(Hold::Left));
-        assert_eq!(found(None, &note, Some(hold)), (None, false, 0));
+        assert_eq!(found(None, &note, Some(hold)), (None, true, 0));
+        let covered = Found::of(&game(), &own, None, &note, Some(hold)).unwrap();
+        covered.settle(&mut note, &own);
+        assert!(!waits(&note, Some(hold)) && waits(&note, Some(none)));
+    }
+
+    /// A package's game waits too, though its settings are the package's.
+    #[test]
+    fn a_package_s_game_is_asked_about_on_a_touchscreen() {
+        let dir = Path::new("/games");
+        let mut text = almanac_note::unchanged("[emulator]\ncpu=486\n", dir);
+        let own = Settings::from_config(&config::parse(&text, dir, None));
+        let waits = |text: &str, touchscreen| {
+            let gamepad = false;
+            let own = Settings {
+                almanac: Setting::Ask,
+                ..own.clone()
+            };
+            profile_waits(
+                text,
+                dir,
+                &own,
+                false,
+                Inputs {
+                    gamepad,
+                    touchscreen,
+                },
+            )
+        };
+        let none = Touch::default();
+        assert!(!waits(&text, Some(none)));
+        text.push_str("touch_later.direct_touch=on\n");
+        assert!(waits(&text, Some(none)) && !waits(&text, None));
+        text.push_str("[touch]\ndirect_touch=off\n");
+        assert!(!waits(&text, Some(none)), "the profile's own");
     }
 }

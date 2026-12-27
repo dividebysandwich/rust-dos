@@ -229,8 +229,9 @@ pub struct Entry {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Inputs {
     pub gamepad: bool,
-    /// A touchscreen on which a game's settings for one count.
-    pub touchscreen: bool,
+    /// On a device with a touchscreen, what the player's own settings say
+    /// of a finger: the core's options, over the game's profile.
+    pub touchscreen: Option<Touch>,
 }
 
 /// What is kept for a game.
@@ -260,9 +261,10 @@ pub struct Note {
     pub pad_later: bool,
     /// The settings for a touchscreen that the player took.
     pub touch: Touch,
-    /// The almanac has such settings, and there was no touchscreen to offer
-    /// them for (`touch=later`).
-    pub touch_later: bool,
+    /// Such settings of the almanac's that did nothing as it was asked, for
+    /// want of a touchscreen or as the player had chosen otherwise: a start
+    /// where they count looks the game up again.
+    pub touch_later: Touch,
 }
 
 fn date(text: &str) -> Option<NaiveDate> {
@@ -295,10 +297,12 @@ impl Note {
                 "program" => note.program = Some(value).filter(|v| !v.is_empty()),
                 "package" => note.package = Some(value).filter(|v| !v.is_empty()),
                 "gamepad" => note.pad_later = value.eq_ignore_ascii_case("later"),
-                "touch" => note.touch_later = value.eq_ignore_ascii_case("later"),
                 // A newer Rust-DOS can have written more of them.
                 _ if key.starts_with("touch.") => {
                     let _ = note.touch.set(&key["touch.".len()..], &value);
+                }
+                _ if key.starts_with("touch_later.") => {
+                    let _ = note.touch_later.set(&key["touch_later.".len()..], &value);
                 }
                 _ if key.starts_with("gamepad.") => {
                     note.pad.push((key["gamepad.".len()..].to_string(), value));
@@ -357,8 +361,8 @@ impl Note {
         for (key, value) in &self.pad {
             add(&format!("gamepad.{key}"), value);
         }
-        if self.touch_later {
-            add("touch", "later");
+        for (key, value) in self.touch_later.lines() {
+            add(&format!("touch_later.{key}"), value);
         }
         for (key, value) in self.touch.lines() {
             add(&format!("touch.{key}"), value);
@@ -498,7 +502,7 @@ impl Note {
             .collect();
         self.set = set;
         self.pad_later = false;
-        self.touch_later = false;
+        self.touch_later = Touch::default();
         self.unknown_until = None;
         self.package = None;
     }
@@ -562,7 +566,7 @@ impl Note {
     pub fn unknown(&mut self, today: NaiveDate) {
         self.unknown_until = Some(today + chrono::Duration::days(UNKNOWN_DAYS));
         self.pad_later = false;
-        self.touch_later = false;
+        self.touch_later = Touch::default();
     }
 
     /// Whether what waited for a gamepad (`pad_later`) or a touchscreen
@@ -571,7 +575,8 @@ impl Note {
     /// for this game".
     pub fn waits_for(&self, inputs: Inputs) -> bool {
         let pad = self.pad_later && inputs.gamepad;
-        let touch = self.touch_later && inputs.touchscreen;
+        let touch = inputs.touchscreen;
+        let touch = touch.is_some_and(|own| self.touch_later.is_news(own, self.touch));
         (pad || touch) && !self.never
     }
 }
@@ -905,7 +910,7 @@ mod tests {
         note.unknown(today);
         let gamepad = Inputs {
             gamepad: true,
-            touchscreen: false,
+            touchscreen: None,
         };
         let none = Inputs::default();
         assert!(!note.waits_for(gamepad));
@@ -926,9 +931,9 @@ mod tests {
     #[test]
     fn touch_settings_are_kept_and_wait_for_a_touchscreen() {
         let (mut note, ..) = noted();
-        note.touch_later = true;
+        note.touch_later.set("direct_touch", "on").unwrap();
         let text = note.into_profile("[game]\nname=Probe\n");
-        assert!(text.contains("\ntouch=later\n"), "{text}");
+        assert!(text.contains("\ntouch_later.direct_touch=on\n"), "{text}");
         assert_eq!(Note::of_profile(&text), note);
         let on = |gamepad, touchscreen| {
             note.waits_for(Inputs {
@@ -936,9 +941,9 @@ mod tests {
                 touchscreen,
             })
         };
-        assert!(on(false, true) && !on(true, false));
+        assert!(on(false, Some(Touch::default())) && !on(true, None));
 
-        note.touch_later = false;
+        note.touch_later = Touch::default();
         note.touch.set("direct_touch", "hidden").unwrap();
         note.touch.set("touch_hold", "right").unwrap();
         let text = note.into_profile("[game]\nname=Probe\n");

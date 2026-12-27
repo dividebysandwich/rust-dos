@@ -99,9 +99,14 @@ impl Touch {
     /// `own`: what those leave open, and nothing for a game that isn't
     /// tapped then, which plays so without it.
     pub fn offered_over(self, own: Touch) -> Touch {
-        if !own.over(self).taps() {
-            return Touch::default();
+        match own.over(self).taps() {
+            true => self.left_open_by(own),
+            false => Touch::default(),
         }
+    }
+
+    /// This, without what `own` decides.
+    pub fn left_open_by(self, own: Touch) -> Touch {
         Touch {
             direct: self.direct.filter(|_| own.direct.is_none()),
             hold: self.hold.filter(|_| own.hold.is_none()),

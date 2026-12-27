@@ -238,8 +238,7 @@ impl Start {
         start.possible = true;
         let inputs = Inputs {
             gamepad: crate::ports()[0] != RETRO_DEVICE_NONE,
-            // With Direct touch chosen, what waited for one goes on waiting.
-            touchscreen: touch_options(options).is_some_and(|said| said.direct.is_none()),
+            touchscreen: touch_options(options),
         };
         let game = match (&plan.profile, &plan.program, content) {
             (Some(profile), ..) => Game::of_profile(profile, plan, base, settings, dirs, inputs),
@@ -291,21 +290,21 @@ impl Start {
         let info = almanac::file_info(&name, &hostfs::read(file).ok()?);
         let note = Answers::open(Some(&dirs.data)).of(info.md5.as_deref()?);
         let later = note.waits_for(inputs);
-        if note.quiet(lookup::today()) && !later {
-            return None;
-        }
         if note.entry.is_some() {
             let with = note.over(settings);
             let same = almanac_note::changes(settings, &with).is_empty();
             let taken = same || note.own_holds(settings);
             // It plays with what the player took while the rest is asked
-            // for, and without an answer too.
+            // for, without an answer, and after "Never for this game" too.
             if taken && !(same && note.pad.is_empty() && note.touch.is_empty()) {
                 self.kept = Some(note.clone());
             }
             if taken && !later {
                 return None;
             }
+        }
+        if note.quiet(lookup::today()) && !later {
+            return None;
         }
         if rust_dos::known_good::validated(conf) {
             return None;

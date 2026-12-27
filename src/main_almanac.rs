@@ -128,7 +128,7 @@ pub(crate) struct LookUp {
 fn inputs(host: &MainHost) -> Inputs {
     Inputs {
         gamepad: host.pad_connected,
-        touchscreen: false,
+        touchscreen: None,
     }
 }
 

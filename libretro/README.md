@@ -449,7 +449,7 @@ no program runs.
   press holds the left button. With *Direct touch: long press* on *Right
   click*, it right-clicks after half a second instead, and the second finger
   has that long too. A second tap close to the first and within 300 ms of it
-  clicks in the same place, for a double-click. While Direct touch is on,
+  clicks in the same place, for a double-click. While the option is *On*,
   *Right stick moves the mouse* does nothing. *Automatic* is off unless the
   device has a touchscreen and the game's profile has
   [`[touch]`](../CONFIGURATION.md#touchscreens) settings, or you took them

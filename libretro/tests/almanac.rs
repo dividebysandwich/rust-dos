@@ -126,6 +126,10 @@ struct Frontend {
     /// The first port's buttons, and the left mouse button.
     buttons: u16,
     clicks: bool,
+    /// The right mouse button, and how far the mouse has moved since the
+    /// core last asked: some frontends' drivers forget it then.
+    right_click: bool,
+    motion: i16,
     /// A finger is on the middle of the picture.
     finger: bool,
     hw_render_requests: usize,
@@ -205,9 +209,20 @@ unsafe extern "C" fn input_poll() {}
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     let pad = port == 0 && device == RETRO_DEVICE_JOYPAD && id < 16;
     let click = port == 0 && device == RETRO_DEVICE_MOUSE && id == RETRO_DEVICE_ID_MOUSE_LEFT;
-    let down = [RETRO_DEVICE_ID_POINTER_PRESSED, RETRO_DEVICE_ID_POINTER_COUNT];
-    if port == 0 && device == RETRO_DEVICE_POINTER && index == 0 && down.contains(&id) {
-        return with(|fe| fe.finger) as i16;
+    if port == 0 && device == RETRO_DEVICE_MOUSE {
+        match id {
+            RETRO_DEVICE_ID_MOUSE_X => return with(|fe| std::mem::take(&mut fe.motion)),
+            RETRO_DEVICE_ID_MOUSE_RIGHT => return with(|fe| fe.right_click) as i16,
+            _ => {}
+        }
+    }
+    // On Linux, RetroArch gives a right click as two fingers.
+    let down = [
+        RETRO_DEVICE_ID_POINTER_PRESSED,
+        RETRO_DEVICE_ID_POINTER_COUNT,
+    ];
+    if port == 0 && device == RETRO_DEVICE_POINTER && down.contains(&id) {
+        return with(|fe| fe.right_click || index == 0 && fe.finger) as i16;
     }
     (pad && with(|fe| fe.buttons >> id & 1 != 0) || click && with(|fe| fe.clicks)) as i16
 }
@@ -450,7 +465,7 @@ fn touch_settings_that_waited_dont_cost_the_others() {
     assert!(runs());
     stop();
     let kept = || fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
-    for line in ["emulator.cpu=386", "touch=later"] {
+    for line in ["emulator.cpu=386", "touch_later.direct_touch=on"] {
         assert!(kept().lines().any(|l| l == line), "{line} in {}", kept());
     }
     let again = |answer, taken: bool| {
@@ -463,12 +478,97 @@ fn touch_settings_that_waited_dont_cost_the_others() {
         stop();
         assert!(kept().contains("emulator.cpu=386"));
         assert_eq!(kept().contains("touch.direct_touch=on"), taken);
-        assert_eq!(kept().contains("touch=later"), !taken);
+        assert_eq!(kept().contains("touch_later."), !taken);
     };
     again(BACK, false);
     // "Not now" is for the session.
     std::thread::scope(|s| s.spawn(|| again(YES, true)).join().unwrap());
     assert_eq!(lookups("BOTH1"), 3);
+}
+
+/// "Never for this game" to the touch settings is no word against those
+/// that the player took before.
+#[test]
+fn never_keeps_the_settings_taken_before() {
+    let (dir, file) = scratch("BOTH2");
+    set_option("rust_dos_direct_touch", "off");
+    load(&dir, &file, Some("almanac=ask"));
+    question_shows("BOTH2");
+    press(YES);
+    stop();
+    set_option("rust_dos_direct_touch", "auto");
+    load(&dir, &file, None);
+    question_shows("BOTH2");
+    press(DOWN);
+    press(DOWN);
+    press(YES);
+    assert!(runs());
+    stop();
+    load(&dir, &file, None);
+    assert!(runs());
+    assert!(told("With Both Game's settings"));
+    assert_eq!(lookups("BOTH2"), 2);
+    stop();
+}
+
+/// A computer with a touchscreen has a mouse too. It plays a game that is
+/// tapped by its profile, with either button, until a finger comes down.
+#[test]
+fn a_mouse_plays_a_game_that_is_tapped() {
+    let (dir, file) = scratch("MOUSE1");
+    // It keeps the mouse driver's buttons at 4F0h while one is down, and
+    // where the pointer is at 4F2h.
+    #[rustfmt::skip]
+    let reader = [
+        0x31, 0xC0,             // xor ax, ax
+        0x8E, 0xD8,             // mov ds, ax
+        0xCD, 0x33,             // int 33h
+        0xB8, 0x03, 0x00,       // read: mov ax, 3
+        0xCD, 0x33,             // int 33h
+        0x08, 0x1E, 0xF0, 0x04, // or [04F0h], bl
+        0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+        0xEB, 0xF1,             // jmp read
+    ];
+    fs::write(&file, reader).unwrap();
+    let profile = dir.join("game/Mouse.conf");
+    let text = "[game]\nname=Mouse\n\n[touch]\ndirect_touch=on\n\n[drives]\nC=\".\"\n\n\
+                [autoexec]\nC:\nMOUSE1\n";
+    fs::write(&profile, text).unwrap();
+    let seen = || {
+        let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+        // SAFETY: the machine's memory is a megabyte and more.
+        let at = |i| unsafe { *ram.add(0x4F0 + i) };
+        (at(0), u16::from_le_bytes([at(2), at(3)]))
+    };
+    let moves = || {
+        for _ in 0..10 {
+            with(|fe| fe.motion = 10);
+            run(1);
+        }
+        run(10);
+    };
+    load(&dir, &profile, Some("almanac=off"));
+    run(180);
+    let (_, start) = seen();
+    moves();
+    let (buttons, moved) = seen();
+    assert!(buttons == 0 && moved > start, "{start} {moved}");
+    with(|fe| fe.right_click = true);
+    run(5);
+    with(|fe| fe.right_click = false);
+    run(5);
+    assert_eq!(seen(), (2, moved), "where the mouse is");
+    moves();
+    let (_, further) = seen();
+    assert!(further > moved, "{moved} {further}");
+    with(|fe| fe.finger = true);
+    run(3);
+    with(|fe| fe.finger = false);
+    run(20);
+    let (buttons, tapped) = seen();
+    assert_eq!(buttons, 3);
+    assert!(tapped < further, "in the middle: {tapped} {further}");
+    stop();
 }
 
 /// Esc's button asks another time, and nothing goes out until then. A no

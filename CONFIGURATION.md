@@ -4802,16 +4802,20 @@ the environment variable `RUST_DOS_TOUCHSCREEN=true` or `false`.
 
 The [almanac](#emulator) can have these settings for the game too, from
 players who reported them. The core offers them on a device with a
-touchscreen, in the window that asks about the almanac's settings. A device
-without one keeps `touch=later` in the profile's `[almanac]` section, so
-that the core asks once the profile is used on a device that has one. After
-your yes, they are there as lines such as `touch.direct_touch=on`. Each
-counts while `[touch]` doesn't have the same setting.
+touchscreen, in the window that asks about the almanac's settings. Those
+that do nothing yet, for want of a touchscreen or as you set a core option
+otherwise, are kept in the profile's `[almanac]` section as lines such as
+`touch_later.direct_touch=on`, and the core asks at the first start where
+they count. After your yes, they are there as `touch.direct_touch=on`. Each
+counts while `[touch]` doesn't have the same setting. A game whose almanac
+settings you took before it had these isn't looked up for them again: delete
+the section to be asked anew.
 
 On a computer with a touchscreen, a mouse goes on working in a game that is
 tapped by its `[touch]` section or the almanac's settings: move it to play
-with it, and touch the screen to tap again. With the core option set to *On*
-yourself, only taps and drags count.
+with it, and touch the screen to tap again. So does the gamepad's right
+stick, if you turned on *Right stick moves the mouse*. With the core option
+*Direct touch* set to *On* yourself, only taps and drags count.
 
 A report to the almanac has the settings of the profile's `[touch]` section,
 `touch_hold` only beside a `direct_touch` of `on` or `hidden` there. A choice

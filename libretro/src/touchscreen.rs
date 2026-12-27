@@ -71,8 +71,9 @@ fn is_touchscreen(properties: &str, [keys, axes]: &[String; 2], size: u32) -> bo
 
 /// Who plays a game that is tapped only because its settings say so, on a
 /// device with a touchscreen: a computer can have a mouse too, which would
-/// do nothing then. The frontend gives a finger as the mouse as well, for a
-/// moment after it is lifted too, and a click of the mouse as a finger.
+/// do nothing then, and the right stick can be one. The frontend gives a
+/// finger as the mouse as well, for a moment after it is lifted too, and a
+/// click of the mouse, with any button, as one or two fingers.
 #[derive(Default)]
 pub struct Hand {
     /// The mouse plays, until a finger comes down.
@@ -90,9 +91,11 @@ pub struct Hand {
 /// What the frontend has of the mouse and the pointer in a frame.
 #[derive(Clone, Copy, Default)]
 pub struct HandInput {
-    /// The mouse moves, and its left button is down.
+    /// The mouse moves, and one of its buttons is down.
     pub moves: bool,
     pub clicks: bool,
+    /// The gamepad plays the mouse: its right stick or a trigger is used.
+    pub stick: bool,
     /// A finger or a click is down, and where the pointer is.
     pub down: bool,
     pub at: (i32, i32),
@@ -118,12 +121,14 @@ impl Hand {
                 .max((now.at.1 - self.at.1).abs())
                 > Self::NEAR;
             // Some frontends don't say where the mouse is until it clicks.
-            let jumped = self.at != (0, 0) && far && still >= Self::MOUSE_MOVES;
+            // A finger can move the frontend's mouse as it comes down.
+            let jumped = self.at != (0, 0) && far && self.still >= Self::MOUSE_MOVES;
             if !self.down && (!now.clicks || jumped) {
                 self.mouse = false;
             }
             (self.lifted, self.moves) = (0, 0);
         } else {
+            self.mouse |= now.stick;
             self.lifted = self.lifted.saturating_add(1);
             if now.moves && self.lifted > Self::AFTER_FINGER {
                 self.moves = self.moves.saturating_add(1);
@@ -208,6 +213,22 @@ mod tests {
         assert!(hand.is_mouse());
         step(&mut hand, 1, finger);
         assert!(!hand.is_mouse());
+        // The right stick, which no finger moves, at once.
+        let stick = HandInput {
+            stick: true,
+            ..none
+        };
+        step(
+            &mut hand,
+            1,
+            HandInput {
+                down: true,
+                ..stick
+            },
+        );
+        assert!(!hand.is_mouse(), "under a finger");
+        step(&mut hand, 1, stick);
+        assert!(hand.is_mouse());
     }
 
     /// The frontend moves its mouse for a finger, and clicks with it.
@@ -238,7 +259,6 @@ mod tests {
             1,
             HandInput {
                 at: (20000, 500),
-                moves: false,
                 ..down
             },
         );

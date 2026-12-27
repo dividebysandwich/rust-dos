@@ -1945,10 +1945,10 @@ impl Host for MainHost<'_, '_> {
         };
         let mut note = rust_dos::almanac_note::Note::of_profile(&text);
         let own = rust_dos::almanac::own_touch(&text);
-        if note.touch_later || !touch.is_news(own, note.touch) {
+        if note.touch_later == touch || !touch.is_news(own, note.touch) {
             return;
         }
-        note.touch_later = true;
+        note.touch_later = touch;
         let path = dir.join(format!("{id}.conf"));
         let text = note.into_profile(&text);
         if let Err(e) = rust_dos::config::replace_file(&path, text.as_bytes()) {
