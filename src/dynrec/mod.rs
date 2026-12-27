@@ -56,7 +56,7 @@ pub fn usable() -> bool {
     #[cfg(dynrec)]
     {
         static USABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *USABLE.get_or_init(|| codemem::CodeMemory::new(1 << 16).is_ok())
+        *USABLE.get_or_init(|| codemem::CodeMemory::new(1 << 16, 1 << 16).is_ok())
     }
     #[cfg(not(dynrec))]
     false
@@ -104,6 +104,10 @@ pub struct Calls {
     /// `win32` counts too.
     pub win32_direct: u64,
     pub win32_declined: u64,
+    /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
+    /// whose code loads it since the last one (`block::SUM_PATCHES`).
+    pub sum_patches: u64,
+    pub sums_left: u64,
 }
 
 /// Counts for the statistics.
@@ -170,6 +174,11 @@ pub struct Env {
     /// and isn't part of the block's key: the code checks the control word
     /// as it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
+    /// The code's bytes can be changed later (`CodeMemory::patchable`): the
+    /// ARM64 code has the sum of its chunks' generations in itself
+    /// (`BlockData::sum_at`).
+    #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+    pub patch: bool,
 }
 
 /// Paging is on.
@@ -465,6 +474,9 @@ mod engine {
         code: *const u8,
         /// Bytes of the code.
         len: usize,
+        /// Its cold part (see `codemem`), and that part's bytes.
+        cold: *const u8,
+        cold_len: usize,
         /// Which translation this is: the index and the code's place are
         /// reused when blocks go.
         serial: u64,
@@ -595,7 +607,7 @@ mod engine {
 
     impl Engine {
         pub fn new(model: CpuModel, ram_len: u32, code_size: usize) -> std::io::Result<Self> {
-            let mut mem = CodeMemory::new(code_size)?;
+            let mut mem = CodeMemory::new(code_size, backend::PIECE)?;
             let tramp = backend::trampoline();
             let base = mem.add(&tramp.bytes).expect("room for the trampoline") as usize;
             mem.keep();
@@ -605,13 +617,6 @@ mod engine {
             let returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
             let mut ctx = Box::new(JitCtx::new(base + tramp.exit));
             ctx.fpu[4] = base + tramp.addsub;
-            // Upper memory read and written without the helpers' calls.
-            #[cfg(target_arch = "aarch64")]
-            {
-                ctx.dev[0] = base + tramp.dev_read;
-                ctx.dev[1] = base + tramp.dev_write;
-            }
-            #[cfg(target_arch = "x86_64")]
             for (thunk, at) in ctx.thunks.iter_mut().zip(tramp.thunks) {
                 *thunk = base + at;
             }
@@ -816,16 +821,23 @@ mod engine {
                 let mode = crate::profile::Mode::of(cpu.pe(), cpu.v86(), key.mode & 1 != 0);
                 crate::profile::Loc::guest(crate::profile::Engine::Jit, mode, cpu.cs(), key.eip).0
             });
-            let env = Env { ram_len: self.ram_len, bits: key.mode, profile, fpu_control: cpu.fpu_control };
-            let code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
-            let base = match self.mem.add(&code.bytes) {
-                Some(base) => base,
+            let env = Env {
+                ram_len: self.ram_len,
+                bits: key.mode,
+                profile,
+                fpu_control: cpu.fpu_control,
+                patch: self.mem.patchable(),
+            };
+            let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
+            let (hot_len, cold_len) = code.parts();
+            let (base, cold) = match self.mem.place(hot_len, cold_len) {
+                Some(at) => at,
                 None => {
                     // Full: start over (nothing translated is running). A
                     // block too big for all of it isn't translated.
                     self.flush(stats);
-                    match self.mem.add(&code.bytes) {
-                        Some(base) => base,
+                    match self.mem.place(hot_len, cold_len) {
+                        Some(at) => at,
                         None => {
                             drop(unsafe { Box::from_raw(data.as_ptr()) });
                             return None;
@@ -833,18 +845,32 @@ mod engine {
                     }
                 }
             };
+            if cold_len != 0 {
+                code.place(cold as usize - base as usize - hot_len);
+            }
+            let (hot_bytes, cold_bytes) = code.bytes.split_at(hot_len);
+            self.mem.write(base, hot_bytes);
+            if cold_len != 0 {
+                self.mem.write(cold, cold_bytes);
+            }
             let index = self.free.pop().unwrap_or(self.blocks.len() as u32);
             if let Some(map) = &mut self.perf_map {
                 use std::io::Write;
                 // SAFETY: just made.
                 let d = unsafe { data.as_ref() };
-                let _ = writeln!(map, "{:x} {:x} block_{:05X}_{:X}_{}", base as usize, code.bytes.len(), d.phys, d.eip, d.count());
+                let _ = writeln!(map, "{:x} {:x} block_{:05X}_{:X}_{}", base as usize, hot_len, d.phys, d.eip, d.count());
+                if cold_len != 0 {
+                    let _ = writeln!(map, "{:x} {:x} cold_{:05X}_{:X}_{}", cold as usize, cold_len, d.phys, d.eip, d.count());
+                }
                 // With `RUST_DOS_JIT_DUMP` a directory, the block's guest
                 // and host code too, to disassemble.
                 if let Some(dir) = std::env::var_os("RUST_DOS_JIT_DUMP") {
                     let name = std::path::Path::new(&dir).join(format!("block_{:05X}_{:X}", d.phys, d.eip));
                     let _ = std::fs::write(name.with_extension("guest"), &d.bytes);
-                    let _ = std::fs::write(name.with_extension("host"), &code.bytes);
+                    let _ = std::fs::write(name.with_extension("host"), hot_bytes);
+                    if cold_len != 0 {
+                        let _ = std::fs::write(name.with_extension("cold"), cold_bytes);
+                    }
                 }
             }
             {
@@ -859,6 +885,10 @@ mod engine {
                 data.sites = code.sites.into_boxed_slice();
                 data.id = index;
                 data.lag = code.lag;
+                if let Some([at, lit]) = code.sum {
+                    data.sum_at = base as usize + at;
+                    data.sum_lit = base as usize + lit;
+                }
                 if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
                     page.translated += 1;
                 }
@@ -871,7 +901,9 @@ mod engine {
             let block = Block {
                 key,
                 code: base,
-                len: code.bytes.len(),
+                len: hot_len,
+                cold,
+                cold_len,
                 serial: stats.blocks,
                 data,
                 backlinks: Vec::new(),
@@ -1045,6 +1077,7 @@ mod engine {
         fn retire(&mut self, index: u32, stats: &mut DynStats) {
             let Some(block) = self.blocks[index as usize].take() else { return };
             self.mem.remove(block.code, block.len);
+            self.mem.remove(block.cold, block.cold_len);
             stats.code_bytes = self.mem.used() as u64;
             for (slot, to) in block.targets.iter().enumerate() {
                 if let Some(to) = *to {
@@ -1118,7 +1151,11 @@ mod engine {
             let profiling = cpu.bus.profile.is_some();
             self.ctx.ram = cpu.bus.ram().as_ptr();
             self.ctx.ram_len = cpu.bus.ram().len() as u64;
-            self.ctx.tlb = cpu.tlb.entries_ptr() as *const u8;
+            let tlb = cpu.tlb.entries_ptr() as *const u8;
+            self.ctx.tlb = [
+                tlb,
+                tlb.wrapping_add(crate::cpu::layout::TLB_SET * crate::cpu::layout::TLB_ENTRY_SIZE),
+            ];
             self.ctx.page_gen = cpu.bus.page_gen.as_ptr();
             self.ctx.code_blocks = cpu.bus.code_blocks.as_ptr();
             // (A chain goes on through the execution loop only as the
