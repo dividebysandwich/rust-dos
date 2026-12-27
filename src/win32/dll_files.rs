@@ -64,7 +64,7 @@
 //! copy protection of Chrome: SpecForce does (#5530). The built-in
 //! Windows has none of those drivers and loads none.
 //!
-//! So do WIN.INI and SYSTEM.INI, which every Windows has in its
+//! WIN.INI and SYSTEM.INI show too, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
 //! start its own INI file, and tries again forever while it isn't there.
 //! Each has the sections a Windows 98 SE install starts it with and no
