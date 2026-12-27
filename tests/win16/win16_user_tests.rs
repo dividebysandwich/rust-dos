@@ -2655,6 +2655,7 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
     // high word of GetMessageExtraInfo's long. Exit code 1, or which
     // check failed.
     const CLIP_CURSOR: u16 = 16;
+    const VALIDATE_RECT: u16 = 127;
     const OPEN_CLIPBOARD: u16 = 137;
     const LOAD_MENU_INDIRECT: u16 = 220;
     const GET_OPEN_CLIPBOARD_WINDOW: u16 = 248;
@@ -2717,7 +2718,13 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
     expect_buffer(&mut p.code, b"\xEC\xFF\xE2\xFF\xDC\0\x82\0", 10);
 
     // The strip on the left that a scroll by 5 uncovers. The list box's
-    // client area is 98 by 98 at most.
+    // client area is 98 by 98 at most. It has nothing to paint, or no part
+    // of it would be copied.
+    p.code
+        .emit(&[0x56]) // push si
+        .push(0)
+        .push(0)
+        .call("USER", VALIDATE_RECT);
     p.code.emit(&[0x56]).push(5).push(0); // push si
     p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
     p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");

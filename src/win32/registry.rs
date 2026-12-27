@@ -1687,7 +1687,7 @@ fn cards(display: (&str, &str), pci: Option<(u32, u32, u8)>, memory: u32) -> Str
 /// tries again, unless the write was `save`'s.
 fn write(cpu: &mut Cpu) -> Result<(), u8> {
     let bytes = crate::dosstr::to_bytes(&cpu.bus.win32.registry.export());
-    let saved = cpu.bus.disk.write_whole_file(FILE, &bytes, None);
+    let saved = cpu.bus.disk.replace_whole_file(FILE, &bytes);
     let registry = &mut cpu.bus.win32.registry;
     if saved.is_ok() {
         registry.read_or_saved();

@@ -1462,14 +1462,16 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
 /// A draw that uses few of a long range of transformed vertices, all of
 /// which count in the clip status's extents, as Project IGI makes
 /// thousands of a second. For the instruction-count benchmark of that
-/// count (`ddraw::d3d::draw::clip_codes`, `benches/icount.rs`).
+/// count (`ddraw::d3d::draw::clip_codes_in_place`, `benches/icount.rs`).
 #[doc(hidden)]
 pub struct ClipStatusBench {
     setup: ddraw::d3d::pipeline::Setup,
     layout: ddraw::d3d::pipeline::Layout,
-    bytes: Vec<u8>,
+    /// The vertices, in the RAM that `pages` are of.
+    ram: Vec<u8>,
+    pages: crate::bus::guest::GuestPages,
     kept: Vec<ddraw::d3d::pipeline::Processed>,
-    used: Vec<bool>,
+    count: usize,
 }
 
 /// A `ClipStatusBench` of `count` vertices, the first 64 of them used.
@@ -1478,16 +1480,20 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex};
     let setup = Setup::default();
     let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
-    let bytes: Vec<u8> = (0..count)
+    let ram: Vec<u8> = (0..count)
         .flat_map(|k| {
             let (x, y) = ((k * 37 % 640) as f32, (k * 53 % 480) as f32);
             [x, y, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0].map(f32::to_le_bytes)
         })
         .flatten()
         .collect();
-    let used: Vec<bool> = (0..count).map(|k| k < 64).collect();
+    let pages = crate::bus::guest::GuestPages {
+        first: 0,
+        len: ram.len(),
+        pages: (0..ram.len()).step_by(0x1000).collect(),
+    };
     let size = layout.size as usize;
-    let vertices: Vec<Vertex> = bytes
+    let vertices: Vec<Vertex> = ram
         .chunks(size)
         .take(64)
         .map(|b| layout.read(b))
@@ -1496,16 +1502,17 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     ClipStatusBench {
         setup,
         layout,
-        bytes,
+        ram,
+        pages,
         kept,
-        used,
+        count,
     }
 }
 
 /// Take the vertices of `b` in once. Gives their extents.
 #[doc(hidden)]
 pub fn clip_status_bench_run(b: &ClipStatusBench) -> Option<[f32; 4]> {
-    ddraw::d3d::draw::sparse_clip_codes(&b.setup, &b.bytes, &b.layout, &b.kept, &b.used).1
+    ddraw::d3d::draw::clip_codes_in_place(&b.setup, &b.pages, &b.ram, &b.layout, &b.kept, b.count).1
 }
 
 /// The vtables of the built-in DLL with the most of them, by address,
