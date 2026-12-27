@@ -2140,7 +2140,7 @@ order.
     `auto` goes down to.
   * `max` runs everything as fast as the host keeps up with in real time.
     With `core=auto`, real-mode programs that weren't written for a 386
-    get no more than 120000: from about 330000, programs that time a delay
+    get no more than 200000: from about 330000, programs that time a delay
     loop, as those written in Turbo Pascal do, end with "Runtime error
     200". `core=dynamic` has no such limit.
   * A number such as `3000` is a fixed speed. If your computer can't
@@ -2196,7 +2196,7 @@ order.
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
   DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
-  runs at max, with the recompiler up to 120000 as at `max` unless it was
+  runs at max, with the recompiler up to 200000 as at `max` unless it was
   written for a 386. It stays at 3000 where it would sit halted for 30% of
   the time or more at the real-mode speed, as a game playing speech from its
   CD does. A protected-mode one runs at max while it reads and writes

@@ -57,7 +57,7 @@
 //! real-mode speed (3000, about a 286, DOSBox's for `cycles=auto`): the
 //! speed-sensitive games of the 1980s draw without full frames. While it
 //! moves data on its drives, it loads, and gets all the host has, up to
-//! 120,000 on the recompiler (`REAL_HOST_MOST`): Wolf's loading screens
+//! 200,000 on the recompiler (`REAL_HOST_MOST`): Wolf's loading screens
 //! unpack its data for 25 seconds at 3000 and for 6 at a 486's speed. It
 //! does from the second measurement that finds it doing so, as the first
 //! may have found DOS loading the program itself, which times its delay
@@ -562,17 +562,18 @@ const POLLS_PER_SECOND: f64 = 300.0;
 /// menus take seconds to draw.
 const PROTECTED_LEAST: u32 = 20_000;
 
-/// The most a real-mode program gets on the recompiler, in instructions
-/// per ms, where the host's speed sets its own: while it loads
+/// The most a real-mode program gets on the recompiler, in instructions per
+/// ms, where the host's speed sets its own: while it loads
 /// (`AutoSpeed::loading`), and at `cycles=max` with `core=auto`
-/// (`Pacer::end_cpu_frame`). It is what the interpreter runs on a desktop
-/// PC of 2026. A program can time its delay loops in the middle of a load
-/// or right after it, before the speed goes back, and the loops were
-/// written for the PCs of their day: from about 330,000 the count of Turbo
-/// Pascal's CRT unit no longer fits its division by 55, and the program
-/// ends with "Runtime error 200". The recompiler runs 600,000 and more. A
-/// program written for a 386 (`CODE386`) gets all the host has.
-pub(crate) const REAL_HOST_MOST: u32 = 120_000;
+/// (`Pacer::end_cpu_frame`). The interpreter runs 80,000 to 240,000 on a
+/// desktop PC of 2026, by how busy that is. A program can time its delay
+/// loops in the middle of a load or right after it, before the speed goes
+/// back, and the loops were written for the PCs of their day: from about
+/// 330,000 the count of Turbo Pascal's CRT unit no longer fits its division
+/// by 55, and the program ends with "Runtime error 200". The recompiler
+/// runs 600,000 and more. A program written for a 386 (`CODE386`) gets all
+/// the host has.
+pub(crate) const REAL_HOST_MOST: u32 = 200_000;
 /// A real-mode program that has run this many instructions with 32-bit
 /// operands or addresses (`Cpu::code386`, counted as they are decoded)
 /// was written for a 386. A 1980s or 286-era game that checks for a 486
