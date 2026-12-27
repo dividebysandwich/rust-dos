@@ -168,8 +168,8 @@ such as Quake II are too slow to play.
 **A stronger device** with fast cores, such as the RG Vita Pro (Rockchip
 RK3576), also plays 3D games for Windows and 3dfx cards from the late 1990s.
 Quake II at 640x480 draws about 32 pictures a second, and Test Drive 4 about
-20 in a race. The heaviest games of those years are still too much:
-Carmageddon II draws about 6.
+20 in a race. The heaviest games of those years, such as Carmageddon II, are
+still too much.
 
 ## Settings that matter
 
