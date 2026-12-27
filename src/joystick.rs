@@ -14,6 +14,8 @@
 //! apart by which bit drops. The buttons are the high four bits, low while
 //! pressed.
 
+use std::cell::Cell;
+
 use crate::mouse::{BUTTON_LEFT, BUTTON_RIGHT, MouseState};
 
 /// What the game port has plugged in (`joysticktype`).
@@ -68,7 +70,8 @@ impl JoystickType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PadMode {
     /// The keyboard while the host has none, as a handheld, else the
-    /// joystick.
+    /// joystick. The libretro core, which can't know that, goes by what
+    /// the game reads (its `AutoPad`).
     Auto,
     /// The game port's joystick.
     Joystick,
@@ -261,6 +264,10 @@ pub struct GamePort {
     armed_at_ns: Option<u64>,
     /// Reads since the one-shots last fired.
     read_count: u32,
+    /// The machine looked at a joystick since `take_read`, by the port,
+    /// the BIOS or Windows. No save state holds it: it is for the front
+    /// end, which asks every frame.
+    looked: Cell<bool>,
 }
 
 impl GamePort {
@@ -279,6 +286,12 @@ impl GamePort {
             *entry = pad;
             self.had_pad |= pad.is_some();
         }
+    }
+
+    /// Whether the machine looked at a joystick that a controller can be
+    /// since the last call.
+    pub fn take_read(&self) -> bool {
+        self.looked.take() && self.settings.kind != JoystickType::Mouse
     }
 
     /// The built-in Windows starts: with `Auto`, the controllers there
@@ -323,6 +336,7 @@ impl GamePort {
     /// stick that isn't there, and the buttons held: bit n for button n+1
     /// (A's two, then B's).
     fn state(&self, mouse: &MouseState) -> ([Option<u32>; 4], u8) {
+        self.looked.set(true);
         let deadzone = self.settings.deadzone.min(MAX_DEADZONE) as f32 / 100.0;
         // In Auto, the controllers there are, in order.
         let mut pads = self.pads.iter().flatten().copied();
@@ -456,7 +470,7 @@ impl GamePort {
 }
 
 // The game port's own state; the settings and the host's controllers stay.
-crate::state_fields!(GamePort { armed_at_ns, read_count } skip { settings, pads, had_pad });
+crate::state_fields!(GamePort { armed_at_ns, read_count } skip { settings, pads, had_pad, looked });
 
 #[cfg(test)]
 mod tests {

@@ -872,18 +872,190 @@ fn direct_touch_replaces_the_right_stick_s_mouse_on_a_port_as_keyboard() {
     }
 }
 
+fn button(id: u32, down: bool) {
+    set_input(0, RETRO_DEVICE_JOYPAD, 0, id, down as i16);
+}
+
+const GAMEPAD_AS_KEYBOARD: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+const GAME_PORT_JOYSTICK: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 1);
+
+/// Doom's menu couldn't be opened with the gamepad of a port that the
+/// player hadn't set, for which a frontend says `RETRO_DEVICE_JOYPAD`. A
+/// device the player chose wins over the configuration's `pad`.
+#[test]
+fn the_first_port_presses_keys_where_the_game_reads_no_joystick() {
+    let dir = scratch("port-auto-keys");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    for (pad, device, keys) in [
+        ("auto", RETRO_DEVICE_JOYPAD, true),
+        ("keys", RETRO_DEVICE_JOYPAD, true),
+        ("joystick", RETRO_DEVICE_JOYPAD, false),
+        ("joystick", GAMEPAD_AS_KEYBOARD, true),
+        ("keys", GAME_PORT_JOYSTICK, false),
+    ] {
+        let conf = format!("[joystick]\npad={pad}\n");
+        fs::write(dir.join("system/rust-dos/rust-dos.conf"), conf).unwrap();
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join("KEYS.COM"))));
+        retro_set_controller_port_device(0, device);
+        run(180);
+        for (id, key) in [
+            (RETRO_DEVICE_ID_JOYPAD_SELECT, 0x011B),
+            (RETRO_DEVICE_ID_JOYPAD_START, 0x1C0D),
+            (RETRO_DEVICE_ID_JOYPAD_DOWN, 0x5000),
+        ] {
+            button(id, true);
+            run(10);
+            button(id, false);
+            run(10);
+            let read = map_word(0x320) == Some(key);
+            assert_eq!(read, keys, "pad={pad}, device {device}, button {id}");
+        }
+        stop();
+    }
+}
+
+/// A program that reads joystick A once a tick of the BIOS's timer, as a
+/// game does, with the port's byte once X has dropped at 4F0h and the reads
+/// X took at 4F2h, and keeps the last key pressed at 4F4h.
+#[rustfmt::skip]
+const JOYSTICK_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xB4, 0x01,             // tick: mov ah, 1
+    0xCD, 0x16,             // int 16h
+    0x74, 0x07,             // jz stick
+    0xB4, 0x00,             // mov ah, 0
+    0xCD, 0x16,             // int 16h
+    0xA3, 0xF4, 0x04,       // mov [04F4h], ax
+    0xBA, 0x01, 0x02,       // stick: mov dx, 201h
+    0xEE,                   // out dx, al
+    0x31, 0xC9,             // xor cx, cx
+    0x41,                   // read: inc cx
+    0xEC,                   // in al, dx
+    0xA8, 0x01,             // test al, 1
+    0x75, 0xFA,             // jnz read
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0xA2, 0xF0, 0x04,       // mov [04F0h], al
+    0xA0, 0x6C, 0x04,       // mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xEB, 0xD5,             // jmp tick
+];
+
+/// A game that plays with the joystick still has it on a port the player
+/// hadn't set, and the buttons no joystick has press their keys: Esc opens
+/// its menu.
+#[test]
+fn the_first_port_is_the_joystick_of_a_game_that_reads_it() {
+    let dir = scratch("port-auto-joystick");
+    fs::write(dir.join("JOY.COM"), JOYSTICK_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("JOY.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let seen = || {
+        with_ram(|ram| {
+            let word = |at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]);
+            (ram[0x4F0] & 0x10 == 0, word(0x4F2), word(0x4F4))
+        })
+    };
+    let (fire, centre, _) = seen();
+    assert!(!fire && centre > 100, "at rest: {centre} reads");
+    button(RETRO_DEVICE_ID_JOYPAD_LEFT, true);
+    button(RETRO_DEVICE_ID_JOYPAD_B, true);
+    run(20);
+    let (fire, left, key) = seen();
+    assert!(fire && left < centre / 4, "pushed left: {left} reads, {centre} at rest");
+    assert_ne!(key, 0x4B00, "the joystick presses no cursor key");
+    assert_eq!(shift_flags() & 0x04, 0, "nor Ctrl");
+    button(RETRO_DEVICE_ID_JOYPAD_LEFT, false);
+    button(RETRO_DEVICE_ID_JOYPAD_B, false);
+    button(RETRO_DEVICE_ID_JOYPAD_SELECT, true);
+    run(20);
+    assert_eq!(seen().2, 0x011B, "Select is Esc");
+    stop();
+}
+
+/// RetroArch binds the PC's X to the RetroPad's A and hands the core both:
+/// typing an x must not hold Alt.
+#[test]
+fn a_key_that_moves_the_first_port_presses_no_other() {
+    let dir = scratch("port-auto-keyboard");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("KEYS.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    const ALT: u8 = 0x08;
+    unsafe { keyboard(true, b'x' as u32, b'x' as u32, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    for frame in 0..20 {
+        run(1);
+        assert_eq!(shift_flags() & ALT, 0, "frame {frame}");
+    }
+    assert_eq!(map_word(0x320), Some(0x2D78), "an x is typed");
+    unsafe { keyboard(false, b'x' as u32, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, false);
+    run(5);
+    // A gamepad's A is Alt.
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    run(5);
+    assert_eq!(shift_flags() & ALT, ALT);
+    stop();
+}
+
+/// B closes the settings window, and was Ctrl, a shot in many games, while
+/// it was still held.
+#[test]
+fn the_button_that_closes_the_settings_window_stays_out_of_the_game() {
+    let dir = scratch("port-auto-window");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    const CTRL: u8 = 0x04;
+    for device in [RETRO_DEVICE_JOYPAD, GAMEPAD_AS_KEYBOARD] {
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join("KEYS.COM"))));
+        retro_set_controller_port_device(0, device);
+        run(180);
+        for down in [true, false] {
+            button(RETRO_DEVICE_ID_JOYPAD_L3, down);
+            button(RETRO_DEVICE_ID_JOYPAD_R3, down);
+            run(3);
+        }
+        button(RETRO_DEVICE_ID_JOYPAD_B, true);
+        run(10);
+        assert_eq!(shift_flags() & CTRL, 0, "device {device}: B closes the window");
+        button(RETRO_DEVICE_ID_JOYPAD_B, false);
+        run(3);
+        button(RETRO_DEVICE_ID_JOYPAD_B, true);
+        run(5);
+        assert_eq!(shift_flags() & CTRL, CTRL, "device {device}: B is Ctrl again");
+        button(RETRO_DEVICE_ID_JOYPAD_B, false);
+        run(3);
+        stop();
+    }
+}
+
 /// A .dosz's DOS.YML: keys typed as it starts, and a gamepad mapping with
-/// an action wheel, on the port played as keyboard.
+/// an action wheel, on the first port as the player left it and as
+/// keyboard.
 #[test]
 fn a_package_s_keys_and_gamepad_mapping_play() {
-    let dir = scratch("dos-yml-input");
+    for device in [RETRO_DEVICE_JOYPAD, GAMEPAD_AS_KEYBOARD] {
+        package_with_a_mapping(device);
+    }
+}
+
+fn package_with_a_mapping(device: u32) {
+    let dir = scratch(&format!("dos-yml-input-{device}"));
     let yml = b"run_path: C:\\KEYS.COM\r\nrun_input: (WAIT:100)b\r\ninput_pad_x: space Jump\r\ninput_pad_l: wheel\r\ninput_wheel_1: a Ay\r\ninput_wheel_2: c Cee\r\n";
     fs::write(dir.join("Keys.dosz"), zip(&[("KEYS.COM", KEY_READER), ("DOS.YML", yml)])).unwrap();
     start(&dir, &[]);
     assert!(load(Some(&dir.join("Keys.dosz"))));
     assert!(read_key(0x3062), "the package's b is typed");
-    let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
-    retro_set_controller_port_device(0, keys);
+    retro_set_controller_port_device(0, device);
     set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, 1);
     assert!(read_key(0x3920), "X is the space bar");
     set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, 0);

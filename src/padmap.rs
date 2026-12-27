@@ -117,6 +117,17 @@ impl PadSnapshot {
         .fold(0, |bits, (_, bit)| bits | bit);
         PadState { axes: self.axes, buttons }
     }
+
+    /// The pad without what `joystick` plays of it, for a pad that is the
+    /// joystick and presses keys with its other buttons. The right stick
+    /// stays: it can be the mouse too.
+    pub fn without_joystick(&self) -> PadSnapshot {
+        let played = ["up", "down", "left", "right", "b", "a", "y", "x"]
+            .into_iter()
+            .fold(0, |bits, name| bits | input_bit(name).unwrap_or(0));
+        let [_, _, x, y] = self.axes;
+        PadSnapshot { buttons: self.buttons & !played, axes: [0.0, 0.0, x, y], ..*self }
+    }
 }
 
 /// The mouse's part in a mapping.

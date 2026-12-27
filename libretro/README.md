@@ -86,8 +86,7 @@ C:. `[rust-dos] os=win98se` in it starts the game in that system, as the
 (see [Packages made for DOSBox](../GAME-PACKAGES.md#packages-made-for-dosbox)).
 A package with launch configurations opens the settings window on the ways to
 start it (pick with the D-pad, A to start). A game's gamepad mapping plays on
-the first port set to **Gamepad as keyboard** in *Controls → Port 1 Controls*,
-its action wheel included.
+the first port, its action wheel included (see [Controls](#controls)).
 
 **OS images (optional).** You usually don't need one. DOS games run on
 the core's own DOS, and Windows 95, 98 and 3.1 games run on the built-in
@@ -377,11 +376,31 @@ no program runs.
   from a disk image, such as Windows 98, and for games that steer by the
   mouse's motion: they only see how far the mouse moved, so their pointer
   doesn't land under the finger.
-* **Gamepads**: ports 1 and 2 are the game port's joysticks (*Gamepad (game
-  port joystick)*): the sticks, the D-pad and four buttons. As *Gamepad as
-  keyboard*, a gamepad presses keys instead: the D-pad and the left stick
-  are the cursor keys, B Ctrl, A Alt, Y Space, X Shift, Start Enter, Select
-  Esc, L and R Page Up and Page Down, L2 Tab and R2 Backspace.
+* **Gamepads**: the gamepad in port 1 is what *Controls → Port 1 Controls →
+  Device Type* says:
+  * *Automatic* (the default) plays with the game's [gamepad
+    mapping](../CONFIGURATION.md#gamepad-mappings) if it has one. In other
+    games it presses the PC's keys, as *Gamepad as keyboard* does, until the
+    game reads the joystick. Then it is the joystick, and the buttons a
+    joystick doesn't have keep their keys: Start is Enter and Select Esc, so
+    you can still open the game's menu. It presses keys again a second after
+    the game stops reading the joystick. `pad=joystick` or `pad=keys` in the
+    `[joystick]` section of `rust-dos.conf` or of a game's profile makes it
+    always the one or the other.
+  * *Gamepad (game port joystick)* is always the joystick: the sticks, the
+    D-pad and four buttons. The others do nothing.
+  * *Gamepad as keyboard* always presses keys, those of the game's gamepad
+    mapping or else these: the D-pad and the left stick are the cursor
+    keys, B Ctrl, A Alt, Y Space, X Shift, Start Enter, Select Esc, L and R
+    Page Up and Page Down, L2 Tab and R2 Backspace. Pick it for a game that
+    reads the joystick but wants keys.
+
+  To keep a device type for a game, save a remap file for it in the same
+  menu (*Manage Remap Files*). The gamepad in port 2 is the second joystick,
+  or a keyboard with those keys if you set it so.
+
+  RetroArch also plays port 1 with some of the keyboard's keys: X is the
+  RetroPad's A, for example. On *Automatic*, such a key presses only itself.
 * **Ctrl+F4** puts the next disk in the drives mounted from lists of images.
 * **Ctrl+Shift+M** shows the running game's manuals and extras (its
   profile's `manual=` lines and `saves/rust-dos/games/<name>.extras`) over
