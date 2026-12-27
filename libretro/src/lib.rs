@@ -81,6 +81,8 @@ impl Callbacks {
     pub fn message(&self, message: &str) {
         self.log(RETRO_LOG_INFO, message);
         let Ok(text) = CString::new(message.replace('\0', " ")) else { return };
+        // Long enough to be read, in milliseconds.
+        let duration = (message.chars().count() as u32 * 50).max(3000);
         let mut version = 0u32;
         // SAFETY: the message calls take what libretro.h says.
         unsafe {
@@ -89,8 +91,7 @@ impl Callbacks {
             {
                 let ext = retro_message_ext {
                     msg: text.as_ptr(),
-                    // Long enough to be read.
-                    duration: (message.chars().count() as u32 * 50).max(3000),
+                    duration,
                     priority: 1,
                     level: RETRO_LOG_INFO,
                     target: RETRO_MESSAGE_TARGET_ALL,
@@ -99,7 +100,7 @@ impl Callbacks {
                 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
             } else {
-                let msg = retro_message { msg: text.as_ptr(), frames: 180 };
+                let msg = retro_message { msg: text.as_ptr(), frames: duration * 60 / 1000 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE, &msg as *const _ as *mut c_void);
             }
         }

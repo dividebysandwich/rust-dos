@@ -2238,11 +2238,13 @@ order.
 
   The lower speed is the least that the game plays comfortably at. Where the
   host can't hold it for 2.5 seconds of play, the speed goes below it, to
-  what the host holds, but no lower than plain `auto` goes. The lower speed
-  counts again once the host has held it for 10 seconds, or longer if that
-  went wrong before. A game that runs badly even so gets a warning, once in
-  each start: it draws under 15 pictures a second, and fewer than at the
-  lower speed of the range, or stays behind real time.
+  what the host holds, but no lower than plain `auto` goes. From there it
+  tries more in small steps, and the lower speed counts again once the host
+  has held it for 10 seconds, or longer if that went wrong before. A game
+  that runs badly even so gets a warning, once in a start: it draws under 15
+  pictures a second, and fewer than at the lower speed of the range, or
+  stays more than a tenth behind real time. A start that begins below the
+  lower speed, as the one before ended there, warns only of the latter.
 
   If you see that warning on a computer that runs other games of the same
   age well, please [open an
@@ -2271,9 +2273,9 @@ order.
 
   The core knows that it is late from the time between RetroArch's frames,
   while the sound is on. With the sound off, it goes by its estimate of the
-  computer alone, never goes below the lower speed, and doesn't warn you.
-  The one step down in the first 30 seconds of play comes at plain `auto`
-  too in the core.
+  computer alone, only goes below the lower speed if it did so in the start
+  before, and doesn't warn you. The one step down in the first 30 seconds of
+  play comes at plain `auto` too in the core.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such

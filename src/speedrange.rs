@@ -2,9 +2,9 @@
 //! played the game at. At the higher one, the ideal, it runs as it should
 //! and more brings nothing; the lower one, the minimum, is the least for
 //! comfortable play, and only a host that can't hold it goes below
-//! (`AutoSpeed::watch_minimum`). With both known there is nothing to find out from the
-//! frames a game draws, as plain `auto` does: it runs at the ideal, or at
-//! the most the host holds under it (`AutoSpeed::in_range`).
+//! (`AutoSpeed::watch_minimum`). With both known there is nothing to find
+//! out from the frames a game draws, as plain `auto` does: it runs at the
+//! ideal, or at the most the host holds under it (`AutoSpeed::in_range`).
 //!
 //! What the host held is remembered for each game on this computer
 //! (`HeldSpeeds`), and the next start goes on from it. That is only a

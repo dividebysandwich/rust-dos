@@ -664,12 +664,20 @@ const LIFTED_KEEPS: f64 = 0.97;
 /// again: 10 s. Quake II's quiet scenes last 2 s on that handheld. Each
 /// time it is lifted again after that takes twice as long.
 const BACK_AFTER: u32 = 20;
+/// The windows in time that show that a step up under a lifted minimum
+/// holds, and the most between two that failed: two minutes.
+const CLIMBED: u32 = 4;
+const CLIMB_STEP: f64 = 1.05;
+const CLIMB_AT_MOST: u32 = 240;
 /// The windows of play with the minimum lifted that show whether the game
 /// runs badly: 10 s.
 const BADLY_AFTER: u32 = 20;
 /// Fewer pictures a second than this are bad, if the game draws more at
 /// the minimum: the least that a range's minimum is chosen for.
 const FEW_PICTURES: f64 = 15.0;
+/// The least of its pictures that a game keeps for the share of the speed
+/// it has: fewer are another scene's. Chosen: half.
+const BY_SPEED: f64 = 0.5;
 /// So is a game that still runs slower than this in real time.
 const BEHIND: f64 = 0.9;
 /// The windows of play that count as the start of a game: 30 s. Its menu is
@@ -2130,7 +2138,6 @@ struct PlayLimits {
     slow_host: Option<u32>,
 }
 
-/// Finds the speed for `CpuSpeed::Auto`.
 /// How the host holds a range's minimum (`AutoSpeed::watch_minimum`). One
 /// that can't, behind at it for `LIFTED_AFTER` windows, gets the speed that
 /// it holds: a game at that speed in real time is better than one at the
@@ -2147,6 +2154,14 @@ struct Minimum {
     /// and those after which it holds again.
     kept: u32,
     wait: u32,
+    /// The windows in time under it, in a row, those after which the speed
+    /// goes a step up past the estimate (`climb`), and as many after a step
+    /// that failed.
+    steady: u32,
+    due: u32,
+    retry: u32,
+    /// Whether the last step up hasn't shown yet that it holds.
+    tries: bool,
     /// What the game did under it, until that is looked at.
     lower: Lower,
     /// Whether the player was told.
@@ -2161,6 +2176,10 @@ impl Default for Minimum {
             drew: None,
             kept: 0,
             wait: BACK_AFTER,
+            steady: 0,
+            due: BACK_AFTER,
+            retry: BACK_AFTER,
+            tries: false,
             lower: Lower::default(),
             told: false,
         }
@@ -2174,7 +2193,32 @@ impl Minimum {
         }
         self.lifted = Some(floor);
         (self.behind, self.kept) = (0, 0);
+        (self.steady, self.due, self.tries) = (0, self.retry, false);
         self.lower = Lower::default();
+    }
+
+    /// The host fell behind under it.
+    fn fell(&mut self) {
+        (self.steady, self.kept) = (0, 0);
+        if std::mem::take(&mut self.tries) {
+            self.retry = (self.retry * 2).min(CLIMB_AT_MOST);
+        }
+        self.due = self.retry;
+    }
+
+    /// After `windows` in time under it: whether the speed goes a step up.
+    /// The estimate may be under the minimum on a host that holds it, and
+    /// without these a dip of seconds would leave the speed there for good.
+    fn climbs(&mut self, windows: u32) -> bool {
+        self.steady += windows;
+        if self.tries && self.steady >= CLIMBED {
+            (self.tries, self.due) = (false, CLIMBED);
+        }
+        if self.steady < self.due {
+            return false;
+        }
+        (self.steady, self.tries) = (0, true);
+        true
     }
 }
 
@@ -2205,14 +2249,18 @@ impl Lower {
     /// What to tell the player, if the game runs badly: it is still behind,
     /// or shows few pictures and `drew` clearly more at the `range`'s
     /// minimum. A game may show few by itself, as Magic & Mayhem does with
-    /// ten.
+    /// ten, and so may a movie in it: far fewer than the speed explains.
     fn badly(&self, range: SpeedRange, drew: Option<f64>) -> Option<RunsBadly> {
         let all = self.windows as f64;
         let pace = self.pace / all;
         let pictures = (self.counted * 2 >= self.windows)
             .then(|| self.pictures / self.counted as f64)
             .filter(|&now| {
-                now < FEW_PICTURES && drew.is_some_and(|drew| now < drew * DROPPED)
+                let share = self.speed / all / range.minimum() as f64;
+                now < FEW_PICTURES
+                    && drew.is_some_and(|drew| {
+                        now < drew * DROPPED && now > drew * share * BY_SPEED
+                    })
             });
         (pictures.is_some() || pace < BEHIND).then(|| RunsBadly {
             held: (self.speed / all) as u32,
@@ -2471,8 +2519,9 @@ pub struct AutoSpeed {
     /// left the host and when that was, and what each of the last ones added
     /// to how much emulated time, with how much work.
     start_cut: u64,
-    /// What the host ran before that step, until it falls behind again: a
-    /// range's search goes up to it, also past a lower estimate.
+    /// What the host ran before that step, until it falls behind again, or
+    /// what a lifted minimum tries: a range's search goes up to it, also
+    /// past a lower estimate.
     start_ran: u32,
     start_late: u64,
     start_clock: u64,
@@ -3688,6 +3737,7 @@ impl AutoSpeed {
         let current = bus.clock.cycles_per_ms();
         self.far_more = 0;
         self.start_ran = 0;
+        self.minimum.fell();
         self.fell_behind_at(current);
         // A step up while a trial is under judgement is the trial's own, or
         // one under it: it failed (see `KEPT_UP`).
@@ -3973,6 +4023,13 @@ impl AutoSpeed {
             return;
         }
         min.kept = if late || under { 0 } else { min.kept + windows };
+        let limited = self.lagged.is_some_and(|limit| limit.most <= current);
+        if late {
+            min.fell();
+        } else if under && !limited && min.climbs(windows) {
+            let next = (current as f64 * CLIMB_STEP) as u32;
+            self.start_ran = self.start_ran.max(next.min(range.minimum()));
+        }
         if min.kept >= min.wait {
             if trace() {
                 eprintln!("[auto] the minimum holds again after {} windows", min.kept);
@@ -5323,6 +5380,27 @@ mod tests {
         assert!(auto.minimum.lifted.is_none() && auto.runs_badly.is_none());
     }
 
+    /// The same on a host that holds the minimum with little to spare, whose
+    /// estimate is under it: it's back at the minimum too, and stays.
+    #[test]
+    fn a_dip_lifts_the_minimum_for_a_while_where_the_estimate_is_under_it() {
+        let mut auto = ranged(50_000, 100_000);
+        let host = |i| if (60..66).contains(&i) { 30_000 } else { 55_000 };
+        let speeds = play(&mut auto, 50_000, plays, host, 400);
+        assert!(speeds[200..].iter().all(|&s| s >= 50_000), "{speeds:?}");
+        assert!(auto.minimum.lifted.is_none() && auto.runs_badly.is_none());
+    }
+
+    /// A host that holds 30,000 of a minimum of 45,000 for ten minutes: the
+    /// tries for more get rare.
+    #[test]
+    fn a_host_too_slow_for_the_minimum_is_seldom_behind() {
+        let mut auto = ranged(45_000, 200_000);
+        let speeds = play(&mut auto, 45_000, plays, |_| 30_000, 1200);
+        let late = speeds[100..].iter().filter(|&&s| s as f64 * KEPT_UP > 30_000.0).count();
+        assert!(late <= 20, "{late}: {speeds:?}");
+    }
+
     /// Loads that stall, with a picture now and then as Grom's have, or
     /// without one: a minimum isn't lifted for what they lose.
     #[test]
@@ -5365,6 +5443,9 @@ mod tests {
         assert!(run(&mut auto, 30_000, &grows).is_none(), "once");
         assert!(run(&mut ranged(45_000, 200_000), 30_000, &|_| Some(10.0)).is_none());
         assert!(run(&mut ranged(45_000, 200_000), 30_000, &|_| Some(38.0)).is_none());
+        // A movie of 12 pictures after play with 30.
+        let movie = |speed| Some(if speed == 45_000 { 30.0 } else { 12.0 });
+        assert!(run(&mut ranged(45_000, 200_000), 42_000, &movie).is_none());
         let badly = run(&mut ranged(45_000, 200_000), 14_000, &|_| Some(38.0)).unwrap();
         assert!(badly.pictures.is_none() && (0.6..0.8).contains(&badly.pace), "{badly:?}");
     }
