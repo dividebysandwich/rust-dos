@@ -330,6 +330,15 @@ on the GPU, as in the program's window. Save states and the settings window
 work as with the software renderer; while the settings window or the
 performance overlay is open, the card's picture is the software one.
 
+Each mode of the card that a game draws with gets a shader of its own,
+which a slow graphics chip draws faster. The game can pause for a moment
+when a mode comes in for the first time, as the frontend's driver compiles
+it then. The finished shaders are kept in `saves/rust-dos/shaders`, and the
+next start loads them before the game draws. If RetroArch ends twice in a
+row while shaders are made or loaded, the core takes that for a crash of the
+graphics driver and makes none until the driver or the core changes. The
+folder can be deleted, and the core then tries again.
+
 ## The ToadForce with OpenGL
 
 With `machine=svga_toadforce`, the frontend's OpenGL draws the

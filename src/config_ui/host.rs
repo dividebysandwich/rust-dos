@@ -160,15 +160,17 @@ pub trait Host {
         let _ = (variant, tool);
         self.launch_game(id)
     }
-    /// The `[gamepad]` lines of the game `id`'s profile, as
-    /// `config::parse` reads them: each key in lower case, and its value.
-    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+    /// The gamepad mapping of the game `id`: the `[gamepad]` lines of its
+    /// profile, as `config::parse` reads them (each key in lower case, and
+    /// its value), else the almanac's.
+    fn game_pad(&self, id: &str) -> Result<crate::almanac_note::GamePad, String> {
         let _ = id;
         Err("There are no game profiles here".to_string())
     }
     /// Make `lines` the `[gamepad]` lines of the game `id`'s profile
     /// (`config::save_gamepad`), and the mapping the first pad plays with
-    /// if that game plays. Returns the profile's path.
+    /// if that game plays. The almanac's goes from the profile, also for no
+    /// lines. Returns the profile's path.
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
         let _ = (id, lines);
         Err("There are no game profiles here".to_string())
@@ -363,6 +365,13 @@ pub trait Host {
         launch: &crate::launch::Launch,
     ) -> Result<Option<String>, String> {
         let _ = launch;
+        Ok(None)
+    }
+    /// Keep `lines`, the almanac's gamepad mapping, in the profile of the
+    /// game playing, which plays with it at once unless it has one of its
+    /// own. What to tell the user, or None while no game plays.
+    fn almanac_save_pad(&mut self, lines: &[(String, String)]) -> Result<Option<String>, String> {
+        let _ = lines;
         Ok(None)
     }
     /// Tell RetroAchievements which version the game playing is: the zip

@@ -154,7 +154,7 @@ pub trait GpuLink {
     /// The renderer's shader programs made for the registers of a draw:
     /// those there are, those being compiled, and how many were. None
     /// where it has only the common one.
-    fn programs(&self) -> Option<[u64; 3]> {
+    fn programs(&self) -> Option<[u64; 5]> {
         None
     }
 }
@@ -356,10 +356,12 @@ impl Gpu {
     /// `GpuLink::programs`, for `/api/status`.
     pub fn programs(&self) -> serde_json::Value {
         match self.link.as_ref().and_then(|link| link.programs()) {
-            Some([there, compiling, compiled]) => serde_json::json!({
+            Some([there, compiling, compiled, loaded, waited]) => serde_json::json!({
                 "there": there,
                 "compiling": compiling,
                 "compiled": compiled,
+                "loaded": loaded,
+                "waited_ms": waited,
             }),
             None => serde_json::Value::Null,
         }
@@ -1645,16 +1647,19 @@ impl Voodoo {
                 return false;
             }
         }
-        let mirror = self.mirror.borrow();
-        let Some(key) = mirror.as_ref().and_then(|m| m.layout()) else {
+        let mut mirror = self.mirror.borrow_mut();
+        let Some(mirror) = mirror.as_mut() else {
             return false;
         };
-        let colour = |word| key.locate(word).is_some_and(|(dest, ..)| dest.is_some());
-        let ahead = (start / 2..end / 2).all(colour);
-        if ahead {
-            self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        let mut word = start / 2;
+        while word < end / 2 {
+            let Some((Some(_), _, _, run)) = mirror.row_at(word) else {
+                return false;
+            };
+            word += run;
         }
-        ahead
+        self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        true
     }
 
     /// Bytes `start..end` of the card's memory are about to be written

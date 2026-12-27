@@ -103,6 +103,9 @@ struct FakeHost {
     reinserted: Vec<u8>,
     /// The program the almanac is asked about.
     almanac: Option<crate::almanac::Program>,
+    /// The profile's mapping is the almanac's, and those it was given.
+    pad_is_almanacs: bool,
+    almanac_pads: Vec<Vec<(String, String)>>,
     /// The almanac's launches the game's profile was given.
     launches: Vec<crate::launch::Launch>,
     /// The note `apply` returns, as the real host's while a program runs.
@@ -215,6 +218,8 @@ impl FakeHost {
             finished: vec![],
             pad: vec![],
             pad_saves: vec![],
+            pad_is_almanacs: false,
+            almanac_pads: vec![],
             states_take_time: false,
             inserted: vec![],
         }
@@ -613,8 +618,16 @@ impl Host for FakeHost {
         Ok(self.autoexec.clone())
     }
 
-    fn game_pad(&self, _id: &str) -> Result<Vec<(String, String)>, String> {
-        Ok(self.pad.clone())
+    fn game_pad(&self, _id: &str) -> Result<crate::almanac_note::GamePad, String> {
+        Ok(crate::almanac_note::GamePad {
+            lines: self.pad.clone(),
+            almanac: self.pad_is_almanacs,
+        })
+    }
+
+    fn almanac_save_pad(&mut self, lines: &[(String, String)]) -> Result<Option<String>, String> {
+        self.almanac_pads.push(lines.to_vec());
+        Ok(Some("the gamepad plays with its mapping".to_string()))
     }
 
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
@@ -2427,6 +2440,7 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             }],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
         }),
     };
     let needs_nothing = Candidate {
@@ -4038,6 +4052,7 @@ fn the_almanacs_settings_are_asked_about() {
         game: "Commander Keen 4".to_string(),
         source: "the choice of 4 reports".to_string(),
         changes: (0..changes).map(change).collect(),
+        pad: Some("2 buttons (B Fire, START Menu)".to_string()),
         profile: false,
     };
     let mut host = FakeHost::new();
@@ -4529,6 +4544,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
             publisher: Some("Apogee".into()),
             notes: None,
             key: Some(key.clone()),
+            gamepad: Vec::new(),
         }),
         ..Program::default()
     });
@@ -4546,6 +4562,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
         publisher: Some("Apogee".into()),
         notes: Some("Needs EMS".into()),
         key: Some(key),
+        gamepad: Vec::new(),
     };
     assert_eq!(about, Ok(expected));
     // Enter goes on to the next field.
@@ -4561,6 +4578,48 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
     );
     ui.text("93", &mut host);
     assert!(ui.almanac.as_ref().unwrap().about().is_err());
+}
+
+/// The report's window says before the report goes whether the game's
+/// gamepad mapping goes with it, and shows its lines: the player's own is
+/// sent, one that may have come with the game isn't, and one the almanac
+/// would refuse can't be.
+#[test]
+fn the_almanac_report_shows_the_gamepad_mapping_it_sends() {
+    use crate::almanac::{OwnPad, Program};
+    use UiKey::*;
+    let mapping = vec!["b=space Fire".to_string(), "start=escape Menu".to_string()];
+    let open = |lines: Result<Vec<String>, String>, imported: bool| {
+        let mut host = FakeHost::new();
+        let pad = Some(OwnPad { lines, imported });
+        host.almanac = Some(Program {
+            pad,
+            ..Program::default()
+        });
+        let mut ui = opened(&host);
+        ui.open_almanac(true, &mut host);
+        // Search, Rating, Year, Publisher, Notes, Gamepad.
+        keys(&mut ui, &mut host, &[Down; 5]);
+        (ui, host)
+    };
+    let sent = |ui: &ConfigUi| ui.almanac.as_ref().unwrap().pad_to_send();
+    let lines = |ui: &ConfigUi| ConfigUi::almanac_lines(ui.almanac.as_ref().unwrap()).len();
+    let (mut ui, mut host) = open(Ok(mapping.clone()), false);
+    assert_eq!(sent(&ui), mapping);
+    let closed = lines(&ui);
+    keys(&mut ui, &mut host, &[Enter]);
+    assert_eq!(lines(&ui), closed + 2, "Enter shows the lines");
+    ui.draw(&mut Frame::new(640, 400));
+    keys(&mut ui, &mut host, &[Right]);
+    assert!(sent(&ui).is_empty());
+    let (mut ui, mut host) = open(Ok(mapping.clone()), true);
+    assert!(sent(&ui).is_empty(), "it came with the game");
+    keys(&mut ui, &mut host, &[Left]);
+    assert_eq!(sent(&ui), mapping);
+    let (mut ui, mut host) = open(Err("its line 1: it is too long".to_string()), false);
+    keys(&mut ui, &mut host, &[Right]);
+    assert!(sent(&ui).is_empty());
+    ui.draw(&mut Frame::new(320, 200));
 }
 
 /// Enter on a game in *Fetch settings from Almanac* gives the profile
@@ -4583,6 +4642,7 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
             settings,
             notes: Vec::new(),
             launch: Some(launch),
+            gamepad: Some(vec!["b=space Fire".to_string()]),
         }),
     };
     let memsize =
@@ -4605,12 +4665,15 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), structured.clone())]);
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(host.launches, std::slice::from_ref(&expected));
+    assert_eq!(host.almanac_pads, [[("b".to_string(), "space Fire".to_string())]]);
     assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
     // Saving leaves out the almanac's settings a program started with, but
     // not those the player fetched to keep.
     assert_eq!(host.chosen, [("emulator", "memsize")]);
     let (text, error) = status(&ui);
     assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
+    let both = "Applied 1 settings and the gamepad mapping for Enemy Infestation";
+    assert!(text.starts_with(both), "{text}");
 
     // A custom launch says what the game needs, and gives no section.
     let custom = StoredLaunch {
@@ -4632,6 +4695,22 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.almanac.as_mut().unwrap().found(vec![candidate(Vec::new(), structured)]);
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(host.launches, [expected]);
+
+    // Nor a report of its settings, but a player's gamepad mapping.
+    let mut mapped = candidate(Vec::new(), StoredLaunch::default());
+    mapped.recommendation.as_mut().unwrap().source = Source::None;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![mapped]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.almanac_pads.len(), 1);
+    let lines = ConfigUi::almanac_lines(ui.almanac.as_ref().unwrap());
+    let saved = "Enemy Infestation: the gamepad plays with its mapping".to_string();
+    assert!(
+        lines.contains(&super::almanac::Line::Note(saved)),
+        "{lines:?}"
+    );
 }
 
 /// The window on its Hotkeys page, with custom profiles kept in a folder
@@ -5951,6 +6030,32 @@ fn pad_row(ui: &mut ConfigUi, host: &mut FakeHost, key: &str) {
 fn press_pc_key(ui: &mut ConfigUi, name: &str) {
     let key = crate::keyboard::lookup(name).unwrap();
     ui.pad_key_pressed(key.scan, key.extended);
+}
+
+/// The editor opens on the almanac's mapping where the game has no other,
+/// and F2 writes the whole of it as the player's.
+#[test]
+fn the_pad_editor_makes_the_almanacs_mapping_the_players() {
+    let (mut ui, mut host) = pad_game(&[("b", "space Fire"), ("x", "a")]);
+    host.pad_is_almanacs = true;
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "x");
+    keys(&mut ui, &mut host, &[Delete, Save]);
+    let kept = vec![("b".to_string(), "space Fire".to_string())];
+    assert_eq!(host.pad_saves, vec![("keen".to_string(), kept)]);
+
+    // Every row cleared, nothing of it stays, a speed that has no row
+    // included. The player's own speed does.
+    for (almanac, left) in [(true, 0), (false, 1)] {
+        let (mut ui, mut host) = pad_game(&[("b", "space Fire"), ("mousespeed", "150")]);
+        host.pad_is_almanacs = almanac;
+        keys(&mut ui, &mut host, &[Char('p')]);
+        pad_row(&mut ui, &mut host, "b");
+        keys(&mut ui, &mut host, &[Delete, Save]);
+        let (_, lines) = host.pad_saves.pop().unwrap();
+        assert_eq!(lines.len(), left, "{lines:?}");
+    }
 }
 
 #[test]
