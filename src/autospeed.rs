@@ -94,7 +94,7 @@
 use std::collections::VecDeque;
 
 use crate::bus::Bus;
-use crate::speedrange::{Played, SpeedRange};
+use crate::speedrange::{Played, RunsBadly, SpeedRange};
 use crate::video::VideoMode;
 
 /// Emulated time a measurement takes at least, and at most while it waits
@@ -653,9 +653,22 @@ const STATUS_READ_NS: f64 = 1200.0;
 /// tried (`AutoSpeed::start_from`): 4 s, twice what a limit of this run
 /// waits at first, since a game's start is lighter than its play.
 const RESUMED: u32 = 8;
-/// The windows of play that fall behind at a range's minimum before the
-/// player is told: 10 s. Chosen: a dip into a heavy scene is over sooner.
-const TOO_SLOW: u32 = 20;
+/// The windows of play behind at a range's minimum after which the speed
+/// may go under it: 2.5 s, over which Quake II at 45,000 on a handheld that
+/// has 35,000 loses about five stretches of sound.
+const LIFTED_AFTER: u32 = 5;
+/// The windows in time at the minimum or over it after which it holds
+/// again: 10 s. Quake II's quiet scenes last 2 s on that handheld. Each
+/// time it is lifted again after that takes twice as long.
+const BACK_AFTER: u32 = 20;
+/// The windows of play with the minimum lifted that show whether the game
+/// runs badly: 10 s.
+const BADLY_AFTER: u32 = 20;
+/// Fewer pictures a second than this are bad, if the game draws more at
+/// the minimum: the least that a range's minimum is chosen for.
+const FEW_PICTURES: f64 = 15.0;
+/// So is a game that still runs slower than this in real time.
+const BEHIND: f64 = 0.9;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -2091,6 +2104,98 @@ struct PlayLimits {
 }
 
 /// Finds the speed for `CpuSpeed::Auto`.
+/// How the host holds a range's minimum (`AutoSpeed::watch_minimum`). One
+/// that can't, behind at it for `LIFTED_AFTER` windows, gets the speed that
+/// it holds: a game at that speed in real time is better than one at the
+/// minimum in slow motion, with gaps in its sound.
+#[derive(Clone, Debug)]
+struct Minimum {
+    /// The least speed instead of the minimum, while that is lifted.
+    lifted: Option<u32>,
+    /// The windows of play behind at the minimum, less those in time.
+    behind: u32,
+    /// The pictures a second that the game drew in them, smoothed.
+    drew: Option<f64>,
+    /// While it is lifted, the windows in time at it or over it, in a row,
+    /// and those after which it holds again.
+    kept: u32,
+    wait: u32,
+    /// What the game did under it, until that is looked at.
+    lower: Lower,
+    /// Whether the player was told.
+    told: bool,
+}
+
+impl Default for Minimum {
+    fn default() -> Self {
+        Self {
+            lifted: None,
+            behind: 0,
+            drew: None,
+            kept: 0,
+            wait: BACK_AFTER,
+            lower: Lower::default(),
+            told: false,
+        }
+    }
+}
+
+impl Minimum {
+    fn lift(&mut self, floor: u32) {
+        if trace() {
+            eprintln!("[auto] the minimum is lifted, down to {floor}");
+        }
+        self.lifted = Some(floor);
+        (self.behind, self.kept) = (0, 0);
+        self.lower = Lower::default();
+    }
+}
+
+/// Sums over the windows of play with the minimum lifted.
+#[derive(Clone, Debug, Default)]
+struct Lower {
+    windows: u32,
+    /// The windows whose pictures could be counted, and those a second of
+    /// real time.
+    counted: u32,
+    pictures: f64,
+    speed: f64,
+    pace: f64,
+}
+
+impl Lower {
+    fn add(&mut self, windows: u32, speed: u32, m: &Measurement) {
+        let n = windows as f64;
+        self.windows += windows;
+        self.speed += n * speed as f64 * m.pace;
+        self.pace += n * m.pace;
+        if let Some(fps) = m.fps {
+            self.counted += windows;
+            self.pictures += n * fps * m.pace;
+        }
+    }
+
+    /// What to tell the player, if the game runs badly: it is still behind,
+    /// or shows few pictures and `drew` clearly more at the `range`'s
+    /// minimum. A game may show few by itself, as Magic & Mayhem does with
+    /// ten.
+    fn badly(&self, range: SpeedRange, drew: Option<f64>) -> Option<RunsBadly> {
+        let all = self.windows as f64;
+        let pace = self.pace / all;
+        let pictures = (self.counted * 2 >= self.windows)
+            .then(|| self.pictures / self.counted as f64)
+            .filter(|&now| {
+                now < FEW_PICTURES && drew.is_some_and(|drew| now < drew * DROPPED)
+            });
+        (pictures.is_some() || pace < BEHIND).then(|| RunsBadly {
+            held: (self.speed / all) as u32,
+            minimum: range.minimum(),
+            pictures,
+            pace,
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AutoSpeed {
     /// The speed of real-mode programs without frames to go by, and the
@@ -2328,17 +2433,16 @@ pub struct AutoSpeed {
     play_limits: Option<PlayLimits>,
     /// How long the program played at each speed of the range.
     pub(crate) played: Played,
-    /// The windows of play that fell behind at the range's minimum, up to
-    /// `TOO_SLOW`, and the speed the host ran in them, smoothed. The host
-    /// is told of once (`too_slow`), and then None counts no more.
-    short: Option<(u32, f64)>,
+    /// Whether the host holds the range's minimum.
+    minimum: Minimum,
     /// The pictures that the last frame left counted, of every kind.
     pictures: u64,
     /// When the last of them came, and whether that was within
     /// `WORK_DONE_NS`.
     drew_at: Option<u64>,
     drawing: bool,
-    pub(crate) too_slow: Option<(u32, u32)>,
+    /// Set once when the game runs badly under the range's minimum.
+    pub(crate) runs_badly: Option<RunsBadly>,
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
     real_most: Option<u32>,
@@ -2447,11 +2551,11 @@ impl AutoSpeed {
             range: None,
             play_limits: None,
             played: Played::default(),
-            short: Some((0, 0.0)),
+            minimum: Minimum::default(),
             pictures: 0,
             drew_at: None,
             drawing: false,
-            too_slow: None,
+            runs_badly: None,
             real_most: None,
             old_most: None,
             code386: 0,
@@ -2493,6 +2597,9 @@ impl AutoSpeed {
     /// windows, so that a quiet start doesn't take the program past what
     /// its scenes need.
     pub fn start_from(&mut self, speed: u32) {
+        if self.range.is_some_and(|range| speed < range.minimum()) {
+            self.minimum.lift(speed);
+        }
         if self.range.is_some_and(|range| speed < range.ideal()) {
             self.lag_wait = RESUMED;
             self.lagged = Some(Limit {
@@ -3485,7 +3592,7 @@ impl AutoSpeed {
     /// protected-mode program's, within what its CPU model ran
     /// (`real_most`): 16,000 on a 386.
     fn least(&self, protected: bool, host_max: u32) -> u32 {
-        if let Some(range) = self.range {
+        if let Some(range) = self.range() {
             return range.minimum();
         }
         let least = if protected || self.runs_386() {
@@ -3508,7 +3615,7 @@ impl AutoSpeed {
     /// whose own least (`set_protected_least`) can be more than the host
     /// runs in a load.
     pub(crate) fn least_held(&self) -> u32 {
-        if let Some(range) = self.range {
+        if let Some(range) = self.range() {
             return range.minimum();
         }
         self.base.max(PROTECTED_LEAST)
@@ -3554,11 +3661,13 @@ impl AutoSpeed {
         self.old_most.map(|most| most.max(self.base))
     }
 
-    /// The range, whose ideal an old program gets only up to `old_most`.
+    /// The range, whose ideal an old program gets only up to `old_most`,
+    /// and whose minimum may be lifted.
     fn range(&self) -> Option<SpeedRange> {
         let range = self.range?;
+        let minimum = self.minimum.lifted.unwrap_or(range.minimum());
         let ideal = self.old_top().map_or(range.ideal(), |most| most.min(range.ideal()));
-        SpeedRange::new(range.minimum(), ideal)
+        SpeedRange::new(minimum, ideal)
     }
 
     /// The speed to go on at from `current` in a range, where nothing is
@@ -3589,12 +3698,10 @@ impl AutoSpeed {
             // A game that streams its level shows frames as it reads. The
             // minimum counts also where the host is behind at it: left out,
             // scenes that heavy would leave the quiet ones' speed held.
-            let ran = kept_up || current <= range.minimum();
-            if ran && (m.io < LOADS || m.fps.is_some()) {
+            // Not one that is about to be lifted.
+            let least = current <= range.minimum() && self.minimum.behind == 0;
+            if (kept_up || least) && (m.io < LOADS || m.fps.is_some()) {
                 self.played.add(range.clamp(current), self.windows);
-            }
-            if m.io < LOADS {
-                self.watch_minimum(range, current, m);
             }
         }
         if protected && loads && m.halted < IDLES {
@@ -3651,23 +3758,67 @@ impl AutoSpeed {
         self.far_more = 0;
     }
 
-    /// Count a measurement of play towards what is told of a host too slow
-    /// for the `range`'s minimum.
-    fn watch_minimum(&mut self, range: SpeedRange, current: u32, m: &Measurement) {
-        let Some((windows, ran)) = &mut self.short else {
+    /// Lift the range's minimum where the host can't hold it, or let it hold
+    /// again (`Minimum`), after a measurement at `current`. Only play
+    /// counts: a load is behind for what it reads.
+    fn watch_minimum(&mut self, current: u32, m: &Measurement, protected: bool) {
+        let Some(range) = self.range else {
             return;
         };
-        if m.pace >= KEPT_UP || current > range.minimum() {
-            *windows = windows.saturating_sub(self.windows);
+        let floor = self.floor_of(range, protected);
+        let min = &mut self.minimum;
+        if let Some(lifted) = &mut min.lifted {
+            *lifted = floor;
+        }
+        let plays = m.io < LOADS && (m.fps.is_some() || self.drawing);
+        if !plays || self.since_reset <= FRESH {
             return;
         }
-        let now = current as f64 * m.pace;
-        *ran = if *windows == 0 { now } else { *ran * 0.75 + now * 0.25 };
-        *windows += self.windows;
-        if *windows >= TOO_SLOW {
-            self.too_slow = Some((*ran as u32, range.minimum()));
-            self.short = None;
+        let windows = self.windows;
+        let under = current < range.minimum();
+        let late = m.pace < KEPT_UP;
+        if min.lifted.is_none() {
+            if !late || current > range.minimum() {
+                min.behind = min.behind.saturating_sub(windows);
+                return;
+            }
+            if let Some(fps) = m.fps {
+                min.drew = Some(min.drew.map_or(fps, |drew| drew * 0.75 + fps * 0.25));
+            }
+            min.behind += windows;
+            if min.behind >= LIFTED_AFTER && self.pace < KEPT_UP {
+                min.lift(floor);
+            }
+            return;
         }
+        min.kept = if late || under { 0 } else { min.kept + windows };
+        if min.kept >= min.wait {
+            if trace() {
+                eprintln!("[auto] the minimum holds again after {} windows", min.kept);
+            }
+            min.lifted = None;
+            min.wait = min.wait.saturating_mul(2);
+            return;
+        }
+        if (late || under) && !min.told {
+            min.lower.add(windows, current, m);
+            if min.lower.windows >= BADLY_AFTER {
+                let lower = std::mem::take(&mut min.lower);
+                self.runs_badly = lower.badly(range, min.drew);
+                min.told = self.runs_badly.is_some();
+            }
+        }
+    }
+
+    /// The least that a program gets where the host can't hold its range's
+    /// minimum: `auto`'s without a range, whatever the CPU model.
+    fn floor_of(&self, range: SpeedRange, protected: bool) -> u32 {
+        let least = if protected || self.runs_386() {
+            PROTECTED_LEAST
+        } else {
+            crate::timer::AUTO_REAL_MODE_CYCLES
+        };
+        least.min(range.minimum())
     }
 
     /// `decide`'s search, before the CPU model's most for real mode.
@@ -3774,6 +3925,7 @@ impl AutoSpeed {
         } else {
             host_max
         };
+        self.watch_minimum(current, m, protected);
         if lagged && !stalled && !fresh {
             let cut = if again {
                 (m.pace * KEPT_UP).clamp(FAR_BEHIND, 1.0 / FINE_STEP)
@@ -4897,27 +5049,118 @@ mod tests {
         assert_eq!(speeds, [26_000; 6]);
     }
 
-    /// A host too slow for the minimum: the speed stays there, and that is
-    /// told once, not for a dip or a load.
-    #[test]
-    fn a_range_never_goes_under_its_minimum() {
-        let mut auto = ranged(20_000, 60_000);
-        let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 19);
-        assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
-        assert_eq!(auto.too_slow, None);
-        let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 200);
-        assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
-        let (held, minimum) = auto.too_slow.take().unwrap();
-        assert!((13_000..=15_000).contains(&held) && minimum == 20_000, "{held}");
-        play(&mut auto, 20_000, plays, |_| 14_000, 200);
-        assert_eq!(auto.too_slow, None);
+    /// Quake II's demo on a handheld, half a second each: what the host ran
+    /// at its minimum of 45,000 in percent of that (100 is all of it), and
+    /// its estimate.
+    #[rustfmt::skip]
+    const QUAKE2: [(u32, u32); 45] = [
+        (100, 47_346), (100, 74_601), (100, 94_588), (100, 81_698), (100, 37_428),
+        (100, 78_646), (100, 25_568), (80, 24_352), (66, 22_799), (72, 25_362),
+        (77, 25_509), (73, 23_803), (82, 25_876), (72, 23_696), (74, 23_404),
+        (79, 26_979), (79, 24_470), (76, 25_680), (71, 23_464), (79, 29_126),
+        (86, 24_354), (74, 26_913), (82, 24_688), (77, 27_769), (77, 24_421),
+        (77, 26_546), (79, 27_276), (77, 22_947), (78, 23_748), (73, 21_882),
+        (81, 27_551), (93, 27_424), (100, 28_770), (100, 25_303), (100, 25_908),
+        (84, 23_867), (72, 22_063), (69, 19_775), (80, 22_211), (82, 23_479),
+        (76, 23_082), (76, 25_644), (93, 35_998), (100, 26_564), (100, 27_609),
+    ];
 
-        let mut auto = ranged(20_000, 60_000);
-        play(&mut auto, 20_000, plays, |i| if i % 40 < 8 { 14_000 } else { 90_000 }, 400);
-        assert_eq!(auto.too_slow, None);
-        let loads = |_| Measurement { io: LOADS, ..plays(0) };
-        play(&mut ranged(20_000, 60_000), 20_000, loads, |_| 14_000, 100);
-        assert_eq!(auto.too_slow, None);
+    /// Behind at its minimum for most of the demo, the game goes down to
+    /// what the host holds, and is in time there. It draws enough, and the
+    /// player isn't told of anything.
+    #[test]
+    fn a_range_goes_under_a_minimum_that_the_host_cannot_hold() {
+        let mut auto = ranged(45_000, 250_000);
+        let mut speed = 45_000;
+        let mut late = 0;
+        let mut speeds = Vec::new();
+        for i in 0..190 {
+            let (ran, estimate) = QUAKE2[i % QUAKE2.len()];
+            let has = if ran == 100 { 60_000.0 } else { ran as f64 * 450.0 };
+            let pace = (has / speed as f64).min(1.0);
+            late += u32::from(pace < KEPT_UP);
+            let m = Measurement { pace, ..plays(0).with_fps(Some(38.0)) };
+            speed = auto.decide(speed, &m, true, estimate);
+            speeds.push(speed);
+        }
+        // At the minimum all the time, 140 of 190 are.
+        assert!(late <= 45, "{late}: {speeds:?}");
+        assert!(speeds.iter().all(|&s| s >= PROTECTED_LEAST), "{speeds:?}");
+        assert!(auto.runs_badly.is_none(), "{:?}", auto.runs_badly);
+        assert!(auto.played.held().unwrap() < 45_000);
+    }
+
+    /// The next start begins with the speed under the minimum, and a host
+    /// that is faster now is back over it in seconds.
+    #[test]
+    fn a_speed_remembered_from_under_the_minimum_is_gone_on_from() {
+        let start = |host| {
+            let mut auto = ranged(45_000, 250_000);
+            auto.start_from(28_000);
+            play(&mut auto, 28_000, plays, move |_| host, 60)
+        };
+        let speeds = start(32_000);
+        assert!(speeds.iter().all(|&s| (20_000..45_000).contains(&s)), "{speeds:?}");
+        let speeds = start(200_000);
+        assert!(speeds[25..].iter().all(|&s| s >= 45_000), "{speeds:?}");
+    }
+
+    /// Something else keeps the computer busy for 3 s: the game is back over
+    /// its minimum soon, the minimum holds again, and nobody is told.
+    #[test]
+    fn a_dip_of_seconds_lifts_the_minimum_for_a_while() {
+        let mut auto = ranged(50_000, 100_000);
+        let host = |i| if (60..66).contains(&i) { 30_000 } else { 300_000 };
+        let speeds = play(&mut auto, 50_000, plays, host, 160);
+        assert!(speeds[85..].iter().all(|&s| s >= 50_000), "{speeds:?}");
+        assert!(speeds[120..].iter().all(|&s| s == 100_000), "{speeds:?}");
+        assert!(auto.minimum.lifted.is_none() && auto.runs_badly.is_none());
+    }
+
+    /// Loads that stall, with a picture now and then as Grom's have, or
+    /// without one: a minimum isn't lifted for what they lose.
+    #[test]
+    fn a_load_does_not_lift_the_minimum() {
+        let reads = |_| Measurement { io: LOADS, ..plays(0) };
+        let unpacks = |_| plays(0).with_fps(None);
+        for load in [&reads as &dyn Fn(usize) -> Measurement, &unpacks] {
+            let mut auto = ranged(50_000, 100_000);
+            play(&mut auto, 50_000, load, |_| 30_000, 60);
+            assert!(auto.minimum.lifted.is_none() && auto.runs_badly.is_none());
+        }
+        // Every third measurement of play behind, as on a busy computer.
+        let mut auto = ranged(50_000, 100_000);
+        let host = |i| if i % 3 == 0 { 30_000 } else { 300_000 };
+        play(&mut auto, 50_000, plays, host, 200);
+        assert!(auto.minimum.lifted.is_none() && auto.runs_badly.is_none());
+    }
+
+    /// Told once, of a game that draws few pictures for want of speed or
+    /// stays behind at the least there is; not of one that draws ten by
+    /// itself, or one whose pictures can't be counted.
+    #[test]
+    fn a_game_that_runs_badly_under_its_minimum_is_told_of_once() {
+        let run = |auto: &mut AutoSpeed, host: u32, fps: &dyn Fn(u32) -> Option<f64>| {
+            let mut speed = 45_000;
+            for _ in 0..80 {
+                let pace = (host as f64 / speed as f64).min(1.0);
+                let m = Measurement { pace, ..plays(0).with_fps(fps(speed)) };
+                speed = auto.decide(speed, &m, true, (host as f64 * 0.85) as u32);
+            }
+            auto.runs_badly.take()
+        };
+        // 15 pictures at 45,000.
+        let grows = |speed: u32| Some(speed as f64 / 3000.0);
+        let mut auto = ranged(45_000, 200_000);
+        let badly = run(&mut auto, 30_000, &grows).unwrap();
+        let pictures = badly.pictures.unwrap();
+        assert!((7.0..11.0).contains(&pictures) && badly.minimum == 45_000, "{badly:?}");
+        assert!((20_000..=30_000).contains(&badly.held), "{badly:?}");
+        assert!(run(&mut auto, 30_000, &grows).is_none(), "once");
+        assert!(run(&mut ranged(45_000, 200_000), 30_000, &|_| Some(10.0)).is_none());
+        assert!(run(&mut ranged(45_000, 200_000), 30_000, &|_| Some(38.0)).is_none());
+        let badly = run(&mut ranged(45_000, 200_000), 14_000, &|_| Some(38.0)).unwrap();
+        assert!(badly.pictures.is_none() && (0.6..0.8).contains(&badly.pace), "{badly:?}");
     }
 
     /// A load has all the host has. The game after it doesn't, nor one
@@ -4974,8 +5217,8 @@ mod tests {
         assert_eq!(auto.decide(26_000, &plays(0), true, HOST), 26_000);
     }
 
-    /// Scenes that the host doesn't even hold the minimum in are the ones
-    /// that the next start goes by.
+    /// Scenes that the host doesn't even hold the least speed in are the
+    /// ones that the next start goes by.
     #[test]
     fn a_minimum_that_the_host_falls_behind_at_is_remembered() {
         let mut auto = ranged(20_000, 60_000);

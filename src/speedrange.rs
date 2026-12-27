@@ -1,7 +1,8 @@
 //! `cycles=auto 10000-60000`: `auto` between two speeds that somebody
 //! played the game at. At the higher one, the ideal, it runs as it should
-//! and more brings nothing; below the lower one, the minimum, it isn't
-//! worth playing. With both known there is nothing to find out from the
+//! and more brings nothing; the lower one, the minimum, is the least for
+//! comfortable play, and only a host that can't hold it goes below
+//! (`AutoSpeed::watch_minimum`). With both known there is nothing to find out from the
 //! frames a game draws, as plain `auto` does: it runs at the ideal, or at
 //! the most the host holds under it (`AutoSpeed::in_range`).
 //!
@@ -208,7 +209,8 @@ impl HeldSpeeds {
         let (_, value) = self.games.iter().find(|(name, _)| name == game)?;
         let (speed, on) = value.split_once(' ')?;
         let speed: u32 = speed.parse().ok()?;
-        (on == setup.line()).then(|| setup.range.clamp(speed))
+        // A host that couldn't hold the minimum was under it.
+        (on == setup.line()).then(|| speed.clamp(MIN_CYCLES, setup.range.ideal()))
     }
 
     /// Keep `speed` for `game`.
@@ -255,33 +257,70 @@ fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
     Ok(games)
 }
 
-/// What is told once a start when the host can't hold the minimum, which is
-/// the least for comfortable play: it held `held` of the `minimum`. `auto`
-/// stays there and runs late, where a fixed speed keeps time. `front` says
-/// where the settings are, and a frontend's messages are short.
-pub fn too_slow(front: Front, held: u32, minimum: u32) -> String {
-    let (keys, more) = match front {
-        Front::Program => ("Ctrl+F12", "\nLower details in the game may help too."),
-        Front::Libretro => ("L3+R3", ""),
-    };
-    format!(
-        "This computer is too slow for this game's automatic speed: it holds {held} of the \
-         {minimum} cycles it needs.\n\
-         Set a fixed speed instead, such as {} ({keys}, Emulator, CPU speed).{more}",
-        fixed_speed(held)
-    )
+/// A game that runs badly on this host: with a range whose minimum the host
+/// can't hold, and also at the lower speed that `auto` then takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RunsBadly {
+    /// The speed that the host ran, and the minimum.
+    pub held: u32,
+    pub minimum: u32,
+    /// The pictures a second of real time, if they are few for the game.
+    pub pictures: Option<f64>,
+    /// How much of its speed the game reaches.
+    pub pace: f64,
 }
 
-/// A fixed speed that a host keeps time at which ran `held` while it was
-/// late at the minimum: a fifth less, in two digits. `held` is the average
-/// of some seconds, and takes all of the host's time for the program's
-/// code. The part that draws doesn't get shorter with the speed: where
-/// that is 30 % of the time and the host holds 63 % of the minimum, it
-/// keeps time at 54 % of it, not at 63 %.
-fn fixed_speed(held: u32) -> u32 {
-    let speed = (held / 5 * 4).max(1);
-    let step = 10u32.pow(speed.ilog10().saturating_sub(1));
-    speed / step * step
+/// Where a player reports a game.
+const REPORT_TO: &str = "github.com/dividebysandwich/rust-dos/issues";
+
+impl RunsBadly {
+    /// What the player is told, a title and the text. `reports` is false
+    /// where they should ask the game's seller instead (`asks_for_reports`).
+    pub fn told(&self, reports: bool) -> (String, String) {
+        let seen = match self.pictures {
+            Some(n) if n >= 1.5 => format!("only reaches {n:.0} pictures a second"),
+            Some(_) => "only reaches 1 picture a second".to_string(),
+            None => format!("only reaches {:.0}% of its speed", self.pace * 100.0),
+        };
+        let mut text = format!(
+            "This computer is too slow for it, or busy with other programs: it {seen}."
+        );
+        if reports {
+            text.push_str(&format!(
+                " If other games of its time run well here, please report it: {REPORT_TO}"
+            ));
+        }
+        ("This game will probably not run well".to_string(), text)
+    }
+
+    /// The line for the log, with what a report needs.
+    fn logged(&self, game: Option<&str>, setup: &Setup) -> String {
+        let pictures = self.pictures.map(|n| format!(", {n:.1} pictures a second"));
+        format!(
+            "[SPEED] {} runs badly: this computer runs {} of the {} cycles it needs, at {:.0}% \
+             of its speed{}. Range {}, processor {}, core {}, card {}, renderer {}, Rust-DOS {} \
+             ({})",
+            game.unwrap_or("A program without a profile"),
+            self.held,
+            self.minimum,
+            self.pace * 100.0,
+            pictures.unwrap_or_default(),
+            setup.range,
+            setup.cpu,
+            setup.core,
+            setup.card,
+            setup.renderer,
+            setup.version,
+            setup.front.name(),
+        )
+    }
+}
+
+/// Whether a player may be asked to report a game: not in a copy sold with
+/// it, whose settings end the questions to other sites for good.
+fn asks_for_reports(settings: &Settings) -> bool {
+    settings.version_check != crate::version_check::Setting::Never
+        && settings.almanac != crate::almanac_note::Setting::Never
 }
 
 /// How often the speed is looked at, and how often it is written at most:
@@ -320,7 +359,8 @@ impl GameSpeed {
     }
 
     /// Before each frame's `Pacer::end_cpu_frame`: `game` is the id of the
-    /// game that plays from its profile. Returns what to tell the player.
+    /// game that plays from its profile. Returns what to tell the player, a
+    /// title and the text.
     pub fn frame(
         &mut self,
         game: Option<&str>,
@@ -329,11 +369,13 @@ impl GameSpeed {
         pacer: &mut Pacer,
         bus: &mut Bus,
         now: Instant,
-    ) -> Option<String> {
-        let told = pacer.take_too_slow().map(|(held, minimum)| {
-            let text = too_slow(self.front, held, minimum);
-            bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));
-            text
+    ) -> Option<(String, String)> {
+        let told = pacer.take_runs_badly().map(|badly| {
+            if let CpuSpeed::Range(range) = settings.cycles {
+                let setup = Setup::of(self.front, settings, hardware, range);
+                bus.log_string(&badly.logged(game, &setup));
+            }
+            badly.told(asks_for_reports(settings))
         });
         let looked = |p: &Playing| now.saturating_duration_since(p.looked) < LOOK;
         if self
@@ -415,29 +457,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_host_too_slow_is_told_of_a_speed_it_keeps_time_at() {
-        for (held, speed) in [
-            (63_000, 50_000),
-            (126_400, 100_000),
-            (14_100, 11_000),
-            (900, 720),
-        ] {
-            assert_eq!(fixed_speed(held), speed, "{held}");
-        }
-        assert_eq!((fixed_speed(3), fixed_speed(0)), (1, 1));
+    fn a_game_that_runs_badly_is_told_of_by_what_the_player_sees() {
+        let few = RunsBadly {
+            held: 28_000,
+            minimum: 45_000,
+            pictures: Some(9.3),
+            pace: 0.98,
+        };
+        let (title, text) = few.told(true);
+        assert_eq!(title, "This game will probably not run well");
         assert_eq!(
-            too_slow(Front::Program, 63_000, 100_000),
-            "This computer is too slow for this game's automatic speed: it holds 63000 of the \
-             100000 cycles it needs.\n\
-             Set a fixed speed instead, such as 50000 (Ctrl+F12, Emulator, CPU speed).\n\
-             Lower details in the game may help too."
+            text,
+            "This computer is too slow for it, or busy with other programs: it only reaches 9 \
+             pictures a second. If other games of its time run well here, please report it: \
+             github.com/dividebysandwich/rust-dos/issues"
         );
-        let short = too_slow(Front::Libretro, 63_000, 100_000);
-        assert!(
-            short.ends_with("such as 50000 (L3+R3, Emulator, CPU speed)."),
-            "{short}"
+        let one = RunsBadly {
+            pictures: Some(0.9),
+            ..few
+        };
+        let text = one.told(true).1;
+        assert!(text.contains("only reaches 1 picture a second."), "{text}");
+        let late = RunsBadly {
+            pictures: None,
+            pace: 0.7,
+            ..few
+        };
+        // A copy sold with its game.
+        let settings = Settings {
+            almanac: crate::almanac_note::Setting::Never,
+            ..Settings::default()
+        };
+        assert!(asks_for_reports(&Settings::default()) && !asks_for_reports(&settings));
+        assert_eq!(
+            late.told(false).1,
+            "This computer is too slow for it, or busy with other programs: it only reaches 70% \
+             of its speed."
         );
-        assert_eq!(short.lines().count(), 2);
+        assert_eq!(
+            few.logged(Some("quake2"), &setup()),
+            "[SPEED] quake2 runs badly: this computer runs 28000 of the 45000 cycles it needs, at \
+             98% of its speed, 9.3 pictures a second. Range 10000-60000, processor Pentium, core \
+             auto, card svga true voodoo1 off, renderer opengl, Rust-DOS 1.2.3 (program)"
+        );
     }
 
     fn range() -> SpeedRange {

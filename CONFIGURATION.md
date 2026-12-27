@@ -2226,8 +2226,8 @@ order.
   A range (`auto 10000-60000`) needs no search. The game runs at the
   higher speed. If the host falls behind there for half a second or more,
   it goes down, and up again in steps once the host has kept up for two
-  seconds or more. The speed stays in the range also where plain `auto`
-  would use less, as in a menu, and where it would use more: `auto_fps`,
+  seconds or more. The speed stays in the range where plain `auto` would
+  use less, as in a menu, and where it would use more: `auto_fps`,
   `auto_busy_os` and the `cpu` model's limits don't change it. The
   recompiler's limit for real-mode programs does: they get no more than
   200000, or the lower speed if that is higher (see `max` above for the
@@ -2235,11 +2235,21 @@ order.
   from its drives and draws no frames gets all the host has, until the
   reading ends or its next picture comes.
 
-  The lower speed is the least that the game plays comfortably at. A host
-  that can't hold it runs the game slower than real time, as with `auto
-  10000`. Don't use `auto` for the game there: set a fixed speed that the
-  computer holds. Rust-DOS says so once in each start of the game, with a
-  number to begin with.
+  The lower speed is the least that the game plays comfortably at. Where the
+  host can't hold it for 2.5 seconds of play, the speed goes below it, to
+  what the host holds, but no lower than plain `auto` goes. The lower speed
+  counts again once the host has held it for 10 seconds, or longer if that
+  went wrong before. A game that runs badly even so gets a warning, once in
+  each start: it draws under 15 pictures a second, and fewer than at the
+  lower speed of the range, or stays behind real time.
+
+  If you see that warning on a computer that runs other games of the same
+  age well, please [open an
+  issue](https://github.com/dividebysandwich/rust-dos/issues) with the line
+  of the [log file](REFERENCE.md#log-file) that starts with `[SPEED]` and
+  says "runs badly", and with your computer's processor and graphics card.
+  Rust-DOS sends nothing by itself. A copy with `version_check=never` or
+  `almanac=never`, as games are sold with, doesn't ask for a report.
 
   For a game with a profile, Rust-DOS remembers the speed that the heavier
   scenes ran at, and starts from it the next time. It is in the file
@@ -2259,8 +2269,8 @@ order.
   isn't remembered.
 
   The core knows that it is late from RetroArch's sound buffer. With the
-  sound off, it goes by its estimate of the computer alone, and doesn't
-  tell you if that is too slow for the range.
+  sound off, it goes by its estimate of the computer alone, never goes
+  below the lower speed, and doesn't warn you.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
