@@ -775,7 +775,8 @@ OpenGL renderer does more work than the card it draws for:
   back their frame buffer, a Voodoo3's 2D engine working on the 3D's
   picture, screenshots and save states all do that.
 * A blended triangle in a game that dithers needs a barrier or a copy of the
-  picture before it is drawn ([the 3dfx OpenGL
+  picture before it is drawn, unless an OpenGL ES driver gives the shader
+  the pixel under it ([the 3dfx OpenGL
   renderer](#the-3dfx-opengl-renderer)).
 
 A weak integrated graphics chip, such as an older laptop's, can take longer
@@ -941,12 +942,10 @@ with them. The settings window has them on its **Display** page.
   handhelds are built for. `desktop` asks for desktop OpenGL only. `es`
   asks for OpenGL ES 3.0 first and then for desktop OpenGL: for a device
   whose desktop OpenGL is slow or broken. The window draws the same
-  picture, shaders and 3D cards with either, with two differences on
-  OpenGL ES: a Voodoo3's or a Banshee's 2D operations and reads stay on
-  the CPU, and the [3D scene](#3d-scene-and-vr) isn't there. Without any
-  OpenGL 3, SDL's renderer draws the window. The `[DISPLAY]` line at
-  startup, and `/api/status`'s `display_gl`, say which API and version
-  the window got.
+  picture, shaders and 3D cards with either, but on OpenGL ES the
+  [3D scene](#3d-scene-and-vr) isn't there. Without any OpenGL 3, SDL's
+  renderer draws the window. The `[DISPLAY]` line at startup, and
+  `/api/status`'s `display_gl`, say which API and version the window got.
 * `upscaler` draws the picture at 2x before the window or a CRT look
   scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
   pixel art. See [pixel art upscalers](#pixel-art-upscalers).
@@ -1545,8 +1544,10 @@ reads the card's memory reads back OpenGL's picture, as on the Voodoo2; with
 programs read back what they would on the card. Screenshots and recordings
 show the software picture, which reads everything back. The libretro core
 draws the card with the frontend's OpenGL in the same way. On OpenGL ES 3,
-in the core or in a window whose driver gave ES, the card's 2D operations
-and reads stay on the CPU, as ES can't read its buffers back.
+in the core or in a window whose driver gave ES, rust-dos tries at the start
+whether the driver gives back what was drawn. If it doesn't, the log says
+so, and the CPU draws every 3dfx card's 3D too, beside OpenGL, and does the
+2D operations.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
 (`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, and the I2C
@@ -1572,35 +1573,37 @@ something reads the card's memory (a game reading the frame buffer or
 blitting from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
 screenshot, the debugger) the rows it reads are read back from OpenGL, at
 the card's resolution and in its 16 bits a pixel. A read waits for the GPU.
-A game that reads a few rows of a frame once, when it is drawn, stays with
-OpenGL (MechWarrior 4 reads one byte). One that reads more of it
-(MechWarrior 3 blends its cockpit into every row), or that reads, draws and
-reads again before the card shows the frame, would wait too long, so the
-triangles into the buffer it read are drawn in software instead, where a
-read waits only for the worker threads. After a second, and then every few
-seconds, OpenGL draws again, to see if the game still does that. So it goes
-for a game in a window that copies its frames there, as the card shows no
-new frame. Reading the depth buffer once is enough, and lasts for as long as
-the game reads it. On a Banshee or Voodoo3 the rows the 2D engine reads or
-draws into, and those the card shows from outside its 3D buffers, count as
-read. A triangle that takes its texture from a buffer the 3D drew reads that
-buffer back first, so that it draws with OpenGL's picture at the card's
-resolution. The pixels a game reads differ in small ways from the card's:
-OpenGL draws a triangle's edges by its own rules and keeps more depth
-precision, and where nothing dithers (see below) a blended triangle blends
-with 8 bits a colour. What a game writes itself, its frame buffer writes and
-the blitter's copies, reads back as it wrote it. A save state keeps OpenGL's
-pixels too, so states of the same scene saved on two GPUs differ slightly in
-the card's memory, and in what the game did with pixels it read back. Such a
-state loads on any machine. A game that needs the card's exact pixels, or
-states that match byte for byte, can have `voodoo_readback=exact`. The pixel
-counters are always exact: drawing left to OpenGL isn't counted, and once a
-game reads the counters everything after is drawn in software and counted.
-OpenGL keeps the alpha planes in the alpha of the colour buffer drawn into,
-so a game that blends by the alpha it wrote into the same buffer (Lands of
-Lore 2) stays on the GPU. Once a game blends by alpha written with another
-colour buffer, by the CPU or by the blitter, or tests depth against the
-alpha planes, everything after is drawn in software too.
+A game that reads its frame once, when it is drawn, stays with OpenGL.
+MechWarrior 4 reads one byte. MechWarrior 3 blends its cockpit into every
+row: OpenGL then gets the frame's triangles in batches while the game builds
+it, so that less is left to wait for at the read. A game that reads, draws
+and reads again before the card shows the frame, or that has more than a few
+rows blitted into each frame, would wait too often, so the triangles into
+that buffer are drawn in software instead, where a read waits only for the
+worker threads. After a second, and then every few seconds, OpenGL draws
+again, to see if the game still does that. So it goes for a game in a window
+that copies its frames there, as the card shows no new frame. Reading the
+depth buffer once is enough, and lasts for as long as the game reads it. On
+a Banshee or Voodoo3 the rows the 2D engine reads or draws into, and those
+the card shows from outside its 3D buffers, count as read. A triangle that
+takes its texture from a buffer the 3D drew reads that buffer back first, so
+that it draws with OpenGL's picture at the card's resolution. The pixels a
+game reads differ in small ways from the card's: OpenGL draws a triangle's
+edges by its own rules and keeps more depth precision, and where nothing
+dithers (see below) a blended triangle blends with 8 bits a colour. What a
+game writes itself, its frame buffer writes and the blitter's copies, reads
+back as it wrote it. A save state keeps OpenGL's pixels too, so states of
+the same scene saved on two GPUs differ slightly in the card's memory, and
+in what the game did with pixels it read back. Such a state loads on any
+machine. A game that needs the card's exact pixels, or states that match
+byte for byte, can have `voodoo_readback=exact`. The pixel counters are
+always exact: drawing left to OpenGL isn't counted, and once a game reads
+the counters everything after is drawn in software and counted. OpenGL keeps
+the alpha planes in the alpha of the colour buffer drawn into, so a game
+that blends by the alpha it wrote into the same buffer (Lands of Lore 2)
+stays on the GPU. Once a game blends by alpha written with another colour
+buffer, by the CPU or by the blitter, or tests depth against the alpha
+planes, everything after is drawn in software too.
 
 With `voodoo_readback=exact` the software rasterizer keeps the card's
 memory, which games read back and save states keep, but it only draws
@@ -1658,26 +1661,29 @@ blends and dithers the shader does the blend itself, the card's way,
 with the pixels under the triangle. Where the driver has a texture
 barrier (OpenGL 4.5, `GL_ARB_texture_barrier` or
 `GL_NV_texture_barrier`) the shader reads them from the buffer it draws
-into, behind a barrier. Otherwise, and with `voodoo_msaa`, they are
-copied out of the buffer before the triangle is drawn, and the shader
-reads them from the copy. With `voodoo_msaa` the copy keeps every
-sample, and the triangle is drawn once for each sample, which blends
-with what that sample holds, so two blended triangles that share an
-edge each blend with their own samples along it. That needs
-`GL_ARB_sample_shading` and multisample textures with as many samples
-as `voodoo_msaa`; without them each sample blends with its pixel's
-samples averaged, which leaves a dark line along such edges, and
-stderr says `blending pixels, not samples`. Drawing a blended triangle
-once a sample takes more of the GPU's time the more samples there are.
-At `voodoo_scale=1` such a triangle comes out as the software
-rasterizer draws it too. Triangles of one draw that overlap go after a
-barrier or over a copy each, so each blends with what the one before
-drew. The texture units' dithered level of detail (textureMode bit 4)
-follows the setting as well. Frame buffer writes and the Voodoo2's
-blitter show what the card's memory holds, dithered or not, whatever
-the setting. The Voodoo2's and Voodoo3's video output filter, which
-partly smooths the pattern on the card's own output, isn't modelled:
-with the setting on, the pattern shows as the card writes it.
+into, behind a barrier. An OpenGL ES driver with
+`GL_EXT_shader_framebuffer_fetch` or `GL_ARM_shader_framebuffer_fetch`
+gives the shader the pixel under it, with no barrier and no copy.
+Otherwise, and with `voodoo_msaa`, they are copied out of the buffer
+before the triangle is drawn, and the shader reads them from the copy.
+With `voodoo_msaa` the copy keeps every sample, and the triangle is
+drawn once for each sample, which blends with what that sample holds,
+so two blended triangles that share an edge each blend with their own
+samples along it. That needs `GL_ARB_sample_shading` and multisample
+textures with as many samples as `voodoo_msaa`; without them each
+sample blends with its pixel's samples averaged, which leaves a dark
+line along such edges, and stderr says `blending pixels, not samples`.
+Drawing a blended triangle once a sample takes more of the GPU's time
+the more samples there are. At `voodoo_scale=1` such a triangle comes
+out as the software rasterizer draws it too. Triangles of one draw that
+overlap go after a barrier or over a copy each, where the shader needs
+one, so each blends with what the one before drew. The texture units'
+dithered level of detail (textureMode bit 4) follows the setting as
+well. Frame buffer writes and the Voodoo2's blitter show what the card's
+memory holds, dithered or not, whatever the setting. The Voodoo2's and
+Voodoo3's video output filter, which partly smooths the pattern on the
+card's own output, isn't modelled: with the setting on, the pattern
+shows as the card writes it.
 
 The dithering costs a few more instructions a pixel in the shader, and
 nothing on the host's CPU. On an Intel UHD Graphics 770 at the default

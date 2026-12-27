@@ -739,6 +739,12 @@ pub fn delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             m.objects[i] = 0;
         }
     }
+    // Windows 98 SE keeps a palette that a DC has, also once no DC has it,
+    // until another DeleteObject (fixtures/probe-background-palette, "a
+    // memory DC has it, then DeleteDC").
+    if gdi(cpu).palette(handle).is_some() && dc::selected_anywhere(gdi(cpu), handle) {
+        return Some(super::TRUE);
+    }
     delete_object(cpu, args)
 }
 

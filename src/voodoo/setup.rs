@@ -265,6 +265,7 @@ impl Voodoo {
             let job = job(p);
             self.flush_drawn_here();
             self.gpu_draws_here(&job);
+            self.gpu_drawn_too(false, false);
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
             job.run_all(&mut stipple, &mut stats);
@@ -370,6 +371,7 @@ impl Voodoo {
             // Into the next rows' memory, which other workers draw.
             self.flush_drawn_here();
             self.gpu_draws_here(&job);
+            self.gpu_drawn_too(false, false);
             let mut stats = self.stats;
             job.run_all(&mut 0, &mut stats);
             self.stats = stats;
