@@ -859,13 +859,14 @@ pub struct Pacer {
     /// they ran, the time those took and the rest of their work.
     sample: HostSample,
     /// `Clock::offloaded`, `Clock::idle`, `Clock::handed_over`,
-    /// `Clock::icount`, `Clock::stalled`, `Bus::charged` and
-    /// `Bus::yielded` as the last frame or a jump of the clock left them
-    /// (`sync_counts`).
+    /// `Clock::disk_wait`, `Clock::icount`, `Clock::stalled`,
+    /// `Bus::charged` and `Bus::yielded` as the last frame or a jump of
+    /// the clock left them (`sync_counts`).
     offloaded: u64,
     charged: u64,
     idle: u64,
     handed_over: u64,
+    disk_wait: u64,
     icount: u64,
     stalled: u64,
     yielded: u64,
@@ -1040,6 +1041,7 @@ impl Pacer {
             charged: 0,
             idle: 0,
             handed_over: 0,
+            disk_wait: 0,
             icount: 0,
             stalled: 0,
             yielded: 0,
@@ -1166,6 +1168,7 @@ impl Pacer {
         let clock = &bus.clock;
         (self.offloaded, self.idle, self.handed_over) =
             (clock.offloaded, clock.idle, clock.handed_over);
+        self.disk_wait = clock.disk_wait;
         self.charged = bus.charged;
         (self.icount, self.stalled, self.yielded) = (clock.icount, clock.stalled, bus.yielded);
     }
@@ -1438,8 +1441,14 @@ impl Pacer {
             .saturating_sub(yielded)
             .saturating_sub(charged)
             .min(ran - idle);
-        let (now, drawn) = (cpu.bus.clock.now_ns(), cpu.bus.frames_drawn);
-        self.measuring.frame(now, drawn, ran, idle);
+        // A program that measures the processor waits by its own choice.
+        // The waits for a drive's time in a load aren't that, nor are the
+        // turns a Win32 thread hands to one that works, which `autospeed`
+        // leaves out of the halted share too.
+        let disk = clock.disk_wait.saturating_sub(self.disk_wait) as f64;
+        let chosen = (waited(ran as f64, idle as f64, handed as f64) - disk).max(0.0) as u64;
+        let (now, drawn) = (clock.now_ns(), cpu.bus.frames_drawn);
+        self.measuring.frame(now, drawn, ran, chosen);
         self.sync_counts(&cpu.bus);
         self.recent_ran = self.recent_ran * BUSY_DECAY + ran as f64;
         self.recent_idle = self.recent_idle * BUSY_DECAY + idle as f64;
@@ -1977,7 +1986,8 @@ pub fn test_stall(now_ns: u64) -> Option<Duration> {
 const MEASURING_NS: u64 = 500_000_000;
 /// The share of that time such a program waits, for the timer: from a
 /// little of it to most of it. One that only works, as a load does, or
-/// only waits, for a key, is no such program.
+/// only waits, for a key, is no such program. A load's waits for the
+/// drive don't count (`Pacer::end_cpu_frame`).
 const MEASURING_WAITS: std::ops::Range<f64> = 0.02..0.9;
 /// How long `max` holds the speed for one.
 const HOLD_NS: u64 = 1_000_000_000;
@@ -2010,8 +2020,8 @@ struct Measuring {
 }
 
 impl Measuring {
-    /// Count a frame of `ran` counts, `idle` of them waited, that ended at
-    /// `now`, with `drawn` pictures so far.
+    /// Count a frame of `ran` counts, `idle` of them waited by the
+    /// program's choice, that ended at `now`, with `drawn` pictures so far.
     fn frame(&mut self, now: u64, drawn: u64, ran: u64, idle: u64) {
         if drawn != self.drawn {
             *self = Self {
@@ -4329,8 +4339,9 @@ mod tests {
 
     /// The speeds `max` ran at in 10 s on a host whose measurements are up
     /// to 6% off, one frame after the other, with a program that waits
-    /// `idle` of its counts and draws a picture a frame or none.
-    fn speeds_at_max(idle: f64, draws: bool) -> Vec<u32> {
+    /// `idle` of its counts and draws a picture a frame or none. `sort`
+    /// gets each frame's waited counts, to say what they were for.
+    fn speeds_at_max(idle: f64, draws: bool, sort: fn(&mut Clock, u64)) -> Vec<u32> {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
         let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
@@ -4344,6 +4355,7 @@ mod tests {
             let exec = Duration::from_nanos(((ran - waited) as f64 * off * 1e6 / 941_000.0) as u64);
             cpu.bus.clock.icount += ran;
             cpu.bus.clock.idle += waited;
+            sort(&mut cpu.bus.clock, waited);
             cpu.bus.frames_drawn += draws as u64;
             if let Some(next) = pacer.end_cpu_frame(&mut cpu, ran - waited, exec, Duration::ZERO) {
                 cpu.bus.clock.set_cycles_per_ms(next);
@@ -4358,17 +4370,34 @@ mod tests {
     #[test]
     fn max_holds_the_speed_for_a_program_that_measures_the_processor() {
         let changes = |speeds: &[u32]| speeds.windows(2).filter(|w| w[0] != w[1]).count();
-        let measuring = speeds_at_max(0.2, false);
+        let measuring = speeds_at_max(0.2, false, |_, _| ());
         // About one change a second once the first half second is over.
         assert!(changes(&measuring[60..]) <= 10, "{measuring:?}");
         // At the speed the host has: 85% of 941,000 a ms.
         let mean = measuring[60..].iter().map(|&s| s as f64).sum::<f64>() / 540.0;
         assert!((mean / 800_000.0 - 1.0).abs() < 0.03, "{mean}");
         // A program that draws, one that only works and one that only waits
-        // go on as the host's measurements say.
-        for (idle, draws) in [(0.2, true), (0.0, false), (0.95, false)] {
-            let speeds = speeds_at_max(idle, draws);
-            assert!(changes(&speeds[60..]) > 400, "{idle} {draws}: {speeds:?}");
+        // go on as the host's measurements say: one a frame, or where it
+        // waits 95% of the time, one every 15 frames (`HOST_SAMPLE`).
+        for (idle, draws, least) in [(0.2, true, 400), (0.0, false, 400), (0.95, false, 30)] {
+            let speeds = speeds_at_max(idle, draws, |_, _| ());
+            assert!(changes(&speeds[60..]) > least, "{idle} {draws}: {speeds:?}");
+        }
+    }
+
+    /// A load that waits for its drive (`cd_speed`), or whose main thread
+    /// spins while another one loads, is no program that measures the
+    /// processor, though the processor's counts pass idle there too.
+    #[test]
+    fn max_holds_no_speed_for_a_load_that_waits_for_its_drive_or_a_thread() {
+        let sorts: [(&str, fn(&mut Clock, u64)); 2] = [
+            ("drive", |clock, waited| clock.disk_wait += waited),
+            ("thread", |clock, waited| clock.handed_over += waited),
+        ];
+        for (name, sort) in sorts {
+            let speeds = speeds_at_max(0.2, false, sort);
+            let changes = speeds[60..].windows(2).filter(|w| w[0] != w[1]).count();
+            assert!(changes > 400, "{name}: {speeds:?}");
         }
     }
 
