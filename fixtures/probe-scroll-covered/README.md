@@ -28,7 +28,7 @@ Built with EDGE defined it is a second program, which logs to
 `SCREDG32.TXT` or `SCREDG16.TXT`: 51 cases of a window with a child, where
 nothing can be copied, the clip misses the child, or the child is minimized
 or under the pointer, and of ScrollDC with another origin and with 3 pixels
-to 2 units. 69 more (66 in the Win16 program) have a caret in the window or
+to 2 units. 85 more (82 in the Win16 program) have a caret in the window or
 its child, a window with a DC of its own or its class's, a rectangle that
 misses the child or starts outside the client area, several children, a
 child that waits to be painted, SW_ERASE alone, and ScrollWindowEx without a
@@ -66,7 +66,8 @@ depends on it.
   SW_INVALIDATE add that to the update region, and ScrollWindowEx and
   ScrollDC give it. ScrollWindow answers with its kind, as ScrollWindowEx
   does. ScrollDC gives the region in the client area's pixels and the
-  rectangle in the DC's units. For a window with its left 40 pixels off the
+  rectangle in the DC's units, its top the greater number where the y axis
+  points up. For a window with its left 40 pixels off the
   screen that scrolls right by 20, it is 40 to 60 and not 0 to 20.
 - ScrollWindow and ScrollWindowEx don't copy what is in the update region,
   or to there, and what is to paint after is the old update region with
@@ -89,30 +90,34 @@ depends on it.
 - The rectangle may start outside the client area or the clip rectangle: a
   child that is there moves, and where the rectangle gets to inside is
   uncovered. ScrollDC does the same.
-- A rectangle with its left side right of its right one, or its top below
-  its bottom, is empty: nothing scrolls, and no child moves.
+- A rectangle or clip rectangle with its left side right of its right one,
+  or its top below its bottom, is empty: nothing is copied or uncovered.
+  With such a rectangle no child and no caret moves. With such a clip
+  rectangle they do, as with any clip that keeps nothing.
 - The caret isn't copied. It moves by as much as the children when they do:
   with ScrollWindow without a rectangle, and with SW_SCROLLCHILDREN if there
   is no rectangle or the caret is at least partly in it. A caret in a child
   stays where it is in the child.
 - ScrollWindow of a window whose class has CS_OWNDC or CS_CLASSDC scrolls in
-  that DC: the distance and the rectangles are in its units, from its origin,
-  and its clip region holds. The children move by the pixels that makes, as
-  many to the left as to the right: at 3 pixels to 2 units, 1 unit is 2
-  pixels. Where the y axis points up, as in MM_LOENGLISH, a rectangle's top
-  is the greater number, and one with the lesser number on top is empty. A
-  class's DC that another window had is this window's afterwards.
-  ScrollWindowEx goes by pixels and heeds none of that.
-- SW_ERASE without SW_INVALIDATE leaves nothing to paint.
-- ScrollWindowEx without a region, a rectangle and SW_INVALIDATE answers
+  that DC: the distance and the rectangles are in its units, from its
+  origin, and its clip region holds. The children move by the pixels that
+  makes, as many to the left as to the right: at 3 pixels to 2 units, 1 unit
+  is 2 pixels. What is uncovered goes by the same pixels. The bits
+  themselves come from the place they get to less the distance in units,
+  which can be another number of pixels: by -1 with a clip rectangle from
+  unit 11 they move by 1, and the child by 2. Where the y axis points up, as
+  in MM_LOENGLISH, a rectangle's top is the greater number, and one with the
+  lesser number on top is empty. A class's DC that another window had is
+  this window's afterwards. ScrollWindowEx goes by pixels and heeds none of
+  that. - SW_ERASE without SW_INVALIDATE leaves nothing to paint. -
+  ScrollWindowEx without a region, a rectangle and SW_INVALIDATE answers
   with SIMPLEREGION for what would be a region of several rectangles, if the
-  window's visible part is one rectangle.
-- The children move also in a hidden window, in one whose client area has
-  no height, and with an empty clip rectangle. With a clip rectangle that
-  misses a child, the child moves, its picture stays where it was, and
-  nothing is left to paint for it.
-- Without that, a child stays. Under WS_CLIPCHILDREN it is cut out as a
-  sibling is, otherwise its picture scrolls with the rest.
+  window's visible part is one rectangle. - The children move also in a
+  hidden window, in one whose client area has no height, and with an empty
+  clip rectangle. With a clip rectangle that misses a child, the child
+  moves, its picture stays where it was, and nothing is left to paint for
+  it. - Without that, a child stays. Under WS_CLIPCHILDREN it is cut out as
+  a sibling is, otherwise its picture scrolls with the rest.
 
 Two things are not as Microsoft's pages say: ScrollWindow with a NULL
 rectangle doesn't move the area that waits to be painted, except for a
@@ -132,3 +137,6 @@ these places:
 - ScrollDC to the left at 3 pixels to 2 units, without a rectangle: Windows
   gives a region from 159 to 161, though the client area is 160 pixels wide,
   and rust-dos one from 159 to 160.
+- ScrollWindow by 3 units at that scale, with a clip rectangle from unit 11:
+  on Windows the column at pixel 22 keeps its old colour, though it isn't in
+  the update region. rust-dos copies it.

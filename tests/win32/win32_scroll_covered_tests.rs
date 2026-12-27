@@ -361,8 +361,18 @@ fn scroll_dc_gives_pixels_and_units() {
             g.a.mov(eax, g.var(RECT + 4 * bit)).unwrap();
             g.check(2 + bit / 2, x);
         }
+        // With the y axis up, the top is the greater number.
+        g.call("SetViewportOrgEx", &[Var(TOP_DC), N(0), N(0), N(0)]);
+        g.call("SetMapMode", &[Var(TOP_DC), N(8)]);
+        g.call("SetViewportExtEx", &[Var(TOP_DC), N(1), N(-1), N(0)]);
+        let args = [Var(TOP_DC), N(0), N(-20), N(0), N(0), N(0), At(RECT)];
+        g.call("ScrollDC", &args);
+        for (bit, y) in [(1, 0), (3, -20)] {
+            g.a.mov(eax, g.var(RECT + 4 * bit)).unwrap();
+            g.check(4 + bit / 2, y as u32);
+        }
     });
-    assert_eq!(bits, 0b1111, "{bits:#06b}");
+    assert_eq!(bits, 0x3F, "{bits:#08b}");
 }
 
 /// The caret isn't part of the picture that is copied, and it goes along
@@ -418,6 +428,7 @@ fn scroll_window_uses_the_windows_own_dc() {
         left(g, 2, 80);
         g.scroll_ex([20, 0], N(0), SW_SCROLLCHILDREN);
         left(g, 3, 100);
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
         g.scroll(-1);
         left(g, 4, 98);
         g.call("ValidateRect", &[Var(TOP), N(0)]);
@@ -436,6 +447,32 @@ fn scroll_window_uses_the_windows_own_dc() {
         g.pixel(7, 15, 15, RED);
     });
     assert_eq!(bits, 0xFF, "{bits:#010b}");
+}
+
+/// What ScrollWindow uncovers at 3 pixels to 2 units. The 100 pixels down
+/// the window are 67 units, which are 101 pixels: 1 unit up is 2 pixels,
+/// and uncovers 1. 1 unit down with a clip rectangle from unit 11, pixel
+/// 17, uncovers 2.
+#[test]
+fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
+    const CS_OWNDC: u32 = 0x20;
+    let bits = run_class("scaled", CS_OWNDC, |g| {
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
+        g.call("SetMapMode", &[Var(TOP_DC), N(8)]);
+        g.call("SetWindowExtEx", &[Var(TOP_DC), N(2), N(2), N(0)]);
+        g.call("SetViewportExtEx", &[Var(TOP_DC), N(3), N(3), N(0)]);
+        g.call("CreateRectRgn", &[N(0), N(0), N(0), N(0)]);
+        g.keep(REGION);
+        g.rect([0, 11, 60, 60]);
+        for (bit, by, clip, y) in [(0, -1, N(0), 98), (2, 1, At(RECT), 18)] {
+            g.call("ScrollWindow", &[Var(TOP), N(0), N(by), N(0), clip]);
+            g.call("GetUpdateRgn", &[Var(TOP), Var(REGION), N(0)]);
+            g.waits(bit, 5, y, by == 1);
+            g.waits(bit + 1, 5, y + 1, by == -1);
+            g.call("ValidateRect", &[Var(TOP), N(0)]);
+        }
+    });
+    assert_eq!(bits, 0b1111, "{bits:#06b}");
 }
 
 /// A rectangle that starts outside the client area moves the child there
