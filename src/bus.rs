@@ -768,7 +768,13 @@ impl Bus {
     /// (`read_mapped`).
     pub(crate) fn read_into(&self, addr: usize, data: &mut [u8]) {
         if self.is_plain_run(addr, data.len()) {
-            data.copy_from_slice(&self.ram[addr..addr + data.len()]);
+            let from = &self.ram[addr..addr + data.len()];
+            // Most reads are of one dword. With the length known, the
+            // copy isn't a call of the C library's memcpy.
+            match data.len() {
+                4 => data[..4].copy_from_slice(&from[..4]),
+                _ => data.copy_from_slice(from),
+            }
         } else {
             self.read_mapped(addr, data);
         }
