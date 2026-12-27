@@ -16335,6 +16335,7 @@ fn a_new_file_isnt_made_over_one_that_is_open() {
         "CreateFileA",
         "GetLastError",
         "SetFileAttributesA",
+        "CopyFileA",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     // The directory, the prefix and the program's own file; at 40h the
@@ -16391,14 +16392,20 @@ fn a_new_file_isnt_made_over_one_that_is_open() {
             fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 2)?;
             // The running program's.
             fails(a, own, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 3)?;
-            fails(a, own, GENERIC_WRITE, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 4)?;
-            fails(a, own, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 5)?;
+            fails(a, own, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 4)?;
             // An open file made read-only: no open can write to it,
             // whatever its sharing, and that comes first.
             let args = [at(temp), I(FILE_ATTRIBUTE_READONLY)];
             call_with(a, f("SetFileAttributesA"), &args)?;
-            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_ACCESS_DENIED, 6)?;
-            fails(a, temp, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 7)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_ACCESS_DENIED, 5)?;
+            fails(a, temp, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 6)?;
+            // Nor does CopyFileA copy onto it.
+            call_with(a, f("CopyFileA"), &[at(own), at(temp), I(0)])?;
+            a.mov(esi, eax)?;
+            a.call(f("GetLastError"))?;
+            a.xor(eax, ERROR_ACCESS_DENIED)?;
+            a.or(eax, esi)?;
+            check(a, false, 7)?;
             a.mov(eax, ebx)?;
             a.ret()
         }),

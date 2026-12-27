@@ -1256,7 +1256,10 @@ pub(super) fn read_parts<R>(
 /// Copy the file `from` to `to` through DOS: its bytes, time and
 /// read-only attribute.
 fn copy(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
-    use super::file::{ERROR_SHARING_VIOLATION, GENERIC_READ, GENERIC_WRITE, sharing_violation};
+    use super::file::{
+        CREATE_ALWAYS, ERROR_SHARING_VIOLATION, GENERIC_READ, GENERIC_WRITE, sharing_violation,
+        write_refused,
+    };
     // The source is read sharing reading and writing, the copy written
     // sharing nothing, as handles of them would be.
     if sharing_violation(cpu, from, GENERIC_READ, 3) {
@@ -1264,7 +1267,13 @@ fn copy(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
     }
     let (data, stamp, attr) = read_whole(cpu, from)?;
     if cpu.bus.disk.is_file(to) && sharing_violation(cpu, to, GENERIC_WRITE, 0) {
-        return Err(ERROR_SHARING_VIOLATION);
+        // A read-only file refuses the copy first, open or not
+        // (fixtures/probe-temp-file-name).
+        return Err(if write_refused(cpu, to, GENERIC_WRITE, CREATE_ALWAYS) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_SHARING_VIOLATION
+        });
     }
     let disk = &mut cpu.bus.disk;
     if disk.is_directory(to) {

@@ -249,7 +249,7 @@ fn open_through_dos(
 /// as read-only (`DiskController::get_file_attribute`), but an open to
 /// read and write opens to read alone there (`open_or_create`), so only
 /// the sharing can refuse that one.
-fn write_refused(cpu: &Cpu, name: &str, access: u32, disposition: u32) -> bool {
+pub(super) fn write_refused(cpu: &Cpu, name: &str, access: u32, disposition: u32) -> bool {
     let empties = matches!(disposition, CREATE_ALWAYS | TRUNCATE_EXISTING);
     if access & GENERIC_WRITE == 0 && !empties {
         return false;
