@@ -7204,7 +7204,8 @@ in the file `asked` in your configuration folder.
 Another configuration file, such as one that came with a game or one that
 `--config` names, can switch the two off for its runs. A line in it that
 switches one on is no answer: Rust-DOS asks you once, and your answer holds
-whichever file you start with.
+whichever file you start with. So if you always start with `--config` and a
+file of your own, you are asked once too, even if that file has both lines.
 
 The libretro core looks games up too, but doesn't check for a newer
 version. It asks with the first game that would be looked up, as its
