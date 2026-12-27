@@ -653,7 +653,7 @@ pub(crate) fn update_profile(
     let data = [&unparse(&sections), behind(&old)].concat();
     cpu.bus
         .disk
-        .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
+        .long_name_call(|disk| disk.replace_whole_file(&path, &data))
         .is_ok()
 }
 
@@ -821,7 +821,7 @@ fn store(
     let written = cpu
         .bus
         .disk
-        .long_name_call(|disk| disk.write_whole_file(&path, &data, None));
+        .long_name_call(|disk| disk.replace_whole_file(&path, &data));
     match file_trouble::note_dos(cpu, Asked::Create, &path, written) {
         Ok(()) => Some(TRUE),
         Err(code) => {

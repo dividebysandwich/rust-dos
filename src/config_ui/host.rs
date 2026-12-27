@@ -26,13 +26,18 @@ pub trait Host {
     /// settings to the profile of the game playing, whose lines for
     /// `inherit` go: the configuration's values hold for them again.
     fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
-    /// The player set the settings `keys` in the window. While a program
-    /// plays with the almanac's settings, saving leaves those out, but for
-    /// what the player chose (`almanac::Run`).
-    fn settings_chosen(&mut self, _keys: &[SettingKey]) {}
+    /// The player set the settings `keys` in the window, which has them as
+    /// in `settings`. While a program plays with the almanac's settings,
+    /// saving leaves those out, but for what the player chose
+    /// (`almanac::Run`).
+    fn settings_chosen(&mut self, _keys: &[SettingKey], _settings: &Settings) {}
     /// While a game plays, the next save names the settings `keys` in its
     /// profile, with `default` where they are at it.
     fn name_in_profile(&mut self, _keys: &[SettingKey]) {}
+    /// The player fetched the speed range `range` from the almanac, so it
+    /// isn't theirs to report (`almanac::Program::taken_ranges`). The
+    /// profile of the game playing says so once it is saved there.
+    fn range_fetched(&mut self, _range: crate::speedrange::SpeedRange) {}
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {
@@ -66,6 +71,9 @@ pub trait Host {
     /// The player's answer about the almanac's settings for the game that
     /// waits to start (almanac_box.rs).
     fn almanac_answer(&mut self, _answer: super::AlmanacAnswer) {}
+    /// The player's answer about what Rust-DOS may send by itself, or None
+    /// to be asked another time (consent_box.rs).
+    fn consent_answer(&mut self, _answer: Option<crate::consent::Answer>) {}
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())

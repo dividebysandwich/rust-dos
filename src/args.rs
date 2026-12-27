@@ -503,8 +503,14 @@ pub(crate) struct ReportArgs {
     #[arg(long)]
     pub(crate) no_gamepad: bool,
 
-    /// Print the game the report would go to, its settings and its gamepad
-    /// mapping, and send nothing
+    /// Send the two speeds of `cycles=auto 10000-60000`: you played the
+    /// game at both, it was worth playing at the first and ran as it
+    /// should at the second
+    #[arg(long)]
+    pub(crate) speed_range: bool,
+
+    /// Print the game the report would go to, its settings, its gamepad
+    /// mapping and its speed range, and send nothing
     #[arg(long)]
     pub(crate) dry_run: bool,
 }

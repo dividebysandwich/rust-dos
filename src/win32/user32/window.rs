@@ -208,6 +208,11 @@ const MIN_PLACED: u32 = 0x1000;
 /// its account (`State::join_owner`).
 pub const SHARES_INPUT: u32 = 0x4000;
 
+/// Its WM_NCCREATE hasn't returned, so it isn't in its parent's list yet
+/// and nothing of it is drawn (`paint::in_tree`), unless SetWindowPos put
+/// it on the screen (`shown_while_created`).
+pub const CREATING: u32 = 0x8000;
+
 /// A window.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
@@ -262,6 +267,31 @@ pub struct Window {
     /// The popup of it that was active last.
     pub last_popup: u32,
     pub help_id: u32,
+    pub bar: BarRoom,
+}
+
+/// How high the menu bar was when WM_NCCALCSIZE last made room for it, 0
+/// before the first time. The menu can have other items since, or be
+/// another window's too.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BarRoom(pub i32);
+
+/// The W32 section version whose states keep `BarRoom`. In an older one
+/// every bar has one row.
+pub const BAR_ROOM_SAVED: u16 = 255;
+
+impl crate::savestate::State for BarRoom {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        self.0 = 0;
+        if r.version().is_none_or(|v| v >= BAR_ROOM_SAVED) {
+            self.0.load(r)?;
+        }
+        Ok(())
+    }
 }
 
 /// WM_NCCALCSIZE's and AdjustWindowRectEx's frame: whether the style has
@@ -367,8 +397,10 @@ pub fn has_bar_room(state: &State, hwnd: u32) -> bool {
 }
 
 /// The client area for the window rectangle `r`: what DefWindowProcA's
-/// WM_NCCALCSIZE makes.
-pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
+/// WM_NCCALCSIZE makes. It lays the menu bar out for the width of `r`.
+pub fn client_for(cpu: &mut Cpu, hwnd: u32, r: Rect) -> Rect {
+    let menu = super::menu::fit_bar(cpu, hwnd, r.width());
+    let state = user(cpu);
     let Some(w) = state.window(hwnd) else {
         return r;
     };
@@ -377,7 +409,6 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
     if super::class::is_class(state, hwnd, "#32768") {
         return r;
     }
-    let menu = super::menu::shows_bar(state, hwnd);
     let outer = adjust(Rect::default(), style, ex, false);
     let mut c = Rect::new(
         r.left - outer.left,
@@ -385,9 +416,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
         r.right - outer.right,
         r.bottom - outer.bottom,
     );
-    if menu {
-        c.top += m(15);
-    }
+    c.top += menu;
     if style & WS_VSCROLL != 0 {
         c.right -= m(2);
     }
@@ -1100,6 +1129,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         tid: current_tid(cpu),
         pid,
         icon_pos: (-1, -1),
+        flags: CREATING,
         ..Window::default()
     };
     let state = user(cpu);
@@ -1325,7 +1355,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 link(state, hwnd, after);
                 if let Some(w) = state.window_mut(hwnd) {
-                    w.flags |= LINKED;
+                    w.flags = w.flags & !CREATING | LINKED;
                 }
                 super::paint::tree_changed(cpu);
                 // WM_NCCALCSIZE without wParam has the rectangle on the
@@ -2821,6 +2851,17 @@ fn zorder_unchanged(state: &State, hwnd: u32, after: u32, flags: u32) -> bool {
     }
 }
 
+/// Whether SetWindowPos with `flags` puts the window `w` on the screen
+/// though its WM_NCCREATE hasn't returned (`CREATING`). On Windows 98 SE a
+/// visible child gets its clip region then, and is painted later
+/// (fixtures/probe-window-creating). A window that ShowWindow shows there
+/// hangs that Windows, and SWP_SHOWWINDOW isn't measured. Here such a
+/// window is drawn from then on, as nothing would paint it once it is made.
+fn shown_while_created(w: &Window, flags: u32) -> bool {
+    w.flags & CREATING != 0
+        && (flags & SWP_SHOWWINDOW != 0 || is_child_style(w.style) && w.style & WS_VISIBLE != 0)
+}
+
 /// SetWindowPos's steps.
 pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     let hwnd = t.var(P_HWND);
@@ -2919,6 +2960,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_WINDOWPOSCHANGING wrote there, as a frame change with
                 // both leaves the client area unpainted.
                 let mut flags = p[6] & !(SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE);
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && shown_while_created(w, flags)
+                {
+                    w.flags &= !CREATING;
+                }
                 let after = p[1];
                 let new = rect_var(t, P_WAS_VISIBLE + 1);
                 let client = rect_var(t, P_WAS_VISIBLE + 5);
@@ -5115,12 +5161,33 @@ crate::state_fields!(Window {
     region,
     control,
     last_popup,
-    help_id
+    help_id,
+    bar
 });
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SetWindowPos in WM_NCCREATE gives a visible child its clip region,
+    /// and a visible top-level window none (Windows 98 SE,
+    /// fixtures/probe-window-creating). A child left without one was never
+    /// painted.
+    #[test]
+    fn set_window_pos_shows_a_visible_child_that_is_being_created() {
+        let window = |style: u32, flags: u32| Window {
+            style,
+            flags,
+            ..Window::default()
+        };
+        let child = window(WS_CHILD | WS_VISIBLE, CREATING);
+        assert!(shown_while_created(&child, SWP_FRAMECHANGED));
+        assert!(!shown_while_created(&window(WS_CHILD, CREATING), SWP_FRAMECHANGED));
+        assert!(shown_while_created(&window(WS_CHILD, CREATING), SWP_SHOWWINDOW));
+        let top = window(WS_CAPTION | WS_VISIBLE, CREATING);
+        assert!(!shown_while_created(&top, SWP_FRAMECHANGED));
+        assert!(!shown_while_created(&window(child.style, LINKED), SWP_FRAMECHANGED));
+    }
 
     /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
     /// click on to its parent when no sibling below it is at the point,
@@ -5200,7 +5267,7 @@ mod tests {
             (-4, -4),
             "the maximized place"
         );
-        let c = client_for(user(&mut cpu), hwnd, Rect::new(-4, -4, 644, 484));
+        let c = client_for(&mut cpu, hwnd, Rect::new(-4, -4, 644, 484));
         assert_eq!((c.left, c.top, c.width(), c.height()), (0, 38, 640, 442));
     }
 
@@ -5224,7 +5291,7 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
-        let client = client_for(user(&mut cpu), hwnd, r);
+        let client = client_for(&mut cpu, hwnd, r);
         assert_eq!(client, r);
         user(&mut cpu).window_mut(hwnd).expect("the window").client = client;
         let hit = super::super::input::hit_test(user(&mut cpu), hwnd, 0, 0);

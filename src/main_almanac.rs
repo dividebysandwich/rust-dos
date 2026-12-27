@@ -25,30 +25,13 @@ use crate::config::Settings;
 use crate::config_file::config_warning;
 use crate::config_ui::{AlmanacAnswer, AlmanacQuestion, Host};
 use crate::main_host::MainHost;
-use rust_dos::almanac::{self, Candidate, FileInfo, OwnPad};
-use rust_dos::almanac_note::{self, Answers, Entry, Note, Setting};
+use rust_dos::almanac::{self, Candidate};
+use rust_dos::almanac_lookup::{self as lookup, Answer, Found, Offer, Trouble};
+use rust_dos::almanac_note::{self, Answers, Note, Setting};
 use rust_dos::padmap::{self, PadMapping};
 
-/// How long a start waits for the almanac, and after how long it says so.
-const WAIT: Duration = Duration::from_secs(3);
+/// After how long a start says that it waits for the almanac.
 const SAYS_SO: Duration = Duration::from_secs(1);
-
-/// The program's file and what the almanac has for it.
-type Answer = Result<(String, Vec<Candidate>), Trouble>;
-
-/// Why there is no answer.
-struct Trouble {
-    why: String,
-    /// It was the almanac, which isn't asked again in this run, and not the
-    /// program's file.
-    almanac: bool,
-}
-
-impl Trouble {
-    fn almanac(why: String) -> Self {
-        Trouble { why, almanac: true }
-    }
-}
 
 /// A game to start from its profile once the almanac has answered.
 pub(crate) struct Launch {
@@ -77,14 +60,6 @@ struct Asking {
     offer: Option<Offer>,
 }
 
-struct Offer {
-    entry: Entry,
-    set: std::collections::BTreeMap<String, String>,
-    with: Settings,
-    /// The almanac's gamepad mapping, if the player hasn't taken it before.
-    pad: Option<Vec<(String, String)>>,
-}
-
 pub(crate) struct AutoApply {
     asking: Option<Asking>,
     /// The answers so far, by the file's MD5, for programs started again.
@@ -106,23 +81,35 @@ pub(crate) struct AutoApply {
     /// What the window is to ask, and whether it does.
     question: Option<AlmanacQuestion>,
     shown: bool,
-}
-
-fn today() -> chrono::NaiveDate {
-    chrono::Local::now().date_naive()
+    /// Something waits to be looked up that the player hasn't agreed to
+    /// yet (consent.rs).
+    waits_for_consent: bool,
 }
 
 /// Whether this run asks the almanac: not one that a script drives or
 /// nobody watches, where the question would stop the machine for good, but
-/// for a test with an almanac of its own.
+/// for a test with an almanac of its own. Until a player who wants to be
+/// asked another time has agreed, no request goes out
+/// (`MainHost::may_look_up`), and programs play with what the almanac gave
+/// them before.
 fn asks_here(host: &MainHost) -> bool {
-    let args = host.args;
-    let own = std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty());
-    let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
+    host.deterministic.is_none()
+        && (own_almanac() || watched(host.args))
+        && (host.may_look_up() || host.consent.is_later())
+}
+
+/// Whether the environment names an almanac of a test's own.
+pub(crate) fn own_almanac() -> bool {
+    std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty())
+}
+
+/// Whether somebody watches the run, who could answer a question.
+pub(crate) fn watched(args: &crate::args::Args) -> bool {
+    let driver = crate::crash_dialog::asked_driver();
     let server = args.debug_server.is_some();
     let watched = crate::crash_dialog::wanted(args.hidden, &driver, server);
     let scripted = args.input_script.is_some() || args.record_input.is_some();
-    host.deterministic.is_none() && (own || watched && !scripted)
+    watched && !scripted && !args.deterministic
 }
 
 /// What looking a game up takes: the settings it starts with, what its
@@ -137,28 +124,24 @@ pub(crate) struct LookUp {
 }
 
 /// Whether the start of `launch` is to ask the almanac: with `almanac=ask`,
-/// unless its settings are the ones it was given before, by the almanac, a
-/// package or as known-good ones. A mapping that waited for a gamepad is
-/// asked about with the almanac's settings too.
+/// unless `lookup::profile_waits` says that it needs none.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
-    if host.settings.almanac != Setting::Ask || !asks_here(host) {
-        return None;
-    }
-    // Its installer isn't the game, and what the almanac says of that one
-    // would keep the game from being looked up.
-    if rust_dos::make_config::installer_only(&launch.text).is_some() {
+    if host.settings.almanac != Setting::Ask || !asks_here(host) || !host.may_look_up() {
         return None;
     }
     let note = Note::of_profile(&launch.text);
-    let pad = host.pad_connected;
-    let later = note.pad_waits(pad);
-    if !note.may_ask(today(), host.has_known_good(launch), pad) {
+    let (pad, known_good) = (host.pad_connected, host.has_known_good(launch));
+    // Without the settings, most starts end here.
+    if !note.may_ask(lookup::today(), known_good, pad) {
         return None;
     }
     let (own, drives, near, program) = host.prepared(launch)?;
-    let package =
-        || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
-    if own.almanac != Setting::Ask || note.holds(&own) && !later || package() {
+    if !lookup::profile_waits(&launch.text, &launch.dir, &own, known_good, pad) {
+        return None;
+    }
+    // A game that came with a configuration to be left alone isn't what
+    // the player is first asked at.
+    if host.lookup_open() && rust_dos::consent::shipped(&own) {
         return None;
     }
     let program = program.or_else(|| note.program.clone())?;
@@ -183,6 +166,7 @@ impl AutoApply {
             pad: None,
             playing: None,
             question: None,
+            waits_for_consent: false,
             shown: false,
         }
     }
@@ -193,11 +177,35 @@ impl AutoApply {
         self.pad.as_ref().filter(|_| self.applied.is_some())
     }
 
+    /// Whether something waits for the player to agree to lookups.
+    pub(crate) fn waits_for_consent(&mut self) -> bool {
+        std::mem::take(&mut self.waits_for_consent)
+    }
+
     /// The question to show, once.
     pub(crate) fn question(&mut self) -> Option<AlmanacQuestion> {
         let question = self.question.take()?;
         self.shown = true;
         Some(question)
+    }
+
+    /// Have the prompt wait with the programs it starts, if they are to be
+    /// looked up, and return whether they are. Also before the first frame:
+    /// that one can run `[autoexec]` up to the game. Nothing is sent here:
+    /// `program_waits` and `game_waits` look for the player's agreement as
+    /// they send a request.
+    pub(crate) fn arm(&self, host: &mut MainHost) -> bool {
+        let programs = host.settings.almanac.is_on()
+            && host.game.is_none()
+            && self.applied.is_none()
+            && asks_here(host);
+        host.cpu.almanac.auto = programs
+            && host.look_up.is_none()
+            && self
+                .asking
+                .as_ref()
+                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        programs
     }
 
     /// Every frame: ask about a program or a game that waits, take the
@@ -217,16 +225,12 @@ impl AutoApply {
             host.saved.almanac = None;
         }
         self.name_program(host);
-        let programs = host.settings.almanac.is_on()
-            && host.game.is_none()
-            && self.applied.is_none()
-            && asks_here(host);
-        host.cpu.almanac.auto = programs
-            && host.look_up.is_none()
-            && self
-                .asking
-                .as_ref()
-                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        let programs = self.arm(host);
+        // What waits, waits on while the player is asked whether it may be
+        // looked up.
+        if host.consent.asking {
+            return None;
+        }
 
         if let Some(before) = self.applied
             && !window_open
@@ -309,7 +313,7 @@ impl AutoApply {
             .entry
             .clone()
             .filter(|_| !later && (same || asking.note.own_holds(&asking.own)));
-        if asking.note.quiet(today()) && !later || self.declined.contains(&md5) {
+        if asking.note.quiet(lookup::today()) && !later || self.declined.contains(&md5) {
             host.cpu.almanac.answer = Some("your own settings".to_string());
         } else if same && !later && asking.note.pad.is_empty() {
             // The player has made them their own.
@@ -330,8 +334,13 @@ impl AutoApply {
             return self.answered(host, asking, candidates);
         } else if self.failed {
             host.cpu.almanac.answer = Some("the almanac wasn't reached before".to_string());
+        } else if host.lookup_open() {
+            // It waits on, and is here again after the answer.
+            self.waits_for_consent = true;
+        } else if !host.may_look_up() {
+            host.cpu.almanac.answer = Some("not looked up".to_string());
         } else {
-            asking.answer = ask(HashMap::new(), move || Ok(file));
+            asking.answer = lookup::ask(HashMap::new(), move || Ok(file));
             self.asking = Some(asking);
         }
         None
@@ -352,7 +361,12 @@ impl AutoApply {
         else {
             return Some(host.start_looked_up(&launch));
         };
-        let answer = ask(self.known.clone(), move || {
+        if host.lookup_open() {
+            *host.look_up = Some(launch);
+            self.waits_for_consent = true;
+            return None;
+        }
+        let answer = lookup::ask(self.known.clone(), move || {
             let bytes = almanac::read_from_game(&drives, near.as_deref(), &program)?;
             Ok(almanac::file_info(&program, &bytes))
         });
@@ -405,17 +419,14 @@ impl AutoApply {
         }
         let result = match asking.answer.as_ref().map(|answer| answer.try_recv()) {
             Some(Ok(result)) => result,
-            Some(Err(TryRecvError::Empty)) if asking.since.elapsed() < WAIT => {
+            Some(Err(TryRecvError::Empty)) if asking.since.elapsed() < lookup::WAIT => {
                 if !asking.said && asking.since.elapsed() >= SAYS_SO {
                     asking.said = true;
                     return Some("Looking up settings... Esc skips".to_string());
                 }
                 return None;
             }
-            Some(Err(TryRecvError::Empty)) => {
-                let why = format!("{} took too long", almanac::SITE);
-                Err(Trouble::almanac(why))
-            }
+            Some(Err(TryRecvError::Empty)) => Err(Trouble::too_slow()),
             _ => Err(Trouble::almanac("the question stopped".to_string())),
         };
         let asking = self.asking.take()?;
@@ -447,85 +458,40 @@ impl AutoApply {
         if matches!(asking.waiting, Waiting::Program(_)) {
             asking.own = host.settings.clone();
         }
-        let best = almanac::best(&candidates);
-        let Some((best, found)) = best.and_then(|b| Some((b, b.recommendation.as_ref()?))) else {
-            asking.note.unknown(today());
+        let profile = match &asking.waiting {
+            Waiting::Program(_) => None,
+            Waiting::Game(launch) => Some((launch.text.as_str(), launch.dir.as_path())),
+        };
+        let is_game = profile.is_some();
+        let Some(found) = Found::of(&candidates, &asking.own, profile, &asking.note.pad) else {
+            asking.note.unknown(lookup::today());
             self.keep(host, &mut asking);
             return self.start(host, asking);
         };
-        let home = rust_dos::hostdirs::home_dir();
-        let usable = found.usable();
-        let with = almanac::layer(&asking.own, &usable, home.as_deref());
-        // The machine it runs on, which the question shows too. A game's
-        // profile doesn't get that: it says so itself at each start
-        // (`games::prepare`).
-        let mut named = almanac::keys_of(&usable);
-        if let Waiting::Game(launch) = &asking.waiting {
-            named.extend(rust_dos::config::set_keys(&launch.text));
+        if let Some(trouble) = &found.trouble {
+            host.cpu.bus.log_string(&format!("[ALMANAC] {trouble}"));
         }
-        let machine = match found.reported() {
-            true => almanac::machine_of(&with, &named, home.as_deref()),
-            // Nobody has played it on the default machine yet.
-            false => with.clone(),
-        };
-        let changes = almanac_note::changes(&asking.own, &machine);
-        let with = match &asking.waiting {
-            Waiting::Program(_) => machine,
-            Waiting::Game(_) => with,
-        };
-        let mapping = found.mapping().unwrap_or_else(|problem| {
-            host.cpu
-                .bus
-                .log_string(&format!("[ALMANAC] {}: {}", best.name, problem));
-            Vec::new()
-        });
-        let has_own = match &asking.waiting {
-            Waiting::Program(_) => false,
-            Waiting::Game(launch) => OwnPad::of_profile(&launch.text, &launch.dir).is_some(),
-        };
-        let new = !mapping.is_empty() && !has_own && mapping != asking.note.pad;
-        let offer = Offer {
-            pad: new.then_some(mapping),
-            entry: Entry {
-                slug: best.slug.clone(),
-                version: best.version.as_ref().map(|(id, _)| *id),
-                game: best.name.clone(),
-                source: found.describe(),
-                date: Some(today()),
-            },
-            set: almanac_note::set_by(&usable, &with),
-            with,
-        };
         let apply = asking.own.almanac == Setting::Apply;
-        let new_pad = offer.pad.as_ref().filter(|_| host.pad_connected || apply);
-        if changes.is_empty() && new_pad.is_none() {
+        if !found.is_new(host.pad_connected || apply) {
             // The game has them already.
-            if matches!(asking.waiting, Waiting::Program(_)) && !asking.note.pad.is_empty() {
-                return self.play(host, asking, Offer { pad: None, ..offer });
+            if !is_game && !asking.note.pad.is_empty() {
+                let offer = Offer {
+                    pad: None,
+                    ..found.offer
+                };
+                return self.play(host, asking, offer);
             }
-            match best.has_settings() {
-                true => asking.note.accept(offer.entry, offer.set, &asking.own),
-                // It has a mapping alone. Its settings are asked for again,
-                // as for a program that the almanac doesn't know.
-                false => asking.note.unknown(today()),
-            }
-            asking.note.pad_later = offer.pad.is_some();
+            found.settle(&mut asking.note, &asking.own);
             self.keep(host, &mut asking);
             return self.start(host, asking);
         }
         if apply {
-            return self.play(host, asking, offer);
+            return self.play(host, asking, found.offer);
         }
-        self.question = Some(AlmanacQuestion {
-            game: offer.entry.game.clone(),
-            source: offer.entry.source.clone(),
-            changes,
-            pad: offer.pad.as_deref().map(padmap::summary),
-            profile: matches!(asking.waiting, Waiting::Game(_)),
-        });
+        self.question = Some(found.question(is_game));
         self.shown = false;
         *host.almanac_said = None;
-        asking.offer = Some(offer);
+        asking.offer = Some(found.offer);
         self.asking = Some(asking);
         None
     }
@@ -562,32 +528,29 @@ impl AutoApply {
 
     /// What waits plays with the almanac's settings.
     fn play(&mut self, host: &mut MainHost, mut asking: Asking, offer: Offer) -> Option<String> {
-        let what = match offer.set.is_empty() && offer.entry.source == almanac::UNREPORTED {
-            true => "gamepad mapping",
-            false => "settings",
-        };
-        let about = format!(
-            "{}'s {} from the almanac ({})",
-            offer.entry.game, what, offer.entry.source
-        );
-        asking.note.accept(offer.entry, offer.set, &asking.own);
-        if let Some(pad) = offer.pad {
-            asking.note.pad = pad;
-        }
+        let about = offer.about();
+        let with = offer.with.clone();
+        offer.accept(&mut asking.note, &asking.own);
         if let Waiting::Game(launch) = &mut asking.waiting {
-            asking.note.own.clear();
             // The settings and the note go into the profile together.
-            match host.keep_in_profile(launch, &asking.own, &offer.with, &asking.note) {
+            match host.keep_in_profile(launch, &asking.own, &with, &asking.note) {
                 Ok(()) => host
                     .cpu
                     .bus
                     .log_string(&format!("[ALMANAC] games/{}.conf has {}", launch.id, about)),
-                Err(e) => config_warning(host.cpu, &e),
+                Err(e) => {
+                    config_warning(host.cpu, &e);
+                    // The game plays with them all the same, and the file
+                    // can't say that its speed range is the almanac's.
+                    if let Some(range) = almanac::taken_range(&launch.text) {
+                        host.saved.fetched_range = Some((Some(launch.id.clone()), range));
+                    }
+                }
             }
             return self.start(host, asking);
         }
         self.keep(host, &mut asking);
-        match host.apply(&offer.with) {
+        match host.apply(&with) {
             Ok(Some(note)) => host.cpu.bus.log_string(&format!("[ALMANAC] {}", note)),
             Ok(None) => {}
             Err(e) => config_warning(host.cpu, &e),
@@ -608,7 +571,6 @@ impl AutoApply {
         let kept = match &mut asking.waiting {
             Waiting::Program(_) => self.kept.keep(&asking.md5, asking.note.clone()),
             Waiting::Game(launch) => {
-                asking.note.own.clear();
                 let own = &asking.own;
                 host.keep_in_profile(launch, own, own, &asking.note)
             }
@@ -659,42 +621,4 @@ impl AutoApply {
             host.cpu.bus.log_string(&format!("[ALMANAC] {}", e));
         }
     }
-}
-
-/// Find `file`, and what the almanac has for it unless that is among the
-/// `known` answers, on a thread of its own.
-fn ask(
-    known: HashMap<String, Vec<Candidate>>,
-    file: impl FnOnce() -> Result<FileInfo, String> + Send + 'static,
-) -> Option<Receiver<Answer>> {
-    let (done, answer) = std::sync::mpsc::channel();
-    let spawned = std::thread::Builder::new()
-        .name("almanac".to_string())
-        .spawn(move || {
-            let unread = |why| Trouble {
-                why,
-                almanac: false,
-            };
-            let found = file().map_err(unread).and_then(|file| {
-                let md5 = file.md5.clone().unwrap_or_default();
-                let candidates = match known.get(&md5) {
-                    Some(candidates) => candidates.clone(),
-                    None => look_up(file).map_err(Trouble::almanac)?,
-                };
-                Ok((md5, candidates))
-            });
-            let _ = done.send(found);
-        });
-    spawned.ok().map(|_| answer)
-}
-
-/// What the almanac has for `file`. A game whose settings it couldn't give
-/// isn't one that it doesn't know, which would be kept for days.
-fn look_up(file: FileInfo) -> Result<Vec<Candidate>, String> {
-    let candidates = almanac::candidates(&[file], "", false)?;
-    let missing = |c: &Candidate| c.hash_match && c.recommendation.is_none();
-    if almanac::best(&candidates).is_none() && candidates.iter().any(missing) {
-        return Err(format!("{} didn't give the game's settings", almanac::SITE));
-    }
-    Ok(candidates)
 }

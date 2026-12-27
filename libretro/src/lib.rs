@@ -8,6 +8,7 @@
 // The `retro_*` functions are safe to call as libretro.h says to call them.
 #![allow(clippy::missing_safety_doc)]
 
+mod almanac;
 mod content;
 mod core;
 mod disks;
@@ -33,6 +34,7 @@ use std::ptr;
 
 use crate::core::{Core, DEVICE_DEFAULT, DEVICE_GAMEPORT, DEVICE_KEYS, FPS, MAX_SIZE};
 use crate::ffi::*;
+use rust_dos::render::Renderer;
 
 /// The frontend's functions, as it handed them over.
 #[derive(Clone, Copy)]
@@ -55,6 +57,26 @@ impl Default for Callbacks {
     }
 }
 
+/// `message` as the pieces shown one by one: whole sentences, as many in a
+/// piece as fit in two lines on a screen 640 pixels wide. A sentence longer
+/// than that is a piece by itself.
+fn message_parts(message: &str) -> Vec<&str> {
+    const FITS: usize = 120;
+    let mut parts = Vec::new();
+    let mut rest = message;
+    while rest.chars().count() > FITS {
+        let ends = rest.match_indices(". ").map(|(at, _)| at + 1);
+        let fits = |&at: &usize| rest[..at].chars().count() <= FITS;
+        let Some(at) = ends.clone().take_while(fits).last().or(ends.clone().next()) else {
+            break;
+        };
+        parts.push(&rest[..at]);
+        rest = rest[at..].trim_start();
+    }
+    parts.push(rest);
+    parts
+}
+
 impl Callbacks {
     /// An environment call.
     ///
@@ -75,8 +97,12 @@ impl Callbacks {
         }
     }
 
-    /// A message on the screen, for a few seconds.
+    /// A message on the screen, for long enough to read it: three seconds,
+    /// or 50 ms a character for a long one, up to ten seconds. RetroArch
+    /// shows two lines of a message and cuts the rest off, so its sentences
+    /// come as several where they don't fit.
     pub fn message(&self, message: &str) {
+        let duration = (message.chars().count() as u32 * 50).clamp(3000, 10_000);
         self.log(RETRO_LOG_INFO, message);
         let Ok(text) = CString::new(message.replace('\0', " ")) else { return };
         let mut version = 0u32;
@@ -85,18 +111,21 @@ impl Callbacks {
             if self.env(RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION, &mut version as *mut u32 as *mut c_void)
                 && version >= 1
             {
-                let ext = retro_message_ext {
-                    msg: text.as_ptr(),
-                    duration: 3000,
-                    priority: 1,
-                    level: RETRO_LOG_INFO,
-                    target: RETRO_MESSAGE_TARGET_ALL,
-                    type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
-                    progress: -1,
-                };
-                self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                for part in message_parts(message) {
+                    let Ok(text) = CString::new(part.replace('\0', " ")) else { continue };
+                    let ext = retro_message_ext {
+                        msg: text.as_ptr(),
+                        duration,
+                        priority: 1,
+                        level: RETRO_LOG_INFO,
+                        target: RETRO_MESSAGE_TARGET_ALL,
+                        type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
+                        progress: -1,
+                    };
+                    self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                }
             } else {
-                let msg = retro_message { msg: text.as_ptr(), frames: 180 };
+                let msg = retro_message { msg: text.as_ptr(), frames: duration * 60 / 1000 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE, &msg as *const _ as *mut c_void);
             }
         }
@@ -172,6 +201,11 @@ thread_local! {
     /// in the ports and the disk to start with.
     static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_DEFAULT; 2]) };
     pub(crate) static INITIAL_IMAGE: RefCell<Option<(usize, PathBuf)>> = const { RefCell::new(None) };
+}
+
+/// The devices in the ports.
+pub(crate) fn ports() -> [u32; 2] {
+    PORTS.with(Cell::get)
 }
 
 pub(crate) fn callbacks() -> Callbacks {
@@ -341,6 +375,9 @@ pub extern "C" fn retro_init() {
 pub extern "C" fn retro_deinit() {
     CORE.with(|cell| cell.borrow_mut().take());
     KEYS.with(|keys| keys.borrow_mut().clear());
+    // The core can stay in memory (almanac.rs), and the next content's
+    // ports aren't this one's.
+    PORTS.with(|ports| ports.set([DEVICE_DEFAULT; 2]));
     rust_dos::hostfs::set_backend(None);
 }
 
@@ -403,15 +440,32 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
     });
 }
 
+/// What a booted system still running wrote on the host folders it has as
+/// disks goes into them, but for deletions, which its caches may not have
+/// finished: the core lets go of those disks.
+fn keep_shared() {
+    with_core(|core| core.m.cpu.bus.sync_shared(None));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_reset() {
-    let cb = callbacks();
     // A power cycle: the machine as the content started it.
-    let Some(content) = with_core(|core| core.content.clone()) else { return };
-    let ports = PORTS.with(Cell::get);
-    match Core::new(content, &cb, options::read(cb.env), None) {
+    start_again(&callbacks());
+}
+
+/// Set the machine up again for the content it has.
+fn start_again(cb: &Callbacks) {
+    keep_shared();
+    let Some((content, held)) = with_core(|core| {
+        core.make_way();
+        (core.content.clone(), core.held())
+    }) else {
+        return;
+    };
+    match Core::new(content, cb, options::read(cb.env), None, false) {
         Ok(mut core) => {
-            core.ports = ports;
+            core.ports = ports();
+            core.keep_held(held);
             CORE.with(|cell| *cell.borrow_mut() = Some(core));
         }
         Err(e) => cb.message(&format!("rust-dos can't start again: {}", e)),
@@ -421,7 +475,10 @@ pub extern "C" fn retro_reset() {
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_run() {
     let cb = callbacks();
-    with_core(|core| core.run_frame(&cb));
+    if with_core(|core| core.run_frame(&cb)) == Some(true) {
+        start_again(&cb);
+        with_core(|core| core.run_frame(&cb));
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -435,6 +492,17 @@ pub extern "C" fn retro_serialize_size() -> usize {
     .unwrap_or(0)
 }
 
+/// Whether the state that the frontend asks for is for run-ahead or
+/// netplay, which play on from it, and not for the player's slots or for
+/// rewinding.
+fn is_to_play_on_from(cb: &Callbacks) -> bool {
+    let mut context = RETRO_SAVESTATE_CONTEXT_NORMAL;
+    let data = &mut context as *mut i32 as *mut c_void;
+    // SAFETY: GET_SAVESTATE_CONTEXT takes an int to put the context in.
+    let known = unsafe { cb.env(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, data) };
+    known && context != RETRO_SAVESTATE_CONTEXT_NORMAL
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool {
     if data.is_null() {
@@ -442,7 +510,14 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool
     }
     // SAFETY: the frontend hands over `size` bytes to fill.
     let buf = unsafe { std::slice::from_raw_parts_mut(data as *mut u8, size) };
+    let cb = callbacks();
     with_core(|core| {
+        // The player couldn't answer a question. Run-ahead's second
+        // instance hides it behind its own picture, and preemptive frames
+        // put this machine back to the state at each button pressed.
+        if core.lookup.is_some() && is_to_play_on_from(&cb) {
+            core.drop_lookup();
+        }
         let saved = state::save(&core.m, buf);
         if !saved {
             // The next size asked for has room for it.
@@ -463,6 +538,7 @@ pub unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> 
     let cb = callbacks();
     with_core(|core| match state::load(&mut core.m, buf) {
         Ok(_) => {
+            core.drop_lookup();
             core.rebase();
             true
         }
@@ -494,13 +570,14 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         let path = unsafe { CStr::from_ptr(g.path) };
         PathBuf::from(path.to_string_lossy().into_owned())
     });
+    gl::forget();
     let initial = INITIAL_IMAGE.with(|i| i.borrow_mut().take());
     let values = options::read(cb.env);
     // As Dolphin does where Apple's rules keep a JIT out.
     if rust_dos::dynrec::AVAILABLE && !rust_dos::dynrec::usable() && values.get("core") != Some("normal") {
         cb.message("JIT is disabled on this device: the interpreter runs everything, and games run slower");
     }
-    let core = catch_unwind(AssertUnwindSafe(|| Core::new(content, &cb, values, initial)));
+    let core = catch_unwind(AssertUnwindSafe(|| Core::new(content, &cb, values, initial, true)));
     let mut core = match core {
         Ok(Ok(core)) => core,
         Ok(Err(e)) => {
@@ -513,7 +590,7 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
             return false;
         }
     };
-    core.ports = PORTS.with(Cell::get);
+    core.ports = ports();
     // The 3dfx card's and the ToadForce's OpenGL renderers draw with the
     // frontend's OpenGL.
     if core.opengl {
@@ -525,6 +602,10 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
                 "The frontend has no OpenGL 3 or OpenGL ES 3 for the 3dfx card or the ToadForce: the software renderer draws it",
             );
         }
+    } else if core.lookup.is_some() && core.m.settings.renderer != Renderer::Software {
+        // The almanac's settings can bring a card, and the frontend gives
+        // its OpenGL only now.
+        gl::request(&cb);
     }
     let mut yes = true;
     // SAFETY: the calls take what libretro.h says.
@@ -598,6 +679,12 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
+    keep_shared();
+    with_core(|core| {
+        if let Some(game) = &core.m.game {
+            core.m.name_program(&game.id);
+        }
+    });
     CORE.with(|cell| cell.borrow_mut().take());
 }
 
