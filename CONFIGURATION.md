@@ -229,10 +229,11 @@ Programs in the emulated machine can't change Rust-DOS's own files, even
 where a drive shows them: the executable, the libraries and
 `portable.ini` beside it, your configuration files, and what Rust-DOS
 keeps beside them: the profiles in the `games` folder, the records of
-installed games, the save states, the downloaded phone book and the
-prompt's history. The folder `states` beside a configuration file in
-use is Rust-DOS's, and so is `folders` beside your own: a game that is on
-a drive with them can't make or change files there.
+installed games, the save states, the finished shaders, the downloaded
+phone book and the prompt's history. The folder `states` beside a
+configuration file in use is Rust-DOS's, and so are `folders` and
+`shaders` beside your own: a game that is on a drive with them can't
+make or change files there.
 
 ### What programs can mount
 
@@ -1573,35 +1574,37 @@ something reads the card's memory (a game reading the frame buffer or
 blitting from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
 screenshot, the debugger) the rows it reads are read back from OpenGL, at
 the card's resolution and in its 16 bits a pixel. A read waits for the GPU.
-A game that reads a few rows of a frame once, when it is drawn, stays with
-OpenGL (MechWarrior 4 reads one byte). One that reads more of it
-(MechWarrior 3 blends its cockpit into every row), or that reads, draws and
-reads again before the card shows the frame, would wait too long, so the
-triangles into the buffer it read are drawn in software instead, where a
-read waits only for the worker threads. After a second, and then every few
-seconds, OpenGL draws again, to see if the game still does that. So it goes
-for a game in a window that copies its frames there, as the card shows no
-new frame. Reading the depth buffer once is enough, and lasts for as long as
-the game reads it. On a Banshee or Voodoo3 the rows the 2D engine reads or
-draws into, and those the card shows from outside its 3D buffers, count as
-read. A triangle that takes its texture from a buffer the 3D drew reads that
-buffer back first, so that it draws with OpenGL's picture at the card's
-resolution. The pixels a game reads differ in small ways from the card's:
-OpenGL draws a triangle's edges by its own rules and keeps more depth
-precision, and where nothing dithers (see below) a blended triangle blends
-with 8 bits a colour. What a game writes itself, its frame buffer writes and
-the blitter's copies, reads back as it wrote it. A save state keeps OpenGL's
-pixels too, so states of the same scene saved on two GPUs differ slightly in
-the card's memory, and in what the game did with pixels it read back. Such a
-state loads on any machine. A game that needs the card's exact pixels, or
-states that match byte for byte, can have `voodoo_readback=exact`. The pixel
-counters are always exact: drawing left to OpenGL isn't counted, and once a
-game reads the counters everything after is drawn in software and counted.
-OpenGL keeps the alpha planes in the alpha of the colour buffer drawn into,
-so a game that blends by the alpha it wrote into the same buffer (Lands of
-Lore 2) stays on the GPU. Once a game blends by alpha written with another
-colour buffer, by the CPU or by the blitter, or tests depth against the
-alpha planes, everything after is drawn in software too.
+A game that reads its frame once, when it is drawn, stays with OpenGL.
+MechWarrior 4 reads one byte. MechWarrior 3 blends its cockpit into every
+row: OpenGL then gets the frame's triangles in batches while the game builds
+it, so that less is left to wait for at the read. A game that reads, draws
+and reads again before the card shows the frame, or that has more than a few
+rows blitted into each frame, would wait too often, so the triangles into
+that buffer are drawn in software instead, where a read waits only for the
+worker threads. After a second, and then every few seconds, OpenGL draws
+again, to see if the game still does that. So it goes for a game in a window
+that copies its frames there, as the card shows no new frame. Reading the
+depth buffer once is enough, and lasts for as long as the game reads it. On
+a Banshee or Voodoo3 the rows the 2D engine reads or draws into, and those
+the card shows from outside its 3D buffers, count as read. A triangle that
+takes its texture from a buffer the 3D drew reads that buffer back first, so
+that it draws with OpenGL's picture at the card's resolution. The pixels a
+game reads differ in small ways from the card's: OpenGL draws a triangle's
+edges by its own rules and keeps more depth precision, and where nothing
+dithers (see below) a blended triangle blends with 8 bits a colour. What a
+game writes itself, its frame buffer writes and the blitter's copies, reads
+back as it wrote it. A save state keeps OpenGL's pixels too, so states of
+the same scene saved on two GPUs differ slightly in the card's memory, and
+in what the game did with pixels it read back. Such a state loads on any
+machine. A game that needs the card's exact pixels, or states that match
+byte for byte, can have `voodoo_readback=exact`. The pixel counters are
+always exact: drawing left to OpenGL isn't counted, and once a game reads
+the counters everything after is drawn in software and counted. OpenGL keeps
+the alpha planes in the alpha of the colour buffer drawn into, so a game
+that blends by the alpha it wrote into the same buffer (Lands of Lore 2)
+stays on the GPU. Once a game blends by alpha written with another colour
+buffer, by the CPU or by the blitter, or tests depth against the alpha
+planes, everything after is drawn in software too.
 
 With `voodoo_readback=exact` the software rasterizer keeps the card's
 memory, which games read back and save states keep, but it only draws
@@ -2141,6 +2144,11 @@ order.
     It runs at the higher one, or at the most your computer holds under
     it (see "A range" below).
   * `max` runs everything as fast as the host keeps up with in real time.
+    With `core=auto`, real-mode programs get no more than 200000: from
+    about 330000, programs that time a delay loop, as those written in
+    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
+    such limit, and neither have programs that address memory above 1 MB
+    straight from real mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2187,14 +2195,17 @@ order.
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
   16000 on a 386. At more, a game that counts the timer ticks each pass of
   its main loop takes can count none, and Ultimate Domain then divides by
-  zero. The Pentium and later models run more than hosts do, and have no
-  such limit. A fixed speed or `max` runs at what it says, past that too,
-  and the log says once when it does in real mode.
+  zero. The Pentium and later models ran far more and have no such limit.
+  The recompiler never gives a real-mode program more than 200000 at `auto`,
+  with `core=dynamic` too (see `max` above for the reason). A fixed speed or
+  `max` runs at what it says, past that too, and the log says once when it
+  does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
-  DOSBox's `cycles=auto`, and at max while it reads or writes its drives
-  (loading), unless it would sit halted for 30% of the time or more at the
+  DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
+  runs at max, with the recompiler up to 200000 as at `max`. It stays at
+  3000 where it would sit halted for 30% of the time or more at the
   real-mode speed, as a game playing speech from its CD does. A
   protected-mode one runs at max while it reads and writes (loading,
   computing), and otherwise goes down to 20000, a 486's speed, or a quarter
@@ -2214,10 +2225,12 @@ order.
   it goes down, and up again in steps once the host has kept up for two
   seconds or more. The speed stays in the range also where plain `auto`
   would use less, as in a menu, and where it would use more: `auto_fps`,
-  `auto_busy_os` and the `cpu` model's limits don't change it. Only a
-  protected-mode program that reads 256 KB a second or more from its
-  drives and draws no frames gets all the host has, until the reading
-  ends or its next picture comes.
+  `auto_busy_os` and the `cpu` model's limits don't change it. The
+  recompiler's limit for real-mode programs does: they get no more than
+  200000, or the lower speed if that is higher (see `max` above for the
+  reason). Only a protected-mode program that reads 256 KB a second or more
+  from its drives and draws no frames gets all the host has, until the
+  reading ends or its next picture comes.
 
   A host that can't hold the lower speed runs the game slower than real
   time, as with `auto 10000`, and Rust-DOS says so once in each start of
@@ -2316,18 +2329,16 @@ order.
   `cpu` line, or press Delete on the processor in the settings window, to
   have the card's default. A save state keeps the processor it was saved
   with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
-* `core` is what runs the programs' instructions: `auto` (the default)
-  runs the interpreter, and the dynamic recompiler for a program from the
-  moment it switches to protected mode until it ends, as DOSBox's
-  `core=auto` does, and for one that runs in real mode with segment
-  limits above 64 KB ("big real mode", which Ultima VII runs in);
-  `dynamic` always runs the recompiler, and `normal` the interpreter.
-  The recompiler translates blocks of the program's code into the host's
-  own and runs CPU-bound code several times faster. Both run programs
-  exactly the same way, instruction for instruction, so there is no need
-  to switch back for a game that misbehaves. The recompiler needs an
+* `core` is what runs the programs' instructions: `auto` (the default) and
+  `dynamic` the dynamic recompiler, and `normal` the interpreter. The
+  recompiler translates blocks of the program's code into the host's own
+  and runs CPU-bound code several times faster. Both run programs exactly
+  the same way, instruction for instruction, so there is no need to switch
+  to the interpreter for a game that misbehaves. The recompiler needs an
   x86-64 or ARM64 host; on others and in the browser the interpreter runs
-  everything. `--core` overrides it. See [docs/dynrec.md](docs/dynrec.md).
+  everything, as `auto` has it do on a device that doesn't let programs
+  make code of their own (iOS). `--core` overrides it. See
+  [docs/dynrec.md](docs/dynrec.md).
 * `fpu` is how the FPU adds and subtracts: `exact` (the default) as a real
   387 does, or `fast` on the host's 64-bit doubles, as it multiplies and
   divides anyway. `exact` rounds every sum once to the precision the control
@@ -3469,6 +3480,9 @@ The game port, which programs read joysticks from.
     many games), Start Enter, Select Esc, L and R Page Up and Page Down,
     L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
     keyboard** layout. A second controller stays a joystick.
+  * In the libretro core, it counts while port 1's device type is
+    *Automatic*, and `auto` there is keys until the game reads the
+    joystick (see [its README](libretro/README.md#controls)).
   * The settings window's **Gamepad** switches it while a game runs, for
     a game that wants keys in its menus and the joystick in play. A
     Windows game that looks for a joystick only when it starts finds none
@@ -4711,8 +4725,8 @@ the button presses it. `padmousespeed`, `mousespeed` and `mousexfactor`
 are the mouse's speed by the pad, by any means, and across, in percent;
 `mousewheelup` and `mousewheeldown` bind the mouse's wheel. While a game
 with a mapping plays, the first pad is its, not the game port's joystick
-(but for what it maps to `joy_` actions); in the libretro core, it is the
-first port played as **Gamepad as keyboard**.
+(but for what it maps to `joy_` actions). In the libretro core, it plays
+on the first port, unless its device type is the joystick.
 
 The settings window edits a mapping: **P** on the Games page, or
 **Emulator > Map the gamepad's buttons** for the game playing (with no

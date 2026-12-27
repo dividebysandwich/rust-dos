@@ -9,13 +9,17 @@ How fast the emulated processor runs, in instructions per millisecond.
   Games that don't draw full frames (mostly early games from the 1980s)
   run at 3000 cycles. Such games can be forced to a higher cycle value 
   by typing **auto 10000**.
-  While they load from their disks, they get all the speed there is.
+  While they load from their disks, they get all the speed there is, up
+  to 200000 for DOS games that need no DOS extender.
   Games for DOS extenders (DOS/4GW) get all the speed there is. 
   Finding the speed takes a few seconds when a game starts.
 - **auto 10000-60000**, typed: a range, for a game whose speeds you
   know. It runs at the higher speed, or at the most your computer holds
-  under it, and never below the lower one.
-- **max**: as fast as your computer allows, for every game.
+  under it, and never below the lower one. DOS games that need no DOS
+  extender get no more than 200000 of it.
+- **max**: as fast as your computer allows. DOS games that need no DOS
+  extender get no more than 200000, unless **CPU core** is **dynamic**:
+  faster, some of them stop with "Runtime error 200".
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 
@@ -57,9 +61,8 @@ Shown only while the CPU speed is auto.
 
 What runs the games' code:
 
-- **auto**: the interpreter for plain DOS games, the fast dynamic
-  recompiler once a game switches to protected mode (DOS/4GW games such
-  as Doom or Descent). Best for everything.
+- **auto**: the fast dynamic recompiler, or the interpreter where the
+  recompiler can't run. Best for everything.
 - **dynamic**: always the recompiler.
 - **normal**: always the interpreter.
 
@@ -558,7 +561,8 @@ What the first game controller is for a game without its own gamepad
 mapping:
 
 - **auto**: keys while the computer has no keyboard, as on a handheld,
-  else the joystick.
+  else the joystick. In the libretro core, keys until the game reads the
+  joystick.
 - **the joystick**: the game port's joystick.
 - **keys**: the D-pad and the left stick are the arrow keys, **B**
   Ctrl, **A** Alt, **Y** Space, **X** Shift, **Start** Enter, **Select**
@@ -568,6 +572,9 @@ mapping:
 Switch while the game runs: keys in its menus, the joystick in play.
 Many Windows games look for a joystick only when they start. Start those
 with **the joystick**.
+
+In the libretro core, this counts while the device type of port 1 in
+RetroArch's Controls menu is **Automatic**.
 
 # Right stick as mouse {#pad-mouse}
 
