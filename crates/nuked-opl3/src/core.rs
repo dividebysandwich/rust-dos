@@ -184,6 +184,7 @@ struct SlotClock {
     eg_state: u8,
     eg_add: u8,
     eg_timer_lo: u8,
+    rhythm: bool,
 }
 
 impl Slot {
@@ -219,7 +220,6 @@ impl Slot {
     #[inline(always)]
     fn step_envelope(&mut self, clock: SlotClock) -> bool {
         let rout = self.eg_rout;
-        let off = rout & 0x1f8 == 0x1f8;
         let mut reset = false;
         match self.eg_gen {
             ENV_RELEASE if self.key != 0 => {
@@ -240,18 +240,20 @@ impl Slot {
                     }
                 }
             }
-            state => {
-                let sustains = state == ENV_DECAY && rout >> 4 == self.reg_sl as u16;
-                if off {
+            ENV_DECAY if rout >> 4 == self.reg_sl as u16 => {
+                if rout & 0x1f8 == 0x1f8 {
                     self.eg_rout = 0x1ff;
-                } else if !sustains {
+                }
+                self.eg_gen = ENV_SUSTAIN;
+            }
+            state => {
+                if rout & 0x1f8 == 0x1f8 {
+                    self.eg_rout = 0x1ff;
+                } else {
                     let shift = self.eg_shift(state, clock);
                     if shift != 0 {
                         self.eg_rout = rout + (1 << (shift - 1));
                     }
-                }
-                if sustains {
-                    self.eg_gen = ENV_SUSTAIN;
                 }
             }
         }
@@ -847,6 +849,7 @@ impl Chip {
             eg_state: self.eg_state,
             eg_add: self.eg_add,
             eg_timer_lo: self.eg_timer_lo,
+            rhythm: self.rhy & 0x20 != 0,
         };
         for slot in range {
             if self.still >> slot & 1 == 0 {
@@ -920,7 +923,7 @@ impl Chip {
         };
         s.pg_phase = s.pg_phase.wrapping_add(inc);
         let (wf, mod_idx) = (s.reg_wf, s.mod_idx);
-        let drum = self.rhy & 0x20 != 0 && matches!(slot, 13 | 16 | 17);
+        let drum = clock.rhythm && matches!(slot, 13 | 16 | 17);
         if drum {
             phase = self.rhythm_phase(slot, phase);
         }
