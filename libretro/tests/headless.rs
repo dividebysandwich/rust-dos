@@ -43,6 +43,9 @@ struct Frontend {
     hw_render_requests: Vec<u32>,
     /// The core's callback for the sound buffer's level.
     sound_status: Option<retro_audio_buffer_status_callback_t>,
+    /// How much longer the core works in each frame: it counts the time
+    /// that it asks for the input in.
+    work: std::time::Duration,
 }
 
 thread_local! {
@@ -169,7 +172,9 @@ unsafe extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
     frames
 }
 
-unsafe extern "C" fn input_poll() {}
+unsafe extern "C" fn input_poll() {
+    std::thread::sleep(with(|fe| fe.work));
+}
 
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     with(|fe| fe.input.get(&(port, device, index, id)).copied().unwrap_or(0))
@@ -1381,11 +1386,12 @@ fn a_profile_s_speed_range_holds_what_the_host_does() {
     retro_unload_game();
     assert_eq!(held(), Some(8000), "a start that was over at once");
 
-    // The frontend's own work leaves too little: the buffer drains, and
-    // the speed goes under what was held.
+    // The frontend's own work leaves the core too little: each takes 10 ms
+    // of a frame, and the speed goes under what was held.
     assert!(load(Some(&file)));
     run_with_sound(120, 60, ms(0));
-    run_with_sound(240, 5, ms(30));
+    with(|fe| fe.work = ms(10));
+    run_with_sound(240, 5, ms(10));
     let late = speed().expect("a game plays");
     assert!((2000..8000).contains(&late), "{late}");
     stop();

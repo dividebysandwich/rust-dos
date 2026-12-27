@@ -29,12 +29,15 @@ use std::time::Duration;
 /// The level, in percent, from which a late frame isn't behind: RetroArch
 /// keeps its buffer half full, and its own frames move it by some.
 const ENOUGH: u32 = 40;
-/// The most time between two frames that are on time: a twentieth over a
-/// frame, which is also what `auto` lets a host lose that keeps up.
-const ON_TIME: Duration = Duration::from_micros(17_500);
+/// The most that a frame on time takes over the display's period: a
+/// twentieth, which is also what `auto` lets a host lose that keeps up.
+const ON_TIME: f64 = 1.05;
+/// The displays that the frontend's word counts for, in pictures a second.
+/// Faster ones don't hold a game of 60 back.
+const RATES: std::ops::RangeInclusive<f32> = 40.0..=60.0;
 /// The time between the display's pictures until it is known, and the most
-/// it can be: a little over that of 60 and of 59 pictures a second. With a
-/// slower display, the game is as slow as with a slow machine.
+/// it can be unless the frontend says that its display is slower
+/// (`shown_at`): a little over that of 60 and of 59 pictures a second.
 const PERIOD: Duration = Duration::from_micros(16_750);
 const LONGEST_PERIOD: Duration = Duration::from_micros(17_050);
 /// The frames that the period is averaged over, two seconds', and how many
@@ -63,8 +66,9 @@ const AGAIN: u32 = 45;
 
 #[derive(Clone, Debug)]
 pub struct FrontendLag {
-    /// The time between the display's pictures.
+    /// The time between the display's pictures, and the most that it can be.
     period: Duration,
+    longest: Duration,
     /// The frames that are averaged for it, how long they took and how long
     /// the machine worked in them, and the averages before.
     frames: (u32, Duration, Duration),
@@ -90,6 +94,7 @@ impl Default for FrontendLag {
     fn default() -> Self {
         Self {
             period: PERIOD,
+            longest: LONGEST_PERIOD,
             frames: Default::default(),
             averages: VecDeque::with_capacity(AVERAGES + 1),
             late: Duration::ZERO,
@@ -131,11 +136,11 @@ impl FrontendLag {
         let before = self.late;
         if since <= self.period {
             self.late = self.late.saturating_sub(self.period - since);
-        } else if worked * 2 >= self.period {
+        } else if worked * 4 >= self.period {
             self.late += since - self.period;
         }
-        // Else no speed would make up for it: the machine works in less than
-        // half of the time, and the rest is the frontend's or the display's.
+        // Else no speed would make up for it: nearly all of the time is the
+        // frontend's or the display's.
         self.since_hitch = self.since_hitch.saturating_add(1);
         let hitch = before <= MAX_LAG && self.late > MAX_LAG;
         let again = hitch && std::mem::take(&mut self.since_hitch) < AGAIN;
@@ -145,7 +150,7 @@ impl FrontendLag {
         } else {
             self.catch_up();
         }
-        let harmless = since <= ON_TIME || fill >= ENOUGH;
+        let harmless = since <= self.period.mul_f64(ON_TIME) || fill >= ENOUGH;
         Some(if harmless { Duration::ZERO } else { self.late })
     }
 
@@ -171,7 +176,23 @@ impl FrontendLag {
             self.averages.pop_front();
         }
         let least = self.averages.iter().copied().min().unwrap_or(PERIOD);
-        self.period = least.clamp(FRAME, LONGEST_PERIOD);
+        self.period = least.clamp(FRAME, self.longest);
+    }
+
+    /// The frontend waits for a display of `rate` pictures a second, or
+    /// doesn't say.
+    pub fn shown_at(&mut self, rate: Option<f32>) {
+        let period = rate
+            .filter(|rate| RATES.contains(rate))
+            .map_or(PERIOD, |rate| {
+                // What it says is a little off, or the game's 60.
+                Duration::from_secs_f64(1.006 / rate as f64)
+            });
+        let longest = period.max(LONGEST_PERIOD);
+        if longest != self.longest {
+            (self.longest, self.period) = (longest, period.min(longest));
+            self.averages.clear();
+        }
     }
 
     /// What the frontend hasn't caught up for `CATCHES_UP` frames is over:
@@ -430,21 +451,47 @@ mod tests {
         assert!(lost > MS * 450 && lost < MS * 700, "{lost:?}");
     }
 
-    /// A display of 50 pictures a second takes the time, not a machine that
-    /// needs a third of it: no speed would change that. One that needs 15 ms
-    /// misses every other picture for a little work of the frontend's own,
-    /// and is late.
+    /// The share of `frames` lost that take `takes`, in which the machine
+    /// works for `worked`, on a display of `rate` pictures a second.
+    fn share_lost(takes: Duration, worked: Duration, rate: Option<f32>) -> f64 {
+        let mut lag = FrontendLag::default();
+        for _ in 0..600 {
+            lag.shown_at(rate);
+            lag.frame(takes, worked, Some(20));
+        }
+        lag.lost().as_secs_f64() / (takes * 600).as_secs_f64()
+    }
+
+    /// The frontend and the machine share a frame that is too long: neither
+    /// is slow, but the game is late, and a lower speed helps. The same with
+    /// a frontend that needs more, and where 15 ms of work miss every other
+    /// picture for a little of the frontend's.
     #[test]
-    fn a_machine_with_much_time_to_spare_is_not_late() {
-        let lost = |takes: Duration, worked: Duration| {
-            let mut lag = FrontendLag::default();
-            for _ in 0..600 {
-                lag.frame(takes, worked, Some(20));
-            }
-            lag.lost()
-        };
-        assert!(lost(MS * 20, MS * 7).is_zero());
-        assert!(lost(PICTURE * 2, MS * 15) > MS * 9000);
+    fn a_frontend_that_needs_much_of_the_time_makes_the_machine_late() {
+        for (frontend, machine) in [(9, 9), (11, 7), (13, 5)] {
+            let lost = share_lost(MS * (frontend + machine), MS * machine, Some(60.0));
+            assert!(
+                (0.04..0.08).contains(&lost),
+                "{frontend} + {machine}: {lost}"
+            );
+        }
+        assert!(share_lost(PICTURE * 2, MS * 15, Some(60.0)) > 0.45);
+    }
+
+    /// A display of 50 or 57 pictures a second takes the time, not the
+    /// machine, as the frontend says. Nor does a frontend that takes nearly
+    /// all of it alone.
+    #[test]
+    fn a_slow_display_or_frontend_is_not_a_late_machine() {
+        for rate in [50, 57, 59] {
+            let takes = Duration::from_secs(1) / rate;
+            assert_eq!(share_lost(takes, MS * 14, Some(rate as f32)), 0.0, "{rate}");
+        }
+        assert!(
+            share_lost(MS * 22, MS * 18, Some(50.0)) > 0.05,
+            "slower than its display"
+        );
+        assert_eq!(share_lost(MS * 30, MS * 3, None), 0.0);
     }
 
     /// The frontend's menu and a pause aren't lateness. A machine that is
