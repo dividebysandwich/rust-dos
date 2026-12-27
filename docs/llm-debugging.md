@@ -1013,9 +1013,11 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   `build: {"commit", "commit_short", "dirty"}`: the git commit the program
   was built from, and `dirty: true` when a tracked file differed from it.
   `version` stays the same between releases, so record `build` to tell
-  which source a session ran. All three are null when the program was
-  built outside a git checkout (a crate tarball, a copied tree, no git).
-  `rust-dos --version` prints the same commit.
+  which source a session ran. A build from a source archive (`git
+  archive`, GitHub's source downloads) has the commit the archive was
+  made from, and `dirty` is null, since nothing shows whether a file was
+  changed. All three are null when the program was built from a copied
+  tree or without git. `rust-dos --version` prints the same commit.
 - **Quit:** `POST /api/control/quit` turns the emulator off. The journal
   ends with `shutdown`, which long polls and streams get before the
   connection closes, and the process exits with code 0.
