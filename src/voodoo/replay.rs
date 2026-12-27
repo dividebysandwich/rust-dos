@@ -583,9 +583,15 @@ impl Voodoo {
                 .borrow_mut()
                 .check
                 .compare(start, drawn.clone(), gpu);
-            // Behind the renderer again, as without the check: the frame's
-            // next read of them is compared too.
-            self.gpu.borrow_mut().tracker.drawn_in_buffer(start, end);
+            // The whole buffer is behind the renderer again, as without the
+            // check: the frame's next reads are compared too, those of
+            // other pixels in the rows that just came back among them.
+            let key = self.mirror_layout();
+            let buffer = key
+                .as_ref()
+                .and_then(|k| Some(k.bytes(k.color_at(spot.dest as u32 * 2)?)));
+            let (first, last) = buffer.unwrap_or((start, end));
+            self.gpu.borrow_mut().tracker.drawn_in_buffer(first, last);
             self.gpu_behind.set(true);
         }
         for (at, value) in (first..).zip(drawn) {
