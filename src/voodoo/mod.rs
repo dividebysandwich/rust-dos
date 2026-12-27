@@ -269,10 +269,11 @@ impl Board {
 pub const SETUP_MARK: &str = "voodoo-opengl-setup";
 
 /// Why OpenGL doesn't draw the 3dfx card after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
-    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
-    tries OpenGL again, as does a start with renderer=opengl)";
+    renderer on this graphics driver last time. A start with renderer=opengl tries it again \
+    (as does a new graphics driver or a new rust-dos)";
 
 pub use crate::render::Renderer;
 
@@ -768,6 +769,9 @@ pub struct Voodoo {
     /// What the reads back covered (`gpu::ReadRows`).
     gpu_rows: RefCell<gpu::ReadRows>,
     gpu_only: Cell<u64>,
+    /// The jobs drawn here while the renderer draws them too, by why, for
+    /// the debugger.
+    gpu_too: gpu::DrawnToo,
     gpu_writes_ahead: Cell<u64>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
@@ -903,6 +907,7 @@ impl Voodoo {
             gpu_read_backs: Cell::new(0),
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
+            gpu_too: gpu::DrawnToo::default(),
             gpu_writes_ahead: Cell::new(0),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
@@ -1333,7 +1338,9 @@ impl Voodoo {
         // to the workers at once, after those held: the read comes before
         // the frame ends, and would otherwise wait on this thread for the
         // whole frame's jobs to be drawn then, instead of the last few.
-        if access.is_some() && self.gpu_job_hot(&job) {
+        let hot = access.is_some() && self.gpu_job_hot(&job);
+        self.gpu_drawn_too(access.is_some(), hot);
+        if hot {
             self.submit_words();
             self.release_backlog();
             self.hand_over([job]);
@@ -2846,6 +2853,11 @@ impl Voodoo {
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
         v["whole_triangles"] = self.whole_triangles.into();
+        // Why jobs the renderer drew were drawn here too, and why it can't
+        // have them alone, if it can't.
+        v["software_jobs"] = self.gpu_too.describe();
+        v["gpu_link_problem"] = self.gpu.borrow().link_problem().into();
+        v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v
     }

@@ -737,7 +737,7 @@ How the two renderers compare:
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets, or `toadforce_scale` times it, up to 4x |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
-| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why |
+| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why. So does a message on the screen, unless `auto` finds no OpenGL at all |
 | Load on your computer | CPU time: the 3dfx cards draw on up to four threads of their own, beside the thread that runs the game | Graphics card time, and waits for it each time something reads the picture back |
 
 Start with the default, which draws with your graphics card where the
@@ -775,7 +775,8 @@ OpenGL renderer does more work than the card it draws for:
   back their frame buffer, a Voodoo3's 2D engine working on the 3D's
   picture, screenshots and save states all do that.
 * A blended triangle in a game that dithers needs a barrier or a copy of the
-  picture before it is drawn ([the 3dfx OpenGL
+  picture before it is drawn, unless an OpenGL ES driver gives the shader
+  the pixel under it ([the 3dfx OpenGL
   renderer](#the-3dfx-opengl-renderer)).
 
 A weak integrated graphics chip, such as an older laptop's, can take longer
@@ -941,12 +942,10 @@ with them. The settings window has them on its **Display** page.
   handhelds are built for. `desktop` asks for desktop OpenGL only. `es`
   asks for OpenGL ES 3.0 first and then for desktop OpenGL: for a device
   whose desktop OpenGL is slow or broken. The window draws the same
-  picture, shaders and 3D cards with either, with two differences on
-  OpenGL ES: a Voodoo3's or a Banshee's 2D operations and reads stay on
-  the CPU, and the [3D scene](#3d-scene-and-vr) isn't there. Without any
-  OpenGL 3, SDL's renderer draws the window. The `[DISPLAY]` line at
-  startup, and `/api/status`'s `display_gl`, say which API and version
-  the window got.
+  picture, shaders and 3D cards with either, but on OpenGL ES the
+  [3D scene](#3d-scene-and-vr) isn't there. Without any OpenGL 3, SDL's
+  renderer draws the window. The `[DISPLAY]` line at startup, and
+  `/api/status`'s `display_gl`, say which API and version the window got.
 * `upscaler` draws the picture at 2x before the window or a CRT look
   scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
   pixel art. See [pixel art upscalers](#pixel-art-upscalers).
@@ -1005,7 +1004,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone. An imported DOSBox configuration has it when the file turns it on: DOSBox Staging's `[voodoo] voodoo=true` on an SVGA machine, or DOSBox-X's or DOSBox ECE's card named by its renderer (`voodoo_card` or `[pci] voodoo`). DOSBox Staging has its card on when the file doesn't say, but such a file imports without one, so DOS games that don't use the card don't get it |
 | `voodoo_model` | `voodoo1`, `voodoo2` | The add-on card: the Voodoo Graphics, or the Voodoo2 ([3dfx Voodoo2](#3dfx-voodoo2)) |
 | `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8`. DOSBox Staging's `voodoo_memsize` and DOSBox ECE's `voodoomem` (`standard` or `max`) import as `4` or `12`; a Staging card whose file gives no size imports as `4`, Staging's default |
-| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it or after a crash in the driver's setup. `opengl` tries OpenGL again after such a crash. `software` always draws on the CPU |
+| `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws, as a message on the screen does with `opengl`. `auto` uses OpenGL where the window has it, and the CPU without it or after a crash in the driver's setup. `opengl` tries OpenGL again after such a crash. `software` always draws on the CPU |
 | `voodoo_scale` | `2`, `1` to `4` | OpenGL: how many times the card's resolution it draws at |
 | `voodoo_msaa` | `off`, `2`, `4`, `8` | OpenGL: samples a pixel of multisampled antialiasing, which smooths the triangles' edges |
 | `voodoo_anisotropy` | `off`, `2`, `4`, `8`, `16` | OpenGL: anisotropic filtering, which sharpens textures seen at an angle |
@@ -1545,8 +1544,10 @@ reads the card's memory reads back OpenGL's picture, as on the Voodoo2; with
 programs read back what they would on the card. Screenshots and recordings
 show the software picture, which reads everything back. The libretro core
 draws the card with the frontend's OpenGL in the same way. On OpenGL ES 3,
-in the core or in a window whose driver gave ES, the card's 2D operations
-and reads stay on the CPU, as ES can't read its buffers back.
+in the core or in a window whose driver gave ES, rust-dos tries at the start
+whether the driver gives back what was drawn. If it doesn't, the log says
+so, and the CPU draws every 3dfx card's 3D too, beside OpenGL, and does the
+2D operations.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
 (`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, and the I2C
@@ -1658,26 +1659,29 @@ blends and dithers the shader does the blend itself, the card's way,
 with the pixels under the triangle. Where the driver has a texture
 barrier (OpenGL 4.5, `GL_ARB_texture_barrier` or
 `GL_NV_texture_barrier`) the shader reads them from the buffer it draws
-into, behind a barrier. Otherwise, and with `voodoo_msaa`, they are
-copied out of the buffer before the triangle is drawn, and the shader
-reads them from the copy. With `voodoo_msaa` the copy keeps every
-sample, and the triangle is drawn once for each sample, which blends
-with what that sample holds, so two blended triangles that share an
-edge each blend with their own samples along it. That needs
-`GL_ARB_sample_shading` and multisample textures with as many samples
-as `voodoo_msaa`; without them each sample blends with its pixel's
-samples averaged, which leaves a dark line along such edges, and
-stderr says `blending pixels, not samples`. Drawing a blended triangle
-once a sample takes more of the GPU's time the more samples there are.
-At `voodoo_scale=1` such a triangle comes out as the software
-rasterizer draws it too. Triangles of one draw that overlap go after a
-barrier or over a copy each, so each blends with what the one before
-drew. The texture units' dithered level of detail (textureMode bit 4)
-follows the setting as well. Frame buffer writes and the Voodoo2's
-blitter show what the card's memory holds, dithered or not, whatever
-the setting. The Voodoo2's and Voodoo3's video output filter, which
-partly smooths the pattern on the card's own output, isn't modelled:
-with the setting on, the pattern shows as the card writes it.
+into, behind a barrier. An OpenGL ES driver with
+`GL_EXT_shader_framebuffer_fetch` or `GL_ARM_shader_framebuffer_fetch`
+gives the shader the pixel under it, with no barrier and no copy.
+Otherwise, and with `voodoo_msaa`, they are copied out of the buffer
+before the triangle is drawn, and the shader reads them from the copy.
+With `voodoo_msaa` the copy keeps every sample, and the triangle is
+drawn once for each sample, which blends with what that sample holds,
+so two blended triangles that share an edge each blend with their own
+samples along it. That needs `GL_ARB_sample_shading` and multisample
+textures with as many samples as `voodoo_msaa`; without them each
+sample blends with its pixel's samples averaged, which leaves a dark
+line along such edges, and stderr says `blending pixels, not samples`.
+Drawing a blended triangle once a sample takes more of the GPU's time
+the more samples there are. At `voodoo_scale=1` such a triangle comes
+out as the software rasterizer draws it too. Triangles of one draw that
+overlap go after a barrier or over a copy each, where the shader needs
+one, so each blends with what the one before drew. The texture units'
+dithered level of detail (textureMode bit 4) follows the setting as
+well. Frame buffer writes and the Voodoo2's blitter show what the card's
+memory holds, dithered or not, whatever the setting. The Voodoo2's and
+Voodoo3's video output filter, which partly smooths the pattern on the
+card's own output, isn't modelled: with the setting on, the pattern
+shows as the card writes it.
 
 The dithering costs a few more instructions a pixel in the shader, and
 nothing on the host's CPU. On an Intel UHD Graphics 770 at the default
@@ -1827,8 +1831,8 @@ the log says which.
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens
 inside your graphics driver, the next start with `auto` on the same
-driver and Rust-DOS version uses the software renderer and says so in
-the log. Updating the driver, or starting with
+driver and Rust-DOS version uses the software renderer and says so on
+the screen and in the log. Updating the driver, or starting with
 `toadforce_renderer=opengl`, tries OpenGL again. The mark it keeps for
 that is the file `toadforce-opengl-setup` next to `rust-dos.log`.
 
@@ -1841,17 +1845,17 @@ v^(1 / gamma), so above 1 the dark colours come up. It changes the
 screen, screenshots and recordings, not what the program reads or a
 saved state.
 
-With `auto` and `opengl`, OpenGL draws the triangles and the card's
-memory gets the pixels when the program or the screen reads them. The
-pictures are those of `software` to within a step or two of a color
-channel where textures are filtered or a 16-bit screen is blended.
-`software` draws every pixel on the processor, the same on every
-computer: use it when a picture looks wrong with OpenGL, and report
-the game. `auto` and `opengl` differ where OpenGL isn't there (`auto`
-draws on the processor without a word, and `opengl` says so in the log
-first) and after a crash in the driver (above). Drawing on the processor is
-too slow for some games at their usual resolutions: choose a lower one in
-the game there.
+With `auto` and `opengl`, OpenGL draws the triangles and the card's memory
+gets the pixels when the program or the screen reads them. The pictures are
+those of `software` to within a step or two of a color channel where
+textures are filtered or a 16-bit screen is blended. `software` draws every
+pixel on the processor, the same on every computer: use it when a picture
+looks wrong with OpenGL, and report the game. Where OpenGL can't draw the
+card, the processor does, and a message on the screen says so once and gives
+the reason, as the log does. `auto` and `opengl` differ where the window has
+no OpenGL at all (with `auto` only the log says so) and after a crash in the
+driver (above). Drawing on the processor is too slow for some games at their
+usual resolutions: choose a lower one in the game there.
 
 ### Direct3D on an S3 ViRGE
 
@@ -4965,6 +4969,7 @@ don't change.
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `windows_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
+| `bad-mojo-win31-ticks` | Bad Mojo (the 1996 CD, on the built-in Windows) | In most runs the screen stays black, or one colour, after the first films, and the menu never comes. A film ends only when QuickTime's work, which a multimedia timer starts every 35 ms, finds a message of the game's own timer waiting, and that timer of 50 ms can miss the other for ever, with Windows 98's ticks too. On Windows 3.1 it comes at ticks of 54.925 ms, which soon meet it | Gives BADMOJO.EXE's task Windows 3.1's timers, with GetTickCount, GetCurrentTime and GetSystemMSecCount and its messages' times at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 

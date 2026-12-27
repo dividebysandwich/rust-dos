@@ -126,7 +126,10 @@ at the same steps. What differs:
   palette of one entry: on Windows 98 SE as another 8-bit mode is set
   ("another 8-bit mode" in the fourth game), and here after
   RestoreDisplayMode on a desktop of 256 colours.
-- A realization in the background returns 0 (#5303).
+- Palettes behind take the free entries here too now, but the launcher
+  repaints between the games only on a desktop of 256 colours. On another
+  one the colours stay where they were behind a palette of three entries, so
+  the next games find them three entries further on ("320x200" and after).
 - Setting the mode the display has loses the primary surface (#5306), so
   its release then leaves the DAC alone. RestoreDisplayMode on a desktop
   of 256 colours and the mode's own size also loses it, and puts the
@@ -142,8 +145,8 @@ at the same steps. What differs:
 - The colours and the counts of some realizations in the game that has the
   colours already, as the built-in Windows maps palettes by other rules
   there (#5315). Where it maps from scratch and Windows 98 SE doesn't, after
-  ResizePalette and SetSystemPaletteUse, it also writes the DAC. What
-  RealizePalette returns in the fourth game differs for the same reason.
+  SetSystemPaletteUse, it also writes the DAC. What RealizePalette returns
+  in the fourth game differs for the same reason.
 - The first game's mode has the static colours and black in the system
   palette, with the rest of it free: the built-in Windows' desktop has 32
   bits a pixel, and no program has realized a palette. In 86Box the
