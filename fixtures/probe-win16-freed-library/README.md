@@ -9,7 +9,7 @@ film after it was never shown.
 
 ## The program
 
-`libwin.c` is a Win16 program. It runs itself once for each of 46 cases, so
+`libwin.c` is a Win16 program. It runs itself once for each of 54 cases, so
 that a fault in one ends only that one. Most cases make a window, a dialog
 or a timer that needs a library, free the library, look at what is left and
 send the window a message. Every procedure writes the messages it gets, in
@@ -19,9 +19,9 @@ libraries' WEPs write what they see. The log is `C:\PRB\LIBWIN.TXT`.
 `libw.c` is the library, built in five ways:
 
 - LIBW.DLL, which most cases use.
-- LIBX.DLL, which imports from LIBW.DLL (cases 31, 42 and 47).
-- LIBV.DLL, which imports from MSVIDEO (cases 32, 49 and 50).
-- LIBY.DLL, which imports from LIBV.DLL and LIBW.DLL (case 46).
+- LIBX.DLL, which imports from LIBW.DLL (cases 31, 42, 47, 60 and 61).
+- LIBV.DLL, which imports from MSVIDEO (cases 32, 49, 50 and 56).
+- LIBY.DLL, which imports from LIBV.DLL and LIBW.DLL (cases 46 and 59).
 - LIBF.DLL, whose LibMain fails (case 33).
 
 `libst.c` is a program that imports from LIBW.DLL (case 33).
@@ -38,9 +38,11 @@ python tools/guest_probe.py --kind windows \
     --run 'C:\PRB\LIBWIN.EXE' --log 'C:\PRB\LIBWIN.TXT' --done done
 ```
 
-Cases 34, 38, 39 and 47 hang Windows 98 SE or leave the library broken for
-the cases after them. The program leaves them out. With a file
-`C:\PRB\ONLY.TXT` that holds the number of a case it runs that one alone.
+Cases 34, 38, 39, 47, 52, 54 and 55 hang Windows 98 SE, leave the library
+broken for the cases after them, or could. The program leaves them out. The
+cases run with the error mode SEM_NOGPFAULTERRORBOX, but 54 and 55 with the
+default one. With a file `C:\PRB\ONLY.TXT` that holds the number of a case
+it runs that one alone.
 
 ## Where it ran
 
@@ -49,7 +51,7 @@ the cases after them. The program leaves them out. With a file
   run alone in `results-win98se-86box-alone.txt`.
 - **rust-dos**, main and this pull request's branch, through the same
   script: `results-rust-dos-main.txt` and `results-rust-dos-branch.txt`,
-  with `-alone.txt` for those cases. Case 34 did not run on main.
+  with `-alone.txt` for those cases.
 
 ## What Windows 98 SE does
 
@@ -57,7 +59,7 @@ When the last FreeLibrary frees the library, in this order:
 
 1. It counts the use of the library and of those it imports from down. Each
    that nobody uses any more then goes in turn, the imported one first (case
-   31), and of two the last in the import table (case 46). An imported
+   31), and of two the one loaded last (cases 46 and 59). An imported
    library is gone when the WEP of the one that imports it runs: a call into
    it faults there (case 42). MSVIDEO closes the codecs that are still open,
    in the order they were opened, before the library that imports from it
@@ -76,7 +78,7 @@ When the last FreeLibrary frees the library, in this order:
    of an owned window (case 25). The parent gets WM_PARENTNOTIFY and the
    focus (case 23), and the owner is activated (case 24). GetModuleUsage
    gives 1 in these messages (case 26). The windows of the class registered
-   last go first, and of one class the one made last (case 45).
+   last go first (cases 45 and 58), and of one class the topmost (case 57).
 4. The library goes, though its WEP or a message loaded it again (cases 40
    and 29).
 
@@ -98,18 +100,26 @@ What is left then:
 A message that leaves through Throw, or ends the task, stops all this: the
 library stays loaded with a use count of 1, and the windows stay, with the
 procedures of step 3 (cases 27, 28 and 44). The next last FreeLibrary frees
-it without calling the WEP again. A library that imports from it has a count
-of 0 and stays for good (case 47).
+it without calling the WEP again. A window that was on its way out gets no
+second WM_DESTROY then (case 53). A library that imports from it stays, and
+another FreeLibrary doesn't free it (case 47).
 
-FreeLibrary of a library whose count is 0 frees nothing. So one in the WEP
-does nothing (case 35). When the WEP leaves through Throw or ends the task,
-the library and its windows stay for good (cases 38 and 39). One in a
+FreeLibrary of a library whose count is 0 or less frees nothing, and only
+counts further down. So one in the WEP does nothing (case 35). When the WEP
+leaves through Throw or ends the task, the library and its windows stay,
+however often it is freed (cases 38 and 39), until it is loaded and freed
+once more, without the WEP then (case 52). A WEP that does both, a load and
+a FreeLibrary, takes the library away under itself, and the program ends
+(case 51). When a WEP loads its library again, that one still goes, and one
+that it imports from keeps a count too many (case 60). A FreeLibrary in a
 message of the windows, where the count is 1, frees the library there
 without a second WEP, and the program doesn't come back from the first
-FreeLibrary (case 36). Nor does it when a codec frees the library again
-while MSVIDEO closes it (case 50).
+FreeLibrary (case 36). Nor does the program when a codec frees the library
+that imports from MSVIDEO while MSVIDEO closes the codec: that library still
+counts 1 then, and its WEP runs in there (case 50).
 
-A fault in a WEP ends the WEP alone, and FreeLibrary goes on (case 42).
+A fault in a WEP ends the WEP alone, and FreeLibrary goes on (cases 42, 54
+and 55). A WEP can free another library, with its WEP and windows (case 56).
 
 A program with a timer whose procedure is in the library ends while it waits
 for messages after FreeLibrary: the log of case 8 has no "pumped". The log
@@ -133,19 +143,19 @@ Windows 98 SE: it asks the hook again and again (case 34).
   The WEP of a library that a program imports from isn't called at the
   program's end (case 33, #5500).
 - When a window goes with several children, the last child gets its
-  WM_NCDESTROY first. On Windows 98 SE the first one does (cases 26 and 29,
-  #5520).
+  WM_NCDESTROY first. On Windows 98 SE the first one does (cases 26, 29
+  and 53, #5520).
 - WM_PARENTNOTIFY goes on from the parent to the parent's own parent, for a
   child that is made (cases 43 and 44) and one that goes (case 23, #5520).
 - WM_INITDIALOG has a wParam of 0 for a dialog without controls (case 7,
   #5520).
 - GetModuleUsage gives 0 for a count that Windows 98 SE shows as a large or
   a negative number (cases 35, 38, 39, 42 and 47).
-- The program goes on after a FreeLibrary inside another (cases 36 and 50),
-  and after a hook refused HCBT_DESTROYWND (case 34).
+- With a codec that frees the importer, the importer's WEP runs after the
+  codecs are closed (case 50, #5522).
+- The program goes on after a FreeLibrary inside another (cases 36, 50 and
+  51), and after a hook refused HCBT_DESTROYWND (case 34).
 - rust-dos has no COMMCTRL (case 48).
-- The program of case 8 gets two more calls of the timer's procedure before
-  FreeLibrary, and ends as on Windows 98 SE.
 - The procedure of a dialog and of its class isn't the address
   GetProcAddress gives for DefDlgProc, with the library loaded or freed
   (cases 7, 19 and 21).

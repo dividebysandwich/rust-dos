@@ -1395,6 +1395,7 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             // A call of 16-bit code for 16-bit code, as a WEP's.
             Frame::To16 { ctx, .. } => {
                 ctx.seg[Seg::CS as usize] != crate::win32::system::CODE3
+                    && ctx.seg[Seg::SS as usize] == words[8]
                     && (ctx.gpr[ESP] as u16) < target
             }
         });

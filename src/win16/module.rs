@@ -1233,6 +1233,10 @@ pub fn release(cpu: &mut Cpu, handle: u16) {
     let mut gone = Vec::new();
     for index in users_of(cpu, handle) {
         let m = &mut cpu.bus.win32.win16.modules[index];
+        // Nobody holds it any more (`let_go`).
+        if m.refs == 0 {
+            continue;
+        }
         // The system's own modules stay; the other built-in libraries go
         // when the last user frees them, as DLLs do.
         if is_system(m) {
@@ -1285,10 +1289,11 @@ pub(super) fn exiting(cpu: &Cpu, index: usize) -> bool {
 
 /// `release` for a FreeLibrary whose modules go one after the other
 /// (`freed::free_library`): the handles of those whose count is 0 now, each
-/// after the ones it imports from, the last import first, as Windows 98 SE
-/// frees them (fixtures/probe-win16-freed-library). A module whose count is
-/// 0 already is on its way or stays for good, and the ones it imports from
-/// were let go of with it.
+/// after the ones it imports from, of which the one loaded last goes first,
+/// as Windows 98 SE frees them (fixtures/probe-win16-freed-library). A
+/// module whose count is 0 already is on its way or stays, and the ones it
+/// imports from were let go of with it. The modules are in the order they
+/// were loaded.
 pub(super) fn let_go(cpu: &mut Cpu, handle: u16) -> Vec<u16> {
     fn visit(modules: &[Module16], index: usize, seen: &mut Vec<usize>, order: &mut Vec<usize>) {
         if seen.contains(&index) || modules[index].refs == 0 {
@@ -1296,8 +1301,8 @@ pub(super) fn let_go(cpu: &mut Cpu, handle: u16) -> Vec<u16> {
         }
         seen.push(index);
         let exiting = modules[index].flags & EXITING != 0;
-        for d in modules[index].deps.iter().rev().filter(|_| !exiting) {
-            if let Some(i) = modules.iter().position(|m| m.handle == *d) {
+        for i in (0..modules.len()).rev().filter(|_| !exiting) {
+            if modules[index].deps.contains(&modules[i].handle) {
                 visit(modules, i, seen, order);
             }
         }

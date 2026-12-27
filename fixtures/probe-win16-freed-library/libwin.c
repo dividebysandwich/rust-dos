@@ -3,12 +3,13 @@
 #include <windows.h>
 
 #define LOG "C:\\PRB\\LIBWIN.TXT"
-#define CASES 50
+#define CASES 61
 /* The cases that Windows 98 SE doesn't come back from, or that leave the
    library broken for the others. Each runs alone, when the file
    C:\PRB\ONLY.TXT has its number. */
 #define HANGS 34
-#define WRECKS(n) ((n) == HANGS || (n) == 38 || (n) == 39 || (n) == 47)
+#define WRECKS(n) ((n) == HANGS || (n) == 38 || (n) == 39 || (n) == 47 || (n) == 52 || (n) == 54 || \
+                   (n) == 55)
 
 typedef ATOM(FAR PASCAL *REGISTER)(LPCSTR, UINT);
 typedef void(FAR PASCAL *WATCH)(HWND, UINT);
@@ -26,7 +27,8 @@ static HWND window_a, window_b, lib_window;
 static HWND parent_w, owner_w, child_w;
 static enum { NOTHING, LOOK, THROW, END, FREE, LOAD, AGAIN, PROCS, PROCS_THROW } in_destroy;
 /* What the library's WEP does (libw.c). */
-enum { ONLY_LOGS, SEES, FREES, DESTROYS, THROWS, ENDS, LOADS, SENDS };
+enum { ONLY_LOGS, SEES, FREES, DESTROYS, THROWS, ENDS, LOADS, SENDS, RELOADS, FAULTS, DIVIDES,
+       FREES_V, FREES_X, LOADS_X };
 /* The library that a codec's DRV_CLOSE frees, and the next codec's id. */
 static HINSTANCE codec_frees;
 static int codec_id;
@@ -84,7 +86,8 @@ LRESULT FAR PASCAL _export Codec(DWORD id, HDRVR d, UINT m, LPARAM a, LPARAM b) 
     put(line);
     if (m == DRV_CLOSE && h) {
         codec_frees = 0;
-        put("    FreeLibrary again");
+        wsprintf(line, "    FreeLibrary again, LIBV's usage %d", GetModuleUsage(h));
+        put(line);
         FreeLibrary(h);
         put("    back in the codec");
     }
@@ -822,6 +825,119 @@ static void run(int n) {
             put("  FreeLibrary");
             FreeLibrary(other);
             wsprintf(line, "  MSVIDEO loaded %d", GetModuleHandle("MSVIDEO") != 0);
+            put(line);
+        }
+        break;
+    case 51:
+    case 52:
+    case 54:
+    case 55:
+        put(n == 51   ? "51 the WEP loads its library and frees it"
+            : n == 52 ? "52 the WEP throws, and the library is loaded and freed again"
+            : n == 54 ? "54 the WEP loads a bad selector, with the default error mode"
+                      : "55 the WEP divides by 0, with the default error mode");
+        if (n > 53)
+            SetErrorMode(0);
+        h = lib_made(WS_POPUP, 0);
+        window_a = make("AppA", WS_CHILD, h, app);
+        mode_of(lib, n == 51 ? RELOADS : n == 52 ? THROWS : n == 54 ? FAULTS : DIVIDES);
+        if (Catch(back) == 0)
+            release();
+        else
+            put("  thrown");
+        look("then");
+        if (n == 52) {
+            LoadLibrary("C:\\PRB\\LIBW.DLL");
+            look("loaded");
+            release();
+            look("then");
+        }
+        break;
+    case 53:
+        put("53 Throw in the child's WM_DESTROY, and the program frees the library again");
+        h = lib_made(WS_POPUP, 0);
+        window_a = make("AppA", WS_CHILD, h, app);
+        window_b = make("AppA", WS_CHILD, h, app);
+        in_destroy = THROW;
+        if (Catch(back) == 0)
+            release();
+        else
+            put("  thrown");
+        look("then");
+        release();
+        look("then");
+        break;
+    case 56:
+        put("56 the WEP frees another library, each with a window");
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBV.DLL");
+            REGISTER r = (REGISTER)GetProcAddress(other, "LibRegister");
+            r("LibX", 0);
+            k = make("LibX", WS_POPUP, 0, other);
+            window_b = make("AppA", WS_CHILD, k, app);
+            h = lib_made(WS_POPUP, 0);
+            window_a = make("AppA", WS_CHILD, h, app);
+            mode_of(lib, FREES_V);
+            release();
+            wsprintf(line, "  LIBV loaded %d", GetModuleHandle("LIBV") != 0);
+            put(line);
+        }
+        break;
+    case 57:
+        put("57 two windows of a class, the older one on top, and two children");
+        lib_class("LibA", 0);
+        h = make("LibA", WS_POPUP, 0, lib);
+        window_a = make("AppA", WS_CHILD, h, app);
+        k = make("LibA", WS_POPUP, 0, lib);
+        window_b = make("AppA", WS_CHILD, k, app);
+        SetWindowPos(h, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        release();
+        load();
+        lib_class("LibA", 0);
+        h = make("LibA", WS_CHILD, main_window, lib);
+        window_a = make("AppA", WS_CHILD, h, app);
+        k = make("LibA", WS_CHILD, main_window, lib);
+        window_b = make("AppA", WS_CHILD, k, app);
+        put("  the children, a's made first");
+        release();
+        break;
+    case 58:
+        put("58 windows of two classes, LibA registered first");
+        lib_class("LibA", 0);
+        lib_class("LibB", 0);
+        h = make("LibA", WS_POPUP, 0, lib);
+        window_a = make("AppA", WS_CHILD, h, app);
+        h = make("LibB", WS_POPUP, 0, lib);
+        window_b = make("AppA", WS_CHILD, h, app);
+        h = make("LibA", WS_POPUP, 0, lib);
+        make("AppA", WS_CHILD, h, app);
+        release();
+        break;
+    case 59:
+        put("59 a library that imports LIBV and LIBW in that order, LIBW loaded first");
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBY.DLL");
+            FreeLibrary(lib);
+            put("  FreeLibrary");
+            FreeLibrary(other);
+        }
+        break;
+    case 60:
+    case 61:
+        put(n == 60 ? "60 a WEP loads its library again, which imports one that the program holds"
+                    : "61 the imported library's WEP frees the one that imports it");
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBX.DLL");
+            if (n == 60)
+                mode_of(other, LOADS_X);
+            else {
+                FreeLibrary(lib);
+                mode_of(lib, FREES_X);
+            }
+            put("  FreeLibrary of the first");
+            FreeLibrary(other);
+            look("then");
+            wsprintf(line, "  LIBX loaded %d", GetModuleHandle("LIBX") != 0);
             put(line);
         }
         break;

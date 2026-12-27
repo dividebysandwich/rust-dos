@@ -1,4 +1,3 @@
-  loaded, module 1A7E
 34 the same, and the hook refuses HCBT_DESTROYWND
   library registers "LibA": 1
     library's procedure: 0081 0000
@@ -108,4 +107,80 @@ done
   LIBX, usage -32768, freed by the next program
   LIBX, usage -32768, freed by the next program
   LIBW, usage 1, freed by the next program
+done
+  loaded, module 24BE
+52 the WEP throws, and the library is loaded and freed again
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+    LIBW's WEP: 0000, loaded 1, usage 0, window 1
+      it throws
+  thrown
+    then: library loaded 1, usage 0, its window 1, class LibA 1
+    loaded: library loaded 1, usage 1, its window 1, class LibA 1
+  FreeLibrary
+    program's procedure: 0002 0000, window a
+    program's procedure: 0082 0000, window a
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 0, class LibA 0
+  the case's end
+52 ended: 1, library loaded 0
+done
+  loaded, module 252E
+54 the WEP loads a bad selector, with the default error mode
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+    LIBW's WEP: 0000, loaded 1, usage 0, window 1
+      it loads a bad selector
+    program's procedure: 0002 0000, window a
+    program's procedure: 0082 0000, window a
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 0, class LibA 0
+  the case's end
+54 ended: 1, library loaded 0
+done
+  loaded, module 24BE
+55 the WEP divides by 0, with the default error mode
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+    LIBW's WEP: 0000, loaded 1, usage 0, window 1
+      it divides by 0
+    program's procedure: 0002 0000, window a
+    program's procedure: 0082 0000, window a
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 0, class LibA 0
+  the case's end
+55 ended: 1, library loaded 0
 done

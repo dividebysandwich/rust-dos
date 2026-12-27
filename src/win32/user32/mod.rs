@@ -615,9 +615,10 @@ fn class_of(state: &State, class: u32, pid: u32, instances: &[u32]) -> bool {
 
 /// The windows of the classes the process `pid` registered with one of
 /// the instances `instances`: those of the class registered last first,
-/// and of one class the topmost first, which is the last one made unless
-/// their order changed. That's the order in which Windows 98 SE destroys
-/// them (fixtures/probe-win16-freed-library, case 45).
+/// and of one class the topmost first. That's the order in which Windows 98
+/// SE destroys them (fixtures/probe-win16-freed-library, cases 45, 57 and
+/// 58). Here the order is that of the classes' places in the table, and a
+/// new class takes the place of an unregistered one (#5522).
 pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> {
     let state = &cpu.bus.win32.user;
     let mut windows = all_windows(cpu);

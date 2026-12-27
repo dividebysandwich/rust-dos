@@ -882,11 +882,182 @@
   open 1
   FreeLibrary
     codec 1: 0004
-    FreeLibrary again
+    FreeLibrary again, LIBV's usage 1
     codec 2: 0004
     back in the codec
   MSVIDEO loaded 0
   the case's end
 50 ended: 1, library loaded 1
   LIBW, usage 1, freed by the next program
+  loaded, module 059E
+51 the WEP loads its library and frees it
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+51 ended: 1, library loaded 0
+  loaded, module 05E6
+53 Throw in the child's WM_DESTROY, and the program frees the library again
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+53 ended: 1, library loaded 0
+  loaded, module 059E
+56 the WEP frees another library, each with a window
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+  LIBV loaded 1
+  the case's end
+56 ended: 1, library loaded 0
+  loaded, module 05E6
+57 two windows of a class, the older one on top, and two children
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's procedure: 0046 0000
+    library's procedure: 0047 0000
+  FreeLibrary
+  freed: library loaded 0
+  loaded, module 059E
+  library registers "LibA": 0
+57 ended: 1, library loaded 1
+  LIBW, usage 1, freed by the next program
+  loaded, module 0556
+58 windows of two classes, LibA registered first
+  library registers "LibA": 1
+  library registers "LibB": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+  the case's end
+58 ended: 1, library loaded 0
+  loaded, module 05DE
+59 a library that imports LIBV and LIBW in that order, LIBW loaded first
+  FreeLibrary
+  the case's end
+59 ended: 1, library loaded 0
+  loaded, module 0556
+60 a WEP loads its library again, which imports one that the program holds
+  FreeLibrary of the first
+    then: library loaded 1, usage 1, its window 0, class LibA 0
+  LIBX loaded 0
+  the case's end
+60 ended: 1, library loaded 1
+  LIBW, usage 1, freed by the next program
+  loaded, module 0596
+61 the imported library's WEP frees the one that imports it
+  FreeLibrary of the first
+    then: library loaded 0, usage 0, its window 0, class LibA 0
+  LIBX loaded 0
+  the case's end
+61 ended: 1, library loaded 0
 done
