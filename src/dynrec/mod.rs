@@ -1241,8 +1241,9 @@ mod engine {
                 // are entered, so those linked after this one that would go
                 // past it come back. A block that fits all the same, as
                 // this one left early, may pass the head: the loop is met
-                // at its next pass then. So it is where an interrupt's
-                // handler in another segment returns to the loop.
+                // at its next pass then. A far transfer comes back too
+                // (`far_goes_on`), so an interrupt's handler in another
+                // segment doesn't return into the loop unseen.
                 let count = data.count() as u64;
                 cpu.bus.clock.stop_after(if head.is_some() { count } else { count.max(AHEAD_RUN) });
             }

@@ -398,11 +398,8 @@ impl Clock {
     /// instructions ran, until `release_stop`. Nothing is due then, so
     /// whatever the program could notice goes by `due`.
     pub fn stop_after(&mut self, n: u64) {
-        let stop = self.icount + n;
-        if stop < self.deadline {
-            self.held = NonZeroU64::new(self.deadline);
-            self.deadline = stop;
-        }
+        self.held = NonZeroU64::new(self.deadline);
+        self.deadline = self.deadline.min(self.icount + n);
     }
 
     /// The end of `stop_after`. If the timer events were scheduled anew
@@ -411,6 +408,12 @@ impl Clock {
         if let Some(deadline) = self.held.take() {
             self.deadline = deadline.get();
         }
+    }
+
+    /// Whether translated code runs until a stop of `stop_after`, or an
+    /// event before it.
+    pub fn stops(&self) -> bool {
+        self.held.is_some()
     }
 
     /// Bring the deadline forward to instruction count `at`, if it is
