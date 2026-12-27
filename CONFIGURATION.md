@@ -4762,6 +4762,41 @@ In the libretro core, RetroArch's own **Controls** menu remaps the pad's
 buttons to the RetroPad's first; the mapping then maps the RetroPad to the
 PC.
 
+### Touchscreens
+
+A `[touch]` section says how the game is best played with a finger on a
+touchscreen. It is for the [libretro core](libretro/README.md): its *Direct
+touch* is what the two settings turn on. `rust-dos` itself has no Direct
+touch, and neither has the web page: they keep the section and don't use it.
+
+```ini
+[touch]
+direct_touch=on
+touch_hold=right
+```
+
+* `direct_touch`: `off` (a finger moves the pointer as the frontend has
+  it), `on` (the pointer goes where you tap) or `hidden` (as `on`, without
+  the pointer that Rust-DOS draws, for a game that shows its own).
+* `touch_hold`: what a long press does with Direct touch on: `left` (holds
+  the left button) or `right` (clicks right).
+
+Leave a setting out if you haven't tried it. They count on a device with a
+touchscreen, and only while the core options *Direct touch* and *Direct
+touch: long press* are on *Automatic*: an option that you set to something
+else goes first. The core finds a touchscreen by what the system says of its
+input devices on Linux and Windows, and takes it for given on Android and
+iOS. If it gets that wrong, set the core option, or start the frontend with
+the environment variable `RUST_DOS_TOUCHSCREEN=true` or `false`.
+
+The [almanac](#emulator) can have these settings for the game too, from
+players who reported them. The core offers them on a device with a
+touchscreen, in the window that asks about the almanac's settings. A device
+without one keeps `touch=later` in the profile's `[almanac]` section, so
+that the core asks once the profile is used on a device that has one. After
+your yes, they are there as lines such as `touch.direct_touch=on`. Each
+counts while `[touch]` doesn't have the same setting.
+
 ### Manuals and extras
 
 A game's manual, code wheel, maps and reference cards can go with its
@@ -6988,10 +7023,11 @@ starts. The settings sent are the ones Rust-DOS would start the game with:
 the configuration file's (or `--config`'s), the options given before
 `report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
 game profile's over them. As from the settings window, only the machine's
-settings, the profile's own [gamepad mapping](#gamepad-mappings) and, with
-`--speed-range`, the two speeds go: no drives, paths or commands. `report`
-prints the mapping that it sends. One in a profile that came with its game
-isn't sent, nor one that the almanac would refuse, which `report` tells you.
+settings, the profile's own [gamepad mapping](#gamepad-mappings) and [touch
+settings](#touchscreens) and, with `--speed-range`, the two speeds go: no
+drives, paths or commands. `report` prints the mapping and the touch
+settings that it sends. Those in a profile that came with its game aren't
+sent, nor a mapping that the almanac would refuse, which `report` tells you.
 Of the settings, the report has the ones that you, the profile or the
 almanac chose, and says that the game ran with the defaults besides ([a
 setting's value, its default, or
@@ -7018,8 +7054,9 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
 | `--no-gamepad` | Leave the profile's gamepad mapping out |
+| `--no-touch` | Leave the profile's `[touch]` settings out |
 | `--speed-range` | Send the two speeds of `cycles=auto 10000-60000`: you played the game at both, it was worth playing at the first and ran as it should at the second. Without it the report says `cycles=auto` |
-| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping and its speed range, and send nothing |
+| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping, its touch settings and its speed range, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes
