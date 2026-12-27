@@ -964,6 +964,30 @@ colours change at 8 18 28 38 48 58 68 78 88 98 108
 colours change at 8 18 28 38 48 58 68 78 88 98 108
 == own DC, 3 to 2, y axis up: ScrollWindow by 0, -1: 2, to paint 0 0 160 2
 colours change at 12 22 32 42 52 62 72 82 92 102 112
+== own DC, 3 to 2, y axis down, window origin 0 1: ScrollWindow by 0, 1: 2, the child at 42, to paint 0 0 160 2
+colours change at 12 22 32 42 52 62 72 82 92 102 112
+== own DC, 3 to 2, y axis down, window origin 0 1: ScrollWindow by 0, -1: 2, the child at 39, to paint 0 119 160 120
+colours change at 8 18 28 38 48 58 68 78 88 98 108
+== own DC, 3 to 2, y axis up, window origin 0 1: ScrollWindow by 0, 1: 2, the child at 38, to paint 0 118 160 120
+colours change at 8 18 28 38 48 58 68 78 88 98 108
+== own DC, 3 to 2, y axis up, window origin 0 1: ScrollWindow by 0, -1: 2, the child at 41, to paint 0 0 160 1
+colours change at 12 22 32 42 52 62 72 82 92 102 112
+== own DC, MM_LOENGLISH, window origin 0 -13: ScrollWindow by 0, 20: 2, the child at 20, to paint 0 100 160 120
+colours change at 1 11 21 31 41 51 61 71 81 91 100 110
+== own DC, MM_LOENGLISH, window origin 0 -13: ScrollWindow by 0, -20: 2, the child at 59, to paint 0 0 160 19
+colours change at 10 19 29 39 49 59 69 79 89 99 109 119
+== own DC, MM_LOENGLISH, window origin 0 -30: ScrollWindow by 0, 20: 2, the child at 21, to paint 0 101 160 120
+colours change at 1 11 21 31 41 51 61 71 81 91 101 110
+== own DC, MM_LOENGLISH, window origin 0 -30: ScrollWindow by 0, -20: 2, the child at 59, to paint 0 0 160 19
+colours change at 10 19 29 39 49 59 69 79 89 99 109 119
+== own DC, MM_LOENGLISH, window origin 0 -77: ScrollWindow by 0, 20: 2, the child at 21, to paint 0 101 160 120
+colours change at 1 11 21 31 41 51 61 71 81 91 101 110
+== own DC, MM_LOENGLISH, window origin 0 -77: ScrollWindow by 0, -20: 2, the child at 59, to paint 0 0 160 19
+colours change at 10 19 29 39 49 59 69 79 89 99 109 119
+== own DC, 3 to 2, y axis up, window origin 0 0: ScrollWindow by 0, 1: 2, the child at 38, to paint 0 118 160 120
+colours change at 8 18 28 38 48 58 68 78 88 98 108
+== own DC, 3 to 2, y axis up, window origin 0 0: ScrollWindow by 0, -1: 2, the child at 42, to paint 0 0 160 2
+colours change at 12 22 32 42 52 62 72 82 92 102 112
 == rectangle 0 0 40 120 that misses the child, SW_SCROLLCHILDREN
 answer 2, update region 2, its box 0 0 20 120
 the child, at 50 40 90 80, its update region 1, its box 0 0 0 0

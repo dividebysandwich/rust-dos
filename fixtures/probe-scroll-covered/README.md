@@ -28,7 +28,7 @@ Built with EDGE defined it is a second program, which logs to
 `SCREDG32.TXT` or `SCREDG16.TXT`: 51 cases of a window with a child, where
 nothing can be copied, the clip misses the child, or the child is minimized
 or under the pointer, and of ScrollDC with another origin and with 3 pixels
-to 2 units. 93 more (90 in the Win16 program) have a caret in the window or
+to 2 units. 105 more (102 in the Win16 program) have a caret in the window or
 its child, a window with a DC of its own or its class's, a rectangle that
 misses the child or starts outside the client area, several children, a
 child that waits to be painted, SW_ERASE alone, and ScrollWindowEx without a
@@ -100,18 +100,21 @@ depends on it.
   stays where it is in the child.
 - ScrollWindow of a window whose class has CS_OWNDC or CS_CLASSDC scrolls in
   that DC: the distance and the rectangles are in its units, from its
-  origin, and its clip region holds. The children move by the pixels that
-  makes, as many to the left as to the right and up as down, also where the
-  y axis points up: at 3 pixels to 2 units, 1 unit is 2 pixels. What counts
-  as copied goes by the same pixels, and so does what waits to be painted or
-  is covered. The bits themselves are copied in units, to the nearest unit
-  of the place they go to, which can be another number of pixels: by -1 with
-  a clip rectangle from unit 11 they move by 1, and the child by 2, and by 3
-  the column at pixel 22 keeps its old colour, though it counts as copied.
-  Where the y axis points up, as in MM_LOENGLISH, a rectangle's top is the
-  greater number, and one with the lesser number on top is empty. A class's
-  DC that another window had is this window's afterwards. ScrollWindowEx
-  goes by pixels and heeds none of that.
+  origin, and its clip region holds. The children move by the pixels between
+  the unit 0 and the one at the distance, where a half rounds away from the
+  origin. With the window origin at 0 that is as many to the left as to the
+  right and up as down, whichever way the y axis points: at 3 pixels to 2
+  units, 1 unit is 2 pixels. With the window origin at 1, 1 unit there is 2
+  pixels down or 1 up. What counts as copied goes by the same pixels, and so
+  does what waits to be painted or is covered. The bits themselves are
+  copied in units, to the nearest unit of the place they go to, which can be
+  another number of pixels: by -1 with a clip rectangle from unit 11 they
+  move by 1, and the child by 2, and by 3 the column at pixel 22 keeps its
+  old colour, though it counts as copied. Where the y axis points up, as in
+  MM_LOENGLISH, a rectangle's top is the greater number, and one with the
+  lesser number on top is empty. A class's DC that another window had is
+  this window's afterwards. ScrollWindowEx goes by pixels and heeds none of
+  that.
 - SW_ERASE without SW_INVALIDATE leaves nothing to paint.
 - ScrollWindowEx without a region, a rectangle and SW_INVALIDATE answers
   with SIMPLEREGION for what would be a region of several rectangles, if the

@@ -2539,22 +2539,26 @@ fn scroll_bits(
 /// beyond any window, and small enough to add a DC's origins to.
 const SCROLL_REACH: i32 = 1 << 28;
 
-/// The pixels that `dx` and `dy` units are in the DC: as many to the left
-/// as to the right and up as down, whichever way the axis points.
+/// The pixels that `dx` and `dy` units are in the DC: between the point
+/// 0, 0 and the one at `dx`, `dy`. A half rounds away from the DC's origin
+/// on Windows 98 SE (fixtures/probe-scroll-covered), so with the origin at
+/// 0, 0 they are as many to the left as to the right and up as down.
 fn scroll_pixels(dc: &gdi32::dc::Dc, dx: i32, dy: i32) -> (i32, i32) {
-    let far = |d: i32| d.saturating_abs().min(SCROLL_REACH);
-    let (x, y) = (far(dx), far(dy));
-    let (zero, plus, minus) = (dc.to_device(0, 0), dc.to_device(x, y), dc.to_device(-x, -y));
-    // A half rounds to the greater pixel, so the distance is the one to
-    // the point that is right of the origin or below it.
-    let on = |zero: i32, plus: i32, minus: i32, d: i32| {
-        if plus < zero {
-            zero.wrapping_sub(minus).wrapping_mul(d.signum())
-        } else {
-            plus.wrapping_sub(zero).wrapping_mul(d.signum())
+    let a = &dc.attrs;
+    let on = |d: i32, org: i32, window: i32, viewport: i32| {
+        if window == viewport {
+            return d;
         }
+        let at = |v: i32| {
+            let v = (v as f64 - org as f64) * viewport as f64 / window as f64;
+            v.round() as i32
+        };
+        at(d).saturating_sub(at(0))
     };
-    (on(zero.0, plus.0, minus.0, dx), on(zero.1, plus.1, minus.1, dy))
+    (
+        on(dx, a.window_org.0, a.window_ext.0, a.viewport_ext.0),
+        on(dy, a.window_org.1, a.window_ext.1, a.viewport_ext.1),
+    )
 }
 
 /// The box `r` as a scroll takes it that is given no rectangle: put in the

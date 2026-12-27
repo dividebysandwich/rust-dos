@@ -837,6 +837,61 @@ static void upright(int n)
     end();
 }
 
+/* Up and down in a scaled DC whose origin has moved, with a child. */
+static void moved(int n)
+{
+    RECT c;
+    static const int by[12] = { 1, -1, 1, -1, 20, -20, 20, -20, 20, -20, 1, -1 };
+    static const int org[12] = { 1, 1, 1, 1, -13, -13, -30, -30, -77, -77, 0, 0 };
+    COLORREF was, now;
+    RECT b;
+    POINT p;
+    HDC dc;
+    int a, y;
+    cover = 0;
+    top = target = maker("SCROWN", WS_POPUP | WS_VISIBLE, 100, 100, WIDE, HIGH, 0);
+    settle();
+    pattern(target);
+    child = make(WS_CHILD, 50, 40, 40, 40, target, 1);
+    settle();
+    ValidateRect(child, NULL);
+    ValidateRect(target, NULL);
+    dc = GetDC(target);
+    if (n < 4 || n >= 10) {
+        SetMapMode(dc, MM_ANISOTROPIC);
+        SetWindowExt(dc, 2, 2);
+        SetViewportExt(dc, 3, n < 2 ? 3 : -3);
+    } else
+        SetMapMode(dc, MM_LOENGLISH);
+    SetWindowOrg(dc, 0, org[n]);
+    a = SCROLL(target, 0, by[n], NULL, NULL);
+    SetWindowOrg(dc, 0, 0);
+    SetMapMode(dc, MM_TEXT);
+    ReleaseDC(target, dc);
+    GetUpdateRgn(target, update, FALSE);
+    GetRgnBox(update, &b);
+    GetWindowRect(child, &c);
+    p.x = c.left;
+    p.y = c.top;
+    ScreenToClient(target, &p);
+    wsprintf(line, "== own DC, %s, window origin 0 %d: ScrollWindow by 0, %d: %d, the child at %d",
+        n < 2 ? (LPSTR)"3 to 2, y axis down" : n < 4 || n >= 10 ? (LPSTR)"3 to 2, y axis up" : (LPSTR)"MM_LOENGLISH", org[n], by[n], a, (int)p.y);
+    box(line + lstrlen(line), "to paint", &b);
+    put(line);
+    dc = GetDC(0);
+    was = GetPixel(dc, 130, 100);
+    lstrcpy(line, "colours change at");
+    for (y = 1; y < HIGH; y++) {
+        now = GetPixel(dc, 130, 100 + y);
+        if (now != was)
+            wsprintf(line + lstrlen(line), " %d", y);
+        was = now;
+    }
+    ReleaseDC(0, dc);
+    put(line);
+    end();
+}
+
 /* A part that waits to be painted or that a popup covers, where the bits move by another number of
  * pixels than the distance is: which rows of the update region column 30 has,
  * and where the colours change along it. */
@@ -983,6 +1038,7 @@ static void all(void)
     band(1);
     band(2);
     for (n = 0; n < 4; n++) upright(n);
+    for (n = 0; n < 12; n++) moved(n);
     for (n = 0; n < 25; n++) {
         children(CHILD_NC, n);
         if (n < 7)

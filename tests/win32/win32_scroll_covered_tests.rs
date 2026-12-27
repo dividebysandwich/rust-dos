@@ -52,6 +52,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "PtInRegion",
             "GetRgnBox",
             "SetViewportOrgEx",
+            "SetWindowOrgEx",
             "SetMapMode",
             "SetViewportExtEx",
             "SetWindowExtEx",
@@ -452,7 +453,8 @@ fn scroll_window_uses_the_windows_own_dc() {
 /// What ScrollWindow uncovers at 3 pixels to 2 units. 1 unit down is 2
 /// pixels, also with a clip rectangle from unit 11, pixel 17, and so is 1
 /// unit up where the y axis points up. The 100 pixels down the window are
-/// 67 units, which are 101 pixels: 1 unit up uncovers 1.
+/// 67 units, which are 101 pixels: 1 unit up uncovers 1. With the window
+/// origin at unit 1, the units above it are 2 pixels and 1 in turn.
 #[test]
 fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
     const CS_OWNDC: u32 = 0x20;
@@ -463,14 +465,16 @@ fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
         g.call("CreateRectRgn", &[N(0), N(0), N(0), N(0)]);
         g.keep(REGION);
         g.rect([0, 11, 60, 60]);
-        // The y axis, the distance, the clip rectangle, and a row that is
-        // uncovered with the one next to it that isn't.
+        // The window origin, the y axis, the distance, the clip rectangle,
+        // and a row that is uncovered with one next to it that isn't.
         let cases = [
-            (3, -1, N(0), 99, 98),
-            (3, 1, At(RECT), 18, 19),
-            (-3, -1, N(0), 1, 2),
+            (0, 3, -1, N(0), 99, 98),
+            (0, 3, 1, At(RECT), 18, 19),
+            (0, -3, -1, N(0), 1, 2),
+            (1, -3, -1, N(0), 0, 1),
         ];
-        for (bit, (axis, by, clip, yes, no)) in (0..).step_by(2).zip(cases) {
+        for (bit, (org, axis, by, clip, yes, no)) in (0..).step_by(2).zip(cases) {
+            g.call("SetWindowOrgEx", &[Var(TOP_DC), N(0), N(org), N(0)]);
             g.call("SetViewportExtEx", &[Var(TOP_DC), N(3), N(axis), N(0)]);
             g.call("ScrollWindow", &[Var(TOP), N(0), N(by), N(0), clip]);
             g.call("GetUpdateRgn", &[Var(TOP), Var(REGION), N(0)]);
@@ -479,7 +483,7 @@ fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
             g.call("ValidateRect", &[Var(TOP), N(0)]);
         }
     });
-    assert_eq!(bits, 0x3F, "{bits:#08b}");
+    assert_eq!(bits, 0xFF, "{bits:#010b}");
 }
 
 /// ScrollWindow by 20 units down where 100 units are 96 pixels, in a
