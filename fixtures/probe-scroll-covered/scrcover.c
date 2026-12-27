@@ -798,7 +798,46 @@ static void exact(int n)
     end();
 }
 
-/* A part that waits to be painted, where the bits move by another number of
+/* As exact, up and down, with the y axis down (n < 2) and up. */
+static void upright(int n)
+{
+    static const int by[4] = { 1, -1, 1, -1 };
+    COLORREF was, now;
+    RECT b;
+    HDC dc;
+    int a, y;
+    cover = child = 0;
+    top = target = maker("SCROWN", WS_POPUP | WS_VISIBLE, 100, 100, WIDE, HIGH, 0);
+    settle();
+    pattern(target);
+    ValidateRect(target, NULL);
+    dc = GetDC(target);
+    SetMapMode(dc, MM_ANISOTROPIC);
+    SetWindowExt(dc, 2, 2);
+    SetViewportExt(dc, 3, n < 2 ? 3 : -3);
+    a = SCROLL(target, 0, by[n], NULL, NULL);
+    SetMapMode(dc, MM_TEXT);
+    ReleaseDC(target, dc);
+    GetUpdateRgn(target, update, FALSE);
+    GetRgnBox(update, &b);
+    wsprintf(line, "== own DC, 3 to 2, y axis %s: ScrollWindow by 0, %d: %d", n < 2 ? (LPSTR)"down" : (LPSTR)"up", by[n], a);
+    box(line + lstrlen(line), "to paint", &b);
+    put(line);
+    dc = GetDC(0);
+    was = GetPixel(dc, 130, 100);
+    lstrcpy(line, "colours change at");
+    for (y = 1; y < HIGH; y++) {
+        now = GetPixel(dc, 130, 100 + y);
+        if (now != was)
+            wsprintf(line + lstrlen(line), " %d", y);
+        was = now;
+    }
+    ReleaseDC(0, dc);
+    put(line);
+    end();
+}
+
+/* A part that waits to be painted or that a popup covers, where the bits move by another number of
  * pixels than the distance is: which rows of the update region column 30 has,
  * and where the colours change along it. */
 static void band(int n)
@@ -814,8 +853,13 @@ static void band(int n)
     pattern(target);
     ValidateRect(target, NULL);
     SetRect(&c, 0, 20, WIDE, 30);
-    if (n)
+    if (n == 1)
         InvalidateRect(target, &c, FALSE);
+    if (n == 2) {
+        cover = make(WS_POPUP, 100, 120, WIDE, 10, top, 1);
+        settle();
+        ValidateRect(target, NULL);
+    }
     dc = GetDC(target);
     SetMapMode(dc, MM_LOENGLISH);
     to[0].x = to[0].y = to[1].x = 0;
@@ -828,7 +872,7 @@ static void band(int n)
     ReleaseDC(target, dc);
     GetUpdateRgn(target, update, FALSE);
     wsprintf(line, "== own DC, MM_LOENGLISH: ScrollWindow by 0, -20, rectangle 20 -17 60 -42, rows %d to %d%s: %d", (int)to[0].y,
-        (int)to[1].y, n ? (LPSTR)", 20 to 30 invalid" : (LPSTR)"", a);
+        (int)to[1].y, n == 1 ? (LPSTR)", 20 to 30 invalid" : n ? (LPSTR)", 20 to 30 covered" : (LPSTR)"", a);
     put(line);
     lstrcpy(line, "to paint from or to");
     for (y = 0; y <= HIGH; y++) {
@@ -937,6 +981,8 @@ static void all(void)
     for (n = 0; n < 7; n++) exact(n);
     band(0);
     band(1);
+    band(2);
+    for (n = 0; n < 4; n++) upright(n);
     for (n = 0; n < 25; n++) {
         children(CHILD_NC, n);
         if (n < 7)

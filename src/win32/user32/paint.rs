@@ -2471,10 +2471,10 @@ pub fn pending_erase(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
 
 /// Copy `rect` (or the DC's clip box) of the DC by (`dx`, `dy`) units
 /// within `clip`, and return the part it uncovered. The rectangles and the
-/// answer are in device coordinates. A pixel whose place before was covered or out of the
-/// window has no picture to copy: it keeps what it shows and is uncovered
-/// too, or what covered it would show twice. So is one in `waiting`, what
-/// is still to be painted, or one that comes from there
+/// answer are in device coordinates. A pixel whose place before was covered
+/// or out of the window has no picture to copy: it keeps what it shows and
+/// is uncovered too, or what covered it would show twice. So is one in
+/// `waiting`, what is still to be painted, or one that comes from there
 /// (fixtures/probe-scroll-covered on Windows 98 SE).
 fn scroll_bits(
     cpu: &mut Cpu,
@@ -2540,13 +2540,21 @@ fn scroll_bits(
 const SCROLL_REACH: i32 = 1 << 28;
 
 /// The pixels that `dx` and `dy` units are in the DC: as many to the left
-/// as to the right, and up as down.
+/// as to the right and up as down, whichever way the axis points.
 fn scroll_pixels(dc: &gdi32::dc::Dc, dx: i32, dy: i32) -> (i32, i32) {
     let far = |d: i32| d.saturating_abs().min(SCROLL_REACH);
-    let zero = dc.to_device(0, 0);
-    let there = dc.to_device(far(dx), far(dy));
-    let on = |zero: i32, there: i32, d: i32| there.wrapping_sub(zero).wrapping_mul(d.signum());
-    (on(zero.0, there.0, dx), on(zero.1, there.1, dy))
+    let (x, y) = (far(dx), far(dy));
+    let (zero, plus, minus) = (dc.to_device(0, 0), dc.to_device(x, y), dc.to_device(-x, -y));
+    // A half rounds to the greater pixel, so the distance is the one to
+    // the point that is right of the origin or below it.
+    let on = |zero: i32, plus: i32, minus: i32, d: i32| {
+        if plus < zero {
+            zero.wrapping_sub(minus).wrapping_mul(d.signum())
+        } else {
+            plus.wrapping_sub(zero).wrapping_mul(d.signum())
+        }
+    };
+    (on(zero.0, plus.0, minus.0, dx), on(zero.1, plus.1, minus.1, dy))
 }
 
 /// The box `r` as a scroll takes it that is given no rectangle: put in the
