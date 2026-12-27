@@ -774,7 +774,9 @@ OpenGL renderer does more work than the card it draws for:
 * Each time the game or Rust-DOS reads the card's memory, Rust-DOS waits for
   the graphics card to finish and copies the pixels back. Games that read
   back their frame buffer, a Voodoo3's 2D engine working on the 3D's
-  picture, screenshots and save states all do that.
+  picture, screenshots and save states all do that. A game that reads a
+  few pixels in each frame, as Test Drive 4 does to see whether the sun
+  shows, mostly gets them without the wait: the CPU draws just those.
 * A blended triangle in a game that dithers needs a barrier or a copy of the
   picture before it is drawn, unless an OpenGL ES driver gives the shader
   the pixel under it ([the 3dfx OpenGL
