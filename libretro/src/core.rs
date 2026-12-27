@@ -31,6 +31,7 @@ use rust_dos::video::{self, Frame};
 use crate::almanac::{self, Lookup, Start};
 use crate::content::{self, Base, Dirs};
 use crate::ffi::*;
+use crate::gl::RefusalNote;
 use crate::host::{self, Machine};
 use crate::keys;
 use crate::memmap::Published;
@@ -164,6 +165,8 @@ pub struct Core {
     /// profile gives it, draws with the frontend's OpenGL
     /// (`rust_dos::render::host::wants_opengl`).
     pub opengl: bool,
+    /// Whether the player knows that the frontend refused its OpenGL.
+    refusal: RefusalNote,
     /// The save states' buffer size, once asked for.
     pub state_size: usize,
     stats: Stats,
@@ -294,8 +297,9 @@ impl Core {
         let own_base = own_file.is_some();
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
         let shaders = dirs.data.join(rust_dos::render::SHADERS_FOLDER);
+        let refusal = RefusalNote::open(&dirs.data);
         // Nor does the machine answer for the player (almanac.rs).
-        let own = [base.file.clone(), dirs.data.join("asked")];
+        let own = [base.file.clone(), dirs.data.join("asked"), RefusalNote::file(&dirs.data)];
         rust_dos::own_files::protect(&own, &[dirs.games()], &[shaders]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (mut settings, mut warnings) =
@@ -415,6 +419,7 @@ impl Core {
             disk: DiskControl { drive: plan.disk_drive, ..DiskControl::default() },
             memmap: Published::default(),
             opengl,
+            refusal,
             state_size: 0,
             stats: Stats::new(),
             last_frame: None,
@@ -820,12 +825,22 @@ impl Core {
         if let Some(v) = &mut bus.voodoo {
             v.set_software_picture(voodoo_picture);
         }
-        // The frontend refused the OpenGL the core asked for as the
-        // content was loaded.
+        // The frontend refused its OpenGL as the content was loaded, or
+        // wasn't asked for it then, and the core was reset since.
         if self.opengl && !crate::gl::granted() {
-            let way_out = Some(crate::gl::REFUSED);
-            no_opengl(bus, Card::ToadForce, self.m.settings.toadforce_renderer(), way_out);
-            no_opengl(bus, Card::Voodoo, self.m.settings.voodoo_renderer(), way_out);
+            let way_out = crate::gl::way_out();
+            // `renderer=auto` tells the player of a refusal once, and not
+            // again before OpenGL has drawn.
+            let at_auto = crate::gl::refused() && !self.refusal.is_told();
+            let (toadforce, voodoo) =
+                (self.m.settings.toadforce_renderer(), self.m.settings.voodoo_renderer());
+            no_opengl(bus, Card::ToadForce, toadforce, way_out, at_auto);
+            no_opengl(bus, Card::Voodoo, voodoo, way_out, at_auto);
+            if at_auto && bus.cpu_draws_told.contains(&Some(true)) {
+                self.refusal.set_told(true);
+            }
+        } else if self.refusal.is_told() && crate::gl::with_screen(|_| ()).is_some() {
+            self.refusal.set_told(false);
         }
         // The GPU draws a ToadForce's triangles where the frontend has
         // OpenGL, and shows its picture from its own copy unless

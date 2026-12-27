@@ -12,7 +12,9 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
+use std::fs;
 use std::num::NonZeroU32;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use glow::HasContext;
@@ -28,16 +30,24 @@ use crate::ffi::*;
 thread_local! {
     /// The frontend's hardware rendering, once it agreed to it.
     static HW: Cell<Option<retro_hw_render_callback>> = const { Cell::new(None) };
+    /// What the player can do while there is none (`way_out`).
+    static WAY_OUT: Cell<Option<&'static str>> = const { Cell::new(Some(NOT_ASKED)) };
     /// What is drawn with the context the frontend made, while there is one.
     static SCREEN: RefCell<Option<Screen>> = const { RefCell::new(None) };
 }
 
-/// What the player can do when the frontend refuses every context, with
-/// the names RetroArch's menu has. RetroArch with another video driver
-/// refuses them where it isn't allowed to switch to its own OpenGL driver
-/// (`driver_switch_enable`), and also where the device has no OpenGL.
-pub const REFUSED: &str = "If this device has OpenGL, turn on \
-    Settings > Core > Allow Cores to Switch the Video Driver";
+/// The way out where the frontend refused every context because it is kept
+/// to its video driver (`kept_to_its_driver`), with the names RetroArch's
+/// menu has. It says whose settings they are, as the core has a settings
+/// window of its own.
+const SWITCH_OFF: &str = "If this device has OpenGL, turn on RetroArch's \
+    Settings > Core > Allow Cores to Switch the Video Driver, \
+    then load the game again";
+
+/// The way out where the frontend wasn't asked: it takes the question only
+/// as content is loaded, and a reset can start the content again with a
+/// renderer that it wasn't loaded with.
+const NOT_ASKED: &str = "Load the game again for the 3D renderer to change";
 
 /// Ask the frontend for an OpenGL 3.2 core context, a compatibility one
 /// (of 3.0 or later, as the shaders need), or an OpenGL ES 3.0 one, which
@@ -71,13 +81,82 @@ pub fn request(cb: &Callbacks) -> bool {
             return true;
         }
     }
+    WAY_OUT.with(|cell| cell.set(kept_to_its_driver(cb).then_some(SWITCH_OFF)));
     false
+}
+
+/// Whether the frontend has another video driver than an OpenGL one, and
+/// can't switch from it for a core: in RetroArch, the setting
+/// `driver_switch_enable` is off. GET_PREFERRED_HW_RENDER answers false
+/// then, but still sets the context of the frontend's own driver
+/// (libretro.h). A frontend that doesn't set it, such as RetroArch 1.9,
+/// hasn't said why it refused.
+fn kept_to_its_driver(cb: &Callbacks) -> bool {
+    const UNSET: u32 = u32::MAX;
+    let opengl = [
+        RETRO_HW_CONTEXT_OPENGL,
+        RETRO_HW_CONTEXT_OPENGLES2,
+        RETRO_HW_CONTEXT_OPENGL_CORE,
+        RETRO_HW_CONTEXT_OPENGLES3,
+        RETRO_HW_CONTEXT_OPENGLES_VERSION,
+    ];
+    let mut own = UNSET;
+    let data = &mut own as *mut u32 as *mut c_void;
+    // SAFETY: GET_PREFERRED_HW_RENDER takes a retro_hw_context_type, a C
+    // enum of 32 bits.
+    let switches = unsafe { cb.env(RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER, data) };
+    !switches && own != UNSET && !opengl.contains(&own)
 }
 
 /// Another content is loaded: the frontend draws it without OpenGL unless
 /// it is asked again.
 pub fn forget() {
     HW.with(|cell| cell.set(None));
+    WAY_OUT.with(|cell| cell.set(Some(NOT_ASKED)));
+}
+
+/// Whether the frontend was asked for its OpenGL and refused it.
+pub fn refused() -> bool {
+    !granted() && way_out() != Some(NOT_ASKED)
+}
+
+/// The note in the core's folder that the player was told on the screen
+/// that the frontend refused its OpenGL. It goes once OpenGL draws.
+pub struct RefusalNote {
+    file: PathBuf,
+    told: bool,
+}
+
+impl RefusalNote {
+    pub fn file(folder: &Path) -> PathBuf {
+        folder.join("opengl-refused")
+    }
+
+    pub fn open(folder: &Path) -> RefusalNote {
+        let file = Self::file(folder);
+        let told = file.exists();
+        RefusalNote { file, told }
+    }
+
+    pub fn is_told(&self) -> bool {
+        self.told
+    }
+
+    /// A note that can't be written or deleted is as asked until the core
+    /// starts again.
+    pub fn set_told(&mut self, told: bool) {
+        self.told = told;
+        let _ = match told {
+            true => fs::write(&self.file, "The player was told that there is no OpenGL.\n"),
+            false => fs::remove_file(&self.file),
+        };
+    }
+}
+
+/// What the player can do to have the frontend's OpenGL where it isn't
+/// `granted`, a sentence for the screen, if the core knows of something.
+pub fn way_out() -> Option<&'static str> {
+    WAY_OUT.with(Cell::get)
 }
 
 /// Whether the frontend draws with OpenGL for the core: every picture has

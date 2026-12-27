@@ -91,16 +91,23 @@ fn in_short(problem: &str) -> &str {
 
 /// `draws_in_software` for a frontend that has no OpenGL 3, where the
 /// machine has `card` and the setting `renderer` has OpenGL draw it. `auto`
-/// settles for the CPU there, and only the log says so. `way_out` is what
-/// the player can do about it, a sentence for the screen, if the frontend
-/// knows of something. Called every frame.
-pub fn no_opengl(bus: &mut Bus, card: Card, renderer: Renderer, way_out: Option<&str>) {
+/// settles for the CPU there, and only the log says so, unless the frontend
+/// wants it `shown_at_auto` too. `way_out` is what the player can do about
+/// it, a sentence for the screen, if the frontend knows of something.
+/// Called every frame.
+pub fn no_opengl(
+    bus: &mut Bus,
+    card: Card,
+    renderer: Renderer,
+    way_out: Option<&str>,
+    shown_at_auto: bool,
+) {
     let wanted = match card {
         Card::Voodoo => bus.voodoo.is_some() && voodoo_on_gl(renderer),
         Card::ToadForce => bus.toadforce() && toadforce_on_gl(renderer),
     };
     if wanted {
-        let shown = renderer == Renderer::OpenGl;
+        let shown = renderer == Renderer::OpenGl || shown_at_auto;
         let problem = "there is no OpenGL 3 here";
         match way_out {
             Some(way_out) => tell(bus, card, renderer, problem, way_out, shown),
@@ -173,7 +180,7 @@ mod tests {
         let told = |way_out| {
             let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
             cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo2, 0));
-            no_opengl(&mut cpu.bus, Card::Voodoo, Renderer::OpenGl, way_out);
+            no_opengl(&mut cpu.bus, Card::Voodoo, Renderer::OpenGl, way_out, false);
             let mut notices = crate::sound::take_notices(&mut cpu, &Default::default());
             assert_eq!(notices.len(), 1, "{notices:?}");
             notices.remove(0).1

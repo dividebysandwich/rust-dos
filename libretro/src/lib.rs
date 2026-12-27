@@ -77,8 +77,10 @@ impl Callbacks {
         }
     }
 
-    /// A message on the screen, for a few seconds.
+    /// A message on the screen, for long enough to read it: three seconds,
+    /// or 50 ms a character for a long one, up to ten seconds.
     pub fn message(&self, message: &str) {
+        let duration = (message.chars().count() as u32 * 50).clamp(3000, 10_000);
         self.log(RETRO_LOG_INFO, message);
         let Ok(text) = CString::new(message.replace('\0', " ")) else { return };
         let mut version = 0u32;
@@ -89,7 +91,7 @@ impl Callbacks {
             {
                 let ext = retro_message_ext {
                     msg: text.as_ptr(),
-                    duration: 3000,
+                    duration,
                     priority: 1,
                     level: RETRO_LOG_INFO,
                     target: RETRO_MESSAGE_TARGET_ALL,
@@ -98,7 +100,7 @@ impl Callbacks {
                 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
             } else {
-                let msg = retro_message { msg: text.as_ptr(), frames: 180 };
+                let msg = retro_message { msg: text.as_ptr(), frames: duration * 60 / 1000 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE, &msg as *const _ as *mut c_void);
             }
         }

@@ -1436,8 +1436,10 @@ does this once a frame from the main loop:
 - Where the setting asks for OpenGL and the processor draws, the log and a
   message on the screen say why, once for a machine
   (`render::host::draws_in_software`). With `auto` in a window drawn by
-  SDL's renderer, or in a libretro frontend without OpenGL, only the log
-  does (`render::host::no_opengl`).
+  SDL's renderer, only the log does (`render::host::no_opengl`). With
+  `auto` in a libretro frontend that refused the core its OpenGL, the
+  message comes once, until OpenGL has drawn again: the core keeps a note
+  (`RefusalNote` in `libretro/src/gl.rs`).
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,
