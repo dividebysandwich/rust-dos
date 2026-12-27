@@ -546,11 +546,10 @@ mod engine {
         /// The blocks of keys' slots.
         front: Box<[Front]>,
         /// Places returns and indirect calls went to, for all blocks
-        /// (`Return`, at a fixed address the code has), and the index + 1
-        /// of the block each leads to (0 for none). That block starts at
-        /// the entry's EIP, so retiring it clears that entry alone.
+        /// (`Return`, at a fixed address the code has; `jit_return`
+        /// writes them too). The block an entry leads to starts at the
+        /// entry's EIP, so retiring it clears that entry alone.
         returns: Box<[Return]>,
-        return_blocks: Box<[u32]>,
         /// Per physical page, how often each byte was poked: changed where
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
@@ -580,13 +579,13 @@ mod engine {
             // SAFETY: `enter` is the trampoline's entry, whose signature
             // `Enter` is.
             let enter = unsafe { std::mem::transmute::<usize, backend::Enter>(base + tramp.enter) };
-            let returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
+            let mut returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
             let mut ctx = Box::new(JitCtx::new(base + tramp.exit));
             ctx.fpu[4] = base + tramp.addsub;
             for (thunk, at) in ctx.thunks.iter_mut().zip(tramp.thunks) {
                 *thunk = base + at;
             }
-            ctx.returns = returns.as_ptr();
+            ctx.returns = returns.as_mut_ptr();
             Ok(Engine {
                 mem,
                 pending: None,
@@ -598,7 +597,6 @@ mod engine {
                 none: vec![None; 1 << NONE_BITS].into_boxed_slice(),
                 front: vec![Front::EMPTY; 1 << FRONT_BITS].into_boxed_slice(),
                 returns,
-                return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
                 starts: HashMap::new(),
                 stepping_to: None,
@@ -618,7 +616,6 @@ mod engine {
             self.none.fill(None);
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
-            self.return_blocks.fill(0);
             self.pokes.clear();
             self.mem.clear();
             stats.flushes += 1;
@@ -959,7 +956,6 @@ mod engine {
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
                 self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
-                self.return_blocks[i] = to + 1;
             }
         }
 
@@ -1038,8 +1034,7 @@ mod engine {
                 // the block for it starts there: only that entry can lead
                 // here.
                 let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
-                if self.return_blocks[i] == index + 1 {
-                    self.return_blocks[i] = 0;
+                if self.returns[i].code == block.code as usize {
                     self.returns[i] = Return::NONE;
                 }
             }

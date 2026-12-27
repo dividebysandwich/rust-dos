@@ -1723,8 +1723,8 @@ pub struct Code {
 /// that its bytes' chunks haven't been written since it was translated
 /// (or if they have, that its bytes are still the same). Before each
 /// handler call the instruction count is brought up to date, as devices
-/// read the time from it; the count of executed instructions is only
-/// brought up to date where the code returns.
+/// read the time from it; the count of executed instructions is worked out
+/// from it (`JitCtx::executed`).
 /// Blocks go on into the last 15 bytes of their page (see
 /// `BlockData::in_tail`), with paging checking the TLB holds their page and
 /// the next one, and their last instruction may run on into that

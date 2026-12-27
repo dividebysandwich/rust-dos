@@ -3058,6 +3058,65 @@ fn a_function_returning_to_many_places_goes_back_through_the_engines_table() {
 }
 
 #[test]
+fn two_places_that_share_an_entry_of_the_engines_table_are_each_returned_to() {
+    // A function in another page returns to `a_at` once and to `b_at` twice
+    // on each of 500 passes. The two are 4000h apart, so they share an entry
+    // in the engine's table of places (`Return`) and take it from each other.
+    // The instruction at `b_at` is rewritten on every pass, an ADD and an
+    // IMUL in turn, so its block is translated again: the entry must not
+    // lead the second return there to the code thrown away.
+    let f = CODE + 0x1000;
+    let top = CODE + 0x40;
+    // After the stores (40 bytes) and the call (5).
+    let a_at = top + 40 + 5;
+    let b_at = a_at + 0x4000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(f, &asm32(f, |a| {
+            a.add(ebx, eax)?;
+            a.ret()
+        }));
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.xor(ebx, ebx)?;
+            a.mov(edx, 1u32)?;
+            a.mov(eax, 1u32)?;
+            a.mov(ecx, 500u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            // movzx esi, cl; imul esi, esi, 01010101h; mov [b_at + 2], esi
+            a.db(&[0x0F, 0xB6, 0xF1, 0x69, 0xF6, 1, 1, 1, 1, 0x89, 0x35])?;
+            a.db(&(b_at + 2).to_le_bytes())?;
+            // movzx edi, cl; and edi, 1; imul edi, edi, 0FE8h;
+            // add edi, 0C281h: 81 C2 (add edx) or 69 D2 (imul edx, edx)
+            a.db(&[0x0F, 0xB6, 0xF9, 0x83, 0xE7, 0x01, 0x69, 0xFF, 0xE8, 0x0F, 0, 0])?;
+            a.db(&[0x81, 0xC7, 0x81, 0xC2, 0, 0])?;
+            // mov [b_at], di
+            a.db(&[0x66, 0x89, 0x3D])?;
+            a.db(&b_at.to_le_bytes())?;
+            a.call(f as u64)?;
+            a.inc(eax)?;
+            a.mov(ebp, 2u32)?;
+            a.jmp(b_at as u64 - 5)
+        }));
+        rig.load(b_at - 5, &asm32(b_at - 5, |a| {
+            a.call(f as u64)?;
+            a.db(&[0x81, 0xC2, 0, 0, 0, 0])?; // add edx, imm32
+            a.inc(eax)?;
+            a.dec(ebp)?;
+            a.jnz(b_at as u64 - 5)?;
+            a.dec(ecx)?;
+            a.jnz(top as u64)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), (1..=1500u32).sum::<u32>());
+    if AVAILABLE {
+        assert!(stats.stale >= 450, "{:?}", stats);
+    }
+}
+
+#[test]
 fn indirect_calls_are_translated_and_linked_to_where_they_go() {
     // A loop that calls two functions in another page in turn through a
     // table of pointers, and one of them through a register, 1000 times:

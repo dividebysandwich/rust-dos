@@ -1326,7 +1326,6 @@ struct Gen<'a> {
     link: bool,
     stubs: [Option<DynamicLabel>; LINKS],
     sites: Vec<(u8, u32)>,
-    /// The way out of a return to none of the places its links lead to.
     /// The EIP each link to a known one leads to, which its stub puts into
     /// the CPU (`leave`).
     link_eip: [Option<u32>; LINKS],

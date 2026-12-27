@@ -5,7 +5,7 @@ use std::any::Any;
 use std::mem::offset_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::block::{BlockData, Guard, LINKS, RETURN_LINK, RETURN_MISS, Return};
+use super::block::{BlockData, Guard, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
@@ -149,8 +149,9 @@ pub struct JitCtx {
     pub ram_len: u64,
     /// The TLB's entries: the supervisor's set and the user's.
     pub tlb: [*const u8; 2],
-    /// The engine's places returns went to (`Return`).
-    pub returns: *const Return,
+    /// The engine's places returns went to (`Return`), which `jit_return`
+    /// writes too.
+    pub returns: *mut Return,
     /// The bytes of the running block after the instruction that stores,
     /// as physical addresses `lo..hi`, for `jit_write`.
     pub smc_lo: u32,
@@ -728,7 +729,7 @@ impl JitCtx {
             after: 0,
             ram_len: 0,
             tlb: [std::ptr::null(); 2],
-            returns: std::ptr::null(),
+            returns: std::ptr::null_mut(),
             smc_lo: 0,
             smc_hi: 0,
             fault: Fault::UD,
@@ -1268,14 +1269,23 @@ jit_fn! {
     /// the engine's table of such places (`Return`) doesn't lead there: the
     /// address of the block one of the block's own links to such places
     /// leads to, if its guard holds (as `x64::Gen::returned` checks it),
-    /// else the exit code to leave with.
+    /// else the exit code to leave with. The table leads to that block
+    /// from then on: a place with the same low bits had taken its entry,
+    /// and may never be returned to again.
     fn jit_return(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, eip: u32) -> u64 {
         let exit = |slot: usize| (EXIT_UNLINKED | (slot as u32) << 8) as u64;
+        let found = |guard: Guard, code: usize| {
+            let at = eip as usize & ((1 << RETURN_BITS) - 1);
+            // SAFETY: the engine's table, with an entry for every value of
+            // the low bits. Nothing else uses it while code runs.
+            unsafe { *(*ctx).returns.add(at) = Return { guard, mode: guard.mode, code } };
+            code as u64
+        };
         for slot in RETURN_LINK..LINKS {
             loop {
                 // SAFETY: as in `jit_fallback`; not kept over `jit_fetch`.
                 let (now, mode, block) = unsafe { (&*cpu, (*ctx).mode, &*data) };
-                let guard = &block.guards[slot];
+                let guard = block.guards[slot];
                 if (guard.eip, guard.mode) != (eip, mode) {
                     break;
                 }
@@ -1284,16 +1294,16 @@ jit_fn! {
                     return exit(slot);
                 }
                 if guard.paging == 0 {
-                    return code as u64;
+                    return found(guard, code);
                 }
                 match now.tlb.lookup(guard.page, now.cpl == 3) {
-                    Some(phys) if phys == guard.phys => return code as u64,
+                    Some(phys) if phys == guard.phys => return found(guard, code),
                     Some(_) => return exit(slot),
                     None => {}
                 }
                 match jit_fetch(cpu, ctx, data, slot as u32) {
                     FETCH_CHECK => {}
-                    FETCH_GO => return code as u64,
+                    FETCH_GO => return found(guard, code),
                     _ => return exit(slot),
                 }
             }
