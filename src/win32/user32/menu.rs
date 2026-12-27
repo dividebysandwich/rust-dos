@@ -639,7 +639,9 @@ pub fn load_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(0);
         }
     };
-    parse_template(cpu, at)
+    let h = parse_template(cpu, at)?;
+    crate::win16::user::menu_loaded(cpu, args[0], args[1], h);
+    Some(h)
 }
 
 /// LoadMenuIndirectA(template): a MENU or MENUEX template, whose strings
@@ -1718,8 +1720,8 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     let line = (th + 4).max(metric(55));
     let bar_h = th.max(metric(15) - 1);
     if it.kind & MF_OWNERDRAW != 0 {
-        // A separator is sized this way too, as Windows 98 SE asks its
-        // owner the size (fixtures/probe-menu-template-data).
+        // A separator is sized this way too, as on Windows 98 SE
+        // (fixtures/probe-menu-arrow).
         //
         // Windows 98 adds two of the menu font's average characters to
         // the width the owner asked for, and nothing else: a popup of
@@ -3762,9 +3764,10 @@ fn bar_item_measured(cpu: &mut Cpu, t: &Task, h: u32) {
     {
         // The height is kept as a popup's is, though the bar's item is as
         // high as the bar (`measure`). An owner that leaves the structure
-        // as it came still answers with the font's height, so the item
-        // isn't taken for one that was never measured and asked again.
-        *it.measured = (width.max(0), height.max(0));
+        // as it came still answers with the font's height. One that answers
+        // 0 by 0 isn't asked again either (fixtures/probe-owner-drawn-bar),
+        // so that its item isn't taken for one that was never measured.
+        *it.measured = (width.max(0), height.max(1));
     }
 }
 

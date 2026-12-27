@@ -146,6 +146,52 @@ static void all(LPCSTR how, HMENU menu) {
     DestroyMenu(menu);
 }
 
+BOOL CALLBACK _export _loadds dialog(HWND w, UINT message, WPARAM wp, LPARAM lp) { return FALSE; }
+
+/* The menu of a window and of a dialog, given by its name in the window
+   class and in the dialog template. */
+static void windows(HINSTANCE inst, LPCSTR what, LPCSTR name) {
+    static BYTE template[80];
+    WNDCLASS c;
+    HWND w;
+    HMENU menu;
+    char how[60];
+    int i, at;
+    GetClassInfo(inst, "MenuTpl", &c);
+    c.hInstance = inst;
+    c.lpszMenuName = name;
+    c.lpszClassName = name;
+    RegisterClass(&c);
+    w = CreateWindow(name, "", WS_OVERLAPPEDWINDOW, 0, 0, 200, 100, NULL, NULL, inst, NULL);
+    menu = GetMenu(w);
+    SetMenu(w, NULL);
+    wsprintf(how, "%s, the class's menu", what);
+    all(how, menu);
+    DestroyWindow(w);
+
+    *(DWORD *)template = WS_POPUP | WS_CAPTION;
+#ifdef _WIN32
+    /* After the style: dwExtendedStyle, cdit and the place, 14 bytes. */
+    at = 18;
+    template[14] = 50;
+    template[16] = 30;
+    for (i = 0; i < 8; i++) template[at + 2 * i] = i < lstrlen(name) ? name[i] : 0;
+    w = CreateDialogIndirect(inst, (LPCDLGTEMPLATE)template, frame, (DLGPROC)dialog);
+#else
+    /* After the style: a byte of cdit and the place. */
+    at = 13;
+    template[9] = 50;
+    template[11] = 30;
+    for (i = 0; i < 8; i++) template[at + i] = i < lstrlen(name) ? name[i] : 0;
+    w = CreateDialogIndirect(inst, (void FAR *)template, frame, (DLGPROC)dialog);
+#endif
+    wsprintf(how, "%s, the dialog's menu", what);
+    menu = w ? GetMenu(w) : NULL;
+    if (w) SetMenu(w, NULL);
+    all(how, menu);
+    if (w) DestroyWindow(w);
+}
+
 static void with(HINSTANCE inst, LPCSTR what, LPCSTR name) {
     HRSRC r = FindResource(inst, name, RT_MENU);
     HGLOBAL loaded, copy;
@@ -165,6 +211,7 @@ static void with(HINSTANCE inst, LPCSTR what, LPCSTR name) {
     start = from;
     wsprintf(how, "%s, LoadMenu", what);
     all(how, LoadMenu(inst, name));
+    windows(inst, what, name);
 }
 
 static int run(HINSTANCE inst) {

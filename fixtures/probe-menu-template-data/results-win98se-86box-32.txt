@@ -19,7 +19,7 @@ MENU, LoadMenuIndirect: 1 on the bar, 8 in the popup
   draw 103 state 6: a 16:16 pointer, offset 27, to 20 0B 00 00
   draw 104 state 6: a 16:16 pointer, offset 35, to 20 00 43 27
   draw popup 4 state 0: a 16:16 pointer, offset 42, to 27 03 00 00
-  draw 110 state 0: a 16:16 pointer, offset 91, to DD 02 D0 06
+  draw 110 state 0: a 16:16 pointer, offset 91, to 00 00 00 00
  the popup in it
   item 0: id 106, state 0100, text 0 ""
   item 1: id 109, state 0000, text 8 "Plain in"
@@ -27,6 +27,62 @@ MENU, LoadMenuIndirect: 1 on the bar, 8 in the popup
   measure 106 state 0: another value, low word 0032
   draw 106 state 0: a 16:16 pointer, offset 50, to 00 00 C4 00
 MENU, LoadMenu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: a 16:16 pointer, offset 14, to 4F 6E 65 00
+  measure 102 state 0: 0
+  measure 103 state 0: a 16:16 pointer, offset 27, to 53 65 70 00
+  measure 104 state 0: a 16:16 pointer, offset 35, to 47 72 61 79
+  measure popup 4 state 0: a 16:16 pointer, offset 42, to 53 75 62 00
+  measure 110 state 0: a 16:16 pointer, offset 91, to 4C 61 73 74
+  draw 101 state 0: a 16:16 pointer, offset 14, to 4F 6E 65 00
+  draw 102 state 0: 0
+  draw 103 state 6: a 16:16 pointer, offset 27, to 53 65 70 00
+  draw 104 state 6: a 16:16 pointer, offset 35, to 47 72 61 79
+  draw popup 4 state 0: a 16:16 pointer, offset 42, to 53 75 62 00
+  draw 110 state 0: a 16:16 pointer, offset 91, to 4C 61 73 74
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: a 16:16 pointer, offset 50, to 49 6E 00 80
+  draw 106 state 0: a 16:16 pointer, offset 50, to 49 6E 00 80
+MENU, the class's menu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: a 16:16 pointer, offset 14, to 4F 6E 65 00
+  measure 102 state 0: 0
+  measure 103 state 0: a 16:16 pointer, offset 27, to 53 65 70 00
+  measure 104 state 0: a 16:16 pointer, offset 35, to 47 72 61 79
+  measure popup 4 state 0: a 16:16 pointer, offset 42, to 53 75 62 00
+  measure 110 state 0: a 16:16 pointer, offset 91, to 4C 61 73 74
+  draw 101 state 0: a 16:16 pointer, offset 14, to 4F 6E 65 00
+  draw 102 state 0: 0
+  draw 103 state 6: a 16:16 pointer, offset 27, to 53 65 70 00
+  draw 104 state 6: a 16:16 pointer, offset 35, to 47 72 61 79
+  draw popup 4 state 0: a 16:16 pointer, offset 42, to 53 75 62 00
+  draw 110 state 0: a 16:16 pointer, offset 91, to 4C 61 73 74
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: a 16:16 pointer, offset 50, to 49 6E 00 80
+  draw 106 state 0: a 16:16 pointer, offset 50, to 49 6E 00 80
+MENU, the dialog's menu: 1 on the bar, 8 in the popup
   item 0: id 101, state 0100, text 0 ""
   item 1: id 102, state 0100, text 0 ""
   item 2: id 103, state 0903, text 0 ""
@@ -83,6 +139,62 @@ MENUEX, LoadMenuIndirect: 1 on the bar, 8 in the popup
   measure 106 state 0: another value, low word 0073
   draw 106 state 0: a 16:16 pointer, offset 115, to 49 6E 00 00
 MENUEX, LoadMenu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: a 16:16 pointer, offset 38, to 4F 6E 65 00
+  measure 102 state 0: 0
+  measure 103 state 0: a 16:16 pointer, offset 65, to 53 65 70 00
+  measure 104 state 0: a 16:16 pointer, offset 80, to 47 72 61 79
+  measure popup 0 state 0: a 16:16 pointer, offset 96, to 53 75 62 00
+  measure 110 state 0: a 16:16 pointer, offset 184, to 4C 61 73 74
+  draw 101 state 0: a 16:16 pointer, offset 38, to 4F 6E 65 00
+  draw 102 state 0: 0
+  draw 103 state 6: a 16:16 pointer, offset 65, to 53 65 70 00
+  draw 104 state 6: a 16:16 pointer, offset 80, to 47 72 61 79
+  draw popup 0 state 0: a 16:16 pointer, offset 96, to 53 75 62 00
+  draw 110 state 0: a 16:16 pointer, offset 184, to 4C 61 73 74
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: a 16:16 pointer, offset 115, to 49 6E 00 00
+  draw 106 state 0: a 16:16 pointer, offset 115, to 49 6E 00 00
+MENUEX, the class's menu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: a 16:16 pointer, offset 38, to 4F 6E 65 00
+  measure 102 state 0: 0
+  measure 103 state 0: a 16:16 pointer, offset 65, to 53 65 70 00
+  measure 104 state 0: a 16:16 pointer, offset 80, to 47 72 61 79
+  measure popup 0 state 0: a 16:16 pointer, offset 96, to 53 75 62 00
+  measure 110 state 0: a 16:16 pointer, offset 184, to 4C 61 73 74
+  draw 101 state 0: a 16:16 pointer, offset 38, to 4F 6E 65 00
+  draw 102 state 0: 0
+  draw 103 state 6: a 16:16 pointer, offset 65, to 53 65 70 00
+  draw 104 state 6: a 16:16 pointer, offset 80, to 47 72 61 79
+  draw popup 0 state 0: a 16:16 pointer, offset 96, to 53 75 62 00
+  draw 110 state 0: a 16:16 pointer, offset 184, to 4C 61 73 74
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: a 16:16 pointer, offset 115, to 49 6E 00 00
+  draw 106 state 0: a 16:16 pointer, offset 115, to 49 6E 00 00
+MENUEX, the dialog's menu: 1 on the bar, 8 in the popup
   item 0: id 101, state 0100, text 0 ""
   item 1: id 102, state 0100, text 0 ""
   item 2: id 103, state 0903, text 0 ""

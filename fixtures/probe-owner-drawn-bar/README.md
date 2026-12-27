@@ -39,7 +39,7 @@ The Win32 program's results have `-32` in their names.
   hidden window too, and never as it paints.
 - It measures an item once. SetMenu, DrawMenuBar and ModifyMenu don't make
   it ask again: an item that ModifyMenu gives another ID and data keeps its
-  width.
+  width. An item whose owner answers 0 by 0 isn't asked about again either.
 - GetMenuItemRect measures an item that AppendMenu just added.
 - An item is as wide as the owner asked for, plus 12. The bar's height
   doesn't depend on the items'.

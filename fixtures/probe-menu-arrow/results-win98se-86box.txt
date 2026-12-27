@@ -489,4 +489,8 @@ text, the third selected, 0 high
 "Plain	F1" (38) and "Longer text	Ctrl+S" (84), kind 0  popup 135 by 40
 "Plain" (23) and "Longer text	Ctrl+S" (84), kind 0  popup 135 by 40
 "&Plain" (29) and "&Longer text" (59), kind 0  popup 101 by 40
+a text and an owner-drawn item, 30 high  popup 97 by 53
+a text and an owner-drawn separator, 30 high  popup 97 by 53
+a text and an owner-drawn separator, 50 high  popup 97 by 73
+a text and an owner-drawn separator, 0 high  popup 97 by 23
 done

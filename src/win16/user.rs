@@ -560,21 +560,48 @@ fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// LoadMenu(instance, name): the menu of a module's template. Its
 /// owner-drawn items point into the template, which stays in memory.
 fn load_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let menu = with_menu_template(cpu, args[0] as u16, args[1], menu_of_template);
+    Some(menu.unwrap_or(0) as u32)
+}
+
+/// What `f` makes of the far pointer to the menu template `name` of the
+/// module `module`, which is locked meanwhile. None without one.
+fn with_menu_template<T>(
+    cpu: &mut Cpu,
+    module: u16,
+    name: u32,
+    f: impl FnOnce(&mut Cpu, u32) -> T,
+) -> Option<T> {
     use super::resource;
-    let name = resource::res_id(cpu, args[1]);
-    let module = args[0] as u16;
+    let name = resource::res_id(cpu, name);
     let found = resource::find(cpu, module, &name, &ResId::Int(resource::RT_MENU));
     if found == 0 {
-        return Some(0);
+        return None;
     }
     let handle = resource::load(cpu, module, found);
     let sel = resource::lock(cpu, handle);
     if sel == 0 {
-        return Some(0);
+        return None;
     }
-    let menu = menu_of_template(cpu, (sel as u32) << 16);
+    let made = f(cpu, (sel as u32) << 16);
     super::global::unlock(cpu, handle);
-    Some(menu as u32)
+    Some(made)
+}
+
+/// USER32 loaded the menu `name` of the module whose image of resources is
+/// `image` as `menu`, for a window class or a dialog template. On Windows
+/// 98 SE its owner-drawn items point to their texts as LoadMenu's do
+/// (fixtures/probe-menu-template-data). Nothing for a 32-bit module's.
+pub fn menu_loaded(cpu: &mut Cpu, image: u32, name: u32, menu: u32) {
+    let modules = &cpu.bus.win32.win16.modules;
+    let Some(m) = modules.iter().find(|m| m.resources32 != 0 && m.resources32 == image) else {
+        return;
+    };
+    let module = m.handle;
+    with_menu_template(cpu, module, name, |cpu, template| {
+        let (_, data) = read_template(cpu, template);
+        crate::win32::user32::menu::set_template_data(cpu, menu, &data);
+    });
 }
 
 /// LoadMenuIndirect(template): the menu of a 16-bit template, whose
@@ -588,32 +615,35 @@ fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(menu_of_template(cpu, args[0]) as u32)
 }
 
-/// The menu of the 16-bit template at the far pointer `template`, or 0. As
-/// on Windows 98 SE, the data of an owner-drawn item is the far pointer to
-/// its text there, and 0 for an empty one
-/// (fixtures/probe-menu-template-data): the menus of Chessmaster 4000 Turbo
-/// draw that text.
+/// The menu of the 16-bit template at the far pointer `template`, or 0.
 fn menu_of_template(cpu: &mut Cpu, template: u32) -> u16 {
+    use crate::win32::user32::menu;
+    let (converted, data) = read_template(cpu, template);
+    let at = (on_stack32(cpu, &converted) + 3) & !3;
+    let h = menu::load_menu_indirect(cpu, &[at]).unwrap_or(0);
+    menu::set_template_data(cpu, h, &data);
+    super::handles::menu16(h)
+}
+
+/// The 16-bit menu template at the far pointer `template` as a 32-bit one,
+/// and the data of each of its items. As on Windows 98 SE, that of an
+/// owner-drawn item is the far pointer to its text there, and 0 for an
+/// empty one (fixtures/probe-menu-template-data): the menus of Chessmaster
+/// 4000 Turbo draw that text.
+fn read_template(cpu: &Cpu, template: u32) -> (Vec<u8>, Vec<u32>) {
     let at = super::linear(cpu, template);
     let room = super::segment_room(cpu, template).min(0x8000);
     let bytes = super::peek_upto(cpu, at, room as usize);
     let page = crate::win32::nls::ansi(cpu);
     let (converted, texts) = super::resource::menu32_texts(page, &bytes);
-    let at = (on_stack32(cpu, &converted) + 3) & !3;
-    super::handles::menu16(menu_of_converted(cpu, at, &texts, template))
+    (converted, item_data(&texts, template))
 }
 
-/// The 32-bit handle of the menu of the 32-bit template at `at`, whose
-/// texts are at `texts` in the 16-bit one at `template`.
-fn menu_of_converted(cpu: &mut Cpu, at: u32, texts: &[Option<u16>], template: u32) -> u32 {
-    use crate::win32::user32::menu;
-    let h = menu::load_menu_indirect(cpu, &[at]).unwrap_or(0);
-    let data: Vec<u32> = texts
-        .iter()
-        .map(|t| t.map_or(0, |t| template & !0xFFFF | u32::from(t.wrapping_add(template as u16))))
-        .collect();
-    menu::set_template_data(cpu, h, &data);
-    h
+/// The far pointers to the texts at `texts` in the template at `template`,
+/// 0 for none.
+fn item_data(texts: &[Option<u16>], template: u32) -> Vec<u32> {
+    let far = |t: u16| template & !0xFFFF | u32::from(t.wrapping_add(template as u16));
+    texts.iter().map(|t| t.map_or(0, far)).collect()
 }
 
 /// USER takes a null pointer at its word here: the program ends with a
@@ -2771,8 +2801,10 @@ mod tests {
             let page = crate::win32::nls::ansi(&cpu);
             let (converted, texts) = super::super::resource::menu32_texts(page, &bytes);
             cpu.bus.guest_write_bytes(0x5000, &converted);
-            let bar = menu_of_converted(&mut cpu, 0x5000, &texts, TEMPLATE);
-            let items = crate::win32::user32::menu::items_of(&mut cpu, bar);
+            use crate::win32::user32::menu;
+            let bar = menu::load_menu_indirect(&mut cpu, &[0x5000]).unwrap();
+            menu::set_template_data(&mut cpu, bar, &item_data(&texts, TEMPLATE));
+            let items = menu::items_of(&mut cpu, bar);
             let text_at = |text: &str| {
                 let text = format!("{text}\0");
                 let at = bytes.windows(text.len()).position(|w| w == text.as_bytes());
