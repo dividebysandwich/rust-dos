@@ -1246,7 +1246,10 @@ mod engine {
                     // The head may be in any block after this one: this one
                     // is entered past its check, and none after it runs.
                     // (With the deadline too near for it, it stops itself.)
-                    Some(_) if cpu.bus.clock.icount + data.count() as u64 <= cpu.bus.clock.deadline => {
+                    Some(_)
+                        if cpu.bus.clock.icount + data.count() as u64
+                            <= cpu.bus.clock.deadline =>
+                    {
                         cpu.bus.clock.stop_after(0);
                         code = code.wrapping_add(block.fits);
                     }
