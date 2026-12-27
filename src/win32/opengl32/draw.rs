@@ -1383,7 +1383,7 @@ fn draw_in(
             && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
                 || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
                     && (!on_card || w.card.as_ref() == card_of(c))))
-            && bias_of(w.applied.depth_bias, &w.prims) == bias_of(w.applied.depth_bias, &prims)
+            && bias_of(w.applied.depth_bias, &w.prims) == bias_of(w.applied.depth_bias, prims)
     });
     let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.
