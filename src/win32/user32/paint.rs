@@ -18,11 +18,11 @@
 //! there: the display goes to the VBE mode of the screen's size at 32
 //! bits a pixel, and back to text when the last window goes.
 
-use super::message::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT};
+use super::message::{WM_ERASEBKGND, WM_MOVE, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
     SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MAXIMIZE, WS_MINIMIZE, WS_VISIBLE, Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -1773,6 +1773,7 @@ const K_REDRAW: u32 = 1;
 const K_UPDATE_RECT: u32 = 2;
 const K_UPDATE_RGN: u32 = 3;
 const K_SCROLL: u32 = 4;
+const K_SCROLLED: u32 = 5;
 
 /// The task's variables: its kind, the window, flags, the place in the
 /// list, the DC, the structure it fills, a result, the window being
@@ -2339,6 +2340,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             })
         }
         K_SCROLL => scroll_step(cpu, t),
+        K_SCROLLED => scrolled_step(cpu, t),
         _ => Next::Done(0),
     }
 }
@@ -2467,7 +2469,12 @@ pub fn pending_erase(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
 // Scrolling.
 
 /// Copy `rect` (or the DC's clip box) of the DC by (`dx`, `dy`) within
-/// `clip`: the logical rectangles it copied to and the part it uncovered.
+/// `clip`, all logical, and return the part it uncovered, in device
+/// coordinates. A pixel whose place before was covered or out of the
+/// window has no picture to copy: it keeps what it shows and is uncovered
+/// too, or what covered it would show twice. So is one in `waiting`, what
+/// is still to be painted, or one that comes from there
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
 fn scroll_bits(
     cpu: &mut Cpu,
     hdc: u32,
@@ -2475,20 +2482,40 @@ fn scroll_bits(
     dy: i32,
     rect: Option<Rect>,
     clip: Option<Rect>,
-) -> (Rect, Region) {
+    waiting: &Region,
+) -> Region {
     let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() else {
-        return (Rect::default(), Region::new());
+        return Region::new();
     };
-    let (vis, _) = gdi32::dc::effective_clip(cpu, &dc);
+    let (mut vis, origin) = gdi32::dc::effective_clip(cpu, &dc);
+    if matches!(dc.kind, gdi32::dc::DISPLAY | WINDOW) {
+        let screen = user(cpu).screen_client(DESKTOP);
+        vis = vis.and_rect(&screen.offset(-origin.0, -origin.1));
+    }
     let b = vis.bounds();
     let (l, t) = dc.to_logical(b.left, b.top);
     let (r, bt) = dc.to_logical(b.right, b.bottom);
     let whole = Rect::new(l, t, r, bt).ordered();
-    let src = rect.unwrap_or(whole);
     let clip = clip.map_or(whole, |c| c.intersect(&whole));
-    let src = src.intersect(&clip);
-    let dst = src.offset(dx, dy).intersect(&clip);
-    if !dst.is_empty() {
+    let src = rect.unwrap_or(whole).intersect(&clip);
+    let moved = src.offset(dx, dy);
+    let dst = moved.intersect(&clip);
+    // The same in device coordinates.
+    let on = |r: &Rect| dc.rect_to_device(r);
+    let by = (
+        on(&moved).left - on(&src).left,
+        on(&moved).top - on(&src).top,
+    );
+    let shown = vis.diff(waiting);
+    let copied = if dst.is_empty() {
+        Region::new()
+    } else {
+        shown
+            .and_rect(&on(&src))
+            .offset_by(by.0, by.1)
+            .and(&shown.and_rect(&on(&dst)))
+    };
+    if !copied.is_empty() {
         let from = dst.offset(-dx, -dy);
         let args = [
             hdc,
@@ -2501,10 +2528,19 @@ fn scroll_bits(
             from.top as u32,
             0x00CC_0020,
         ];
+        let kept = dc.attrs.clip.clone();
+        gdi32::dc::with(cpu, hdc, |d| d.attrs.clip = Some(copied.clone()));
         draw::bit_blt(cpu, &args);
+        gdi32::dc::with(cpu, hdc, |d| d.attrs.clip = kept);
     }
-    let uncovered = Region::from_rect(src).diff_rect(&dst);
-    (dst, uncovered)
+    let touched = |r: &Rect| {
+        if r.is_empty() {
+            Region::new()
+        } else {
+            vis.and_rect(&on(r))
+        }
+    };
+    touched(&src).or(&touched(&dst)).diff(&copied)
 }
 
 /// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect).
@@ -2517,7 +2553,8 @@ pub fn scroll_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let rect = (scroll != 0).then(|| Rect::read(cpu, scroll));
     let clip = (clip != 0).then(|| Rect::read(cpu, clip));
-    let (_, uncovered) = scroll_bits(cpu, hdc, dx as i32, dy as i32, rect, clip);
+    let none = Region::new();
+    let uncovered = scroll_bits(cpu, hdc, dx as i32, dy as i32, rect, clip, &none);
     if rgn != 0 {
         gdi32::set_region(cpu, rgn, uncovered.clone());
     }
@@ -2561,33 +2598,70 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
         rc = rc.intersect(&Rect::read(cpu, rect));
     }
     let mut uncovered = Region::new();
+    let mut moves = Vec::new();
     if !cliprc.is_empty() && (dx != 0 || dy != 0) {
+        // ScrollWindow of a program for a Windows before 3.10 copies what
+        // waits to be painted, and what was to paint moves with it.
+        let copies_waiting = boolean && before_310(cpu, hwnd);
         let state = user(cpu);
         let style = state.window(hwnd).map_or(0, |w| w.style);
-        let mut dcx = DCX_CACHE | DCX_USESTYLE;
-        if flags & SW_SCROLLCHILDREN == 0 && style & WS_CLIPCHILDREN != 0 {
-            dcx |= DCX_CLIPCHILDREN;
-        }
+        let waiting = client_update(state, hwnd).offset_by(-client.left, -client.top);
+        // Children that move take their pictures along, also with
+        // WS_CLIPCHILDREN.
+        let dcx = if flags & SW_SCROLLCHILDREN == 0 {
+            DCX_CACHE | DCX_USESTYLE
+        } else if style & WS_CLIPSIBLINGS != 0 {
+            DCX_CACHE | DCX_CLIPSIBLINGS
+        } else {
+            DCX_CACHE
+        };
         let hdc = window_dc(cpu, hwnd, dcx, None);
-        let (_, gone) = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc));
+        let none = Region::new();
+        let excluded = if copies_waiting { &none } else { &waiting };
+        uncovered = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc), excluded);
         release_dc(cpu, &[hwnd, hdc]);
-        uncovered = gone;
+        if copies_waiting {
+            uncovered = uncovered.or(&waiting.and_rect(&rc).offset_by(dx, dy));
+        }
         // What it scrolled under a window above it doesn't show there.
         let state = user(cpu);
         let scrolled = cliprc.offset(client.left, client.top);
         stale_bits_under(state, hwnd, &Region::from_rect(scrolled));
-        // What was to paint moves with what it covers.
-        if let Some(w) = state.window(hwnd) {
-            let wr = state.screen_rect(hwnd);
-            let off = (client.left - wr.left, client.top - wr.top);
-            let moving = w
-                .update
-                .and_rect(&rc.offset(off.0, off.1))
-                .offset_by(dx, dy)
-                .and_rect(&cliprc.offset(off.0, off.1));
-            if let Some(w) = state.window_mut(hwnd) {
-                w.update = w.update.or(&moving);
+        // The pictures of the children have moved with the rest: only
+        // their places are left to change. They hear of it when all the
+        // client area scrolls.
+        let under = super::input::under_cursor(state);
+        let mut changed = Vec::new();
+        if flags & SW_SCROLLCHILDREN != 0 {
+            let children = state
+                .window(hwnd)
+                .map(|w| w.children.clone())
+                .unwrap_or_default();
+            for child in children {
+                let Some(c) = state.window_mut(child) else {
+                    continue;
+                };
+                if rect == 0 || c.rect.intersect(&rc).width() > 0 {
+                    c.rect = c.rect.offset(dx, dy);
+                    c.client = c.client.offset(dx, dy);
+                    if c.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
+                        c.normal = c.rect;
+                    }
+                    changed.push(child);
+                }
             }
+        }
+        if rect == 0 {
+            moves.clone_from(&changed);
+        }
+        // The window that is under the cursor now hears of the mouse.
+        let state = user(cpu);
+        let now = super::input::under_cursor(state);
+        let over = changed
+            .iter()
+            .find(|&&c| c == now || state.is_descendant(c, now));
+        if let Some(&child) = over.or(changed.first()) {
+            super::input::window_moved(cpu, child, under, true);
         }
     }
     if flags & SW_INVALIDATE != 0 && !uncovered.is_empty() {
@@ -2610,36 +2684,39 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
     if prc != 0 {
         uncovered.bounds().write(cpu, prc);
     }
-    // The children move by SetWindowPos, then what is uncovered is
-    // erased if asked.
-    let mut moves = Vec::new();
-    if flags & SW_SCROLLCHILDREN != 0 {
-        let state = user(cpu);
-        let children = state
-            .window(hwnd)
-            .map(|w| w.children.clone())
-            .unwrap_or_default();
-        for child in children {
-            let Some(c) = state.window(child) else {
-                continue;
-            };
-            if rect == 0 || c.rect.intersect(&rc).width() > 0 {
-                moves.extend([child, (c.rect.left + dx) as u32, (c.rect.top + dy) as u32]);
-            }
-        }
-    }
     let result = if boolean { TRUE } else { kind };
     if moves.is_empty() {
         return Some(result);
     }
-    let mut vars = vec![K_SCROLL, hwnd, flags, 0, 0, 0, result, 0];
+    let mut vars = vec![K_SCROLLED, hwnd, flags, 0, 0, 0, result, 0];
     vars.extend(moves);
     task::start(cpu, TASK_PAINT, vars, 0)
 }
 
-/// ScrollWindow and ScrollWindowEx move the children. SW_ERASE sends
+/// After ScrollWindow and ScrollWindowEx: WM_MOVE to each child that they
+/// moved, and nothing else (fixtures/probe-scroll-covered). SW_ERASE sends
 /// nothing: the erase it asks for waits for BeginPaint
 /// (fixtures/probe-erase-again on Windows 98 SE).
+fn scrolled_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let at = t.var(V_AT) as usize;
+    let Some(&child) = t.vars.get(V_LIST + at) else {
+        return Next::Done(t.var(V_RESULT));
+    };
+    t.set(V_AT, at as u32 + 1);
+    let client = user(cpu)
+        .window(child)
+        .map(|w| w.client)
+        .unwrap_or_default();
+    let place = super::make_long(client.left, client.top);
+    Next::call(
+        address_of(cpu, "SendMessageA"),
+        &[child, WM_MOVE, 0, place],
+        1,
+    )
+}
+
+/// The step of a scroll in a state of an older version, which moved the
+/// children with SetWindowPos.
 fn scroll_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let at = t.var(V_AT) as usize;
     if let Some(m) = t
@@ -4600,6 +4677,56 @@ mod tests {
                 assert!(w.update.is_empty());
                 assert_eq!(w.paint, if h == top { kept } else { PAINT_DELAYED_ERASE });
             }
+        }
+    }
+
+    /// ScrollWindow by 20 across, with the rectangle 20 20 130 100 and the
+    /// clip rectangle 30 10 140 90, of a window that has 60 50 120 100 to
+    /// paint. In a program for a Windows before 3.10 all of that is to
+    /// paint 20 further too, past the clip rectangle's bottom; in others
+    /// only what the clip rectangle lets through
+    /// (fixtures/probe-scroll-covered on Windows 98 SE).
+    #[test]
+    fn what_waits_scrolls_past_the_clip_only_before_windows_310() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let all = Rect::new(0, 0, 160, 120);
+        let hwnd = user(&mut cpu)
+            .new_window(Window {
+                style: WS_VISIBLE,
+                parent: DESKTOP,
+                rect: all,
+                client: all,
+                tid: 7,
+                ..Window::default()
+            })
+            .expect("a window");
+        let state = user(&mut cpu);
+        state.window_mut(DESKTOP).unwrap().children.push(hwnd);
+        let (rect, clip) = (0x1000, 0x1010);
+        Rect::new(20, 20, 130, 100).write(&mut cpu, rect);
+        Rect::new(30, 10, 140, 90).write(&mut cpu, clip);
+        for (expected_version, moved) in [(0x0300, true), (0x030A, false), (0x0400, false)] {
+            let win16 = &mut cpu.bus.win32.win16;
+            win16.modules = vec![crate::win16::Module16 {
+                handle: 5,
+                expected_version,
+                ..Default::default()
+            }];
+            win16.tasks = vec![crate::win16::Task16 {
+                tid: 7,
+                module: 5,
+                ..Default::default()
+            }];
+            let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
+            user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
+            scroll_window(&mut cpu, &[hwnd, 20, 0, rect, clip]);
+            let update = &user(&mut cpu).window(hwnd).unwrap().update;
+            let to_paint = |x, y| !update.and_rect(&Rect::sized(x, y, 1, 1)).is_empty();
+            assert!(to_paint(135, 60), "{expected_version:#x}");
+            assert_eq!(to_paint(135, 95), moved, "{expected_version:#x}");
+            assert!(to_paint(100, 95), "{expected_version:#x}");
+            assert!(!to_paint(50, 60), "{expected_version:#x}");
         }
     }
 

@@ -1,0 +1,301 @@
+//! ScrollWindow and what it can't copy: what a window above covers, and
+//! what still waits to be painted, isn't copied but left to paint, and
+//! the children move with their pictures and paint nothing. Windows 98 SE
+//! does so (fixtures/probe-scroll-covered). The map of Battleground:
+//! Ardennes kept copies of its floating toolbar as it scrolled, and so did
+//! the scenes of Das Geheimnis der Ringe (#4196). The programs are PE
+//! files made with rust-dos-pe's builder, their code assembled with iced.
+//! The exit code has a bit for each check that passes.
+
+use iced_x86::code_asm::*;
+use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+
+const BASE: u32 = 0x40_0000;
+
+const IMPORTS: &[(&str, &[&str])] = &[
+    ("KERNEL32.DLL", &["ExitProcess"]),
+    (
+        "USER32.DLL",
+        &[
+            "RegisterClassA",
+            "CreateWindowExA",
+            "DefWindowProcA",
+            "ValidateRect",
+            "InvalidateRect",
+            "GetDC",
+            "ScrollWindow",
+            "GetUpdateRgn",
+            "GetUpdateRect",
+            "GetWindowRect",
+        ],
+    ),
+    (
+        "GDI32.DLL",
+        &[
+            "PatBlt",
+            "SetPixel",
+            "GetPixel",
+            "CreateRectRgn",
+            "PtInRegion",
+        ],
+    ),
+];
+
+const WS_POPUP: u32 = 0x8000_0000;
+const WS_CHILD: u32 = 0x4000_0000;
+const WS_VISIBLE: u32 = 0x1000_0000;
+const WHITENESS: u32 = 0x00FF_0062;
+const BLACKNESS: u32 = 0x0000_0042;
+const WHITE: u32 = 0x00FF_FFFF;
+const BLACK: u32 = 0;
+const RED: u32 = 0xFF;
+
+/// The data: the class and its name, a rectangle, the handles, and how
+/// often a window got WM_MOVE and WM_WINDOWPOSCHANGING.
+const CLASS: u32 = 0x00;
+const NAME: u32 = 0x30;
+const RECT: u32 = 0x40;
+const TOP: u32 = 0x50;
+const OTHER: u32 = 0x54;
+const TOP_DC: u32 = 0x58;
+const OTHER_DC: u32 = 0x5C;
+const REGION: u32 = 0x60;
+const MOVES: u32 = 0x64;
+const PLACINGS: u32 = 0x68;
+
+/// An argument of a call: a number, or a variable's value.
+#[derive(Clone, Copy)]
+enum Arg {
+    N(i32),
+    Var(u32),
+    At(u32),
+}
+use Arg::{At, N, Var};
+
+struct Guest {
+    a: CodeAssembler,
+    iat: Vec<u32>,
+    data: u32,
+}
+
+impl Guest {
+    fn import(&self, name: &str) -> AsmMemoryOperand {
+        let mut names = IMPORTS.iter().flat_map(|(_, names)| names.iter());
+        dword_ptr(self.iat[names.position(|n| *n == name).unwrap()] as u64)
+    }
+
+    fn var(&self, offset: u32) -> AsmMemoryOperand {
+        dword_ptr((self.data + offset) as u64)
+    }
+
+    fn call(&mut self, name: &str, args: &[Arg]) {
+        for &arg in args.iter().rev() {
+            match arg {
+                N(v) => self.a.push(v),
+                Var(o) => self.a.push(self.var(o)),
+                At(o) => self.a.push((self.data + o) as i32),
+            }
+            .unwrap();
+        }
+        self.a.call(self.import(name)).unwrap();
+    }
+
+    fn keep(&mut self, offset: u32) {
+        self.a.mov(self.var(offset), eax).unwrap();
+    }
+
+    /// Set `bit` if the last call's result is `value`.
+    fn check(&mut self, bit: u32, value: u32) {
+        let mut no = self.a.create_label();
+        self.a.cmp(eax, value as i32).unwrap();
+        self.a.jne(no).unwrap();
+        self.a.or(ebx, 1 << bit).unwrap();
+        self.a.set_label(&mut no).unwrap();
+        self.a.nop().unwrap();
+    }
+
+    fn pixel(&mut self, bit: u32, x: i32, y: i32, color: u32) {
+        self.call("GetPixel", &[Var(TOP_DC), N(x), N(y)]);
+        self.check(bit, color);
+    }
+
+    fn to_paint(&mut self, bit: u32, x: i32, y: i32, expected: bool) {
+        self.call("PtInRegion", &[Var(REGION), N(x), N(y)]);
+        self.check(bit, expected as u32);
+    }
+
+    /// A window filled with one colour that has nothing to paint, and its
+    /// DC.
+    fn window(&mut self, style: u32, place: [i32; 4], parent: Arg, to: [u32; 2], fill: u32) {
+        let [x, y, w, h] = place;
+        let style = N((style | WS_VISIBLE) as i32);
+        let (none, name) = (N(0), At(NAME));
+        let args = [
+            none,
+            name,
+            none,
+            style,
+            N(x),
+            N(y),
+            N(w),
+            N(h),
+            parent,
+            none,
+            none,
+            none,
+        ];
+        self.call("CreateWindowExA", &args);
+        self.keep(to[0]);
+        self.call("ValidateRect", &[Var(to[0]), none]);
+        self.call("GetDC", &[Var(to[0])]);
+        self.keep(to[1]);
+        let fill = N(fill as i32);
+        self.call("PatBlt", &[Var(to[1]), none, none, N(w), N(h), fill]);
+    }
+
+    fn scroll(&mut self, by: i32) {
+        self.call("ScrollWindow", &[Var(TOP), N(by), N(0), N(0), N(0)]);
+        self.call("CreateRectRgn", &[N(0), N(0), N(0), N(0)]);
+        self.keep(REGION);
+        self.call("GetUpdateRgn", &[Var(TOP), Var(REGION), N(0)]);
+    }
+}
+
+/// The errorlevel of a program with a white popup of 200 by 100 pixels at
+/// the desktop's corner, and then `body`.
+fn run(name: &str, body: impl Fn(&mut Guest)) -> u8 {
+    let mut data = vec![0u8; 0x100];
+    data[NAME as usize..][..7].copy_from_slice(b"SCROLL\0");
+    let mut b = Builder::exe(BASE);
+    let lists: Vec<(&str, Vec<Imp>)> = IMPORTS
+        .iter()
+        .map(|(dll, names)| (*dll, names.iter().map(|n| Imp::Name(n)).collect()))
+        .collect();
+    let lists: Vec<(&str, &[Imp])> = lists.iter().map(|(dll, l)| (*dll, &l[..])).collect();
+    let iat = b.imports(&lists).concat();
+    let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    let at = BASE + b.section(".data", &data, flags);
+    let code_rva = b.next_rva();
+    let a = CodeAssembler::new(32).unwrap();
+    let mut g = Guest { a, iat, data: at };
+    let mut start = g.a.create_label();
+    g.a.call(start).unwrap();
+    // The window procedure.
+    for (message, count) in [(0x0003, MOVES), (0x0046, PLACINGS)] {
+        let mut other = g.a.create_label();
+        g.a.cmp(dword_ptr(esp + 8), message).unwrap();
+        g.a.jne(other).unwrap();
+        g.a.inc(g.var(count)).unwrap();
+        g.a.set_label(&mut other).unwrap();
+        g.a.nop().unwrap();
+    }
+    g.a.jmp(g.import("DefWindowProcA")).unwrap();
+    g.a.set_label(&mut start).unwrap();
+    g.a.pop(eax).unwrap();
+    g.keep(CLASS + 4);
+    g.a.mov(g.var(CLASS + 16), BASE as i32).unwrap();
+    g.a.mov(g.var(CLASS + 36), (at + NAME) as i32).unwrap();
+    g.a.xor(ebx, ebx).unwrap();
+    g.call("RegisterClassA", &[At(CLASS)]);
+    let place = [0, 0, 200, 100];
+    g.window(WS_POPUP, place, N(0), [TOP, TOP_DC], WHITENESS);
+    body(&mut g);
+    g.a.push(ebx).unwrap();
+    g.a.call(g.import("ExitProcess")).unwrap();
+    let code = g.a.assemble((BASE + code_rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.entry(code_rva);
+
+    let dir = PathBuf::from(format!("target/test_win32_scroll_{name}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), b.build()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            return cpu.errorlevel;
+        }
+    }
+    panic!("the program didn't end");
+}
+
+/// A black popup covers 100 to 140 across, 20 to 60 down. Scrolled left by
+/// 30, the window has no picture for 70 to 100 there: what was at 100 to
+/// 130 is under the popup.
+#[test]
+fn a_window_above_is_not_copied() {
+    let bits = run("covered", |g| {
+        let place = [100, 20, 40, 40];
+        g.window(WS_POPUP, place, N(0), [OTHER, OTHER_DC], BLACKNESS);
+        g.call("SetPixel", &[Var(TOP_DC), N(60), N(30), N(RED as i32)]);
+        g.scroll(-30);
+        g.pixel(0, 85, 30, WHITE);
+        g.pixel(1, 30, 30, RED);
+        g.to_paint(2, 85, 30, true);
+        g.to_paint(3, 185, 30, true);
+        g.to_paint(4, 60, 30, false);
+        g.to_paint(5, 85, 80, false);
+    });
+    assert_eq!(bits, 0b11_1111, "{bits:#08b}");
+}
+
+/// A black child at 50 to 90 across goes to 70 to 110 with its picture. It
+/// gets WM_MOVE and no WM_WINDOWPOSCHANGING, and neither it nor its parent
+/// has anything to paint there.
+#[test]
+fn a_child_moves_with_its_picture() {
+    let bits = run("child", |g| {
+        let place = [50, 20, 40, 40];
+        g.window(WS_CHILD, place, Var(TOP), [OTHER, OTHER_DC], BLACKNESS);
+        for count in [MOVES, PLACINGS] {
+            g.a.mov(g.var(count), 0).unwrap();
+        }
+        g.scroll(20);
+        g.pixel(0, 100, 30, BLACK);
+        g.pixel(1, 60, 30, WHITE);
+        g.to_paint(2, 100, 30, false);
+        g.to_paint(3, 10, 30, true);
+        g.call("GetUpdateRect", &[Var(OTHER), N(0), N(0)]);
+        g.check(4, 0);
+        g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
+        g.a.mov(eax, g.var(RECT)).unwrap();
+        g.check(5, 70);
+        g.a.mov(eax, g.var(MOVES)).unwrap();
+        g.check(6, 1);
+        g.a.mov(eax, g.var(PLACINGS)).unwrap();
+        g.check(7, 0);
+    });
+    assert_eq!(bits, 0xFF, "{bits:#010b}");
+}
+
+/// What waits to be painted, 50 to 100 across, isn't copied, and where it
+/// would go waits too.
+#[test]
+fn what_waits_to_be_painted_is_not_copied() {
+    let bits = run("waiting", |g| {
+        for x in [60, 110] {
+            g.call("SetPixel", &[Var(TOP_DC), N(x), N(50), N(RED as i32)]);
+        }
+        for (i, v) in [50, 40, 100, 80].into_iter().enumerate() {
+            g.a.mov(g.var(RECT + 4 * i as u32), v).unwrap();
+        }
+        g.call("InvalidateRect", &[Var(TOP), At(RECT), N(0)]);
+        g.scroll(20);
+        g.pixel(0, 80, 50, WHITE);
+        g.pixel(1, 130, 50, RED);
+        g.to_paint(2, 60, 50, true);
+        g.to_paint(3, 110, 50, true);
+        g.to_paint(4, 130, 50, false);
+    });
+    assert_eq!(bits, 0b1_1111, "{bits:#07b}");
+}
