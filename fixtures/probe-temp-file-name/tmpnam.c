@@ -55,6 +55,8 @@ static void each_open(const char *title, const char *name)
             CREATE_NEW);
     open_as("OPEN_EXISTING read, share 0", name, GENERIC_READ, 0, OPEN_EXISTING);
     open_as("OPEN_EXISTING read, share 3", name, GENERIC_READ, 3, OPEN_EXISTING);
+    open_as("OPEN_EXISTING no access, share 0", name, 0, 0, OPEN_EXISTING);
+    open_as("OPEN_EXISTING no access, share 3", name, 0, 3, OPEN_EXISTING);
     open_as("OPEN_EXISTING write, share 0", name, GENERIC_WRITE, 0, OPEN_EXISTING);
     open_as("OPEN_EXISTING read-write, share 3", name, GENERIC_READ | GENERIC_WRITE, 3,
             OPEN_EXISTING);
@@ -64,6 +66,26 @@ static void each_open(const char *title, const char *name)
     open_as("CREATE_ALWAYS read, share 0", name, GENERIC_READ, 0, CREATE_ALWAYS);
     open_as("CREATE_ALWAYS read, share 3", name, GENERIC_READ, 3, CREATE_ALWAYS);
     open_as("CREATE_ALWAYS write, share 0", name, GENERIC_WRITE, 0, CREATE_ALWAYS);
+}
+
+/* _lcreat and OpenFile with OF_CREATE of `name`, which empty it. */
+static void old_creates(const char *name)
+{
+    OFSTRUCT of;
+    HFILE h;
+    DWORD e;
+    SetLastError(0xBEEF);
+    h = _lcreat(name, 0);
+    e = GetLastError();
+    put("  _lcreat: %s err %u\r\n", h == HFILE_ERROR ? "fails" : "opens", e);
+    if (h != HFILE_ERROR)
+        _lclose(h);
+    SetLastError(0xBEEF);
+    h = OpenFile(name, &of, OF_CREATE | OF_WRITE);
+    e = GetLastError();
+    put("  OpenFile OF_CREATE: %s err %u\r\n", h == HFILE_ERROR ? "fails" : "opens", e);
+    if (h != HFILE_ERROR)
+        _lclose(h);
 }
 
 /* _lopen and OpenFile of `name`, whose sharing modes include one that
@@ -124,6 +146,8 @@ static void create_files(void)
         h = CreateFileA(DIR "\\A.TMP", holds[i].access, holds[i].share, 0, OPEN_EXISTING, 0, 0);
         put("A.TMP opened %d\r\n", h != INVALID_HANDLE_VALUE);
         each_open(holds[i].title, DIR "\\A.TMP");
+        old_opens(DIR "\\A.TMP");
+        old_creates(DIR "\\A.TMP");
         CloseHandle(h);
     }
     SetFileAttributesA(DIR "\\A.TMP", FILE_ATTRIBUTE_READONLY);
@@ -131,6 +155,8 @@ static void create_files(void)
     h = CreateFileA(DIR "\\A.TMP", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
     put("A.TMP opened %d\r\n", h != INVALID_HANDLE_VALUE);
     each_open("read-only, held open for reading, share 0", DIR "\\A.TMP");
+    old_opens(DIR "\\A.TMP");
+    old_creates(DIR "\\A.TMP");
     CloseHandle(h);
     SetFileAttributesA(DIR "\\A.TMP", FILE_ATTRIBUTE_NORMAL);
     CreateDirectoryA(DIR "\\D.TMP", 0);
@@ -142,6 +168,35 @@ static void create_files(void)
     put("D.DLL loaded %d\r\n", dll != 0);
     each_open("a loaded DLL's file", "C:\\TMPNAM\\D.DLL");
     old_opens("C:\\TMPNAM\\D.DLL");
+}
+
+/* A loaded DLL's file that is read-only, and SetFileAttributesA of a file
+   that is open. */
+static void read_only_module(void)
+{
+    static const char name[] = "C:\\TMPNAM\\D2.DLL";
+    HANDLE h;
+    HMODULE dll;
+    BOOL ok;
+
+    /* D.DLL has the same address and can't move. */
+    FreeLibrary(GetModuleHandleA("D.DLL"));
+    SetFileAttributesA(name, FILE_ATTRIBUTE_READONLY);
+    SetLastError(0xBEEF);
+    dll = LoadLibraryA(name);
+    put("D2.DLL, read-only, loaded %d err %u\r\n", dll != 0, GetLastError());
+    each_open("a loaded DLL's file, read-only", name);
+    old_opens(name);
+    old_creates(name);
+    SetLastError(0xBEEF);
+    ok = CopyFileA("C:\\TMPNAM\\D.DLL", name, FALSE);
+    put("  CopyFileA onto it: %s err %u\r\n", ok ? "copies" : "fails", GetLastError());
+    h = CreateFileA(DIR "\\C.TMP", GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0);
+    SetLastError(0xBEEF);
+    ok = SetFileAttributesA(DIR "\\C.TMP", FILE_ATTRIBUTE_READONLY);
+    put("SetFileAttributesA of a file held open for writing, share 0: %d err %u\r\n", ok,
+        GetLastError());
+    CloseHandle(h);
 }
 
 /* CopyFileA onto B.TMP, logged with its error. */
@@ -161,6 +216,7 @@ static void others(void)
 {
     HANDLE h;
     HMODULE dll;
+    DWORD w;
 
     /* Windows 98 doesn't load D.DLL as data, so a DLL of its own is used
        as well. */
@@ -173,7 +229,9 @@ static void others(void)
     dll = LoadLibraryExA("C:\\TMPNAM\\E.DLL", 0, LOAD_LIBRARY_AS_DATAFILE);
     put("E.DLL loaded as data %d err %u\r\n", dll != 0, GetLastError());
     each_open("the file of a DLL loaded as data", "C:\\TMPNAM\\E.DLL");
-    CloseHandle(CreateFileA(DIR "\\S.TMP", GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0));
+    h = CreateFileA(DIR "\\S.TMP", GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0);
+    WriteFile(h, "some data", 9, &w, 0);
+    CloseHandle(h);
     CloseHandle(CreateFileA(DIR "\\B.TMP", GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0));
     copy_onto("that is closed");
     DeleteFileA(DIR "\\B.TMP");
@@ -292,6 +350,7 @@ void WINAPI start(void)
     CreateDirectoryA(DIR, 0);
     create_files();
     others();
+    read_only_module();
     given();
     names("HLD", 1);
     names("CLO", 0);

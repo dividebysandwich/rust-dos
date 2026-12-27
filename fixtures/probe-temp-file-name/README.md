@@ -12,12 +12,14 @@ closed or in use, and whether GetTempFileNameA goes past such files.
   sharing modes, with the last error set to 48879 before each call. The
   file is closed, held open in three ways, read-only, read-only and held
   open, a directory, the running program's own, and that of a DLL the
-  program has loaded (`d.c`). For the last two it also calls `_lopen` and
-  OpenFile.
+  program has loaded (`d.c`), also read-only (`D2.DLL`, a copy). For the
+  files in use it also calls `_lopen` and OpenFile, and for the held and
+  the read-only ones `_lcreat` and OpenFile with OF_CREATE.
 - The same opens of the file of a DLL loaded as data alone
   (LOAD_LIBRARY_AS_DATAFILE), a copy of Windows' VERSION.DLL.
 - CopyFileA onto a file that isn't there, closed, or held open, and onto
-  a read-only file, closed or held open.
+  a read-only file, closed or held open. SetFileAttributesA of a file
+  that is held open.
 - GetTempFileNameA with a number whose file is held open, and in a folder
   that isn't there.
 - GetTempFileNameA with 0, 300 times in a row, with each file held open
@@ -58,17 +60,19 @@ to the next, and so does the count of calls in one tick.
 - A read-only file can't be opened for writing or emptied: 5
   (ERROR_ACCESS_DENIED), also while it is open without sharing. Opens
   that only read it then fail with 32 (ERROR_SHARING_VIOLATION).
-- The file of a running program or a loaded DLL opens for reading when
-  the open shares reading, and otherwise fails with 32. `_lopen` and
-  OpenFile open it for reading in compatibility mode, and `_lopen` fails
-  with 32 to write to it. A DLL loaded as data counts too.
+- The file of a running program or a loaded DLL opens for reading, or with
+  no access asked for, when the open shares reading, and otherwise fails
+  with 32. `_lopen` and OpenFile open it for reading in compatibility
+  mode, and `_lopen` fails with 32 to write to it, or with 5 when it is
+  read-only. A DLL loaded as data counts too.
 - CopyFileA fails with 5 onto a read-only file, open or not, and with 32
   onto another file that is held open without sharing. When it succeeds,
-  it sets the last error to 0.
+  it sets the last error to 0. `_lcreat` of a file that was there sets it
+  to 183 (ERROR_ALREADY_EXISTS).
 - CREATE_NEW and TRUNCATE_EXISTING leave the last error as it was when
   they succeed.
-- GetTempFileNameA with 0 never failed. Of the 299 calls after the first,
-  299 gave the number after the one before with the files held open, and
-  298 with the files closed. It went past all 400 files made ahead of it.
+- GetTempFileNameA with 0 never failed. Each of the 299 calls after the
+  first gave the number after the one before, with the files open or
+  closed, and it went past all 400 files made ahead of it.
 - On rust-dos before the fix (main at 35bc2a364), 295 of the 300 calls
   with the files held open failed.
