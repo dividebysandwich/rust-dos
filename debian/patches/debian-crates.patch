@@ -6,12 +6,12 @@ Description: Take crates that this build doesn't use out of the manifests
  It also lets if-addrs be 0.15, which has all that rust-dos uses.
 Author: Igor Savin <iselwin@gmail.com>
 Forwarded: not-needed
-Last-Update: 2026-12-24
+Last-Update: 2026-12-27
 ---
 diff -ru a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-12-24 20:23:00.305893940 +0200
-+++ b/Cargo.toml	2026-12-24 20:23:00.355893940 +0200
-@@ -167,15 +167,9 @@
+--- a/Cargo.toml	2026-12-27 19:49:11.212875747 +0200
++++ b/Cargo.toml	2026-12-27 19:49:11.222875742 +0200
+@@ -164,15 +164,9 @@
  sha1 = "0.10"
  # Compressed audio tracks of CD images (Ogg Vorbis, FLAC, MP3).
  symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "wav", "pcm"], optional = true }
@@ -27,7 +27,7 @@ diff -ru a/Cargo.toml b/Cargo.toml
  
  # The window, the sound device and the debug server of the rust-dos program,
  # which the browser build (web/) has in JavaScript instead.
-@@ -187,9 +181,7 @@
+@@ -184,9 +178,7 @@
  tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
  # This computer's own addresses, which programs in the machine reach only
  # with hostaccess (src/net/outgoing.rs).
@@ -38,8 +38,8 @@ diff -ru a/Cargo.toml b/Cargo.toml
  # Random tokens, secrets and network addresses (src/net).
  getrandom = "0.4"
  # The TCP of the network card's router to the internet (src/net/nat).
-@@ -201,27 +193,6 @@
- # libretro core leaves to the frontend.
+@@ -198,27 +190,6 @@
+ # libretro core leaves to the frontend, and to the almanac.
  ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
  
 -# The 3D view of the picture (src/display/stage): Blender scenes exported
@@ -66,7 +66,7 @@ diff -ru a/Cargo.toml b/Cargo.toml
  # The dynamic recompiler's code generator and its executable memory
  # (src/dynrec).
  [target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
-@@ -233,23 +204,8 @@
+@@ -230,23 +201,8 @@
  [target.'cfg(unix)'.dependencies]
  libc = "0.2"
  
@@ -90,7 +90,7 @@ diff -ru a/Cargo.toml b/Cargo.toml
 +default = ["distro"]
  # The rust-dos program: its window and sound device, its debug server
  # and its connection to RetroAchievements.
- sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
+ sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "almanac"]
 @@ -271,7 +227,7 @@
  # for distributions with musl, such as Alpine: with glibc, its crate isn't
  # compiled. The check for a newer version is off by default in this build
@@ -221,8 +221,8 @@ diff -ru a/Cargo.toml b/Cargo.toml
  name = "cpu"
  path = "tests/cpu/main.rs"
 diff -ru a/crates/runlock/Cargo.toml b/crates/runlock/Cargo.toml
---- a/crates/runlock/Cargo.toml	2026-12-24 20:23:00.305893940 +0200
-+++ b/crates/runlock/Cargo.toml	2026-12-24 20:23:00.355893940 +0200
+--- a/crates/runlock/Cargo.toml	2026-12-27 19:49:11.212875747 +0200
++++ b/crates/runlock/Cargo.toml	2026-12-27 19:49:11.222875742 +0200
 @@ -16,9 +16,6 @@
  
  # The wrapper's job object, which ends the wrapped command's children
