@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn a_machine_that_misses_pictures_goes_on_losing_time() {
         let lost = |frames: u32| {
-            let takes = |frame: u32| MS * if frame % 2 == 0 { 20 } else { 12 };
+            let takes = |frame: u32| MS * if frame.is_multiple_of(2) { 20 } else { 12 };
             play(Some(FRAME), frames, takes).1
         };
         let (once, twice) = (lost(2400), lost(4800));
