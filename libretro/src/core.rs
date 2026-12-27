@@ -562,8 +562,10 @@ impl Core {
         let fill = crate::sound_fill().filter(|_| runs);
         // Nor does it run any slower while it waits for the host's disk.
         let blocked = self.m.pacer.take_blocked();
-        let since = self.last_frame.map(|(start, _)| (frame_start - start).saturating_sub(blocked));
-        let late = since.and_then(|since| self.lag.frame(since, fill));
+        let late = self.last_frame.and_then(|(start, times)| {
+            let since = (frame_start - start).saturating_sub(blocked);
+            self.lag.frame(since, times.wall.saturating_sub(blocked), fill)
+        });
         self.m.pacer.set_frontend_lag(late, self.lag.lost());
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
