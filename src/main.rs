@@ -707,10 +707,13 @@ fn main() -> Result<ExitCode, String> {
     // The settings the window, the sound and the headset were opened with,
     // which a game's profile can't change (`hardware::restart_settings`).
     let started = settings.clone();
+    // Whether there is a gamepad, as each frame finds it, and until the
+    // first one, SDL: a game named on the command line starts before it.
+    let mut pad_connected = controller_subsystem
+        .as_ref()
+        .is_some_and(|pads| pads.has_gamepad());
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
-    // Whether there is a gamepad, as each frame finds it.
-    let mut pad_connected = false;
     macro_rules! host {
         () => {
             MainHost {

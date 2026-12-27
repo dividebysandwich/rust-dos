@@ -319,6 +319,19 @@ impl PadEditor {
         self.leaving = false;
     }
 
+    /// Of the almanac's mapping, once every row is cleared, take the lines
+    /// that have no row too (the mouse's speeds and its wheel). Kept as the
+    /// player's own, they would hold off any other mapping of the
+    /// almanac's, and nothing here shows them.
+    fn drop_rowless(&mut self) {
+        let has_row = |(key, _): &(String, String)| {
+            INPUTS.contains(&key.as_str()) || key.starts_with("wheel_")
+        };
+        if self.almanac && !self.lines.iter().any(has_row) {
+            self.lines.clear();
+        }
+    }
+
     /// The lines are in the profile now.
     pub fn saved(&mut self) {
         self.saved = self.lines.clone();
@@ -597,6 +610,7 @@ impl ConfigUi {
         let Some(editor) = &mut self.pad_editor else {
             return;
         };
+        editor.drop_rowless();
         match host.save_game_pad(&editor.id, editor.lines()) {
             Ok(path) => {
                 editor.saved();

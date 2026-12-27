@@ -547,8 +547,7 @@ pub fn prepare_with_launcher(
         warnings.push(warning.to_string());
     }
     let boot_images = boots_of(&own);
-    let imported = own.game_source.is_some() || own.game_checked.is_some();
-    let came_with = imported || kept_profiles(dir).is_some();
+    let came_with = came_with(&own, dir);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -719,6 +718,13 @@ fn kept_profiles(dir: &Path) -> Option<(PathBuf, Vec<MountSpec>)> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     let kept = kept.as_ref().filter(|kept| kept.are_in(dir))?;
     Some((kept.root.clone(), kept.allowed.clone()))
+}
+
+/// Whether the profile read as `own`, in the folder `dir`, came with a
+/// game: it was made from a package or another configuration, or is beside
+/// a configuration that isn't the user's own (`keep_profiles_to`).
+pub(crate) fn came_with(own: &config::Config, dir: &Path) -> bool {
+    own.game_source.is_some() || own.game_checked.is_some() || kept_profiles(dir).is_some()
 }
 
 /// The drives of the profile `text`, and the images it boots.
@@ -2713,8 +2719,15 @@ mod tests {
                     [autoexec]\nC:\nA\n";
         let whole = text.replace("C=../DOS", "C=../../outside");
         assert_eq!(start(text).unwrap().drives.len(), 2, "the user's own");
+        // Whose gamepad mapping goes with a report, unlike a download's.
+        let imported = || {
+            let pad = crate::almanac::OwnPad::of_profile("[gamepad]\nx=space\n", &games);
+            pad.unwrap().imported
+        };
+        assert!(!imported());
 
         keep_profiles_to(Some((root.clone(), games.clone())));
+        assert!(imported());
         let kept = start(text).unwrap();
         assert_eq!(kept.drives.len(), 1, "{:?}", kept.drives);
         let told = |w: &String| w.contains("drive E") && w.contains("--config rust-dos.conf");

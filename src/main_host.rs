@@ -1806,9 +1806,9 @@ impl Host for MainHost<'_, '_> {
         if let Some(game) = self.game.as_ref() {
             program.name = game.name.clone();
             let profile = self.game_profile(&game.id).ok();
-            if let Some((text, _)) = profile {
+            if let Some((text, dir)) = profile {
                 program.about = Some(rust_dos::almanac::About::of_profile(&text));
-                program.pad = rust_dos::almanac::OwnPad::of_profile(&text);
+                program.pad = rust_dos::almanac::OwnPad::of_profile(&text, &dir);
             }
         }
         Some(program)
@@ -1860,7 +1860,7 @@ impl Host for MainHost<'_, '_> {
             return Ok(None);
         };
         let (text, dir) = self.game_profile(&id)?;
-        if rust_dos::almanac::OwnPad::of_profile(&text).is_some() {
+        if rust_dos::almanac::OwnPad::of_profile(&text, &dir).is_some() {
             return Ok(Some(
                 "its profile keeps its own gamepad mapping".to_string(),
             ));

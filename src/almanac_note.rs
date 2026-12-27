@@ -358,9 +358,11 @@ impl Note {
     /// Take the almanac's gamepad mapping out of the profile at `path`: the
     /// player has made another, or wants none.
     pub fn drop_pad(path: &Path) -> Result<(), String> {
+        let bytes = crate::hostfs::read(path)
+            .map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
         // One in code page 437 can't have one (`into_profile`'s callers
         // write UTF-8).
-        let Ok(text) = std::fs::read_to_string(path) else {
+        let Ok(text) = String::from_utf8(bytes) else {
             return Ok(());
         };
         let mut note = Note::of_profile(&text);
@@ -511,6 +513,14 @@ impl Note {
     /// The almanac doesn't know the program.
     pub fn unknown(&mut self, today: NaiveDate) {
         self.unknown_until = Some(today + chrono::Duration::days(UNKNOWN_DAYS));
+        self.pad_later = false;
+    }
+
+    /// Whether a mapping that waited for a gamepad (`pad_later`) is to be
+    /// asked about now, with one there if `connected`: also on a day that
+    /// is `quiet` for the settings, but not after "Never for this game".
+    pub fn pad_waits(&self, connected: bool) -> bool {
+        self.pad_later && connected && !self.never
     }
 }
 
@@ -680,6 +690,17 @@ mod tests {
             Note::of_profile(&std::fs::read_to_string(&path).unwrap()),
             note
         );
+
+        // One in the libretro frontend's folder, which `std::fs` can't
+        // open, and one that isn't there.
+        let dir = crate::hostfs::tests::mapped("almanac-note-pad");
+        let path = Path::new("mem://probe.conf");
+        crate::hostfs::write(path, &text).unwrap();
+        Note::drop_pad(path).unwrap();
+        let left = std::fs::read_to_string(dir.join("probe.conf")).unwrap();
+        assert_eq!(Note::of_profile(&left), note);
+        assert!(Note::drop_pad(Path::new("mem://gone.conf")).is_err());
+        crate::hostfs::set_backend(None);
     }
 
     /// Writing the almanac's settings into a profile allows none of the
@@ -782,6 +803,24 @@ mod tests {
             ..Note::default()
         };
         assert!(note.quiet(day("2036-01-01")));
+    }
+
+    /// A mapping that waited for a gamepad is asked about once there is
+    /// one, though the almanac knew nothing else of the program, unless
+    /// the player wants no question about it.
+    #[test]
+    fn a_mapping_waits_for_a_gamepad() {
+        let today = day("2026-12-24");
+        let mut note = Note::default();
+        note.unknown(today);
+        assert!(!note.pad_waits(true));
+        note.pad_later = true;
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ngamepad=later\n"), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        assert!(note.quiet(today) && note.pad_waits(true) && !note.pad_waits(false));
+        note.never = true;
+        assert!(!note.pad_waits(true));
     }
 
     /// A package's own note says nothing but that it has one: its "never"

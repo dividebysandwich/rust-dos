@@ -106,10 +106,11 @@ impl ConfigUi {
             texts.iter().flat_map(line).collect()
         };
         let game = format!("{} ({})", asked.game, asked.source);
-        let head = texts(&[
-            ("Almanac entry found, apply settings?", draw::BRIGHT, None),
-            (&game, draw::TEXT, None),
-        ]);
+        let ask = match asked.changes.is_empty() {
+            true => "Almanac entry found, use its gamepad mapping?",
+            false => "Almanac entry found, apply settings?",
+        };
+        let head = texts(&[(ask, draw::BRIGHT, None), (&game, draw::TEXT, None)]);
         let apply = match asked.profile {
             true => "Apply, and keep them in the game's profile",
             false => "Apply for this program",
