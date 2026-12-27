@@ -4,6 +4,7 @@
 pub const DOWNLOADS: bool = cfg!(all(feature = "downloads", not(target_arch = "wasm32")));
 
 pub mod almanac;
+pub mod almanac_lookup;
 pub mod almanac_note;
 pub mod achievements;
 pub mod apm;
