@@ -150,15 +150,15 @@ const RATES: [(u32, u32); 8] = [
 fn sequence(region: &[u8]) -> Option<(Mpeg1PictureParams, u8)> {
     let h = Mpeg2SequenceHeader::parse(region).ok()?;
     let raster = |zz: [u8; 64]| QuantiserMatrixPayload { bytes: zz }.to_matrix();
-    let params = Mpeg1PictureParams {
-        width: h.width as usize,
-        height: h.height as usize,
-        intra_quant: h
-            .intra_quant
-            .map(raster)
-            .unwrap_or(oxideav_mpeg12video::dequantize::DEFAULT_INTRA_QUANT),
-        non_intra_quant: h.non_intra_quant.map(raster).unwrap_or([[16; 8]; 8]),
-    };
+    let intra = h
+        .intra_quant
+        .map(raster)
+        .unwrap_or(oxideav_mpeg12video::dequantize::DEFAULT_INTRA_QUANT);
+    let params = Mpeg1PictureParams::default()
+        .with_width(h.width as usize)
+        .with_height(h.height as usize)
+        .with_intra_quant(intra)
+        .with_non_intra_quant(h.non_intra_quant.map(raster).unwrap_or([[16; 8]; 8]));
     Some((params, h.frame_rate_code))
 }
 
@@ -526,12 +526,10 @@ pub(super) mod tests {
         let frames: Vec<FrameBuffer> = (0..12)
             .map(|n| flat(32, 32, if n < 6 { RED } else { BLUE }))
             .collect();
-        let seq = Mpeg1SequenceParams {
-            horizontal_size: 32,
-            vertical_size: 32,
-            picture_rate_code: 3,
-            ..Default::default()
-        };
+        let seq = Mpeg1SequenceParams::default()
+            .with_horizontal_size(32)
+            .with_vertical_size(32)
+            .with_picture_rate_code(3);
         encode_mpeg1_display_order_sequence(&frames, 2, 2, &seq, 4, 1, 1).unwrap()
     }
 
@@ -629,6 +627,36 @@ pub(super) mod tests {
         assert!((6000..10000).contains(&loud), "{loud}");
     }
 
+    /// A damaged or cut-off stream gives the pictures it can, or none, and
+    /// the decoder neither panics nor goes on for ever.
+    #[test]
+    fn a_damaged_stream_doesnt_stop_the_program() {
+        let whole = video();
+        let play = |d: &[u8]| {
+            let Ok(m) = parse(d) else { return };
+            if let Kind::Mpeg(v) = &m.video {
+                let mut p = Pictures::default();
+                for n in 0..m.frames + 1 {
+                    p.frame(v, n);
+                }
+            }
+        };
+        for cut in 0..whole.len() {
+            play(&whole[..cut]);
+        }
+        let mut seed = 0x1234_5678u32;
+        for _ in 0..3000 {
+            let mut d = whole.clone();
+            for _ in 0..1 + seed % 4 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // Past the sequence header, whose sizes are checked.
+                let at = 12 + (seed >> 8) as usize % (d.len() - 12);
+                d[at] = seed as u8;
+            }
+            play(&d);
+        }
+    }
+
     #[test]
     fn frames_decode_in_order_and_after_a_seek_back() {
         let m = parse(&video()).unwrap();
@@ -655,12 +683,10 @@ pub(super) mod tests {
                 f.y.put_sample(col, row, BLUE.0);
             }
         }
-        let seq = Mpeg1SequenceParams {
-            horizontal_size: 32,
-            vertical_size: 16,
-            picture_rate_code: 3,
-            ..Default::default()
-        };
+        let seq = Mpeg1SequenceParams::default()
+            .with_horizontal_size(32)
+            .with_vertical_size(16)
+            .with_picture_rate_code(3);
         let mut v = encode_mpeg1_display_order_sequence(&[f], 2, 2, &seq, 4, 1, 1).unwrap();
         // A P picture of the scale 1: the left macroblock stays, and the
         // right one's vector is code +16 across, and 0 down. 0 + 16 is

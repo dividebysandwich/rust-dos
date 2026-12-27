@@ -104,7 +104,7 @@ oxideav-indeo = "=0.0.7"
 # versions, and what they decode goes into deterministic runs, so a new
 # release comes in only by changing these lines, once its output is
 # checked.
-oxideav-mpeg12video = "=0.0.14"
+oxideav-mpeg12video = "=0.0.15"
 oxideav-mp2 = "=0.0.10"
 oxideav-core = "=0.1.43"
 # Compound files (structured storage), the files OLE32's StgCreateDocfile
