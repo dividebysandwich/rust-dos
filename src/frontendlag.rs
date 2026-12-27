@@ -492,6 +492,19 @@ mod tests {
             "slower than its display"
         );
         assert_eq!(share_lost(MS * 30, MS * 3, None), 0.0);
+        // A faster display, or none that it waits for: the frontend asks for
+        // the core's 60 frames, in which a mode of 70 Hz runs as well.
+        for rate in [
+            Some(60.0),
+            Some(70.0),
+            Some(90.0),
+            Some(120.0),
+            Some(144.0),
+            None,
+        ] {
+            assert_eq!(share_lost(FRAME, MS * 14, rate), 0.0, "{rate:?}");
+        }
+        assert!(share_lost(MS * 18, MS * 16, Some(144.0)) > 0.04);
     }
 
     /// The frontend's menu and a pause aren't lateness. A machine that is
