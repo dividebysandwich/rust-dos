@@ -3576,7 +3576,9 @@ fn main() -> Result<ExitCode, String> {
                 composed_rows,
                 (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
-            last_screen_key = Some(screen_key);
+            // The frame after a power effect's last one is drawn too, which
+            // erases that look from a picture that stands still.
+            last_screen_key = power_look.is_none().then_some(screen_key);
             if voodoo_gl {
                 // The frame counts for the debugger's fps whether or not
                 // anything wants its picture.

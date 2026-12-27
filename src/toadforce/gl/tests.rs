@@ -4485,12 +4485,16 @@ fn a_picture_has_one_number_until_its_pixels_change() {
             };
             rig.clear(CLEAR_COLOUR, 0xFF12_3456, 1.0, 0, &[part]);
             changes(&slot, &mut rig, "a clear");
+            // A whole pixel, which goes into the renderer's copy: a write
+            // of part of one has the surface read back.
             let at = rig.surface(COLOUR).at(9, 9) as u32;
-            poke(&mut rig, at, &[0xAA; 2]);
+            let bytes = format.bytes() as usize;
+            poke(&mut rig, at, &[0xAA; 4][..bytes]);
             changes(&slot, &mut rig, "a write");
             // Card memory has the picture too now, as after a screenshot.
+            // Without a scale the screen shows it from there next.
             rig.card.settle(&mut rig.memory, None);
-            poke(&mut rig, at, &[0x55; 2]);
+            poke(&mut rig, at, &[0x55; 4][..bytes]);
             changes(&slot, &mut rig, "a write after a read-back");
             draw_wedge(&mut rig);
             changes(&slot, &mut rig, "a frame drawn over it");
