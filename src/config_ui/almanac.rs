@@ -392,7 +392,7 @@ impl ConfigUi {
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
         // For F2 to save them, also those the program started with.
         let named = almanac::keys_of(&usable);
-        host.settings_chosen(&named);
+        host.settings_chosen(&named, &self.settings);
         // One that was set already stays whose it was.
         let had = almanac::range_of(before.cycles);
         if let Some(range) = recommendation.range().filter(|&range| had != Some(range)) {

@@ -106,6 +106,9 @@ pub(crate) struct AutoApply {
     /// What the window is to ask, and whether it does.
     question: Option<AlmanacQuestion>,
     shown: bool,
+    /// Something waits to be looked up that the player hasn't agreed to
+    /// yet (consent.rs).
+    waits_for_consent: bool,
 }
 
 fn today() -> chrono::NaiveDate {
@@ -114,15 +117,28 @@ fn today() -> chrono::NaiveDate {
 
 /// Whether this run asks the almanac: not one that a script drives or
 /// nobody watches, where the question would stop the machine for good, but
-/// for a test with an almanac of its own.
+/// for a test with an almanac of its own. Until a player who wants to be
+/// asked another time has agreed, no request goes out
+/// (`MainHost::may_look_up`), and programs play with what the almanac gave
+/// them before.
 fn asks_here(host: &MainHost) -> bool {
-    let args = host.args;
-    let own = std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty());
-    let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
+    host.deterministic.is_none()
+        && (own_almanac() || watched(host.args))
+        && (host.may_look_up() || host.consent.is_later())
+}
+
+/// Whether the environment names an almanac of a test's own.
+pub(crate) fn own_almanac() -> bool {
+    std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty())
+}
+
+/// Whether somebody watches the run, who could answer a question.
+pub(crate) fn watched(args: &crate::args::Args) -> bool {
+    let driver = crate::crash_dialog::asked_driver();
     let server = args.debug_server.is_some();
     let watched = crate::crash_dialog::wanted(args.hidden, &driver, server);
     let scripted = args.input_script.is_some() || args.record_input.is_some();
-    host.deterministic.is_none() && (own || watched && !scripted)
+    watched && !scripted && !args.deterministic
 }
 
 /// What looking a game up takes: the settings it starts with, what its
@@ -141,7 +157,7 @@ pub(crate) struct LookUp {
 /// package or as known-good ones. A mapping that waited for a gamepad is
 /// asked about with the almanac's settings too.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
-    if host.settings.almanac != Setting::Ask || !asks_here(host) {
+    if host.settings.almanac != Setting::Ask || !asks_here(host) || !host.may_look_up() {
         return None;
     }
     // Its installer isn't the game, and what the almanac says of that one
@@ -159,6 +175,11 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     let package =
         || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
     if own.almanac != Setting::Ask || note.holds(&own) && !later || package() {
+        return None;
+    }
+    // A game that came with a configuration to be left alone isn't what
+    // the player is first asked at.
+    if host.lookup_open() && rust_dos::consent::shipped(&own) {
         return None;
     }
     let program = program.or_else(|| note.program.clone())?;
@@ -183,8 +204,14 @@ impl AutoApply {
             pad: None,
             playing: None,
             question: None,
+            waits_for_consent: false,
             shown: false,
         }
+    }
+
+    /// Whether something waits for the player to agree to lookups.
+    pub(crate) fn waits_for_consent(&mut self) -> bool {
+        std::mem::take(&mut self.waits_for_consent)
     }
 
     /// The almanac's gamepad mapping for the program from the prompt that
@@ -198,6 +225,25 @@ impl AutoApply {
         let question = self.question.take()?;
         self.shown = true;
         Some(question)
+    }
+
+    /// Have the prompt wait with the programs it starts, if they are to be
+    /// looked up, and return whether they are. Also before the first frame:
+    /// that one can run `[autoexec]` up to the game. Nothing is sent here:
+    /// `program_waits` and `game_waits` look for the player's agreement as
+    /// they send a request.
+    pub(crate) fn arm(&self, host: &mut MainHost) -> bool {
+        let programs = host.settings.almanac.is_on()
+            && host.game.is_none()
+            && self.applied.is_none()
+            && asks_here(host);
+        host.cpu.almanac.auto = programs
+            && host.look_up.is_none()
+            && self
+                .asking
+                .as_ref()
+                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        programs
     }
 
     /// Every frame: ask about a program or a game that waits, take the
@@ -217,16 +263,12 @@ impl AutoApply {
             host.saved.almanac = None;
         }
         self.name_program(host);
-        let programs = host.settings.almanac.is_on()
-            && host.game.is_none()
-            && self.applied.is_none()
-            && asks_here(host);
-        host.cpu.almanac.auto = programs
-            && host.look_up.is_none()
-            && self
-                .asking
-                .as_ref()
-                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        let programs = self.arm(host);
+        // What waits, waits on while the player is asked whether it may be
+        // looked up.
+        if host.consent.asking {
+            return None;
+        }
 
         if let Some(before) = self.applied
             && !window_open
@@ -330,6 +372,11 @@ impl AutoApply {
             return self.answered(host, asking, candidates);
         } else if self.failed {
             host.cpu.almanac.answer = Some("the almanac wasn't reached before".to_string());
+        } else if host.lookup_open() {
+            // It waits on, and is here again after the answer.
+            self.waits_for_consent = true;
+        } else if !host.may_look_up() {
+            host.cpu.almanac.answer = Some("not looked up".to_string());
         } else {
             asking.answer = ask(HashMap::new(), move || Ok(file));
             self.asking = Some(asking);
@@ -352,6 +399,11 @@ impl AutoApply {
         else {
             return Some(host.start_looked_up(&launch));
         };
+        if host.lookup_open() {
+            *host.look_up = Some(launch);
+            self.waits_for_consent = true;
+            return None;
+        }
         let answer = ask(self.known.clone(), move || {
             let bytes = almanac::read_from_game(&drives, near.as_deref(), &program)?;
             Ok(almanac::file_info(&program, &bytes))
