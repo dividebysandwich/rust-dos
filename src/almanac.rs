@@ -177,6 +177,8 @@ pub struct Program {
     pub name: String,
     /// What the profile of the game playing says of it, if one plays.
     pub about: Option<About>,
+    /// That profile's gamepad mapping.
+    pub pad: Option<OwnPad>,
 }
 
 /// What a game profile tells the almanac of its game (`[game]`'s `year`,
@@ -189,17 +191,61 @@ pub struct About {
     /// The profile's UUID, the report's key: a report sent with it
     /// replaces the one sent with it on the same game before.
     pub key: Option<String>,
+    /// The lines of the gamepad mapping that goes with the report. No
+    /// profile's text puts them here (`of_profile`): `OwnPad` has them, and
+    /// they are sent once somebody has chosen so.
+    pub gamepad: Vec<String>,
+}
+
+/// The gamepad mapping that a profile has of its own, for a report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnPad {
+    /// Its lines, or why a report can't have them.
+    pub lines: Result<Vec<String>, String>,
+    /// The profile came with a game (`games::came_with`), and so may the
+    /// mapping: it isn't sent unless the player says so.
+    pub imported: bool,
+}
+
+impl OwnPad {
+    /// The one in `[gamepad]` of the profile `text`, in the folder `dir`,
+    /// if it has any. The almanac's own, in `[almanac]`, isn't the
+    /// player's to report.
+    pub fn of_profile(text: &str, dir: &Path) -> Option<OwnPad> {
+        let config = read_profile(text);
+        let lines = crate::padmap::write_shared(&config.game_pad);
+        (!config.game_pad.is_empty()).then(|| OwnPad {
+            lines,
+            imported: crate::games::came_with(&config, dir),
+        })
+    }
+
+    /// The mapping in a line (`padmap::summary`), None for one that a
+    /// report can't have.
+    pub fn summary(&self) -> Option<String> {
+        let lines = crate::padmap::read_shared(self.lines.as_ref().ok()?).ok()?;
+        Some(crate::padmap::summary(&lines))
+    }
+}
+
+/// The profile `text`, for what it says of its game. It can name drives
+/// that the player never allowed, and only looking for one on another
+/// computer signs in there, so nothing on those is looked at.
+fn read_profile(text: &str) -> config::Config {
+    let _off = crate::hostfs::keep_off_shares(&[]);
+    config::parse(text, Path::new("/"), None)
 }
 
 impl About {
     /// What the profile `text` says.
     pub fn of_profile(text: &str) -> About {
-        let config = config::parse(text, Path::new("/"), None);
+        let config = read_profile(text);
         About {
             year: config.game_year,
             publisher: config.game_publisher,
             notes: config.game_notes,
             key: config.game_uuid,
+            gamepad: Vec::new(),
         }
     }
 
@@ -250,6 +296,7 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         platform,
         name,
         about: None,
+        pad: None,
     })
 }
 
@@ -467,6 +514,10 @@ pub struct Recommendation {
     /// None when nobody entered one, or when the versions differ.
     #[serde(default)]
     pub launch: Option<StoredLaunch>,
+    /// A player's gamepad mapping for the game, the lines of a `[gamepad]`
+    /// section (`mapping`).
+    #[serde(default)]
+    pub gamepad: Option<Vec<String>>,
 }
 
 /// A version's launch as the almanac keeps it (`launch` in
@@ -524,6 +575,13 @@ impl Recommendation {
             .collect()
     }
 
+    /// The gamepad mapping, empty without one; an error if it isn't one
+    /// that may be played with (`padmap::check_shared`).
+    pub fn mapping(&self) -> Result<Vec<(String, String)>, String> {
+        crate::padmap::read_shared(self.gamepad.as_deref().unwrap_or_default())
+            .map_err(|e| format!("its gamepad mapping can't be used: {e}"))
+    }
+
     /// Whether players have reported on the game: it ran on the default
     /// machine where they name no other (`machine_of`). For a Windows game
     /// without reports the almanac still names `builtin_windows`.
@@ -574,10 +632,19 @@ impl Candidate {
             .as_ref()
             .is_some_and(|r| r.reported() || !r.usable().is_empty())
     }
+
+    /// Whether it has a gamepad mapping that may be played with, which an
+    /// entry without settings can have too: a report of a mapping alone
+    /// doesn't count as one of its settings.
+    pub fn has_mapping(&self) -> bool {
+        let mapping = self.recommendation.as_ref().map(Recommendation::mapping);
+        matches!(mapping, Some(Ok(lines)) if !lines.is_empty())
+    }
 }
 
 /// The candidate whose settings a program starts with (`almanac`):
-/// one its file matched by checksum, blessed settings before a consensus.
+/// one its file matched by checksum, blessed settings before a consensus,
+/// and one with a gamepad mapping alone where none has settings.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
         candidates
@@ -589,7 +656,11 @@ pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
             .as_ref()
             .is_some_and(|r| matches!(r.source, Source::Blessed { .. }))
     };
-    usable().find(blessed).or_else(|| usable().next())
+    let mapped = || candidates.iter().find(|c| c.hash_match && c.has_mapping());
+    usable()
+        .find(blessed)
+        .or_else(|| usable().next())
+        .or_else(mapped)
 }
 
 /// Where a report from the command line goes (`rust-dos report`), given
@@ -1403,7 +1474,7 @@ pub mod client {
                 }
             }
         };
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "game": slug,
             "version_id": version,
             "rating": rating,
@@ -1416,6 +1487,9 @@ pub mod client {
             "publisher": about.publisher,
             "game_fixes": &fixes[..fixes.len().min(MAX_REPORT_FIXES)],
         });
+        if !about.gamepad.is_empty() {
+            body["gamepad"] = about.gamepad.as_slice().into();
+        }
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {
             existing,
@@ -1500,6 +1574,7 @@ mod tests {
             publisher: Some("Apogee".into()),
             notes: None,
             key: None,
+            gamepad: Vec::new(),
         };
         let text = about.into_profile(old);
         let kept = About::of_profile(&text);
@@ -1521,6 +1596,20 @@ mod tests {
         assert_eq!(About::of_profile(&again).key, Some(key));
         assert_eq!(About::of_profile(&again).notes.as_deref(), Some("Needs EMS"));
         assert!(again.ends_with("\n[autoexec]\nKEEN4E\n"), "{}", again);
+    }
+
+    /// Reading a profile for a report, or for whether it has a mapping of
+    /// its own, looks at no drive of it on another computer.
+    #[cfg(windows)]
+    #[test]
+    fn a_profile_s_own_mapping_is_read_off_shares() {
+        let share = r"\\rust-dos.invalid\share";
+        let text = format!("[game]\nyear=1991\n[gamepad]\nx=space\n[drives]\nD={share}\\a.iso\n");
+        let before = crate::hostfs::SHARE_CALLS.get();
+        let pad = OwnPad::of_profile(&text, Path::new("/games")).unwrap();
+        assert_eq!(pad.lines, Ok(vec!["x=space".to_string()]));
+        assert_eq!(About::of_profile(&text).year, Some(1991));
+        assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
     }
 
     #[test]
@@ -1828,6 +1917,7 @@ mod tests {
             settings: vec![setting("voodoo_fps_cap", "60")],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -1863,6 +1953,7 @@ mod tests {
             settings: vec![setting("opengl")],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -1948,6 +2039,7 @@ mod tests {
                 }],
                 notes: Vec::new(),
                 launch: None,
+                gamepad: None,
             }),
         };
         let list = [
@@ -1964,6 +2056,21 @@ mod tests {
         assert_eq!(best(&list).map(|c| c.slug.as_str()), Some("blessed"));
         assert_eq!(best(&list[..2]).map(|c| c.slug.as_str()), Some("voted"));
         assert_eq!(best(&list[..1]), None);
+
+        // One that nobody reported settings of, with a player's mapping:
+        // after any with settings, and not for one that can't be used.
+        let mapped = |line: &str| {
+            let mut c = candidate("mapped", true, Source::None);
+            let r = c.recommendation.as_mut().unwrap();
+            r.settings.clear();
+            r.gamepad = Some(vec![line.to_string()]);
+            c
+        };
+        let good = [mapped("b=space Fire"), list[1].clone()];
+        assert_eq!(best(&good).map(|c| c.slug.as_str()), Some("voted"));
+        assert_eq!(best(&good[..1]).map(|c| c.slug.as_str()), Some("mapped"));
+        assert!(!good[0].has_settings());
+        assert_eq!(best(&[mapped("b=nosuchkey")]), None);
     }
 
     #[test]

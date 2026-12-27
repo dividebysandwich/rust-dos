@@ -16,6 +16,8 @@ pub struct AlmanacQuestion {
     pub game: String,
     pub source: String,
     pub changes: Vec<Change>,
+    /// The gamepad mapping that comes with them (`padmap::summary`).
+    pub pad: Option<String>,
     /// Whether the settings go into the game's profile. Else they hold for
     /// the program's run.
     pub profile: bool,
@@ -104,13 +106,15 @@ impl ConfigUi {
             texts.iter().flat_map(line).collect()
         };
         let game = format!("{} ({})", asked.game, asked.source);
-        let head = texts(&[
-            ("Almanac entry found, apply settings?", draw::BRIGHT, None),
-            (&game, draw::TEXT, None),
-        ]);
-        let apply = match asked.profile {
-            true => "Apply, and keep them in the game's profile",
-            false => "Apply for this program",
+        let ask = match asked.changes.is_empty() {
+            true => "Almanac entry found, use its gamepad mapping?",
+            false => "Almanac entry found, apply settings?",
+        };
+        let head = texts(&[(ask, draw::BRIGHT, None), (&game, draw::TEXT, None)]);
+        let apply = match (asked.profile, asked.changes.is_empty()) {
+            (true, true) => "Apply, and keep it in the game's profile",
+            (true, false) => "Apply, and keep them in the game's profile",
+            (false, _) => "Apply for this program",
         };
         let choices = texts(&[
             (apply, draw::BRIGHT, Some(Target::Row(0))),
@@ -119,10 +123,11 @@ impl ConfigUi {
             ("Turn off Almanac lookups", draw::BRIGHT, Some(Target::Row(3))),
             ("Up/Down: select   Enter: choose", draw::KEY, None),
         ]);
-        let list: Vec<QuestionLine> = asked
-            .changes
-            .iter()
-            .flat_map(|change| wrap(&change_text(change), width, 2))
+        // The mapping first, which has a line whatever the picture's size.
+        let pad = asked.pad.iter().map(|pad| format!("gamepad: {pad}"));
+        let list: Vec<QuestionLine> = pad
+            .chain(asked.changes.iter().map(change_text))
+            .flat_map(|text| wrap(&text, width, 2))
             .map(|line| (line, draw::DIM, None))
             .collect();
         // As many of the changes as the picture has room for.

@@ -19,17 +19,15 @@ settings window's Emulator page) picks what runs the instructions:
 
 | `core` | Runs |
 |---|---|
-| `auto` (default) | The interpreter, and the recompiler for a program from its first switch to protected mode (CR0.PE 0 to 1) until it ends, as DOSBox's `core=auto` does. The latch is `Cpu::pm_latched`: `note_mode_switch` sets it, `restore_process_context` and `load_shell` clear it. The recompiler also runs while the CPU is in real mode with a data segment limit above 64 KB (`Cpu::big_real`, "big real mode"): a program that switched to protected mode set it, and the program running may be a later one, as Ultima VII's U7.EXE runs in the limits MAINMENU.EXE left. |
-| `dynamic` | The recompiler throughout. |
+| `auto` (default) | The recompiler where translated code can run on the host (`dynrec::usable`), else the interpreter. |
+| `dynamic` | The recompiler wherever it has a code generator (`dynrec::AVAILABLE`). |
 | `normal` | The interpreter. |
 
-`Cpu::dynamic_active()` says which applies now. `run_batch` picks its loop
-by it at the start of a batch, so a program that switches to protected
-mode goes on the recompiler from the next batch. The debugger's
-per-instruction hooks (breakpoints, stepping, tracing) run on the
-interpreter; a hook whose `ExecHook::per_instruction` is false (the tests'
-`StopAtHlt`) sees the instructions the execution loop dispatches, which
-include every HLT.
+`Cpu::dynamic_active()` says which applies. `run_batch` picks its loop by
+it at the start of a batch. The debugger's per-instruction hooks
+(breakpoints, stepping, tracing) run on the interpreter; a hook whose
+`ExecHook::per_instruction` is false (the tests' `StopAtHlt`) sees the
+instructions the execution loop dispatches, which include every HLT.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the
@@ -454,6 +452,16 @@ reads it there: helpers, code after a handler ran an instruction, and code
 that two ways reach with different ones. A block that starts with another
 stack top leaves before it runs anything (`EXIT_TOP`), and the engine
 translates it again for any (`Engine::any_top`).
+
+Where one of its operations depends on the control word's precision or
+rounding (`uop::rounds`), such a block is also translated for those, and
+checks them with the stack top (`BlockData::fpu_rounding`). Its sums then
+don't look at the control word, and FST as a single and FIST have only the
+code for rounding to nearest, where that is set. An FLDCW in the block ends
+this, and so does an instruction that its handler runs: the code after it
+reads the control word again. A block that starts with another precision or
+rounding is translated again for any, with its sums inline for the one it
+had first, unless only the other one has inline sums.
 
 #### Sums and the control word
 
@@ -973,7 +981,7 @@ The host's time is fixed for both (`hosttime::fix`).
 | Test | Checks |
 |---|---|
 | `tests/cpu/dyndiff_tests.rs` | A protected-mode program with a fast timer interrupt, two pages that push each other out of the TLB, and that the comparison itself reports a difference between the TLBs |
-| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, the auto latch, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, returns and jumps through a register after a segment load that leaves the segment flat, with a base, short or read-only, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
+| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, `core=auto` in real mode, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, returns and jumps through a register after a segment load that leaves the segment flat, with a base, short or read-only, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
 
 Local DOS programs run in lockstep opt-in, from the git-ignored
 `programs/` directory:

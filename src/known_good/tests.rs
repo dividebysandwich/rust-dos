@@ -180,6 +180,36 @@ fn recording_keeps_the_metadata_and_a_change_shows() {
     assert_eq!(list[0].key(), "emulator.cycles");
 }
 
+/// `cycles=auto 10000-60000` is recorded whole: another way to write it is
+/// the same setting, another range or plain `auto` a changed one, and
+/// restoring puts both of its speeds back.
+#[test]
+fn a_speed_range_is_recorded_compared_and_restored() {
+    let conf = recorded("known-good-range", "[game]\ntitle=Quake\n");
+    let write = |cycles: &str| {
+        let text = CONF.replace("cycles=20000", &format!("cycles={cycles}"));
+        std::fs::write(&conf, text).unwrap();
+    };
+    write("auto 10000-60000");
+    record(&conf).unwrap();
+    let meta = std::fs::read_to_string(crate::metadata::path_of(&conf)).unwrap();
+    assert!(meta.contains("\nemulator.cycles=auto 10000-60000\n"), "{meta}");
+    write("AUTO  10000 - 60000");
+    assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
+    for other in ["auto 10000-50000", "auto 12000-60000", "auto"] {
+        write(other);
+        let Check::Differs(list) = check_file(&conf).unwrap().1 else {
+            panic!("{other}: no difference")
+        };
+        let keys: Vec<&str> = list.iter().map(Difference::key).collect();
+        assert_eq!(keys, ["emulator.cycles"], "{other}");
+        restore(&conf).unwrap();
+        let text = std::fs::read_to_string(&conf).unwrap();
+        assert!(text.contains("cycles=auto 10000-60000\n"), "{text}");
+        assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
+    }
+}
+
 #[test]
 fn edited_known_good_settings_are_told_apart() {
     let conf = recorded("known-good-edited", "");
