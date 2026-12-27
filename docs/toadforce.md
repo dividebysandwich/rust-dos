@@ -1109,7 +1109,7 @@ compile is declined from its first draw on, since the program is
 compiled when the host is asked whether it takes the state.
 
 The agreement tests (`toadforce::gl::tests`, which need a desktop OpenGL
-context) draw 799 scenes in software and through the host and compare card
+context) draw 758 scenes in software and through the host and compare card
 memory. On a GeForce RTX 4080: untextured triangles, every stage operation
 at each result scale, four stages with four textures, the alpha test, fog,
 the specular add, the stencil operations, the write masks and the blend
