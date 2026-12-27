@@ -8,6 +8,8 @@
 // The `retro_*` functions are safe to call as libretro.h says to call them.
 #![allow(clippy::missing_safety_doc)]
 
+#[cfg(feature = "almanac")]
+mod almanac;
 mod content;
 mod core;
 mod disks;
@@ -533,6 +535,10 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
     }
     set_input_descriptors(&cb);
     core.memmap.refresh(&mut core.m.cpu.bus, cb.env);
+    #[cfg(feature = "almanac")]
+    if let Some(content) = &core.content {
+        almanac::start(content);
+    }
     CORE.with(|cell| *cell.borrow_mut() = Some(core));
     true
 }
@@ -598,6 +604,8 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
+    #[cfg(feature = "almanac")]
+    almanac::finish(&callbacks());
     CORE.with(|cell| cell.borrow_mut().take());
 }
 

@@ -1013,9 +1013,9 @@ pub fn candidates(
     name: &str,
     with_names: bool,
 ) -> Result<Vec<Candidate>, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::candidates(files, name, with_names);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (files, name, with_names);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1024,9 +1024,9 @@ pub fn candidates(
 
 /// `client::matches`, where this rust-dos asks the almanac.
 pub fn matches(files: &[FileInfo], name: &str, with_names: bool) -> Result<Vec<Candidate>, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::matches(files, name, with_names);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (files, name, with_names);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1047,9 +1047,9 @@ pub struct GameInfo {
 
 /// `client::search`, where this rust-dos asks the almanac.
 pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::search(query);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = query;
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1058,9 +1058,9 @@ pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
 
 /// `client::game`, where this rust-dos asks the almanac.
 pub fn game(slug: &str) -> Result<GameInfo, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::game(slug);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = slug;
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1069,9 +1069,9 @@ pub fn game(slug: &str) -> Result<GameInfo, String> {
 
 /// `client::recommendation`, where this rust-dos asks the almanac.
 pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::recommendation(slug, version);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (slug, version);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1130,9 +1130,9 @@ pub fn report(
     about: &About,
     fixes: &[String],
 ) -> Result<Reported, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::report(subject, files, platform, rating, settings, about, fixes);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (subject, files, platform, rating, settings, about, fixes);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1140,7 +1140,7 @@ pub fn report(
 }
 
 /// Asking the almanac, over HTTPS.
-#[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
 pub mod client {
     use super::*;
     use serde::de::DeserializeOwned;
