@@ -81,6 +81,70 @@ fn a_store_into_the_rest_of_its_block_is_seen() {
 }
 
 #[test]
+fn a_block_whose_neighbour_is_written_many_times_still_sees_new_code() {
+    // Each pass writes a dword just before the loop's code, in its first 64
+    // bytes, so the block finds its bytes' chunk written every time: more
+    // often than the sum in its code is changed before the code loads it
+    // (`block::SUM_PATCHES`). Another block makes its ADD a SUB on the
+    // third pass, while the code still has the sum. In the second round it
+    // makes it an ADD again at the count of 50, long after.
+    let (data, lp) = (CODE + 0x100, CODE + 0x104);
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(eax, eax)?;
+                a.mov(ecx, 100u32)?;
+                a.mov(edx, 98u32)?;
+                a.jmp(lp as u64)
+            }),
+        );
+        rig.load(
+            lp,
+            &asm32(lp, |a| {
+                let mut top = a.create_label();
+                let mut poke = a.create_label();
+                let mut next = a.create_label();
+                let mut done = a.create_label();
+                a.set_label(&mut top)?;
+                // 2 bytes, ADD EAX, ECX or SUB EAX, ECX.
+                a.db(&[0x01, 0xC8])?;
+                a.mov(dword_ptr(data), ecx)?;
+                a.cmp(ecx, edx)?;
+                a.je(poke)?;
+                a.jmp(next)?;
+                a.set_label(&mut next)?;
+                a.dec(ecx)?;
+                a.jnz(top)?;
+                a.cmp(edx, 50)?;
+                a.je(done)?;
+                a.mov(ecx, 100u32)?;
+                a.mov(edx, 50u32)?;
+                a.jmp(top)?;
+                a.set_label(&mut poke)?;
+                a.xor(byte_ptr(lp), 0x28)?;
+                a.jmp(next)?;
+                a.set_label(&mut done)?;
+                a.hlt()
+            }),
+        );
+    });
+    run_both(&mut a, &mut b);
+    // 100 to 98 added and the rest taken off, then 100 to 50 taken off and
+    // the rest added.
+    let sum = |from: u32, to: u32| (from..=to).sum::<u32>();
+    let expected = (sum(98, 100).wrapping_sub(sum(1, 97)))
+        .wrapping_sub(sum(50, 100))
+        .wrapping_add(sum(1, 49));
+    assert_eq!(b.cpu.eax(), expected);
+    // The loop's code has loaded the sum since long before.
+    if AVAILABLE && cfg!(target_arch = "aarch64") {
+        let calls = b.cpu.dynrec.calls().unwrap();
+        assert!(calls.sums_left > 0 && calls.sum_patches >= 8 * calls.sums_left, "{calls:?}");
+    }
+}
+
+#[test]
 fn the_translated_code_counts_the_instructions_it_runs() {
     // A loop of 3 instructions, 10000 times: the Stats page's share of
     // them the recompiler ran.
@@ -9694,6 +9758,13 @@ fn plain_plane_writes_in_translated_code_are_the_interpreters() {
     assert_eq!(a.cpu.bus.vga.vram_graphics, b.cpu.bus.vga.vram_graphics);
     let video = |c: &rust_dos::cpu::Cpu| (c.bus.activity.video_bytes, c.bus.activity.bursts);
     assert_eq!(video(&a.cpu).0, video(&b.cpu).0);
+    if AVAILABLE {
+        // Near the end of a batch the stores have the code ask whether the
+        // rest of the block still fits. Nothing was written beside the
+        // code, so that leaves the sum in it alone (`BlockData::sum_at`).
+        let calls = b.cpu.dynrec.calls().unwrap();
+        assert!(calls.smc_check > 0 && calls.sum_patches == 0, "{calls:?}");
+    }
 }
 
 #[test]
@@ -10453,6 +10524,130 @@ fn video_memory_is_written_and_read_through_the_tlb() {
     let (_, b) = video_memory_program(true);
     assert!(b.cpu.bus.vga.vram_graphics.iter().any(|&p| p != 0));
     assert_ne!(b.cpu.ebx(), 0);
+}
+
+/// Paged operands of every size at random places around the ends of eight
+/// pages, on both cores, at ring 0 and ring 3: two pages of RAM that aren't
+/// neighbours, the first one again, one that may not be written until the
+/// page fault's handler lets it, the video memory, the upper memory between
+/// the ROMs, a ROM and an address nothing answers at. Each has its own TLB
+/// entry, which the code checks inline (`TlbEntry::jit_read`), and an
+/// operand in two pages has to take both.
+#[test]
+fn paged_operands_around_the_ends_of_all_kinds_of_pages_are_the_interpreters() {
+    const LINEAR: u32 = 0x30_0000;
+    const PLACES: u32 = 512;
+    let (dir, table) = (0x80000u32, 0x81000u32);
+    let pages = [0x90u32, 0x92, 0x90, 0x94, 0xB8, 0xD0, 0xF0, 0xC_0000];
+    const READ_ONLY: u32 = 3;
+    let mut rng = SplitMix(0x7AB1E);
+    let places: Vec<u8> = (0..PLACES)
+        .flat_map(|_| {
+            let end = LINEAR + 0x1000 * rng.below(8) as u32;
+            let at = if rng.below(4) == 0 {
+                rng.below(0x1000) as u32
+            } else {
+                rng.below(16) as u32
+            };
+            // (The page before the first and after the last are RAM.)
+            (end + at).wrapping_sub(8).to_le_bytes()
+        })
+        .collect();
+    for ring in [0, 3] {
+        let program = |a: &mut CodeAssembler| {
+            let mut again = a.create_label();
+            a.mov(ax, if ring == 3 { DATA32_R3 } else { DATA32 } as u32)?;
+            a.mov(ds, ax)?;
+            a.mov(es, ax)?;
+            a.mov(esi, DATA)?;
+            a.xor(ebx, ebx)?;
+            a.mov(ebp, 0x1234_5678u32)?;
+            a.set_label(&mut again)?;
+            a.mov(edi, dword_ptr(esi))?;
+            a.add(ebx, dword_ptr(edi))?;
+            a.mov(eax, dword_ptr(esi + 4))?;
+            a.movzx(ecx, word_ptr(eax))?;
+            a.add(ebx, ecx)?;
+            a.movzx(ecx, byte_ptr(eax + 1))?;
+            a.rol(ebx, 5)?;
+            a.add(ebx, ecx)?;
+            a.mov(dword_ptr(eax), ebx)?;
+            a.mov(word_ptr(edi + 2), bx)?;
+            a.mov(byte_ptr(edi), bl)?;
+            a.add(dword_ptr(edi + 1), ebp)?;
+            a.fld(qword_ptr(eax))?;
+            a.fstp(qword_ptr(edi))?;
+            a.imul_3(ebp, ebp, 69069)?;
+            a.inc(ebp)?;
+            a.add(esi, 4)?;
+            a.cmp(esi, DATA + 4 * (PLACES - 1))?;
+            a.jb(again)?;
+            a.hlt()
+        };
+        let (mut a, mut b) = twins(|rig| {
+            rig.write32(dir, table | 7);
+            for i in 0..1024u32 {
+                let page = match i.checked_sub(LINEAR >> 12) {
+                    Some(k) if k < 8 => pages[k as usize],
+                    _ => i,
+                };
+                let writable = if i == (LINEAR >> 12) + READ_ONLY {
+                    0
+                } else {
+                    2
+                };
+                rig.write32(table + 4 * i, (page << 12) | 5 | writable);
+            }
+            rig.handler(PF, 0, |a| {
+                let entry = table + 4 * ((LINEAR >> 12) + READ_ONLY);
+                a.add(esp, 4)?;
+                a.or(dword_ptr(entry), 2)?;
+                a.invlpg(byte_ptr(LINEAR + 0x1000 * READ_ONLY))?;
+                a.iretd()
+            });
+            rig.load(DATA, &places);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.mov(eax, dir)?;
+                    a.mov(cr3, eax)?;
+                    a.mov(eax, cr0)?;
+                    // PG and WP: ring 0 can't write a read-only page either.
+                    a.or(eax, 0x8001_0000u32)?;
+                    a.mov(cr0, eax)?;
+                    if ring == 3 {
+                        to_ring3(a)
+                    } else {
+                        a.jmp(RING3 as u64)
+                    }
+                }),
+            );
+            rig.ring3(program);
+        });
+        let stats = run_both(&mut a, &mut b);
+        assert_eq!(
+            b.cpu.esi(),
+            DATA + 4 * (PLACES - 1),
+            "ring {ring}: it ran to its end"
+        );
+        for page in [0x90usize, 0x92, 0x94, 0xD0] {
+            let at = page << 12..(page + 1) << 12;
+            assert_eq!(
+                a.cpu.bus.ram()[at.clone()],
+                b.cpu.bus.ram()[at],
+                "ring {ring}, page {page:X}"
+            );
+        }
+        assert_eq!(
+            b.read32(table + 4 * ((LINEAR >> 12) + READ_ONLY)) & 2,
+            2,
+            "ring {ring}: the page fault came"
+        );
+        assert!(
+            !AVAILABLE || stats.native * 4 > stats.instructions * 3,
+            "handlers ran them: {stats:?}"
+        );
+    }
 }
 
 /// The host code bytes one copy of `instr` adds to a block: eight copies
