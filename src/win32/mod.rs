@@ -853,6 +853,10 @@ pub struct Win32 {
     /// in a save state, and kept when a program ends or a state loads
     /// (`reset`), so that they count from the emulator's start.
     pub call_counts: CallCounts,
+    /// The place in the running process's `stub_pages` of the page that
+    /// the last call came from, where `in_stub_page` looks first: calls
+    /// come from the same DLL's stubs many times in a row.
+    last_stub_page: std::cell::Cell<usize>,
 
     /// The current directories SetCurrentDirectoryA was given with long
     /// names, as (the directory in short names, as DOS has it; as given),
@@ -1848,7 +1852,17 @@ pub(crate) fn in_stub_page(cpu: &Cpu, phys_ip: usize) -> bool {
     let Some(process) = running(cpu) else {
         return false;
     };
-    cpu.pm() && cpu.cpl == 3 && process.stub_pages.contains(&((phys_ip >> 12) as u32))
+    if !cpu.pm() || cpu.cpl != 3 {
+        return false;
+    }
+    let page = (phys_ip >> 12) as u32;
+    let last = &cpu.bus.win32.last_stub_page;
+    if process.stub_pages.get(last.get()) == Some(&page) {
+        return true;
+    }
+    let found = process.stub_pages.iter().position(|&p| p == page);
+    last.set(found.unwrap_or(0));
+    found.is_some()
 }
 
 /// Run the trap with id `id` (see `accepts`).
@@ -3577,6 +3591,7 @@ crate::state_fields!(Win32 {
     older_images,
     mappings_due,
     call_counts,
+    last_stub_page,
     last_words,
 });
 

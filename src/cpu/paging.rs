@@ -325,6 +325,25 @@ impl Cpu {
         (e.read_tag == page + 1).then(|| self.translate(e.phys | (lin & 0xFFF)))
     }
 
+    /// The `N` bytes a program at privilege level 3 has at the linear
+    /// address `lin`, where they are in one page that it has read already
+    /// (the TLB has it) and in plain RAM: the bytes the bus's guest reads
+    /// (`Bus::guest_read_bytes`) give, without a walk of the page tables.
+    /// None where those have to look. Only for a built-in function's
+    /// first reads, before it changes any memory: the TLB says nothing of
+    /// pages it takes away itself.
+    #[inline(always)]
+    pub(crate) fn program_bytes<const N: usize>(&self, lin: u32) -> Option<&[u8; N]> {
+        if (lin & 0xFFF) as usize + N > 0x1000 {
+            return None;
+        }
+        let at = self.translated(lin, true)? as usize;
+        if !self.bus.is_plain_ram(at, N) {
+            return None;
+        }
+        self.bus.ram().get(at..at + N)?.first_chunk()
+    }
+
     /// As `translated`, for a read or a write (`write`), whose TLB tags
     /// differ: a write needs the page's dirty bit set.
     #[inline(always)]
@@ -473,5 +492,37 @@ mod tests {
                 .iter()
                 .all(|e| e.read_tag == 0 && e.jit_read == 1)
         );
+    }
+
+    #[test]
+    fn a_programs_bytes_are_those_the_page_tables_lead_to() {
+        const DIRECTORY: usize = 0x20_0000;
+        const TABLE: usize = 0x20_1000;
+        const LIN: u32 = 0x40_0000;
+        // User pages that can be written, and accessed bits set by reads.
+        const USER: u32 = 7;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let ram = cpu.bus.ram_mut();
+        ram[DIRECTORY + 4..][..4].copy_from_slice(&(TABLE as u32 | USER).to_le_bytes());
+        for (page, phys) in [0x30_0000u32, 0xA_0000, 0x30_1000].iter().enumerate() {
+            ram[TABLE + 4 * page..][..4].copy_from_slice(&(phys | USER).to_le_bytes());
+        }
+        ram[0x30_0010..0x30_0014].copy_from_slice(&[1, 2, 3, 4]);
+        cpu.cr3 = DIRECTORY as u32;
+        cpu.cr0 |= CR0_PG;
+        // A page that the program hasn't read has its accessed bit clear,
+        // which only a walk sets.
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
+        for page in 0..3 {
+            cpu.lin_to_phys(LIN + (page << 12), false, true).unwrap();
+        }
+        assert_eq!(cpu.program_bytes(LIN + 0x10), Some(&[1, 2, 3, 4]));
+        cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+        assert_eq!(cpu.bus.guest_read_32(LIN + 0x10), 0x0403_0201);
+        // Video memory, and bytes that go on in the next page.
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x1000), None);
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x2FFE), None);
+        cpu.tlb.flush();
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
     }
 }
