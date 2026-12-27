@@ -32,6 +32,16 @@ fn server() -> (String, Receiver<()>) {
 /// went out. It starts from the prompt, or from a game's profile with the
 /// lines `profile`.
 fn sent(name: &str, conf: &str, profile: Option<&str>) -> (bool, bool) {
+    sent_after(name, conf, profile, |_| ())
+}
+
+/// `sent`, once `prepare` had the path of the game's profile.
+fn sent_after(
+    name: &str,
+    conf: &str,
+    profile: Option<&str>,
+    prepare: impl FnOnce(&Path),
+) -> (bool, bool) {
     let dir = std::path::absolute(PathBuf::from("target/test_consent").join(name)).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     let (c, home) = (dir.join("c"), dir.join("home"));
@@ -49,7 +59,9 @@ fn sent(name: &str, conf: &str, profile: Option<&str>) -> (bool, bool) {
         std::fs::create_dir_all(&game).unwrap();
         std::fs::copy(c.join("GAME.COM"), game.join("GAME.COM")).unwrap();
         let text = format!("[game]\nname=Game\n[emulator]\n{lines}\n[drives]\nC=game\n{start}");
-        std::fs::write(dir.join("games/game.conf"), text).unwrap();
+        let path = dir.join("games/game.conf");
+        std::fs::write(&path, text).unwrap();
+        prepare(&path);
     }
     std::fs::write(dir.join("game.conf"), conf).unwrap();
     let ((versions, checked), (almanac, asked)) = (server(), server());
@@ -96,4 +108,28 @@ fn a_shipped_copy_sends_nothing() {
         assert_eq!(sent(&name, conf, profile), (false, false), "{name}");
     }
     assert!(!sent("unanswered", "", None).0);
+}
+
+/// A game with the settings somebody validated isn't looked up, and is
+/// again once its settings aren't those any more.
+#[test]
+fn a_validated_game_is_looked_up_only_after_a_change() {
+    let agreed = "version_check=false\nalmanac=ask";
+    let validate = |profile: &Path| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-dos"));
+        let out = command.arg("known-good").arg(profile).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{said}");
+    };
+    let profile = Some("memsize=16");
+    let looked_up = |name, prepare: &dyn Fn(&Path)| sent_after(name, agreed, profile, prepare).1;
+    assert!(looked_up("not-validated", &|_| ()));
+    assert!(!looked_up("validated", &validate));
+    assert!(looked_up("changed-since", &|profile| {
+        validate(profile);
+        let text = std::fs::read_to_string(profile).unwrap();
+        let changed = text.replace("memsize=16", "memsize=32");
+        assert_ne!(changed, text);
+        std::fs::write(profile, changed).unwrap();
+    }));
 }
