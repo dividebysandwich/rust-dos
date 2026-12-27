@@ -65,9 +65,9 @@ pub enum Precise {
     /// To a double, where the control word rounds other than to nearest.
     Directed,
     /// To an integer, where the double in x is one or halfway between two
-    /// (or is 2^52 or more, or not finite). A double of 0 isn't left out:
+    /// (or is 2^52 or more, or not finite). A double of 0 needs no handler:
     /// rounding to nearest or chopping makes 0 of the 80 bits too, and
-    /// `Uop::FToInt` leaves the other roundings to the handlers' code.
+    /// `Uop::FToInt` calls the handlers' code for the other roundings.
     Int(X),
 }
 
