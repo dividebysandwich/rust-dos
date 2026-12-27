@@ -1911,15 +1911,15 @@ const fn t(id: u32, n: usize) -> u8 {
 
 /// IsLost(this) as x86 code. Some games call it for every sprite they
 /// draw (Beasts and Bumpkins 140,000 times a second, #1517), and a trap
-/// leaves translated code at each call. The code answers from a cache in
-/// DDRAW's variables of the interfaces it was asked about
-/// (`is_lost_slot`): a slot holds `this` when the answer was DD_OK and
-/// `this | 1` when it was DDERR_SURFACELOST, in one dword, so that
-/// another thread filling the slot between two reads can't pair one
-/// interface with another's answer. NULL, an odd pointer, and an
-/// interface the slot doesn't hold trap to `is_lost`, which answers and
-/// fills the slot. The code never reads through `this`, so a pointer
-/// that isn't an interface gets the answer the trap gives it.
+/// calls Rust each time. The code answers from a cache in DDRAW's
+/// variables of the interfaces it was asked about (`is_lost_slot`): a
+/// slot holds `this` when the answer was DD_OK and `this | 1` when it was
+/// DDERR_SURFACELOST, in one dword, so that another thread filling the
+/// slot between two reads can't pair one interface with another's answer.
+/// NULL, an odd pointer, and an interface the slot doesn't hold trap to
+/// `is_lost`, which answers and fills the slot. The code never reads
+/// through `this`, so a pointer that isn't an interface gets the answer
+/// the trap gives it.
 #[rustfmt::skip]
 pub(super) const IS_LOST: &[u8] = &[
     0x8B, 0x44, 0x24, 0x04, //       00: mov eax, [esp+4]

@@ -9,7 +9,7 @@
 //! what a call of it gives.
 
 use super::texture::GL_TEXTURE0;
-use super::{CAP_COLOR_MATERIAL, GL_INVALID_ENUM, UNITS, ctx, error, signed_unit};
+use super::{CAP_COLOR_MATERIAL, Context, GL_INVALID_ENUM, UNITS, ctx, error, signed_unit};
 use crate::cpu::Cpu;
 
 /// What a function sets.
@@ -154,36 +154,42 @@ fn set(cpu: &mut Cpu, kind: Kind, n: usize, t: Type, array: bool, args: &[u32]) 
     let Some(v) = values(cpu, args, skip, n, t, array, kind) else {
         return;
     };
-    match kind {
-        Kind::Vertex => super::draw::vertex(cpu, position(n, v)),
-        Kind::RasterPos => super::raster::raster_pos(cpu, position(n, v)),
-        Kind::Color => {
-            if let Some(c) = ctx(cpu) {
-                c.color = color(n, v);
-                // The material properties glColorMaterial tracks follow
-                // the current color (section 2.13.3).
-                if c.caps & CAP_COLOR_MATERIAL != 0 {
-                    // Unstamped: the card's state leaves out the
-                    // colours the vertices give, and is made again
-                    // when glColorMaterial or its enable changes.
-                    super::Stamped::unstamped(&mut c.lighting).track(c.color);
-                }
-            }
-        }
-        Kind::Normal => {
-            if let Some(c) = ctx(cpu) {
-                c.normal = [v[0], v[1], v[2]];
-            }
-        }
+    let given = match kind {
+        Kind::Vertex => return super::draw::vertex(cpu, position(n, v)),
+        Kind::RasterPos => return super::raster::raster_pos(cpu, position(n, v)),
+        Kind::Color => Given::Color(color(n, v)),
+        Kind::Normal => Given::Normal([v[0], v[1], v[2]]),
         Kind::TexCoord | Kind::MultiTexCoord => {
             let Some(unit) = unit(kind, args) else {
                 error(cpu, GL_INVALID_ENUM);
                 return;
             };
-            if let Some(c) = ctx(cpu) {
-                c.tex_coord[unit] = tex_coord(n, v);
+            Given::TexCoord(unit, tex_coord(n, v))
+        }
+    };
+    if let Some(c) = ctx(cpu) {
+        take(c, given);
+    }
+}
+
+/// Put what a call gave in the context `c`.
+#[inline]
+pub(super) fn take(c: &mut Context, given: Given) {
+    match given {
+        Given::Vertex(position) => super::draw::add_vertex(c, position),
+        Given::Color(color) => {
+            c.color = color;
+            // The material properties glColorMaterial tracks follow the
+            // current color (section 2.13.3).
+            if c.caps & CAP_COLOR_MATERIAL != 0 {
+                // Unstamped: the card's state leaves out the colours the
+                // vertices give, and is made again when glColorMaterial or
+                // its enable changes.
+                super::Stamped::unstamped(&mut c.lighting).track(c.color);
             }
         }
+        Given::Normal(normal) => c.normal = normal,
+        Given::TexCoord(unit, coords) => c.tex_coord[unit] = coords,
     }
 }
 
@@ -234,12 +240,20 @@ pub struct Spec {
 impl Spec {
     /// The place of the argument that points at the values, for a
     /// function that takes an array.
+    #[inline]
     pub fn pointer(&self) -> Option<usize> {
         self.array
             .then_some((self.kind == Kind::MultiTexCoord) as usize)
     }
 
+    /// The bytes its values take in memory.
+    #[inline]
+    pub fn bytes(&self) -> usize {
+        self.n * self.t.size() as usize
+    }
+
     /// How many argument words the function has.
+    #[inline]
     pub fn words(&self) -> usize {
         let values = match (self.array, self.t) {
             (true, _) => 1,
@@ -301,13 +315,29 @@ pub enum Given {
 /// What the call of `spec`'s function with the arguments `args` gives,
 /// `array` being the bytes its pointer points at. None when there are
 /// too few of them, and for a texture unit there isn't.
+#[inline]
 pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let Spec { kind, n, t, .. } = *spec;
     if spec.array != array.is_some() {
         return None;
     }
     let skip = (kind == Kind::MultiTexCoord) as usize;
-    let v = decode(args, skip, n, t, array, kind)?;
+    // Nearly all calls give floats, which are the values as they are.
+    let mut v = [0.0; 4];
+    match (t, array) {
+        (Type::F, Some(bytes)) => {
+            let bytes = bytes.get(..spec.bytes())?;
+            for (v, b) in v[..n].iter_mut().zip(bytes.as_chunks::<4>().0) {
+                *v = f32::from_le_bytes(*b);
+            }
+        }
+        (Type::F, None) => {
+            for (v, &bits) in v[..n].iter_mut().zip(args.get(skip..skip + n)?) {
+                *v = f32::from_bits(bits);
+            }
+        }
+        _ => v = decode(args, skip, n, t, array, kind)?,
+    }
     Some(match kind {
         Kind::Vertex => Given::Vertex(position(n, v)),
         // No vertex: a run of vertices ends at it (`spec` names none).
@@ -481,3 +511,23 @@ attribute!(raster_pos4i, RasterPos, 4, I, false);
 attribute!(raster_pos4iv, RasterPos, 4, I, true);
 attribute!(raster_pos4s, RasterPos, 4, S, false);
 attribute!(raster_pos4sv, RasterPos, 4, S, true);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fewer bytes than a call's values take give nothing, for floats as
+    /// for the other types: a display list whose copied bytes are missing
+    /// makes no vertex at the origin of them.
+    #[test]
+    fn a_short_array_gives_nothing() {
+        for name in ["glVertex3fv", "glVertex3dv", "glColor4ubv"] {
+            let spec = spec(name).expect(name);
+            let bytes = vec![0; spec.bytes()];
+            assert!(given(&spec, &[0], Some(&bytes)).is_some(), "{name}");
+            for len in [0, bytes.len() - 1] {
+                assert_eq!(given(&spec, &[0], Some(&bytes[..len])), None, "{name}");
+            }
+        }
+    }
+}

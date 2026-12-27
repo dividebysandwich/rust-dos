@@ -1005,7 +1005,7 @@ impl ToadForceGl {
         if !self.caps.es {
             return Ok(());
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         // SAFETY: the context is current (see the module comment).
         let found = unsafe {
             self.enter();
