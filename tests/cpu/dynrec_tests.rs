@@ -7510,13 +7510,14 @@ fn fpu_stores_and_compares_of_80_bit_values_round_once_on_both_cores() {
 /// exponent, significand, and what FST m64 makes of them. The double is
 /// the bits it has chopped, whether rounding to nearest gives the next
 /// one, and whether it holds the number.
-const TINY: [(u16, u64, u64, bool, bool); 12] = [
+const TINY: [(u16, u64, u64, bool, bool); 13] = [
     (0x0001, 0x8000_0000_0000_0000, 0, false, false), // 2^-16382
     (0x8001, 0x8000_0000_0000_0001, 0, false, false),
     (0x8001, 0x8000_0000_0000_0000, 0, false, false),
     (0x0000, 0x0000_0000_0000_0800, 0, false, false), // denormals
     (0x8000, 0x0000_0000_0000_0001, 0, false, false),
-    (0x0000, 0x8000_0000_0000_0000, 0, false, false), // a pseudo-denormal
+    (0x0000, 0x8000_0000_0000_0000, 0, false, false), // pseudo-denormals
+    (0x0000, 0xC000_0000_0000_0000, 0, false, false),
     (0x3BCC, 0x8000_0000_0000_0000, 0, false, false), // half the least double
     (0xBBCD, 0xC000_0000_0000_0000, 1, true, false),  // 1.5 of them
     (0x3BEF, 0xAAAA_AAAA_AAAA_A800, 0x5_5555_5555, false, false),
