@@ -118,7 +118,7 @@ ones that differ from what Direct3D was measured or documented to do:
 - `COLORKEYENABLE` under a linear filter drops by the nearest texel.
   Direct3D has no one rule there ("Render states").
 - `ZBIAS` is a step of the depth buffer for each step of the state, and for
-  a draw that writes no depth a quarter of the triangle's slope too.
+  a draw of marks on a surface a quarter of the triangle's slope too.
   Direct3D 7 leaves the scale to the driver, and the one that was measured
   takes the slope for each draw ("Render states").
 - Depth is rounded to the nearest step. Direct3D 7's software rasteriser
@@ -1575,14 +1575,15 @@ Direct3D 9's reference rasteriser).
 **Depth and stencil.** Depth is kept as 16 bits in a `D16` buffer and 24
 bits in the others, where it is in bits 8 to 31 of a pixel and the stencil
 value in bits 0 to 7. A fragment's depth is z times the largest value, less
-what `ZBIAS` takes off a triangle's ("Render states"), rounded to nearest
-and not below 0. (Direct3D 7's software rasteriser cuts the fraction off,
-which puts a z of 0.5 one step nearer than half the range; the nearest value
-is within half a step of z everywhere.) The depth test compares it with the
-pixel's by `ZFUNC` and passes always with `ZENABLE` 0 or no depth buffer;
-with the test on, a fragment whose z is outside 0 to 1 is dropped before
-both tests ("Values at a pixel"). The stencil test, with `STENCILENABLE` and
-a `D24S8` buffer, compares `STENCILREF` with the pixel's stencil value by
+what `ZBIAS`, `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` take off a triangle's
+("Render states"), kept to the buffer's range and rounded to nearest.
+(Direct3D 7's software rasteriser cuts the fraction off, which puts a z of
+0.5 one step nearer than half the range; the nearest value is within half a
+step of z everywhere.) The depth test compares it with the pixel's by
+`ZFUNC` and passes always with `ZENABLE` 0 or no depth buffer; with the test
+on, a fragment whose z is outside 0 to 1 is dropped before both tests
+("Values at a pixel"). The stencil test, with `STENCILENABLE` and a `D24S8`
+buffer, compares `STENCILREF` with the pixel's stencil value by
 `STENCILFUNC`, both under `STENCILMASK`. The stencil value then changes by
 `STENCILFAIL` when the stencil test fails, `STENCILZFAIL` when it passes and
 the depth test fails, and `STENCILPASS` when both pass, in the bits
@@ -1818,25 +1819,26 @@ has the state. 256 to 261 are the card's own.
   "Blending" says what each is.
 - `ZBIAS` brings triangles nearer, and leaves lines and points where they
   are. With a bias of n, a triangle's fragments are nearer by n steps of the
-  depth buffer and, where the draw writes no depth, by n / 4 of the
-  triangle's slope, both taken off before the depth is rounded to a step. A
-  draw writes depth with `ZENABLE` and `ZWRITEENABLE` on. The slope is the
-  larger of `abs(dz/dx)` and `abs(dz/dy)`, the changes of its depth from a
-  pixel to the next across and down. That of a triangle the planes cut is
-  the largest piece's, and one with no area has none. A triangle drawn as
-  its edges or its corners (`FILLMODE`) gives them its bias. The fog goes by
-  the depth without the bias. Direct3D 7 leaves the scale to the driver. The
-  card's is the one an NVIDIA GPU of today has through its driver
-  (`fixtures/probe-d3d7-zbias`), with a slope in it like the states that
-  replaced this one in Direct3D 9, because it makes marks on the ground
-  whole. That GPU takes the slope for a draw that writes depth as well. The
-  card leaves it out there, because such a draw is a surface and not a mark:
-  Project IGI draws its buildings with a bias, and the slope brought side
-  walls seen nearly edge-on through the walls in front of them, as rows of
-  pixels. Others were measured too: 3dfx's Voodoo3 driver takes 2 steps of
-  16 bits for each step of the state, whatever the slope
-  (`fixtures/probe-voodoo3-zbias`), and Direct3D's software rasteriser
-  ignores the state, with 16 and with 24 bits of depth.
+  depth buffer and, for a draw of marks, by n / 4 of the triangle's slope,
+  both taken off before the depth is rounded to a step. A draw is one of
+  marks if it writes no depth (`ZENABLE` or `ZWRITEENABLE` is 0) and its
+  `ZFUNC` isn't `EQUAL`. The slope is the larger of `abs(dz/dx)` and
+  `abs(dz/dy)`, the changes of its depth from a pixel to the next across and
+  down. That of a triangle the planes cut is the largest piece's, and one
+  with no area has none. A triangle drawn as its edges or its corners
+  (`FILLMODE`) gives them its bias. The fog goes by the depth without the
+  bias. Direct3D 7 leaves the scale to the driver. The card's is the one an
+  NVIDIA GPU of today has through its driver (`fixtures/probe-d3d7-zbias`),
+  with a slope in it like the states that replaced this one in Direct3D 9,
+  because it makes marks on the ground whole. That GPU takes the slope for
+  every draw. The card leaves it out for one that writes depth, because that
+  is a surface and not a mark: Project IGI draws its buildings with a bias,
+  and the slope brought side walls seen nearly edge-on through the walls in
+  front of them, as rows of pixels. A draw at `EQUAL` is a second pass over
+  such a surface and has to have its depths. Others were measured too:
+  3dfx's Voodoo3 driver takes 2 steps of 16 bits for each step of the state,
+  whatever the slope (`fixtures/probe-voodoo3-zbias`), and Direct3D's
+  software rasteriser ignores the state, with 16 and with 24 bits of depth.
 - `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, which have the names and the
   numbers of Direct3D 9's, take a triangle farther from the eye, by a count
   of its slopes and by a part of the buffer's range: `slope *

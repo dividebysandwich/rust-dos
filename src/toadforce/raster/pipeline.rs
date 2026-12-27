@@ -178,18 +178,18 @@ pub struct Bias {
 impl Bias {
     /// The bias of `ZBIAS`, `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` in a
     /// buffer of `depth`. A step of the first is one of the buffer's and,
-    /// for a draw that doesn't write depth (`writes`), a quarter of the
-    /// slope (`slope_share`). The others count away from the eye.
+    /// for a draw of marks (`is_mark`), a quarter of the slope
+    /// (`slope_share`). The others count away from the eye.
     pub fn new(
         z_bias: u32,
         slopes: f32,
         range: f32,
         depth: Option<Format>,
-        writes: bool,
+        mark: bool,
     ) -> Bias {
         Bias {
             range: z_bias as f64 / depth_steps(depth) - range as f64,
-            slopes: slope_share(z_bias as f32, writes) - slopes,
+            slopes: slope_share(z_bias as f32, mark) - slopes,
         }
     }
 
@@ -199,19 +199,31 @@ impl Bias {
 }
 
 /// How many times a triangle's slope `z_bias` steps of `ZBIAS` bring it
-/// nearer: a quarter for each, and none for a draw that `writes` depth.
-///
-/// Marks on a surface leave the depth as it is, and need the part of the
-/// slope to be seen whole. A draw that writes it is a surface of its own.
-/// Project IGI gives its buildings a bias, whose side faces, seen nearly
-/// edge-on, have slopes of thousands of steps: a quarter of that brought
-/// them through the walls in front of them.
-pub fn slope_share(z_bias: f32, writes: bool) -> f32 {
-    match writes {
-        true => 0.0,
-        false => z_bias / 4.0,
+/// nearer: a quarter for each in a draw of marks (`is_mark`), and none in
+/// another one.
+pub fn slope_share(z_bias: f32, mark: bool) -> f32 {
+    match mark {
+        true => z_bias / 4.0,
+        false => 0.0,
     }
 }
+
+/// Whether a draw that `writes` depth or not, with the depth test `func`,
+/// is one of marks on a surface, which need a part of their slope to be
+/// seen whole.
+///
+/// They leave the depth as it is. A draw that writes it is a surface of
+/// its own. Project IGI gives its buildings a bias, whose side faces, seen
+/// nearly edge-on, have slopes of thousands of steps: a quarter of that
+/// brought them through the walls in front of them. A draw where the depths
+/// are equal is a second pass over such a surface, whose depths it has to
+/// meet.
+pub fn is_mark(writes: bool, func: u32) -> bool {
+    !writes && func != FUNC_EQUAL
+}
+
+/// `ZFUNC`'s number for a test that equal depths alone pass.
+const FUNC_EQUAL: u32 = 3;
 
 /// How many steps the range of a depth buffer of `format` has.
 pub fn depth_steps(format: Option<Format>) -> f64 {
@@ -783,7 +795,7 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
             l.state_f(RS_SLOPESCALEDEPTHBIAS),
             l.state_f(RS_DEPTHBIAS),
             depth_format,
-            z_on && on(RS_ZWRITEENABLE),
+            is_mark(z_on && on(RS_ZWRITEENABLE), l.state(RS_ZFUNC)),
         ),
         stencil_ref: l.state(RS_STENCILREF) & 0xFF,
         stencil_mask: l.state(RS_STENCILMASK) & 0xFF,

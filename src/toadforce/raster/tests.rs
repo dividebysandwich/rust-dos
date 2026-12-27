@@ -483,6 +483,23 @@ fn a_depth_bias_of_a_draw_that_writes_depth_leaves_the_slope_out() {
     }
 }
 
+/// A second pass at equal depth that writes none, as a light map over a
+/// wall with a bias, has the depths the first one wrote.
+#[test]
+fn a_second_pass_with_a_depth_bias_meets_the_first_ones_depths() {
+    let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D24S8));
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+    rig.states(&[(RS_ZENABLE, 1), (RS_CULLMODE, 1), (RS_ZBIAS, 3)]);
+    let at = |x: f32, y: f32, colour| vertex_z(x, y, 0.25 + x / 256.0, colour, 0.0, 0.0);
+    let corners = [(0.0, 0.0), (63.0, 0.0), (0.0, 63.0)];
+    for (colour, writes, func) in [(0xFF00_00AA, 1, 4), (0xFF00_00BB, 0, 3)] {
+        rig.states(&[(RS_ZWRITEENABLE, writes), (RS_ZFUNC, func)]);
+        let vertices = corners.map(|(x, y)| at(x, y, colour));
+        assert_eq!(rig.draw(4, &vertices.concat()), 0);
+        assert_eq!(rig.px(8, 8), colour & 0xFF_FFFF);
+    }
+}
+
 /// A depth bias comes off the depth before that is rounded, so a part of a
 /// step isn't lost: the probe's triangles with a slope of 64 / 2^24 are
 /// 4.25 steps of 16 bits nearer with a `ZBIAS` of 4. A quarter of the

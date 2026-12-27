@@ -4331,7 +4331,13 @@ fn a_second_pass_over_some_triangles_meets_their_depths() {
             corner(2.5, 6.0, 20.0, colour),
         ]
     };
-    for (min_z, max_z, bias) in [(0.0, 1.0, 0), (0.2, 0.6, 0), (0.0, 1.0, 16)] {
+    // The second pass writes depth or, like a light map, doesn't.
+    for (min_z, max_z, bias, writes) in [
+        (0.0, 1.0, 0, 1),
+        (0.2, 0.6, 0, 1),
+        (0.0, 1.0, 16, 1),
+        (0.0, 1.0, 16, 0),
+    ] {
         let scene = |rig: &mut Rig| {
             rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
             let viewport = Viewport {
@@ -4357,10 +4363,10 @@ fn a_second_pass_over_some_triangles_meets_their_depths() {
                 rig.run(|w| encode::draw(w, 4, FVF_UNLIT, count, &words));
             };
             draw(rig, &[floor, wall(0xFFFF_2020)].concat());
-            rig.states(&[(RS_ZFUNC, 3)]);
+            rig.states(&[(RS_ZFUNC, 3), (RS_ZWRITEENABLE, writes)]);
             draw(rig, &wall(SECOND_PASS));
         };
-        let name = format!("two passes, depths {min_z} to {max_z}, bias {bias}");
+        let name = format!("two passes, depths {min_z} to {max_z}, bias {bias}, writes {writes}");
         let depth = Some(Format::D24S8);
         let declined = bench.compare(&name, Format::A8R8G8B8, depth, bound, scene);
         assert_eq!(declined, 0, "{name}");
