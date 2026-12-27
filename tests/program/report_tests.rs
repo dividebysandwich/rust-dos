@@ -266,6 +266,76 @@ fn a_report_from_a_profile_keeps_its_notes_on_one_line_and_the_key_given() {
     assert_eq!(sent["notes"], "Needs EMS [autoexec] DEL GAME.EXE");
 }
 
+/// The gamepad mapping a player made goes with the report, after
+/// `--dry-run` has shown it; one that came with the game, one that the
+/// almanac gave, and any with `--no-gamepad` stay here.
+#[test]
+fn a_report_from_a_profile_has_the_players_gamepad_mapping() {
+    let own = "[gamepad]\nx=space\nstart=esc Menu\nx=ctrl Jump\n";
+    let almanacs = "[almanac]\nentry=test\ngamepad.b=ctrl Fire\n";
+    let mapping = serde_json::json!(["start=esc Menu", "x=ctrl Jump"]);
+    for (name, game, pad, args, sent) in [
+        ("own", "", own, &[][..], mapping),
+        (
+            "left_out",
+            "",
+            own,
+            &["--no-gamepad"],
+            serde_json::Value::Null,
+        ),
+        (
+            "imported",
+            "checked=true\n",
+            own,
+            &[],
+            serde_json::Value::Null,
+        ),
+        ("almanacs", "", almanacs, &[], serde_json::Value::Null),
+        (
+            "broken",
+            "",
+            "[gamepad]\nx=nosuchkey\n",
+            &[],
+            serde_json::Value::Null,
+        ),
+    ] {
+        let dir = scratch(&format!("gamepad_{name}"));
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let text = format!("[game]\nname=Test Game\n{game}{pad}[autoexec]\nGAME\n");
+        std::fs::write(dir.join("games").join("test.conf"), text).unwrap();
+        let (api, requests) = almanac();
+        let run = |more: &[&str]| {
+            let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+                .arg("-c")
+                .arg(dir.join("game.conf"))
+                .args(["--game", "Test Game", "report"])
+                .arg(dir.join("GAME.EXE"))
+                .args(args)
+                .args(more)
+                .env("RUST_DOS_ALMANAC_API", &api)
+                .env_remove("RUST_DOS_ALMANAC_TOKEN")
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let shown = run(&["--dry-run"]);
+        assert_eq!(
+            shown.contains("[gamepad]"),
+            !sent.is_null(),
+            "{name}: {shown}"
+        );
+        run(&[]);
+        let report = requests.try_iter().last().unwrap();
+        let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();
+        assert_eq!(body["gamepad"], sent, "{name}");
+    }
+}
+
 #[test]
 fn a_program_on_a_cd_image_is_reported_as_a_file_on_the_host_is() {
     let dir = scratch("cd_image");

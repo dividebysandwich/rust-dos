@@ -11,6 +11,7 @@
 //! source=the choice of 4 reports
 //! date=2026-12-24
 //! emulator.cpu=386
+//! gamepad.x=space Jump
 //! ```
 //!
 //! The settings are those that the almanac set, as `config::setting_entries`
@@ -18,6 +19,10 @@
 //! nothing is asked. Once one of them differs, the note no longer counts:
 //! nobody has to clear it as a setting changes, in the window or in an
 //! editor.
+//!
+//! `gamepad.` lines are the gamepad mapping that the player took from the
+//! almanac. The game plays with them while its profile has no `[gamepad]`
+//! section of its own.
 
 use crate::almanac;
 use crate::config::{self, Settings};
@@ -175,6 +180,34 @@ pub fn unchanged(text: &str, dir: &Path) -> String {
     note.into_profile(&text)
 }
 
+/// A game's gamepad mapping for the editor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GamePad {
+    pub lines: Vec<(String, String)>,
+    /// They are the almanac's: the profile has none of its own.
+    pub almanac: bool,
+}
+
+impl GamePad {
+    /// What the game of the profile `text`, in the folder `dir`, plays with.
+    pub fn of_profile(text: &str, dir: &Path) -> GamePad {
+        // Reading its drives looks at them.
+        let _off = crate::hostfs::keep_off_shares(&[dir]);
+        let own = config::parse(text, dir, None).game_pad;
+        if !own.is_empty() {
+            return GamePad {
+                lines: own,
+                almanac: false,
+            };
+        }
+        let lines = Note::pad_of(text).unwrap_or_default();
+        GamePad {
+            almanac: !lines.is_empty(),
+            lines,
+        }
+    }
+}
+
 /// The entry of the almanac that settings came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
@@ -208,6 +241,11 @@ pub struct Note {
     /// The hash of a package's settings as they were imported, if it brought
     /// a note or they are known good.
     pub package: Option<String>,
+    /// The gamepad mapping, as `[gamepad]` lines (`padmap::check_shared`).
+    pub pad: Vec<(String, String)>,
+    /// The almanac has a mapping, and no gamepad was there to ask about it:
+    /// a start with one looks the game up again (`gamepad=later`).
+    pub pad_later: bool,
 }
 
 fn date(text: &str) -> Option<NaiveDate> {
@@ -239,6 +277,10 @@ impl Note {
                 "unknown_until" => note.unknown_until = date(&value),
                 "program" => note.program = Some(value).filter(|v| !v.is_empty()),
                 "package" => note.package = Some(value).filter(|v| !v.is_empty()),
+                "gamepad" => note.pad_later = value.eq_ignore_ascii_case("later"),
+                _ if key.starts_with("gamepad.") => {
+                    note.pad.push((key["gamepad.".len()..].to_string(), value));
+                }
                 _ => {
                     let (map, name) = match key.strip_prefix("own.") {
                         Some(name) => (&mut note.own, name),
@@ -287,6 +329,12 @@ impl Note {
         for (key, value) in &self.own {
             add(&format!("own.{key}"), value);
         }
+        if self.pad_later {
+            add("gamepad", "later");
+        }
+        for (key, value) in &self.pad {
+            add(&format!("gamepad.{key}"), value);
+        }
         lines
     }
 
@@ -295,6 +343,32 @@ impl Note {
         let sections = sections(text);
         let lines = sections.into_iter().filter(|(name, _)| name == SECTION);
         Note::read(&lines.flat_map(|(_, lines)| lines).collect::<Vec<_>>())
+    }
+
+    /// The almanac's gamepad mapping in the profile `text`, for a game
+    /// without one of its own; empty for none. Anybody can have written the
+    /// lines, so they are checked again.
+    pub fn pad_of(text: &str) -> Result<Vec<(String, String)>, String> {
+        let pad = Note::of_profile(text).pad;
+        crate::padmap::check_shared(&pad)
+            .map_err(|e| format!("[almanac]'s gamepad mapping isn't used: {e}"))?;
+        Ok(pad)
+    }
+
+    /// Take the almanac's gamepad mapping out of the profile at `path`: the
+    /// player has made another, or wants none.
+    pub fn drop_pad(path: &Path) -> Result<(), String> {
+        // One in code page 437 can't have one (`into_profile`'s callers
+        // write UTF-8).
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return Ok(());
+        };
+        let mut note = Note::of_profile(&text);
+        if note.pad.is_empty() {
+            return Ok(());
+        }
+        note.pad.clear();
+        config::replace_file(path, note.into_profile(&text).as_bytes())
     }
 
     /// The profile `text` with this as its `[almanac]` section, or without
@@ -382,6 +456,7 @@ impl Note {
             })
             .collect();
         self.set = set;
+        self.pad_later = false;
         self.unknown_until = None;
         self.package = None;
     }
@@ -569,6 +644,42 @@ mod tests {
         let mut note = Note::default();
         note.accept(entry, set, &own);
         (note, own, with)
+    }
+
+    /// The almanac's gamepad mapping stays in the note, out of
+    /// `[gamepad]`, and somebody else's profile brings none.
+    #[test]
+    fn a_profile_keeps_the_almanac_s_gamepad_mapping() {
+        let (mut note, ..) = noted();
+        note.pad = vec![
+            ("x".to_string(), "space Jump".to_string()),
+            ("start".to_string(), "escape Menu".to_string()),
+        ];
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ngamepad.x=space Jump\n"), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        assert_eq!(Note::pad_of(&text).as_ref(), Ok(&note.pad));
+        let own = config::parse(&text, Path::new(""), None);
+        assert!(
+            own.game_pad.is_empty() && own.warnings.is_empty(),
+            "{:?}",
+            own.warnings
+        );
+        assert_eq!(
+            Note::pad_of(&imported(&text, Path::new(""))),
+            Ok(Vec::new())
+        );
+        assert!(Note::pad_of(&text.replace("space", "nosuchkey")).is_err());
+
+        let path = crate::test_dir::path("almanac-note-pad").join("probe.conf");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &text).unwrap();
+        Note::drop_pad(&path).unwrap();
+        note.pad.clear();
+        assert_eq!(
+            Note::of_profile(&std::fs::read_to_string(&path).unwrap()),
+            note
+        );
     }
 
     /// Writing the almanac's settings into a profile allows none of the

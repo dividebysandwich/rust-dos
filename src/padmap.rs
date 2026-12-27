@@ -381,6 +381,152 @@ impl PadMapping {
     }
 }
 
+/// The limits of a mapping that goes to the almanac or comes from it, in
+/// characters, its lines' ends included. The almanac has the same ones
+/// (`src/gamepad.rs` of rust-dos-almanac), and refuses what is over them.
+const SHARED_TEXT: usize = 4096;
+const SHARED_LINES: usize = 48;
+const SHARED_LINE: usize = 160;
+const SHARED_WORDS: usize = 40;
+const SHARED_ACTIONS: usize = 4;
+const SHARED_WHEEL: u32 = 16;
+const SHARED_PERCENT: std::ops::RangeInclusive<u32> = 10..=1000;
+
+/// Check the lines of a mapping that strangers share, each a key and its
+/// value: known inputs, each once, that press the emulated machine's keys,
+/// mouse and joystick, and words that a line can show. One bad line is an
+/// error for all of them, as half a mapping can't be played.
+pub fn check_shared(lines: &[(String, String)]) -> Result<(), String> {
+    let length = |(key, value): &(String, String)| key.chars().count() + value.chars().count() + 2;
+    if lines.len() > SHARED_LINES || lines.iter().map(length).sum::<usize>() > SHARED_TEXT {
+        return Err(format!(
+            "it has more than {SHARED_LINES} lines or {SHARED_TEXT} characters"
+        ));
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut presses = false;
+    for (n, line) in lines.iter().enumerate() {
+        let (key, value) = line;
+        let wrong = |why: &str| Err(format!("its line {}: {}", n + 1, why));
+        if length(line) > SHARED_LINE + 1 {
+            return wrong("it is too long");
+        }
+        let plain = |c: char| matches!(c, ' '..='~') || c.is_alphanumeric();
+        if !key.chars().chain(value.chars()).all(plain) {
+            return wrong("it has a character that isn't a letter, a digit or on a PC's keyboard");
+        }
+        let mut key = key.to_ascii_lowercase();
+        let is_input = INPUTS.contains(&key.as_str());
+        let is_speed = matches!(
+            key.as_str(),
+            "padmousespeed" | "mousespeed" | "mousexfactor"
+        );
+        if let Some(item) = key.strip_prefix("wheel_") {
+            match item.parse::<u32>() {
+                Ok(item) if (1..=SHARED_WHEEL).contains(&item) => key = format!("wheel_{item}"),
+                _ => return wrong("the wheel has no such item"),
+            }
+        } else if !is_input
+            && !is_speed
+            && !matches!(key.as_str(), "mousewheelup" | "mousewheeldown")
+        {
+            return wrong("a gamepad has no such input");
+        }
+        if seen.contains(&key) {
+            return wrong("its input has a line already");
+        }
+        seen.push(key);
+        let value = value.trim();
+        if is_speed {
+            match value.trim_end_matches('%').parse::<u32>() {
+                Ok(percent) if SHARED_PERCENT.contains(&percent) => continue,
+                _ => return wrong("a speed is 10 to 1000 percent"),
+            }
+        }
+        let (actions, words) = value.split_once(char::is_whitespace).unwrap_or((value, ""));
+        if words.trim().chars().count() > SHARED_WORDS {
+            return wrong("its words are too long");
+        }
+        if actions.eq_ignore_ascii_case("none") {
+            continue;
+        }
+        if actions.split('+').count() > SHARED_ACTIONS || !actions.split('+').all(is_action) {
+            return wrong("it presses more than four keys, or one that a PC doesn't have");
+        }
+        presses |= is_input;
+    }
+    match presses || lines.is_empty() {
+        true => Ok(()),
+        false => Err("it gives no button anything to press".to_string()),
+    }
+}
+
+/// A mapping's lines as the almanac sends them (`x=space Jump`), checked
+/// (`check_shared`).
+pub fn read_shared(lines: &[String]) -> Result<Vec<(String, String)>, String> {
+    // Before any of it is copied.
+    if lines.len() > SHARED_LINES || lines.iter().any(|line| line.len() > 4 * SHARED_LINE) {
+        return Err(format!(
+            "it has more than {SHARED_LINES} lines, or one that is too long"
+        ));
+    }
+    let pair = |line: &String| {
+        let (key, value) = line.split_once('=')?;
+        Some((key.trim().to_ascii_lowercase(), value.trim().to_string()))
+    };
+    let lines: Option<Vec<_>> = lines.iter().map(pair).collect();
+    let lines = lines.ok_or("one of its lines has no =")?;
+    check_shared(&lines)?;
+    Ok(lines)
+}
+
+/// The lines of a profile's `[gamepad]` section for a report: each input's
+/// last one, which is the one that counts, checked.
+pub fn write_shared(lines: &[(String, String)]) -> Result<Vec<String>, String> {
+    let mut last: Vec<(String, String)> = Vec::new();
+    for (key, value) in lines {
+        last.retain(|(k, _)| k != key);
+        last.push((key.clone(), value.clone()));
+    }
+    check_shared(&last)?;
+    Ok(last
+        .into_iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect())
+}
+
+/// `14 buttons (B Fire, START Menu, ...)`: a mapping in a line.
+pub fn summary(lines: &[(String, String)]) -> String {
+    let presses = |(key, value): &&(String, String)| {
+        INPUTS.contains(&key.as_str()) && !value.trim().to_ascii_lowercase().starts_with("none")
+    };
+    let mapped: Vec<_> = lines.iter().filter(presses).collect();
+    let mut words: Vec<String> = mapped
+        .iter()
+        .filter_map(|(key, value)| {
+            let (_, words) = value.trim().split_once(char::is_whitespace)?;
+            Some(format!(
+                "{} {}",
+                key.replace('_', " ").to_uppercase(),
+                words.trim()
+            ))
+        })
+        .collect();
+    let more = words.len() > 3;
+    words.truncate(3);
+    if more {
+        words.push("...".to_string());
+    }
+    let count = match mapped.len() {
+        1 => "1 button".to_string(),
+        n => format!("{n} buttons"),
+    };
+    match words.is_empty() {
+        true => count,
+        false => format!("{count} ({})", words.join(", ")),
+    }
+}
+
 /// How far the mouse moves a frame by the pad, in the machine's mouse
 /// pixels, at 100%.
 const PAD_MOUSE_STEP: f64 = 3.0;
@@ -815,5 +961,86 @@ mod tests {
         assert_eq!(pad(bits(&["y"]), 0.0, 0.0).joystick().buttons, PAD_X);
         // The D-pad moves it too.
         assert_eq!(pad(bits(&["up", "left"]), 0.0, 0.0).joystick().buttons, PAD_UP | PAD_LEFT);
+    }
+
+    fn strings(lines: &[&str]) -> Vec<String> {
+        lines.iter().map(|l| l.to_string()).collect()
+    }
+
+    /// A mapping from the almanac is a stranger's: it presses the emulated
+    /// machine's keys, mouse and joystick, or it isn't taken at all.
+    #[test]
+    fn a_shared_mapping_is_checked_whole() {
+        let good = [
+            "X = Space Jump",
+            "start=esc",
+            "l=wheel",
+            "wheel_1=1 Fists",
+            "r2=none",
+            "mousespeed=150%",
+        ];
+        let read = read_shared(&strings(&good)).unwrap();
+        assert_eq!(read[0], ("x".to_string(), "Space Jump".to_string()));
+        assert!(PadMapping::parse(&read).1.is_empty());
+        assert_eq!(read_shared(&[]), Ok(Vec::new()));
+        for bad in [
+            "x",
+            "x=",
+            "turbo=space",
+            "y=screenshot",
+            "y=C:\\GAME.EXE",
+            "y=a+b+c+d+e",
+            "y=a+",
+            "x=b",
+            "wheel_01=2",
+            "wheel_0=1",
+            "wheel_17=1",
+            "padmousespeed=5000",
+            "y=a Jump\u{1b}[2J",
+            "y=a \u{202e}pmuJ",
+            "[autoexec]",
+        ] {
+            let lines = [&good[..], &[bad]].concat();
+            assert!(read_shared(&strings(&lines)).is_err(), "{bad:?}");
+        }
+        assert!(
+            read_shared(&strings(&["wheel_1=1 Fists"])).is_err(),
+            "nothing opens the wheel"
+        );
+        let words = |n: usize| read_shared(&[format!("x=a {}", "w".repeat(n))]);
+        assert!(words(SHARED_WORDS).is_ok() && words(SHARED_WORDS + 1).is_err());
+        assert!(read_shared(&vec!["x=a".to_string(); SHARED_LINES + 1]).is_err());
+        // Every key and action the editor offers can be shared.
+        let names = keyboard::key_names().chain(OTHER_ACTIONS.iter().map(|(name, _)| *name));
+        for name in names {
+            assert!(read_shared(&[format!("x={name}")]).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_report_has_the_line_of_an_input_that_counts() {
+        let own = lines(&[("x", "space Jump"), ("b", "ctrl"), ("x", "alt Run")]);
+        assert_eq!(write_shared(&own).unwrap(), ["b=ctrl", "x=alt Run"]);
+        assert!(write_shared(&lines(&[("x", "space"), ("turbo", "a")])).is_err());
+    }
+
+    #[test]
+    fn a_mapping_is_summed_up_in_a_line() {
+        let sum = |l: &[(&str, &str)]| summary(&lines(l));
+        assert_eq!(sum(&[("x", "space")]), "1 button");
+        let all = [
+            ("x", "space Jump"),
+            ("start", "esc Menu"),
+            ("mousespeed", "50"),
+            ("l", "none Nothing"),
+        ];
+        assert_eq!(sum(&all), "2 buttons (X Jump, START Menu)");
+        let four = [
+            ("x", "a A"),
+            ("y", "b B"),
+            ("l", "c C"),
+            ("lstick_up", "d D"),
+        ];
+        assert_eq!(sum(&four), "4 buttons (X A, Y B, L C, ...)");
     }
 }

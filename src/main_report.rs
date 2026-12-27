@@ -9,7 +9,7 @@
 use crate::args::{Args, ReportArgs};
 use crate::config_file::{find_game, load_config};
 use crate::startup::apply_args;
-use rust_dos::almanac::{self, About, Subject};
+use rust_dos::almanac::{self, About, OwnPad, Subject};
 use rust_dos::config::{Config, Settings};
 use rust_dos::disk::{DRIVE_C, MountOptions};
 use rust_dos::games;
@@ -39,6 +39,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         None => None,
     };
     let mut about = About::default();
+    let mut pad = None;
     let mut name = report.name.clone();
     let mut drives = config.drives.clone();
     let mut machine = machine_drives(args, &config, &[]);
@@ -55,6 +56,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
             .launch
             .map(|l| l.game);
         about = About::of_profile(text);
+        pad = OwnPad::of_profile(text).filter(|_| !report.no_gamepad);
         name = name.or_else(|| Some(entry.name.clone()));
     }
     about.year = report.year.or(about.year);
@@ -120,6 +122,25 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         about.key = games::new_uuid();
         new_key = about.key.is_some();
     }
+    about.gamepad = match pad {
+        Some(OwnPad {
+            lines: Ok(lines),
+            imported: false,
+        }) => lines,
+        Some(OwnPad {
+            lines: Err(why), ..
+        }) => {
+            eprintln!("rust-dos report: the gamepad mapping isn't sent: {}", why);
+            Vec::new()
+        }
+        Some(_) => {
+            eprintln!(
+                "rust-dos report: the profile came with its game: its gamepad mapping isn't sent"
+            );
+            Vec::new()
+        }
+        None => Vec::new(),
+    };
     // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
     let settings = almanac::report_settings(&settings, home.as_deref());
@@ -144,6 +165,9 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
             for (key, value) in values {
                 println!("{}={}", key, value);
             }
+        }
+        if !about.gamepad.is_empty() {
+            println!("[gamepad]\n{}", about.gamepad.join("\n"));
         }
         return Ok(());
     }

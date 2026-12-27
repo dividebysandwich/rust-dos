@@ -598,6 +598,10 @@ the picture while a button bound to the wheel is held.
 - **F2** saves it into the profile, keeping the file's other lines. The
   game playing uses it at once.
 
+A game can play with a mapping from the almanac, if you said yes to it.
+This then opens on that one: **F2** makes it yours, with your changes.
+Clear every row and press **F2** to be rid of it.
+
 In the libretro core, RetroArch's Controls menu decides which of your
 pad's buttons is which RetroPad button; this maps those to the PC.
 
@@ -842,6 +846,9 @@ memory, sound cards and the like, never drives, commands or paths. Some,
 such as the memory size, take effect the next time Rust-DOS starts. Press
 **F2** to save this setting.
 
+The question can offer a player's gamepad mapping too. A game with a
+mapping of your own keeps yours.
+
 # The Almanac {#almanac}
 
 almanac.rust-dos.com collects players' reports on how games run in
@@ -857,7 +864,8 @@ program and installer, the game's profile gets them as its `[launch]` at
 once, unless it says how the game starts already: the next start installs
 the game if it isn't there, and starts it. **Enter** on another game puts
 that game's in place of a `[launch]` that the almanac gave, while the
-comment line in it that says so stays.
+comment line in it that says so stays. A player's gamepad mapping goes into
+the game's profile at once too, unless it has one of your own.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the
@@ -866,6 +874,12 @@ on the game. A game the almanac doesn't have yet is added by the name
 typed. The program's name and checksums go with the report, so others
 with the same version find it. The year and publisher fill in what the
 almanac doesn't know of the game, and the notes show with your report.
+
+If you mapped the gamepad's buttons for the game, the *Gamepad* row says
+whether the mapping is sent. **Left** and **Right** change that, and
+**Enter** shows its lines. The almanac shows them, with your words, to
+everybody. A mapping that may have come with the game isn't sent unless you
+turn it on.
 
 While a game launched from its profile plays, the year, publisher and
 notes come from the profile and are kept in it, and the profile's UUID
