@@ -8,7 +8,6 @@
 // The `retro_*` functions are safe to call as libretro.h says to call them.
 #![allow(clippy::missing_safety_doc)]
 
-mod auto_pad;
 mod content;
 mod core;
 mod disks;

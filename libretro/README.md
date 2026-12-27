@@ -376,8 +376,8 @@ no program runs.
   from a disk image, such as Windows 98, and for games that steer by the
   mouse's motion: they only see how far the mouse moved, so their pointer
   doesn't land under the finger.
-* **Gamepads**: the gamepad in port 1 is what *Controls → Port 1 Controls →
-  Device Type* says:
+* **Gamepads**: the gamepad in port 1 is what *Quick Menu → Controls →
+  Port 1 Controls → Device Type* says:
   * *Automatic* (the default) plays with the game's [gamepad
     mapping](../CONFIGURATION.md#gamepad-mappings) if it has one. In other
     games it presses the PC's keys, as *Gamepad as keyboard* does, until the
@@ -392,12 +392,14 @@ no program runs.
   * *Gamepad as keyboard* always presses keys, those of the game's gamepad
     mapping or else these: the D-pad and the left stick are the cursor
     keys, B Ctrl, A Alt, Y Space, X Shift, Start Enter, Select Esc, L and R
-    Page Up and Page Down, L2 Tab and R2 Backspace. Pick it for a game that
-    reads the joystick but wants keys.
+    Page Up and Page Down, L2 Tab and R2 Backspace. Pick it if the D-pad does
+    nothing on *Automatic*: some games read the joystick all the time, even
+    when it is off in their options.
 
-  To keep a device type for a game, save a remap file for it in the same
-  menu (*Manage Remap Files*). The gamepad in port 2 is the second joystick,
-  or a keyboard with those keys if you set it so.
+  RetroArch forgets the device type unless you save it: *Quick Menu →
+  Controls → Manage Remap Files* has *Save Game Remap File* for the game and
+  *Save Core Remap File* for all games. The gamepad in port 2 is the second
+  joystick, or a keyboard with those keys if you set it so.
 
   RetroArch also plays port 1 with some of the keyboard's keys: X is the
   RetroPad's A, for example. On *Automatic*, such a key presses only itself.

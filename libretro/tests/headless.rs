@@ -918,7 +918,8 @@ fn the_first_port_presses_keys_where_the_game_reads_no_joystick() {
 
 /// A program that reads joystick A once a tick of the BIOS's timer, as a
 /// game does, with the port's byte once X has dropped at 4F0h and the reads
-/// X took at 4F2h, and keeps the last key pressed at 4F4h.
+/// X took at 4F2h, and keeps the last key pressed at 4F4h. It leaves the
+/// port alone while the byte at 4F6h isn't 0, as a game may in its menu.
 #[rustfmt::skip]
 const JOYSTICK_READER: &[u8] = &[
     0x31, 0xC0,             // xor ax, ax
@@ -929,7 +930,9 @@ const JOYSTICK_READER: &[u8] = &[
     0xB4, 0x00,             // mov ah, 0
     0xCD, 0x16,             // int 16h
     0xA3, 0xF4, 0x04,       // mov [04F4h], ax
-    0xBA, 0x01, 0x02,       // stick: mov dx, 201h
+    0x80, 0x3E, 0xF6, 0x04, 0x00, // stick: cmp byte [04F6h], 0
+    0x75, 0x13,             // jne time
+    0xBA, 0x01, 0x02,       // mov dx, 201h
     0xEE,                   // out dx, al
     0x31, 0xC9,             // xor cx, cx
     0x41,                   // read: inc cx
@@ -938,10 +941,10 @@ const JOYSTICK_READER: &[u8] = &[
     0x75, 0xFA,             // jnz read
     0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
     0xA2, 0xF0, 0x04,       // mov [04F0h], al
-    0xA0, 0x6C, 0x04,       // mov al, [046Ch]
+    0xA0, 0x6C, 0x04,       // time: mov al, [046Ch]
     0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
     0x74, 0xFA,             // je wait
-    0xEB, 0xD5,             // jmp tick
+    0xEB, 0xCE,             // jmp tick
 ];
 
 /// A game that plays with the joystick still has it on a port the player
@@ -975,6 +978,90 @@ fn the_first_port_is_the_joystick_of_a_game_that_reads_it() {
     button(RETRO_DEVICE_ID_JOYPAD_SELECT, true);
     run(20);
     assert_eq!(seen().2, 0x011B, "Select is Esc");
+    stop();
+}
+
+/// Whether the game that `JOYSTICK_READER` is leaves the port alone.
+fn leave_the_port(alone: bool) {
+    let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *mut u8;
+    // SAFETY: the machine's RAM, which nothing else uses between frames.
+    unsafe { *ram.add(0x4F6) = alone as u8 };
+}
+
+/// A button held while the game turns to the joystick or away from it is
+/// let go on the side it leaves, and a state loaded then leaves no key
+/// down.
+#[test]
+fn a_button_held_moves_between_the_keys_and_the_joystick() {
+    let dir = scratch("port-auto-switch");
+    fs::write(dir.join("JOY.COM"), JOYSTICK_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("JOY.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    const CTRL: u8 = 0x04;
+    let fire = || with_ram(|ram| ram[0x4F0] & 0x10 == 0);
+    button(RETRO_DEVICE_ID_JOYPAD_B, true);
+    run(20);
+    assert_eq!((fire(), shift_flags() & CTRL), (true, 0), "the joystick's button");
+    leave_the_port(true);
+    run(100);
+    assert_eq!(shift_flags() & CTRL, CTRL, "Ctrl in the menu");
+    leave_the_port(false);
+    run(60);
+    assert_eq!((fire(), shift_flags() & CTRL), (true, 0), "the joystick's again");
+    leave_the_port(true);
+    run(100);
+    assert_eq!(shift_flags() & CTRL, CTRL);
+    let size = retro_serialize_size();
+    let mut state = vec![0u8; size];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    button(RETRO_DEVICE_ID_JOYPAD_B, false);
+    run(5);
+    assert_eq!(shift_flags() & CTRL, 0, "let go");
+    assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    run(5);
+    assert_eq!(shift_flags() & CTRL, 0, "the state's Ctrl goes up");
+    stop();
+}
+
+/// Many games look for a joystick once, as they start, and play without one
+/// for good if there is none. The pad presses keys then, and still has to be
+/// found: X's reads, kept at 4F2h, are a centred stick's. Then the program
+/// reads keys as `KEY_READER` does.
+#[rustfmt::skip]
+const JOYSTICK_LOOK: &[u8] = &[
+    0xBA, 0x01, 0x02,       // mov dx, 201h
+    0xEE,                   // out dx, al
+    0x31, 0xC9,             // xor cx, cx
+    0x41,                   // read: inc cx
+    0xEC,                   // in al, dx
+    0xA8, 0x01,             // test al, 1
+    0x75, 0xFA,             // jnz read
+    0x1E,                   // push ds
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x1F,                   // pop ds
+    0xB4, 0x00,             // key: mov ah, 0
+    0xCD, 0x16,             // int 16h
+    0xA3, 0x00, 0x02,       // mov [0200h], ax
+    0xEB, 0xF7,             // jmp key
+];
+
+#[test]
+fn a_game_that_looks_for_a_joystick_once_finds_a_centred_one() {
+    let dir = scratch("port-auto-look");
+    fs::write(dir.join("LOOK.COM"), JOYSTICK_LOOK).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("LOOK.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let reads = with_ram(|ram| u16::from_le_bytes([ram[0x4F2], ram[0x4F3]]));
+    // 10 at one end of its travel and 450 at the other (joystick.rs).
+    assert!((150..310).contains(&reads), "{reads} reads");
+    button(RETRO_DEVICE_ID_JOYPAD_DOWN, true);
+    assert!(read_key(0x5000), "one look doesn't make the pad the joystick");
     stop();
 }
 

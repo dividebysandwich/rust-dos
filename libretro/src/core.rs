@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use rust_dos::audio;
+use rust_dos::auto_pad::AutoPad;
 use rust_dos::boot::{Startup, StartupItem};
 use rust_dos::config_ui::osk::{self, Osk};
 use rust_dos::config_ui::{ConfigUi, Frontend, UiKey};
@@ -27,7 +28,6 @@ use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
 
-use crate::auto_pad::AutoPad;
 use crate::content::{self, Base, Dirs};
 use crate::ffi::*;
 use crate::host::{self, Machine};

@@ -1,6 +1,6 @@
-//! The first port's gamepad on **Automatic**: whether the game plays with
-//! the game port's joystick or needs keys, and which of the RetroPad's
-//! buttons are the keyboard's.
+//! A gamepad that finds out what the game plays with: whether that is the
+//! game port's joystick or needs keys, and which of the pad's buttons are
+//! the keyboard's. The libretro core's first port does so on **Automatic**.
 //!
 //! The core can't ask for either. RetroArch gives a port that the player
 //! never set `RETRO_DEVICE_JOYPAD` (libretro.h,
