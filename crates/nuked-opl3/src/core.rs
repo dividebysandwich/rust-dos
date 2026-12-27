@@ -839,10 +839,6 @@ impl Chip {
     /// rust-dos: the slots of `range`, in order, without the still ones.
     #[inline(always)]
     fn process_slots(&mut self, range: std::ops::Range<usize>) {
-        let all = (1 << range.end) - (1 << range.start);
-        if self.still & all == all {
-            return;
-        }
         let clock = SlotClock {
             tremolo: self.tremolo as u16,
             vibpos: (self.vibpos & 7) as usize,
@@ -851,10 +847,12 @@ impl Chip {
             eg_timer_lo: self.eg_timer_lo,
             rhythm: self.rhy & 0x20 != 0,
         };
-        for slot in range {
-            if self.still >> slot & 1 == 0 {
-                self.process_slot(slot, clock);
-            }
+        // A slot worked out may become still, but not wake another.
+        let mut run = ((1 << range.end) - (1 << range.start)) & !self.still;
+        while run != 0 {
+            let slot = run.trailing_zeros() as usize;
+            run &= run - 1;
+            self.process_slot(slot, clock);
         }
     }
 
