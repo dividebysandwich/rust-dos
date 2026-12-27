@@ -1776,7 +1776,7 @@ impl Pacer {
                     if self.ran {
                         let lag = self.backlog.frame(behind_ns, self.lost_ns, current);
                         let cut = self.auto.falling_behind(bus, lag);
-                        let start = self.auto.start_too_fast(bus, lag, host_max);
+                        let start = self.auto.start_too_fast(bus, protected, lag, host_max);
                         if let Some(cut) = start.or(cut) {
                             return Some(cut);
                         }
@@ -1812,6 +1812,7 @@ impl Pacer {
     /// `Auto`, that is the backlog of a machine that runs by the wall clock.
     pub fn set_frontend_lag(&mut self, late: Option<Duration>, lost: Duration) {
         self.told = late;
+        self.auto.set_in_frontend();
         self.lost_ns = lost.as_nanos() as u64;
     }
 

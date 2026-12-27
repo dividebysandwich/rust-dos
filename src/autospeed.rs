@@ -669,9 +669,9 @@ const BADLY_AFTER: u32 = 20;
 const FEW_PICTURES: f64 = 15.0;
 /// So is a game that still runs slower than this in real time.
 const BEHIND: f64 = 0.9;
-/// The windows of play that count as the start of a game in a range: 30 s.
-/// Its menu is lighter than its play, and the range starts at its ideal, or
-/// at a remembered speed that the menu then lifts (`start_too_fast`).
+/// The windows of play that count as the start of a game: 30 s. Its menu is
+/// lighter than its play, and takes the speed past what that needs, or a
+/// range starts at its ideal (`start_too_fast`).
 const STARTS: u32 = 60;
 /// The windows without play after which a program that shows none counts as
 /// started, too: two minutes.
@@ -2446,9 +2446,11 @@ pub struct AutoSpeed {
     pub(crate) played: Played,
     /// Whether the host holds the range's minimum.
     minimum: Minimum,
-    /// The windows of play since the game began in the range, up to
-    /// `STARTS`, and those without, up to `NO_PLAY`.
+    /// The windows of play since the game began, up to `STARTS`, and those
+    /// without, up to `NO_PLAY`.
     begun: (u32, u32),
+    /// Whether a frontend asks for the frames (`start_too_fast`).
+    in_frontend: bool,
     /// When the last step of a start too fast ended, and the time lost by
     /// the last frame.
     start_cut: u64,
@@ -2571,6 +2573,7 @@ impl AutoSpeed {
             played: Played::default(),
             minimum: Minimum::default(),
             begun: (0, 0),
+            in_frontend: false,
             start_cut: 0,
             start_lost: 0,
             pictures: 0,
@@ -2599,6 +2602,7 @@ impl AutoSpeed {
             idles: self.idles,
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
+            in_frontend: self.in_frontend,
             fresh_lags: self.fresh_lags,
             limits: self.limits,
             limit_lifts: self.limit_lifts,
@@ -3484,21 +3488,35 @@ impl AutoSpeed {
         self.fell_at = Some(self.fell_at.map_or(speed, |at| at.min(speed)));
     }
 
-    /// Whether a game in a range is at its start: `STARTS` of play haven't
-    /// gone by, nor the time after which there won't be any.
+    /// Whether the game is at its start: `STARTS` of play haven't gone by,
+    /// nor the time after which there won't be any.
     fn starts(&self) -> bool {
-        self.range.is_some() && self.begun.0 < STARTS && self.begun.1 < NO_PLAY
+        self.begun.0 < STARTS && self.begun.1 < NO_PLAY
+    }
+
+    /// A frontend asks for the frames.
+    pub fn set_in_frontend(&mut self) {
+        self.in_frontend = true;
     }
 
     /// After a frame that ran, before `update`: at the start of a game in a
-    /// range, a host that is `MAX_LAG` behind goes down at once, to what
+    /// range, or of any in a frontend, a host that is `MAX_LAG` behind goes down at once, to what
     /// its estimate says less a margin. By steps, each after a measurement
     /// behind, Doom's first scene lost up to 0.6 s on a handheld. The
     /// estimate reads too low right after a load, so it goes no lower than
     /// half, and from there up again as after any fall.
-    pub fn start_too_fast(&mut self, bus: &Bus, lag: Lag, host_max: u32) -> Option<u32> {
+    pub fn start_too_fast(
+        &mut self,
+        bus: &Bus,
+        protected: bool,
+        lag: Lag,
+        host_max: u32,
+    ) -> Option<u32> {
         let dropped = lag.lost_ns > std::mem::replace(&mut self.start_lost, lag.lost_ns);
-        let range = self.range().filter(|_| self.starts() && self.working.is_none())?;
+        let applies = self.range.is_some() || self.in_frontend;
+        if !(applies && self.starts() && self.working.is_none()) {
+            return None;
+        }
         let now = bus.clock.now_ns();
         let behind = lag.late > 0 && lag.behind_ns >= MAX_LAG_NS;
         // The frames right after a step still catch up. A state loaded can
@@ -3509,7 +3527,8 @@ impl AutoSpeed {
         }
         let current = bus.clock.cycles_per_ms();
         let holds = (host_max as f64 * START_KEEPS) as u32;
-        let next = range.clamp(holds.max(current / 2));
+        let least = self.least(protected, host_max);
+        let next = holds.max(current / 2).max(least);
         if next as f64 > current as f64 / 1.01 {
             return None;
         }
@@ -3528,6 +3547,15 @@ impl AutoSpeed {
         self.far_more = 0;
         self.slow_host = Some(host_max);
         (self.pace, self.behind, self.slipped) = (1.0, false, None);
+        // Without a range, the search goes on from there.
+        self.step = Step::Hold {
+            fps: f64::NAN,
+            left: HOLD_WINDOWS,
+            more: false,
+            recent: f64::NAN,
+            seen: 0,
+            dipped: 0,
+        };
         self.start_cut = now;
         self.settle_until = now + SETTLE_NS;
         if trace() {
@@ -4053,7 +4081,7 @@ impl AutoSpeed {
         // Quake II came to its demo at 92,000 on a handheld that holds
         // 30,000.
         let plays = m.io < LOADS && (m.fps.is_some() || self.drawing);
-        let tells = plays || !self.starts();
+        let tells = plays || self.range.is_none() || !self.starts();
         if plays {
             self.begun.0 = (self.begun.0 + self.windows).min(STARTS);
         } else {
@@ -5265,7 +5293,7 @@ mod tests {
         (1..60).find_map(|frame| {
             bus.clock.icount += 1000 * speed as u64 / 60;
             let lag = unsorted((12 + frame * behind_ms) * 1_000_000, 0);
-            Some((frame, auto.start_too_fast(bus, lag, estimate)?))
+            Some((frame, auto.start_too_fast(bus, true, lag, estimate)?))
         })
     }
 
@@ -5306,11 +5334,14 @@ mod tests {
         assert!(speeds[40..].iter().all(|&s| s >= 55_000), "{speeds:?}");
     }
 
-    /// Only a start in a range, and not its loads.
+    /// Only a start in a range or a frontend, and not its loads.
     #[test]
     fn a_step_down_from_a_start_ends_with_it() {
         let mut auto = AutoSpeed::new(3000, None);
         assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
+        auto.set_in_frontend();
+        let (_, speed) = first_scene(&mut auto, 80_000, 56_500, 4).unwrap();
+        assert!((45_000..=50_000).contains(&speed), "{speed}");
         let mut auto = ranged(20_000, 80_000);
         auto.working = Some(80_000);
         assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
