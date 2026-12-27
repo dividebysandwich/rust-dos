@@ -2508,11 +2508,12 @@ prompt doesn't start the count over.
 A measurement that fell behind sets a limit on the speed, and the limit
 is tried once the host has kept up for a while: after 2 s of emulated
 time at it at first, and after 4, 8 and then 15 s for each trial that
-failed by falling behind again within 15 s. A trial that holds for 15 s
-halves the wait. When the game drew frames at a speed it kept up at, a
-trial after the shortest wait ends the limit and goes back to that
-speed. Otherwise the limit rises halfway to the speed that fell, and
-ends once it reaches the top of the search.
+failed by falling behind again within 15 s. In a speed range, the wait
+goes on to 30 and 60 s. A trial that holds for 15 s halves the wait. When
+the game drew frames at a speed it kept up at, a trial after the shortest
+wait ends the limit and goes back to that speed. Otherwise the limit rises
+halfway to the speed that fell, and ends once it reaches the top of the
+search.
 
 `/api/stats` → `auto.limits` counts the limits set where none was,
 `auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`

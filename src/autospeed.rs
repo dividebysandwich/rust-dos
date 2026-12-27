@@ -379,12 +379,13 @@ const TWO_STEPS: f64 = FINE_STEP * FINE_STEP;
 /// fall within `AGAIN_WINDOWS` at the speed a trial tried, or under it,
 /// fails it: the limit comes back as any limit does, and the wait
 /// doubles, up to `LAGGED_WINDOWS`, so a host that can't run a speed
-/// meets it after 2, 4 and 8 s and then every 15 s. A fall past that
-/// speed leaves the trial under judgement. A trial that holds until the
-/// next, and each `AGAIN_WINDOWS` without a limit after it, halves the
-/// wait again. The windows count emulated time, so a low frame rate
-/// doesn't stretch the wait: 30 measurements of 20 frames took a minute
-/// at 12 frames a second.
+/// meets it after 2, 4 and 8 s and then every 15 s. In a range, that goes
+/// on to every minute (`RANGE_LAGGED_WINDOWS`). A fall past that speed, in
+/// a range by over a `FINE_STEP`, leaves the trial under judgement. A trial
+/// that holds until the next, and each `AGAIN_WINDOWS` without a limit
+/// after it, halves the wait again. The windows count emulated time, so a
+/// low frame rate doesn't stretch the wait: 30 measurements of 20 frames
+/// took a minute at 12 frames a second.
 ///
 /// A scene that takes more work says nothing of a limit a lighter one
 /// found (Unreal's 60 frame a second fly-through at 100,000 and the 10
@@ -399,7 +400,7 @@ const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// The same in a range. Its search goes to the estimate, not to the pictures
 /// that a speed brings, so where the estimate reads too much, each trial
 /// fails: Doom on an RG35XX Pro fell behind four or five times in a minute.
-/// A longer wait would hold a scene that gets lighter back for minutes.
+/// A scene that gets lighter waits as long for its speed.
 const RANGE_LAGGED_WINDOWS: u32 = 4 * LAGGED_WINDOWS;
 /// The first wait, in windows, before a limit is tried: 2 s of emulated
 /// time, the `JUDGED` windows auto believes a frame rate after. The
@@ -710,7 +711,7 @@ const START_ADDS: i64 = 8_000_000;
 const START_STALL: f64 = 1.1;
 const START_CAUGHT_UP: i64 = 1_500_000;
 /// The most of real time that a start runs at which goes down in a step.
-/// The search sees less within a second or two, takes less off and is back
+/// The search sees less within a few seconds, takes less off and is back
 /// sooner: with a step for 3 to 6 % too, one of three starts of Doom on that
 /// device kept 29 pictures a second of 33.
 const START_SLOW: f64 = 0.9;
@@ -2380,11 +2381,12 @@ pub struct AutoSpeed {
     pace: f64,
     behind: bool,
     /// The windows a limit waits before it is tried (`RETEST` to
-    /// `LAGGED_WINDOWS`, see `KEPT_UP`).
+    /// `LAGGED_WINDOWS`, or `RANGE_LAGGED_WINDOWS`, see `KEPT_UP`).
     lag_wait: u32,
     /// A trial under judgement: the speed it tried (the limit raised, or
     /// the speed gone back to), and the limit's `back`. A fall at that
-    /// speed or under it before `AGAIN_WINDOWS` at it pass fails it.
+    /// speed or under it before `AGAIN_WINDOWS` at it pass fails it, and in
+    /// a range also a step past it.
     tried: Option<(u32, Option<u32>)>,
     /// Windows without a fall since the last trial, fall or halving of
     /// `lag_wait`, counted while the speed runs at what a trial under
@@ -2565,13 +2567,14 @@ pub struct AutoSpeed {
     /// left the host and when that was, and what each of the last ones added
     /// to how much emulated time, with how much work.
     start_cut: u64,
-    /// What the host ran before that step, until it falls behind again, or
-    /// what a lifted minimum tries: a range's search goes up to it, also
-    /// past a lower estimate.
+    /// What the host ran before that step, until it falls behind again or
+    /// `start_to` ends it, or what a lifted minimum tries: a range's search
+    /// goes up to it, also past a lower estimate.
     start_ran: u32,
-    /// The speed that step went to. An estimate over it has caught up, and
-    /// `start_ran` ends.
-    start_to: Option<u32>,
+    /// The speed that step went to, and the measurements in a row whose
+    /// estimate was well over it. After `JUDGED` of them, the estimate has
+    /// caught up, and `start_ran` ends.
+    start_to: Option<(u32, u32)>,
     start_late: u64,
     start_clock: u64,
     start_adds: VecDeque<(i64, i64, i64)>,
@@ -2881,7 +2884,7 @@ impl AutoSpeed {
         self.slow_host = None;
         self.since_reset = 0;
         // A step up from before says nothing of the program as it is now.
-        self.start_ran = 0;
+        (self.start_ran, self.start_to) = (0, None);
         (self.minimum.tries, self.minimum.steady) = (None, 0);
         (self.minimum.at, self.minimum.proven) = ((0, 0), 0);
     }
@@ -3740,7 +3743,7 @@ impl AutoSpeed {
         };
         self.start_cut = now;
         self.start_ran = (current as f64 * runs) as u32;
-        self.start_to = Some(next);
+        self.start_to = Some((next, 0));
         self.start_adds.clear();
         self.settle_until = now + SETTLE_NS;
         if trace() {
@@ -3805,7 +3808,8 @@ impl AutoSpeed {
         self.minimum.fell();
         self.fell_behind_at(current);
         // A step up while a trial is under judgement is the trial's own, or
-        // one under it: it failed (see `KEPT_UP`).
+        // one under it, and in a range also one past it: it failed (see
+        // `KEPT_UP`).
         let (trial, tried_back) = self.trial_failed(current);
         let back = self.lagged.and_then(|limit| limit.back).max(tried_back);
         if self.lagged.is_none() {
@@ -4013,9 +4017,6 @@ impl AutoSpeed {
         }
         self.load_over();
         let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
-        if self.start_to.is_some_and(|to| have as f64 > to as f64 * 1.05) {
-            (self.start_ran, self.start_to) = (0, None);
-        }
         if !kept_up {
             // Under a minimum lifted, what it ran just now, a little less.
             let ran = current as f64 * m.pace * LIFTED_KEEPS;
@@ -4231,6 +4232,14 @@ impl AutoSpeed {
         // 45,000, and the speed went there, where the demo drew 36 to 48
         // frames a second until a heavier scene sent it up (#1530).
         let ran = (c * m.pace * KEPT_UP).round() as u32;
+        if let Some((to, row)) = self.start_to {
+            let over = host_max as f64 > to as f64 * 1.05;
+            let row = if over { row + 1 } else { 0 };
+            self.start_to = (row < JUDGED).then_some((to, row));
+            if self.start_to.is_none() {
+                self.start_ran = 0;
+            }
+        }
         let have = if m.pace < KEPT_UP {
             host_max.max(ran)
         } else if was_loaded || m.io >= LOADS {
@@ -4324,6 +4333,10 @@ impl AutoSpeed {
                 self.calm = 0;
                 self.tried = None;
                 self.lag_wait = (self.lag_wait / 2).max(RETEST);
+                // The limit that a range's trial raised waits as little.
+                if let Some(limit) = self.lagged.as_mut().filter(|_| self.range.is_some()) {
+                    limit.left = limit.left.min(self.lag_wait);
+                }
             }
         }
         // The limit is tried once the host has kept up for its wait (see
@@ -5670,11 +5683,12 @@ mod tests {
     /// An RG35XX Pro ran Doom at 95 % of real time for 40 seconds: the
     /// estimate read 46,000 and the device held 40,400, as part of each
     /// frame is RetroArch's own. No frame is late by much, so the start's
-    /// step leaves it to the search, which has to see it and slow down.
+    /// step leaves it to the search, which has to see it and slow down. In a
+    /// range, only that lowers the speed here.
     #[test]
     fn a_small_steady_loss_in_a_frontend_is_noticed_and_ends() {
         let play = |holds: f64| {
-            let mut auto = AutoSpeed::new(3000, None);
+            let mut auto = ranged(20_000, 60_000);
             let mut lag = crate::frontendlag::FrontendLag::default();
             lag.shown_at(Some(59.0));
             let (shown, own) = (16.95, 4.7);
@@ -5696,7 +5710,8 @@ mod tests {
                 let lost = lag.lost().as_secs_f64() * 1000.0;
                 let pace = 500.0 / (500.0 + lost - seen);
                 seen = lost;
-                let next = auto.decide(speed, &Measurement { pace, ..plays(0) }, true, 46_000);
+                let m = Measurement { pace, ..plays(0) };
+                let next = auto.decide(speed, &m, true, 46_000);
                 if next < speed && slowed.is_none() {
                     slowed = Some(now);
                 }
@@ -5709,7 +5724,7 @@ mod tests {
         };
         let (slowed, behind) = play(40_400.0);
         assert!(slowed.is_some_and(|at| at < 6_000.0), "{slowed:?} {behind:?}");
-        // At 95 % it would lose 1,500 ms in each.
+        // Unnoticed, it would lose 2,600 ms in each.
         assert!(behind[0] < 750.0 && behind[1] < 300.0, "{behind:?}");
         // One that holds what the estimate says stays as it is.
         assert_eq!(play(48_000.0), (None, [0.0; 2]));
@@ -5818,7 +5833,10 @@ mod tests {
         let mut auto = ranged(40_000, 90_000);
         let step = heavy_scene(&mut auto, 90_000, 62_000, |_| (16, 4, 20)).unwrap();
         assert!(step.1 <= 62_000, "{step:?}");
-        let speeds = play_estimated(&mut auto, step.1, 73_000, 62_000, 100);
+        // One measurement reads more, which says nothing yet.
+        let mut speeds = play_estimated(&mut auto, step.1, 73_000, 62_000, 2);
+        speeds.extend(play_estimated(&mut auto, speeds[1], 73_000, 66_000, 1));
+        speeds.extend(play_estimated(&mut auto, speeds[2], 73_000, 62_000, 97));
         assert!(speeds[60..].iter().all(|&s| s >= 64_000), "{speeds:?}");
         assert!(speeds.iter().all(|&s| s <= 80_000), "{speeds:?}");
     }
