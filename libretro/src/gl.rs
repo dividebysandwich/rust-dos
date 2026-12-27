@@ -67,6 +67,12 @@ pub fn request(cb: &Callbacks) -> bool {
     false
 }
 
+/// Another content is loaded: the frontend draws it without OpenGL unless
+/// it is asked again.
+pub fn forget() {
+    HW.with(|cell| cell.set(None));
+}
+
 /// Whether the frontend draws with OpenGL for the core: every picture has
 /// to go through `present` then.
 pub fn granted() -> bool {

@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use crate::almanac_note::Setting as Almanac;
 use crate::config::{self, SettingKey, Settings};
+use crate::hostfs;
 use crate::version_check::Setting as Versions;
 
 /// The name of `asked_file`.
@@ -176,11 +177,10 @@ impl Answer {
 
 /// The settings of the configuration file `file`.
 fn settings_in(file: &Path) -> Result<Settings, String> {
-    let bytes =
-        std::fs::read(file).map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
+    let bytes = hostfs::read(file).map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
     let text = crate::dosstr::decode_cp437(&bytes);
     // Nobody looks at its drives here.
-    let _off = crate::hostfs::keep_off_shares(&[]);
+    let _off = hostfs::keep_off_shares(&[]);
     let dir = file.parent().unwrap_or(Path::new(""));
     let config = config::parse(&text, dir, None).as_main("");
     Ok(Settings::from_config(&config))
@@ -303,7 +303,7 @@ impl Consent {
     /// configuration file, or in `asked`.
     pub fn keep(&mut self, answer: Answer) -> Result<(), String> {
         self.word = answer.or(self.word);
-        let Some(own) = self.own.as_deref().filter(|own| own.is_file()) else {
+        let Some(own) = self.own.as_deref().filter(|own| hostfs::is_file(own)) else {
             return self.keep_apart(answer);
         };
         // The error is told in either case: a line that the file has goes
@@ -331,7 +331,7 @@ impl Consent {
             text.push_str(&format!("{key}={value}\n"));
         }
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+            hostfs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         config::replace_file(file, text.as_bytes())
     }
@@ -549,6 +549,28 @@ mod tests {
             assert!(!possible(&consent, &settings, Check));
             assert!(!possible(&consent, &settings, Lookups));
         }
+    }
+
+    /// The libretro core's folders can be the frontend's, on Android, which
+    /// `std::fs` can't open: an answer is kept there too, in either file.
+    #[test]
+    #[cfg(not(feature = "distro"))]
+    fn an_answer_is_kept_in_the_frontends_folders() {
+        let there = crate::hostfs::tests::mapped("consent");
+        let dir = Path::new("mem://rust-dos");
+        let (settings, mut consent) = start(dir, "", true);
+        assert!(consent.open(&settings, Lookups));
+        consent.keep(answer(None, Some(true))).unwrap();
+        assert!(there.join("rust-dos").join(FILE).is_file());
+        let (settings, consent) = start(dir, "", true);
+        assert!(consent.given(&settings, Lookups));
+        let file = dir.join("rust-dos.conf");
+        hostfs::write(&file, "[emulator]\ncycles=8000\n").unwrap();
+        let (_, mut consent) = start(dir, "", false);
+        consent.keep(answer(None, Some(false))).unwrap();
+        let text = hostfs::read_to_string(&file).unwrap();
+        assert!(text.contains("almanac=off"), "{text}");
+        hostfs::set_backend(None);
     }
 
     /// What the player sets in the settings window is their word at once,
