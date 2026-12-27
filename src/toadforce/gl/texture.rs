@@ -200,7 +200,8 @@ mod tests {
             };
             let images = [0, 1].map(|level| decode(&texture, level, 0, &memory));
             let tex = Tex::new(texture.clone());
-            let sampler = Sampler::new(Mem::new(&mut memory), &tex);
+            let mut sampled = memory.clone();
+            let sampler = Sampler::new(Mem::new(&mut sampled), &tex);
             for (level, image) in images.iter().enumerate() {
                 assert_eq!((image.width, image.height), (8 >> level, 4 >> level));
                 for y in 0..image.height {
