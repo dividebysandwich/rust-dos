@@ -4901,8 +4901,8 @@ pub(crate) mod tests {
         assert_eq!(fill_outer_pixels(&square, &state)[..], square);
         state.clip = Some([0, 640, 0, 480]);
         let filled = fill_outer_pixels(&square, &state);
-        // The two triangles, two strips and the corner.
-        assert_eq!(filled.len(), 5 * 6);
+        // The square, two strips and the corner, two triangles each.
+        assert_eq!(filled.len(), 4 * 6);
         let covers = |x: f32, y: f32| {
             let inside = |[a, b, c]: &[Vertex; 3]| {
                 let side = |a: &Vertex, b: &Vertex| {
