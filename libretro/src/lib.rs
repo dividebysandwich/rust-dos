@@ -426,7 +426,11 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
 pub extern "C" fn retro_reset() {
     let cb = callbacks();
     // A power cycle: the machine as the content started it.
-    let Some(content) = with_core(|core| core.content.clone()) else { return };
+    let content = with_core(|core| {
+        core.keep_speed();
+        core.content.clone()
+    });
+    let Some(content) = content else { return };
     let ports = PORTS.with(Cell::get);
     match Core::new(content, &cb, options::read(cb.env), None) {
         Ok(mut core) => {

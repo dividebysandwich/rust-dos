@@ -2234,10 +2234,15 @@ order.
 
   In RetroArch, type the range in the settings window (L3+R3 or Ctrl+F12)
   while the game plays, and save it with F2: the core option for the CPU
-  speed has only fixed values. The game's own setting goes before it. The
-  core knows that it is late from RetroArch's sound buffer. With the sound
-  off, it goes by its estimate of the computer alone, and doesn't tell you
-  if that is too slow for the range.
+  speed has only fixed values. A range in the game's profile goes before
+  that option. Content without a profile, such as a program or a disk
+  image, has it saved in the core's `rust-dos.conf`, for all content. There
+  it counts only with the core option at its default, and the speed held
+  isn't remembered.
+
+  The core knows that it is late from RetroArch's sound buffer. With the
+  sound off, it goes by its estimate of the computer alone, and doesn't
+  tell you if that is too slow for the range.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such

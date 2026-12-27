@@ -1041,7 +1041,7 @@ fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
 
 /// A profile's speed range counts with the CPU speed option at its
 /// default. The speed held in the game is kept in the save folder, also
-/// without a proper end, and a frontend that is late lowers it.
+/// when the content starts again, and a frontend that is late lowers it.
 #[test]
 fn a_profile_s_speed_range_holds_what_the_host_does() {
     let dir = scratch("speed-range");
@@ -1060,8 +1060,10 @@ fn a_profile_s_speed_range_holds_what_the_host_does() {
     assert!(load(Some(&file)));
     // Half a minute of play: enough to remember.
     run_with_sound(2400, 60, ms(0));
-    retro_unload_game();
+    retro_reset();
     assert_eq!(held(), Some(8000), "a host that has the time");
+    retro_unload_game();
+    assert_eq!(held(), Some(8000), "a start that was over at once");
 
     // The frontend's own work leaves too little: the buffer drains, and
     // the speed goes under what was held.

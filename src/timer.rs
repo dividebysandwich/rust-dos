@@ -874,7 +874,8 @@ pub struct Pacer {
     backlog: Backlog,
     /// The time the last frame spent blocked in the host's file reads that
     /// `Auto` left out of it (`leave_out_blocked`), until the next batch
-    /// catches it up or drops it: part of how far behind the wall clock
+    /// catches it up or drops it, or a frontend that paces the machine
+    /// takes it (`take_blocked`): part of how far behind the wall clock
     /// the frame left the machine, but neither lag nor time lost.
     blocked: Duration,
     /// The emulated time the program lost to `SoundGuard`, less the time
@@ -883,13 +884,14 @@ pub struct Pacer {
     /// The last batch lost some of it.
     slowed: bool,
     /// Whether the frames run by the wall clock (`batch_end`). A frontend
-    /// that runs them at its own pace (libretro) drops nothing, so that
-    /// `lost_ns` says nothing and the host estimate is all there is.
+    /// that runs them at its own pace (libretro) says what it lost and how
+    /// late it is (`set_frontend_lag`), or where it can't tell, the host
+    /// estimate is all there is.
     wall_paced: bool,
     /// How far behind a machine is that a frontend paces, as its sound
-    /// buffer tells (`frontendlag.rs`), if it does, and what the frame
-    /// itself took.
+    /// buffer tells (`frontendlag.rs`), if it does.
     told: Option<Duration>,
+    /// What the last frame itself took, without the time it was `blocked`.
     took: Duration,
     /// Wall-clock instant that corresponds to emulated time `anchor_ticks`.
     anchor_wall: Instant,
@@ -1491,12 +1493,7 @@ impl Pacer {
             return exec;
         }
         let kept = blocked.min(exec);
-        if self.told.is_some() {
-            // No batch takes it: it is this frame's.
-            self.blocked = kept;
-        } else if self.wall_paced {
-            self.blocked += kept;
-        }
+        self.blocked += kept;
         cpu.bus.host_blocked.frames += 1;
         cpu.bus.host_blocked.time += kept;
         exec - kept
@@ -1775,6 +1772,11 @@ impl Pacer {
                 let next = self
                     .auto
                     .update(bus, protected, host_max, self.backlog.lag_ns());
+                // The sound buffer says nothing of a paused machine, whose
+                // speed may be over the estimate: it kept up with it.
+                if !self.ran {
+                    return next;
+                }
                 // Nothing tells that the host fell behind, but for its
                 // estimate: a heavier scene than it keeps up with at this
                 // speed.
@@ -1795,8 +1797,14 @@ impl Pacer {
     /// `Auto`, that is the backlog of a machine that runs by the wall clock.
     pub fn set_frontend_lag(&mut self, late: Option<Duration>, lost: Duration) {
         self.told = late;
-        self.blocked = Duration::ZERO;
         self.lost_ns = lost.as_nanos() as u64;
+    }
+
+    /// Take the time that the last frame spent blocked in the host's file
+    /// reads (`leave_out_blocked`). For a frontend that paces the machine:
+    /// the time between its frames has it too, and it isn't lateness.
+    pub fn take_blocked(&mut self) -> Duration {
+        std::mem::take(&mut self.blocked)
     }
 
     /// Whether `behind` says how far behind the machine is.
@@ -1810,7 +1818,7 @@ impl Pacer {
     fn behind(&self, bus: &Bus) -> Duration {
         // With the frame's own time, which the wall clock has below too.
         if let Some(late) = self.told {
-            return (late + self.took).saturating_sub(self.blocked);
+            return late + self.took;
         }
         let since = Instant::now().saturating_duration_since(self.anchor_wall);
         let wall = self.anchor_ticks + duration_to_ticks(since);
@@ -3509,6 +3517,41 @@ mod tests {
         let end = pacer.batch_end(&cpu.bus.clock, Instant::now());
         assert!(end >= cpu.bus.clock.icount_at(duration_to_ticks(ms(30))));
         assert_eq!(pacer.lost(), Duration::ZERO);
+    }
+
+    /// A frontend that paces the machine counts the time between two
+    /// frames, which has what the first was blocked in the host's file
+    /// reads. It can take that out, and the frame's own lag is without it.
+    #[test]
+    fn a_frontend_leaves_out_the_time_blocked_in_the_hosts_file_reads() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let ms = Duration::from_millis;
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        crate::hostio::take();
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO);
+        crate::hostio::add(ms(300));
+        pacer.end_cpu_frame(&mut cpu, 1000, ms(310), ms(1));
+        assert_eq!(pacer.behind(&cpu.bus), ms(16));
+        assert_eq!(pacer.take_blocked(), ms(300));
+        assert_eq!(pacer.take_blocked(), Duration::ZERO);
+    }
+
+    /// The host kept up with a speed over its estimate, as the frontend's
+    /// sound buffer said. That says nothing of a paused machine, which
+    /// keeps the speed. While one runs, the estimate counts without it.
+    #[test]
+    fn a_pause_leaves_a_speed_over_the_estimate() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(60_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        pacer.host.max = Some(20_000.0);
+        let mut frame = |cpu: &mut crate::cpu::Cpu| {
+            pacer.set_frontend_lag(None, Duration::ZERO);
+            pacer.end_cpu_frame(cpu, 0, Duration::ZERO, Duration::from_millis(1))
+        };
+        assert_eq!(frame(&mut cpu), None);
+        cpu.bus.clock.icount += 1_000_000;
+        assert_eq!(frame(&mut cpu), Some(20_000));
     }
 
     /// Once slow frames cap a boost, a frame now and then whose other work

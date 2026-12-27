@@ -107,6 +107,8 @@ pub struct Core {
     /// speed held in the game, kept for its next start.
     lag: FrontendLag,
     speed: GameSpeed,
+    /// A state was loaded since the last frame (`rebase`).
+    jumped: bool,
     /// The time the frame spent in the frontend, handing over its sound
     /// and picture: with audio sync or vsync, it waits there.
     frontend: std::time::Duration,
@@ -336,6 +338,7 @@ impl Core {
             last_frame: None,
             lag: FrontendLag::default(),
             speed,
+            jumped: false,
             frontend: std::time::Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
@@ -447,10 +450,15 @@ impl Core {
     pub fn run_frame(&mut self, cb: &Callbacks) {
         let frame_start = Instant::now();
         // A machine that waits, or runs through a game's own keys, isn't
-        // late, whatever the buffer says.
-        let runs = !self.ui.pauses_machine() && self.autoinput.is_none();
+        // late, whatever the buffer says. Nor is one that a state was
+        // loaded into: with run-ahead, that is before each frame, and only
+        // the estimate holds the speed.
+        let jumped = std::mem::take(&mut self.jumped);
+        let runs = !jumped && !self.ui.pauses_machine() && self.autoinput.is_none();
         let fill = crate::sound_fill().filter(|_| runs);
-        let since = self.last_frame.map(|(start, _)| frame_start - start);
+        // Nor does it run any slower while it waits for the host's disk.
+        let blocked = self.m.pacer.take_blocked();
+        let since = self.last_frame.map(|(start, _)| (frame_start - start).saturating_sub(blocked));
         let late = since.and_then(|since| self.lag.frame(since, fill));
         self.m.pacer.set_frontend_lag(late, self.lag.lost());
         if let Some((start, times)) = self.last_frame {
@@ -584,9 +592,10 @@ impl Core {
         self.last_frame = Some((frame_start, times));
     }
 
-    /// The content is closed: keep the speed held in its game.
+    /// The content is closed or starts again: keep the speed held in its
+    /// game.
     pub fn keep_speed(&mut self) {
-        self.speed.write(&mut self.m.cpu.bus);
+        self.speed.end(&self.m.pacer, &mut self.m.cpu.bus);
     }
 
     /// Press the game's next key, once its program has started: whether
@@ -910,6 +919,7 @@ impl Core {
     pub fn rebase(&mut self) {
         self.target_ticks = self.m.cpu.bus.clock.now_ticks();
         self.tick_rem = 0;
+        self.jumped = true;
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
