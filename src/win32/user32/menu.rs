@@ -4001,14 +4001,13 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        // A menu that came with the window doesn't know it before
+        // WM_NCCALCSIZE lays out the bar.
+        assert_eq!(bar_window(user(&mut cpu), h, 0), 0);
+        assert_eq!(bar_window(user(&mut cpu), h, hwnd), hwnd);
         let r = Rect::new(20, 20, 440, 220);
         let client = super::super::window::client_for(&mut cpu, hwnd, r);
         user(&mut cpu).window_mut(hwnd).unwrap().client = client;
-        // GetMenuItemRect lays out the bar of a menu that came with the
-        // window, which the menu doesn't know yet.
-        assert_eq!(bar_window(user(&mut cpu), h, 0), 0);
-        assert_eq!(bar_window(user(&mut cpu), h, hwnd), hwnd);
-        layout_bar_now(&mut cpu, hwnd);
         assert_eq!(bar_window(user(&mut cpu), h, 0), hwnd);
         let state = user(&mut cpu);
         let (x, y) = state.window_origin(hwnd);
