@@ -93,13 +93,20 @@ fn values(
     }
     let at = *args.get(skip)?;
     let len = n * t.size() as usize;
-    if at == 0 || !cpu.bus.guest_probe(at, len, false) {
+    if at == 0 {
         return None;
     }
-    // Four doubles are the most a call takes.
+    // Four doubles at most.
     let mut b = [0u8; 32];
     let b = &mut b[..len];
-    cpu.bus.guest_read_bytes(at, b);
+    // Nearly always plain memory, which one walk of the page tables
+    // finds and reads.
+    if !cpu.bus.guest_read_ram(at, b) {
+        if !cpu.bus.guest_probe(at, len, false) {
+            return None;
+        }
+        cpu.bus.guest_read_bytes(at, b);
+    }
     decode(args, skip, n, t, Some(b), kind)
 }
 

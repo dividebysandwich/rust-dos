@@ -6,7 +6,7 @@ use crate::opl::Chip;
 use crate::video::{self, ADDR_VGA_GRAPHICS, SIZE_GRAPHICS, VideoMode};
 use video_bus::Path;
 
-mod guest;
+pub(crate) mod guest;
 pub mod port_log;
 mod profile;
 pub mod s3;
