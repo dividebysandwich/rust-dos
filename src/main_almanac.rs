@@ -452,7 +452,10 @@ impl AutoApply {
             return self.start(host, asking);
         };
         let home = rust_dos::hostdirs::home_dir();
-        let usable = found.usable();
+        let usable = match &asking.waiting {
+            Waiting::Program(_) => found.usable(),
+            Waiting::Game(launch) => found.usable_over(&launch.text),
+        };
         let with = almanac::layer(&asking.own, &usable, home.as_deref());
         // The machine it runs on, which the question shows too. A game's
         // profile doesn't get that: it says so itself at each start

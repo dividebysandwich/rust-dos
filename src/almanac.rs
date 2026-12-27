@@ -25,6 +25,8 @@
 use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
 use crate::launch::Launch;
+use crate::speedrange::SpeedRange;
+use crate::timer::CpuSpeed;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -179,6 +181,9 @@ pub struct Program {
     pub about: Option<About>,
     /// That profile's gamepad mapping.
     pub pad: Option<OwnPad>,
+    /// The speed range that the almanac gave the game playing, which isn't
+    /// the player's to report.
+    pub taken_range: Option<SpeedRange>,
 }
 
 /// What a game profile tells the almanac of its game (`[game]`'s `year`,
@@ -195,6 +200,9 @@ pub struct About {
     /// profile's text puts them here (`of_profile`): `OwnPad` has them, and
     /// they are sent once somebody has chosen so.
     pub gamepad: Vec<String>,
+    /// The two speeds that the player played the game at. Sent once
+    /// somebody has said so, too.
+    pub speed_range: Option<SpeedRange>,
 }
 
 /// The gamepad mapping that a profile has of its own, for a report.
@@ -230,6 +238,7 @@ impl About {
             notes: config.game_notes,
             key: config.game_uuid,
             gamepad: Vec::new(),
+            speed_range: None,
         }
     }
 
@@ -281,6 +290,7 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         name,
         about: None,
         pad: None,
+        taken_range: None,
     })
 }
 
@@ -502,6 +512,27 @@ pub struct Recommendation {
     /// section (`mapping`).
     #[serde(default)]
     pub gamepad: Option<Vec<String>>,
+    /// The speeds that players played the game at. A field of its own, as
+    /// a Rust-DOS before ranges can't read `cycles=auto 10000-60000`.
+    #[serde(default)]
+    pub speed_range: Option<StoredRange>,
+}
+
+/// The least speed a game is worth playing at and the one it runs as it
+/// should at, as the almanac has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredRange {
+    pub minimum: i64,
+    pub ideal: i64,
+}
+
+/// The setting that a speed range is, and whether `setting` is one.
+const CYCLES: SettingKey = ("emulator", "cycles");
+
+fn is_range(setting: &Setting) -> bool {
+    setting.section.eq_ignore_ascii_case(CYCLES.0)
+        && setting.key.eq_ignore_ascii_case(CYCLES.1)
+        && matches!(CpuSpeed::parse(&setting.value), Ok(CpuSpeed::Range(_)))
 }
 
 /// A version's launch as the almanac keeps it (`launch` in
@@ -557,6 +588,35 @@ impl Recommendation {
             .iter()
             .filter(|s| known(&s.section, &s.key))
             .collect()
+    }
+
+    /// With its speed range as the setting `cycles`, unless it recommends
+    /// another speed than `auto`. One that `cycles` doesn't take is left
+    /// out: the game runs at `auto` then.
+    pub fn with_range(mut self) -> Self {
+        let speed = |n: i64| u32::try_from(n).ok();
+        let range = self.speed_range.take();
+        let range = range.and_then(|r| SpeedRange::new(speed(r.minimum)?, speed(r.ideal)?));
+        let is = |s: &Setting| {
+            s.section.eq_ignore_ascii_case(CYCLES.0) && s.key.eq_ignore_ascii_case(CYCLES.1)
+        };
+        let auto = |s: &Setting| !is(s) || s.value.trim().eq_ignore_ascii_case("auto");
+        if let Some(range) = range.filter(|_| self.settings.iter().all(auto)) {
+            self.settings.retain(|s| !is(s));
+            self.settings.push(Setting {
+                section: CYCLES.0.to_string(),
+                key: CYCLES.1.to_string(),
+                value: CpuSpeed::Range(range).to_string(),
+            });
+        }
+        self
+    }
+
+    /// `usable` for a game whose profile is `text`: without the speed range
+    /// where the profile has a speed that the player set.
+    pub fn usable_over(&self, text: &str) -> Vec<&Setting> {
+        let own = has_own_speed(text);
+        self.usable().into_iter().filter(|s| !own || !is_range(s)).collect()
     }
 
     /// The gamepad mapping, empty without one; an error if it isn't one
@@ -668,11 +728,40 @@ pub fn subject_for(candidates: &[Candidate], name: Option<&str>) -> Option<Subje
     )
 }
 
+/// Whether the profile `text` has a speed that isn't what the almanac gave
+/// it: the player's own, which a speed range doesn't replace.
+pub fn has_own_speed(text: &str) -> bool {
+    let speed = config::parse(text, Path::new("/"), None).cycles;
+    let taken = taken_speed(text);
+    config::set_keys(text).contains(&CYCLES) && (speed.is_none() || speed != taken)
+}
+
+/// The speed that the almanac gave the profile `text`.
+fn taken_speed(text: &str) -> Option<CpuSpeed> {
+    let note = crate::almanac_note::Note::of_profile(text);
+    let taken = note.set.get("emulator.cycles")?;
+    CpuSpeed::parse(taken).ok()
+}
+
+/// The speed range that the almanac gave the profile `text`.
+pub fn taken_range(text: &str) -> Option<SpeedRange> {
+    range_of(taken_speed(text)?)
+}
+
+/// The range of `speed`, if it is one.
+pub fn range_of(speed: CpuSpeed) -> Option<SpeedRange> {
+    match speed {
+        CpuSpeed::Range(range) => Some(range),
+        _ => None,
+    }
+}
+
 /// The settings a report sends: those of `KEYS` that somebody chose, by
 /// section. The others were at the default of this rust-dos, which a later
 /// one can change, so the report leaves them out and says so (`report`'s
 /// `chosen_only`). A value that equals the default is sent if it was
-/// chosen (`Settings::chosen`).
+/// chosen (`Settings::chosen`). A speed range goes as `cycles=auto`, which
+/// every almanac takes, and has a field of its own (`About::speed_range`).
 pub fn report_settings(
     settings: &Settings,
     home: Option<&Path>,
@@ -680,6 +769,8 @@ pub fn report_settings(
     let mut map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (section, key, value) in config::chosen_values(settings, home) {
         if known(section, key) {
+            let ranged = (section, key) == CYCLES && range_of(settings.cycles).is_some();
+            let value = if ranged { "auto".to_string() } else { value };
             map.entry(section.to_string())
                 .or_default()
                 .insert(key.to_string(), value);
@@ -735,6 +826,11 @@ impl Run {
             with,
             chosen: Vec::new(),
         }
+    }
+
+    /// The speed range that the program got from the almanac.
+    pub fn taken_range(&self) -> Option<SpeedRange> {
+        range_of(self.with.cycles).filter(|_| self.with.cycles != self.own.cycles)
     }
 
     /// The user set the settings `keys`, which saving writes whatever
@@ -1256,6 +1352,7 @@ pub mod client {
     pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation, String> {
         let version = version.map_or(String::new(), |v| format!("?version={}", v));
         get(&format!("/games/{}/config{}", escape(slug), version))
+            .map(Recommendation::with_range)
     }
 
     /// The games the almanac has for the program's `files`, the ones they
@@ -1461,6 +1558,12 @@ pub mod client {
         if !about.gamepad.is_empty() {
             body["gamepad"] = about.gamepad.as_slice().into();
         }
+        if let Some(range) = about.speed_range {
+            body["speed_range"] = serde_json::json!({
+                "minimum": range.minimum(),
+                "ideal": range.ideal(),
+            });
+        }
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {
             existing,
@@ -1546,6 +1649,7 @@ mod tests {
             notes: None,
             key: None,
             gamepad: Vec::new(),
+            speed_range: None,
         };
         let text = about.into_profile(old);
         let kept = About::of_profile(&text);
@@ -1875,6 +1979,7 @@ mod tests {
             notes: Vec::new(),
             launch: None,
             gamepad: None,
+            speed_range: None,
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -1911,6 +2016,7 @@ mod tests {
             notes: Vec::new(),
             launch: None,
             gamepad: None,
+            speed_range: None,
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -1997,6 +2103,7 @@ mod tests {
                 notes: Vec::new(),
                 launch: None,
                 gamepad: None,
+                speed_range: None,
             }),
         };
         let list = [
@@ -2013,6 +2120,63 @@ mod tests {
         assert_eq!(best(&list).map(|c| c.slug.as_str()), Some("blessed"));
         assert_eq!(best(&list[..2]).map(|c| c.slug.as_str()), Some("voted"));
         assert_eq!(best(&list[..1]), None);
+    }
+
+    #[test]
+    fn a_speed_range_is_the_setting_cycles_unless_the_player_has_a_speed() {
+        let cycles = |answer: &str| {
+            let text = format!(r#"{{"source":{{"kind":"none"}},{answer}}}"#);
+            let r: Recommendation = serde_json::from_str(&text).unwrap();
+            let r = r.with_range();
+            let values: Vec<String> = r.usable().iter().map(|s| s.value.clone()).collect();
+            values.join(",")
+        };
+        let set = |value: &str| {
+            format!(r#""settings":[{{"section":"emulator","key":"cycles","value":"{value}"}}]"#)
+        };
+        let range = r#""speed_range":{"minimum":10000,"ideal":60000}"#;
+        assert_eq!(cycles(range), "auto 10000-60000");
+        assert_eq!(cycles(&format!("{},{range}", set("auto"))), "auto 10000-60000");
+        assert_eq!(cycles(&format!("{},{range}", set("8000"))), "8000");
+        assert_eq!(cycles(r#""speed_range":null"#), "");
+        for (minimum, ideal) in [(60_000, 10_000), (-1, 10_000), (100, 1i64 << 40)] {
+            let bad = format!(r#""speed_range":{{"minimum":{minimum},"ideal":{ideal}}}"#);
+            assert_eq!(cycles(&bad), "");
+        }
+
+        let r = Recommendation {
+            source: Source::Consensus { reports: 1 },
+            rating: Ratings::default(),
+            settings: Vec::new(),
+            notes: Vec::new(),
+            launch: None,
+            gamepad: None,
+            speed_range: Some(StoredRange { minimum: 10_000, ideal: 60_000 }),
+        }
+        .with_range();
+        let note = "[almanac]\nentry=doom\nemulator.cycles=auto 9000-50000\n";
+        for (profile, taken) in [
+            ("[game]\nname=Doom\n".to_string(), 1),
+            ("[emulator]\ncycles=8000\n".to_string(), 0),
+            ("[emulator]\ncycles=auto 9000-50000\n".to_string(), 0),
+            // The almanac's from an earlier yes, and the player's change to it.
+            (format!("[emulator]\ncycles=auto 9000-50000\n{note}"), 1),
+            (format!("[emulator]\ncycles=8000\n{note}"), 0),
+        ] {
+            assert_eq!(r.usable_over(&profile).len(), taken, "{profile}");
+        }
+    }
+
+    /// A report says `auto` for a range, which every almanac takes.
+    #[test]
+    fn a_report_has_a_speed_range_as_auto() {
+        let of = |cycles: &str| {
+            let text = format!("[emulator]\ncycles={cycles}\n");
+            let settings = Settings::from_config(&config::parse(&text, Path::new("/"), None));
+            report_settings(&settings, None)["emulator"]["cycles"].clone()
+        };
+        assert_eq!(of("auto 10000-60000"), "auto");
+        assert_eq!(of("auto 10000"), "auto 10000");
     }
 
     #[test]

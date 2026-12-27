@@ -3076,7 +3076,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   leaves your own in use, and says so. A player's [gamepad
   mapping](#gamepad-mappings) for the game can come with the settings: the
   question names it, and while a gamepad is connected, Rust-DOS asks about
-  it where the settings are the same too. The values:
+  it where the settings are the same too. The two speeds that players
+  tried a game at can come too, as the setting `cycles=auto 10000-60000`
+  ([processor and speed](#processor-and-speed)). A speed that you set in the
+  game's profile stays. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -6988,7 +6991,8 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
 | `--no-gamepad` | Leave the profile's gamepad mapping out |
-| `--dry-run` | Print the game the report would go to, its settings and its gamepad mapping, and send nothing |
+| `--speed-range` | Send the two speeds of `cycles=auto 10000-60000`: you played the game at both, it was worth playing at the first and ran as it should at the second. Without it the report says `cycles=auto` |
+| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping and its speed range, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes

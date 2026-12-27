@@ -142,6 +142,16 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         None => Vec::new(),
     };
     // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
+    if report.speed_range {
+        let taken = profile.as_ref().and_then(|(_, text, _)| almanac::taken_range(text));
+        about.speed_range = match almanac::range_of(settings.cycles) {
+            Some(range) if Some(range) != taken => Some(range),
+            Some(_) => return Err("--speed-range: this range is the almanac's own".to_string()),
+            None => {
+                return Err("--speed-range needs a range, as in cycles=auto 10000-60000".to_string());
+            }
+        };
+    }
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
     let settings = almanac::report_settings(&settings, home.as_deref());
     if report.dry_run {
@@ -168,6 +178,9 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         }
         if !about.gamepad.is_empty() {
             println!("[gamepad]\n{}", about.gamepad.join("\n"));
+        }
+        if let Some(range) = about.speed_range {
+            println!("Speed range: {range}");
         }
         return Ok(());
     }

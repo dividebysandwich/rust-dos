@@ -2441,6 +2441,7 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             notes: Vec::new(),
             launch: None,
             gamepad: None,
+            speed_range: None,
         }),
     };
     let needs_nothing = Candidate {
@@ -4526,6 +4527,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
             notes: None,
             key: Some(key.clone()),
             gamepad: Vec::new(),
+            speed_range: None,
         }),
         ..Program::default()
     });
@@ -4544,6 +4546,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
         notes: Some("Needs EMS".into()),
         key: Some(key),
         gamepad: Vec::new(),
+        speed_range: None,
     };
     assert_eq!(about, Ok(expected));
     // Enter goes on to the next field.
@@ -4603,6 +4606,37 @@ fn the_almanac_report_shows_the_gamepad_mapping_it_sends() {
     ui.draw(&mut Frame::new(320, 200));
 }
 
+/// The report's row for a speed range sends it only once the player has
+/// said so, and there is none for the almanac's own.
+#[test]
+fn a_speed_range_is_sent_once_the_player_says_so() {
+    use crate::almanac::{Program, range_of};
+    use UiKey::*;
+    let set = crate::timer::CpuSpeed::parse("auto 10000-60000").unwrap();
+    let range = range_of(set);
+    for (cycles, taken, offered) in [
+        (set, None, true),
+        (set, range, false),
+        (crate::timer::CpuSpeed::default(), None, false),
+    ] {
+        let mut host = FakeHost::new();
+        host.almanac = Some(Program {
+            taken_range: taken,
+            ..Program::default()
+        });
+        let mut ui = opened(&host);
+        ui.settings.cycles = cycles;
+        ui.open_almanac(true, &mut host);
+        // Search, Rating, Year, Publisher, Notes, Speeds.
+        keys(&mut ui, &mut host, &[Down; 5]);
+        let sent = |ui: &ConfigUi| ui.almanac.as_ref().unwrap().range_to_send();
+        assert_eq!(sent(&ui), None);
+        keys(&mut ui, &mut host, &[Right]);
+        assert_eq!(sent(&ui), range.filter(|_| offered));
+        ui.draw(&mut Frame::new(320, 200));
+    }
+}
+
 /// Enter on a game in *Fetch settings from Almanac* gives the profile
 /// playing the game's launch when the almanac has a structured one, with
 /// its settings, and says so; a custom one, which only has notes, isn't
@@ -4624,6 +4658,7 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
             notes: Vec::new(),
             launch: Some(launch),
             gamepad: Some(vec!["b=space Fire".to_string()]),
+            speed_range: None,
         }),
     };
     let memsize =

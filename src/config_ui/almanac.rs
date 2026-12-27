@@ -14,6 +14,7 @@
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
+use crate::speedrange::SpeedRange;
 use super::rooms::wrap;
 use super::{ConfigUi, Hit, Host, Target, UiKey, fit};
 use crate::almanac::{self, About, Candidate, Program, Rating, Reported, Subject};
@@ -60,6 +61,8 @@ pub(super) enum Line {
     /// opened, its lines.
     Pad,
     PadLine(usize),
+    /// Reporting: whether the two speeds of `cycles` go too.
+    Range,
     Heading(&'static str),
     Game(usize),
     /// Reporting: a new game, by the name typed.
@@ -76,6 +79,7 @@ impl Line {
                 | Line::About(_)
                 | Line::Pad
                 | Line::PadLine(_)
+                | Line::Range
                 | Line::Game(_)
                 | Line::NewGame
         )
@@ -95,6 +99,10 @@ pub struct AlmanacView {
     /// The gamepad mapping's row: it is sent, and its lines show.
     send_pad: bool,
     pad_open: bool,
+    /// The speed range set, if it isn't the almanac's, and whether the
+    /// player said that they played at both speeds, which sends it.
+    range: Option<SpeedRange>,
+    send_range: bool,
     candidates: Vec<Candidate>,
     asking: Option<Receiver<Answer>>,
     /// What the last question or report came to, and whether it failed.
@@ -117,6 +125,8 @@ impl ConfigUi {
         let year = about.year.map_or(String::new(), |y| y.to_string());
         let pad = program.as_ref().and_then(|p| p.pad.as_ref());
         let send_pad = pad.is_some_and(|pad| pad.lines.is_ok() && !pad.imported);
+        let taken = program.as_ref().and_then(|p| p.taken_range);
+        let range = almanac::range_of(self.settings.cycles).filter(|&r| Some(r) != taken);
         let mut view = AlmanacView {
             report,
             program,
@@ -127,6 +137,8 @@ impl ConfigUi {
             notes: TextField::new(about.notes.as_deref().unwrap_or("")),
             send_pad,
             pad_open: false,
+            range,
+            send_range: false,
             candidates: Vec::new(),
             asking: None,
             note: None,
@@ -147,6 +159,7 @@ impl ConfigUi {
                 let shown = pad.lines.as_ref().map_or(0, Vec::len);
                 lines.extend((0..shown).filter(|_| view.pad_open).map(Line::PadLine));
             }
+            lines.extend(view.range.map(|_| Line::Range));
         }
         if view.asking.is_some() && view.candidates.is_empty() {
             lines.push(Line::Note(format!("Asking {}...", almanac::SITE)));
@@ -308,6 +321,9 @@ impl ConfigUi {
                 view.send_pad = !view.send_pad && view.pad().is_some_and(|pad| pad.lines.is_ok());
             }
             UiKey::Enter if line == Line::Pad => view.pad_open = !view.pad_open,
+            UiKey::Left | UiKey::Right | UiKey::Enter if line == Line::Range => {
+                view.send_range = !view.send_range;
+            }
             UiKey::Enter if matches!(line, Line::PadLine(_)) => {}
             UiKey::Enter if matches!(line, Line::About(_)) => {
                 if let Some(next) = (selected + 1..lines.len()).find(|&i| lines[i].selectable()) {
@@ -459,6 +475,7 @@ impl ConfigUi {
         }
         let about = About {
             gamepad: view.pad_to_send(),
+            speed_range: view.range_to_send(),
             ..about
         };
         let files = view
@@ -520,6 +537,7 @@ impl ConfigUi {
                     UiKey::Enter,
                 ),
             ],
+            Some(Line::Range) => vec![("\u{2190}\u{2192}", "Change", UiKey::Right)],
             Some(Line::Game(_)) if view.report => vec![("Enter", "Report", UiKey::Enter)],
             Some(Line::Game(_)) => vec![("Enter", "Apply", UiKey::Enter)],
             Some(Line::NewGame) => vec![("Enter", "Report", UiKey::Enter)],
@@ -632,6 +650,15 @@ impl ConfigUi {
                     let text = fit(text, (cols - 3).saturating_sub(value_col));
                     g.text_to(value_col, row, &text, bright(draw::DIM), cols - 2);
                 }
+                Line::Range => {
+                    g.text(2, row, "Speeds", bright(draw::TEXT));
+                    let range = view.range.map(|r| r.to_string()).unwrap_or_default();
+                    let (text, color) = match view.send_range {
+                        true => (format!("\u{25C4} {range}: sent \u{25BA}"), draw::GOOD),
+                        false => (format!("\u{25C4} {range}: not sent \u{25BA}"), draw::KEY),
+                    };
+                    g.text_to(value_col, row, &text, color, cols - 2);
+                }
                 Line::Heading(title) => {
                     g.text_to(2, row, title, draw::NOTE, cols - 2);
                 }
@@ -702,6 +729,11 @@ impl AlmanacView {
             .unwrap_or_default()
     }
 
+    /// The speeds that go with the report.
+    pub(super) fn range_to_send(&self) -> Option<SpeedRange> {
+        self.range.filter(|_| self.send_range)
+    }
+
     /// What the report says of the game: the fields', and the profile's
     /// key. An error if the year isn't one.
     pub(super) fn about(&self) -> Result<About, String> {
@@ -717,6 +749,7 @@ impl AlmanacView {
             notes: crate::games::one_line(&self.notes.text()),
             key,
             gamepad: Vec::new(),
+            speed_range: None,
         })
     }
 }
@@ -829,6 +862,10 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                 .cloned()
                 .unwrap_or_default()
         }
+        Line::Range => "Did you play the game at both speeds? Send them if it was worth playing at \
+                        the first and ran as it should at the second. Other players' games then \
+                        run at the second, or at what their computers hold under it."
+            .to_string(),
         Line::Game(i) => {
             let c = &view.candidates[*i];
             let found = match (&c.version, c.hash_match) {

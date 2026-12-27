@@ -1803,12 +1803,14 @@ impl Host for MainHost<'_, '_> {
                 rust_dos::almanac::Program { name, ..Default::default() }
             }
         };
+        program.taken_range = self.saved.almanac.as_ref().and_then(|run| run.taken_range());
         if let Some(game) = self.game.as_ref() {
             program.name = game.name.clone();
             let profile = self.game_profile(&game.id).ok();
             if let Some((text, _)) = profile {
                 program.about = Some(rust_dos::almanac::About::of_profile(&text));
                 program.pad = rust_dos::almanac::OwnPad::of_profile(&text);
+                program.taken_range = rust_dos::almanac::taken_range(&text);
             }
         }
         Some(program)
