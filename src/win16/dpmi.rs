@@ -22,11 +22,9 @@ const CF: u32 = 0x0001;
 /// DPMI's errors.
 const UNSUPPORTED: u16 = 0x8001;
 const NO_DESCRIPTORS: u16 = 0x8011;
-const NO_MEMORY: u16 = 0x8013;
 const NO_CALLBACKS: u16 = 0x8015;
 const BAD_SELECTOR: u16 = 0x8022;
 const BAD_VALUE: u16 = 0x8021;
-const BAD_HANDLE: u16 = 0x8023;
 const BAD_CALLBACK: u16 = 0x8024;
 /// DOS's errors, which the DOS memory functions give: not enough memory,
 /// a block that isn't one.
@@ -494,21 +492,12 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             super::poke(cpu, at, &info);
         }
         // Memory blocks: of the global heap's memory, handle their base.
-        // Linear memory: whole pages, as Windows' host gives them.
+        // Linear memory: whole pages, as Windows' host gives them. A
+        // call on a block that fails leaves AX as it was on Windows 98
+        // SE, whose host is of DPMI 0.9, without error codes
+        // (fixtures/probe-dpmi-resize).
         0x0501 => {
-            let size = pair(ctx, EBX, ECX).max(1);
-            let pages = size.checked_next_multiple_of(PAGE).ok_or(NO_MEMORY)?;
-            let pid = cpu.bus.win32.win16.pid;
-            let base = super::with_win16(cpu, pid, |p, bus| {
-                let base = p.memory.reserve(None, pages, PRIVATE, SHARED)?;
-                if p.memory.commit(bus, base, pages, USER | WRITABLE).is_none() {
-                    p.memory.release_region(bus, base);
-                    return None;
-                }
-                Some(base)
-            })
-            .flatten()
-            .ok_or(NO_MEMORY)?;
+            let base = alloc_block(cpu, pair(ctx, EBX, ECX)).ok_or(ax)?;
             cpu.bus.win32.win16.dpmi_blocks.push(base);
             set_pair(ctx, EBX, ECX, base);
             set_pair(ctx, ESI, EDI, base);
@@ -516,14 +505,17 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         0x0502 => {
             let handle = pair(ctx, ESI, EDI);
             let blocks = &mut cpu.bus.win32.win16.dpmi_blocks;
-            let Some(i) = blocks.iter().position(|&b| b == handle) else {
-                return Err(BAD_HANDLE);
-            };
+            let i = blocks.iter().position(|&b| b == handle).ok_or(ax)?;
             blocks.remove(i);
             let pid = cpu.bus.win32.win16.pid;
             super::with_win16(cpu, pid, |p, bus| p.memory.release_region(bus, handle));
         }
-        0x0503 => return Err(NO_MEMORY),
+        0x0503 => {
+            let (size, handle) = (pair(ctx, EBX, ECX), pair(ctx, ESI, EDI));
+            let base = resize_block(cpu, handle, size).ok_or(ax)?;
+            set_pair(ctx, EBX, ECX, base);
+            set_pair(ctx, ESI, EDI, base);
+        }
         0x0600..=0x0603 | 0x0702 | 0x0703 => {}
         0x0604 => set_pair(ctx, EBX, ECX, 0x1000),
         // Physical addresses: those of the first megabyte are where they
@@ -551,6 +543,63 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         }
     }
     Ok(())
+}
+
+/// Linear memory of `size` bytes, rounded up to whole pages: its address.
+/// None for no bytes at all, or when there isn't enough.
+fn alloc_block(cpu: &mut Cpu, size: u32) -> Option<u32> {
+    if size == 0 {
+        return None;
+    }
+    let len = size.checked_next_multiple_of(PAGE)?;
+    let pid = cpu.bus.win32.win16.pid;
+    super::with_win16(cpu, pid, |p, bus| {
+        let base = p.memory.reserve(None, len, PRIVATE, SHARED)?;
+        if p.memory.commit(bus, base, len, USER | WRITABLE).is_none() {
+            p.memory.release_region(bus, base);
+            return None;
+        }
+        Some(base)
+    })
+    .flatten()
+}
+
+/// Function 0503h: the memory block `handle` gets room for `size` bytes.
+/// As on Windows 98 SE (fixtures/probe-dpmi-resize), a block stays where it
+/// is while its pages are enough, and one made smaller keeps them all. One
+/// that needs more moves to a new block, which gets what it held, before the
+/// old one goes: its address and handle change. None, with the block as it
+/// was, for no bytes, no such block or not enough memory. The heap of
+/// Chessmaster 4000 Turbo's 32-bit engine, a WATCOM Win386 program, grows
+/// with it.
+fn resize_block(cpu: &mut Cpu, handle: u32, size: u32) -> Option<u32> {
+    let blocks = &cpu.bus.win32.win16.dpmi_blocks;
+    let i = blocks.iter().position(|&b| b == handle)?;
+    let pid = cpu.bus.win32.win16.pid;
+    let held = super::with_win16(cpu, pid, |p, bus| {
+        let len = p.memory.region(handle)?.len;
+        let pages = (handle..handle + len).step_by(PAGE as usize);
+        let held = pages.take_while(|&at| p.memory.translate(bus, at).is_some());
+        Some(held.count() as u32 * PAGE)
+    })
+    .flatten()?;
+    if size == 0 {
+        return None;
+    }
+    if size <= held {
+        return Some(handle);
+    }
+    let base = alloc_block(cpu, size)?;
+    super::with_win16(cpu, pid, |p, bus| {
+        let mut page = [0; PAGE as usize];
+        for at in (0..held).step_by(PAGE as usize) {
+            p.memory.read(bus, handle + at, &mut page)?;
+            p.memory.write(bus, base + at, &page)?;
+        }
+        p.memory.release_region(bus, handle)
+    });
+    cpu.bus.win32.win16.dpmi_blocks[i] = base;
+    Some(base)
 }
 
 /// A block of `bytes` of conventional memory, and its selector.
