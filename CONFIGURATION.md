@@ -2223,13 +2223,6 @@ order.
   the frame, so that its sound goes on. It goes no lower than 20000, or
   the number after `auto` if that is higher.
 
-  In RetroArch with the sound on, a protected-mode game that stays late at
-  its least speed for 2.5 seconds or more goes on below it, down to 3000 at
-  the lowest: fewer pictures in real time instead of slow motion. It tries
-  more after 2 seconds in time if the estimate of the computer allows that,
-  and otherwise after 10. If the lowest speed doesn't help either, the game
-  goes back up, and less is tried again ever more rarely.
-
   A range (`auto 10000-60000`) needs no search. The game runs at the
   higher speed. If the host falls behind there for half a second or more,
   it goes down, and up again in steps once the host has kept up for two
@@ -2264,11 +2257,10 @@ order.
   it counts only with the core option at its default, and the speed held
   isn't remembered.
 
-  The core knows that it is late from the time between RetroArch's frames,
-  while the sound is on. With the sound off, it goes by its estimate of the
-  computer alone, and doesn't tell you if that is too slow for the range.
-  The one step down in the first 30 seconds of play comes at plain `auto`
-  too in the core.
+  In a range, the core knows that it is late from the time between
+  RetroArch's frames, while the sound is on. With the sound off, it goes by
+  its estimate of the computer alone, as plain `auto` always does there, and
+  doesn't tell you if that is too slow for the range.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such

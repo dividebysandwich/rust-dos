@@ -1804,8 +1804,9 @@ impl Pacer {
                     .auto
                     .update(bus, protected, host_max, self.backlog.lag_ns());
                 // The sound buffer says nothing of a paused machine, whose
-                // speed may be over the estimate: it kept up with it.
-                if !self.ran {
+                // speed in a range may be over the estimate: it kept up
+                // with it.
+                if !self.ran && matches!(self.speed, CpuSpeed::Range(_)) {
                     return next;
                 }
                 // Nothing tells that the host fell behind, but for its
@@ -1824,14 +1825,20 @@ impl Pacer {
     }
 
     /// The frontend that paces the machine says how far `late` it is, None
-    /// where it can't tell, and how much time it has `lost` in all. For
-    /// `Auto`, that is the backlog of a machine that runs by the wall clock.
+    /// where it can't tell, and how much time it has `lost` in all. In a
+    /// range, that is the backlog of a machine that runs by the wall clock.
     /// `owes` is what late frames add up to, also while that does no harm.
+    ///
+    /// Plain `auto` goes by the estimate alone. Its search judges a speed by
+    /// the pictures it brings, and without the estimate after each frame, it
+    /// kept fewer of them in Doom and Realms of Chaos on an RG35XX Pro.
     pub fn set_frontend_lag(&mut self, late: Option<Duration>, owes: Duration, lost: Duration) {
-        self.told = late;
-        self.owes = owes;
-        self.auto.set_in_frontend();
-        self.lost_ns = lost.as_nanos() as u64;
+        let ranged = matches!(self.speed, CpuSpeed::Range(_));
+        self.told = late.filter(|_| ranged);
+        if ranged {
+            self.owes = owes;
+            self.lost_ns = lost.as_nanos() as u64;
+        }
     }
 
     /// Take the time that the last frame spent blocked in the host's file
@@ -3553,6 +3560,107 @@ mod tests {
         assert_eq!(pacer.lost(), Duration::ZERO);
     }
 
+    fn a_range() -> CpuSpeed {
+        CpuSpeed::parse("auto 20000-80000").unwrap()
+    }
+
+    /// The speed after each frame of a game in a frontend, which is told
+    /// (`tells`) how late each leaves it, as `Core::run_frame` does: menus,
+    /// loads that block, scenes the host runs half as fast from one frame
+    /// to the next, pauses, and a state loaded.
+    fn speeds_in_a_frontend(speed: CpuSpeed, tells: bool) -> Vec<u32> {
+        struct Scene {
+            frames: u32,
+            /// The nanoseconds that an instruction takes the host.
+            costs: f64,
+            /// The instructions that a picture takes the game.
+            picture: u64,
+            protected: bool,
+            loads: bool,
+        }
+        let scene = |frames, costs, picture, protected, loads| Scene {
+            frames,
+            costs,
+            picture,
+            protected,
+            loads,
+        };
+        let scenes = [
+            scene(600, 40.0, 60_000, false, false),
+            scene(300, 14.0, 900_000, true, false),
+            scene(200, 25.0, 40_000_000, true, true),
+            scene(1500, 16.0, 1_400_000, true, false),
+            scene(1500, 31.0, 1_800_000, true, false),
+            scene(150, 60.0, 40_000_000, true, true),
+            scene(1200, 12.0, 700_000, true, false),
+            scene(900, 70.0, 1_500_000, true, false),
+            scene(1500, 20.0, 1_000_000, true, false),
+        ];
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(3000);
+        let mut pacer = Pacer::new(speed, None, Instant::now());
+        crate::hostio::take();
+        let ms = |ms: f64| Duration::from_secs_f64(ms.max(0.0) / 1000.0);
+        let (mut late, mut lost, mut drawn, mut noise) = (0.0, 0.0, 0, 1u32);
+        let mut speeds = Vec::new();
+        for (at, scene) in scenes.iter().enumerate() {
+            cpu.pm_latched = scene.protected;
+            for frame in 0..scene.frames {
+                let paused = at == 3 && (700..760).contains(&frame);
+                let jumped = at == 4 && frame == 900;
+                if jumped {
+                    pacer.rebase(&mut cpu.bus, Instant::now());
+                }
+                pacer.take_blocked();
+                if tells {
+                    let known = (!jumped && !paused).then(|| ms(late));
+                    pacer.set_frontend_lag(known, ms(late * 1.5), ms(lost));
+                }
+                let speed = cpu.bus.clock.cycles_per_ms();
+                let runs = if paused { 0 } else { speed as u64 * 16_667 / 1000 };
+                cpu.bus.clock.icount += runs;
+                drawn += runs;
+                cpu.bus.activity.swapped(drawn / scene.picture);
+                drawn %= scene.picture;
+                // A tenth more or less for each frame, and now and then one
+                // that takes twice as long.
+                noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let hitch = if noise >> 16 & 127 == 0 { 2.0 } else { 1.0 };
+                let costs = scene.costs * (0.9 + (noise >> 24) as f64 / 1280.0) * hitch;
+                let mut works = runs as f64 * costs / 1e6;
+                if scene.loads && !paused {
+                    cpu.bus.activity.io_bytes += 250_000;
+                    if frame % 20 == 0 {
+                        crate::hostio::add(ms(30.0));
+                        works += 30.0;
+                    }
+                }
+                let next = pacer.end_cpu_frame(&mut cpu, runs, ms(works), ms(2.0));
+                if let Some(next) = next {
+                    cpu.bus.set_cycles_per_ms(next);
+                }
+                late = f64::max(late + works + 2.0 - 16.667, 0.0);
+                lost += f64::max(late - 64.0, 0.0);
+                late = late.min(64.0);
+                speeds.push(cpu.bus.clock.cycles_per_ms());
+            }
+        }
+        speeds
+    }
+
+    /// Plain `auto` runs each frame of a game in a frontend at the speed
+    /// that it does where nothing tells how late the machine is. A search
+    /// that went by that kept fewer pictures than the estimate alone.
+    #[test]
+    fn plain_auto_in_a_frontend_goes_by_the_estimate_alone() {
+        let auto = CpuSpeed::Auto(3000);
+        let (told, untold) = (speeds_in_a_frontend(auto, true), speeds_in_a_frontend(auto, false));
+        let differ = told.iter().zip(&untold).position(|(a, b)| a != b);
+        assert_eq!(differ.map(|frame| (frame, told[frame], untold[frame])), None);
+        // The game gets late enough in it to move a range.
+        assert_ne!(speeds_in_a_frontend(a_range(), true), speeds_in_a_frontend(a_range(), false));
+    }
+
     /// A frontend that paces the machine counts the time between two
     /// frames, which has what the first was blocked in the host's file
     /// reads. It can take that out, and the frame's own lag is without it.
@@ -3560,7 +3668,7 @@ mod tests {
     fn a_frontend_leaves_out_the_time_blocked_in_the_hosts_file_reads() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         let ms = Duration::from_millis;
-        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let mut pacer = Pacer::new(a_range(), None, Instant::now());
         crate::hostio::take();
         pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, Duration::ZERO);
         crate::hostio::add(ms(300));
@@ -3577,7 +3685,7 @@ mod tests {
     fn a_pause_leaves_a_speed_over_the_estimate() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.set_cycles_per_ms(60_000);
-        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let mut pacer = Pacer::new(a_range(), None, Instant::now());
         pacer.host.max = Some(20_000.0);
         let mut frame = |cpu: &mut crate::cpu::Cpu| {
             pacer.set_frontend_lag(None, Duration::ZERO, Duration::ZERO);
