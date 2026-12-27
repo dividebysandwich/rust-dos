@@ -1454,7 +1454,7 @@ fn main() -> Result<ExitCode, String> {
                     if matches!(action, Some(Action::Slower | Action::Faster)) && !ui.is_open() {
                         let faster = action == Some(Action::Faster);
                         let mut new = settings.clone();
-                        new.cycles = settings.cycles.stepped(cpu.bus.clock.cycles_per_ms(), faster);
+                        new.cycles = settings.cycles.stepped(cpu.bus.held_speed(), faster);
                         let _ = host!().apply(&new);
                         osd.show(speed_message(new.cycles));
                         continue;

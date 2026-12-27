@@ -596,6 +596,7 @@ impl DebugHub {
             // limits a trial ended whole, and trials that failed (`KEPT_UP`).
             "auto": {
                 "fresh_lags": cpu.bus.activity.fresh_lags,
+                "eased_frames": cpu.bus.activity.eased_frames,
                 "limits": cpu.bus.activity.limits.0,
                 "limit_lifts": cpu.bus.activity.limits.1,
                 "limit_fails": cpu.bus.activity.limits.2,

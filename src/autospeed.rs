@@ -526,7 +526,7 @@ const TRY_DROPS: u32 = 2;
 /// behind at a speed is late in most frames, the backlog growing from one
 /// frame to the next until the pacer drops it, or its late frames are a few
 /// times as long as the others (Omikron's above), and that stays lag.
-const STALL_RUN: u32 = 10;
+pub(crate) const STALL_RUN: u32 = 10;
 pub(crate) const STALL_FRAMES: u32 = 8;
 pub(crate) const STALL_COST: u64 = 6;
 const STALL_LEAST_NS: u64 = MAX_LAG_NS.div_ceil(STALL_COST);
@@ -604,6 +604,11 @@ const CHARGED: f64 = 0.5;
 /// nothing: a game that stalls the host again and again has them all along,
 /// and would keep whatever speed it has. A load has up to four in a row
 /// (GLQuake), and mostly none or one (Grom, MechCommander).
+///
+/// Frames that ran under the speed held (`Pacer::ease` in `timer.rs`) count
+/// as slowed batches do. A measurement with this much lost in them that
+/// decides something all the same shows nothing of whether the host keeps
+/// up with the speed (`AutoSpeed::under`).
 const SLOWED: f64 = 0.1;
 /// Bytes a second written to video memory and moved on drives above which
 /// a program without frames is at work; a real-mode program's on drives
@@ -830,6 +835,8 @@ pub struct Activity {
     pub work_cuts: u64,
     /// `AutoSpeed::fresh_lags` as of the last frame, for `/api/stats`.
     pub fresh_lags: u64,
+    /// `AutoSpeed::eased_frames` as of the last frame, for `/api/stats`.
+    pub eased_frames: u64,
     /// `AutoSpeed::limit_counts` as of the last frame, for `/api/stats`:
     /// limits set, limits a trial ended whole, trials that failed.
     pub limits: (u64, u64, u64),
@@ -1555,8 +1562,10 @@ struct Mark {
     io: u64,
     /// `Bus::charged`.
     charged: u64,
-    /// The emulated time lost to slowed batches (`Held::time`).
+    /// The emulated time lost to slowed batches (`Held::time`), and to
+    /// frames under the speed held (`AutoSpeed::eased_ns`).
     slowed_ns: u64,
+    eased_ns: u64,
     /// The emulated time dropped behind the wall clock, and the emulated
     /// time that was at. A measurement that isn't settled leaves these for
     /// the next, whose pace covers both.
@@ -1565,7 +1574,7 @@ struct Mark {
 }
 
 impl Mark {
-    fn of(bus: &Bus, lost_ns: u64) -> Self {
+    fn of(bus: &Bus, lost_ns: u64, eased_ns: u64) -> Self {
         let a = &bus.activity;
         let ns = bus.clock.now_ns();
         Mark {
@@ -1597,6 +1606,7 @@ impl Mark {
             io: a.io_bytes,
             charged: bus.charged,
             slowed_ns: bus.audio_feed.held.time.as_nanos() as u64,
+            eased_ns,
         }
     }
 
@@ -2162,14 +2172,23 @@ pub struct AutoSpeed {
     /// The frames on time in a row since it began, up to `STALL_RUN`, which
     /// show the host keeps up with it (`TRY_BEHIND_NS`).
     trying: Option<u32>,
-    /// The speed it holds, where the machine runs under it to catch up
-    /// (`Pacer::ease` in `timer.rs`).
-    pub(crate) eased_from: Option<u32>,
     try_behind: u32,
     try_drops: u32,
     try_lost_ns: u64,
     try_fresh: bool,
     try_on_time: u32,
+    /// The speed it holds, where the last frame ran under it for a host
+    /// that is behind (`Pacer::ease` in `timer.rs`), and the emulated time
+    /// the program would have needed less at the speed held, in all such
+    /// frames.
+    eased_from: Option<u32>,
+    eased_ns: u64,
+    /// Those frames since power-on, for `/api/stats`.
+    pub(crate) eased_frames: u64,
+    /// The measurement being decided lost much of its time in such frames
+    /// (`SLOWED`): it kept up by running under the speed held, which says
+    /// nothing of whether the host keeps up with that.
+    under: bool,
     /// The least speed the host fell behind at, by a measurement or a step
     /// up's frames, until it keeps up above it. A step up goes no further
     /// than a step under it at once, and past it by `FINE_STEP`; a faster CPU
@@ -2365,12 +2384,15 @@ impl AutoSpeed {
             limit_fails: 0,
             slipped: None,
             trying: None,
-            eased_from: None,
             try_behind: 0,
             try_drops: 0,
             try_lost_ns: 0,
             try_fresh: false,
             try_on_time: 0,
+            eased_from: None,
+            eased_ns: 0,
+            eased_frames: 0,
+            under: false,
             fell_at: None,
             retrace_losses: 0,
             sparse_from: None,
@@ -2416,6 +2438,7 @@ impl AutoSpeed {
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
             fresh_lags: self.fresh_lags,
+            eased_frames: self.eased_frames,
             limits: self.limits,
             limit_lifts: self.limit_lifts,
             limit_fails: self.limit_fails,
@@ -2806,6 +2829,18 @@ impl AutoSpeed {
         self.eased_from.unwrap_or(bus.clock.cycles_per_ms())
     }
 
+    /// The last frame ran `executed` instructions at `speed`, where it
+    /// holds `held`: more, if the host was behind (`Pacer::ease` in
+    /// `timer.rs`).
+    pub(crate) fn frame_ran(&mut self, held: u32, speed: u32, executed: u64) {
+        self.eased_from = (held != speed).then_some(held);
+        if speed < held {
+            self.eased_frames += 1;
+            let ran = executed as f64 * 1e6;
+            self.eased_ns += (ran / speed as f64 - ran / held as f64) as u64;
+        }
+    }
+
     /// Whether a host that is behind may run under the speed held
     /// (`Pacer::ease` in `timer.rs`): not while a step up is watched, which
     /// ends when the host falls behind.
@@ -2813,12 +2848,12 @@ impl AutoSpeed {
         self.trying.is_none()
     }
 
-    /// After a frame: once a measurement is complete, the speed it asks
-    /// for, if that isn't the one `bus` runs at. `protected` says whether
-    /// the program switched to protected mode, `host_max` is as fast as
-    /// the host keeps up with, as estimated from its frames, and `lost_ns`
-    /// the emulated time the host has dropped behind the wall clock so far
-    /// for lag, not stalls (`Backlog::frame`).
+    /// After a frame: once a measurement is complete, the speed it asks for,
+    /// if that isn't the one it holds. `protected` says whether the program
+    /// switched to protected mode, `host_max` is as fast as the host keeps
+    /// up with, as estimated from its frames, and `lost_ns` the emulated
+    /// time the host has dropped behind the wall clock so far for lag, not
+    /// stalls (`Backlog::frame`).
     pub fn update(
         &mut self,
         bus: &Bus,
@@ -2826,7 +2861,7 @@ impl AutoSpeed {
         host_max: u32,
         lost_ns: u64,
     ) -> Option<u32> {
-        let now = Mark::of(bus, lost_ns);
+        let now = Mark::of(bus, lost_ns, self.eased_ns);
         if now.output != self.output.0 {
             self.output = (now.output, now.ns);
         }
@@ -2970,7 +3005,9 @@ impl AutoSpeed {
         }
         // Slowed batches ran much of it (`SLOWED`): the next measurement
         // starts here, and a step up stays watched until one is in.
-        let slowed = now.slowed_ns.saturating_sub(mark.slowed_ns);
+        let eased = now.eased_ns.saturating_sub(mark.eased_ns);
+        self.under = eased as f64 > ns as f64 * SLOWED;
+        let slowed = now.slowed_ns.saturating_sub(mark.slowed_ns) + eased;
         let kept_up = ns as f64 >= (ns + dropped) as f64 * KEPT_UP;
         let slowed_much = slowed as f64 > ns as f64 * SLOWED;
         self.left_out = slowed_much && kept_up && !self.left_out;
@@ -3432,9 +3469,11 @@ impl AutoSpeed {
         // Retraces the program lost, and whether it lost them often enough
         // for more speed to stop them (`RETRACE_LOSSES`). A measurement the
         // host fell behind in loses them to the host, a hitch the smoothed
-        // pace doesn't show as lagging included: they neither count towards
-        // that nor raise the floor.
-        let lost = m.missed + m.overran > 0 && m.pace >= KEPT_UP;
+        // pace doesn't show as lagging included, and so does one that kept
+        // up by running under the speed (`under`): they neither count
+        // towards that nor raise the floor.
+        let ran_it = m.pace >= KEPT_UP && !self.under;
+        let lost = m.missed + m.overran > 0 && ran_it;
         self.retrace_losses = (self.retrace_losses << 1) | lost as u8;
         let losses_recur = lost && self.retrace_losses.count_ones() >= RETRACE_LOSSES;
         let top = host_max.max(self.least(protected, host_max));
@@ -3457,7 +3496,7 @@ impl AutoSpeed {
         // Behind again where it was a while ago (`AGAIN_WINDOWS`).
         let again_here = self.slipped.is_some_and(|(speed, _)| current >= speed);
         let lagged = m.pace < KEPT_UP && (self.pace < KEPT_UP || again_here);
-        if m.pace >= KEPT_UP && self.fell_at.is_some_and(|at| c > at as f64 * 1.01) {
+        if ran_it && self.fell_at.is_some_and(|at| c > at as f64 * 1.01) {
             self.fell_at = None;
         }
         // Right after a `reset` (see `FRESH`).
@@ -3499,7 +3538,7 @@ impl AutoSpeed {
         }
         // Only with frames: a program at work without them runs at all
         // the host has (`flat_out`), and that is no speed to go back to.
-        if m.pace >= KEPT_UP && m.fps.is_some() {
+        if ran_it && m.fps.is_some() {
             self.kept_at = Some(current);
         }
         // What the host has: its estimate, but no less than what it ran in a
@@ -3591,9 +3630,10 @@ impl AutoSpeed {
         // A trial that held for `AGAIN_WINDOWS` at the speed it tried, and
         // each `AGAIN_WINDOWS` without a limit after it, halve the wait.
         // Before the count down below, so that a limit tried in the same
-        // measurement halves it once.
+        // measurement halves it once. Windows the machine kept up in by
+        // running under the speed (`under`) count for neither.
         let tried_here = self.tried.is_some_and(|(at, _)| c * 1.01 >= at as f64);
-        if !lagged && (tried_here || self.lagged.is_none()) {
+        if !lagged && !self.under && (tried_here || self.lagged.is_none()) {
             self.calm += self.windows;
             if self.calm >= AGAIN_WINDOWS {
                 self.calm = 0;
@@ -3607,9 +3647,10 @@ impl AutoSpeed {
         // Only the windows the speed ran at the limit count: under it, the
         // host shows nothing of whether it runs it (a search that holds
         // below for its own reasons).
-        let at_limit = self
-            .lagged
-            .is_some_and(|limit| c * 1.01 >= limit.most as f64);
+        let at_limit = !self.under
+            && self
+                .lagged
+                .is_some_and(|limit| c * 1.01 >= limit.most as f64);
         if let (false, Some(limit), true) = (lagged, self.lagged, at_limit) {
             let left = limit.left.saturating_sub(self.windows);
             if left > 0 {
@@ -3801,14 +3842,14 @@ impl AutoSpeed {
         self.count_down_floor();
         // The flips' pacing at this speed, over the measurements since it
         // was set, and whether too many frames came late (`UNEVEN`). Not
-        // from measurements behind: the host's hitches move the flips. A
-        // step for evenness counts only the measurements of the `kind` it
-        // was predicted from: Prehistorik 2's death and restart screens
-        // poll for 4% to 9% of the time and miss a retrace in one
-        // measurement of two at any speed, and one judged a step that
+        // from measurements behind, or under the speed: the host moves the
+        // flips there. A step for evenness counts only the measurements of
+        // the `kind` it was predicted from: Prehistorik 2's death and
+        // restart screens poll for 4% to 9% of the time and miss a retrace
+        // in one measurement of two at any speed, and one judged a step that
         // play, which doesn't poll, would have kept, and sent it back
-        // (#1757). The step waits through them, and play after them adds
-        // to what play measured before.
+        // (#1757). The step waits through them, and play after them adds to
+        // what play measured before.
         if self.paced.speed != current {
             self.paced = Paced {
                 speed: current,
@@ -3816,7 +3857,7 @@ impl AutoSpeed {
             };
         }
         let kind = kind(m);
-        if !lagged && m.pace >= KEPT_UP && m.paced > 0 {
+        if !lagged && ran_it && m.paced > 0 {
             if !matches!(self.step, Step::Evened { polls, .. } if usize::from(polls) != kind) {
                 let p = &mut self.paced;
                 p.late += m.late;
@@ -6599,6 +6640,41 @@ mod tests {
         assert!(auto.left_out);
         auto.start_over();
         assert!(!auto.left_out);
+    }
+
+    /// Frames under the speed held (`Pacer::ease`) count as slowed batches
+    /// do, and a measurement that counts in spite of them is no sign that
+    /// the host keeps up with the speed: a limit there isn't tried for it.
+    #[test]
+    fn frames_under_the_speed_held_show_nothing_of_the_host() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(100_000);
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.lagged = limit(100_000, RETEST);
+        assert_eq!(auto.update(bus, true, 200_000, 0), None);
+        let mut counted = 0;
+        for _ in 0..4 * RETEST {
+            // Held, so that no measurement changes the speed.
+            auto.step = Step::Hold {
+                fps: 60.0,
+                left: HOLD_WINDOWS,
+                more: true,
+                recent: 60.0,
+                seen: 0,
+                dipped: 0,
+            };
+            auto.windows = 0;
+            // 100 ms of half a second lost at half the speed.
+            auto.frame_ran(100_000, 50_000, 10_000_000);
+            bus.clock.icount += 100_000 * 501;
+            bus.activity.swapped(30);
+            assert_eq!(auto.update(bus, true, 200_000, 0), None);
+            counted += auto.windows;
+        }
+        assert_eq!(counted, 2 * RETEST, "every second one counts");
+        assert_eq!(auto.lagged, limit(100_000, RETEST));
+        assert_eq!(auto.kept_at, None);
     }
 
     /// A load whose measurement is left out for its slowed batches still

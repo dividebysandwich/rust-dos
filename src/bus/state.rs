@@ -541,6 +541,7 @@ impl Bus {
             host_frames: _,
             service_time: _,
             host_blocked: _,
+            eased,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
@@ -552,6 +553,10 @@ impl Bus {
             log_backlog: _,
             audio_hook: _,
         } = self;
+        // Where `cycles=auto` runs the machine under the speed it holds, the
+        // state has the speed held, from which its search goes on after a
+        // load.
+        let clock = &clock.at_speed(clock.held_speed(*eased));
         w.section(b"RAM ", RAM_VERSION, |w| ram.save(w));
         w.section(b"CORE", CORE_VERSION, |w| {
             save_all!(w;
@@ -1012,6 +1017,7 @@ impl Bus {
             host_frames: _,
             service_time: _,
             host_blocked: _,
+            eased: _,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,

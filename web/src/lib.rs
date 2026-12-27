@@ -791,7 +791,7 @@ impl Machine {
             return;
         }
         let mut new = self.settings.clone();
-        new.cycles = self.settings.cycles.stepped(self.cpu.bus.clock.cycles_per_ms(), faster);
+        new.cycles = self.settings.cycles.stepped(self.cpu.bus.held_speed(), faster);
         let _ = self.with_ui(|_, host| host.apply(&new));
         self.osd.show(match new.cycles {
             CpuSpeed::Max => "CPU speed max".to_string(),

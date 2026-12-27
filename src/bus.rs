@@ -551,6 +551,10 @@ pub struct Bus {
     /// `cycles=auto` left out of its estimate of the host, and that time
     /// (`Pacer::end_cpu_frame`). The host's, and left out of save states.
     pub host_blocked: crate::hostio::Kept,
+    /// While `cycles=auto` runs the machine under the speed it holds, for a
+    /// host that is behind (`Pacer::ease`): that speed, and the one it runs
+    /// at. The host's: a save state has the speed held (`held_speed`).
+    pub eased: Option<(u32, u32)>,
     /// Writes logged so far to each port nothing emulates: a program
     /// polling for hardware that isn't there would flood the log.
     unhandled_writes: Vec<u8>,
@@ -1979,6 +1983,13 @@ impl Bus {
     /// Windows's multimedia timers and sound device).
     pub fn reschedule_timers(&mut self) {
         self.clock.schedule(self.next_event());
+    }
+
+    /// The speed the machine runs at, or the one `cycles=auto` holds while
+    /// it runs under that for a host that is behind (`eased`): the speed
+    /// that lasts, which a speed key's step starts from.
+    pub fn held_speed(&self) -> u32 {
+        self.clock.held_speed(self.eased)
     }
 
     /// Change the emulated CPU speed (instructions per emulated ms).
