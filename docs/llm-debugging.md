@@ -2337,6 +2337,7 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   the same pixels `again` in one frame, and for how many of those only one
   of the two says that they changed (`answers_differ`). With
   `RUST_DOS_CHECK_PIXEL_READS=log` the log has each read's values.
+  `RUST_DOS_PIXEL_READS=0` reads all of them back.
 - **Drawn twice:** `software_jobs` counts the triangles and fills given
   to the software rasterizer though OpenGL draws them too, by why:
   `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`

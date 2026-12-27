@@ -115,6 +115,12 @@ struct Check {
     last: BTreeMap<u32, (Vec<u16>, Vec<u16>)>,
 }
 
+/// Whether `RUST_DOS_PIXEL_READS=0` leaves the lists out, to compare.
+fn off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("RUST_DOS_PIXEL_READS").is_ok_and(|v| v == "0"))
+}
+
 impl Check {
     fn on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -492,7 +498,7 @@ impl Voodoo {
     /// they are few and the list has them. The rows stay behind the
     /// renderer. False if they have to be read back.
     pub(crate) fn replay_read(&self, start: u32, end: u32) -> bool {
-        if start >= end || end - start > SPOT || self.gpu_reads_whole() {
+        if start >= end || end - start > SPOT || self.gpu_reads_whole() || off() {
             return false;
         }
         let asked = self.replay.borrow_mut().asked();
