@@ -2,14 +2,16 @@ use super::tests::{draw_rows, dynamic, same_as_generic, two_unit_state};
 use super::*;
 
 /// The registers of the built-in Direct3D HAL's triangles with the most
-/// area in Omikron's first dialogue on a Voodoo3, as the card has them:
-/// fbzMode, fbzColorPath, alphaMode, fogMode and the textureMode of TMU 0
-/// and TMU 1, and the units drawn with (`units`: TMU 0 ignores TMU 1).
-/// Every one of them was drawn by the generic pipeline before V16-V19.
+/// area in Omikron's first dialogue on a Voodoo3: fbzMode, fbzColorPath,
+/// alphaMode, fogMode and the textureMode of TMU 0 and TMU 1, and the
+/// units drawn with (`units`: TMU 0 ignores TMU 1). They are the card's in
+/// the game, with fbzMode's dither bits as the HAL sets them (2x2, no
+/// subtraction). Every one of them was drawn by the generic pipeline
+/// before V16-V19.
 const DIALOGUE: [([u32; 6], usize, usize); 4] = [
     (
         [
-            0x94391,
+            0x14B91,
             0x0C00_2401,
             0x0004_4410,
             0,
@@ -21,7 +23,7 @@ const DIALOGUE: [([u32; 6], usize, usize); 4] = [
     ),
     (
         [
-            0x94391,
+            0x14B91,
             0x0C00_2401,
             0x0004_6010,
             0,
@@ -32,12 +34,12 @@ const DIALOGUE: [([u32; 6], usize, usize); 4] = [
         VariantId::V17 as usize,
     ),
     (
-        [0x84381, 0x0400_0000, 0x0004_6010, 0, 0, 0],
+        [0x04B81, 0x0400_0000, 0x0004_6010, 0, 0, 0],
         0,
         VariantId::V18 as usize,
     ),
     (
-        [0x84381, 0x0400_0000, 0x0004_4410, 0, 0, 0],
+        [0x04B81, 0x0400_0000, 0x0004_4410, 0, 0, 0],
         0,
         VariantId::V19 as usize,
     ),
@@ -74,11 +76,11 @@ fn the_hals_combine_variant_takes_its_other_states() {
     // (NOTEQUAL, which every reference of `dynamic` lets pixels pass).
     let format = |f: u32| t0 & !0xF00 | f << 8;
     let states = [
-        [0x94391, 0x0C00_2401, 0x0004_0400, 0, t0, t1],
-        [0x94391, 0x0C00_2401, 0x0004_4410, 0x01, format(0xB), t1],
-        [0x94391, 0x0C00_2401, 0x0004_441B, 0, format(0xC), t1],
-        [0x94391, 0x0C00_2401, 0x0004_5110, 0, format(0xD), t1],
-        [0x94391, 0x0C00_2401, 0x0004_4410, 0, t0 & !6, t1],
+        [0x14B91, 0x0C00_2401, 0x0004_0400, 0, t0, t1],
+        [0x14B91, 0x0C00_2401, 0x0004_4410, 0x01, format(0xB), t1],
+        [0x14B91, 0x0C00_2401, 0x0004_441B, 0, format(0xC), t1],
+        [0x14B91, 0x0C00_2401, 0x0004_5110, 0, format(0xD), t1],
+        [0x14B91, 0x0C00_2401, 0x0004_4410, 0, t0 & !6, t1],
     ];
     let mut alpha_failed = 0;
     for state in states {
