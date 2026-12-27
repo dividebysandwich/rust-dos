@@ -361,6 +361,10 @@ impl Bus {
         // Where the shell's own cursor was kept: the BIOS's now, so that a
         // build that still has it loads the cursor the screen has.
         let (cursor_x, cursor_y) = &self.console_cursor();
+        // Where `cycles=auto` runs the machine under the speed it holds, the
+        // state has the speed held, from which its search goes on after a
+        // load. How far under it goes by the host (`eased`), and stays out.
+        let held = self.held_speed();
         let Bus {
             ram,
             boot,
@@ -541,7 +545,7 @@ impl Bus {
             host_frames: _,
             service_time: _,
             host_blocked: _,
-            eased,
+            eased: _,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
@@ -553,10 +557,7 @@ impl Bus {
             log_backlog: _,
             audio_hook: _,
         } = self;
-        // Where `cycles=auto` runs the machine under the speed it holds, the
-        // state has the speed held, from which its search goes on after a
-        // load.
-        let clock = &clock.at_speed(clock.held_speed(*eased));
+        let clock = &clock.at_speed(held);
         w.section(b"RAM ", RAM_VERSION, |w| ram.save(w));
         w.section(b"CORE", CORE_VERSION, |w| {
             save_all!(w;
@@ -1017,7 +1018,7 @@ impl Bus {
             host_frames: _,
             service_time: _,
             host_blocked: _,
-            eased: _,
+            eased,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
@@ -1034,6 +1035,8 @@ impl Bus {
         // It doesn't have the programs' Glide files: one that waited for
         // the player's choice asks again.
         glide.forget_programs();
+        // The speed loaded is the one held.
+        *eased = None;
         *ultrasnd_lacked = None;
         file_trouble.forget_programs();
         let mut section = r.section(b"RAM ", RAM_VERSION)?;
