@@ -2992,6 +2992,7 @@ fn main() -> Result<ExitCode, String> {
             let due = host!().consent_due(ask_at_start, plays, waits);
             ask_at_start = false;
             if let Some(question) = due {
+                cpu.bus.log_string("[CONFIG] Asking what Rust-DOS may send by itself");
                 toggle_ui!();
                 ui.show_consent(question);
                 consent.asking = true;
