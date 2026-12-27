@@ -5377,7 +5377,7 @@ mod tests {
         assert!(speeds[40..].iter().all(|&s| s >= 55_000), "{speeds:?}");
     }
 
-    /// Only a start in a range or a frontend, and not its loads.
+    /// Only a start in a range, and not its loads.
     #[test]
     fn a_step_down_from_a_start_ends_with_it() {
         let mut auto = AutoSpeed::new(3000, None);
