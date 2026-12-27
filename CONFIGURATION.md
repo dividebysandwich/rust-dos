@@ -3131,14 +3131,15 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   more is asked in that run. What was answered is kept, so a game is looked
   up again only when one of the settings that the almanac gave has changed
   (for a program from the prompt, your own `machine`, `cpu` and `memsize`
-  count too), or a week after the almanac didn't know it. A game with
-  [known-good settings](#known-good-settings) that it still has isn't looked
-  up, not for a gamepad mapping either, nor is a program from the prompt
-  while your configuration file has its own. A game whose profile has no
-  `[launch]` section is looked up from its second start on, by the program
-  it ran last. One whose profile only runs its installer so far isn't looked
-  up. Of a packaged game's ways to start, only the default one is looked up,
-  and none if the package's `rust-dos.conf` has `almanac=off` or the older
+  count too), a week after the almanac didn't know it, or once there is a
+  gamepad or a touchscreen that it has more for. A game with [known-good
+  settings](#known-good-settings) that it still has isn't looked up, not for
+  a gamepad mapping either, nor is a program from the prompt while your
+  configuration file has its own. A game whose profile has no `[launch]`
+  section is looked up from its second start on, by the program it ran last.
+  One whose profile only runs its installer so far isn't looked up. Of a
+  packaged game's ways to start, only the default one is looked up, and none
+  if the package's `rust-dos.conf` has `almanac=off` or the older
   `almanac_auto=false`.
 
   Answers are kept in the `[almanac]` section of the game's profile, and for
@@ -4807,9 +4808,15 @@ that the core asks once the profile is used on a device that has one. After
 your yes, they are there as lines such as `touch.direct_touch=on`. Each
 counts while `[touch]` doesn't have the same setting.
 
-A report to the almanac has the settings of the profile's `[touch]` section.
-A choice that you made only in RetroArch's core options isn't reported:
-write it into the section to share it.
+On a computer with a touchscreen, a mouse goes on working in a game that is
+tapped by its `[touch]` section or the almanac's settings: move it to play
+with it, and touch the screen to tap again. With the core option set to *On*
+yourself, only taps and drags count.
+
+A report to the almanac has the settings of the profile's `[touch]` section,
+`touch_hold` only beside a `direct_touch` of `on` or `hidden` there. A choice
+that you made only in RetroArch's core options isn't reported: write it into
+the section to share it.
 
 ### Manuals and extras
 

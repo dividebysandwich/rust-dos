@@ -26,7 +26,8 @@ static LOOKUPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Start the stand-in, once. It knows the programs named KNOWN*.COM: their
 /// game runs on a 386, with a gamepad mapping. That of TOUCH*.COM has
-/// settings for a touchscreen alone, which the device has.
+/// settings for a touchscreen alone, which the device has, and that of
+/// BOTH*.COM has them and a 386.
 fn almanac() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
@@ -80,11 +81,19 @@ fn answer(mut stream: TcpStream) {
                 r#"[{"game":"touch","name":"Touch Game","version_id":8,
                      "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
             }
+            false if asked.contains("BOTH") => {
+                r#"[{"game":"both","name":"Both Game","version_id":9,
+                     "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
+            }
             false => "[]",
         }
     } else if request.contains("/games/touch/") {
         r#"{"source":{"kind":"none"},"settings":[],
             "touch":{"direct_touch":"on","touch_hold":"right","later":1}}"#
+    } else if request.contains("/games/both/") {
+        r#"{"source":{"kind":"consensus","reports":3},
+            "settings":[{"section":"emulator","key":"cpu","value":"386"}],
+            "touch":{"direct_touch":"on"}}"#
     } else {
         r#"{"source":{"kind":"consensus","reports":3},
             "settings":[{"section":"emulator","key":"cpu","value":"386"}],
@@ -399,10 +408,10 @@ fn a_program_is_played_by_touch_as_the_almanac_says() {
         0xEB, 0xF5,             // jmp read
     ];
     fs::write(&file, reader).unwrap();
-    let tapped = || {
+    let tapped = |frames| {
         run(180);
         with(|fe| fe.finger = true);
-        run(3);
+        run(frames);
         with(|fe| fe.finger = false);
         run(20);
         let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
@@ -412,19 +421,54 @@ fn a_program_is_played_by_touch_as_the_almanac_says() {
     load(&dir, &file, Some("almanac=ask"));
     question_shows("TOUCH1");
     press(YES);
-    assert_eq!(tapped(), 1);
+    assert_eq!(tapped(3), 1);
     stop();
     let kept = fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
     for line in ["touch.direct_touch=on", "touch.touch_hold=right"] {
         assert!(kept.lines().any(|l| l == line), "{line} in {kept}");
     }
-    for (option, buttons) in [("auto", 1), ("off", 0)] {
+    // A tap and a long press, the left button and the right one.
+    for (option, frames, buttons) in [("auto", 3, 1), ("auto", 45, 2), ("off", 3, 0)] {
         set_option("rust_dos_direct_touch", option);
         load(&dir, &file, None);
-        assert_eq!(tapped(), buttons, "{option}");
+        assert_eq!(tapped(frames), buttons, "{option}, {frames} frames");
         stop();
     }
     assert_eq!(lookups("TOUCH1"), 1);
+}
+
+/// A program plays with what the player took before while the almanac is
+/// asked about touch settings that didn't count then, and without them if
+/// the player wants none now.
+#[test]
+fn touch_settings_that_waited_dont_cost_the_others() {
+    let (dir, file) = scratch("BOTH1");
+    set_option("rust_dos_direct_touch", "off");
+    load(&dir, &file, Some("almanac=ask"));
+    question_shows("BOTH1");
+    press(YES);
+    assert!(runs());
+    stop();
+    let kept = || fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
+    for line in ["emulator.cpu=386", "touch=later"] {
+        assert!(kept().lines().any(|l| l == line), "{line} in {}", kept());
+    }
+    let again = |answer, taken: bool| {
+        set_option("rust_dos_direct_touch", "auto");
+        load(&dir, &file, None);
+        question_shows("BOTH1");
+        press(answer);
+        assert!(runs());
+        assert!(told("With Both Game's settings"));
+        stop();
+        assert!(kept().contains("emulator.cpu=386"));
+        assert_eq!(kept().contains("touch.direct_touch=on"), taken);
+        assert_eq!(kept().contains("touch=later"), !taken);
+    };
+    again(BACK, false);
+    // "Not now" is for the session.
+    std::thread::scope(|s| s.spawn(|| again(YES, true)).join().unwrap());
+    assert_eq!(lookups("BOTH1"), 3);
 }
 
 /// Esc's button asks another time, and nothing goes out until then. A no

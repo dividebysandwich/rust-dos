@@ -62,6 +62,13 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         about = About::of_profile(text);
         pad = OwnPad::of_profile(text, dir).filter(|_| !report.no_gamepad);
         touch = almanac::touch_to_report(text, dir).filter(|_| !report.no_touch);
+        let own = almanac::own_touch(text);
+        if own != own.reported() && !report.no_touch {
+            eprintln!(
+                "rust-dos report: [touch]'s touch_hold isn't sent: it goes with a direct_touch \
+                 of on or hidden there"
+            );
+        }
         name = name.or_else(|| Some(entry.name.clone()));
     }
     about.year = report.year.or(about.year);

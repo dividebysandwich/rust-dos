@@ -376,7 +376,8 @@ impl ConfigUi {
     pub(super) fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
         let launch = c.recommendation.as_ref().and_then(|r| r.launch.as_ref()?.structured());
         let pad = save_mapping(c, host);
-        if let Some(found) = c.recommendation.as_ref().filter(|_| c.has_touch()) {
+        // A start there finds the game by its file alone.
+        if let Some(found) = c.recommendation.as_ref().filter(|_| c.hash_match && c.has_touch()) {
             host.almanac_has_touch(found.touch);
         }
         let Some(recommendation) = c.recommendation.as_ref().filter(|_| c.has_settings()) else {

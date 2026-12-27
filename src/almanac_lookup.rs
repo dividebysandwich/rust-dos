@@ -120,7 +120,8 @@ pub struct Offer {
     /// The almanac's settings for a touchscreen, if the device has one and
     /// the player hasn't taken them before.
     pub touch: Option<Touch>,
-    /// It has some, and the device has no touchscreen.
+    /// It has some, which don't count now: the device has no touchscreen, or
+    /// the player chose otherwise in the core's options.
     pub touch_later: bool,
 }
 
@@ -161,19 +162,23 @@ pub struct Found {
     has_settings: bool,
     /// Why its mapping isn't used, for the log.
     pub trouble: Option<String>,
+    /// What of the offer's touch settings counts now, for the question.
+    touch_now: Touch,
 }
 
 impl Found {
     /// For a game with the settings `own`, from its `profile` (the text and
     /// its folder) or as a program of its own, which has the almanac's
-    /// mapping and touch settings in `note` already, on a device with a
-    /// `touchscreen` or without. None if the almanac doesn't know it.
+    /// mapping and touch settings in `note` already. `touchscreen` has what
+    /// the core's options say of Direct touch, which goes before a game's
+    /// settings, and is None on a device without one. None if the almanac
+    /// doesn't know the game.
     pub fn of(
         candidates: &[Candidate],
         own: &Settings,
         profile: Option<(&str, &Path)>,
         note: &Note,
-        touchscreen: bool,
+        touchscreen: Option<Touch>,
     ) -> Option<Found> {
         let best = almanac::best(candidates)?;
         let found = best.recommendation.as_ref()?;
@@ -195,7 +200,12 @@ impl Found {
             // Nobody has played it on the default machine yet.
             false => with.clone(),
         };
-        let changes = almanac_note::changes(own, &machine);
+        // A program that is looked up for what waited (`Note::waits_for`)
+        // plays with what the player took before.
+        let changes = match profile {
+            None if note.own_holds(own) => almanac_note::changes(&note.over(own), &machine),
+            _ => almanac_note::changes(own, &machine),
+        };
         let with = match profile {
             None => machine,
             Some(_) => with,
@@ -210,12 +220,16 @@ impl Found {
             Some((text, _)) => almanac::own_touch(text),
             None => Touch::default(),
         };
-        let touch = found.touch.offered_over(own_touch);
-        let new_touch = !touch.is_empty() && touch != note.touch;
+        let new_touch = found.touch.is_news(own_touch, note.touch);
+        let chosen = touchscreen.map(|options| options.over(own_touch));
+        let touch_counts = chosen.is_some_and(|own| found.touch.is_news(own, note.touch));
+        // With Direct touch left to the game, an option for the rest alone
+        // can cover what is new. That isn't asked about again.
+        let open = touchscreen.is_some_and(|options| options.direct.is_none());
         let offer = Offer {
             pad: new.then_some(mapping),
-            touch: (new_touch && touchscreen).then_some(touch),
-            touch_later: new_touch && !touchscreen,
+            touch: touch_counts.then(|| found.touch.offered_over(own_touch)),
+            touch_later: new_touch && !touch_counts && !open,
             entry: Entry {
                 slug: best.slug.clone(),
                 version: best.version.as_ref().map(|(id, _)| *id),
@@ -231,6 +245,7 @@ impl Found {
             changes,
             has_settings: best.has_settings(),
             trouble,
+            touch_now: found.touch.offered_over(chosen.unwrap_or(own_touch)),
         })
     }
 
@@ -262,7 +277,7 @@ impl Found {
             source: self.offer.entry.source.clone(),
             changes: self.changes.clone(),
             pad: self.offer.pad.as_deref().map(padmap::summary),
-            touch: self.offer.touch.map(Touch::summary),
+            touch: self.offer.touch.map(|_| self.touch_now.summary()),
             profile,
         }
     }
@@ -293,4 +308,117 @@ pub fn with_program(text: &str, dir: &Path, program: &str) -> Option<String> {
     }
     note.program = Some(program.to_string());
     Some(note.into_profile(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::almanac::{Ratings, Recommendation, Source};
+    use crate::touch::{Direct, Hold};
+
+    fn touch(direct: Option<Direct>, hold: Option<Hold>) -> Touch {
+        Touch { direct, hold }
+    }
+
+    /// A game that three players have on a 386, tapped, with a right click
+    /// for a long press.
+    fn game() -> Vec<Candidate> {
+        vec![Candidate {
+            slug: "game".into(),
+            name: "Game".into(),
+            version: None,
+            hash_match: true,
+            ratings: Ratings::default(),
+            recommendation: Some(Recommendation {
+                source: Source::Consensus { reports: 3 },
+                rating: Ratings::default(),
+                settings: vec![almanac::Setting {
+                    section: "emulator".into(),
+                    key: "cpu".into(),
+                    value: "386".into(),
+                }],
+                notes: Vec::new(),
+                launch: None,
+                gamepad: None,
+                speed_range: None,
+                touch: touch(Some(Direct::On), Some(Hold::Right)),
+            }),
+        }]
+    }
+
+    /// What is offered, whether it waits, and the settings that change.
+    fn found(
+        profile: Option<&str>,
+        note: &Note,
+        touchscreen: Option<Touch>,
+    ) -> (Option<Touch>, bool, usize) {
+        let own = Settings::default();
+        let profile = profile.map(|text| (text, Path::new("/games")));
+        let found = Found::of(&game(), &own, profile, note, touchscreen).unwrap();
+        (
+            found.offer.touch,
+            found.offer.touch_later,
+            found.changes.len(),
+        )
+    }
+
+    /// The almanac's touch settings are offered where they count, and wait
+    /// elsewhere. The player's own go first, each for itself.
+    #[test]
+    fn touch_settings_are_offered_on_a_touchscreen() {
+        let (none, note) = (Touch::default(), Note::default());
+        let both = touch(Some(Direct::On), Some(Hold::Right));
+        let offered = |profile, touchscreen| {
+            let (offer, later, _) = found(profile, &note, touchscreen);
+            (offer, later)
+        };
+        assert_eq!(offered(None, None), (None, true), "no touchscreen");
+        assert_eq!(offered(None, Some(none)), (Some(both), false));
+        // The core's options. The note keeps the whole answer, for one that
+        // goes back to Automatic.
+        let on = touch(Some(Direct::On), None);
+        assert_eq!(offered(None, Some(on)), (Some(both), false));
+        let off = touch(Some(Direct::Off), None);
+        assert_eq!(offered(None, Some(off)), (None, true));
+        assert_eq!(offered(None, Some(both)), (None, true));
+        // The profile's own.
+        let own = "[touch]\ntouch_hold=left\n";
+        assert_eq!(offered(Some(own), Some(none)), (Some(on), false));
+        let own = "[touch]\ndirect_touch=off\n";
+        assert_eq!(offered(Some(own), Some(none)), (None, false));
+        assert_eq!(offered(Some(own), None), (None, false));
+    }
+
+    /// The question says what a yes changes now.
+    #[test]
+    fn the_question_leaves_out_what_an_option_decides() {
+        let (own, note) = (Settings::default(), Note::default());
+        let options = touch(None, Some(Hold::Left));
+        let found = Found::of(&game(), &own, None, &note, Some(options)).unwrap();
+        let asked = found.question(false).touch.unwrap();
+        assert_eq!(asked, touch(Some(Direct::On), None).summary());
+    }
+
+    /// What was taken isn't asked about again, and what waited for a
+    /// touchscreen is asked about alone.
+    #[test]
+    fn what_a_program_plays_with_already_isnt_asked_about() {
+        let own = Settings::default();
+        let mut note = Note::default();
+        let first = Found::of(&game(), &own, None, &note, None).unwrap();
+        assert!(!first.changes.is_empty());
+        first.offer.accept(&mut note, &own);
+        assert!(note.touch_later);
+        let both = touch(Some(Direct::On), Some(Hold::Right));
+        let none = Touch::default();
+        assert_eq!(found(None, &note, Some(none)), (Some(both), false, 0));
+        let then = Found::of(&game(), &own, None, &note, Some(none)).unwrap();
+        then.offer.accept(&mut note, &own);
+        assert!(!note.touch_later);
+        assert_eq!(found(None, &note, Some(none)), (None, false, 0));
+        // An option that covers the rest doesn't make it wait for ever.
+        note.touch.hold = None;
+        let hold = touch(None, Some(Hold::Left));
+        assert_eq!(found(None, &note, Some(hold)), (None, false, 0));
+    }
 }

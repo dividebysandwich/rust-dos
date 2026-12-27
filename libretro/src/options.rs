@@ -259,7 +259,7 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "almanac",
             desc: "Almanac lookups",
-            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings and a gamepad mapping that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
+            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings, a gamepad mapping and touch settings that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
             category: "system",
             target: config("emulator", "almanac"),
             values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),

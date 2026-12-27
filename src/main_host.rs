@@ -1944,8 +1944,8 @@ impl Host for MainHost<'_, '_> {
             return;
         };
         let mut note = rust_dos::almanac_note::Note::of_profile(&text);
-        let offered = touch.offered_over(rust_dos::almanac::own_touch(&text));
-        if note.touch_later || offered.is_empty() || offered == note.touch {
+        let own = rust_dos::almanac::own_touch(&text);
+        if note.touch_later || !touch.is_news(own, note.touch) {
             return;
         }
         note.touch_later = true;

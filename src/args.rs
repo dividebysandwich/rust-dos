@@ -515,7 +515,7 @@ pub(crate) struct ReportArgs {
     pub(crate) speed_range: bool,
 
     /// Print the game the report would go to, its settings, its gamepad
-    /// mapping and its speed range, and send nothing
+    /// mapping, its touch settings and its speed range, and send nothing
     #[arg(long)]
     pub(crate) dry_run: bool,
 }

@@ -25,6 +25,7 @@ use rust_dos::config_ui::{AlmanacAnswer, AlmanacQuestion};
 use rust_dos::consent::{self, Consent, Question, Request};
 use rust_dos::disk::{DRIVE_C, MountOptions};
 use rust_dos::mount::MountSpec;
+use rust_dos::touch::Touch;
 use rust_dos::{games, hostfs};
 
 use crate::content::{self, Base, Dirs, Plan, Profile};
@@ -198,10 +199,9 @@ fn is_option_set(options: &Values) -> bool {
         .is_some_and(|value| value != "default")
 }
 
-/// Whether a game's settings for a touchscreen count: there is one, and the
-/// player left Direct touch to the game.
-fn takes_touch(options: &Values) -> bool {
-    touchscreen::there() && options.touch().direct.is_none()
+/// What the core options say of a finger, on a device with a touchscreen.
+fn touch_options(options: &Values) -> Option<Touch> {
+    touchscreen::there().then(|| options.touch())
 }
 
 impl Start {
@@ -238,7 +238,8 @@ impl Start {
         start.possible = true;
         let inputs = Inputs {
             gamepad: crate::ports()[0] != RETRO_DEVICE_NONE,
-            touchscreen: takes_touch(options),
+            // With Direct touch chosen, what waited for one goes on waiting.
+            touchscreen: touch_options(options).is_some_and(|said| said.direct.is_none()),
         };
         let game = match (&plan.profile, &plan.program, content) {
             (Some(profile), ..) => Game::of_profile(profile, plan, base, settings, dirs, inputs),
@@ -293,14 +294,16 @@ impl Start {
         if note.quiet(lookup::today()) && !later {
             return None;
         }
-        if note.entry.is_some() && !later {
+        if note.entry.is_some() {
             let with = note.over(settings);
             let same = almanac_note::changes(settings, &with).is_empty();
-            if same && note.pad.is_empty() && note.touch.is_empty() {
-                return None;
+            let taken = same || note.own_holds(settings);
+            // It plays with what the player took while the rest is asked
+            // for, and without an answer too.
+            if taken && !(same && note.pad.is_empty() && note.touch.is_empty()) {
+                self.kept = Some(note.clone());
             }
-            if same || note.own_holds(settings) {
-                self.kept = Some(note);
+            if taken && !later {
                 return None;
             }
         }
@@ -448,7 +451,7 @@ impl Lookup {
         let game = &mut self.game;
         let profile = game.profile.as_ref();
         let text = profile.map(|p| (p.text.as_str(), p.dir.as_path()));
-        let touchscreen = takes_touch(&core.m.options);
+        let touchscreen = touch_options(&core.m.options);
         let Some(mut found) = Found::of(candidates, &game.own, text, &game.note, touchscreen) else {
             game.note.unknown(lookup::today());
             return self.keeps(core);
@@ -520,7 +523,10 @@ impl Lookup {
         if self.game.profile.is_none() {
             // The note holds for the settings below the almanac's, and a
             // core option can have changed them while the game waited.
-            self.game.own = core.m.settings.clone();
+            // The machine's own can have the almanac's from before in them.
+            if let Ok((settings, _)) = core.m.base_settings() {
+                self.game.own = settings;
+            }
         }
         let about = offer.about();
         let with = offer.with.clone();

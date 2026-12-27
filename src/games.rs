@@ -4176,6 +4176,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let conf = "[game]\nname=Pool of Radiance\nmanual=DOCS/Rules.pdf|Rule book\n\n[emulator]\ncycles=8000\n\n\
+                    [touch]\ndirect_touch=on\ntouch_hold=right\n\n\
                     [drives]\nD=CD cdrom\n\n[autoexec]\nC:\nSTART\n";
         let data = crate::archive::zip::tests::zip(&[
             ("POOL/rust-dos.conf", conf.as_bytes(), false),
@@ -4199,6 +4200,9 @@ mod tests {
         assert_eq!(prepared.drives[1].opts.kind, crate::disk::DriveKind::CdRom);
         assert_eq!(prepared.settings.cycles, crate::config::Settings::from_config(&config::parse("[emulator]\ncycles=8000\n", &dir, None)).cycles);
         assert_eq!(prepared.autoexec, ["C:", "START"]);
+        assert_eq!(prepared.touch.lines(), [("direct_touch", "on"), ("touch_hold", "right")]);
+        let (_, imported) = crate::almanac::touch_to_report(&text, &games).unwrap();
+        assert!(imported, "they came with the game");
         assert!(prepared.overlay);
         let shown: Vec<(String, PathBuf)> = manuals(&games, &id, &text, None).into_iter().map(|m| (m.title, m.path)).collect();
         assert_eq!(

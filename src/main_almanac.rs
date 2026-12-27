@@ -474,7 +474,7 @@ impl AutoApply {
             Waiting::Game(launch) => Some((launch.text.as_str(), launch.dir.as_path())),
         };
         let is_game = profile.is_some();
-        let Some(found) = Found::of(&candidates, &asking.own, profile, &asking.note, false) else {
+        let Some(found) = Found::of(&candidates, &asking.own, profile, &asking.note, None) else {
             asking.note.unknown(lookup::today());
             self.keep(host, &mut asking);
             return self.start(host, asking);

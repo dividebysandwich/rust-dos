@@ -249,13 +249,14 @@ pub fn own_touch(text: &str) -> Touch {
     read_profile(text).game_touch
 }
 
-/// `own_touch` for a report on the game of the profile `text` in the folder
+/// `own_touch` as a report has it (`Touch::reported`), on the game of the profile `text` in the folder
 /// `dir`, None without any: with whether the profile came with a game
 /// (`games::came_with`), and so maybe they too.
 pub fn touch_to_report(text: &str, dir: &Path) -> Option<(Touch, bool)> {
     let config = read_profile(text);
     let imported = crate::games::came_with(&config, dir);
-    (!config.game_touch.is_empty()).then_some((config.game_touch, imported))
+    let touch = config.game_touch.reported();
+    (!touch.is_empty()).then_some((touch, imported))
 }
 
 /// The profile `text`, for what it says of its game. It can name drives
@@ -764,8 +765,8 @@ impl Candidate {
 
 /// The candidate whose settings a program starts with (`almanac`):
 /// one its file matched by checksum, blessed settings before a consensus,
-/// and one with a gamepad mapping or touch settings alone where none has
-/// others.
+/// and where none has settings, one with a gamepad mapping, then one with
+/// touch settings.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
         candidates
@@ -777,8 +778,8 @@ pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
             .as_ref()
             .is_some_and(|r| matches!(r.source, Source::Blessed { .. }))
     };
-    let for_input = |c: &&Candidate| c.hash_match && (c.has_mapping() || c.has_touch());
-    let mapped = || candidates.iter().find(for_input);
+    let having = |has: fn(&Candidate) -> bool| candidates.iter().find(|c| c.hash_match && has(c));
+    let mapped = || having(Candidate::has_mapping).or_else(|| having(Candidate::has_touch));
     usable()
         .find(blessed)
         .or_else(|| usable().next())
@@ -2266,6 +2267,14 @@ mod tests {
         assert_eq!(best(&good[..1]).map(|c| c.slug.as_str()), Some("mapped"));
         assert!(!good[0].has_settings());
         assert_eq!(best(&[mapped("b=nosuchkey")]), None);
+        // Touch settings, which not every device can use, come last.
+        let mut touched = mapped("b=nosuchkey");
+        touched.slug = "touched".into();
+        let r = touched.recommendation.as_mut().unwrap();
+        r.touch.set("direct_touch", "on").unwrap();
+        let list = [touched, good[0].clone()];
+        assert_eq!(best(&list).map(|c| c.slug.as_str()), Some("mapped"));
+        assert_eq!(best(&list[..1]).map(|c| c.slug.as_str()), Some("touched"));
     }
 
     /// The answer's touch settings are read without what a newer almanac

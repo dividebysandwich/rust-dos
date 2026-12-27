@@ -108,6 +108,21 @@ impl Touch {
         }
     }
 
+    /// Whether this is news to a player whose own settings for the game are
+    /// `own`, and who took `taken` from the almanac before.
+    pub fn is_news(self, own: Touch, taken: Touch) -> bool {
+        !self.offered_over(own).is_empty() && own.over(self) != own.over(taken)
+    }
+
+    /// What of this a report can carry: a long press says nothing of a game
+    /// that isn't tapped, and the almanac keeps none without that.
+    pub fn reported(self) -> Touch {
+        Touch {
+            hold: self.hold.filter(|_| self.taps()),
+            ..self
+        }
+    }
+
     /// What it does, for the player.
     pub fn summary(self) -> String {
         let direct = self.direct.map(|direct| match direct {
@@ -168,5 +183,27 @@ mod tests {
         }
         let off = touch(Some(Direct::Off), None);
         assert!(off.offered_over(Touch::default()).is_empty());
+    }
+
+    /// The player isn't asked twice about what they took, not after they
+    /// have chosen a part of it themselves either.
+    #[test]
+    fn what_the_player_took_isnt_news() {
+        let almanac = touch(Some(Direct::On), Some(Hold::Right));
+        let none = Touch::default();
+        assert!(almanac.is_news(none, none));
+        assert!(!almanac.is_news(none, almanac));
+        assert!(!almanac.is_news(touch(None, Some(Hold::Left)), almanac));
+        assert!(almanac.is_news(none, touch(Some(Direct::On), None)));
+    }
+
+    #[test]
+    fn a_long_press_is_reported_with_a_tap_alone() {
+        let hold = Some(Hold::Right);
+        let on = touch(Some(Direct::On), hold);
+        assert_eq!(on.reported(), on);
+        assert!(touch(None, hold).reported().is_empty());
+        let off = touch(Some(Direct::Off), None);
+        assert_eq!(touch(Some(Direct::Off), hold).reported(), off);
     }
 }

@@ -36,6 +36,7 @@ use crate::host::{self, Machine};
 use crate::keys;
 use crate::memmap::Published;
 use crate::options::{self, Values};
+use crate::touchscreen::{Hand, HandInput};
 use crate::{Callbacks, KeyEvent};
 
 /// The frames the core hands over a second.
@@ -223,6 +224,8 @@ pub struct Core {
     window_buttons: u16,
     mouse_buttons: u8,
     touch: Touch,
+    /// Whether it is a finger or the mouse that plays.
+    hand: Hand,
     /// The fingers on the touchscreen in the last frame, those outside
     /// the picture included, where the frontend counts them.
     fingers: i16,
@@ -447,6 +450,7 @@ impl Core {
             window_buttons: 0,
             mouse_buttons: 0,
             touch: Touch::default(),
+            hand: Hand::default(),
             fingers: 0,
             pointer_down: false,
             exit_sent: false,
@@ -805,6 +809,7 @@ impl Core {
     /// and the settings window on top, and hand it to the frontend.
     fn render(&mut self, cb: &Callbacks) {
         self.frames += 1;
+        let show_pointer = self.touch_settings().direct != Some(Direct::Hidden) || self.ui.is_open();
         let bus = &mut self.m.cpu.bus;
         if self.frames.is_multiple_of(BLINK_FRAMES) {
             self.cursor_visible = !self.cursor_visible;
@@ -891,7 +896,7 @@ impl Core {
             &mut self.screen,
             bus,
             self.cursor_visible,
-            self.m.touch().direct != Some(Direct::Hidden) || self.ui.is_open(),
+            show_pointer,
         );
         video::mono::apply(&mut self.screen, self.m.settings.monochrome);
         if self.ui.is_open() {
@@ -1296,7 +1301,7 @@ impl Core {
         // first port's with the right stick as the mouse if `analog_mouse`
         // says so, unless direct touch replaces that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let analog_mouse = self.m.options.analog_mouse() && !self.m.touch().taps();
+        let analog_mouse = self.m.options.analog_mouse() && !self.touch_settings().taps();
         for (port, &play) in plays.iter().enumerate() {
             let wanted = match (play, port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
@@ -1493,6 +1498,15 @@ impl Core {
         }
     }
 
+    /// How a finger plays now (`Machine::touch`). Where only the game's
+    /// settings say that it is tapped, a mouse that moves goes on as one.
+    fn touch_settings(&self) -> rust_dos::touch::Touch {
+        match self.m.options.touch().direct {
+            None if self.hand.is_mouse() => Default::default(),
+            _ => self.m.touch(),
+        }
+    }
+
     /// The mouse, and the right stick as one with `analog_mouse`; in the
     /// settings window, the pointer.
     fn mouse(&mut self, cb: &Callbacks) {
@@ -1553,7 +1567,13 @@ impl Core {
                 buttons &= !1;
             }
         }
-        let touch = self.m.touch();
+        self.hand.step(HandInput {
+            moves: mouse(RETRO_DEVICE_ID_MOUSE_X) != 0 || mouse(RETRO_DEVICE_ID_MOUSE_Y) != 0,
+            clicks: mouse(RETRO_DEVICE_ID_MOUSE_LEFT) != 0,
+            down: touched || fingers > 0,
+            at: (pointer(RETRO_DEVICE_ID_POINTER_X), pointer(RETRO_DEVICE_ID_POINTER_Y)),
+        });
+        let touch = self.touch_settings();
         if touch.taps() && !self.ui.is_open() {
             // Ignore delayed mouse clicks synthesized by the frontend.
             dx = 0.0;
