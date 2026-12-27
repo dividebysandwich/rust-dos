@@ -7,6 +7,9 @@ sound, gamepads, save states and RetroAchievements. It is also how Rust-DOS
 runs on Android phones and tablets: in RetroArch for Android, with the core
 from the `-libretro-android-` zip (see [Installing](#installing)).
 
+For a handheld, [handhelds.md](../docs/handhelds.md) says which file to take,
+which games suit the device, and which settings to change.
+
 ## Installing
 
 Take the `rust-dos-<version>-libretro-<system>.zip` for your system from the

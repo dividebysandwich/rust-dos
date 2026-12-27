@@ -1,0 +1,253 @@
+# Rust-DOS on a handheld
+
+On a handheld, Rust-DOS runs as a core in
+[RetroArch](https://www.retroarch.com/). This page says which file to take,
+which games suit which device, and which settings to change. The core's
+[README](../libretro/README.md) has every detail.
+
+* [Install the core](#install-the-core)
+* [Add your games](#add-your-games)
+* [Which games fit your device](#which-games-fit-your-device)
+* [Settings that matter](#settings-that-matter)
+* [Playing with the buttons](#playing-with-the-buttons)
+* [Playing with a touchscreen](#playing-with-a-touchscreen)
+* [Saving and switching off](#saving-and-switching-off)
+* [Without a connection](#without-a-connection)
+
+## Install the core
+
+Take the file for your device from the
+[releases page](https://github.com/dividebysandwich/rust-dos/releases):
+
+| Device | File |
+|---|---|
+| Android | `-libretro-android-arm64-v8a.zip` |
+| Linux with glibc 2.39 or newer, such as the RG Vita Pro's own system | `-libretro-linux-aarch64.zip` |
+| Linux with glibc 2.35 to 2.38, such as the RG35XX Pro's own system | `-libretro-linux-aarch64-compat.zip` |
+
+If you don't know the glibc version, try the first Linux file. When the core
+doesn't load and RetroArch's log says ``version `GLIBC_2.39' not found``,
+take the one that ends in `-compat`.
+
+* **On Linux,** copy `rust_dos_libretro.so` into RetroArch's cores folder and
+  `rust_dos_libretro.info` into its core info folder. *Settings → Directory*
+  names both (*Cores* and *Core Info*). On the RG Vita Pro, put both files in
+  `/storage/cores`: RetroArch shows it as `/tmp/cores`.
+* **On Android,** copy `rust_dos_libretro_android.so` to the device, and in
+  RetroArch choose *Load Core → Install or Restore a Core*.
+
+The Linux files need a 64-bit RetroArch. The RG35XX Pro's own system has two,
+and the one it starts by default is a 32-bit one, which can't load the core.
+`retroarch64` can.
+
+## Add your games
+
+Put each game in a zip of its own. The first start makes a profile for it,
+which keeps the game's settings. What the game saves goes to RetroArch's
+saves folder, and the zip stays as it is. You can also load a game's `.exe`
+from a folder, but it has no settings of its own then.
+
+* **To try a game,** choose the core with *Load Core*, then the zip with
+  *Load Content*.
+* **To have your games in a list,** use *Import Content → Manual Scan*: pick
+  the folder with your zips and Rust-DOS as the core.
+
+If a zip has more than one program and Rust-DOS doesn't know which to start,
+you get the DOS prompt. Type the program's name with the
+[on-screen keyboard](#playing-with-the-buttons), or put a `rust-dos.conf`
+with the start command into the zip. [Game packages](../GAME-PACKAGES.md)
+shows how, also for games with a CD.
+
+Windows 95 and 98 games need no Windows: Rust-DOS has its own. Install the
+game with Rust-DOS on a PC, where a mouse and a keyboard are at hand, and
+make the zip from the finished folder.
+[builtin-windows.md](builtin-windows.md) has the steps.
+
+## Which games fit your device
+
+**A small device** with four Cortex-A53 cores, such as the RG35XX Pro, is for
+DOS games. Many 2D games run at full speed: platformers, pinball, adventures
+and shoot-'em-ups. Early 3D is the limit. Doom draws about 31 pictures a
+second, where a fast PC draws 35. DOS Quake draws about 11. Windows 3D games
+such as Quake II are too slow to play.
+
+**A stronger device** with fast cores, such as the RG Vita Pro (Rockchip
+RK3576), also plays 3D games for Windows and 3dfx cards from the late 1990s.
+Quake II at 640x480 draws about 32 pictures a second, and Test Drive 4 about
+20 in a race. The heaviest games of those years are still too much:
+Carmageddon II draws about 6.
+
+## Settings that matter
+
+Open RetroArch's *Quick Menu → Core Options*. Leave everything as it is until
+a game gives you a reason. A change counts for all games, unless you choose
+*Manage Core Options → Save Game Options* first.
+
+### Speed
+
+**CPU speed** (*System*) decides how fast the emulated PC is.
+
+* **Auto** is the right start. It finds the speed that the game needs.
+* **A fixed number** helps if sound breaks up because the game asks for more
+  than the device has. Try 10000, then 5000. The game draws fewer pictures,
+  but it runs in time and sounds right. On the RG35XX Pro, Realms of Chaos
+  goes from about 90% of its speed to 99% at 6000. Too low a number makes a
+  3D game jerky: at 20000, Doom draws 12 pictures a second there.
+* **A range** such as `auto 10000-60000` is for a game whose good speeds are
+  known. It runs at the higher number, or at what the device holds. Press L3
+  and R3 together while the game plays, set it as the CPU speed on the
+  *Emulator* page, and press X to save it for this game.
+
+If a message says that the device is too slow for a game, the game is
+unlikely to play well, whatever you set. Lower the details and the resolution
+in the game's own options. If the message is still there, choose another
+game. When games of the same age run well on your device, please [report
+it](https://github.com/dividebysandwich/rust-dos/issues).
+
+### Picture
+
+* **Video driver:** for 3D games, set RetroArch's to `gl` or `glcore`
+  (*Settings → Drivers → Video*), and restart RetroArch. Then the graphics
+  chip draws them, through OpenGL ES 3. With any other driver the processor
+  does it, which is much slower. The RG Vita Pro's own RetroArch is set to
+  `vulkan`, so change it there.
+* **3D renderer:** leave it on its default. *Software* makes the processor
+  draw.
+* **3dfx OpenGL scale:** set it to 1x. The default of 2x draws four times as
+  many pixels, and a 640x480 screen can't show them. On a sharper screen, go
+  back to 2x for a game that has speed to spare.
+* **3dfx OpenGL antialiasing** and **ToadForce OpenGL scale:** leave them off
+  and at 1x.
+* **Resolution:** 640x480 in the game is enough for a small screen, and
+  faster than 800x600. Text and small buttons are also easier to see and to
+  hit.
+
+The first time that a 3D game shows something new, it can pause for a moment.
+The next start doesn't.
+
+### Sound
+
+If sound crackles though the game runs at full speed, raise *Audio Latency
+(ms)* in RetroArch's audio settings in steps of 16. The higher it is, the
+later sound comes. When the game itself is too slow, this doesn't help: lower
+the speed as above.
+
+### What to leave off
+
+* **Run-ahead and preemptive frames:** they save and load the whole PC again
+  and again while you play.
+* **Rewind:** it keeps copying the PC's memory, 64 MB or more in a Windows
+  game.
+* **CPU core: Interpreter:** much slower. Use it only for a game that fails
+  with *Auto*.
+* **RetroArch's shaders:** they take time on the graphics chip that a 3D game
+  needs.
+
+## Playing with the buttons
+
+You don't have to set anything up. In a game played with the keyboard, the
+buttons press keys:
+
+| Button | Key |
+|---|---|
+| D-pad, left stick | Arrow keys |
+| Start, Select | Enter, Esc |
+| B, A | Ctrl, Alt |
+| Y, X | Space, Shift |
+| L, R | Page Up, Page Down |
+| L2, R2 | Tab, Backspace |
+
+When a game reads the joystick, the pad becomes the joystick, and Start and
+Select still are Enter and Esc. If the D-pad does nothing, choose *Quick Menu
+→ Controls → Port 1 Controls → Device Type → Gamepad as keyboard*.
+
+**A mapping of its own** suits a game that needs other keys. Press L3 and R3
+together to open the settings window, go to *Emulator → Map the gamepad's
+buttons*, pick a button's row and press A to choose its key. X saves the
+mapping for this game. Some games come with one, or the
+[Almanac](#without-a-connection) offers it.
+
+**The action wheel** puts more keys on one button, such as a shooter's
+weapons. Give a button the action `wheel` and fill in the wheel's rows below.
+In the game, hold the button, point with the left stick, and let go.
+[Gamepad mappings](../CONFIGURATION.md#gamepad-mappings) has an example.
+
+**The on-screen keyboard** types a name, a command or a rare key. Hold Select
+and R for a second to open it, and again to close it. The D-pad moves, A
+presses the key, Y is Space, X Backspace and Start Enter. R turns to the
+F keys.
+
+**The mouse:** turn on the core option *Right stick moves the mouse*. R2 is
+then the left button and L2 the right one. *Mouse speed* makes it faster or
+slower.
+
+**To quit,** save in the game, then choose *Quick Menu → Close Content*.
+`EXIT` at the DOS prompt does the same.
+
+## Playing with a touchscreen
+
+The RG Vita Pro and Android devices have a touchscreen, the RG35XX Pro
+doesn't. Without one, play mouse games with the right stick, as above.
+
+With the core option **Direct touch** (*Input*), the mouse pointer goes where
+you touch. It is off until you turn it on.
+
+| Finger | What the mouse does |
+|---|---|
+| Tap | Left click |
+| Two quick taps in the same place | Double-click |
+| Second finger down right after the first | Right click where the first finger is |
+| Hold | Holds the left button |
+| Touch and move | Drags with the left button: a selection box, a slider, an item |
+
+**Turn it on** for adventures, strategy and management games, and other games
+where you point at things. *On, hide pointer* also hides the pointer that
+Rust-DOS draws. Many games draw their own, which stays.
+
+**Leave it off** for games that steer by the mouse's movement, such as
+shooters, and for a Windows or DOS started from a disk image. The pointer
+doesn't land under your finger there. While Direct touch is on, the right
+stick doesn't move the mouse.
+
+To keep it for one game, choose *Manage Core Options → Save Game Options* in
+the core options, then turn it on.
+
+### A strategy game
+
+1. Turn on *Direct touch* for this game, as above.
+2. If you hold the device with both hands, set *Direct touch: long press* to
+   *Right click*. One thumb then selects with a tap and gives orders with a
+   long press.
+3. In the game, choose 640x480, so that units are large enough to hit.
+4. Select one unit with a tap, and several by dragging a box around them.
+5. Move the view with the D-pad, if the game scrolls with the arrow keys, or
+   drag on the small map. In games that scroll at the screen's edge, tap the
+   edge: the pointer stays there until you tap somewhere else.
+6. For a hotkey, open the on-screen keyboard and tap the key, or put it on a
+   button with a mapping.
+
+## Saving and switching off
+
+* **The game's own saves** are written while the game saves. Once the game
+  goes on, you can switch the device off.
+* **A system started from a disk image,** such as Windows 98, has to be shut
+  down first, as on a real PC.
+* **Save states** (*Quick Menu → Save States*) keep the whole PC at that
+  moment, in RetroArch's save states folder. What you did since the last one
+  is lost when you switch off. A state loads only with the memory size it was
+  saved with, so save in the game too.
+
+The games' saves and profiles are in the folder `rust-dos` in RetroArch's
+saves folder, or in the core's own folder if RetroArch sorts saves by core.
+Back up that folder and the states.
+
+## Without a connection
+
+Everything works offline. The core sends nothing before it has asked you.
+
+The first game that it could look up brings a question: may Rust-DOS ask the
+[Almanac](https://almanac.rust-dos.com) for settings that other players
+reported? The window shows what would be sent. If you say yes, a game waits
+at most three seconds for the answer, and any button ends the wait. Without a
+connection it starts with your settings. The core option *Almanac lookups*
+changes your answer later.

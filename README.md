@@ -40,6 +40,7 @@ do:
 |---|---|
 | Try a DOS game I have in a folder | [First DOS game](#first-dos-game) below |
 | Play on an Android phone or tablet, or in RetroArch | [Android and RetroArch](#android-and-retroarch) below |
+| Play on a handheld | [docs/handhelds.md](docs/handhelds.md) |
 | Play a DOS game from a zip, a GOG install or a DOSBox setup | [Tutorial: from a zip](TUTORIALS.md#a-dos-game-from-a-zip-or-7z-archive), [from GOG or DOSBox](TUTORIALS.md#a-game-set-up-for-dosbox-or-gog) |
 | Play a DOS game from its CD or floppy images | [Tutorial: CD image](TUTORIALS.md#a-dos-game-on-a-cd-image), [floppy images](TUTORIALS.md#a-dos-game-on-floppy-images) |
 | Play a DOS game's 3dfx version | [Tutorial: a 3dfx card](TUTORIALS.md#a-dos-game-with-a-3dfx-card) |
@@ -133,6 +134,8 @@ from folders, zips, CD and floppy images and game profiles, and its settings
 are RetroArch's core options. With RetroArch's `gl` or `glcore` video driver
 (`gl` is OpenGL ES 3 on Android), it draws the 3dfx card with OpenGL, unless
 the core option *3D renderer* is set to Software.
+On a handheld, start with [docs/handhelds.md](docs/handhelds.md): which file
+to take, which games suit the device, and what to set.
 [libretro/README.md](libretro/README.md) has the details: which content it
 takes, its options, the keyboard and gamepad, and save states.
 
