@@ -2085,10 +2085,10 @@ fn counts_per_run(executed: u64, waited: u64) -> f64 {
 /// promise, the host can fall behind. Then, at `auto`, the limits of a
 /// host that fell behind hold the speed (`AutoSpeed::decide`). At `max`,
 /// which has no such limits, the next sample measures the stalls at the
-/// speed it went to, and the speed moves back by up to a tenth a sample
-/// (`end_frame`). A program that waits most of the time, polling a port,
-/// would promise many times what the host runs. Chosen: twice what it
-/// runs, where Carmageddon II's race needs 1.6 times.
+/// speed it went to, and the speed moves back (`Follow`). A program that
+/// waits most of the time, polling a port, would promise many times what
+/// the host runs. Chosen: twice what it runs, where Carmageddon II's race
+/// needs 1.6 times.
 const MOST_PER_RUN: f64 = 2.0;
 
 /// `Auto`'s estimate of as fast as the host keeps up with, from the
