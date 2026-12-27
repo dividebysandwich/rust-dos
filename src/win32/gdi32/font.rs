@@ -5109,7 +5109,8 @@ pub fn get_rasterizer_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 
 /// AddFontResourceA(file): how many fonts it added, 0 if the file can't
-/// be read. The raster fonts of a .FON or .FNT file are drawn, listed
+/// be read, and 1 for a file added already, however many fonts it has
+/// (fixtures/probe-font-module). The raster fonts of a .FON or .FNT file are drawn, listed
 /// with the system's faces and chosen by their face's name, and so are
 /// the TrueType fonts of a .TTF or .TTC file (`ttf`), by their family's
 /// name, and those of the TrueType file a .FOT names (`fot`,
@@ -5146,9 +5147,11 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(1);
     }
     let file = added_file(name, &bytes);
+    let files = &mut gdi(cpu).font_files;
+    let again = files.iter().any(|f| f.name.eq_ignore_ascii_case(&file.name));
     let count = (file.fonts.len() + file.truetype.len()).max(1) as u32;
-    gdi(cpu).font_files.push(file);
-    Some(count)
+    files.push(file);
+    Some(if again { 1 } else { count })
 }
 
 /// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
@@ -5232,6 +5235,7 @@ fn added_file(name: String, bytes: &[u8]) -> AddedFile {
         name,
         fonts,
         truetype,
+        module: 0,
     }
 }
 
@@ -5429,14 +5433,7 @@ pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if name.is_empty() {
         return Some(FALSE);
     }
-    let remove_at = |cpu: &mut Cpu, path: &str| {
-        let files = &mut gdi(cpu).font_files;
-        if let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) {
-            files.remove(i);
-            return true;
-        }
-        false
-    };
+    let remove_at = remove_font_file;
     let direct = full_path(cpu, &name);
     if name.contains(['\\', '/', ':']) {
         if remove_at(cpu, &direct) || shown_font(cpu, &direct) {
@@ -5461,6 +5458,73 @@ pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let shown = format!("{fonts}\\{name}");
     Some(if shown_font(cpu, &shown) { TRUE } else { FALSE })
+}
+
+/// Take the file at `path` from those added once, with what it holds of
+/// its 16-bit module: whether it was there.
+fn remove_font_file(cpu: &mut Cpu, path: &str) -> bool {
+    let files = &mut gdi(cpu).font_files;
+    let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) else {
+        return false;
+    };
+    let file = files.remove(i);
+    // The handle can be another module's by now, if the one it was went
+    // with the 16-bit programs.
+    let held = crate::win16::module_index(cpu, file.module)
+        .is_some_and(|m| crate::win16::module_path(cpu, m).eq_ignore_ascii_case(path));
+    if held {
+        crate::win16::module::release(cpu, file.module);
+    }
+    true
+}
+
+/// AddFontResource of a 16-bit program with a module's handle in place of
+/// a file's name, for the module's file at `path`: how many fonts it
+/// added, 1 if the file was added already, and 0 for a module without
+/// raster fonts, as on Windows 98 SE (fixtures/probe-font-module).
+pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
+    use crate::win32::winmm::mci::media::read_file;
+    let Some(bytes) = read_file(cpu, path) else {
+        return 0;
+    };
+    let file = added_file(path.to_string(), &bytes);
+    if file.fonts.is_empty() {
+        return 0;
+    }
+    init(cpu);
+    let files = &mut gdi(cpu).font_files;
+    let again = files.iter().any(|f| f.name.eq_ignore_ascii_case(path));
+    let count = file.fonts.len() as u32;
+    files.push(file);
+    if again { 1 } else { count }
+}
+
+/// RemoveFontResource of a 16-bit program for the file at `path`, a
+/// module's whose handle it gave.
+pub fn remove_module_fonts(cpu: &mut Cpu, path: &str) -> bool {
+    remove_font_file(cpu, path)
+}
+
+/// How many times a file was added, and not taken away since.
+pub fn files_added(cpu: &mut Cpu) -> usize {
+    gdi(cpu).font_files.len()
+}
+
+/// The file added last holds its 16-bit module, if that is loaded, until
+/// RemoveFontResource takes the file away.
+pub fn hold_module(cpu: &mut Cpu) {
+    let Some(name) = gdi(cpu).font_files.last().map(|f| f.name.clone()) else {
+        return;
+    };
+    let modules = &cpu.bus.win32.win16.modules;
+    let loaded = modules.iter().find(|m| m.path.eq_ignore_ascii_case(&name));
+    let Some(module) = loaded.map(|m| m.handle) else {
+        return;
+    };
+    crate::win16::module::add_user(cpu, module);
+    if let Some(file) = gdi(cpu).font_files.last_mut() {
+        file.module = module;
+    }
 }
 
 /// An enumeration's item for the font `i` of those files added, counting
@@ -7839,6 +7903,7 @@ mod tests {
                 .into_iter()
                 .map(Rc::new)
                 .collect(),
+            ..Default::default()
         }];
         let log = Log::of(&logfont(-20, 0, 0, 0, 0, "Outlined"));
         let f = realize_added_truetype(&files, &log, &System::WESTERN, -20, 0).unwrap();
@@ -7878,6 +7943,7 @@ mod tests {
             name: name.into(),
             fonts: Vec::new(),
             truetype,
+            ..Default::default()
         };
         let files = [
             file("A.TTF", fonts("Listed", false)),
@@ -7919,6 +7985,7 @@ mod tests {
                 .into_iter()
                 .map(Rc::new)
                 .collect(),
+            ..Default::default()
         }];
         let log = Log::of(&logfont(-20, 0, 0, ANSI_CHARSET, 0, "Symbols"));
         let f = realize_added_truetype(&files, &log, &System::WESTERN, -20, 0).unwrap();
@@ -7934,6 +8001,7 @@ mod tests {
             name: name.into(),
             fonts: vec![added("Twice", 400)],
             truetype: Vec::new(),
+            ..Default::default()
         };
         let files = [file("A.FON"), file("a.fon"), file("B.FON")];
         assert_eq!(added_fonts(&files).count(), 2);
@@ -7977,6 +8045,7 @@ mod tests {
             name: "A.FON".into(),
             fonts: vec![added("Varied", 400), added("Varied", 700), added(long, 400)],
             truetype: Vec::new(),
+            ..Default::default()
         }];
         let list = listed(&System::WESTERN, &files);
         let varied = list.iter().find(|f| f.name == "Varied").unwrap();
@@ -7997,6 +8066,7 @@ mod tests {
             name: "HEAVY.TTF".into(),
             fonts: Vec::new(),
             truetype: vec![Rc::new(heavy)],
+            ..Default::default()
         }];
         let list = listed(&System::WESTERN, &files);
         let style = &list.iter().find(|f| f.name == "Heavy").unwrap().styles[0];

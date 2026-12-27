@@ -16,7 +16,14 @@ const DESTROY_WINDOW: u16 = 53;
 const GET_DC: u16 = 66;
 const SELECT_PALETTE: u16 = 282;
 
+/// KERNEL's ordinals.
+const GET_MODULE_USAGE: u16 = 48;
+const LOAD_LIBRARY: u16 = 95;
+const FREE_LIBRARY: u16 = 96;
+
 /// GDI's ordinals.
+const ADD_FONT_RESOURCE: u16 = 119;
+const REMOVE_FONT_RESOURCE: u16 = 136;
 const CREATE_COMPATIBLE_DC: u16 = 52;
 const CREATE_FONT: u16 = 56;
 const GET_CHAR_ABC_WIDTHS: u16 = 307;
@@ -1362,4 +1369,92 @@ fn windows_3_1_s_set_dibits_into_a_monochrome_bitmap() {
     );
     let ms = dib_cost_ms("dib_98_mono", call, false, 50, Shims::NONE);
     assert!(ms <= 18, "{ms} ms for fifty SetDIBits without the shim");
+}
+
+/// A font of version 2.0 without glyphs worth drawing: one character, 20h,
+/// `height` pixels high, of the face "Zourier".
+fn small_font(height: u8) -> Vec<u8> {
+    let mut d = vec![0u8; 0x7E];
+    d[0..2].copy_from_slice(&0x200u16.to_le_bytes());
+    d[0x44] = 10; // dfPoints
+    d[0x4A] = height - 2; // dfAscent
+    d[0x53..0x55].copy_from_slice(&400u16.to_le_bytes());
+    d[0x56] = 8; // dfPixWidth
+    d[0x58] = height;
+    d[0x5B] = 8; // dfAvgWidth
+    d[0x5D] = 8; // dfMaxWidth
+    d[0x5F] = 0x20; // dfFirstChar and dfLastChar
+    d[0x60] = 0x20;
+    d[0x63] = 2; // dfWidthBytes
+    let bits = d.len() as u16;
+    for at in [0x76, 0x7A] {
+        d[at] = 8; // the widths of 20h and of the end, then their bits
+        d[at + 2..at + 4].copy_from_slice(&bits.to_le_bytes());
+    }
+    d.extend(vec![0x80; 2 * height as usize]);
+    let face = d.len() as u32;
+    d[0x69..0x6D].copy_from_slice(&face.to_le_bytes());
+    d[0x71..0x75].copy_from_slice(&u32::from(bits).to_le_bytes());
+    d.extend(b"Zourier\0");
+    let size = d.len() as u32;
+    d[2..6].copy_from_slice(&size.to_le_bytes());
+    d
+}
+
+/// Chessmaster 4000 Turbo loads its .FON files with LoadLibrary and gives
+/// AddFontResource their handles in the low word of the name. As on Windows
+/// 98 SE (fixtures/probe-font-module), that adds the file's fonts, 1 for the
+/// file added again, and GDI holds the module once for each time. Exit code
+/// 1 when all is as there.
+#[test]
+fn a_font_file_is_added_by_its_modules_handle() {
+    let mut code = Code::new();
+    // DI is the module, whose usage must be `value`.
+    let usage = |code: &mut Code, value: u16, fail: u8| {
+        code.emit(&[0x57]).call("KERNEL", GET_MODULE_USAGE);
+        expect_ax(code, value, fail);
+    };
+    let by_module = |code: &mut Code, ordinal: u16, value: u16, fail: u8| {
+        code.push(0).emit(&[0x57]).call("GDI", ordinal);
+        expect_ax(code, value, fail);
+    };
+    let mut names = vec![code.here() + 2];
+    code.push_far(0)
+        .call("KERNEL", LOAD_LIBRARY)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    by_module(&mut code, ADD_FONT_RESOURCE, 2, 2);
+    usage(&mut code, 2, 3);
+    by_module(&mut code, ADD_FONT_RESOURCE, 1, 4);
+    usage(&mut code, 3, 5);
+    by_module(&mut code, REMOVE_FONT_RESOURCE, 1, 6);
+    // The file's name takes away what its module's handle added.
+    names.push(code.here() + 2);
+    code.push_far(0).call("GDI", REMOVE_FONT_RESOURCE);
+    expect_ax(&mut code, 1, 7);
+    by_module(&mut code, REMOVE_FONT_RESOURCE, 0, 8);
+    usage(&mut code, 1, 9);
+    // GDI's hold outlasts the program's.
+    by_module(&mut code, ADD_FONT_RESOURCE, 2, 10);
+    code.emit(&[0x57]).call("KERNEL", FREE_LIBRARY);
+    usage(&mut code, 1, 11);
+    by_module(&mut code, REMOVE_FONT_RESOURCE, 1, 12);
+    usage(&mut code, 0, 13);
+    // No module at all.
+    code.push(0).push(0).call("GDI", ADD_FONT_RESOURCE);
+    expect_ax(&mut code, 0, 14);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let name = code.here();
+    code.emit(b"C:\\Z.FON\0");
+    for at in names {
+        code.patch(at, name);
+    }
+    let mut fon = rust_dos_ne::Builder::new("Z", rust_dos_ne::LIBMODULE);
+    for (id, height) in [(1, 13), (2, 16)] {
+        let id = rust_dos_ne::ResId::Int(id);
+        fon.resource(rust_dos_ne::ResId::Int(8), id, 0, &small_font(height));
+    }
+    let (exit, log) = run_with("font_module", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("Z.FON"), fon.build()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
 }

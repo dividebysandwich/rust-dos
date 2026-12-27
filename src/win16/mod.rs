@@ -725,6 +725,11 @@ pub fn string(cpu: &Cpu, at: u32) -> String {
     crate::dosstr::from_bytes(&string_bytes(cpu, at, 0x1_0000))
 }
 
+/// The path of the file of the module at `index`.
+pub fn module_path(cpu: &Cpu, index: usize) -> &str {
+    &cpu.bus.win32.win16.modules[index].path
+}
+
 const MSDOS_MODULE_SENTINEL: u16 = 1;
 
 /// The module whose handle is `handle`, or whose instance or one of

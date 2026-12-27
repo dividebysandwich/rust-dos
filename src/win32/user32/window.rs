@@ -208,6 +208,10 @@ const MIN_PLACED: u32 = 0x1000;
 /// its account (`State::join_owner`).
 pub const SHARES_INPUT: u32 = 0x4000;
 
+/// Its WM_NCCREATE hasn't returned, so it isn't in its parent's list yet
+/// (`paint::in_tree`).
+pub const CREATING: u32 = 0x8000;
+
 /// A window.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
@@ -1100,6 +1104,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         tid: current_tid(cpu),
         pid,
         icon_pos: (-1, -1),
+        flags: CREATING,
         ..Window::default()
     };
     let state = user(cpu);
@@ -1325,7 +1330,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 link(state, hwnd, after);
                 if let Some(w) = state.window_mut(hwnd) {
-                    w.flags |= LINKED;
+                    w.flags = w.flags & !CREATING | LINKED;
                 }
                 super::paint::tree_changed(cpu);
                 // WM_NCCALCSIZE without wParam has the rectangle on the

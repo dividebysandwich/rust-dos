@@ -445,9 +445,26 @@ fn within_parent(state: &State, parent: u32, area: &Region) -> Region {
     }
 }
 
+/// Whether the window `hwnd` and the windows it is in are each in their
+/// parent's list, which a window joins as its WM_NCCREATE returns.
+fn in_tree(state: &State, hwnd: u32) -> bool {
+    let mut h = hwnd;
+    while h != DESKTOP && h != 0 {
+        match state.window(h) {
+            Some(w) if w.flags & super::window::CREATING != 0 => return false,
+            Some(w) => h = w.parent,
+            None => break,
+        }
+    }
+    true
+}
+
 /// What of the screen the window `hwnd` may draw on, by GetDCEx's
 /// `flags`: its client area (or whole window with DCX_WINDOW), less what
-/// covers it.
+/// covers it. A window whose WM_NCCREATE hasn't returned isn't in its
+/// parent's list yet, and on Windows 98 SE nothing of it or its children
+/// can be drawn on, though SetWindowLong may have made it WS_VISIBLE
+/// (fixtures/probe-window-creating).
 pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
     if hwnd == DESKTOP {
         let mut vis = shape(state, DESKTOP);
@@ -460,7 +477,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         }
         return vis;
     }
-    if !state.is_visible(hwnd) {
+    if !state.is_visible(hwnd) || !in_tree(state, hwnd) {
         return Region::new();
     }
     if flags & DCX_PARENTCLIP != 0 {
@@ -808,6 +825,16 @@ fn redraw_in(
     let Some(w) = state.window(hwnd) else {
         return;
     };
+    // In WM_NCCREATE only a call that asks for the frame invalidates the
+    // window, on Windows 98 SE RedrawWindow with RDW_FRAME. InvalidateRect
+    // and a change of its place, frame or menu don't
+    // (fixtures/probe-window-creating).
+    if flags & RDW_INVALIDATE != 0
+        && !in_tree(state, hwnd)
+        && (cause != Cause::Program || flags & RDW_FRAME == 0)
+    {
+        return;
+    }
     let style = w.style;
     let children = w.children.clone();
     let wr = state.screen_rect(hwnd);
@@ -3787,6 +3814,43 @@ mod tests {
         assert_eq!(update(state), Rect::new(0, 0, 50, 50));
         redraw_tree(state, hwnd, &Region::from_rect(rect), RDW_INVALIDATE);
         assert_eq!(update(state), rect);
+    }
+
+    /// A window that WM_NCCREATE has made WS_VISIBLE can't be drawn on yet,
+    /// nor can its children, and only RedrawWindow with RDW_FRAME
+    /// invalidates it (Windows 98 SE, fixtures/probe-window-creating).
+    /// Chessmaster 4000 Turbo's frame window sets its menu then, and drew
+    /// its frame with a bitmap it didn't have yet.
+    #[test]
+    fn a_window_being_created_is_not_drawn() {
+        use super::super::window::{CREATING, WS_CHILD};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let rect = Rect::new(100, 100, 200, 200);
+        let window = |style: u32, parent: u32, flags: u32| Window {
+            style: style | WS_VISIBLE,
+            parent,
+            rect,
+            client: rect,
+            flags,
+            ..Window::default()
+        };
+        let hwnd = state.new_window(window(0, DESKTOP, CREATING)).expect("a window");
+        let child = state.new_window(window(WS_CHILD, hwnd, 0)).expect("a child");
+        let area = Region::from_rect(rect);
+        let update = |state: &State| state.window(hwnd).unwrap().update.bounds();
+        for h in [hwnd, child] {
+            assert!(visible_region(state, h, DCX_WINDOW).is_empty());
+        }
+        invalidate_screen(state, hwnd, &area);
+        redraw_tree(state, hwnd, &area, RDW_INVALIDATE | RDW_ERASE);
+        assert!(update(state).is_empty());
+        redraw_tree(state, hwnd, &area, RDW_INVALIDATE | RDW_FRAME);
+        assert!(!update(state).is_empty());
+
+        state.window_mut(hwnd).unwrap().flags = 0;
+        assert_eq!(visible_region(state, hwnd, DCX_WINDOW).bounds(), rect);
     }
 
     /// A window with a region that is shown has all of itself to paint, and
