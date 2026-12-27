@@ -42,7 +42,10 @@ pub fn finish(cb: &Callbacks) {
     match asked.join() {
         Ok(Ok(found)) => {
             let games: Vec<&str> = found.iter().map(|c| c.name.as_str()).collect();
-            cb.log(RETRO_LOG_INFO, &format!("[ALMANAC] Found: {}", games.join(", ")));
+            cb.log(
+                RETRO_LOG_INFO,
+                &format!("[ALMANAC] Found: {}", games.join(", ")),
+            );
         }
         Ok(Err(e)) => cb.log(RETRO_LOG_WARN, &format!("[ALMANAC] {e}")),
         Err(_) => cb.log(RETRO_LOG_WARN, "[ALMANAC] The lookup failed"),
