@@ -175,13 +175,20 @@ pub const FONTS_SAVED: u16 = 72;
 /// saved.
 pub const TRUETYPE_SAVED: u16 = 81;
 
+/// The W32 section version whose states keep the 16-bit module that a
+/// file added holds. An older state's files hold none.
+pub const MODULE_SAVED: u16 = 255;
+
 /// A file AddFontResourceA added or GDI loaded as installed: its full
-/// path, and its raster fonts or its TrueType fonts.
+/// path, and its raster fonts or its TrueType fonts. `module` is the
+/// 16-bit module of that file which GDI keeps loaded for it, or 0
+/// (`win16::gdi::add_font_resource`).
 #[derive(Debug, Default)]
 pub struct AddedFile {
     pub name: String,
     pub fonts: Vec<Rc<Fnt>>,
     pub truetype: Vec<Rc<Ttf>>,
+    pub module: u16,
 }
 
 impl crate::savestate::State for AddedFile {
@@ -202,6 +209,7 @@ impl crate::savestate::State for AddedFile {
         for t in &self.truetype {
             t.index.save(w);
         }
+        self.module.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -234,6 +242,10 @@ impl crate::savestate::State for AddedFile {
                 )
             })?;
             self.truetype.push(Rc::new(t));
+        }
+        self.module = 0;
+        if r.version().is_none_or(|v| v >= MODULE_SAVED) {
+            self.module.load(r)?;
         }
         Ok(())
     }
@@ -403,18 +415,20 @@ pub(super) mod tests {
                 name: "F.FON".into(),
                 fonts: vec![Rc::new(font)],
                 truetype: Vec::new(),
+                ..Default::default()
             },
             AddedFile {
                 name: "F.TTF".into(),
                 fonts: Vec::new(),
                 truetype: Ttf::fonts_of_file(&ttf).into_iter().map(Rc::new).collect(),
+                ..Default::default()
             },
         ];
         let mut w = Writer::new();
-        w.section(b"TEST", TRUETYPE_SAVED, |w| files.save(w));
+        w.section(b"TEST", MODULE_SAVED, |w| files.save(w));
         let mut back: Vec<AddedFile> = Vec::new();
         let mut r = Reader::new(&w.buf);
-        back.load(&mut r.section(b"TEST", TRUETYPE_SAVED).unwrap())
+        back.load(&mut r.section(b"TEST", MODULE_SAVED).unwrap())
             .unwrap();
         assert_eq!(back[0].name, "F.FON");
         assert_eq!(back[0].fonts[0].face, "Kept");

@@ -11,6 +11,7 @@
 //! source=the choice of 4 reports
 //! date=2026-12-24
 //! emulator.cpu=386
+//! gamepad.x=space Jump
 //! ```
 //!
 //! The settings are those that the almanac set, as `config::setting_entries`
@@ -18,9 +19,14 @@
 //! nothing is asked. Once one of them differs, the note no longer counts:
 //! nobody has to clear it as a setting changes, in the window or in an
 //! editor.
+//!
+//! `gamepad.` lines are the gamepad mapping that the player took from the
+//! almanac. The game plays with them while its profile has no `[gamepad]`
+//! section of its own.
 
 use crate::almanac;
 use crate::config::{self, Settings};
+use crate::speedrange::SpeedRange;
 use chrono::NaiveDate;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -175,6 +181,34 @@ pub fn unchanged(text: &str, dir: &Path) -> String {
     note.into_profile(&text)
 }
 
+/// A game's gamepad mapping for the editor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GamePad {
+    pub lines: Vec<(String, String)>,
+    /// They are the almanac's: the profile has none of its own.
+    pub almanac: bool,
+}
+
+impl GamePad {
+    /// What the game of the profile `text`, in the folder `dir`, plays with.
+    pub fn of_profile(text: &str, dir: &Path) -> GamePad {
+        // Reading its drives looks at them.
+        let _off = crate::hostfs::keep_off_shares(&[dir]);
+        let own = config::parse(text, dir, None).game_pad;
+        if !own.is_empty() {
+            return GamePad {
+                lines: own,
+                almanac: false,
+            };
+        }
+        let lines = Note::pad_of(text).unwrap_or_default();
+        GamePad {
+            almanac: !lines.is_empty(),
+            lines,
+        }
+    }
+}
+
 /// The entry of the almanac that settings came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
@@ -208,6 +242,11 @@ pub struct Note {
     /// The hash of a package's settings as they were imported, if it brought
     /// a note or they are known good.
     pub package: Option<String>,
+    /// The gamepad mapping, as `[gamepad]` lines (`padmap::check_shared`).
+    pub pad: Vec<(String, String)>,
+    /// The almanac has a mapping, and no gamepad was there to ask about it:
+    /// a start with one looks the game up again (`gamepad=later`).
+    pub pad_later: bool,
 }
 
 fn date(text: &str) -> Option<NaiveDate> {
@@ -239,6 +278,10 @@ impl Note {
                 "unknown_until" => note.unknown_until = date(&value),
                 "program" => note.program = Some(value).filter(|v| !v.is_empty()),
                 "package" => note.package = Some(value).filter(|v| !v.is_empty()),
+                "gamepad" => note.pad_later = value.eq_ignore_ascii_case("later"),
+                _ if key.starts_with("gamepad.") => {
+                    note.pad.push((key["gamepad.".len()..].to_string(), value));
+                }
                 _ => {
                     let (map, name) = match key.strip_prefix("own.") {
                         Some(name) => (&mut note.own, name),
@@ -287,6 +330,12 @@ impl Note {
         for (key, value) in &self.own {
             add(&format!("own.{key}"), value);
         }
+        if self.pad_later {
+            add("gamepad", "later");
+        }
+        for (key, value) in &self.pad {
+            add(&format!("gamepad.{key}"), value);
+        }
         lines
     }
 
@@ -295,6 +344,45 @@ impl Note {
         let sections = sections(text);
         let lines = sections.into_iter().filter(|(name, _)| name == SECTION);
         Note::read(&lines.flat_map(|(_, lines)| lines).collect::<Vec<_>>())
+    }
+
+    /// The almanac's gamepad mapping in the profile `text`, for a game
+    /// without one of its own; empty for none. Anybody can have written the
+    /// lines, so they are checked again.
+    pub fn pad_of(text: &str) -> Result<Vec<(String, String)>, String> {
+        let pad = Note::of_profile(text).pad;
+        crate::padmap::check_shared(&pad)
+            .map_err(|e| format!("[almanac]'s gamepad mapping isn't used: {e}"))?;
+        Ok(pad)
+    }
+
+    /// Take the almanac's gamepad mapping out of the profile at `path`: the
+    /// player has made another, or wants none.
+    pub fn drop_pad(path: &Path) -> Result<(), String> {
+        let bytes = crate::hostfs::read(path)
+            .map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
+        // One in code page 437 can't have one (`into_profile`'s callers
+        // write UTF-8).
+        let Ok(text) = String::from_utf8(bytes) else {
+            return Ok(());
+        };
+        let mut note = Note::of_profile(&text);
+        if note.pad.is_empty() {
+            return Ok(());
+        }
+        note.pad.clear();
+        config::replace_file(path, note.into_profile(&text).as_bytes())
+    }
+
+    /// Say in the profile at `path`, which has the speed range `range` now,
+    /// that the almanac gave it (`almanac::taken_range`).
+    pub fn keep_range(path: &Path, range: SpeedRange) -> Result<(), String> {
+        config::change_text(path, |text| {
+            let mut note = Note::of_profile(text);
+            let line = almanac::range_note(range);
+            note.set.insert(line.key, line.value);
+            note.into_profile(text)
+        })
     }
 
     /// The profile `text` with this as its `[almanac]` section, or without
@@ -382,6 +470,7 @@ impl Note {
             })
             .collect();
         self.set = set;
+        self.pad_later = false;
         self.unknown_until = None;
         self.package = None;
     }
@@ -433,9 +522,25 @@ impl Note {
                 .is_some_and(|until| today < until && until <= last)
     }
 
+    /// Whether a start on the day `today` may ask the almanac, with a
+    /// gamepad there if `pad`. A game that is `known_good` has a
+    /// configuration that somebody validated: it is never asked about, not
+    /// for a mapping that it lacks either.
+    pub fn may_ask(&self, today: NaiveDate, known_good: bool, pad: bool) -> bool {
+        !known_good && (!self.quiet(today) || self.pad_waits(pad))
+    }
+
     /// The almanac doesn't know the program.
     pub fn unknown(&mut self, today: NaiveDate) {
         self.unknown_until = Some(today + chrono::Duration::days(UNKNOWN_DAYS));
+        self.pad_later = false;
+    }
+
+    /// Whether a mapping that waited for a gamepad (`pad_later`) is to be
+    /// asked about now, with one there if `connected`: also on a day that
+    /// is `quiet` for the settings, but not after "Never for this game".
+    pub fn pad_waits(&self, connected: bool) -> bool {
+        self.pad_later && connected && !self.never
     }
 }
 
@@ -473,7 +578,7 @@ pub struct Answers {
 
 /// The answers in the file `file`, if it can be read.
 fn read_answers(file: &Path) -> Option<Vec<(String, Note)>> {
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = crate::hostfs::read_to_string(file).ok()?;
     let notes = sections(&text).into_iter();
     let notes = notes.map(|(md5, lines)| (md5, Note::read(&lines)));
     Some(notes.collect())
@@ -529,7 +634,7 @@ impl Answers {
             }
         }
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+            crate::hostfs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         config::replace_file(file, text.as_bytes())
     }
@@ -569,6 +674,91 @@ mod tests {
         let mut note = Note::default();
         note.accept(entry, set, &own);
         (note, own, with)
+    }
+
+    /// The almanac's gamepad mapping stays in the note, out of
+    /// `[gamepad]`, and somebody else's profile brings none.
+    #[test]
+    fn a_profile_keeps_the_almanac_s_gamepad_mapping() {
+        let (mut note, ..) = noted();
+        note.pad = vec![
+            ("x".to_string(), "space Jump".to_string()),
+            ("start".to_string(), "escape Menu".to_string()),
+        ];
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ngamepad.x=space Jump\n"), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        assert_eq!(Note::pad_of(&text).as_ref(), Ok(&note.pad));
+        let own = config::parse(&text, Path::new(""), None);
+        assert!(
+            own.game_pad.is_empty() && own.warnings.is_empty(),
+            "{:?}",
+            own.warnings
+        );
+        assert_eq!(
+            Note::pad_of(&imported(&text, Path::new(""))),
+            Ok(Vec::new())
+        );
+        assert!(Note::pad_of(&text.replace("space", "nosuchkey")).is_err());
+
+        let path = crate::test_dir::path("almanac-note-pad").join("probe.conf");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &text).unwrap();
+        Note::drop_pad(&path).unwrap();
+        note.pad.clear();
+        assert_eq!(
+            Note::of_profile(&std::fs::read_to_string(&path).unwrap()),
+            note
+        );
+
+        // One in the libretro frontend's folder, which `std::fs` can't
+        // open, and one that isn't there.
+        let dir = crate::hostfs::tests::mapped("almanac-note-pad");
+        let path = Path::new("mem://probe.conf");
+        crate::hostfs::write(path, &text).unwrap();
+        Note::drop_pad(path).unwrap();
+        let left = std::fs::read_to_string(dir.join("probe.conf")).unwrap();
+        assert_eq!(Note::of_profile(&left), note);
+        assert!(Note::drop_pad(Path::new("mem://gone.conf")).is_err());
+        crate::hostfs::set_backend(None);
+    }
+
+    /// A speed range that was fetched in the settings window and saved is
+    /// the almanac's, in a profile in code page 437 too.
+    #[test]
+    fn a_fetched_speed_range_is_noted_in_the_profile() {
+        let range = SpeedRange::parse("10000-60000").unwrap();
+        let text = "[game]\nname=Prob\u{e9}\n[emulator]\ncycles=auto 10000-60000\n";
+        assert!(almanac::has_own_speed(text));
+        let path = crate::test_dir::path("almanac-note-range").join("probe.conf");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for bytes in [text.as_bytes().to_vec(), crate::dosstr::encode_cp437(text)] {
+            let utf8 = std::str::from_utf8(&bytes).is_ok();
+            std::fs::write(&path, &bytes).unwrap();
+            Note::keep_range(&path, range).unwrap();
+            let kept = std::fs::read(&path).unwrap();
+            assert_eq!(std::str::from_utf8(&kept).is_ok(), utf8);
+            let kept = match utf8 {
+                true => String::from_utf8(kept).unwrap(),
+                false => crate::dosstr::decode_cp437(&kept),
+            };
+            assert!(kept.starts_with(text), "{kept}");
+            assert_eq!(almanac::taken_range(&kept), Some(range));
+            assert!(!almanac::has_own_speed(&kept));
+        }
+    }
+
+    /// The libretro core's folder can be the frontend's, which `std::fs`
+    /// can't open.
+    #[test]
+    fn answers_are_kept_in_the_frontends_folder() {
+        crate::hostfs::tests::mapped("almanac-answers");
+        let dir = Path::new("mem://rust-dos");
+        let (note, _, _) = noted();
+        let md5 = "0123456789abcdef0123456789abcdef";
+        Answers::open(Some(dir)).keep(md5, note.clone()).unwrap();
+        assert_eq!(Answers::open(Some(dir)).of(md5), note);
+        crate::hostfs::set_backend(None);
     }
 
     /// Writing the almanac's settings into a profile allows none of the
@@ -671,6 +861,27 @@ mod tests {
             ..Note::default()
         };
         assert!(note.quiet(day("2036-01-01")));
+    }
+
+    /// A mapping that waited for a gamepad is asked about once there is
+    /// one, though the almanac knew nothing else of the program, unless
+    /// the player wants no question about it.
+    #[test]
+    fn a_mapping_waits_for_a_gamepad() {
+        let today = day("2026-12-24");
+        let mut note = Note::default();
+        note.unknown(today);
+        assert!(!note.pad_waits(true));
+        note.pad_later = true;
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ngamepad=later\n"), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        assert!(note.quiet(today) && note.pad_waits(true) && !note.pad_waits(false));
+        // A game whose configuration was validated is left alone.
+        assert!(note.may_ask(today, false, true) && !note.may_ask(today, true, true));
+        assert!(!Note::default().may_ask(today, true, true));
+        note.never = true;
+        assert!(!note.pad_waits(true) && !note.may_ask(today, false, true));
     }
 
     /// A package's own note says nothing but that it has one: its "never"

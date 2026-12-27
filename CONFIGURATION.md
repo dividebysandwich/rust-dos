@@ -57,8 +57,9 @@ of them:
   server](#a-relay-on-a-server).
 * [3D scene and VR](#3d-scene-and-vr): the picture on a screen in a Blender
   scene, in the window or in a VR headset.
-* [Command-line options](#command-line-options), and [shipping Rust-DOS with
-  a game](#shipping-rust-dos-with-a-game).
+* [Command-line options](#command-line-options), [what Rust-DOS
+  sends](#what-rust-dos-sends) over the internet, and [shipping Rust-DOS
+  with a game](#shipping-rust-dos-with-a-game).
 
 ## Configuration file
 
@@ -229,10 +230,11 @@ Programs in the emulated machine can't change Rust-DOS's own files, even
 where a drive shows them: the executable, the libraries and
 `portable.ini` beside it, your configuration files, and what Rust-DOS
 keeps beside them: the profiles in the `games` folder, the records of
-installed games, the save states, the downloaded phone book and the
-prompt's history. The folder `states` beside a configuration file in
-use is Rust-DOS's, and so is `folders` beside your own: a game that is on
-a drive with them can't make or change files there.
+installed games, the save states, the finished shaders, the downloaded
+phone book and the prompt's history. The folder `states` beside a
+configuration file in use is Rust-DOS's, and so are `folders` and
+`shaders` beside your own: a game that is on a drive with them can't
+make or change files there.
 
 ### What programs can mount
 
@@ -773,7 +775,9 @@ OpenGL renderer does more work than the card it draws for:
 * Each time the game or Rust-DOS reads the card's memory, Rust-DOS waits for
   the graphics card to finish and copies the pixels back. Games that read
   back their frame buffer, a Voodoo3's 2D engine working on the 3D's
-  picture, screenshots and save states all do that.
+  picture, screenshots and save states all do that. A game that reads a
+  few pixels in each frame, as Test Drive 4 does to see whether the sun
+  shows, mostly gets them without the wait: the CPU draws just those.
 * A blended triangle in a game that dithers needs a barrier or a copy of the
   picture before it is drawn, unless an OpenGL ES driver gives the shader
   the pixel under it ([the 3dfx OpenGL
@@ -2138,7 +2142,16 @@ order.
   * `auto 10000` does the same with 10000 in place of 3000, the speed of a
     real-mode program with no frames to go by, which is also the least
     `auto` goes down to.
+  * `auto 10000-60000` is for a game whose speeds you know: the least at
+    which it is worth playing, and the one at which it runs as it should.
+    It runs at the higher one, or at the most your computer holds under
+    it (see "A range" below).
   * `max` runs everything as fast as the host keeps up with in real time.
+    With `core=auto`, real-mode programs get no more than 200000: from
+    about 330000, programs that time a delay loop, as those written in
+    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
+    such limit, and neither have programs that address memory above 1 MB
+    straight from real mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2185,14 +2198,17 @@ order.
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
   16000 on a 386. At more, a game that counts the timer ticks each pass of
   its main loop takes can count none, and Ultimate Domain then divides by
-  zero. The Pentium and later models run more than hosts do, and have no
-  such limit. A fixed speed or `max` runs at what it says, past that too,
-  and the log says once when it does in real mode.
+  zero. The Pentium and later models ran far more and have no such limit.
+  The recompiler never gives a real-mode program more than 200000 at `auto`,
+  with `core=dynamic` too (see `max` above for the reason). A fixed speed or
+  `max` runs at what it says, past that too, and the log says once when it
+  does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
-  DOSBox's `cycles=auto`, and at max while it reads or writes its drives
-  (loading), unless it would sit halted for 30% of the time or more at the
+  DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
+  runs at max, with the recompiler up to 200000 as at `max`. It stays at
+  3000 where it would sit halted for 30% of the time or more at the
   real-mode speed, as a game playing speech from its CD does. A
   protected-mode one runs at max while it reads and writes (loading,
   computing), and otherwise goes down to 20000, a 486's speed, or a quarter
@@ -2206,6 +2222,30 @@ order.
   short, the program runs at the speed the host manages for the rest of
   the frame, so that its sound goes on. It goes no lower than 20000, or
   the number after `auto` if that is higher.
+
+  A range (`auto 10000-60000`) needs no search. The game runs at the
+  higher speed. If the host falls behind there for half a second or more,
+  it goes down, and up again in steps once the host has kept up for two
+  seconds or more. The speed stays in the range also where plain `auto`
+  would use less, as in a menu, and where it would use more: `auto_fps`,
+  `auto_busy_os` and the `cpu` model's limits don't change it. The
+  recompiler's limit for real-mode programs does: they get no more than
+  200000, or the lower speed if that is higher (see `max` above for the
+  reason). Only a protected-mode program that reads 256 KB a second or more
+  from its drives and draws no frames gets all the host has, until the
+  reading ends or its next picture comes.
+
+  A host that can't hold the lower speed runs the game slower than real
+  time, as with `auto 10000`, and Rust-DOS says so once in each start of
+  the game.
+
+  For a game with a profile, Rust-DOS remembers the speed that the heavier
+  scenes ran at, and starts from it the next time. It is in the file
+  `held-speeds` in your Rust-DOS folder, and is measured again with another
+  version of Rust-DOS, `renderer`, graphics card, `cpu`, `core` or range.
+  It isn't a setting: a configuration with
+  [known-good settings](#known-good-settings) records and compares the
+  range alone. The RetroArch core and the browser version remember nothing.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
@@ -2292,18 +2332,16 @@ order.
   `cpu` line, or press Delete on the processor in the settings window, to
   have the card's default. A save state keeps the processor it was saved
   with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
-* `core` is what runs the programs' instructions: `auto` (the default)
-  runs the interpreter, and the dynamic recompiler for a program from the
-  moment it switches to protected mode until it ends, as DOSBox's
-  `core=auto` does, and for one that runs in real mode with segment
-  limits above 64 KB ("big real mode", which Ultima VII runs in);
-  `dynamic` always runs the recompiler, and `normal` the interpreter.
-  The recompiler translates blocks of the program's code into the host's
-  own and runs CPU-bound code several times faster. Both run programs
-  exactly the same way, instruction for instruction, so there is no need
-  to switch back for a game that misbehaves. The recompiler needs an
+* `core` is what runs the programs' instructions: `auto` (the default) and
+  `dynamic` the dynamic recompiler, and `normal` the interpreter. The
+  recompiler translates blocks of the program's code into the host's own
+  and runs CPU-bound code several times faster. Both run programs exactly
+  the same way, instruction for instruction, so there is no need to switch
+  to the interpreter for a game that misbehaves. The recompiler needs an
   x86-64 or ARM64 host; on others and in the browser the interpreter runs
-  everything. `--core` overrides it. See [docs/dynrec.md](docs/dynrec.md).
+  everything, as `auto` has it do on a device that doesn't let programs
+  make code of their own (iOS). `--core` overrides it. See
+  [docs/dynrec.md](docs/dynrec.md).
 * `fpu` is how the FPU adds and subtracts: `exact` (the default) as a real
   387 does, or `fast` on the host's 64-bit doubles, as it multiplies and
   divides anyway. `exact` rounds every sum once to the precision the control
@@ -3026,22 +3064,26 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   program there, and pauses a running one. In a LAN room it always runs
   on.
 * `version_check` asks rust-dos.com at startup whether a newer version
-  is out (`https://rust-dos.com/version.json`); one that is shows in a
-  notification over the picture and in a line under the box above the
-  first DOS prompt. When the answer is slow to come, the line names the
-  version the last check found, and the notification follows once the
-  answer is in. `true` (the default), `false` (the default in a Linux
-  distribution's package, which the distribution updates), or `never`.
-  Deterministic mode and the debug server never check. `never` is for a
+  is out (`https://rust-dos.com/version.json`), once you have
+  [agreed](#what-rust-dos-sends). The request has Rust-DOS's name
+  and version and the time. A newer version shows in a notification over
+  the picture and in a line under the box above the first DOS prompt. When
+  the answer is slow to come, the line names the version the last check
+  found, and the notification follows once the answer is in. `true` (the
+  default), `false` (the default in a Linux distribution's package, which
+  the distribution updates), or `never`.
+  Deterministic mode and the debug server never check, and a game's
+  profile can turn the check off for its own start. `never` is for a
   copy shipped with a game and kept at one version: the check is off, the
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
 * `almanac` (*Almanac lookups* on the settings window's Emulator page)
-  looks a game up in almanac.rust-dos.com as it starts, by its program
-  file's name, size and checksums, which is all that is sent. If the almanac
-  has settings for it that differ from yours, Rust-DOS asks whether to use
-  them. For a game with a [game profile](#game-profiles) they go into the
+  looks a game up in almanac.rust-dos.com as it starts, once you have
+  [agreed](#what-rust-dos-sends). It sends the program file's name,
+  size and checksums, and then reads the game's settings there. If the
+  almanac has settings for it that differ from yours, Rust-DOS asks whether
+  to use them. For a game with a [game profile](#game-profiles) they go into the
   profile. A program started from the prompt plays with them, and your own
   come back once it has ended; the next time it gets them without asking. A
   moderator's blessed settings win over the ones most reports chose. Only
@@ -3054,7 +3096,14 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   default, unless the game's own profile sets it. Your files keep what they
   have. *Fetch settings from Almanac* while a game plays writes such a
   setting into its profile as `default` when you save. Without a game it
-  leaves your own in use, and says so. The values:
+  leaves your own in use, and says so. A player's [gamepad
+  mapping](#gamepad-mappings) for the game can come with the settings: the
+  question names it, and while a gamepad is connected, Rust-DOS asks about
+  it where the settings are the same too. The two speeds that players tried
+  a game at can come too, as the setting `cycles=auto 10000-60000`
+  ([processor and speed](#processor-and-speed)). A speed that you set in the
+  game's profile stays, but its `cycles=auto`, which Rust-DOS writes there
+  itself, makes way for them. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -3074,12 +3123,13 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   (for a program from the prompt, your own `machine`, `cpu` and `memsize`
   count too), or a week after the almanac didn't know it. A game with
   [known-good settings](#known-good-settings) that it still has isn't looked
-  up, nor is a program from the prompt while your configuration file has its
-  own. A game whose profile has no `[launch]` section is looked up from its
-  second start on, by the program it ran last. One whose profile only runs
-  its installer so far isn't looked up. Of a packaged game's ways to start,
-  only the default one is looked up, and none if the package's
-  `rust-dos.conf` has `almanac=off` or the older `almanac_auto=false`.
+  up, not for a gamepad mapping either, nor is a program from the prompt
+  while your configuration file has its own. A game whose profile has no
+  `[launch]` section is looked up from its second start on, by the program
+  it ran last. One whose profile only runs its installer so far isn't looked
+  up. Of a packaged game's ways to start, only the default one is looked up,
+  and none if the package's `rust-dos.conf` has `almanac=off` or the older
+  `almanac_auto=false`.
 
   Answers are kept in the `[almanac]` section of the game's profile, and for
   programs from the prompt in the file `almanac-answers` in your
@@ -3100,10 +3150,8 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   saved: to turn the lookup off, set `almanac=off`. Only in a package's own
   configuration does it still turn the lookup off.
 
-  This and `version_check` are what Rust-DOS itself asks for on the
-  internet as it or a game starts. Besides them, a RetroAchievements login
-  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a
-  network that your configuration names is joined.
+  [What Rust-DOS sends](#what-rust-dos-sends) lists this and everything
+  else that goes online.
 * `guest_mounts` says what batch files and programs can mount: `inside`
   (the default), only what is in the folders you mounted, or `anywhere`.
   It is read from your own file only. See [What programs can
@@ -4696,9 +4744,23 @@ too, so a handheld with no keyboard can map a game; **W** types the words,
 **Del** clears a row, **R** goes back to what the profile has, and a
 button pressed on the pad finds its row. **F2** writes the section into
 the profile, changing only the `[gamepad]` lines that changed, and the
-game playing takes the new mapping at once. In the libretro core,
-RetroArch's own **Controls** menu remaps the pad's buttons to the
-RetroPad's first; the mapping then maps the RetroPad to the PC.
+game playing takes the new mapping at once.
+
+The [almanac](#emulator) can have a mapping for the game, one that a player
+made and reported. Rust-DOS plays with it once you have said yes to it as
+the game starts, or have picked the game in *Fetch settings from Almanac*
+while it plays from its profile. It goes in the profile's `[almanac]`
+section, as lines such as `gamepad.x=space Jump`, and counts while the
+profile has no line in `[gamepad]`: your own mapping is never mixed with it
+or replaced. It can only press the emulated machine's keys, mouse and
+joystick, and one with a line that Rust-DOS doesn't know is left out whole.
+The editor above opens on it. **F2** there makes it yours, with your
+changes, and with every row cleared takes it away. A program started from
+the prompt plays with it for that run.
+
+In the libretro core, RetroArch's own **Controls** menu remaps the pad's
+buttons to the RetroPad's first; the mapping then maps the RetroPad to the
+PC.
 
 ### Manuals and extras
 
@@ -6911,27 +6973,30 @@ there is no Inno overwrite option.
 ### Reporting a game to the almanac
 
 `rust-dos report PROGRAM` tells
-[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a
-game plays, as *Report settings to Almanac* in the settings window does,
-without starting the emulator. `PROGRAM` is the file that players start:
-the almanac knows the game and its version by its name, size and
-checksums. It is a file on the host, or, where the host has no file of
-that path, a full DOS path on a drive the game starts with, such as
-`D:\GAME.EXE` on a CD image: the profile's drives, and the others as
-the machine has them, C: from `-d`, else the configuration, else the
-current folder. Rust-DOS reads that one from the drive as the game
-would, from an ISO, CUE, CHD or disk image too, with the changes the
-game made in its saves folder, and writes nothing to the drive. Without
-`PROGRAM`, the report is of the program that `[launch]`'s `game`
-starts. The settings sent are the ones Rust-DOS would start the game
-with: the configuration file's (or `--config`'s), the options given
-before `report` (`--cycles`, `--core`, `--fps-cap`), and with
-`--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands. Of these,
-the report has the ones that you, the profile or the almanac chose, and
-says that the game ran with the defaults besides ([a setting's value, its
-default, or nothing](#a-settings-value-its-default-or-nothing)). A CD
-drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
+[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a game
+plays, as *Report settings to Almanac* in the settings window does, without
+starting the emulator. `PROGRAM` is the file that players start: the almanac
+knows the game and its version by its name, size and checksums. It is a file
+on the host, or, where the host has no file of that path, a full DOS path on
+a drive the game starts with, such as `D:\GAME.EXE` on a CD image: the
+profile's drives, and the others as the machine has them, C: from `-d`, else
+the configuration, else the current folder. Rust-DOS reads that one from the
+drive as the game would, from an ISO, CUE, CHD or disk image too, with the
+changes the game made in its saves folder, and writes nothing to the drive.
+Without `PROGRAM`, the report is of the program that `[launch]`'s `game`
+starts. The settings sent are the ones Rust-DOS would start the game with:
+the configuration file's (or `--config`'s), the options given before
+`report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
+game profile's over them. As from the settings window, only the machine's
+settings, the profile's own [gamepad mapping](#gamepad-mappings) and, with
+`--speed-range`, the two speeds go: no drives, paths or commands. `report`
+prints the mapping that it sends. One in a profile that came with its game
+isn't sent, nor one that the almanac would refuse, which `report` tells you.
+Of the settings, the report has the ones that you, the profile or the
+almanac chose, and says that the game ran with the defaults besides ([a
+setting's value, its default, or
+nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
+unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
@@ -6952,7 +7017,9 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--year YEAR`, `--publisher TEXT` | For a game the almanac has no year or publisher of (default: the profile's) |
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
-| `--dry-run` | Print the game the report would go to and its settings, and send nothing |
+| `--no-gamepad` | Leave the profile's gamepad mapping out |
+| `--speed-range` | Send the two speeds of `cycles=auto 10000-60000`: you played the game at both, it was worth playing at the first and ran as it should at the second. Without it the report says `cycles=auto` |
+| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping and its speed range, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes
@@ -7149,19 +7216,77 @@ rust-dos make-config exo-layout --all --dry-run "D:\Collection\DOS\!dos"
 rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
 ```
 
+## What Rust-DOS sends
+
+Nothing that Rust-DOS does online is needed to run a game. Each request
+runs on a thread of its own with a time limit, so without a connection it
+goes on as it would with one.
+
+| What | To | When | What is sent |
+|---|---|---|---|
+| The check for a newer version (`version_check`) | rust-dos.com | At each start, once you have agreed | The name and version of Rust-DOS, and the time |
+| Almanac lookups (`almanac`) | almanac.rust-dos.com | As a game starts, once you have agreed | The program file's name, size and checksums, then a request for the game's settings |
+| [RetroAchievements](#retroachievements) | retroachievements.org | After you have logged in, and with a login that is kept at each start | Your login, the game's checksum, what you unlock, your leaderboard entries, and what you are doing in the game, every two minutes |
+| A [LAN room](#playing-over-a-lan) or a network that your configuration names | Your network, or the relay you named | As Rust-DOS or the game starts | The game's network traffic, and your player's name |
+| The phone book's list of boards, and the list of 3D scenes | rust-dos.com | When you ask for the list in the settings window | Nothing more |
+| Downloads: 3D scenes, the AWE32's and Sound Canvas's ROMs, 3dfx's GLIDE2X.OVL | The address that the window shows, or GitHub or archive.org | When you start the download in the settings window | Nothing more |
+| *Fetch settings from Almanac* and *Report settings to Almanac*, installing a game from its CD images in the settings window, and the commands `make-config` and `report` | almanac.rust-dos.com | When you use them | As for lookups, the game's name to search for, or the report |
+
+Like any request, these show the server your internet address, and most
+have the version of Rust-DOS with them. What a program in the emulated
+machine sends over its modem or network card is the program's own.
+
+Rust-DOS starts the first two by itself, so it asks you first. A window
+asks at the first start, with a line for each that you can switch off, and
+Esc asks another time. Your answer is written into your own configuration
+file as `version_check` and `almanac`, where you can change it, as on the
+settings window's Emulator page. A line that you wrote there yourself is an
+answer too. If you have no such file, or it can't be written, the answer is
+in the file `asked` in your configuration folder.
+
+Another configuration file, such as one that came with a game or one that
+`--config` names, can switch the two off for its runs. A line in it that
+switches one on is no answer: Rust-DOS asks you once, and your answer holds
+whichever file you start with. So if you always start with `--config` and a
+file of your own, you are asked once too, even if that file has both lines.
+
+The libretro core looks games up too, but doesn't check for a newer
+version. It asks with the first game that would be looked up, as its
+[README](libretro/README.md#settings-from-the-almanac) says.
+
+You are only asked about what would be sent. A setting that is off has no
+line, nor has the almanac while a game starts, or your configuration has,
+[known-good settings](#known-good-settings) that still match. You are asked
+about it with the first game that would be looked up. Deterministic mode,
+`--hidden`, `--input-script`, `--record-input` and the debug server don't
+ask, and send nothing that you haven't agreed to. A copy [shipped with a
+game](#shipping-rust-dos-with-a-game) never asks.
+
+The version check waits at most a second at startup, and a failure only
+goes to the console. A lookup waits at most three seconds as the game
+starts, and a failure only goes to the log.
+
 ## Shipping Rust-DOS with a game
 
 A store or an installer that ships Rust-DOS with a game, and keeps it at
 the version it tested, sets it up like this:
 
 * Ship one configuration file for the machine, `rust-dos.conf`, next to the
-  executable or passed with `--config FILE`. Put `version_check=never` and
-  `almanac=never` in its `[emulator]` section: Rust-DOS then never asks
-  rust-dos.com for a newer version or says there is one, never looks a
-  game's settings up in almanac.rust-dos.com, and both settings are left
-  out of the settings window. `version_check` has to be in this file: a
-  game profile's settings apply only when the game launches, after the
-  check would have started.
+  executable or passed with `--config FILE`, with these lines:
+
+  ```ini
+  [emulator]
+  version_check=never
+  almanac=never
+  ```
+
+  Your players then never see a question from Rust-DOS itself, and nothing
+  is sent: it doesn't ask rust-dos.com for a newer version or say there is
+  one, and doesn't look a game's settings up in almanac.rust-dos.com. Both
+  settings are left out of the settings window. The lines have to be in
+  this file, as a game profile's settings are for its game alone. A file
+  with only one of them asks nothing either, and what it doesn't set is
+  off.
 * Put each way of starting the game (the game, its setup program, a
   network game) in a [game profile](#game-profiles) in the `games` folder
   beside that file, and give each its own shortcut:
@@ -7171,16 +7296,5 @@ the version it tested, sets it up like this:
   relative to the `games` folder on the same volume. Otherwise check
   for absolute paths and make them relative before shipping it.
 
-Rust-DOS needs no internet connection. Nothing it does online is needed
-to run a game, and each request runs on a thread of its own with a time
-limit, so without a connection it goes on as it would with one:
-
-* The version check (off with `never`) waits at most a second at
-  startup, and a failure only goes to the console.
-* The sound ROM, Glide overlay and VR scene downloads, and the modem
-  phonebook's list of boards, are asked for only from the settings
-  window, and say there when they fail.
-* RetroAchievements asks the site only for a player who has logged in
-  (a saved login logs in again at startup), on its own thread.
-* Looking a game up in the almanac (off with `almanac=never`) waits at most
-  three seconds as the game starts, and a failure only goes to the log.
+Rust-DOS needs no internet connection: see [What Rust-DOS
+sends](#what-rust-dos-sends).

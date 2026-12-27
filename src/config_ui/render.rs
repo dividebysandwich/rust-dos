@@ -32,6 +32,10 @@ impl ConfigUi {
         if self.setup.is_some() {
             return self.draw_setup(frame);
         }
+        if self.consent_box.is_some() {
+            self.layer = None;
+            return self.draw_consent_box(frame);
+        }
         if self.glide_box.is_some() {
             self.layer = None;
             return self.draw_glide_box(frame);

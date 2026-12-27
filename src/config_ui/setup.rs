@@ -223,7 +223,7 @@ impl ConfigUi {
         let Some(setup) = self.setup.take() else { return };
         self.settings = setup.settings;
         self.settings.choose(&setup.chosen);
-        host.settings_chosen(&setup.chosen);
+        host.settings_chosen(&setup.chosen, &self.settings);
         let _ = host.apply(&self.settings);
         if host.save(&self.settings, &self.inherited()).is_ok() {
             self.inherit.clear();

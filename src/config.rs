@@ -53,12 +53,12 @@ pub(crate) use confine::{
     without_game_keys, without_mounts,
 };
 pub use confine::{
-    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
-    is_inside, needed_drive,
+    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, drives_outside, is_inside, needed_drive,
 };
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
-    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, changed_values, complete_text,
+    DriveChange, Saving, SettingKey, autoexec_lines, change_text, changed_keys, changed_values,
+    complete_text,
     load_autoexec, name_defaults, on_its_line, replace_file, save, save_autoexec, save_gamepad,
     set_keys, update_profile,
     update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
@@ -210,6 +210,9 @@ pub struct Config {
     /// user's own, has to keep to, and with it the game profiles beside it
     /// (`games::keep_profiles_to`).
     pub kept_to: Option<PathBuf>,
+    /// `source` isn't the user's own file (`own_file`): one that `--config`
+    /// names, or that was found in the current folder.
+    pub foreign: bool,
     /// True if `source` was just created from the template.
     pub created: bool,
     /// The registry keys in the `.reg` file beside `source`, with the
@@ -924,6 +927,7 @@ pub fn load(
     config.warnings.extend(left_out.iter().map(|note| format!("{}: {note}", path.display())));
     config.left_out = left_out;
     config.kept_to = kept_to;
+    config.foreign = foreign;
     if foreign && own::given_host_access(&text) == Some(true) {
         let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
         config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));

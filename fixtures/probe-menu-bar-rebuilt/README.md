@@ -30,6 +30,10 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --work WORK --out results-win98se-86box.txt
 ```
 
+The logs of rust-dos are `results-rust-dos-branch.txt` and
+`results-barmore-rust-dos-branch.txt`, from the branch of #5488, and the
+same with `main` in their names, from main before it.
+
 In WM_MENUSELECT's flags (the log is in hexadecimal), 90 is an item of the
 bar with a menu, 8000 is added when the mouse selected it, and FFFF is the
 message at the end.
@@ -86,13 +90,16 @@ message at the end.
 
 ## What rust-dos does otherwise
 
-- It makes these menus 81 pixels wide, and Windows 98 SE 83.
+- The system menu is 127 pixels wide, a pixel lower than on Windows 98 SE,
+  which makes it 144 wide.
 - CreateMenu right after DestroyMenu gives the old handle again, and
   tracking then goes on in the new bar. Made in WM_INITMENUPOPUP, its menu
   opens at the window's corner. On Windows 98 SE no menu opens in the log of
   `barmenu.c`, which does the same.
-- DrawMenuBar in WM_INITMENU measures a changed owner-drawn item again.
 - It doesn't send WM_NEXTMENU.
+- It asks the owner to draw some titles more often: twice each before
+  WM_INITMENU for a new bar drawn by the window, and twice more after an item
+  changed and was drawn.
 - It draws an owner-drawn title selected or unselected once the next menu
   is open, and Windows before the WM_MENUSELECT.
 - WM_MENUSELECT for the system menu's first item has flags 2081h, and
