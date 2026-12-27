@@ -154,7 +154,7 @@ pub trait GpuLink {
     /// The renderer's shader programs made for the registers of a draw:
     /// those there are, those being compiled, and how many were. None
     /// where it has only the common one.
-    fn programs(&self) -> Option<[u64; 3]> {
+    fn programs(&self) -> Option<[u64; 5]> {
         None
     }
 }
@@ -356,10 +356,12 @@ impl Gpu {
     /// `GpuLink::programs`, for `/api/status`.
     pub fn programs(&self) -> serde_json::Value {
         match self.link.as_ref().and_then(|link| link.programs()) {
-            Some([there, compiling, compiled]) => serde_json::json!({
+            Some([there, compiling, compiled, loaded, waited]) => serde_json::json!({
                 "there": there,
                 "compiling": compiling,
                 "compiled": compiled,
+                "loaded": loaded,
+                "waited_ms": waited,
             }),
             None => serde_json::Value::Null,
         }

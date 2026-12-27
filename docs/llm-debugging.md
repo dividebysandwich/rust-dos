@@ -2325,8 +2325,11 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   OpenGL can't give back what it drew (`no_link` below). Elsewhere it
   counts the shaders with a mode's registers compiled in: `there` is how
   many there are, `compiling` how many another thread has yet to finish,
-  and `compiled` how many it has tried since the renderer was set up,
-  those the driver refused included.
+  `compiled` how many it has tried since the renderer was set up, those
+  the driver refused included, and `loaded` how many came finished from
+  an earlier run (`src/render/saved.rs`). `waited_ms` is the time the
+  drawing waited for them in the libretro core, which has no other thread
+  for it.
 - **Drawn twice:** `software_jobs` counts the triangles and fills given
   to the software rasterizer though OpenGL draws them too, by why:
   `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`

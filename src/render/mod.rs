@@ -11,7 +11,8 @@
 //!   picture.
 //! - `context`: which OpenGL the window asks for (`gl_api`) and got.
 //! - `program`: compiling and linking the cards' shaders, and `compiler`:
-//!   a thread that does it beside the drawing.
+//!   a thread that does it beside the drawing. `saved`: finished programs
+//!   kept between starts.
 //! - `readback`: reading a buffer back from the host's OpenGL.
 //! - `Renderer`: what draws the cards' pictures, the setting's values.
 
@@ -27,6 +28,8 @@ pub mod pool;
 pub mod program;
 #[cfg(feature = "voodoo-gl")]
 pub mod readback;
+#[cfg(feature = "voodoo-gl")]
+pub mod saved;
 
 /// What draws the 3D cards' pictures on the host, the 3dfx cards' and
 /// the ToadForce's (`renderer`, and the old `voodoo_renderer` and

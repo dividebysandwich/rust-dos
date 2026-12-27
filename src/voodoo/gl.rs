@@ -18,6 +18,7 @@ use crate::render::compiler::Compiler;
 use crate::render::overlay;
 use crate::render::program::{Program, compile, compile_with};
 use crate::render::readback::{self, Scratch};
+use crate::render::saved::Saved;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
@@ -93,6 +94,16 @@ impl Limits {
             variants_now: std::env::var("RUST_DOS_GL_VARIANTS").is_ok_and(|v| v == "now"),
         }
     }
+}
+
+/// Where the programs made for a draw's registers are kept between
+/// starts (`render::saved`): the frontend's folder, the driver with
+/// rust-dos's version, and the game, if its programs are to be loaded as
+/// the machine starts.
+pub struct Keep<'a> {
+    pub dir: &'a std::path::Path,
+    pub driver: &'a str,
+    pub game: Option<&'a str>,
 }
 
 /// The triangle program's attributes and their places.
@@ -856,7 +867,7 @@ impl GpuLink for SharedGl {
             .is_some_and(|r| r.read_buffer(&self.gl, dest, rows, out))
     }
 
-    fn programs(&self) -> Option<[u64; 3]> {
+    fn programs(&self) -> Option<[u64; 5]> {
         self.renderer.borrow().as_ref()?.programs()
     }
 }
@@ -1046,7 +1057,7 @@ impl VoodooGl {
                 fetch_lines,
                 variants: limits
                     .variants_now
-                    .then(|| Variants::new(glsl, fetch_lines, Where::Here)),
+                    .then(|| Variants::new(gl, glsl, fetch_lines, Where::Here, None)),
                 glsl,
                 limits,
                 pixels,
@@ -1127,17 +1138,40 @@ impl VoodooGl {
         self.variants.is_none() && !self.limits.no_variants
     }
 
-    /// Have the programs for a draw's registers made by `compiler`
-    /// (`gl/variants.rs`), unless the environment says otherwise.
-    pub fn set_compiler(&mut self, compiler: Rc<Compiler>) {
-        if self.wants_compiler() {
-            let place = Where::Beside(compiler);
-            self.variants = Some(Variants::new(self.glsl, self.fetch_lines, place));
+    /// Have the programs for a draw's registers made (`gl/variants.rs`)
+    /// by `compiler`, or with None between two draws, unless the
+    /// environment says otherwise, and keep them as `keep` says. False if
+    /// they ended the runs before, so that none are made.
+    pub fn make_programs(
+        &mut self,
+        gl: &glow::Context,
+        compiler: Option<Rc<Compiler>>,
+        keep: Option<Keep>,
+    ) -> bool {
+        if !self.wants_compiler() {
+            return true;
         }
+        let place = compiler.map_or(Where::Between, Where::Beside);
+        let saved = match keep {
+            Some(Keep { dir, driver, game }) => {
+                let (extension, define) = self.fetch_lines.unwrap_or_default();
+                let text = [TRIANGLE_VERT, TRIANGLE_FRAG, extension, define];
+                let Some(saved) = Saved::open(gl, dir, driver, &text, game) else {
+                    self.limits.no_variants = true;
+                    return false;
+                };
+                Some(saved)
+            }
+            None => None,
+        };
+        let mut variants = Variants::new(gl, self.glsl, self.fetch_lines, place, saved);
+        variants.start(gl);
+        self.variants = Some(variants);
+        true
     }
 
     /// `Variants::counts`, where there are any.
-    pub fn programs(&self) -> Option<[u64; 3]> {
+    pub fn programs(&self) -> Option<[u64; 5]> {
         self.variants.as_ref().map(Variants::counts)
     }
 
@@ -1229,6 +1263,9 @@ impl VoodooGl {
         self.front = recording.front;
         self.run_commands(gl, &recording.commands);
         self.clut = recording.clut;
+        if let Some(variants) = &mut self.variants {
+            variants.frame(gl);
+        }
         changed
     }
 
@@ -3620,6 +3657,7 @@ pub(crate) mod tests {
             (rgba, depth)
         };
         let mut drew = 0;
+        let mut last = Vec::new();
         for n in 0..160 {
             let before = picture(&common);
             let mut word = || noise() << 16 | noise();
@@ -3707,12 +3745,67 @@ pub(crate) mod tests {
             let depths = one.1.iter().zip(&other.1).filter(|(a, b)| a != b).count();
             let colours = differ(&one.0, &other.0);
             assert_eq!((colours, depths), (0, 0), "draw {n}: {draw:?}");
-            drew += (one != before) as u32;
+            if one != before {
+                drew += 1;
+                last = vec![draw];
+            }
         }
         assert!(drew > 100, "{drew} of the draws drew");
         assert_eq!(common.programs(), None);
-        let [there, compiling, compiled] = variants.programs().unwrap();
+        let [there, compiling, compiled, ..] = variants.programs().unwrap();
         assert!(there > 100 && compiling == 0 && compiled >= there, "{there}, {compiled}");
+        // A renderer without another context makes the program between two
+        // draws, and the next one starts with it, from its file where the
+        // driver gives it out. Both draw the same as the common program.
+        let dir = std::env::temp_dir();
+        let dir = dir.join(format!("rust-dos-kept-shaders-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let draw = last.as_slice();
+        for run in 0..2 {
+            let limits = Limits::default();
+            let new = || VoodooGl::with_limits(gl, t.glsl, 1, 1, 1, limits).unwrap();
+            let (mut plain, mut kept) = (new(), new());
+            let keep = Keep {
+                dir: &dir,
+                driver: "test",
+                game: Some("GAME"),
+            };
+            assert!(kept.make_programs(gl, None, Some(keep)));
+            let mut draws = 0;
+            for renderer in [&mut plain, &mut kept] {
+                renderer.run_early(gl, &start);
+            }
+            let ready = |kept: &VoodooGl| kept.programs().unwrap()[0] == 1;
+            if run == 0 {
+                assert!(!ready(&kept));
+            }
+            while draws < 20 || !ready(&kept) {
+                for renderer in [&mut plain, &mut kept] {
+                    renderer.run_early(gl, draw);
+                }
+                kept.variants.as_mut().unwrap().frame(gl);
+                draws += 1;
+                assert!(draws < 3000, "no program");
+                if draws > 20 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+            for renderer in [&mut plain, &mut kept] {
+                renderer.run_early(gl, draw);
+            }
+            assert!(picture(&plain) == picture(&kept), "run {run}");
+            let [_, _, compiled, loaded, _] = kept.programs().unwrap();
+            eprintln!("Kept shaders, run {run}: {compiled} compiled, {loaded} loaded");
+            assert_eq!(compiled + loaded, 1);
+            let files = std::fs::read_dir(dir.join("shaders")).unwrap().flatten();
+            let programs = files.filter(|f| f.path().extension().is_some_and(|e| e == "prog"));
+            let programs = programs.count() as u64;
+            // One was written if the driver gives them out, and loaded then.
+            assert!(run == 0 || programs == loaded, "{programs} files");
+            plain.destroy(gl);
+            kept.destroy(gl);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
         // SAFETY: this thread owns the current context.
         assert_eq!(unsafe { gl.get_error() }, glow::NO_ERROR);
         common.destroy(gl);

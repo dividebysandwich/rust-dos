@@ -6,19 +6,26 @@
 //! much. The formulas are the same text, so the pixels are too.
 //!
 //! A new variant is compiled beside the drawing (`render::compiler`), and
-//! the program with uniforms draws until it is ready. Without a second
-//! context there are no variants.
+//! the program with uniforms draws until it is ready. The libretro core
+//! has only the frontend's context, so there the drawing waits while one
+//! is compiled, once: finished programs are kept between starts
+//! (`render::saved`), and those of the game's last run are loaded as the
+//! machine starts. A driver that doesn't give them out compiles them
+//! then, up to a limit (`MOST_COMPILING`).
 
 use super::uniforms::Triangle;
 use super::{TRIANGLE_ATTRIBUTES, TRIANGLE_FRAG, TRIANGLE_VERT};
 use crate::render::compiler::Compiler;
-use crate::render::program::{Program, compile_with};
+use crate::render::program::{Linking, Locations, Program};
+use crate::render::saved::Saved;
+use crate::setup_guard::SetupGuard;
 use crate::video::shader::Glsl;
 use glow::HasContext;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The uniforms compiled in, by name, in a key's order.
 const NAMES: [&str; 11] = [
@@ -50,6 +57,14 @@ const TMODE_READ: u32 = 0x7FFF_F0DF;
 /// Draws with a key before it gets a program: a mode seen for a moment
 /// isn't worth one.
 const DRAWS: u32 = 16;
+
+/// The most time a run spends compiling between two draws, where the
+/// driver doesn't give out finished programs, so that every run has to.
+const MOST_COMPILING: Duration = Duration::from_secs(3);
+
+/// Frames that have to be drawn after a program was made or loaded, for
+/// the driver not to have crashed on it.
+const CALM: u32 = 3;
 
 /// The programs kept. Past that, the one that drew longest ago goes.
 const MOST: usize = 192;
@@ -125,9 +140,18 @@ fn source(key: &Key) -> String {
 /// and what triangle.frag wants defined (`super::fetch`).
 type Fetch = Option<(&'static str, &'static str)>;
 
-fn compile(gl: &glow::Context, glsl: Glsl, key: &Key, fetch: Fetch) -> Result<Program<Triangle>, String> {
+/// What a program is kept by (`Saved`): its key, and whether it is given
+/// the pixel it draws over.
+type Mode = [u32; NAMES.len() + 1];
+
+fn mode(key: &Key, fetch: bool) -> Mode {
+    std::array::from_fn(|i| key.get(i).copied().unwrap_or(fetch as u32))
+}
+
+/// Have the driver compile the program for `key`.
+fn start(gl: &glow::Context, glsl: Glsl, key: &Key, fetch: Fetch) -> Result<Linking, String> {
     let (extension, define) = fetch.unwrap_or(("", ""));
-    let program = compile_with::<Triangle>(
+    Linking::start(
         gl,
         glsl,
         ("", extension),
@@ -135,7 +159,11 @@ fn compile(gl: &glow::Context, glsl: Glsl, key: &Key, fetch: Fetch) -> Result<Pr
         TRIANGLE_VERT,
         &format!("{define}{}", source(key)),
         &TRIANGLE_ATTRIBUTES,
-    )?;
+    )
+}
+
+/// `program`, just linked, with its textures' units.
+fn with_units(gl: &glow::Context, program: Program<Triangle>) -> Program<Triangle> {
     // SAFETY: the context is current on this thread, and the program its.
     unsafe {
         gl.use_program(Some(program.program));
@@ -145,7 +173,28 @@ fn compile(gl: &glow::Context, glsl: Glsl, key: &Key, fetch: Fetch) -> Result<Pr
         }
         gl.use_program(None);
     }
-    Ok(program)
+    program
+}
+
+/// The program `saved` has for `key`, and whether it had one, or a new
+/// one, which it then keeps.
+fn make(
+    gl: &glow::Context,
+    glsl: Glsl,
+    key: &Key,
+    fetch: Fetch,
+    saved: Option<&Saved>,
+) -> (Result<Program<Triangle>, String>, bool) {
+    let mode = mode(key, fetch.is_some());
+    if let Some(program) = saved.and_then(|s| s.load(gl, &mode)) {
+        let uniforms = Triangle::resolve(gl, program);
+        return (Ok(with_units(gl, Program { program, uniforms })), true);
+    }
+    let program = start(gl, glsl, key, fetch).and_then(|l| l.finish(gl));
+    if let (Some(saved), Ok(program)) = (saved, &program) {
+        saved.save(gl, &mode, program.program);
+    }
+    (program.map(|p| with_units(gl, p)), false)
 }
 
 enum State {
@@ -164,9 +213,25 @@ pub(super) enum Where {
     /// On the thread that draws, at the first draw: for the tests.
     Here,
     Beside(Rc<Compiler>),
+    /// On the thread that draws, between two draws, one a frame: the
+    /// frontend has no other context for one.
+    Between,
 }
 
-type Made = (Key, Result<Program<Triangle>, String>);
+struct Made {
+    key: Key,
+    fetch: bool,
+    program: Result<Program<Triangle>, String>,
+    /// It was a kept one.
+    kept: bool,
+}
+
+/// A program the driver compiles on threads of its own.
+struct AtDriver {
+    key: Key,
+    fetch: bool,
+    linking: Linking,
+}
 
 pub(super) struct Variants {
     glsl: Glsl,
@@ -180,8 +245,25 @@ pub(super) struct Variants {
     /// Whether programs are still taken. The thread sends one with this
     /// locked, so none is sent that `delete` wouldn't see.
     open: Arc<Mutex<bool>>,
-    /// Programs compiled, for the debugger.
+    /// Programs compiled, and those loaded, for the debugger.
     compiled: u64,
+    loaded: u64,
+    /// The programs kept between starts.
+    saved: Option<Arc<Saved>>,
+    /// The modes that have a program, for the game's next start: in the
+    /// order they came in, those of its last run first.
+    modes: Vec<Mode>,
+    /// `Where::Between`: whether the driver has threads of its own for
+    /// this, what it is at there, whether this frame has had its program,
+    /// and the time the drawing waited for programs in this run.
+    threads: bool,
+    linking: Vec<AtDriver>,
+    had_one: bool,
+    waited: Duration,
+    /// The mark that programs are made or loaded, and the frames since
+    /// the last one.
+    mark: Option<SetupGuard>,
+    calm: u32,
 }
 
 fn locked(open: &Mutex<bool>) -> MutexGuard<'_, bool> {
@@ -189,7 +271,18 @@ fn locked(open: &Mutex<bool>) -> MutexGuard<'_, bool> {
 }
 
 impl Variants {
-    pub fn new(glsl: Glsl, fetch: Fetch, place: Where) -> Self {
+    pub fn new(
+        gl: &glow::Context,
+        glsl: Glsl,
+        fetch: Fetch,
+        place: Where,
+        saved: Option<Saved>,
+    ) -> Self {
+        let threads = [
+            "GL_KHR_parallel_shader_compile",
+            "GL_ARB_parallel_shader_compile",
+        ];
+        let has = |name: &&str| gl.supported_extensions().contains(*name);
         Self {
             glsl,
             fetch,
@@ -200,14 +293,107 @@ impl Variants {
             made: channel(),
             open: Arc::new(Mutex::new(true)),
             compiled: 0,
+            loaded: 0,
+            saved: saved.map(Arc::new),
+            modes: Vec::new(),
+            // A deterministic run doesn't depend on how long the driver
+            // takes.
+            threads: threads.iter().any(has) && !crate::deterministic::active(),
+            linking: Vec::new(),
+            had_one: false,
+            waited: Duration::ZERO,
+            mark: None,
+            calm: 0,
         }
     }
 
-    /// The programs there are, those being compiled, and how many were.
-    pub fn counts(&self) -> [u64; 3] {
+    /// Get the programs of the game's last run, before it draws: the kept
+    /// ones, and where the driver gives none out, new ones.
+    pub fn start(&mut self, gl: &glow::Context) {
+        let Some(saved) = self.saved.clone() else {
+            return;
+        };
+        self.modes = saved.modes();
+        for mode in self.modes.clone() {
+            let (key, fetch) = mode.split_at(NAMES.len());
+            let Ok(key) = Key::try_from(key) else {
+                continue;
+            };
+            let wanted = saved.has(&mode) || !saved.binaries() && !self.out_of_time();
+            if wanted && (fetch[0] == 0 || self.fetch.is_some()) {
+                self.keys.insert(key, State::Seen(DRAWS));
+                self.had_one = false;
+                let kept = saved.binaries();
+                self.ask(gl, &key, self.fetch.filter(|_| fetch[0] != 0), kept);
+            }
+        }
+        self.had_one = false;
+    }
+
+    /// Whether the drawing has waited long enough for programs in a run
+    /// that can't keep them.
+    fn out_of_time(&self) -> bool {
+        let kept = self.saved.as_ref().is_some_and(|s| s.binaries());
+        !kept && self.waited >= MOST_COMPILING
+    }
+
+    /// A frame was drawn.
+    pub fn frame(&mut self, gl: &glow::Context) {
+        self.had_one = false;
+        self.take_made(gl);
+        self.calm = self.calm.saturating_add(1);
+        if self.pending == 0 && self.calm > CALM {
+            self.mark = None;
+        }
+    }
+
+    /// Take the programs that are ready.
+    fn take_made(&mut self, gl: &glow::Context) {
+        while self.pending > 0
+            && let Ok(made) = self.made.1.try_recv()
+        {
+            self.take(gl, made);
+        }
+        let mut n = 0;
+        while n < self.linking.len() {
+            if !self.linking[n].linking.done(gl) {
+                n += 1;
+                continue;
+            }
+            let AtDriver {
+                key,
+                fetch,
+                linking,
+            } = self.linking.swap_remove(n);
+            let began = Instant::now();
+            let program = linking.finish(gl);
+            if let (Some(saved), Ok(program)) = (&self.saved, &program) {
+                saved.save(gl, &mode(&key, fetch), program.program);
+            }
+            self.waited += began.elapsed();
+            let made = Made {
+                key,
+                fetch,
+                program: program.map(|p| with_units(gl, p)),
+                kept: false,
+            };
+            self.take(gl, made);
+        }
+    }
+
+    /// The programs there are, those being compiled, how many were, how
+    /// many were loaded, and the milliseconds the drawing waited for
+    /// both.
+    pub fn counts(&self) -> [u64; 5] {
         let ready = |s: &&State| matches!(s, State::Ready(..));
         let there = self.keys.values().filter(ready).count();
-        [there as u64, self.pending as u64, self.compiled]
+        [
+            there as u64,
+            self.pending as u64,
+            self.compiled,
+            self.loaded,
+            self.waited.as_millis() as u64,
+        ]
     }
 
     /// A draw with `key`: ask for its program if it is time, and whether
@@ -215,10 +401,8 @@ impl Variants {
     /// over.
     pub fn draw(&mut self, gl: &glow::Context, key: &Key, fetch: bool) -> bool {
         self.draws += 1;
-        while self.pending > 0
-            && let Ok(made) = self.made.1.try_recv()
-        {
-            self.take(gl, made);
+        if self.pending > 0 {
+            self.take_made(gl);
         }
         if self.keys.len() > KEYS {
             self.keys.retain(|_, s| !matches!(s, State::Seen(_)));
@@ -236,16 +420,75 @@ impl Variants {
             }
         };
         let fetch = self.fetch.filter(|_| fetch);
+        let kept = || {
+            let saved = self.saved.as_ref();
+            saved.is_some_and(|s| s.has(&mode(key, fetch.is_some())))
+        };
+        // A kept program is looked for once.
+        let kept = seen == 1 && kept();
+        if matches!(self.place, Where::Here) || seen >= DRAWS || kept {
+            self.ask(gl, key, fetch, kept);
+        }
+        matches!(self.keys.get(key), Some(State::Ready(..)))
+    }
+
+    /// Get the program for `key`, whose state is `State::Seen`, at once
+    /// or some time later. `saved` has it if `kept`.
+    fn ask(&mut self, gl: &glow::Context, key: &Key, fetch: Fetch, kept: bool) {
+        if matches!(self.place, Where::Between) && !kept {
+            if self.out_of_time() {
+                self.keys.insert(*key, State::Failed);
+                return;
+            }
+            if self.had_one {
+                return;
+            }
+            self.had_one = true;
+        }
+        if self.mark.is_none() {
+            self.mark = self.saved.as_ref().and_then(|s| s.mark());
+        }
+        self.calm = 0;
+        let saved = self.saved.clone();
         match &self.place {
             Where::Here => {
-                let program = compile(gl, self.glsl, key, fetch);
+                let (program, kept) = make(gl, self.glsl, key, fetch, saved.as_deref());
                 self.pending += 1;
-                self.take(gl, (*key, program));
+                let (key, fetch) = (*key, fetch.is_some());
+                let made = Made {
+                    key,
+                    fetch,
+                    program,
+                    kept,
+                };
+                self.take(gl, made);
+            }
+            Where::Between => {
+                let began = Instant::now();
+                let started = (self.threads && !kept).then(|| start(gl, self.glsl, key, fetch));
+                self.pending += 1;
+                if let Some(Ok(linking)) = started {
+                    self.keys.insert(*key, State::Asked);
+                    self.linking.push(AtDriver {
+                        key: *key,
+                        fetch: fetch.is_some(),
+                        linking,
+                    });
+                    self.waited += began.elapsed();
+                } else {
+                    let (program, kept) = make(gl, self.glsl, key, fetch, saved.as_deref());
+                    self.waited += began.elapsed();
+                    let (key, fetch) = (*key, fetch.is_some());
+                    let made = Made {
+                        key,
+                        fetch,
+                        program,
+                        kept,
+                    };
+                    self.take(gl, made);
+                }
             }
             Where::Beside(compiler) => {
-                if seen < DRAWS {
-                    return false;
-                }
                 let (key, made) = (*key, self.made.0.clone());
                 let open = Arc::clone(&self.open);
                 let asked = compiler.run(move |gl, glsl| {
@@ -253,14 +496,20 @@ impl Variants {
                     if !*locked(&open) {
                         return;
                     }
-                    let program = compile(gl, glsl, &key, fetch);
+                    let (program, kept) = make(gl, glsl, &key, fetch, saved.as_deref());
                     // SAFETY: the thread's context is current. The other
                     // context may use the program once this has finished.
                     unsafe { gl.finish() };
                     // The renderer takes it, or is gone.
                     let taken = locked(&open);
                     let back = if *taken {
-                        made.send((key, program)).err().map(|back| back.0.1)
+                        let done = Made {
+                            key,
+                            fetch: fetch.is_some(),
+                            program,
+                            kept,
+                        };
+                        made.send(done).err().map(|back| back.0.program)
                     } else {
                         Some(program)
                     };
@@ -271,10 +520,10 @@ impl Variants {
                 });
                 if !asked {
                     // The thread has ended, and none is made any more.
-                    *state = State::Failed;
-                    return false;
+                    self.keys.insert(key, State::Failed);
+                    return;
                 }
-                *state = State::Asked;
+                self.keys.insert(key, State::Asked);
                 self.pending += 1;
                 // A deterministic run doesn't depend on how long the
                 // driver takes.
@@ -285,7 +534,6 @@ impl Variants {
                 }
             }
         }
-        matches!(self.keys.get(key), Some(State::Ready(..)))
     }
 
     /// The program for `key`, if it is ready.
@@ -296,9 +544,17 @@ impl Variants {
         }
     }
 
-    fn take(&mut self, gl: &glow::Context, (key, program): Made) {
+    fn take(&mut self, gl: &glow::Context, made: Made) {
+        let Made {
+            key,
+            fetch,
+            program,
+            kept,
+        } = made;
         self.pending -= 1;
-        self.compiled += 1;
+        self.compiled += !kept as u64;
+        self.loaded += kept as u64;
+        self.calm = 0;
         let state = match program {
             Ok(program) => State::Ready(Box::new(program), self.draws),
             Err(e) => {
@@ -308,6 +564,13 @@ impl Variants {
                 State::Failed
             }
         };
+        if let (Some(saved), State::Ready(..)) = (&self.saved, &state) {
+            let mode = mode(&key, fetch);
+            if !self.modes.contains(&mode) {
+                self.modes.push(mode);
+                saved.set_modes(&self.modes);
+            }
+        }
         self.keys.insert(key, state);
         let ready = self.keys.iter().filter_map(|(k, s)| match s {
             State::Ready(_, last) => Some((*last, *k)),
@@ -326,11 +589,17 @@ impl Variants {
     pub fn delete(self, gl: &glow::Context) {
         // The thread deletes the one it is at and leaves out the others.
         *locked(&self.open) = false;
-        while let Ok((_, program)) = self.made.1.try_recv() {
+        while let Ok(Made { program, .. }) = self.made.1.try_recv() {
             if let Ok(program) = program {
                 // SAFETY: as in `take`.
                 unsafe { gl.delete_program(program.program) };
             }
+        }
+        for at in self.linking {
+            at.linking.delete(gl);
+        }
+        if let Some(saved) = &self.saved {
+            saved.went_well();
         }
         for state in self.keys.into_values() {
             if let State::Ready(program, _) = state {
