@@ -5466,6 +5466,28 @@ mod tests {
         }
     }
 
+    /// The same device, with an estimate that is off by far. Where it reads
+    /// 3,500, the speed goes there, and is near the 11,900 that fit within 20
+    /// s. Where it reads 22,000, the pace takes it there within 10 s.
+    #[test]
+    fn an_estimate_off_by_far_costs_a_late_game_seconds() {
+        for (host_max, within) in [(3_500, 40), (22_000, 20)] {
+            let mut auto = AutoSpeed::new(3000, None);
+            auto.set_in_frontend();
+            let mut speed = PROTECTED_LEAST;
+            let mut ran = Vec::new();
+            for _ in 0..120 {
+                let pace = (16.95 / (10.7 + 10.5 * speed as f64 / 20_000.0)).min(1.0);
+                speed = auto.decide(speed, &Measurement { pace, ..plays(0) }, true, host_max);
+                ran.push((speed, pace));
+            }
+            let near = ran.iter().position(|(s, _)| (10_500..=13_000).contains(s));
+            assert!(near.is_some_and(|i| i <= within), "{host_max}: {near:?} {ran:?}");
+            let late = ran[within..].iter().filter(|(_, pace)| *pace < 0.97).count();
+            assert!(late <= 12, "{host_max}: {late} {ran:?}");
+        }
+    }
+
     /// With run-ahead, RetroArch loads a state before each frame: the search
     /// starts over each time, and the speed stays.
     #[test]
