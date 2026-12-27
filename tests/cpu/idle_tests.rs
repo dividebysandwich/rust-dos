@@ -172,10 +172,13 @@ fn a_dos_input_status_poll_is_skipped() {
 /// to the loop: the handler runs in translated code meanwhile. With
 /// `apart`, the handler runs in another segment than the loop. Returns the
 /// part of the time that was skipped, with the handler's loop run `passes`
-/// times each `ticks` of the timer (0: 65536).
-fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32) -> f64 {
+/// times each `ticks` of the timer (0: 65536). With `left`, the loop's
+/// first block is left at its first jump in every pass, for the block that
+/// reads the count.
+fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32, left: bool) -> f64 {
     let code = assemble(|a| {
-        let [mut start, mut work, mut wait] = std::array::from_fn(|_| a.create_label());
+        let [mut start, mut work, mut wait, mut check, mut done] =
+            std::array::from_fn(|_| a.create_label());
         // The call's return address is the handler's, which follows it.
         a.call(start)?;
         a.push(ax)?;
@@ -215,9 +218,23 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32) -
         a.mov(al, ticks >> 8)?;
         a.out(0x40, al)?;
         a.sti()?;
-        a.set_label(&mut wait)?;
+        if left {
+            a.jmp(wait)?;
+        }
+        a.set_label(&mut check)?;
         a.cmp(word_ptr(DATA), 0xF000)?;
-        a.jne(wait)?;
+        a.je(done)?;
+        a.set_label(&mut wait)?;
+        if left {
+            // (BX is 0.)
+            a.or(bx, bx)?;
+            a.je(check)?;
+            for _ in 0..12 {
+                a.inc(dx)?;
+            }
+        }
+        a.jmp(check)?;
+        a.set_label(&mut done)?;
         a.mov(ax, 0x4C00)?;
         a.int(0x21)
     });
@@ -231,8 +248,8 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32) -
     assert!(stats.skipped > a.executed / 2, "the wait is skipped: {stats:?}");
     let skipped = stats.skipped as f64 / a.executed as f64;
     if rust_dos::dynrec::AVAILABLE && passes > 1000 {
-        let interpreted = b.executed - b.dynrec.stats().executed;
-        let of = b.executed;
+        let of = b.executed - stats.skipped;
+        let interpreted = of - b.dynrec.stats().executed;
         assert!(interpreted < of / 4, "{interpreted} of {of} interpreted: {stats:?}");
     }
     skipped
@@ -240,21 +257,24 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32) -
 
 #[test]
 fn an_interrupt_handler_runs_translated_on_the_way_to_the_loop() {
-    a_handler_runs_translated("handler", false, 2000, 0);
+    a_handler_runs_translated("handler", false, 2000, 0, false);
 }
 
 #[test]
 fn an_interrupt_handler_in_another_segment_runs_translated_on_the_way_to_the_loop() {
-    a_handler_runs_translated("handler_apart", true, 2000, 0);
+    a_handler_runs_translated("handler_apart", true, 2000, 0, false);
 }
 
 /// With a timer event every 600 instructions, a handler that returned into
-/// the loop unseen would leave the loop running for a good part of each.
+/// the loop unseen would leave the loop running for a good part of each,
+/// and so would a loop whose blocks could run past its head.
 #[test]
 fn a_loop_is_met_as_soon_as_a_short_handler_returns_to_it() {
-    for (test, apart) in [("short", false), ("short_apart", true)] {
-        let skipped = a_handler_runs_translated(test, apart, 20, 239);
-        assert!(skipped > 0.7, "{skipped} skipped, apart: {apart}");
+    for (test, apart, left) in
+        [("short", false, false), ("short_apart", true, false), ("short_left", false, true)]
+    {
+        let skipped = a_handler_runs_translated(test, apart, 20, 239, left);
+        assert!(skipped > 0.7, "{skipped} skipped in {test}");
     }
 }
 

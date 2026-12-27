@@ -395,11 +395,11 @@ impl DynState {
         self.run_to(cpu, at, single, None)
     }
 
-    /// `run`, coming back after a block or a few, for a program on its way
-    /// to a loop's head that the idle skip waits for
-    /// (`Observe::head_ahead`): `head` is the head's EIP, where it is in
-    /// this segment. A block that has the head's instruction in it is left
-    /// to the interpreter.
+    /// `run`, coming back after a block, or a few where the head can't be,
+    /// for a program on its way to a loop's head that the idle skip waits
+    /// for (`Observe::head_ahead`): `head` is the head's EIP, where it is
+    /// in this segment. A block that has the head's instruction in it is
+    /// left to the interpreter.
     #[cfg(dynrec)]
     pub(crate) fn run_ahead(&mut self, cpu: &mut Cpu, at: &At, head: Option<u32>) -> Run {
         self.run_to(cpu, at, false, Some(head))
@@ -509,6 +509,8 @@ mod engine {
     struct Block {
         key: Key,
         code: *const u8,
+        /// `Code::fits`.
+        fits: usize,
         /// Bytes of the code.
         len: usize,
         /// Its cold part (see `codemem`), and that part's bytes.
@@ -986,6 +988,7 @@ mod engine {
             let block = Block {
                 key,
                 code: base,
+                fits: code.fits,
                 len: hot_len,
                 cold,
                 cold_len,
@@ -1232,20 +1235,27 @@ mod engine {
                 self.link_guarded(p, index, cpu, at);
             }
             if let Some(head) = ahead {
+                let block = self.blocks[index as usize].as_ref().unwrap();
                 // SAFETY: owned by the block, which is live.
-                let data = unsafe { self.blocks[index as usize].as_ref().unwrap().data.as_ref() };
-                if head.is_some_and(|head| head.wrapping_sub(data.eip) < data.len) {
-                    return Run::Interpret;
-                }
+                let data = unsafe { block.data.as_ref() };
                 // The blocks check their count against the deadline as they
                 // are entered, so those linked after this one that would go
-                // past it come back. A block that fits all the same, as
-                // this one left early, may pass the head: the loop is met
-                // at its next pass then. A far transfer comes back too
-                // (`far_goes_on`), so an interrupt's handler in another
-                // segment doesn't return into the loop unseen.
-                let count = data.count() as u64;
-                cpu.bus.clock.stop_after(if head.is_some() { count } else { count.max(AHEAD_RUN) });
+                // past a stop come back.
+                match head {
+                    Some(head) if head.wrapping_sub(data.eip) < data.len => return Run::Interpret,
+                    // The head may be in any block after this one: this one
+                    // is entered past its check, and none after it runs.
+                    // (With the deadline too near for it, it stops itself.)
+                    Some(_) if cpu.bus.clock.icount + data.count() as u64 <= cpu.bus.clock.deadline => {
+                        cpu.bus.clock.stop_after(0);
+                        code = code.wrapping_add(block.fits);
+                    }
+                    Some(_) => {}
+                    // The code in another segment comes back after a far
+                    // transfer (`far_goes_on`), so an interrupt's handler
+                    // there doesn't return into the loop unseen.
+                    None => cpu.bus.clock.stop_after(AHEAD_RUN.max(data.count() as u64)),
+                }
             }
 
             // A block that stops before its first instruction (the timer
@@ -1381,7 +1391,7 @@ mod engine {
                     EXIT_DEADLINE | EXIT_LIMIT => {
                         // (Its links don't set EIP on ARM64.)
                         cpu.set_eip(data.eip);
-                        if kind == EXIT_DEADLINE {
+                        if kind == EXIT_DEADLINE && !cpu.bus.clock.stops() {
                             stats.deadline += 1;
                             self.stepping_to = Some(cpu.bus.clock.deadline);
                         }
