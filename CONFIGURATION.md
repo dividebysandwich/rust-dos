@@ -7183,11 +7183,11 @@ goes on as it would with one.
 |---|---|---|---|
 | The check for a newer version (`version_check`) | rust-dos.com | At each start, once you have agreed | The name and version of Rust-DOS, and the time |
 | Almanac lookups (`almanac`) | almanac.rust-dos.com | As a game starts, once you have agreed | The program file's name, size and checksums, then a request for the game's settings |
-| [RetroAchievements](#retroachievements) | retroachievements.org | After you have logged in, and with a login that is kept at each start | Your login, the game's checksum, and what you unlock |
+| [RetroAchievements](#retroachievements) | retroachievements.org | After you have logged in, and with a login that is kept at each start | Your login, the game's checksum, what you unlock, your leaderboard entries, and what you are doing in the game, every two minutes |
 | A [LAN room](#playing-over-a-lan) or a network that your configuration names | Your network, or the relay you named | As Rust-DOS or the game starts | The game's network traffic, and your player's name |
 | The phone book's list of boards, and the list of 3D scenes | rust-dos.com | When you ask for the list in the settings window | Nothing more |
 | Downloads: 3D scenes, the AWE32's and Sound Canvas's ROMs, 3dfx's GLIDE2X.OVL | The address that the window shows, or GitHub or archive.org | When you start the download in the settings window | Nothing more |
-| *Fetch settings from Almanac* and *Report settings to Almanac* | almanac.rust-dos.com | When you use them | As for lookups, or the report that the window shows |
+| *Fetch settings from Almanac* and *Report settings to Almanac*, installing a game from its CD images in the settings window, and the commands `make-config` and `report` | almanac.rust-dos.com | When you use them | As for lookups, the game's name to search for, or the report |
 
 Like any request, these show the server your internet address, and most
 have the version of Rust-DOS with them. What a program in the emulated
@@ -7195,12 +7195,18 @@ machine sends over its modem or network card is the program's own.
 
 Rust-DOS starts the first two by itself, so it asks you first. A window
 asks at the first start, with a line for each that you can switch off, and
-Esc asks another time. Your answer is written into your configuration file
-as `version_check` and `almanac`, where you can change it, as on the
-settings window's Emulator page. A line that you wrote yourself is an
-answer too. Without a configuration file of your own, or with one that came
-with a game, the answer is in the file `asked` in your configuration
-folder. The libretro core looks games up too, but doesn't check for a newer
+Esc asks another time. Your answer is written into your own configuration
+file as `version_check` and `almanac`, where you can change it, as on the
+settings window's Emulator page. A line that you wrote there yourself is an
+answer too. If you have no such file, or it can't be written, the answer is
+in the file `asked` in your configuration folder.
+
+Another configuration file, such as one that came with a game or one that
+`--config` names, can switch the two off for its runs. A line in it that
+switches one on is no answer: Rust-DOS asks you once, and your answer holds
+whichever file you start with.
+
+The libretro core looks games up too, but doesn't check for a newer
 version. It asks with the first game that would be looked up, as its
 [README](libretro/README.md#settings-from-the-almanac) says.
 

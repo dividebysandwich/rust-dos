@@ -129,14 +129,12 @@ impl Machine {
     }
 
     /// Keep the player's word on lookups: in rust-dos.conf, if it is their
-    /// own, else where `consent` keeps it, with the settings `below`.
+    /// own and there, else in `asked` in the core's folder.
     pub fn keep_consent(
         &mut self,
         answer: consent::Answer,
-        consent: &Consent,
-        below: &Settings,
+        consent: &mut Consent,
     ) -> Result<(), String> {
-        let before = self.saved.clone();
         answer.apply(&mut self.settings);
         answer.apply(&mut self.saved);
         // It is no change of the game's for its profile.
@@ -145,15 +143,11 @@ impl Machine {
                 answer.apply(settings);
             }
         }
-        let path = self.base.file.clone();
-        if !self.own_base || !fs::is_file(&path) {
-            return consent.keep(below);
+        let kept = consent.keep(answer);
+        if let Ok(text) = fs::read_to_string(&self.base.file) {
+            self.base.text = text;
         }
-        let home = content::home();
-        let saving = config::Saving::Changes;
-        config::save(&path, &before, &self.saved, &[], home.as_deref(), saving)?;
-        self.base.text = fs::read_to_string(&path).unwrap_or_default();
-        Ok(())
+        kept
     }
 
     /// Keep in the content's profile which program its game ran, if the

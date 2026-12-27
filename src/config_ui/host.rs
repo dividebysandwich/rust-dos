@@ -26,10 +26,11 @@ pub trait Host {
     /// settings to the profile of the game playing, whose lines for
     /// `inherit` go: the configuration's values hold for them again.
     fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
-    /// The player set the settings `keys` in the window. While a program
-    /// plays with the almanac's settings, saving leaves those out, but for
-    /// what the player chose (`almanac::Run`).
-    fn settings_chosen(&mut self, _keys: &[SettingKey]) {}
+    /// The player set the settings `keys` in the window, which has them as
+    /// in `settings`. While a program plays with the almanac's settings,
+    /// saving leaves those out, but for what the player chose
+    /// (`almanac::Run`).
+    fn settings_chosen(&mut self, _keys: &[SettingKey], _settings: &Settings) {}
     /// While a game plays, the next save names the settings `keys` in its
     /// profile, with `default` where they are at it.
     fn name_in_profile(&mut self, _keys: &[SettingKey]) {}

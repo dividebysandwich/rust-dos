@@ -88,9 +88,14 @@ pub(crate) struct AutoApply {
 
 /// Whether this run asks the almanac: not one that a script drives or
 /// nobody watches, where the question would stop the machine for good, but
-/// for a test with an almanac of its own.
+/// for a test with an almanac of its own. Until a player who wants to be
+/// asked another time has agreed, no request goes out
+/// (`MainHost::may_look_up`), and programs play with what the almanac gave
+/// them before.
 fn asks_here(host: &MainHost) -> bool {
-    host.deterministic.is_none() && (own_almanac() || watched(host.args)) && host.may_look_up()
+    host.deterministic.is_none()
+        && (own_almanac() || watched(host.args))
+        && (host.may_look_up() || host.consent.is_later())
 }
 
 /// Whether the environment names an almanac of a test's own.
@@ -100,7 +105,7 @@ pub(crate) fn own_almanac() -> bool {
 
 /// Whether somebody watches the run, who could answer a question.
 pub(crate) fn watched(args: &crate::args::Args) -> bool {
-    let driver = std::env::var("SDL_VIDEO_DRIVER").unwrap_or_default();
+    let driver = crate::crash_dialog::asked_driver();
     let server = args.debug_server.is_some();
     let watched = crate::crash_dialog::wanted(args.hidden, &driver, server);
     let scripted = args.input_script.is_some() || args.record_input.is_some();
@@ -121,7 +126,7 @@ pub(crate) struct LookUp {
 /// Whether the start of `launch` is to ask the almanac: with `almanac=ask`,
 /// unless `lookup::profile_waits` says that it needs none.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
-    if host.settings.almanac != Setting::Ask || !asks_here(host) {
+    if host.settings.almanac != Setting::Ask || !asks_here(host) || !host.may_look_up() {
         return None;
     }
     let note = Note::of_profile(&launch.text);
@@ -211,6 +216,11 @@ impl AutoApply {
                 .asking
                 .as_ref()
                 .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        // What waits, waits on while the player is asked whether it may be
+        // looked up.
+        if host.consent.asking {
+            return None;
+        }
 
         if let Some(before) = self.applied
             && !window_open
@@ -317,6 +327,8 @@ impl AutoApply {
         } else if host.lookup_open() {
             // It waits on, and is here again after the answer.
             self.waits_for_consent = true;
+        } else if !host.may_look_up() {
+            host.cpu.almanac.answer = Some("not looked up".to_string());
         } else {
             asking.answer = lookup::ask(HashMap::new(), move || Ok(file));
             self.asking = Some(asking);

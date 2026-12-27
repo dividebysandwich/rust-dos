@@ -18,7 +18,7 @@ use crate::mount::MountSpec;
 use crate::timer::{self, CpuSpeed};
 use crate::{capture, config, config_ui, disk, games, keyboard, video};
 use rust_dos::achievements::Achievements;
-use rust_dos::consent::{Consent, Question, Request};
+use rust_dos::consent::{Answer, Consent, Question, Request};
 use rust_dos::games::{ActiveGame, GameEntry, NewGame};
 use rust_dos::hardware::Hardware;
 use rust_dos::savestate::{self, slots};
@@ -211,10 +211,10 @@ impl MainHost<'_, '_> {
     }
 
     /// Whether a game can be looked up in this run, if only after a
-    /// question. What the player agreed to is in the settings below any
-    /// game's: a profile can switch the lookup off, not on.
+    /// question. A game's profile can switch the lookup off, not on: that
+    /// the player agreed is in none of the settings (`Consent`).
     pub(crate) fn may_look_up(&self) -> bool {
-        self.consent.possible(&self.saved.settings, Request::Lookups)
+        self.consent.given(self.settings, Request::Lookups) || self.lookup_open()
     }
 
     /// Whether the player has to be asked before a game is looked up.
@@ -241,37 +241,27 @@ impl MainHost<'_, '_> {
         (!question.is_empty()).then_some(question)
     }
 
-    /// The player's `answer`, kept in their configuration file, or beside
-    /// one that came with a game.
-    pub(crate) fn keep_consent(&mut self, answer: rust_dos::consent::Answer) -> Result<(), String> {
+    /// The player's `answer`, for this run and the later ones
+    /// (`Consent::keep`). The settings below a game that plays get it too:
+    /// they come back as it ends, and the next save would write them over
+    /// it, or the answer into the game's profile.
+    pub(crate) fn keep_consent(&mut self, answer: Answer) -> Result<(), String> {
         answer.apply(self.settings);
-        let before = self.saved.settings.clone();
         answer.apply(&mut self.saved.settings);
-        match self.saved.file.clone().filter(|_| !self.saved.foreign) {
-            Some(path) => {
-                let home = rust_dos::hostdirs::home_dir();
-                let now = &self.saved.settings;
-                config::save(&path, &before, now, &[], home.as_deref(), config::Saving::Changes)
+        if let Some(game) = self.game.as_mut() {
+            for settings in [&mut game.base, &mut game.below, &mut game.saved] {
+                answer.apply(settings);
             }
-            None => self.consent.keep(&self.saved.settings),
         }
+        self.consent.keep(answer)
     }
 
-    /// The player wants no game looked up any more: `almanac=off`, kept in
-    /// the configuration file.
+    /// The player wants no game looked up any more.
     pub(crate) fn turn_almanac_off(&mut self) -> Result<(), String> {
-        let off = |s: &mut Settings| {
-            s.almanac = rust_dos::almanac_note::Setting::Off;
-            // Off is the default in a distribution's build, and the
-            // player's own choice from here on.
-            s.choose(&[("emulator", "almanac")]);
-        };
-        off(self.settings);
-        let before = self.saved.settings.clone();
-        off(&mut self.saved.settings);
-        let Some(path) = self.saved.file.clone() else { return Ok(()) };
-        let home = rust_dos::hostdirs::home_dir();
-        config::save(&path, &before, &self.saved.settings, &[], home.as_deref(), config::Saving::Changes)
+        self.keep_consent(Answer {
+            versions: None,
+            lookups: Some(false),
+        })
     }
 
     /// Launch the game `id` from its profile `text` in the folder `dir`:
@@ -1198,14 +1188,15 @@ impl Host for MainHost<'_, '_> {
             }
             return Ok(());
         }
-        save_config(self.cpu, self.saved, settings)
+        save_config(self.cpu, self.saved, settings)?;
+        self.consent.saved()
     }
 
     fn almanac_answer(&mut self, answer: config_ui::AlmanacAnswer) {
         *self.almanac_said = Some(answer);
     }
 
-    fn consent_answer(&mut self, answer: Option<rust_dos::consent::Answer>) {
+    fn consent_answer(&mut self, answer: Option<Answer>) {
         self.consent.said = Some(answer);
     }
 
@@ -1215,9 +1206,13 @@ impl Host for MainHost<'_, '_> {
         }
     }
 
-    fn settings_chosen(&mut self, keys: &[config::SettingKey]) {
+    fn settings_chosen(&mut self, keys: &[config::SettingKey], settings: &Settings) {
         if let Some(run) = &mut self.saved.almanac {
             run.choose(keys);
+        }
+        // While a game plays, they are for its profile.
+        if self.game.is_none() {
+            self.consent.picked(keys, settings);
         }
     }
 

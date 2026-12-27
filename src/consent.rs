@@ -2,13 +2,16 @@
 //! for a newer version at the start (version_check.rs) and the lookup of a
 //! game in the almanac (almanac.rs). Nothing goes out before the player
 //! has agreed once. The window asks (config_ui/consent_box.rs), and the
-//! answer is a setting: `version_check` and `almanac`, in the player's
-//! configuration file. Where there is no such file of their own, it is in
-//! `asked` in Rust-DOS's own folder.
+//! answer is a line of the player's own configuration file
+//! (`config::own_file`), `version_check` or `almanac`, whichever file the
+//! run has its settings from. Where that file isn't there, or can't be
+//! written, the answer is in `asked` in Rust-DOS's own folder.
 //!
-//! A setting that nobody chose is no answer. Of a file that an earlier
-//! Rust-DOS wrote whole, that is every setting at its default
-//! (`Config::as_main`). One that is off needs no question.
+//! Another file, such as one that came with a game, can switch both off
+//! for its runs, but what it switches on is no answer. Nor is a setting
+//! that nobody chose: of a file that an earlier Rust-DOS wrote whole, that
+//! is every setting at its default (`Config::as_main`). One that is off
+//! needs no question.
 
 use std::path::{Path, PathBuf};
 
@@ -16,8 +19,14 @@ use crate::almanac_note::Setting as Almanac;
 use crate::config::{self, SettingKey, Settings};
 use crate::version_check::Setting as Versions;
 
-/// The file with the answers of a player without a configuration file.
+/// The name of `asked_file`.
 const FILE: &str = "asked";
+
+/// The file with the answers that the player's own configuration file
+/// doesn't have.
+pub fn asked_file() -> Option<PathBuf> {
+    config::user_dir().map(|dir| dir.join(FILE))
+}
 
 /// A request that Rust-DOS makes by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,15 +61,26 @@ impl Request {
         }
     }
 
-    /// The player's answer, as the setting.
+    /// The player's answer, as the setting. One that is on already stays as
+    /// it is: `almanac=apply` is on too.
     fn choose(self, on: bool, settings: &mut Settings) {
-        match (self, on) {
-            (Request::Versions, true) => settings.version_check = Versions::On,
-            (Request::Versions, false) => settings.version_check = Versions::Off,
-            (Request::Lookups, true) => settings.almanac = Almanac::Ask,
-            (Request::Lookups, false) => settings.almanac = Almanac::Off,
+        if on != self.is_on(settings) {
+            match self {
+                Request::Versions if on => settings.version_check = Versions::On,
+                Request::Versions => settings.version_check = Versions::Off,
+                Request::Lookups if on => settings.almanac = Almanac::Ask,
+                Request::Lookups => settings.almanac = Almanac::Off,
+            }
         }
         settings.choose(&[self.key()]);
+    }
+
+    /// What `answer` says to it.
+    fn said_in(self, answer: Answer) -> Option<bool> {
+        match self {
+            Request::Versions => answer.versions,
+            Request::Lookups => answer.lookups,
+        }
     }
 }
 
@@ -108,68 +128,149 @@ pub struct Answer {
 }
 
 impl Answer {
+    /// What the lines of a configuration file answer, whose settings are
+    /// `settings`: one at its default, which nobody chose, answers nothing.
+    fn of(settings: &Settings) -> Answer {
+        let said = |request: Request| {
+            let chosen = !settings.follows_default(&[request.key()]);
+            chosen.then(|| request.is_on(settings))
+        };
+        Answer {
+            versions: said(Request::Versions),
+            lookups: said(Request::Lookups),
+        }
+    }
+
+    /// The answers that the file `file` has, if it can be read.
+    fn in_file(file: &Path) -> Answer {
+        let settings = settings_in(file);
+        settings.map(|s| Answer::of(&s)).unwrap_or_default()
+    }
+
+    /// These answers, and those of `other` to what they leave open.
+    fn or(self, other: Answer) -> Answer {
+        Answer {
+            versions: self.versions.or(other.versions),
+            lookups: self.lookups.or(other.lookups),
+        }
+    }
+
+    /// The answers to the settings among `keys`.
+    fn only(self, keys: &[SettingKey]) -> Answer {
+        let named = |request: Request| keys.contains(&request.key());
+        Answer {
+            versions: self.versions.filter(|_| named(Request::Versions)),
+            lookups: self.lookups.filter(|_| named(Request::Lookups)),
+        }
+    }
+
     /// Make these the player's settings.
     pub fn apply(self, settings: &mut Settings) {
-        for (request, on) in [
-            (Request::Versions, self.versions),
-            (Request::Lookups, self.lookups),
-        ] {
-            if let Some(on) = on {
+        for request in Request::ALL {
+            if let Some(on) = request.said_in(self) {
                 request.choose(on, settings);
             }
         }
     }
 }
 
-/// The player's word in this run. The settings it is asked about are those
-/// below any game's profile.
-#[derive(Debug)]
+/// The settings of the configuration file `file`.
+fn settings_in(file: &Path) -> Result<Settings, String> {
+    let bytes =
+        std::fs::read(file).map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
+    let text = crate::dosstr::decode_cp437(&bytes);
+    // Nobody looks at its drives here.
+    let _off = crate::hostfs::keep_off_shares(&[]);
+    let dir = file.parent().unwrap_or(Path::new(""));
+    let config = config::parse(&text, dir, None).as_main("");
+    Ok(Settings::from_config(&config))
+}
+
+/// Write `answer` into the configuration file `file`.
+fn write_into(file: &Path, answer: Answer) -> Result<(), String> {
+    let before = settings_in(file)?;
+    let mut now = before.clone();
+    answer.apply(&mut now);
+    let home = crate::hostdirs::home_dir();
+    let saving = config::Saving::Changes;
+    config::save(file, &before, &now, &[], home.as_deref(), saving)
+}
+
+/// The player's word in this run. The settings that its functions take are
+/// those below any game's profile.
+#[derive(Debug, Default)]
 pub struct Consent {
-    /// Where an answer goes without a configuration file of the player's.
-    file: Option<PathBuf>,
+    /// The player's own configuration file, there or not.
+    own: Option<PathBuf>,
+    /// The run has its settings from that file.
+    uses_own: bool,
+    /// `asked_file`.
+    asked: Option<PathBuf>,
     watched: bool,
+    word: Answer,
+    /// What of the player's word was set in the settings window, and isn't
+    /// saved yet.
+    unsaved: Answer,
     /// The player wants to be asked another time: nothing goes out in this
     /// run.
     later: bool,
+    /// The window shows the question.
+    pub asking: bool,
     /// The window's answer, for the front end: None in it means later.
     pub said: Option<Option<Answer>>,
 }
 
 impl Consent {
-    /// For a run with `settings`, which get the answers kept in the folder
-    /// `dir` unless they are from the player's own file (`own`). What
-    /// another file switches on, such as one that came with a game, isn't
-    /// the player's answer.
-    pub fn new(settings: &mut Settings, own: bool, dir: Option<&Path>, watched: bool) -> Self {
-        let file = dir.filter(|_| !own).map(|dir| dir.join(FILE));
-        if !own {
-            let text = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
-            let kept = config::parse(&text.unwrap_or_default(), Path::new(""), None);
-            for request in Request::ALL {
-                if !request.is_on(settings) {
-                    continue;
+    /// For a run with `settings`, which the player's own file `own` has if
+    /// `uses_own`, and else another file or none. What the player said no
+    /// to is switched off in them. What they agreed to is switched on where
+    /// nobody set it: a distribution's build has both off by default.
+    pub fn new(
+        settings: &mut Settings,
+        own: Option<PathBuf>,
+        uses_own: bool,
+        asked: Option<PathBuf>,
+        watched: bool,
+    ) -> Self {
+        let read = |file: &Option<PathBuf>| file.as_deref().map(Answer::in_file);
+        let in_use = uses_own.then(|| Answer::of(settings));
+        // What the file of a copy that came with a game doesn't set is off,
+        // whatever the player said elsewhere.
+        let word = match shipped(settings) {
+            true => in_use.unwrap_or_default(),
+            false => {
+                let own = in_use.or_else(|| read(&own)).unwrap_or_default();
+                own.or(read(&asked).unwrap_or_default())
+            }
+        };
+        for request in Request::ALL {
+            let on = request.is_on(settings);
+            match request.said_in(word) {
+                Some(false) if on => request.choose(false, settings),
+                Some(true) if !on && settings.follows_default(&[request.key()]) => {
+                    request.choose(true, settings);
                 }
-                let on = match request {
-                    Request::Versions => kept.version_check.map(Versions::is_on),
-                    Request::Lookups => kept.almanac.map(Almanac::is_on),
-                };
-                match on {
-                    Some(on) => request.choose(on, settings),
-                    None => *settings = settings.at_default(&[request.key()], None),
-                }
+                _ => {}
             }
         }
         Consent {
-            file,
+            own,
+            uses_own,
+            asked,
             watched,
-            later: false,
-            said: None,
+            word,
+            ..Consent::default()
         }
+    }
+
+    /// The almanac is a stand-in that a test runs: no player has to agree.
+    pub fn allow_lookups(&mut self) {
+        self.word.lookups = Some(true);
     }
 
     /// Whether the player agreed to `request`.
     pub fn given(&self, settings: &Settings, request: Request) -> bool {
-        request.is_on(settings) && !settings.follows_default(&[request.key()])
+        request.is_on(settings) && request.said_in(self.word) == Some(true)
     }
 
     /// Whether the player is to be asked before `request` goes out.
@@ -177,12 +278,7 @@ impl Consent {
         !self.later
             && may_ask(settings, self.watched)
             && request.is_on(settings)
-            && !self.given(settings, request)
-    }
-
-    /// Whether `request` can go out in this run, if only after a question.
-    pub fn possible(&self, settings: &Settings, request: Request) -> bool {
-        self.given(settings, request) || self.open(settings, request)
+            && request.said_in(self.word).is_none()
     }
 
     /// Of the lines `wanted`, those that are open.
@@ -198,28 +294,64 @@ impl Consent {
         self.later = true;
     }
 
-    /// Keep the answers in `settings` for a player without a configuration
-    /// file of their own.
-    pub fn keep(&self, settings: &Settings) -> Result<(), String> {
-        let Some(file) = &self.file else {
+    /// Whether the player wants to be asked another time.
+    pub fn is_later(&self) -> bool {
+        self.later
+    }
+
+    /// The player's `answer`, for this run and the later ones: in their own
+    /// configuration file, or in `asked`.
+    pub fn keep(&mut self, answer: Answer) -> Result<(), String> {
+        self.word = answer.or(self.word);
+        let Some(own) = self.own.as_deref().filter(|own| own.is_file()) else {
+            return self.keep_apart(answer);
+        };
+        // The error is told in either case: a line that the file has goes
+        // before the one in `asked`.
+        write_into(own, answer).or_else(|e| self.keep_apart(answer).and(Err(e)))
+    }
+
+    /// Write `answer` into `asked`, with the answers that it has.
+    fn keep_apart(&self, answer: Answer) -> Result<(), String> {
+        let Some(file) = &self.asked else {
             return Err("there is no folder to keep the answer in".to_string());
         };
+        let all = answer.or(Answer::in_file(file));
         let mut text =
             String::from("# What you let Rust-DOS ask for on the internet.\n[emulator]\n");
         for request in Request::ALL {
-            let (_, key) = request.key();
-            let value = match request {
-                Request::Versions => settings.version_check.name(),
-                Request::Lookups => settings.almanac.name(),
+            let value = match (request, request.said_in(all)) {
+                (_, None) => continue,
+                (Request::Versions, Some(true)) => Versions::On.name(),
+                (Request::Versions, Some(false)) => Versions::Off.name(),
+                (Request::Lookups, Some(true)) => Almanac::Ask.name(),
+                (Request::Lookups, Some(false)) => Almanac::Off.name(),
             };
-            if !settings.follows_default(&[request.key()]) {
-                text.push_str(&format!("{key}={value}\n"));
-            }
+            let (_, key) = request.key();
+            text.push_str(&format!("{key}={value}\n"));
         }
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         config::replace_file(file, text.as_bytes())
+    }
+
+    /// The player set the settings `keys` in the settings window, which has
+    /// `settings` now: their word on these two, from here on.
+    pub fn picked(&mut self, keys: &[SettingKey], settings: &Settings) {
+        let picked = Answer::of(settings).only(keys);
+        self.word = picked.or(self.word);
+        self.unsaved = picked.or(self.unsaved);
+    }
+
+    /// The settings window's settings were saved to the file that the run
+    /// uses. Of another file than the player's own that is no answer.
+    pub fn saved(&mut self) -> Result<(), String> {
+        let picked = std::mem::take(&mut self.unsaved);
+        if self.uses_own || picked == Answer::default() {
+            return Ok(());
+        }
+        self.keep(picked)
     }
 }
 
@@ -234,7 +366,31 @@ mod tests {
     }
 
     fn own(settings: &mut Settings) -> Consent {
-        Consent::new(settings, true, None, true)
+        Consent::new(settings, None, true, None, true)
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = crate::test_dir::path("consent").join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A start with the settings `text`, from the player's own file in `dir`
+    /// or from another one, and `asked` in the same folder.
+    fn start(dir: &Path, text: &str, uses_own: bool) -> (Settings, Consent) {
+        let mut settings = read(text);
+        let (own, asked) = (dir.join("rust-dos.conf"), dir.join(FILE));
+        let consent = Consent::new(&mut settings, Some(own), uses_own, Some(asked), true);
+        (settings, consent)
+    }
+
+    fn answer(versions: Option<bool>, lookups: Option<bool>) -> Answer {
+        Answer { versions, lookups }
+    }
+
+    fn possible(consent: &Consent, settings: &Settings, request: Request) -> bool {
+        consent.given(settings, request) || consent.open(settings, request)
     }
 
     /// What the player's own file leaves open, and what it lets out.
@@ -265,19 +421,25 @@ mod tests {
     }
 
     /// A copy that came with a game asks nothing and sends nothing that its
-    /// file doesn't switch on, with either `never` alone too.
+    /// file doesn't switch on, with either `never` alone too, and whatever
+    /// the player agreed to elsewhere.
     #[test]
     fn a_shipped_copy_never_asks() {
+        let dir = folder("shipped");
+        let agreed = "[emulator]\nversion_check=true\nalmanac=ask\n";
+        std::fs::write(dir.join(FILE), agreed).unwrap();
         for text in [
             "version_check=never\nalmanac=never\n",
             "version_check=never\n",
             "almanac=never\n",
         ] {
-            let mut settings = read(text);
-            assert!(shipped(&settings) && !may_ask(&settings, true));
-            let consent = own(&mut settings);
-            for request in [Check, Lookups] {
-                assert!(!consent.possible(&settings, request), "{text}: {request:?}");
+            assert!(shipped(&read(text)) && !may_ask(&read(text), true));
+            for uses_own in [true, false] {
+                let (settings, consent) = start(&dir, text, uses_own);
+                for request in [Check, Lookups] {
+                    let sends = possible(&consent, &settings, request);
+                    assert!(!sends, "{text}: {request:?}");
+                }
             }
         }
         assert!(!shipped(&read("version_check=false\nalmanac=off\n")));
@@ -287,18 +449,16 @@ mod tests {
     #[test]
     #[cfg(not(feature = "distro"))]
     fn a_line_left_out_stays_open() {
-        let mut settings = read("");
-        let mut consent = own(&mut settings);
+        let dir = folder("left-out");
+        let (mut settings, mut consent) = start(&dir, "", true);
         let wanted = |versions, lookups| Question { versions, lookups };
         // A game whose configuration is validated.
         let asked = consent.question(&settings, wanted(true, false));
         assert_eq!(asked, wanted(true, false));
-        let said = Answer {
-            versions: Some(false),
-            lookups: None,
-        };
+        let said = answer(Some(false), None);
         said.apply(&mut settings);
-        assert!(!consent.possible(&settings, Check));
+        consent.keep(said).unwrap();
+        assert!(!possible(&consent, &settings, Check));
         // The next game without one.
         assert_eq!(
             consent.question(&settings, wanted(true, true)),
@@ -307,53 +467,106 @@ mod tests {
         assert!(consent.question(&settings, wanted(true, false)).is_empty());
         // Another time: not in this run, and nothing goes out.
         consent.ask_later();
-        assert!(!consent.possible(&settings, Lookups));
-        assert!(own(&mut settings).open(&settings, Lookups));
+        assert!(!possible(&consent, &settings, Lookups));
+        let (settings, consent) = start(&dir, "", true);
+        assert!(consent.open(&settings, Lookups) && !possible(&consent, &settings, Check));
     }
 
     #[test]
     #[cfg(not(feature = "distro"))]
     fn nobody_is_asked_where_nobody_watches() {
         let mut settings = read("");
-        let consent = Consent::new(&mut settings, true, None, false);
-        assert!(!consent.possible(&settings, Check) && !consent.possible(&settings, Lookups));
+        let consent = Consent::new(&mut settings, None, true, None, false);
+        assert!(!possible(&consent, &settings, Check) && !possible(&consent, &settings, Lookups));
         let mut settings = read("version_check=true\n");
-        let consent = Consent::new(&mut settings, true, None, false);
+        let consent = Consent::new(&mut settings, None, true, None, false);
         assert!(consent.given(&settings, Check));
     }
 
-    /// A file that came with a game can switch both off, not on. The answer
-    /// is kept beside it, once.
+    /// A file that came with a game can switch both off, not on, and what
+    /// it switches off is no answer for the runs without it. The player is
+    /// asked once, whichever file the runs use.
     #[test]
     #[cfg(not(feature = "distro"))]
-    fn without_a_file_of_their_own_the_answer_is_kept_apart() {
-        let dir = crate::test_dir::path("consent");
-        let _ = std::fs::remove_file(dir.join(FILE));
-        let start = |text: &str| {
-            let mut settings = read(text);
-            let consent = Consent::new(&mut settings, false, Some(&dir), true);
-            (settings, consent)
-        };
+    fn another_files_lines_are_no_answer() {
+        let dir = folder("another");
         let theirs = "version_check=true\nalmanac=apply\n";
-        let (mut settings, consent) = start(theirs);
+        let (settings, mut consent) = start(&dir, theirs, false);
         assert!(consent.open(&settings, Check) && consent.open(&settings, Lookups));
-        Answer {
-            versions: Some(true),
-            lookups: None,
+        consent.keep(answer(Some(true), None)).unwrap();
+        for (text, uses_own) in [(theirs, false), ("", true)] {
+            let (settings, consent) = start(&dir, text, uses_own);
+            assert!(consent.given(&settings, Check) && consent.open(&settings, Lookups));
         }
-        .apply(&mut settings);
-        consent.keep(&settings).unwrap();
-        let (mut settings, consent) = start(theirs);
-        assert!(consent.given(&settings, Check) && consent.open(&settings, Lookups));
-        Answer {
-            versions: None,
-            lookups: Some(false),
+        let (settings, mut consent) = start(&dir, "version_check=false\n", false);
+        assert!(!possible(&consent, &settings, Check));
+        consent.keep(answer(None, Some(true))).unwrap();
+        let (settings, consent) = start(&dir, theirs, false);
+        assert!(consent.given(&settings, Check) && consent.given(&settings, Lookups));
+        assert_eq!(settings.almanac, Almanac::Apply);
+    }
+
+    /// The player's own file gets the answer, also in a run with another
+    /// one, and its lines go before `asked`.
+    #[test]
+    #[cfg(not(feature = "distro"))]
+    fn the_players_own_file_gets_the_answer() {
+        let dir = folder("own");
+        let file = dir.join("rust-dos.conf");
+        std::fs::write(&file, "# Mine\n[emulator]\ncycles=8000\n").unwrap();
+        let (_, mut consent) = start(&dir, "", false);
+        consent.keep(answer(Some(false), Some(true))).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let kept = [
+            "# Mine",
+            "cycles=8000",
+            "version_check=false",
+            "almanac=ask",
+        ];
+        for line in kept {
+            assert!(text.lines().any(|l| l == line), "{line}: {text}");
         }
-        .apply(&mut settings);
-        consent.keep(&settings).unwrap();
-        let (settings, consent) = start(theirs);
-        assert!(consent.given(&settings, Check) && !consent.possible(&settings, Lookups));
-        let (settings, consent) = start("version_check=false\n");
-        assert!(!consent.possible(&settings, Check));
+        assert!(!dir.join(FILE).exists());
+        let other = "[emulator]\nversion_check=true\nalmanac=off\n";
+        std::fs::write(dir.join(FILE), other).unwrap();
+        let (settings, consent) = start(&dir, "", false);
+        assert!(!possible(&consent, &settings, Check) && consent.given(&settings, Lookups));
+    }
+
+    /// The player's yes holds in a run whose file leaves the setting at its
+    /// default, also where a distribution's build has it off, and not in
+    /// one whose file switches it off.
+    #[test]
+    fn a_yes_holds_where_the_file_says_nothing() {
+        let dir = folder("yes");
+        let agreed = "[emulator]\nversion_check=true\nalmanac=ask\n";
+        std::fs::write(dir.join(FILE), agreed).unwrap();
+        for uses_own in [true, false] {
+            let (settings, consent) = start(&dir, "", uses_own);
+            assert!(consent.given(&settings, Check) && consent.given(&settings, Lookups));
+            let off = "version_check=false\nalmanac=off\n";
+            let (settings, consent) = start(&dir, off, uses_own);
+            assert!(!possible(&consent, &settings, Check));
+            assert!(!possible(&consent, &settings, Lookups));
+        }
+    }
+
+    /// What the player sets in the settings window is their word at once,
+    /// and later too once they save it, to whichever file.
+    #[test]
+    #[cfg(not(feature = "distro"))]
+    fn the_settings_window_answers_too() {
+        let dir = folder("window");
+        let (mut settings, mut consent) = start(&dir, "almanac=off\n", false);
+        assert!(!possible(&consent, &settings, Lookups));
+        settings.almanac = Almanac::Ask;
+        settings.choose(&[Lookups.key()]);
+        consent.picked(&[Lookups.key()], &settings);
+        assert!(consent.given(&settings, Lookups));
+        let (settings, other) = start(&dir, "", false);
+        assert!(other.open(&settings, Lookups));
+        consent.saved().unwrap();
+        let (settings, other) = start(&dir, "", false);
+        assert!(other.given(&settings, Lookups) && other.open(&settings, Check));
     }
 }

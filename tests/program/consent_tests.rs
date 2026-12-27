@@ -1,6 +1,7 @@
 //! What rust-dos sends by itself, and when: the check for a newer version
 //! and the lookup of a program in the almanac, each against a stand-in on a
-//! local port. Nobody watches these runs, so an unanswered setting is off.
+//! local port. Nobody watches these runs, so the check that nobody agreed
+//! to isn't made. The lookup needs no agreement with a stand-in.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -27,17 +28,26 @@ fn server() -> (String, Receiver<()>) {
     (address, rx)
 }
 
-/// Run a program with the `[emulator]` lines `conf`, in a home without any
-/// file of rust-dos's: whether the check for a newer version and the lookup
-/// went out. It starts from the prompt, or from a game's profile with the
-/// lines `profile`.
-fn sent(name: &str, conf: &str, profile: Option<&str>) -> (bool, bool) {
-    sent_after(name, conf, profile, |_| ())
+/// The folder of the player's own configuration file in the home `home`.
+fn own_folder(home: &Path) -> PathBuf {
+    match cfg!(target_os = "macos") {
+        true => home.join("Library/Application Support/rust-dos"),
+        false => home.join("rust-dos"),
+    }
+}
+
+/// Run a program with a configuration of the `[emulator]` lines `conf`,
+/// that `--config` names: whether the check for a newer version and the
+/// lookup went out. It starts from the prompt, or from a game's profile
+/// with the lines `profile`. The player's own file has the lines `own`.
+fn sent(name: &str, own: &str, conf: &str, profile: Option<&str>) -> (bool, bool) {
+    sent_after(name, own, conf, profile, |_| ())
 }
 
 /// `sent`, once `prepare` had the path of the game's profile.
 fn sent_after(
     name: &str,
+    own: &str,
     conf: &str,
     profile: Option<&str>,
     prepare: impl FnOnce(&Path),
@@ -46,7 +56,10 @@ fn sent_after(
     let _ = std::fs::remove_dir_all(&dir);
     let (c, home) = (dir.join("c"), dir.join("home"));
     std::fs::create_dir_all(&c).unwrap();
-    std::fs::create_dir_all(&home).unwrap();
+    let own_folder = own_folder(&home);
+    std::fs::create_dir_all(&own_folder).unwrap();
+    let own = format!("[emulator]\n{own}\n");
+    std::fs::write(own_folder.join("rust-dos.conf"), own).unwrap();
     // INT 20h.
     std::fs::write(c.join("GAME.COM"), [0xCD, 0x20]).unwrap();
     let start = "[autoexec]\nC:\nGAME\nEXIT\n";
@@ -58,6 +71,8 @@ fn sent_after(
         let game = dir.join("games/game");
         std::fs::create_dir_all(&game).unwrap();
         std::fs::copy(c.join("GAME.COM"), game.join("GAME.COM")).unwrap();
+        // A game is looked up by the program that [launch] names.
+        let start = "[launch]\ngame=C:\\GAME.COM\nexit=true\n";
         let text = format!("[game]\nname=Game\n[emulator]\n{lines}\n[drives]\nC=game\n{start}");
         let path = dir.join("games/game.conf");
         std::fs::write(&path, text).unwrap();
@@ -84,16 +99,31 @@ fn sent_after(
     (came(checked), came(asked))
 }
 
-/// What the player switched on goes out: without this, the test below
-/// would pass with no request ever.
+/// The player agreed to both, in their own file.
+const AGREED: &str = "version_check=true\nalmanac=ask";
+
+/// What the player switched on goes out: without this, the tests below
+/// would pass with no request ever. A game's profile can turn the check
+/// off.
 #[test]
 fn what_the_player_agreed_to_is_sent() {
-    let sent = sent("agreed", "version_check=true\nalmanac=ask", None);
-    assert_eq!(sent, (true, true));
+    assert_eq!(sent("agreed", AGREED, "", None), (true, true));
+    let profile = Some("version_check=false");
+    assert_eq!(sent("agreed-profile", AGREED, "", profile), (false, true));
 }
 
-/// A copy sold with a game sends nothing, with either line alone too. Nor
-/// does a check for a newer version that nobody agreed to go out.
+/// The check for a newer version doesn't go out before the player agreed,
+/// also where another file than their own, which can be a game's, switches
+/// it on.
+#[test]
+fn what_nobody_agreed_to_is_not_sent() {
+    for (name, conf) in [("unanswered", ""), ("another-file", AGREED)] {
+        assert!(!sent(name, "", conf, None).0, "{name}");
+    }
+}
+
+/// A copy sold with a game sends nothing, with either line alone too,
+/// whatever the player agreed to elsewhere.
 #[test]
 fn a_shipped_copy_sends_nothing() {
     for (name, conf) in [
@@ -101,20 +131,19 @@ fn a_shipped_copy_sends_nothing() {
         ("version", "version_check=never"),
         ("almanac", "almanac=never"),
     ] {
-        assert_eq!(sent(name, conf, None), (false, false), "{name}");
+        assert_eq!(sent(name, AGREED, conf, None), (false, false), "{name}");
         // Whatever a player's own profile of the game says.
-        let profile = Some("version_check=true\nalmanac=ask");
         let name = format!("{name}-profile");
-        assert_eq!(sent(&name, conf, profile), (false, false), "{name}");
+        let sent = sent(&name, AGREED, conf, Some(AGREED));
+        assert_eq!(sent, (false, false), "{name}");
     }
-    assert!(!sent("unanswered", "", None).0);
 }
 
 /// A game with the settings somebody validated isn't looked up, and is
 /// again once its settings aren't those any more.
 #[test]
 fn a_validated_game_is_looked_up_only_after_a_change() {
-    let agreed = "version_check=false\nalmanac=ask";
+    let conf = "version_check=false\nalmanac=ask";
     let validate = |profile: &Path| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rust-dos"));
         let out = command.arg("known-good").arg(profile).output().unwrap();
@@ -122,7 +151,7 @@ fn a_validated_game_is_looked_up_only_after_a_change() {
         assert!(out.status.success(), "{said}");
     };
     let profile = Some("memsize=16");
-    let looked_up = |name, prepare: &dyn Fn(&Path)| sent_after(name, agreed, profile, prepare).1;
+    let looked_up = |name, prepare: &dyn Fn(&Path)| sent_after(name, "", conf, profile, prepare).1;
     assert!(looked_up("not-validated", &|_| ()));
     assert!(!looked_up("validated", &validate));
     assert!(looked_up("changed-since", &|profile| {

@@ -372,7 +372,7 @@ impl ConfigUi {
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
         // For F2 to save them, also those the program started with.
         let named = almanac::keys_of(&usable);
-        host.settings_chosen(&named);
+        host.settings_chosen(&named, &self.settings);
         self.almanac = None;
         // The reports ran on the default machine. A game's profile says so
         // when it is saved, and the player's own configuration, where

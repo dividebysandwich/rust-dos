@@ -163,9 +163,6 @@ pub struct Lookup {
     game: Game,
     stage: Stage,
     consent: Consent,
-    /// The settings below any game's, which hold the player's word on
-    /// lookups.
-    below: Settings,
     /// The player pressed something while the almanac was asked.
     skipped: bool,
 }
@@ -199,17 +196,18 @@ impl Start {
         let Ok((mut below, _)) = content::settings(base, options, None) else {
             return start;
         };
-        let own_file = own_base && hostfs::is_file(&base.file);
-        let mut consent = Consent::new(&mut below, own_file, Some(&dirs.data), true);
         // The core option is the player's word too.
-        if let Some(word) = options.get("almanac").and_then(Setting::parse) {
-            below.almanac = word;
-            below.choose(&[("emulator", "almanac")]);
-        }
+        let chosen = options
+            .get("almanac")
+            .is_some_and(|value| value != "default");
+        let own = own_base.then(|| base.file.clone());
+        let apart = Some(dirs.data.join("asked"));
+        let mut consent = Consent::new(&mut below, own, own_base || chosen, apart, true);
         if session(|s| s.later) {
             consent.ask_later();
         }
-        if !consent.possible(&below, Request::Lookups) {
+        let given = consent.given(&below, Request::Lookups);
+        if !given && !consent.open(&below, Request::Lookups) {
             return start;
         }
         start.possible = true;
@@ -228,7 +226,7 @@ impl Start {
         if !asks || declined || consent::shipped(&game.own) {
             return start;
         }
-        let stage = match consent.given(&below, Request::Lookups) {
+        let stage = match given {
             true => asked(&game),
             false => Stage::Consent(false),
         };
@@ -236,7 +234,6 @@ impl Start {
             game,
             stage,
             consent,
-            below,
             skipped: false,
         });
         start
@@ -495,11 +492,9 @@ impl Lookup {
         }
     }
 
-    /// Keep the player's word on lookups: in rust-dos.conf, if it is their
-    /// own, else in the core's folder.
+    /// Keep the player's word on lookups.
     fn keep_consent(&mut self, core: &mut Core, answer: consent::Answer) {
-        answer.apply(&mut self.below);
-        if let Err(e) = core.m.keep_consent(answer, &self.consent, &self.below) {
+        if let Err(e) = core.m.keep_consent(answer, &mut self.consent) {
             let told = "Your answer can't be kept, and is asked for again next time";
             core.m.notices.push(format!("{told}: {e}"));
         }
