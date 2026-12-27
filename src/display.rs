@@ -102,9 +102,8 @@ pub struct Display<'a> {
     shown_cursor: Vec<u32>,
     redraw: bool,
     /// Whether `shown` is out of date: while a ToadForce's picture
-    /// shows from the host renderer's copy, every frame is drawn
-    /// (`show_toadforce`), `shown` isn't compared, and it isn't kept up.
-    /// The next frame without it is drawn whole.
+    /// shows from the host renderer's copy, `shown` isn't compared, and
+    /// it isn't kept up. The next frame that is presented is drawn whole.
     shown_stale: bool,
     /// Whether the last picture shown was the one OpenGL drew for the 3dfx
     /// card, which the texture of `shown` isn't.
@@ -113,6 +112,8 @@ pub struct Display<'a> {
     /// copy at the next `present` (`show_toadforce`), with the card's
     /// gamma ramp.
     toadforce_picture: Option<ToadForcePicture>,
+    /// The one the window has now, if it shows one.
+    toadforce_shown: Option<ToadForcePicture>,
     /// The layer over the picture last shown (a manual's page), by its
     /// generation.
     layer_shown: Option<u64>,
@@ -245,6 +246,7 @@ impl<'a> Display<'a> {
             redraw: true,
             voodoo_shown: false,
             toadforce_picture: None,
+            toadforce_shown: None,
             layer_shown: None,
             refresh_hz: None,
             #[cfg(feature = "vr")]
@@ -429,6 +431,10 @@ impl<'a> Display<'a> {
     ) -> bool {
         match &mut self.out {
             Output::Gl(gl) => {
+                if gl.cards().wants_compiler(bus, renderer) {
+                    let shared = gl.share();
+                    gl.cards().set_compiler(bus, shared);
+                }
                 let dir = rust_dos::config::user_dir();
                 let run = gl.cards().run_voodoo(bus, renderer, settings, dir.as_deref());
                 // The frame `present` gets does not change with the
@@ -475,7 +481,8 @@ impl<'a> Display<'a> {
         };
         // The frame `present` gets doesn't change with the card's
         // picture.
-        self.redraw |= self.toadforce_picture.is_some();
+        self.redraw |=
+            self.toadforce_picture.is_some() && self.toadforce_picture != self.toadforce_shown;
         self.toadforce_picture.is_some()
     }
 
@@ -566,6 +573,7 @@ impl<'a> Display<'a> {
                     gl.present_card(frame, base, toadforce.as_ref(), over, display)
                 });
                 keep_shown = toadforce.is_none() || !self.voodoo_shown;
+                self.toadforce_shown = toadforce.filter(|_| self.voodoo_shown);
                 if !self.voodoo_shown
                     && let Err(error) =
                         gl.present(frame, base, rows, display, layer, self.monochrome)

@@ -230,10 +230,11 @@ Programs in the emulated machine can't change Rust-DOS's own files, even
 where a drive shows them: the executable, the libraries and
 `portable.ini` beside it, your configuration files, and what Rust-DOS
 keeps beside them: the profiles in the `games` folder, the records of
-installed games, the save states, the downloaded phone book and the
-prompt's history. The folder `states` beside a configuration file in
-use is Rust-DOS's, and so is `folders` beside your own: a game that is on
-a drive with them can't make or change files there.
+installed games, the save states, the finished shaders, the downloaded
+phone book and the prompt's history. The folder `states` beside a
+configuration file in use is Rust-DOS's, and so are `folders` and
+`shaders` beside your own: a game that is on a drive with them can't
+make or change files there.
 
 ### What programs can mount
 

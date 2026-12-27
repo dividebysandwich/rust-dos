@@ -293,7 +293,10 @@ impl Core {
         let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
         let own_base = own_file.is_some();
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
-        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
+        let shaders = dirs.data.join(rust_dos::render::SHADERS_FOLDER);
+        // Nor does the machine answer for the player (almanac.rs).
+        let own = [base.file.clone(), dirs.data.join("asked")];
+        rust_dos::own_files::protect(&own, &[dirs.games()], &[shaders]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (mut settings, mut warnings) =
             content::settings(&base, &options, plan.overlay.as_ref())?;
@@ -843,7 +846,10 @@ impl Core {
         let voodoo_settings = self.m.settings.voodoo;
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
+        // The frontend shares its context with no other thread.
+        let game = self.content.as_deref().unwrap_or(Path::new("")).to_string_lossy();
         let voodoo_gl = crate::gl::with_screen(|s| {
+            s.cards.compile_between(&game);
             s.cards.run_voodoo(bus, renderer, &voodoo_settings, dir)
         })
         .is_some_and(|run| run.shown);
@@ -1289,8 +1295,8 @@ impl Core {
         // says so, unless direct touch replaces that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
         let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
-        for port in 0..2 {
-            let wanted = match (plays[port], port, self.m.pad_mapping()) {
+        for (port, &play) in plays.iter().enumerate() {
+            let wanted = match (play, port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
                 (PadPlay::Mapping, 0, Some(mapping)) => Some(mapping),
                 _ => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
@@ -1304,8 +1310,7 @@ impl Core {
         }
         self.wheel_view = None;
         let mut osk_kept = false;
-        for port in 0..2 {
-            let play = plays[port];
+        for (port, &play) in plays.iter().enumerate() {
             let has_joystick = matches!(play, PadPlay::Joystick | PadPlay::Either);
             let buttons = (0..16).filter(|&id| cb.input(port as u32, RETRO_DEVICE_JOYPAD, 0, id) != 0).fold(0u16, |b, id| b | 1 << id);
             let before = std::mem::replace(&mut self.pads[port], buttons);

@@ -18,6 +18,7 @@
 //! vid_voodoo_banshee.c (86Box is under the GPL 2.0 or later): Copyright
 //! 2008-2020 Sarah Walker.
 
+use super::super::backlog::USES_AUX;
 use super::super::mirror::{BufferKey, COLOR_BUFFERS, LayoutKey};
 use super::super::raster::Stride;
 use super::super::regs::*;
@@ -212,8 +213,13 @@ impl Voodoo {
         if let Some(old) = old.filter(|old| self.banshee_layout_is(old)) {
             return *old;
         }
-        let (height, col, aux) = self.banshee_drawn_buffers();
-        let Some(old) = old.filter(|o| (o.height, o.aux) == (height, aux)) else {
+        let (height, col, aux) = self.banshee_drawn_buffers(old);
+        // The auxiliary buffer joins the colour buffers there are, or
+        // leaves them.
+        let goes_on = |o: &&LayoutKey| {
+            o.height == height && (o.aux == aux || !o.aux.is_some() || !aux.is_some())
+        };
+        let Some(old) = old.filter(goes_on) else {
             let mut color = [BufferKey::NONE; COLOR_BUFFERS];
             color[0] = col;
             return LayoutKey::new(height, color, aux);
@@ -244,14 +250,22 @@ impl Voodoo {
     /// auxiliary buffer, and colBufferAddr's buffer among its colour
     /// buffers, if there is one.
     pub(crate) fn banshee_layout_is(&self, old: &LayoutKey) -> bool {
-        let (height, col, aux) = self.banshee_drawn_buffers();
+        let (height, col, aux) = self.banshee_drawn_buffers(Some(old));
         (old.height, old.aux) == (height, aux)
             && (!col.is_some() || old.colors().any(|c| *c == col))
     }
 
     /// The rows a buffer of the recording has, colBufferAddr's buffer and
-    /// the auxiliary buffer.
-    fn banshee_drawn_buffers(&self) -> (u32, BufferKey, BufferKey) {
+    /// the auxiliary buffer, which is `NONE` until something uses it.
+    ///
+    /// The card has no register for whether there is an auxiliary buffer.
+    /// A program that draws without depth can leave auxBufferAddr where its
+    /// textures or its picture are: Glide's is 0 for a game that asks for
+    /// no auxiliary buffer. Taken for a buffer, what is written there would
+    /// go to the renderer as its pixels too. Once in the layout (`old`), it
+    /// stays while it is where it was, so that a program that turns depth on
+    /// and off doesn't make the recording start over.
+    fn banshee_drawn_buffers(&self, old: Option<&LayoutKey>) -> (u32, BufferKey, BufferKey) {
         let fbi = &self.fbi;
         let height = self.banshee.as_ref().map_or(1, |b| {
             let cfg = b.reg(VID_PROC_CFG);
@@ -265,7 +279,20 @@ impl Voodoo {
         };
         let col = buffer(fbi.rgboffs[0], fbi.stride);
         let aux = buffer(fbi.auxoffs, fbi.aux_stride);
+        let kept = old.is_some_and(|old| (old.height, old.aux) == (height, aux));
+        let aux = if kept || self.uses_aux() {
+            aux
+        } else {
+            BufferKey::NONE
+        };
         (height, col, aux)
+    }
+
+    /// Whether what is drawn or written now can read or write the auxiliary
+    /// buffer: with fbzMode's bits for it, or lfbMode's formats with depth
+    /// (12 to 15).
+    fn uses_aux(&self) -> bool {
+        self.reg[FBZ_MODE] & USES_AUX != 0 || self.reg[LFB_MODE] & 0xF >= 12
     }
 
     /// The colour buffer of the recording (its word offset) the video
@@ -1827,6 +1854,7 @@ pub(crate) mod tests {
         reg3d(&mut v, COL_BUFFER_STRIDE, 1 << 15 | 10);
         reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, FBZ_MODE, 1 << 9 | 1 << 4);
         // Pixel (65, 33): tile 1 of the second row of tiles, row 1 in it.
         v.fbi
             .ram
@@ -1842,6 +1870,50 @@ pub(crate) mod tests {
         assert_eq!(snapshot.color[0][33 * 640 + 65], 0xF800);
         assert_eq!(snapshot.color[0][33 * 640 + 64], 0);
         assert_eq!(snapshot.aux.as_ref().unwrap()[33 * 640 + 65], 0x1234);
+    }
+
+    #[test]
+    fn textures_where_the_auxiliary_buffer_was_left_are_no_pixels() {
+        // Glide leaves auxBufferAddr at 0 for a game that asks for no
+        // auxiliary buffer, over whatever is there. The first draw that
+        // uses the buffer brings it into the recording, with what is there
+        // then, and it stays when a later one doesn't use it, until the
+        // address changes.
+        let mut v = mirrored();
+        reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1 << 15 | 10);
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 1 << 15 | 10);
+        let square = (0.0, 0.0, 8.0, 8.0);
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        v.banshee_texture_download(0, &[0x34, 0x12].repeat(64));
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        let frame = v.take_mirror().unwrap();
+        let [snapshot] = snapshots(&frame)[..] else {
+            panic!("one snapshot")
+        };
+        assert!(snapshot.aux.is_none());
+        assert!(pixels(&frame).is_empty(), "{:?}", pixels(&frame));
+        for (fbz_mode, resyncs) in [(1 << 9 | 1 << 4, 1), (1 << 9, 0), (1 << 9 | 1 << 10, 0)] {
+            reg3d(&mut v, FBZ_MODE, fbz_mode);
+            rectangle(&mut v, square, (0.0, 0.0, 0.0));
+            let frame = v.take_mirror().unwrap();
+            let snapshots = snapshots(&frame);
+            assert_eq!(snapshots.len(), resyncs, "{fbz_mode:X}");
+            for snapshot in snapshots {
+                assert_eq!(snapshot.aux.as_ref().unwrap()[63], 0x1234);
+            }
+        }
+        // It is a buffer now, whose pixels a program can write.
+        v.banshee_texture_download(0, &[0x78, 0x56]);
+        assert_eq!(pixels(&v.take_mirror().unwrap()).len(), 1);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        v.banshee_texture_download(0x20_0000, &[0x34, 0x12]);
+        let frame = v.take_mirror().unwrap();
+        assert!(snapshots(&frame)[0].aux.is_none());
+        assert!(pixels(&frame).is_empty(), "{:?}", pixels(&frame));
     }
 
     #[test]
@@ -2408,6 +2480,8 @@ pub(crate) mod tests {
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1024);
         reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
         reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 4 | 1 << 9);
+        v.mirror_sync();
         reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
         v
     }
@@ -3502,6 +3576,7 @@ pub(crate) mod tests {
         reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
         reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1 << 15 | 10);
+        reg3d(&mut v, FBZ_MODE, 1 << 4 | 1 << 9);
         v.take_mirror();
         // The CPU through BAR1: pixels (2, 3) and (3, 3) of the colour
         // buffer, then (65, 33) of the tiled depth.

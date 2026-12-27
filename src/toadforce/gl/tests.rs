@@ -4447,6 +4447,67 @@ fn a_scaled_picture_keeps_its_detail_around_what_card_memory_changes() {
     }
 }
 
+/// The number of `rig`'s picture (`HostSlot::version`), or None where the
+/// screen shows card memory instead.
+fn numbered(slot: &super::HostSlot, rig: &mut Rig) -> Option<u64> {
+    let surface = rig.surface(COLOUR);
+    let shows = rig.card.host_shows(&surface, &mut rig.memory);
+    shows.then(|| slot.version(&surface).expect("a copy"))
+}
+
+/// The window leaves out a picture whose number it has shown, so each
+/// draw, clear and write of the processor into the surface on the screen
+/// gives it another, with no flip. Showing it doesn't, nor does what is
+/// drawn elsewhere.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_picture_has_one_number_until_its_pixels_change() {
+    bench!(bench, "toadforce picture numbers");
+    for format in [Format::X8R8G8B8, Format::R5G6B5] {
+        for scale in [1, 2] {
+            let mut slot = super::HostSlot::default();
+            let mut rig = wedge(&bench, &mut slot, format, scale);
+            let mut last = numbered(&slot, &mut rig);
+            assert!(last.is_some());
+            let mut changes = |slot: &super::HostSlot, rig: &mut Rig, by: &str| {
+                let now = numbered(slot, rig);
+                assert_ne!(now, last, "{by}, {format:?} at {scale}");
+                assert_eq!(numbered(slot, rig), now, "after {by}");
+                last = now;
+            };
+            rig.draw(&quad(2.0, 2.0, 3.0, WHITE, 1.0));
+            changes(&slot, &mut rig, "a draw");
+            let part = Rect {
+                left: 1,
+                top: 1,
+                width: 1,
+                height: 1,
+            };
+            rig.clear(CLEAR_COLOUR, 0xFF12_3456, 1.0, 0, &[part]);
+            changes(&slot, &mut rig, "a clear");
+            // A whole pixel, which goes into the renderer's copy: a write
+            // of part of one has the surface read back.
+            let at = rig.surface(COLOUR).at(9, 9) as u32;
+            let bytes = format.bytes() as usize;
+            poke(&mut rig, at, &[0xAA; 4][..bytes]);
+            changes(&slot, &mut rig, "a write");
+            // Card memory has the picture too now, as after a screenshot.
+            // Without a scale the screen shows it from there next.
+            rig.card.settle(&mut rig.memory, None);
+            poke(&mut rig, at, &[0x55; 4][..bytes]);
+            changes(&slot, &mut rig, "a write after a read-back");
+            draw_wedge(&mut rig);
+            changes(&slot, &mut rig, "a frame drawn over it");
+            // The next frame's surface.
+            let next = rig.target(TEXTURE);
+            rig.run(|w| encode::render_target(w, Some(&next)));
+            draw_wedge(&mut rig);
+            composed(&bench, &mut slot, &mut rig, Some((3, 3)));
+            assert_eq!(numbered(&slot, &mut rig), last, "drawn elsewhere");
+        }
+    }
+}
+
 /// A quad from 0 to the screen's size, as a game draws a background or
 /// a fade, covers every host pixel up to the right and bottom edges,
 /// with the card's pixel centres at whole coordinates (Direct3D 7) and
