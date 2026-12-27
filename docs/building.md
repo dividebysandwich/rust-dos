@@ -106,6 +106,11 @@ That leaves out:
 The check for a newer version at startup is off by default in this build,
 as the distribution brings its users the new versions.
 
+`rust-dos --version` names the commit in a build from a release's source
+archive too: git writes it into `src/source_commit.txt` when it makes an
+archive, as GitHub's downloads and `git archive` do. In a tree copied some
+other way, put the commit's full hash into that file.
+
 CI builds this only for a change to the manifests, the downloads, the
 Ultrasound's patches or its own workflow, so other changes can break it
 unnoticed: try the build before you package a version.
