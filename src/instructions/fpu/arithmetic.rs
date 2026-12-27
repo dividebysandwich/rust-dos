@@ -699,8 +699,8 @@ pub fn fscale(cpu: &mut Cpu) {
     }
     // ST(1) truncated toward 0 from all 64 bits of its significand: as a
     // double, 4 - 2^-62 would round to 4 first. `round_int` gives nothing
-    // for a denormal or a zero (a power of 0) or from 2^63 up. A power
-    // past the 80 bits' range either way gives what one just past it does.
+    // for a zero (a power of 0) or from 2^63 up. A power past the 80 bits'
+    // range either way gives what one just past it does.
     let power = match st1.round_int(3) {
         Some(n) => n.clamp(-70000, 70000) as i32,
         None if st1.is_denormal() => 0,

@@ -9,6 +9,8 @@ pub const MANTISSA_MASK: u128 = (1u128 << 64) - 1;
 pub const MANTISSA_MASK_NOINT: u128 = 0x7FFF_FFFF_FFFF_FFFF;
 pub const INT_BIT_MASK: u128 = 1 << 63;
 pub const INT_BIT_MASK64: u64 = 1 << 63;
+/// The exponent of the least normal double, 2^-1022, as 80 bits have it.
+pub const LEAST_DOUBLE: u16 = 16383 - 1022;
 // Packed BCD keeps its sign in the top bit of the last byte.
 pub const BCD_SIGN: u8 = 0x80;
 /// The packed BCD indefinite FBSTP stores for what it can't.
@@ -579,12 +581,24 @@ impl F80 {
             .then(|| (self.get_sign(), exp as i32 - F80_EXP_BIAS, mantissa))
     }
 
+    /// `normal_parts`, and those of a denormal or a pseudo-denormal too:
+    /// its exponent is the least normal number's, and the significand's
+    /// top bit is 0 (a pseudo-denormal's is 1).
+    fn finite_parts(&self) -> Option<(bool, i32, u64)> {
+        let mantissa = self.st as u64;
+        self.normal_parts().or_else(|| {
+            (self.get_exponent() == 0 && mantissa != 0)
+                .then(|| (self.get_sign(), 1 - F80_EXP_BIAS, mantissa))
+        })
+    }
+
     /// The value rounded to an integer as control word rounding `rc` says
     /// (0 nearest even, 1 down, 2 up, 3 toward zero), from all 64 bits of
     /// the significand. None for anything but a normal number under 2^63
-    /// (a larger one is an integer already).
+    /// (a larger one is an integer already), a denormal or a
+    /// pseudo-denormal.
     pub fn round_int(&self, rc: u16) -> Option<i128> {
-        let (sign, exp, mantissa) = self.normal_parts()?;
+        let (sign, exp, mantissa) = self.finite_parts()?;
         if exp >= 63 {
             return None;
         }
@@ -600,27 +614,10 @@ impl F80 {
         Some(if sign { -(int as i128) } else { int as i128 })
     }
 
-    /// The value rounded to a significand of `bits` bits (24 for a single,
-    /// 53 for a double) as control word rounding `rc` says, as the double
-    /// that holds it exactly. None for anything but a normal number, or
-    /// where the result is outside the normal range of the format with
-    /// `bits` (a single's exponents -126 to 127, a double's -1022 to 1023).
-    pub fn round_to(&self, bits: u32, rc: u16) -> Option<f64> {
-        let (sign, mut exp, mantissa) = self.normal_parts()?;
-        let drop = 64 - bits;
-        let mut kept = mantissa >> drop;
-        let rest = (mantissa & ((1u64 << drop) - 1)) as u128;
-        kept += rounds_away(rc, sign, kept & 1 != 0, rest, 1u128 << (drop - 1)) as u64;
-        if kept >> bits != 0 {
-            kept >>= 1;
-            exp += 1;
-        }
-        let max = if bits == 24 { 127 } else { 1023 };
-        if exp > max || exp < 1 - max {
-            return None;
-        }
-        let magnitude = kept as f64 * pow2(exp - (bits as i32 - 1));
-        Some(if sign { -magnitude } else { magnitude })
+    /// The value as a double's bits, as an x87 stores it (FST m64), as
+    /// `single_bits` has a single's.
+    pub fn double_bits(&self, rc: u16) -> Option<u64> {
+        self.narrow(52, 1023, rc)
     }
 
     /// The value as a single's bits, as an x87 stores it (FST m32): its 64
@@ -628,63 +625,67 @@ impl F80 {
     /// says. Below a single's normal range it rounds to a denormal or zero,
     /// and above it to infinity, or to the largest single where the
     /// rounding goes toward zero (chop, down for a positive value, up for
-    /// a negative one). A denormal is far below a single's least denormal,
-    /// and rounds to it or to zero. None for anything but a normal number,
-    /// a denormal or a pseudo-denormal.
+    /// a negative one). None for anything but a normal number, a denormal
+    /// or a pseudo-denormal.
     pub fn single_bits(&self, rc: u16) -> Option<u32> {
-        let (sign, mut exp, mantissa) = match self.normal_parts() {
-            Some(parts) => parts,
-            // (Its exponent as the least normal's: any is far enough
-            // under a single's range.)
-            None if self.get_exponent() == 0 && self.st as u64 != 0 => {
-                (self.get_sign(), 1 - F80_EXP_BIAS, self.st as u64)
-            }
-            None => return None,
-        };
-        let sign_bit = (sign as u32) << 31;
-        // The significand's bits below the single's last place: 40 in the
-        // normal range, more below it, where a denormal has fewer.
-        let shift = 40 + (-126 - exp).max(0) as u32;
-        let (mut kept, rest, half) = if shift >= 128 {
+        self.narrow(23, 127, rc).map(|bits| bits as u32)
+    }
+
+    /// The value rounded once to the format with `fraction` bits below the
+    /// integer bit and exponents up to `max` (`single_bits`,
+    /// `double_bits`), as its bits.
+    fn narrow(&self, fraction: u32, max: i32, rc: u16) -> Option<u64> {
+        let (sign, exp, mantissa) = self.finite_parts()?;
+        // The sign's place, above the fraction and the exponent (whose
+        // largest value, `infinity`, is all ones).
+        let sign_bit = (sign as u64) << (fraction + (max as u32 + 1).ilog2() + 1);
+        let infinity = (2 * max as u64 + 1) << fraction;
+        // The significand's bits below the format's last place: more below
+        // its normal range, where a denormal has fewer.
+        let below = (1 - max - exp).max(0) as u32;
+        let shift = 63 - fraction + below;
+        let (kept, rest, half) = if shift >= 128 {
             // Far under the least denormal: below a half, and not 0.
-            (0u128, 1u128, 2u128)
+            (0u64, 1u128, 2u128)
         } else {
             let m = mantissa as u128;
-            (m >> shift, m & ((1u128 << shift) - 1), 1u128 << (shift - 1))
+            ((m >> shift) as u64, m & ((1u128 << shift) - 1), 1u128 << (shift - 1))
         };
-        kept += rounds_away(rc, sign, kept & 1 != 0, rest, half) as u128;
-        if shift == 40 && kept >> 24 != 0 {
-            kept >>= 1;
-            exp += 1;
+        let kept = kept + rounds_away(rc, sign, kept & 1 != 0, rest, half) as u64;
+        if below > 0 {
+            // A denormal's bits are its significand, and a carry out of
+            // it makes the least normal, whose bits are the same number.
+            return Some(sign_bit | kept);
         }
-        if exp > 127 {
+        // The integer bit adds the last 1 of the biased exponent, and a
+        // carry out of the significand another, with a fraction of 0.
+        let bits = ((exp + max - 1).min(2 * max) as u64) << fraction;
+        let bits = bits + kept;
+        if exp > max || bits >= infinity {
             let largest = match rc {
                 0 => false,
                 1 => !sign,
                 2 => sign,
                 _ => true,
             };
-            return Some(sign_bit | if largest { 0x7F7F_FFFF } else { 0x7F80_0000 });
+            return Some(sign_bit | infinity - largest as u64);
         }
-        if shift > 40 {
-            // A denormal's bits are its significand, and a carry out of
-            // it makes the least normal, whose bits are the same number.
-            return Some(sign_bit | kept as u32);
-        }
-        Some(sign_bit | ((exp + 127) as u32) << 23 | (kept as u32 & 0x7F_FFFF))
+        Some(sign_bit | bits)
     }
 
-    /// Compare with `other` by their 80 bits, where both are normal numbers
-    /// or zeros; None otherwise.
+    /// Compare with `other` by their 80 bits, where both are zeros, normal
+    /// numbers, denormals or pseudo-denormals; None otherwise.
     pub fn compare(&self, other: &F80) -> Option<std::cmp::Ordering> {
         use std::cmp::Ordering;
-        // A zero as (sign, 0), a normal number as (sign, exponent and
+        // A zero as (sign, 0), another number as (sign, exponent and
         // significand), which order as the magnitudes do.
         let key = |f: &F80| -> Option<(bool, u128)> {
             if f.is_zero() {
                 Some((false, 0))
             } else {
-                f.normal_parts().map(|_| (f.get_sign(), f.st & !SIGN_MASK))
+                f.finite_parts().map(|(sign, exp, mantissa)| {
+                    (sign, ((exp + F80_EXP_BIAS) as u128) << 64 | mantissa as u128)
+                })
             }
         };
         let ((a_sign, a), (b_sign, b)) = (key(self)?, key(other)?);
@@ -722,15 +723,6 @@ fn sticky_shift(value: u128, by: u32) -> u128 {
         (value != 0) as u128
     } else {
         value >> by | (value << (128 - by) != 0) as u128
-    }
-}
-
-/// 2^k, for k from -1074 to 1023.
-fn pow2(k: i32) -> f64 {
-    if k >= -1022 {
-        f64::from_bits(((k + 1023) as u64) << 52)
-    } else {
-        f64::from_bits(1u64 << (k + 1074))
     }
 }
 
@@ -826,15 +818,19 @@ impl FpuRegs {
     }
 
     /// Whether register `i`'s 80 bits hold more than its double does: it
-    /// isn't stale and has significand bits below a double's 53. The double
-    /// is rounded to nearest, so FIST, FST to a single (or to a double under
-    /// another rounding), FRNDINT and the compares then work from the 80
-    /// bits; the recompiler's code leaves those cases to the handlers
-    /// (`Uop::FBailPrecise`, `Uop::FCom` for the compares, `Uop::FToSingle`
-    /// for the single and `Uop::FToInt64` for a qword).
+    /// isn't stale and has significand bits below a double's 53, or is a
+    /// number below a double's normal range, whose double is a denormal or
+    /// 0. The double is rounded to nearest, so FIST, FST to a single (or to
+    /// a double under another rounding), FRNDINT and the compares then work
+    /// from the 80 bits; the recompiler's code leaves those cases to the
+    /// handlers (`Uop::FBailPrecise`, `Uop::FCom` for the compares,
+    /// `Uop::FToSingle` for the single and `Uop::FToInt` and
+    /// `Uop::FToInt64` for an integer).
     #[inline]
     pub fn beyond_double(&self, i: usize) -> bool {
-        self.stale[i] == 0 && self.x80[i].st & 0x7FF != 0
+        let x = &self.x80[i];
+        self.stale[i] == 0
+            && (x.st & 0x7FF != 0 || x.get_exponent() < LEAST_DOUBLE && x.st as u64 != 0)
     }
 
     /// Register `i`'s double where its 80 bits are that double and no
