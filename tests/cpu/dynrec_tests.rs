@@ -7499,6 +7499,12 @@ fn fpu_stores_and_compares_of_80_bit_values_round_once_on_both_cores() {
     assert_eq!(b.read32(at(k((0x3FFF, 0x8000_017F_FFFF_FFFF)), 0) + 8), 0x3F80_0001);
     // Just under 2, chopped to a double: 1.9999999999999998.
     assert_eq!(read64(&b, at(k((0x3FFF, 0xFFFF_FFFF_FFFF_FFFF)), 3) + 12), 0x3FFF_FFFF_FFFF_FFFF);
+    // Above a double's range: infinity to nearest and up, chopped the
+    // largest double.
+    let largest = k((0x7FFE, 0xFFFF_FFFF_FFFF_FFFF));
+    assert_eq!(read64(&b, at(largest, 0) + 12), f64::INFINITY.to_bits());
+    assert_eq!(read64(&b, at(largest, 2) + 12), f64::INFINITY.to_bits());
+    assert_eq!(read64(&b, at(largest, 3) + 12), f64::MAX.to_bits());
     // Just over 2.5 and 0.5, to nearest: 3 and 1, not ties going even.
     assert_eq!(b.read32(at(k((0x4000, 0xA000_0000_0000_0001)), 0)), 3);
     assert_eq!(b.read32(at(k((0x3FFE, 0x8000_0000_0000_0001)), 0)), 1);
@@ -7527,9 +7533,9 @@ const TINY: [(u16, u64, u64, bool, bool); 12] = [
 /// rounding control `rc`: FISTP to a word, a dword and a qword, FSTP to a
 /// single and a double, FRNDINT's result as a dword, C3, C2 and C0 of FTST,
 /// FCOM with the double 0, FICOM with the word 0, and FCOM and FUCOM with
-/// 2^-16382, and what FIST and FST store, which don't pop: a word, a dword,
-/// a single and a double.
-fn tiny_results(k: usize, rc: u32) -> [u64; 15] {
+/// 2^-16382, what FIST and FST store, which don't pop (a word, a dword, a
+/// single and a double), and ZF, PF and CF of FCOMI with 2^-16382.
+fn tiny_results(k: usize, rc: u32) -> [u64; 16] {
     let (se, man, chopped, nearest_up, exact) = TINY[k];
     let negative = se >> 15 != 0;
     let up = rc == if negative { 1 } else { 2 };
@@ -7548,7 +7554,7 @@ fn tiny_results(k: usize, rc: u32) -> [u64; 15] {
     let (single, double) = (sign << 31 | up as u64, sign << 63 | double);
     [
         word, dword, qword, single, double, dword, with_zero, with_zero, with_zero, with_least,
-        with_least, word, dword, single, double,
+        with_least, word, dword, single, double, with_least >> 8,
     ]
 }
 
@@ -7560,6 +7566,8 @@ fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() 
     let (input, output, zero) = (DATA, DATA + 0x8000, DATA + 0x7FF0);
     let n = TINY.len() as u32 * 4;
     let (mut a, mut b) = twins(|rig| {
+        // (FCOMI is a P6's.)
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumII;
         for (k, (se, man, ..)) in TINY.iter().enumerate() {
             for rc in 0..4u32 {
                 let at = input + 16 * (4 * k as u32 + rc);
@@ -7609,6 +7617,9 @@ fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() 
             a.fist(dword_ptr(edi + 96))?;
             a.fst(dword_ptr(edi + 104))?;
             a.fst(qword_ptr(edi + 112))?;
+            a.fcomi_2(st0, st1)?;
+            a.lahf()?;
+            a.mov(byte_ptr(edi + 120), ah)?;
             a.fcompp()?;
             a.add(esi, 16)?;
             a.add(edi, 128)?;
@@ -7621,12 +7632,14 @@ fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() 
     for (core, rig) in [("interpreter", &a), ("recompiler", &b)] {
         for i in 0..n {
             let (k, rc) = (i as usize / 4, i % 4);
-            let mut got = [0; 15];
+            let mut got = [0; 16];
             for (j, got) in got.iter_mut().enumerate() {
                 let at = output + 128 * i + 8 * j as u32;
                 *got = rig.read32(at) as u64 | (rig.read32(at + 4) as u64) << 32;
                 if (6..11).contains(&j) {
                     *got &= 0x4500;
+                } else if j == 15 {
+                    *got &= 0x45;
                 }
             }
             assert_eq!(got, tiny_results(k, rc), "{core}, {:X?}, RC {rc}", TINY[k]);
@@ -7635,7 +7648,7 @@ fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() 
 }
 
 /// The host's own x87, on a 64-bit x86 host, gives `tiny_results`: they
-/// are what a real FPU does.
+/// are what a real FPU does (first run on an AMD Ryzen 7 7700X).
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn tiny_results_are_the_hosts_fpus() {
@@ -7649,7 +7662,7 @@ fn tiny_results_are_the_hosts_fpus() {
     for (k, (se, man, ..)) in TINY.iter().enumerate() {
         for rc in 0..4u32 {
             let (value, control) = (bytes(*se, *man), 0x037F | (rc as u16) << 10);
-            let (mut saved, mut got) = (0u16, [0u64; 15]);
+            let (mut saved, mut got) = (0u16, [0u64; 16]);
             // SAFETY: the x87 stack is empty before it. The two numbers
             // are pushed and popped again, each store is within `got`,
             // and the control word is put back.
@@ -7686,6 +7699,10 @@ fn tiny_results_are_the_hosts_fpus() {
                     "fist dword ptr [{got} + 96]",
                     "fst dword ptr [{got} + 104]",
                     "fst qword ptr [{got} + 112]",
+                    "fcomi st, st(1)",
+                    "lahf",
+                    "xchg al, ah",
+                    "mov byte ptr [{got} + 120], al",
                     "fcompp",
                     "fnclex",
                     "fldcw word ptr [{saved}]",
@@ -7695,6 +7712,7 @@ fn tiny_results_are_the_hosts_fpus() {
                     value = in(reg) &value,
                     zero = in(reg) &0u64,
                     got = in(reg) got.as_mut_ptr(),
+                    out("ax") _,
                     out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
                     out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _,
                 )
@@ -7702,6 +7720,7 @@ fn tiny_results_are_the_hosts_fpus() {
             for flags in &mut got[6..11] {
                 *flags &= 0x4500;
             }
+            got[15] &= 0x45;
             assert_eq!(got, tiny_results(k, rc), "{:X?}, RC {rc}", TINY[k]);
         }
     }

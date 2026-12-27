@@ -220,20 +220,25 @@ pub fn fcomi_variants(cpu: &mut Cpu, instr: &Instruction) {
 
     // ZF=1 if equal, CF=1 if less, all three if unordered (a NaN, an
     // empty register or an invalid operand). The comparison is of all 80
-    // bits, and +0 equals -0.
+    // bits, where a pseudo-denormal's exponent of 0 stands for 1, and +0
+    // equals -0.
     let (zf, pf, cf) = if underflow || invalid || st0.is_nan() || sti.is_nan() {
         (true, true, true)
-    } else if st0.get() == sti.get() || (st0.is_zero() && sti.is_zero()) {
-        (true, false, false)
     } else {
         const MAGNITUDE: u128 = (1u128 << 79) - 1;
-        let (a, b) = (st0.get() & MAGNITUDE, sti.get() & MAGNITUDE);
-        let less = match (st0.get_sign(), sti.get_sign()) {
-            (false, false) => a < b,
-            (true, true) => a > b,
-            (negative, _) => negative,
+        let magnitude = |f: F80| {
+            let m = f.get() & MAGNITUDE;
+            if m >> 63 == 1 { m | 1 << 64 } else { m }
         };
-        (false, false, less)
+        let (a, b) = (magnitude(st0), magnitude(sti));
+        let order = match (st0.get_sign(), sti.get_sign()) {
+            _ if a == 0 && b == 0 => Ordering::Equal,
+            (false, false) => a.cmp(&b),
+            (true, true) => b.cmp(&a),
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+        };
+        (order.is_eq(), false, order.is_lt())
     };
 
     cpu.set_cpu_flag(CpuFlags::ZF, zf);
