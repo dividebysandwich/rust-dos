@@ -3496,7 +3496,7 @@ pub(crate) mod tests {
         use crate::voodoo::mirror::{Fill, Layout};
         let t = test_context_either("Alpha planes");
         let gl = &t.gl;
-        let mut renderer = VoodooGl::with_glsl(gl, t.glsl, 1, 1, 1).unwrap();
+        let mut renderer = VoodooGl::new(gl, t.glsl, 1, 1, 1).unwrap();
         let (w, h) = (16u32, 8u32);
         let layout = Layout {
             width: w,
