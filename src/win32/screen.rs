@@ -88,10 +88,10 @@ pub const SIZES: [(u32, u32); 6] = [
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
 
-/// The sizes of the modes that 3dfx's last Windows 98 driver for a Voodoo3
-/// (4.12.01.0666) gives DirectDraw, each at 8, 16 and 32 bits a pixel
-/// (fixtures/probe-display-modes), up to the largest that the card's
-/// monitor takes (`voodoo::banshee::ddc`).
+/// The sizes of the modes that 3dfx's Windows 98 driver 4.12.01.0666 for a
+/// Voodoo3 gives DirectDraw, each at 8, 16 and 32 bits a pixel
+/// (fixtures/probe-display-modes), up to the largest that `card_set_mode`
+/// sets. The driver has five more, up to 1920x1440 (#5509).
 const VOODOO3_SIZES: [(u32, u32); 16] = [
     (320, 200),
     (320, 240),
