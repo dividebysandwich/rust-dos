@@ -1,10 +1,11 @@
 //! Read selected Inno Setup 5.5.x and 5.6.x Unicode GOG layouts.
 //!
 //! This is a Rust port of fDisBull's native_inno reader, with structural
-//! checks for 5.5.0, 5.5.6, 5.5.7 and 5.6.0 to 5.6.2. It does not run
-//! the installer or execute its Pascal script. The innoextract project
-//! by Daniel Scharrer was consulted as a format reference; its code is not
-//! included here.
+//! checks for 5.5.0, 5.5.6, 5.5.7 and 5.6.0 to 5.6.2. It reads payloads
+//! embedded in the setup program or kept beside it in one-per-disk
+//! `-N.bin` slices. It does not run the installer or execute its Pascal
+//! script. The innoextract project by Daniel Scharrer was consulted as a
+//! format reference; its code is not included here.
 //! TiGa, the original reader's rights holder, authorized this port under
 //! GPL-2.0-or-later on December 4, 2026. No CHimpREC code is included.
 
@@ -23,6 +24,10 @@ use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8] = b"rDlPtS";
 const BLOCK_MAGIC: &[u8] = b"zlb\x1a";
+const SLICE_MAGIC: &[u8] = b"idska32\x1a";
+/// A slice starts with its signature and then its own length as a u32.
+const SLICE_HEADER: u64 = 12;
+const MAX_SLICES: usize = 64;
 const MAX_SOURCE: u64 = 3_000_000_000;
 const MAX_HEADER: usize = 25_000_000;
 const MAX_OUTPUT: u64 = 2_000_000_000;
@@ -210,9 +215,10 @@ fn loader(file: &mut File, size: u64) -> Result<Loader> {
         let header = fields.u32()? as u64;
         let data = fields.u32()? as u64;
         let checksum = fields.u32()?;
+        // A data offset of 0 says the payload is in `-N.bin` slices beside
+        // the setup program instead of inside it.
         if revision == 1
             && crc32(&sample[offset..offset + 40]) == checksum
-            && 0 < data
             && data < header
             && header < exe
             && exe <= size
@@ -295,11 +301,18 @@ struct FileRecord {
     kind: u8,
 }
 
+/// The primary header's fields that recovering file data needs.
+struct Primary {
+    data_count: usize,
+    files: Vec<FileRecord>,
+    slices_per_disk: u32,
+}
+
 /// Parse only the part of the primary header needed to recover file data.
 /// The setup mutex arrived in 5.5.6 and two environment strings in
 /// 5.6.1. Three flag lengths are tried; file and payload tables must
 /// agree before a layout is accepted.
-fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Vec<FileRecord>)> {
+fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<Primary> {
     let mut cursor = Cursor::new(raw);
     let strings = match version {
         Version::V550 => 31,
@@ -321,7 +334,10 @@ fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Ve
     } else {
         9
     };
-    cursor.skip(20 + colour_and_alpha + 20 + 8 + 8 + 4 + 5)?;
+    // Windows versions, colours, password hash and salt, extra disk space.
+    cursor.skip(20 + colour_and_alpha + 20 + 8 + 8)?;
+    let slices_per_disk = cursor.u32()?;
+    cursor.skip(5)?;
     require(cursor.u8()? == 4, "unsupported Inno data compression")?;
     cursor.skip(4 + 8 + flag_bytes)?;
     for _ in 0..counts[0] {
@@ -386,11 +402,17 @@ fn primary(raw: &[u8], version: Version, flag_bytes: usize) -> Result<(usize, Ve
         counts[7] > 0 && counts[8] > 0,
         "empty Inno file or data table",
     )?;
-    Ok((counts[8], files))
+    Ok(Primary {
+        data_count: counts[8],
+        files,
+        slices_per_disk,
+    })
 }
 
 #[derive(Clone, Debug)]
 struct Location {
+    first_slice: usize,
+    last_slice: usize,
     offset: u64,
     size: u64,
     chunk_size: u64,
@@ -406,8 +428,8 @@ fn data_table(raw: &[u8], count: usize) -> Result<Vec<Location>> {
     let mut cursor = Cursor::new(raw);
     let mut locations = Vec::with_capacity(count);
     for _ in 0..count {
-        let first_slice = cursor.u32()?;
-        let last_slice = cursor.u32()?;
+        let first_slice = cursor.u32()? as usize;
+        let last_slice = cursor.u32()? as usize;
         let offset = cursor.u32()? as u64;
         let file_offset = cursor.u64()?;
         let size = cursor.u64()?;
@@ -416,15 +438,18 @@ fn data_table(raw: &[u8], count: usize) -> Result<Vec<Location>> {
         cursor.skip(8 + 4 + 4)?;
         let flags = cursor.u16()?;
         require(
-            first_slice == 0 && last_slice == 0 && file_offset == 0,
-            "external slices or solid offsets are unsupported",
+            first_slice <= last_slice && last_slice < MAX_SLICES,
+            "invalid Inno slice range",
         )?;
+        require(file_offset == 0, "solid Inno offsets are unsupported")?;
         require(
             size <= MAX_OUTPUT && chunk_size <= MAX_SOURCE,
             "Inno data chunk exceeds size limit",
         )?;
         require(flags & 0x40 == 0, "encrypted Inno data is unsupported")?;
         locations.push(Location {
+            first_slice,
+            last_slice,
             offset,
             size,
             chunk_size,
@@ -819,6 +844,165 @@ pub struct Installer {
     version: Version,
     locations: Vec<Location>,
     members: Vec<Member>,
+    /// Empty when the payload is inside the setup program.
+    slices: Vec<Slice>,
+}
+
+/// A `-N.bin` slice beside the setup program, as it was when opened.
+#[derive(Clone, Debug)]
+struct Slice {
+    path: PathBuf,
+    size: u64,
+}
+
+/// Open the slices that the data table names. GOG puts one slice on each
+/// "disk", so slice 0 is `NAME-1.bin` beside `NAME.exe`, slice 1 is
+/// `NAME-2.bin`, and so on.
+fn open_slices(path: &Path, locations: &[Location], slices_per_disk: u32) -> Result<Vec<Slice>> {
+    require(slices_per_disk == 1, "unsupported Inno slices per disk")?;
+    let stem = path
+        .file_stem()
+        .ok_or_else(|| Error::Invalid("installer has no file name".into()))?;
+    let count = locations.iter().map(|l| l.last_slice).max().unwrap_or(0) + 1;
+    let mut slices = Vec::with_capacity(count);
+    for number in 1..=count {
+        let mut name = stem.to_os_string();
+        name.push(format!("-{number}.bin"));
+        let part = path.with_file_name(&name);
+        let shown = name.to_string_lossy();
+        let metadata = fs::symlink_metadata(&part)
+            .map_err(|_| Error::Invalid(format!("missing installer slice {shown}")))?;
+        require(
+            metadata.is_file() && !metadata.file_type().is_symlink(),
+            &format!("installer slice {shown} must be an ordinary file"),
+        )?;
+        let size = metadata.len();
+        require(
+            SLICE_HEADER < size && size <= MAX_SOURCE,
+            &format!("installer slice {shown} size outside limit"),
+        )?;
+        let header = read_at(&mut File::open(&part)?, 0, SLICE_HEADER as usize, size)?;
+        require(
+            &header[..8] == SLICE_MAGIC,
+            &format!("invalid installer slice signature in {shown}"),
+        )?;
+        require(
+            u32::from_le_bytes(header[8..12].try_into().unwrap()) as u64 == size,
+            &format!("installer slice {shown} length mismatch"),
+        )?;
+        slices.push(Slice { path: part, size });
+    }
+    Ok(slices)
+}
+
+/// The files that hold an installer's data chunks, opened for one copy:
+/// the setup program, or its slices in order.
+struct Payload {
+    files: Vec<(File, u64)>,
+    /// Where chunk offsets count from in the first file of a chunk.
+    base: u64,
+    sliced: bool,
+}
+
+impl Payload {
+    /// Check that no file changed size since the installer was opened.
+    fn verify(&self) -> Result<()> {
+        for (file, size) in &self.files {
+            require(file.metadata()?.len() == *size, "installer size changed")?;
+        }
+        Ok(())
+    }
+
+    /// Check a chunk's marker and return its stored bytes as a reader. A
+    /// chunk that doesn't fit in its first slice goes on after the header
+    /// of the next, and must end in the slice that the table names last.
+    fn chunk(&mut self, loc: &Location) -> Result<Span<'_>> {
+        require(
+            loc.last_slice < self.files.len(),
+            "Inno data chunk names a missing slice",
+        )?;
+        let mut index = loc.first_slice;
+        let mut offset = self
+            .base
+            .checked_add(loc.offset)
+            .ok_or_else(|| Error::Invalid("Inno data offset overflow".into()))?;
+        require(
+            !self.sliced || offset >= SLICE_HEADER,
+            "Inno data chunk overlaps slice header",
+        )?;
+        let (file, size) = &mut self.files[index];
+        require(
+            read_at(file, offset, 4, *size)? == BLOCK_MAGIC,
+            "invalid Inno data chunk marker",
+        )?;
+        offset += 4;
+        let mut remaining = loc.chunk_size;
+        let mut segments = Vec::new();
+        loop {
+            let size = self.files[index].1;
+            require(offset <= size, "Inno data chunk outside installer")?;
+            let take = remaining.min(size - offset);
+            if take > 0 {
+                segments.push((index, offset, take));
+            }
+            remaining -= take;
+            if remaining == 0 {
+                break;
+            }
+            index += 1;
+            offset = SLICE_HEADER;
+            require(index <= loc.last_slice, "Inno data chunk outside installer")?;
+        }
+        require(
+            index == loc.last_slice,
+            "Inno data chunk ends before its last slice",
+        )?;
+        Ok(Span {
+            files: &mut self.files,
+            segments,
+            current: 0,
+            done: 0,
+            read: 0,
+        })
+    }
+}
+
+/// A data chunk's stored bytes, read in order from each file it spans.
+struct Span<'a> {
+    files: &'a mut [(File, u64)],
+    /// File index, start and length of each piece.
+    segments: Vec<(usize, u64, u64)>,
+    current: usize,
+    done: u64,
+    read: u64,
+}
+
+impl Read for Span<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        while let Some(&(index, start, len)) = self.segments.get(self.current) {
+            if self.done == len {
+                self.current += 1;
+                self.done = 0;
+                continue;
+            }
+            if out.is_empty() {
+                return Ok(0);
+            }
+            let file = &mut self.files[index].0;
+            if self.done == 0 {
+                file.seek(SeekFrom::Start(start))?;
+            }
+            let want = (len - self.done).min(out.len() as u64) as usize;
+            let got = file.read(&mut out[..want])?;
+            if got == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            self.done += got as u64;
+            self.read += got as u64;
+            return Ok(got);
+        }
+        Ok(0)
+    }
 }
 
 /// Keep the x86 CALL/JMP filter's four-byte lookahead across reads.
@@ -998,7 +1182,7 @@ impl Installer {
                     continue;
                 }
             };
-            let locations = match data_table(&data_raw, parsed.0) {
+            let locations = match data_table(&data_raw, parsed.data_count) {
                 Ok(value) => value,
                 Err(error) => {
                     if failure.as_ref().is_none_or(|(stage, _)| *stage < 1) {
@@ -1007,10 +1191,10 @@ impl Installer {
                     continue;
                 }
             };
-            match inventory(&parsed.1, &locations) {
+            match inventory(&parsed.files, &locations) {
                 Ok(members) => {
                     require(candidate.is_none(), "ambiguous Inno header layout")?;
-                    candidate = Some((locations, members));
+                    candidate = Some((locations, members, parsed.slices_per_disk));
                 }
                 Err(error) => {
                     if failure.as_ref().is_none_or(|(stage, _)| *stage < 2) {
@@ -1019,11 +1203,20 @@ impl Installer {
                 }
             }
         }
-        let (locations, members) = candidate.ok_or_else(|| {
+        let (locations, members, slices_per_disk) = candidate.ok_or_else(|| {
             failure.map(|(_, error)| error).unwrap_or_else(|| {
                 Error::Unsupported("unsupported Inno header layout".into())
             })
         })?;
+        let slices = if loader.data == 0 {
+            open_slices(path, &locations, slices_per_disk)?
+        } else {
+            require(
+                locations.iter().all(|l| l.last_slice == 0),
+                "embedded Inno payload names a slice",
+            )?;
+            Vec::new()
+        };
         Ok(Self {
             path: path.to_path_buf(),
             source_size,
@@ -1031,6 +1224,7 @@ impl Installer {
             version,
             locations,
             members,
+            slices,
         })
     }
 
@@ -1042,9 +1236,28 @@ impl Installer {
         &self.members
     }
 
+    fn payload(&self) -> Result<Payload> {
+        let files = if self.slices.is_empty() {
+            vec![(File::open(&self.path)?, self.source_size)]
+        } else {
+            let mut files = Vec::with_capacity(self.slices.len());
+            for slice in &self.slices {
+                files.push((File::open(&slice.path)?, slice.size));
+            }
+            files
+        };
+        let payload = Payload {
+            files,
+            base: self.loader.data,
+            sliced: !self.slices.is_empty(),
+        };
+        payload.verify()?;
+        Ok(payload)
+    }
+
     fn copy_location(
         &self,
-        file: &mut File,
+        payload: &mut Payload,
         part: &Part,
         galaxy: bool,
         out: &mut dyn Write,
@@ -1052,22 +1265,8 @@ impl Installer {
         sha256: &mut Sha256,
     ) -> Result<u64> {
         let loc = &self.locations[part.location];
-        let start = self
-            .loader
-            .data
-            .checked_add(loc.offset)
-            .ok_or_else(|| Error::Invalid("Inno data offset overflow".into()))?;
-        require(
-            read_at(file, start, 4, self.source_size)? == BLOCK_MAGIC,
-            "invalid Inno data chunk marker",
-        )?;
-        let at = start + 4;
-        require(
-            at <= self.source_size && loc.chunk_size <= self.source_size - at,
-            "Inno data chunk outside installer",
-        )?;
-        file.seek(SeekFrom::Start(at))?;
-        let mut input = (&mut *file).take(loc.chunk_size);
+        let mut span = payload.chunk(loc)?;
+        let input = &mut span;
         let source: Box<dyn Read + '_> = if loc.flags & 0x80 != 0 {
             require(loc.chunk_size > 1, "short LZMA2 chunk")?;
             let mut prop = [0];
@@ -1119,7 +1318,7 @@ impl Installer {
             "Inno data SHA1 mismatch",
         )?;
         require(
-            file.stream_position()? == at + loc.chunk_size,
+            span.read == loc.chunk_size,
             "trailing Inno data chunk bytes",
         )?;
         Ok(written)
@@ -1133,17 +1332,13 @@ impl Installer {
             .members
             .get(index)
             .ok_or_else(|| Error::Invalid("Inno member index outside table".into()))?;
-        let mut file = File::open(&self.path)?;
-        require(
-            file.metadata()?.len() == self.source_size,
-            "installer size changed",
-        )?;
+        let mut payload = self.payload()?;
         let mut md5 = Md5::new();
         let mut sha256 = Sha256::new();
         let mut written = 0u64;
         for part in &member.locations {
             let size = self.copy_location(
-                &mut file,
+                &mut payload,
                 part,
                 member.galaxy,
                 out,
@@ -1167,7 +1362,7 @@ impl Installer {
                 let mut alternate_md5 = Md5::new();
                 let mut alternate_sha256 = Sha256::new();
                 self.copy_location(
-                    &mut file,
+                    &mut payload,
                     &alternate,
                     false,
                     &mut io::sink(),
@@ -1180,10 +1375,7 @@ impl Installer {
                 )?;
             }
         }
-        require(
-            file.metadata()?.len() == self.source_size,
-            "installer size changed",
-        )?;
+        payload.verify()?;
         Ok(written)
     }
 }

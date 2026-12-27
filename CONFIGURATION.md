@@ -6944,9 +6944,13 @@ files, and checks the format's CRC32, SHA1 and MD5 values. The reader
 tries the matching header layouts and accepts one only when its file
 and data tables agree. It extracts payload rows without evaluating
 installer selection conditions such as Components, Tasks, Languages or
-Check. Other Inno versions, encrypted data, external slices and
-unfamiliar BeforeInstall/AfterInstall transformations are refused.
-This does not add Inno support to a game profile's `[install]` section.
+Check. An installer whose data is in slices beside it, as GOG's larger
+ones have it, needs them in its folder under the names GOG gives them:
+`setup_game-1.bin`, `setup_game-2.bin` and so on for `setup_game.exe`.
+Each slice's signature and length are checked. Other Inno versions,
+encrypted data, more than one slice per disk and unfamiliar
+BeforeInstall/AfterInstall transformations are refused. This does not
+add Inno support to a game profile's `[install]` section.
 
 The destination constants `{app}`, `{tmp}`, `{commonappdata}` and
 `{sys}` become subdirectories beneath `--to`; they never write to the
