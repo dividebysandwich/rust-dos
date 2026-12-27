@@ -92,6 +92,13 @@ pub enum VSrc {
     Mem { m: T, size: u8 },
 }
 
+/// Whether the code generators have inline code for sums under a control
+/// word with the upper byte `rounding`: 24 or 53 bits, to nearest or toward
+/// zero (their `fpu_sum`).
+pub fn has_inline_sums(rounding: u8) -> bool {
+    matches!(rounding & 0xF, 0 | 2 | 0xC | 0xE)
+}
+
 /// Whether what `uop` does depends on the FPU's precision or rounding, so
 /// that a block's code is shorter where it knows them
 /// (`BlockData::fpu_rounding`).

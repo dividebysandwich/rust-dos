@@ -1662,7 +1662,7 @@ fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], env: &super::Env) -> super
     };
     // A sum calls the trampoline's routine each time under a control word
     // that `Gen::fpu_sum` has no inline code for, such as one for 64 bits.
-    let sums = !matches!(env.fpu_control >> 8 & 0xF, 0 | 2 | 0xC | 0xE);
+    let sums = !has_inline_sums((env.fpu_control >> 8) as u8);
     let calls = |uop: &Uop| match uop {
         Uop::FChs | Uop::FAbs => true,
         Uop::FAddSt { .. } | Uop::FAddValue { .. } => sums,

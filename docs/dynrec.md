@@ -462,7 +462,8 @@ don't look at the control word, and FST as a single and FIST have only the
 code for rounding to nearest, where that is set. An FLDCW in the block ends
 this, and so does an instruction that its handler runs: the code after it
 reads the control word again. A block that starts with another precision or
-rounding is translated again for any.
+rounding is translated again for any, with its sums inline for the one it
+had first, unless only the other one has inline sums.
 
 #### Sums and the control word
 
