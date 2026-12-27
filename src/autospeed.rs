@@ -595,7 +595,7 @@ const CHARGED: f64 = 0.5;
 /// frames are fewer, it halts less and misses retraces, all of which ask
 /// for more speed, and no lag says that the host can't run even this one.
 /// Chosen: more than the 6 % that a host loses whose frames take
-/// `timer::MAX_BUSY_SHARE` of its time, as it goes on at
+/// `reserve::share` of its time, as it goes on at
 /// `soundguard::SHARE` of what it runs. It keeps up with the speed, and
 /// its measurements are right to that much. One that the host fell behind
 /// in besides (`KEPT_UP`) counts: its lag says what a slowed batch hides.

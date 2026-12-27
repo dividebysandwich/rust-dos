@@ -12,6 +12,7 @@
 
 use crate::autospeed::{AutoSpeed, Backlog};
 use crate::bus::Bus;
+use crate::reserve;
 use crate::soundguard::SoundGuard;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
@@ -43,12 +44,6 @@ const DROPS_WITHIN: Duration = Duration::from_secs(10);
 /// keeps up with the speed.
 const GAP: Duration = Duration::from_secs(2);
 
-/// How far behind the wall clock `Auto` eases its speed (`Pacer::ease`).
-/// A frame's own time counts, so a host that keeps up is up to a frame
-/// behind here. Chosen: half a frame more, half the way to `MAX_LAG`,
-/// where time is lost, and what `AutoSpeed` calls a late frame.
-const EASE_BEHIND: Duration = Duration::from_millis(25);
-
 /// How many frames of emulated time a frame runs while fast forwarding,
 /// as far as the host keeps up.
 const FAST_FORWARD_FRAMES: u32 = 8;
@@ -63,9 +58,6 @@ const MAX_INITIAL_CYCLES: u32 = 20_000;
 /// MHz, which the speed-sensitive real-mode games of the 1980s run right
 /// at.
 pub const AUTO_REAL_MODE_CYCLES: u32 = 3000;
-/// Share of each frame that `CpuSpeed::Max` gives to instruction execution.
-/// The rest is left for rendering, audio and the host.
-const MAX_BUSY_SHARE: f64 = 0.85;
 /// Host time the instructions of a measurement of the host's speed take
 /// at least. A browser's clock counts in steps of up to a millisecond, in
 /// which a whole batch can fit: a batch measured to have taken no time
@@ -831,6 +823,8 @@ pub struct Pacer {
     /// While `Auto` runs under the speed it holds, for a host that is
     /// behind (`ease`): that speed, and the one it runs at.
     eased: Option<(u32, u32)>,
+    /// `Max`'s speed after a frame that was late.
+    follow: reserve::Follow,
     /// The frames measured for the host's speed so far: the instructions
     /// they ran, the time those took and the rest of their work.
     sample: HostSample,
@@ -1001,6 +995,7 @@ impl Pacer {
             host: HostEstimate::default(),
             boost_short: false,
             eased: None,
+            follow: reserve::Follow::default(),
             sample: HostSample::default(),
             offloaded: 0,
             charged: 0,
@@ -1585,7 +1580,7 @@ impl Pacer {
     /// retune the speed so that executing the instructions of one frame's
     /// worth of counts, those that didn't pass stalled (`waited`, which
     /// `end_cpu_frame` passes on), plus the rest of the frame's work
-    /// (`overhead`) fits into `MAX_BUSY_SHARE` of a frame. At auto, the
+    /// (`overhead`) fits into `reserve::share` of a frame. At auto, the
     /// speed the running program needs (`AutoSpeed`), which each
     /// measurement keeps to what the host's estimate and the emulated time
     /// it dropped allow; `protected` says whether it switched to protected
@@ -1613,8 +1608,21 @@ impl Pacer {
         if !std::mem::take(&mut self.slowed) {
             self.owed = self.owed.saturating_sub(self.period.saturating_sub(exec + overhead));
         }
+        // `Auto`'s estimate is of a host that keeps up: where it doesn't,
+        // `ease` goes under it.
+        let paced = self.paced();
+        let behind = if paced && matches!(self.speed, CpuSpeed::Max) {
+            self.behind(bus)
+        } else {
+            Duration::ZERO
+        };
+        let share = if paced {
+            reserve::share(behind, self.period)
+        } else {
+            reserve::LEAST
+        };
         let ideal_of = |ns_per_instr: f64, overhead_ns: f64, per_run: f64| {
-            let budget_ns = (frame_ns * MAX_BUSY_SHARE - overhead_ns).max(frame_ns * 0.1);
+            let budget_ns = (frame_ns * share - overhead_ns).max(frame_ns * 0.1);
             budget_ns / ns_per_instr / (frame_ns / 1_000_000.0) * per_run
         };
         // At auto, a frame of a stall stays out of the samples
@@ -1640,7 +1648,7 @@ impl Pacer {
             CpuSpeed::Max => {
                 // Move gradually so one unusual frame can't swing the speed.
                 let next = match ideal {
-                    Some(ideal) => ideal.clamp(current as f64 * 0.9, current as f64 * 1.1),
+                    Some(ideal) => self.follow.next(current, ideal, behind),
                     // A frame that ran something (not one paused in the
                     // settings window), too little for a measurement to
                     // take it, at a speed too low for a frame to have
@@ -1717,6 +1725,14 @@ impl Pacer {
         }
     }
 
+    /// Whether the frame's time went by the wall clock, so that how far it
+    /// is behind says how the host does. The libretro core's doesn't: the
+    /// frontend waits for the frames and draws them, and its own work for
+    /// each doesn't show here, so the program leaves room for it.
+    fn paced(&self) -> bool {
+        self.wall_paced && self.unpaced.is_none() && !self.fast_forward && self.ran
+    }
+
     /// How far the emulated time is behind the wall clock now: what the
     /// next batch runs to catch up, as `batch_end` reckons it, but for the
     /// time the frame spent blocked in the host's file reads (`blocked`).
@@ -1755,7 +1771,7 @@ impl Pacer {
     /// instruction meanwhile runs behind the wall clock, and time is lost
     /// at `MAX_LAG`: in Quake II's demo on a handheld, `Auto` held 35,537
     /// and then 30,902 where its estimate of the host said 19,000 to
-    /// 26,000. So while the machine is behind (`EASE_BEHIND`) and what it
+    /// 26,000. So while the machine is behind (`reserve::LATE`) and what it
     /// holds is over the estimate, it runs at the estimate, until it is
     /// less than a frame behind. The search doesn't see it: it goes by the
     /// speed held.
@@ -1773,8 +1789,7 @@ impl Pacer {
         let current = bus.clock.cycles_per_ms();
         let was = self.eased.take().filter(|&(_, speed)| speed == current);
         let held = next.unwrap_or(was.map_or(current, |(held, _)| held));
-        let paced = self.wall_paced && self.unpaced.is_none() && !self.fast_forward && self.ran;
-        let to = if paced && self.auto.follows_the_host() {
+        let to = if self.paced() && self.auto.follows_the_host() {
             let host_max = self.host_max();
             host_max
                 .max(self.auto.least(protected, host_max))
@@ -1782,7 +1797,7 @@ impl Pacer {
         } else {
             held
         };
-        let from = if was.is_some() { self.period } else { EASE_BEHIND };
+        let from = if was.is_some() { self.period } else { reserve::LATE };
         let speed = if to < held && self.behind(bus) >= from {
             self.eased = Some((held, to));
             to
@@ -2048,7 +2063,7 @@ impl HostEstimate {
     /// speed. A heavy frame drops time only where it ends `MAX_LAG` behind,
     /// and at six times the light frames' cost and 50 frames a second or
     /// more, that takes light frames filling 0.58 of a frame or more. At
-    /// half the estimate they fill 0.43 (`MAX_BUSY_SHARE` at all of it), so
+    /// half the estimate they fill 0.43 (`reserve::share` at all of it), so
     /// the drops come above half the estimate, where a measurement counts
     /// all its lag (`STALLED` in `AutoSpeed::update`), and the limits from
     /// a host that fell behind hold the speed. Frames many times heavier
@@ -2085,7 +2100,7 @@ impl HostEstimate {
     ///
     /// One such sample alone moves it a tenth. A stall of the host, or a
     /// frame whose other work took long (a present, a shader compiled),
-    /// shrinks the time a sample's instructions had (`MAX_BUSY_SHARE`, down
+    /// shrinks the time a sample's instructions had (`reserve::share`, down
     /// to a tenth of a frame), and drops one sample below the speed of any
     /// program running at more than a tenth of what the host has. Half the
     /// way down from there would cut the speed of every program above half
@@ -2953,7 +2968,7 @@ mod tests {
     }
 
     /// The host's nanoseconds an instruction of a load takes: the host
-    /// keeps up with 1,075,000 instructions a ms of it (`MAX_BUSY_SHARE`).
+    /// keeps up with 1,075,000 instructions a ms of it (`reserve::share`).
     const LOAD_NS: f64 = 0.85e6 / 1_075_000.0;
 
     /// One frame of a protected-mode program at its speed, whose
@@ -3413,16 +3428,16 @@ mod tests {
         assert!((80_000..=400_000).contains(&speed), "{speed}");
     }
 
-    /// `Auto` holds `held` for a game while the host runs each of `scenes`:
+    /// `speed`, from `held`, for a game while the host runs each of `scenes`:
     /// so many instructions a ms, for so many frames. Each batch runs to
     /// the wall clock, which the time its instructions take moves on, and
     /// the backlog over `MAX_LAG` is lost. Returns the time lost in each
     /// scene, and the speeds run at.
-    fn scenes(held: u32, scenes: &[(f64, u32)]) -> (Vec<Duration>, Vec<u32>) {
+    fn scenes(speed: CpuSpeed, held: u32, scenes: &[(f64, u32)]) -> (Vec<Duration>, Vec<u32>) {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
         cpu.bus.set_cycles_per_ms(held);
-        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let mut pacer = Pacer::new(speed, None, Instant::now());
         pacer.wall_paced = true;
         let mut game = Shooter {
             frame: 1_000_000,
@@ -3461,7 +3476,11 @@ mod tests {
     /// handheld lost 270 to 460 ms in 25 s so.)
     #[test]
     fn auto_runs_at_the_hosts_estimate_while_it_is_behind() {
-        let (lost, speeds) = scenes(30_000, &[(45_000.0, 60), (26_000.0, 120), (45_000.0, 60)]);
+        let (lost, speeds) = scenes(
+            CpuSpeed::Auto(3000),
+            30_000,
+            &[(45_000.0, 60), (26_000.0, 120), (45_000.0, 60)],
+        );
         assert_eq!(lost, [Duration::ZERO; 3], "{speeds:?}");
         assert!(speeds[60..180].iter().any(|&speed| speed < 26_000), "{speeds:?}");
         assert!(speeds[200..].iter().all(|&speed| speed >= 30_000), "{speeds:?}");
@@ -3471,8 +3490,24 @@ mod tests {
     /// speed the host has.
     #[test]
     fn a_hitch_leaves_a_speed_the_host_has() {
-        let (_, speeds) = scenes(30_000, &[(45_000.0, 60), (15_000.0, 1), (45_000.0, 60)]);
+        let (_, speeds) = scenes(
+            CpuSpeed::Auto(3000),
+            30_000,
+            &[(45_000.0, 60), (15_000.0, 1), (45_000.0, 60)],
+        );
         assert!(speeds.iter().all(|&speed| speed >= 30_000), "{speeds:?}");
+    }
+
+    /// At `max`, the program gets nearly all of a frame on a host that
+    /// keeps up, and a scene that takes the host twice the time loses no
+    /// emulated time.
+    #[test]
+    fn max_takes_what_the_host_has_and_follows_it_down() {
+        let (lost, speeds) = scenes(CpuSpeed::Max, 20_000, &[(40_000.0, 200), (20_000.0, 200)]);
+        assert_eq!(lost, [Duration::ZERO; 2], "{speeds:?}");
+        let near = |speed: u32, host: f64| (0.95..0.98).contains(&(speed as f64 / host));
+        assert!(near(speeds[199], 40_000.0), "{speeds:?}");
+        assert!(near(speeds[399], 20_000.0), "{speeds:?}");
     }
 
     /// The same stalls on a host that can't run the speed the game needs:

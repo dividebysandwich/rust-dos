@@ -141,6 +141,7 @@ pub mod savestate;
 pub use rust_dos_soundblaster::sb;
 pub mod game_fixes;
 pub use rust_dos_sc55 as sc55;
+pub mod reserve;
 pub mod scenario;
 pub mod serial;
 pub mod setup_guard;
