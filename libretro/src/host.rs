@@ -16,8 +16,8 @@ use rust_dos::hardware::Hardware;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
 use rust_dos::padmap::PadMapping;
+use rust_dos::timer::Pacer;
 use rust_dos::touch::Touch;
-use rust_dos::timer::{CpuSpeed, Pacer};
 
 use crate::content::{self, Base, Dirs, Overlay, Profile};
 use crate::options::Values;
@@ -484,10 +484,8 @@ impl Host for Machine {
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);
-            // At max, the pacer tunes the speed from the current one, and
-            // at auto, it picks the speed at the end of the frame.
-            if let CpuSpeed::Fixed(n) = new.cycles {
-                self.cpu.bus.set_cycles_per_ms(n);
+            if let Some(rate) = new.cycles.switched_from(self.cpu.bus.clock.cycles_per_ms()) {
+                self.cpu.bus.set_cycles_per_ms(rate);
             }
         }
         if new.auto_fps != old.auto_fps {
