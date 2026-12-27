@@ -1388,6 +1388,7 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let at = super::linear(cpu, buffer);
     let words: Vec<u16> = (0..9).map(|i| super::read_16(cpu, at + 2 * i)).collect();
     let target = words[2];
+    let mut left = Vec::new();
     if let Some(t) = super::current_task(cpu) {
         let frames = &mut cpu.bus.win32.win16.tasks[t].frames;
         let inner = frames.iter().position(|f| match f {
@@ -1395,9 +1396,10 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             _ => false,
         });
         if let Some(i) = inner {
-            frames.truncate(i);
+            left = frames.split_off(i);
         }
     }
+    super::freed::abandoned(cpu, &left);
     ctx.eip = words[0] as u32;
     ctx.seg[Seg::CS as usize] = words[1];
     thunk::set_sp(&mut ctx, target);
@@ -1722,11 +1724,7 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let handle = args[0] as u16;
-    if super::icm::closes_on_release(cpu, handle) {
-        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
-    }
-    super::freed::free_library(cpu, handle)
+    super::freed::free_library(cpu, args[0] as u16)
 }
 
 /// GetModuleHandle(name): a module name's module, else the module loaded

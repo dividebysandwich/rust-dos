@@ -1,14 +1,14 @@
 //! What a library leaves behind when KERNEL frees it: windows of its
 //! classes, and windows of others with a procedure in its code. As on
-//! Windows 98 SE (fixtures/probe-freed-library-windows), its own windows
+//! Windows 98 SE (fixtures/probe-win16-freed-library), its own windows
 //! are destroyed without a call of their procedure, a window whose
 //! procedure is in its code gets DefWindowProc, and a dialog whose dialog
 //! procedure is there has none from then on. Macromedia's MACROMIX.DLL
 //! never destroys its hidden window: a Director film ended in a fault in
 //! the freed code (American Civil War's introduction).
 
-use super::module;
 use super::thunk::{self, KIND_WNDPROC};
+use super::{Frame, icm, module};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::user32;
@@ -20,26 +20,47 @@ const DEF_WINDOW_PROC: u16 = 107;
 /// takes away go first, through DestroyWindow: a child of another class
 /// gets its messages.
 pub(super) fn free_library(cpu: &mut Cpu, handle: u16) -> Option<u32> {
-    let mut left = Vec::new();
     for library in module::going(cpu, handle) {
         if let Some(index) = super::module_index(cpu, library) {
             detach(cpu, index);
-            let instances = module::class_instances(cpu, index);
-            let pid = cpu.bus.win32.win16.pid;
-            left.extend(user32::class_windows(cpu, pid, &instances));
         }
     }
+    let left = class_windows(cpu, handle);
     let ctx = Context::of(cpu);
     destroy_next(cpu, handle, &left, ctx)
 }
 
+/// The windows of the classes that the libraries going with the module
+/// `handle` registered.
+fn class_windows(cpu: &mut Cpu, handle: u16) -> Vec<u32> {
+    let pid = cpu.bus.win32.win16.pid;
+    let mut windows = Vec::new();
+    for library in module::going(cpu, handle) {
+        if let Some(index) = super::module_index(cpu, library) {
+            let instances = module::class_instances(cpu, index);
+            windows.extend(user32::class_windows(cpu, pid, &instances));
+        }
+    }
+    windows
+}
+
 /// Destroy the first of the windows `left` that is still there, then the
-/// others (`post`), then let go of the module `handle`. Another task's
-/// window goes with the module (`module::release`).
+/// others (`post`), then let go of the module `handle`, once the codecs
+/// that go with it are closed (`icm::free_library`). Another task's window
+/// goes with the module (`module::release`).
 fn destroy_next(cpu: &mut Cpu, handle: u16, left: &[u32], ctx: Context) -> Option<u32> {
     let me = user32::current_tid(cpu);
-    let mine = |hwnd: u32| cpu.bus.win32.user.window(hwnd).is_some_and(|w| w.tid == me);
+    // A message of the last DestroyWindow can have made a window, which
+    // can have the handle of one of `left` that went with its parent or
+    // owner. It isn't the library's, and stays.
+    let theirs = class_windows(cpu, handle);
+    let mine = |hwnd: u32| {
+        theirs.contains(&hwnd) && cpu.bus.win32.user.window(hwnd).is_some_and(|w| w.tid == me)
+    };
     let Some(i) = left.iter().position(|&hwnd| mine(hwnd)) else {
+        if icm::closes_on_release(cpu, handle) {
+            return icm::free_library(cpu, handle, ctx);
+        }
         module::release(cpu, handle);
         return Some(1);
     };
@@ -54,6 +75,25 @@ fn destroy_next(cpu: &mut Cpu, handle: u16, left: &[u32], ctx: Context) -> Optio
 pub fn post(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let (&handle, left) = data.split_first()?;
     destroy_next(cpu, handle as u16, left, *ctx)
+}
+
+/// A task leaves the calls `frames` without a return from them: it ended,
+/// or Throw went past them. A FreeLibrary among them, whose messages ran
+/// the code that did that, still lets go of its module, or the library
+/// would stay loaded with a use that no one can free. The windows it
+/// hadn't destroyed yet go without messages.
+pub(super) fn abandoned(cpu: &mut Cpu, frames: &[Frame]) {
+    for frame in frames {
+        if let Frame::To32 {
+            post: thunk::POST_FREED,
+            data,
+            ..
+        } = frame
+            && let Some(&handle) = data.first()
+        {
+            module::release(cpu, handle as u16);
+        }
+    }
 }
 
 /// Take the code of the module at `index` out of the windows: their

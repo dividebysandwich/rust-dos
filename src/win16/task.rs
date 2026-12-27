@@ -860,6 +860,7 @@ pub(super) fn end_client_task(cpu: &mut Cpu, tid: u32) {
     }
     crate::win32::end_win16_vga(cpu, tid);
     crate::win32::user32::destroy_thread_windows(cpu, tid);
+    super::freed::abandoned(cpu, &task.frames);
     crate::win32::user32::ddeml::thread_ended(cpu, tid);
     super::comm::task_ended(cpu, task.handle);
     super::ole2::task_ended(cpu, task.handle);
@@ -1997,6 +1998,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
     }
     cpu.bus.win32.win16.ldt.free(task.psp, 1);
     global::free(cpu, task.handle);
+    super::freed::abandoned(cpu, &task.frames);
     module::release(cpu, task.module);
     crate::win32::thread::exit_current(cpu, code as u32);
 }
