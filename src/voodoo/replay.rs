@@ -24,7 +24,6 @@ use super::texture::{PAGE_SHIFT, Tmu};
 use super::tracker::PAGE;
 use super::workers::Job;
 use super::{Voodoo, backlog};
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
