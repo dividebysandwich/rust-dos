@@ -58,39 +58,38 @@
 //! speed-sensitive games of the 1980s draw without full frames. While it
 //! moves data on its drives, it loads, and gets all the host has, up to
 //! 100,000 (`REAL_LOAD_MOST`): Wolf's loading screens unpack its data for
-//! 25 seconds at 3000 and for 6 at a 486's speed. It does from the second measurement that finds it doing so,
-//! as the first may have found DOS loading the program itself, which times
-//! its delay loops right after, and not while it waits for the timer most
-//! of the time, as a game playing speech from its CD does. Its writes to
-//! video memory don't count for that, as those games draw piecemeal all the
-//! time. A protected-mode program gets all the host has while it reads and
-//! writes (loading, compiling, Windows), and otherwise goes down to a 486's
-//! speed, or a quarter of a faster CPU model's clock: it spins in a loop,
-//! as game menus do. (It was written for a 386 or better, and paces
-//! itself.) Under an operating system that halts the processor when it has
-//! nothing to run (Windows, OS/2, Linux, and the built-in Windows, which is
-//! known to from the start), a program that keeps it from halting is at
-//! work and gets all the host has as well. A DOS program that the
-//! emulator's own DPMI host runs has no such system under it: what halts it
-//! is its own wait for the timer (Alien Odyssey's intro, whose waits the
-//! idle skip skips), and the menu it spins in after that is still a menu.
-//! A real-mode program that runs much 32-bit code (`CODE386`
-//! instructions) was written for a 386 too, and is none of the 1980s
-//! games: it goes down to a protected-mode program's least speed instead
-//! of the real-mode one, within what its CPU model ran (a fade in
-//! Bugfixed runs for seconds without drawing, #2836). The CPU counts such
-//! code where it decodes it (`Cpu::code386`), and the instructions it
-//! runs from its caches pay nothing for that.
-//! Once a program stops reading and writing (a real-mode one, its drives),
-//! it goes back to the speed it had at once, not a measurement later:
-//! programs time their delay loops right after loading, and a loop timed at
-//! all the host has waits for ever (Sam & Max's General MIDI driver counts
-//! to a million in a timer tick, and hangs if it gets there first). A
-//! driver set up in the middle of the loading can't wait for that: a reset
-//! of the Sound Blaster, which comes before a driver times the card, goes
-//! back at once (`Bus::end_work_boost`). So does a movie that plays in a
-//! window after a load, though it goes on reading: from there its pictures
-//! set the speed.
+//! 25 seconds at 3000 and for 6 at a 486's speed. It does from the second
+//! measurement that finds it doing so, as the first may have found DOS
+//! loading the program itself, which times its delay loops right after, and
+//! not while it waits for the timer most of the time, as a game playing
+//! speech from its CD does. Its writes to video memory don't count for
+//! that, as those games draw piecemeal all the time. A protected-mode
+//! program gets all the host has while it reads and writes (loading,
+//! compiling, Windows), and otherwise goes down to a 486's speed, or a
+//! quarter of a faster CPU model's clock: it spins in a loop, as game menus
+//! do. (It was written for a 386 or better, and paces itself.) Under an
+//! operating system that halts the processor when it has nothing to run
+//! (Windows, OS/2, Linux, and the built-in Windows, which is known to from
+//! the start), a program that keeps it from halting is at work and gets all
+//! the host has as well. A DOS program that the emulator's own DPMI host
+//! runs has no such system under it: what halts it is its own wait for the
+//! timer (Alien Odyssey's intro, whose waits the idle skip skips), and the
+//! menu it spins in after that is still a menu. A real-mode program that
+//! runs much 32-bit code (`CODE386` instructions) was written for a 386
+//! too, and is none of the 1980s games: it goes down to a protected-mode
+//! program's least speed instead of the real-mode one, within what its CPU
+//! model ran (a fade in Bugfixed runs for seconds without drawing, #2836).
+//! The CPU counts such code where it decodes it (`Cpu::code386`), and the
+//! instructions it runs from its caches pay nothing for that. Once a
+//! program stops reading and writing (a real-mode one, its drives), it goes
+//! back to the speed it had at once, not a measurement later: programs time
+//! their delay loops right after loading, and a loop timed at all the host
+//! has waits for ever (Sam & Max's General MIDI driver counts to a million
+//! in a timer tick, and hangs if it gets there first). A driver set up in
+//! the middle of the loading can't wait for that: a reset of the Sound
+//! Blaster, which comes before a driver times the card, goes back at once
+//! (`Bus::end_work_boost`). So does a movie that plays in a window after a
+//! load, though it goes on reading: from there its pictures set the speed.
 
 use std::collections::VecDeque;
 
