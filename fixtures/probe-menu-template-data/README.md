@@ -9,12 +9,12 @@ the game ended with a protection fault at the first menu.
 ## The program
 
 `menutpl.c` builds as a Win16 program and as a Win32 one. It loads a MENU
-and a MENUEX template, each with LoadMenuIndirect and with LoadMenu, and
-writes what GetMenuItemID, GetMenuState and GetMenuString say of the items.
-Then it shows the popup menu with TrackPopupMenu and writes the itemID and
-itemData of each WM_MEASUREITEM and WM_DRAWITEM, and what the data points
-to. It writes to `C:\PRB\MENUTPL.TXT`, the Win32 one to
-`C:\PRB\MENUTP32.TXT`.
+and a MENUEX template, each with LoadMenuIndirect, with LoadMenu, as the
+menu of a window class and as that of a dialog template, and writes what
+GetMenuItemID, GetMenuState and GetMenuString say of the items. Then it
+shows the popup menu with TrackPopupMenu and writes the itemID and itemData
+of each WM_MEASUREITEM and WM_DRAWITEM, and what the data points to. It
+writes to `C:\PRB\MENUTPL.TXT`, the Win32 one to `C:\PRB\MENUTP32.TXT`.
 
 `templates.py` writes the templates, since a resource compiler makes no
 MF_OWNERDRAW item in a MENU. They go into the programs as resources of the
@@ -38,7 +38,8 @@ The Win32 program's results have `-32` in their names.
 
 - For a Win16 program, the data of an owner-drawn item is the far pointer
   to its text in the template: the one given to LoadMenuIndirect, or the
-  module's resource, which stays in memory. An empty text gives 0.
+  module's resource, which stays in memory. The menu of a window class or
+  of a dialog template points into the resource too. An empty text gives 0.
 - An owner-drawn item with an empty text is still an item, where one that
   isn't owner-drawn is a separator. One with MF_SEPARATOR is measured and
   drawn by its owner too, greyed and disabled.

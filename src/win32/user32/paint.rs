@@ -445,8 +445,9 @@ fn within_parent(state: &State, parent: u32, area: &Region) -> Region {
     }
 }
 
-/// Whether the window `hwnd` and the windows it is in are each in their
-/// parent's list, which a window joins as its WM_NCCREATE returns.
+/// Whether the window `hwnd` and the windows it is in can each be drawn,
+/// as they can once their WM_NCCREATE returned and they are in their
+/// parent's list (`window::CREATING`).
 fn in_tree(state: &State, hwnd: u32) -> bool {
     let mut h = hwnd;
     while h != DESKTOP && h != 0 {
@@ -464,7 +465,8 @@ fn in_tree(state: &State, hwnd: u32) -> bool {
 /// covers it. A window whose WM_NCCREATE hasn't returned isn't in its
 /// parent's list yet, and on Windows 98 SE nothing of it or its children
 /// can be drawn on, though SetWindowLong may have made it WS_VISIBLE
-/// (fixtures/probe-window-creating).
+/// (fixtures/probe-window-creating). SetWindowPos ends that for a visible
+/// child (`window::shown_while_created`).
 pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
     if hwnd == DESKTOP {
         let mut vis = shape(state, DESKTOP);

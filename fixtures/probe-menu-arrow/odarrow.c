@@ -140,6 +140,25 @@ static void width(HWND w, LPCSTR one, LPCSTR two, UINT kind) {
     if (!(kind & MF_POPUP)) DestroyMenu(sub);
 }
 
+/* A popup of a text and an owner-drawn item of the kind `kind` that asks for
+   60 by `h`. */
+static void drawn_item(HWND w, LPCSTR what, UINT kind, int h) {
+    HMENU m = CreatePopupMenu();
+    MSG msg;
+    AppendMenu(m, MF_STRING, 100, "Plain");
+    AppendMenu(m, MF_OWNERDRAW | kind, 101, (LPCSTR)1L);
+    wsprintf(line, "a text and an owner-drawn %s, %d high", what, h);
+    height = h;
+    shown = 0;
+    down = 0;
+    only_size = 1;
+    SetTimer(w, 1, 500, NULL);
+    TrackPopupMenu(m, 0, 60, 60, 0, w, NULL);
+    KillTimer(w, 1);
+    while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
+    DestroyMenu(m);
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
     WNDCLASS c;
     HWND w;
@@ -181,6 +200,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
     width(w, "Plain\tF1", "Longer text\tCtrl+S", MF_STRING);
     width(w, "Plain", "Longer text\tCtrl+S", MF_STRING);
     width(w, "&Plain", "&Longer text", MF_STRING);
+    drawn_item(w, "item", 0, 30);
+    drawn_item(w, "separator", MF_SEPARATOR, 30);
+    drawn_item(w, "separator", MF_SEPARATOR, 50);
+    drawn_item(w, "separator", MF_SEPARATOR, 0);
     lstrcpy(line, "done");
     put();
     DestroyWindow(w);

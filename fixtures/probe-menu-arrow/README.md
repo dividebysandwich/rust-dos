@@ -11,7 +11,8 @@ second and the third with a submenu and the third greyed, owner-drawn at
 several heights and as text, and with one of them selected. It writes the
 last 24 columns of each popup's window, a character for each pixel. Then it
 shows popups of two texts and writes their size, and each text's width in
-8-point MS Sans Serif. It writes to `C:\PRB\ODARROW.TXT`. `build.sh` builds
+8-point MS Sans Serif, and the size of popups with an owner-drawn item and
+an owner-drawn separator. It writes to `C:\PRB\ODARROW.TXT`. `build.sh` builds
 it with Open Watcom 2.0 beta (the build of 2026-10-01).
 
 ## Where it ran
@@ -31,3 +32,5 @@ it with Open Watcom 2.0 beta (the build of 2026-10-01).
   text's colour. In one of text it is grey, with a white one a pixel to the
   right and below unless the item is selected.
 - A popup of texts is 2 pixels wider when no item has text after a tab.
+- An owner-drawn separator is as high as its owner asks, like any other
+  owner-drawn item.

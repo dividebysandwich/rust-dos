@@ -34,7 +34,7 @@ static void put(void) {
    sees it used as a pointer, and most messages have none there. */
 static void measured(MEASUREITEMSTRUCT FAR *m) {
     wsprintf(END, " measure %u (%d by %d)", m->itemID, m->itemWidth, m->itemHeight);
-    m->itemWidth = 40 + 10 * (m->itemID % 10);
+    m->itemWidth = heights[m->itemID % 10] ? 40 + 10 * (m->itemID % 10) : 0;
     m->itemHeight = heights[m->itemID % 10];
 }
 
@@ -183,6 +183,7 @@ static int all(HINSTANCE instance) {
     run("with a plain item", 0, 23, 30, TRUE);
     run("low items", 0, 8, 10, FALSE);
     run("a low and a high one", 0, 8, 40, FALSE);
+    run("0 by 0", 0, 0, 0, FALSE);
     run("WM_NCPAINT kept", KEEP_PAINT, 23, 23, FALSE);
     run("WM_NCCALCSIZE kept", KEEP_CALC, 23, 23, FALSE);
     run("both kept", KEEP_CALC | KEEP_PAINT, 23, 23, FALSE);

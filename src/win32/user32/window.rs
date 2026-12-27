@@ -209,7 +209,8 @@ const MIN_PLACED: u32 = 0x1000;
 pub const SHARES_INPUT: u32 = 0x4000;
 
 /// Its WM_NCCREATE hasn't returned, so it isn't in its parent's list yet
-/// (`paint::in_tree`).
+/// and nothing of it is drawn (`paint::in_tree`), unless SetWindowPos put
+/// it on the screen (`shown_while_created`).
 pub const CREATING: u32 = 0x8000;
 
 /// A window.
@@ -2825,6 +2826,17 @@ fn zorder_unchanged(state: &State, hwnd: u32, after: u32, flags: u32) -> bool {
     }
 }
 
+/// Whether SetWindowPos with `flags` puts the window `w` on the screen
+/// though its WM_NCCREATE hasn't returned (`CREATING`). On Windows 98 SE a
+/// visible child gets its clip region then, and is painted later
+/// (fixtures/probe-window-creating). A window that the call itself shows
+/// hangs that Windows. Here it is drawn from then on, as nothing would
+/// paint it once it is made.
+fn shown_while_created(w: &Window, flags: u32) -> bool {
+    w.flags & CREATING != 0
+        && (flags & SWP_SHOWWINDOW != 0 || is_child_style(w.style) && w.style & WS_VISIBLE != 0)
+}
+
 /// SetWindowPos's steps.
 pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     let hwnd = t.var(P_HWND);
@@ -2923,6 +2935,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_WINDOWPOSCHANGING wrote there, as a frame change with
                 // both leaves the client area unpainted.
                 let mut flags = p[6] & !(SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE);
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && shown_while_created(w, flags)
+                {
+                    w.flags &= !CREATING;
+                }
                 let after = p[1];
                 let new = rect_var(t, P_WAS_VISIBLE + 1);
                 let client = rect_var(t, P_WAS_VISIBLE + 5);
@@ -5125,6 +5142,26 @@ crate::state_fields!(Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SetWindowPos in WM_NCCREATE gives a visible child its clip region,
+    /// and a visible top-level window none (Windows 98 SE,
+    /// fixtures/probe-window-creating). A child left without one was never
+    /// painted.
+    #[test]
+    fn set_window_pos_shows_a_visible_child_that_is_being_created() {
+        let window = |style: u32, flags: u32| Window {
+            style,
+            flags,
+            ..Window::default()
+        };
+        let child = window(WS_CHILD | WS_VISIBLE, CREATING);
+        assert!(shown_while_created(&child, SWP_FRAMECHANGED));
+        assert!(!shown_while_created(&window(WS_CHILD, CREATING), SWP_FRAMECHANGED));
+        assert!(shown_while_created(&window(WS_CHILD, CREATING), SWP_SHOWWINDOW));
+        let top = window(WS_CAPTION | WS_VISIBLE, CREATING);
+        assert!(!shown_while_created(&top, SWP_FRAMECHANGED));
+        assert!(!shown_while_created(&window(child.style, LINKED), SWP_FRAMECHANGED));
+    }
 
     /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
     /// click on to its parent when no sibling below it is at the point,

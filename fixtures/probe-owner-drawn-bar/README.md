@@ -39,7 +39,7 @@ The Win32 program's results have `-32` in their names.
   hidden window too, and never as it paints.
 - It measures an item once. SetMenu, DrawMenuBar and ModifyMenu don't make
   it ask again: an item that ModifyMenu gives another ID and data keeps its
-  width.
+  width. An item whose owner answers 0 by 0 isn't asked about again either.
 - GetMenuItemRect measures an item that AppendMenu just added.
 - An item is as wide as the owner asked for, plus 12. The bar's height
   doesn't depend on the items'.
@@ -48,4 +48,5 @@ The Win32 program's results have `-32` in their names.
 The branch does the same, apart from a window that keeps WM_NCCALCSIZE for
 itself, which has no room for its bar. There, Windows 98 SE's
 GetMenuItemRect lays the items out at the window's top left corner, and
-rust-dos gives empty rectangles.
+rust-dos gives empty rectangles. That window also gets a WM_NCPAINT as it
+is shown and as it is made wider on Windows 98 SE, and none in rust-dos.

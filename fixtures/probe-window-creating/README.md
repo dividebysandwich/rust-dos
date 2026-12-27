@@ -38,5 +38,6 @@ hangs there, since the window gets into its parent's list twice.
 - InvalidateRect and UpdateWindow do nothing. RedrawWindow with RDW_FRAME
   sends WM_PAINT and WM_NCPAINT, and no WM_ERASEBKGND.
 
-The branch follows these, apart from the child window. The results still
-differ in other ways, which #5480 lists.
+The branch follows these. Its child window gets the clip region and is
+painted once it is made, but SetWindowPos sends it no WM_ERASEBKGND. The
+results still differ in other ways, which #5480 lists.
