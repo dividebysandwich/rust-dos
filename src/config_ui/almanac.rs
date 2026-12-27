@@ -59,7 +59,7 @@ pub(super) enum Line {
     /// Reporting: whether the profile's gamepad mapping goes too, and,
     /// opened, its lines.
     Pad,
-    PadLine(usize),
+    Mapped(usize),
     Heading(&'static str),
     Game(usize),
     /// Reporting: a new game, by the name typed.
@@ -75,7 +75,7 @@ impl Line {
                 | Line::Rating
                 | Line::About(_)
                 | Line::Pad
-                | Line::PadLine(_)
+                | Line::Mapped(_)
                 | Line::Game(_)
                 | Line::NewGame
         )
@@ -145,7 +145,7 @@ impl ConfigUi {
             if let Some(pad) = view.pad() {
                 lines.push(Line::Pad);
                 let shown = pad.lines.as_ref().map_or(0, Vec::len);
-                lines.extend((0..shown).filter(|_| view.pad_open).map(Line::PadLine));
+                lines.extend((0..shown).filter(|_| view.pad_open).map(Line::Mapped));
             }
         }
         if view.asking.is_some() && view.candidates.is_empty() {
@@ -308,7 +308,7 @@ impl ConfigUi {
                 view.send_pad = !view.send_pad && view.pad().is_some_and(|pad| pad.lines.is_ok());
             }
             UiKey::Enter if line == Line::Pad => view.pad_open = !view.pad_open,
-            UiKey::Enter if matches!(line, Line::PadLine(_)) => {}
+            UiKey::Enter if matches!(line, Line::Mapped(_)) => {}
             UiKey::Enter if matches!(line, Line::About(_)) => {
                 if let Some(next) = (selected + 1..lines.len()).find(|&i| lines[i].selectable()) {
                     view.selected = next;
@@ -630,7 +630,7 @@ impl ConfigUi {
                     let text = format!("\u{25C4} {text} \u{25BA}");
                     g.text_to(value_col, row, &text, color, cols - 2);
                 }
-                Line::PadLine(n) => {
+                Line::Mapped(n) => {
                     let lines = view.pad().and_then(|pad| pad.lines.as_ref().ok());
                     let text = lines
                         .and_then(|lines| lines.get(*n))
@@ -843,7 +843,7 @@ fn about(view: &AlmanacView, line: &Line) -> String {
             ),
             None => String::new(),
         },
-        Line::PadLine(n) => {
+        Line::Mapped(n) => {
             let lines = view.pad().and_then(|pad| pad.lines.as_ref().ok());
             lines
                 .and_then(|lines| lines.get(*n))
