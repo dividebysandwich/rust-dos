@@ -49,18 +49,18 @@ what plays and on what the calls return:
 - `waveOutClose` with a block in the queue returns WAVERR_STILLPLAYING (33)
   and leaves the device as it is, paused or not (WC, PWC, PWCS).
 
-In this 86Box the position stops at about 2,000 to 2,700 bytes, and no block
-ends by itself. So a position above 0 shows that the device plays, and
-nothing more. After a pause in the middle of a block (W-P, W-PS, wPWRP) it
-still rises to about 2,200 bytes. The log doesn't explain that, and doesn't
-show what such a pause does on a card whose blocks end.
+In this 86Box the position stops at about 2,000 to 2,700 bytes. So a position
+above 0 shows that the device plays, and nothing more. The probe doesn't
+wait for a block's end. After a pause in the middle of a block (W-P, W-PS,
+wPWRP) the position still rises to about 2,200 bytes. The log doesn't
+explain that, so it doesn't settle what such a pause does.
 
 ## What rust-dos does differently
 
 - The position goes on for as long as the probe watches it, and stands
   still after a pause in the middle of a block (W-P, wPWRP).
 - Where the block plays, the position is 0 right after the write. Windows 98
-  SE gives 22 to 50.
+  SE gives 22 or 23, and 48 in wPWRP.
 - The flags of a done block have no 1000h (#5534). Windows 98 SE sets it for
   the 32-bit program on a device without a callback, and not on one with a
   callback function.
