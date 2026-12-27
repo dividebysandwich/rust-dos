@@ -939,6 +939,8 @@ pub struct Pacer {
     /// old one (`Cpu::old_program`) that `core=auto` runs on the
     /// recompiler.
     max_most: u32,
+    /// Takes the speed at `max` to what the host's measurements say.
+    follow: Follow,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -1067,6 +1069,7 @@ impl Pacer {
             more: false,
             real_most_hinted: false,
             max_most: MAX_CYCLES,
+            follow: Follow::default(),
         }
     }
 
@@ -1153,6 +1156,7 @@ impl Pacer {
         // state's, and the host's speed twice what it runs (`MOST_PER_RUN`).
         self.sync_counts(bus);
         self.waited = 0;
+        self.follow = Follow::default();
     }
 
     /// Take the counts the next frame's are measured from
@@ -1207,6 +1211,7 @@ impl Pacer {
             self.auto.set_range(range);
         }
         self.speed = speed;
+        self.follow = Follow::default();
         self.real_most_hinted = false;
         // What the host's time went into was at the speed before.
         self.cost = HostCost::from(self.cost.until);
@@ -1714,9 +1719,12 @@ impl Pacer {
         match self.speed {
             CpuSpeed::Fixed(_) => None,
             CpuSpeed::Max => {
-                // Move gradually so one unusual frame can't swing the speed.
                 let next = match ideal {
-                    Some(ideal) => ideal.clamp(current as f64 * 0.9, current as f64 * 1.1),
+                    // No lower than frames can be timed at.
+                    Some(ideal) => {
+                        let ideal = ideal.max(self.least_timed() as f64);
+                        self.follow.next(ideal, current as f64)
+                    }
                     // A frame that ran something (not one paused in the
                     // settings window), too little for a measurement to
                     // take it, at a speed too low for a frame to have
@@ -1960,6 +1968,53 @@ pub fn test_stall(now_ns: u64) -> Option<Duration> {
     }
     stalls.pop();
     Some(Duration::from_millis(length_ms))
+}
+
+/// A measurement of the host this far below the speed is no noise, but a
+/// breakdown or a hiccup (`Follow`).
+const FAR_SHORT: f64 = 0.7;
+
+/// Takes `max` from its speed to what the host's measurements ask for, by
+/// at most a tenth at a time, so that one unusual frame can't swing the
+/// speed.
+///
+/// A program that all at once gets much harder for the host needs more than
+/// that. In World Hockey '95 the host goes from 1.5 million instructions a
+/// ms to 180,000 within a frame. A tenth at a time took 20 frames to get
+/// there, each of them up to nine times as long as it should be, and the
+/// sound ran dry (#5545). So the second measurement in a row that is far
+/// below the speed takes it there at once, and the way back to the speed
+/// before is quick too. One such measurement alone is most often a hiccup
+/// of the host, and lowers the speed by a tenth.
+#[derive(Default)]
+struct Follow {
+    /// The last measurement was far below the speed.
+    short: bool,
+    /// The speed before the breakdown, until the speed is back there. 0
+    /// for none.
+    before: f64,
+}
+
+impl Follow {
+    /// The speed after `current` where the host's measurement asks for
+    /// `ideal`.
+    fn next(&mut self, ideal: f64, current: f64) -> f64 {
+        if ideal < current * FAR_SHORT {
+            let again = std::mem::replace(&mut self.short, true);
+            self.before = self.before.max(current);
+            return if again { ideal } else { current * 0.9 };
+        }
+        self.short = false;
+        if self.before <= current {
+            self.before = 0.0;
+            return ideal.clamp(current * 0.9, current * 1.1);
+        }
+        let next = ideal.min(self.before).clamp(current * 0.9, current * 2.0);
+        if next >= self.before * 0.9 {
+            self.before = 0.0;
+        }
+        next
+    }
 }
 
 /// Frames summed up until their instructions took long enough to time
@@ -4235,6 +4290,62 @@ mod tests {
         assert_eq!(CpuSpeed::Max.switched_from(180_000), None);
         assert_eq!(CpuSpeed::Fixed(9000).switched_from(180_000), Some(9000));
         assert_eq!(CpuSpeed::Auto(3000).switched_from(180_000), None);
+    }
+
+    /// The speeds after each frame at `max`, from 800,000, of a program
+    /// that keeps the processor busy on a host that has room for `host(n)`
+    /// instructions a ms in frame n.
+    fn speeds_at_max(frames: u32, host: impl Fn(u32) -> f64) -> Vec<u32> {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
+        cpu.bus.clock.set_cycles_per_ms(800_000);
+        (0..frames)
+            .map(|frame| {
+                let speed = cpu.bus.clock.cycles_per_ms();
+                let ran = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
+                let ns = ran as f64 * 1e6 * MAX_BUSY_SHARE / host(frame);
+                cpu.bus.clock.icount += ran;
+                let exec = Duration::from_nanos(ns as u64);
+                if let Some(next) = pacer.end_cpu_frame(&mut cpu, ran, exec, Duration::ZERO) {
+                    cpu.bus.clock.set_cycles_per_ms(next);
+                }
+                cpu.bus.clock.cycles_per_ms()
+            })
+            .collect()
+    }
+
+    /// World Hockey '95's sound broke up while `max` came down by a tenth a
+    /// frame to an eighth of its speed (#5545).
+    #[test]
+    fn max_follows_a_host_that_breaks_down_and_comes_back() {
+        let near = |speed: u32, host: f64| (speed as f64 / host - 1.0).abs() < 0.02;
+        let hard = 10..100;
+        let scene = |frame| {
+            if hard.contains(&frame) {
+                100_000.0
+            } else {
+                800_000.0
+            }
+        };
+        let speeds = speeds_at_max(120, scene);
+        assert!(near(speeds[9], 800_000.0), "{speeds:?}");
+        assert!(near(speeds[11], 100_000.0), "{speeds:?}");
+        assert!(near(speeds[99], 100_000.0), "{speeds:?}");
+        // Frames as short as the first ones after it are measured several at
+        // a time (`HOST_SAMPLE`).
+        assert!(near(speeds[115], 800_000.0), "{speeds:?}");
+    }
+
+    /// One slow frame, as from another program that wakes up, lowers the
+    /// speed by a tenth, and it is back with the next.
+    #[test]
+    fn one_slow_frame_does_not_take_max_far_down() {
+        let host = |frame| if frame == 10 { 80_000.0 } else { 800_000.0 };
+        let speeds = speeds_at_max(30, host);
+        let least = *speeds.iter().min().unwrap();
+        assert!(least >= 719_000, "{speeds:?}");
+        assert!(speeds[11..].iter().all(|&s| s > 780_000), "{speeds:?}");
     }
 
     #[test]
