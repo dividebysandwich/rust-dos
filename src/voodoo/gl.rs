@@ -2824,11 +2824,11 @@ unsafe fn pick(
 /// So each triangle with an edge between such a pixel's centre and the clip
 /// rectangle's edge is followed by a strip from there to the rectangle's
 /// edge, with the values at the centres, which are the ones the card draws
-/// the pixels with. Strips meet where their triangles do, so shapes that
-/// meet have no gap. A triangle that comes from outside the clip rectangle
-/// and ends there, with an edge along the rectangle's, is left out: the card
-/// draws none of it, and the strip of the shape it meets would blend with
-/// it. The other triangles stay as they are.
+/// the pixels with. Only the triangle on the inner side of the edge gets
+/// one. Strips meet where their triangles do, so shapes that meet have no
+/// gap. A triangle that comes from outside the clip rectangle and ends there
+/// with an edge is left out: the card draws none of it, and the strip of the
+/// shape it meets would blend with it. The other triangles stay as they are.
 fn fill_outer_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
     let sides = Side::all(state);
     // Few draws have a vertex there. A look at each vertex, without a
@@ -2838,37 +2838,42 @@ fn fill_outer_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [
     }) {
         return Cow::Borrowed(vertices);
     }
-    // A triangle's edge at a side, by its ends.
-    let edge = |t: &'a [Vertex; 3], side: &Side| {
-        (0..3).find_map(|i| {
-            let (a, b) = (&t[i], &t[(i + 1) % 3]);
-            (side.near(a) && side.near(b)).then_some([a, b])
-        })
+    // A triangle's edges at a side, each by its ends and the corner across.
+    let edges_at = |t: &'a [Vertex; 3], side: &Side| {
+        let edges = [[0, 1, 2], [1, 2, 0], [2, 0, 1]].map(|corners| corners.map(|i| &t[i]));
+        let (side, mut edges) = (*side, edges.into_iter());
+        std::iter::from_fn(move || edges.find(|[a, b, _]| side.near(a) && side.near(b)))
     };
     let triangles = vertices.as_chunks::<3>().0;
     if !triangles
         .iter()
-        .any(|t| sides.iter().any(|side| edge(t, side).is_some()))
+        .any(|t| sides.iter().any(|side| edges_at(t, side).next().is_some()))
     {
         return Cow::Borrowed(vertices);
     }
     let to = |v: Vertex, pos: [f32; 2]| Vertex { pos, ..v };
     let mut out = Vec::with_capacity(vertices.len() + 18);
     for t in triangles {
-        let edges = sides.each_ref().map(|side| edge(t, side));
-        if sides.iter().any(|side| t.iter().all(|v| side.before(v))) {
-            // The card draws none of it. One with only a corner there
-            // stays: it is part of a mesh that goes on past the clip
-            // rectangle, which has no strip to fill the hole it would leave.
-            let along = sides.iter().zip(&edges).any(|(side, ends)| {
-                ends.is_some_and(|[a, b]| a.pos[side.axis] == b.pos[side.axis])
-            });
-            if !along {
-                out.extend_from_slice(t);
-            }
+        // The card draws none of a triangle that doesn't come further in. One
+        // with only a corner there stays: it is part of a mesh that goes on
+        // past the clip rectangle, which has no strip to fill the hole it
+        // would leave.
+        if sides
+            .iter()
+            .any(|side| t.iter().all(|v| side.before(v)) && edges_at(t, side).next().is_some())
+        {
             continue;
         }
         out.extend_from_slice(t);
+        // Without an area it has no values between its corners.
+        if area(t) == 0.0 {
+            continue;
+        }
+        let edges = sides.each_ref().map(|side| {
+            let mut edges = edges_at(t, side);
+            let inner = edges.find(|[a, b, across]| side.faces([a, b], across));
+            inner.map(|[a, b, _]| [a, b])
+        });
         for (side, ends) in sides.iter().zip(&edges) {
             let Some(ends) = ends else { continue };
             let [(a, outer_a), (b, outer_b)] = ends.map(|v| {
@@ -2900,6 +2905,7 @@ fn fill_outer_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [
 }
 
 /// One side of the clip rectangle, for `fill_outer_pixels`.
+#[derive(Clone, Copy)]
 struct Side {
     /// 0 for the left and right sides, 1 for the top and bottom ones.
     axis: usize,
@@ -2955,6 +2961,17 @@ impl Side {
         self.inside(v) <= self.reach
     }
 
+    /// Whether the triangle on the edge `a` to `b` with its other corner
+    /// `across` lies on the edge's inner side.
+    fn faces(&self, [a, b]: [&Vertex; 2], across: &Vertex) -> bool {
+        // Along the side, how far the edge goes, and where it is level with
+        // the corner across.
+        let along = 1 - self.axis;
+        let [from, to, at] = [a, b, across].map(|v| f64::from(v.pos[along]));
+        let [a, b, across] = [a, b, across].map(|v| f64::from(self.inside(v)));
+        from != to && across > a + (b - a) * (at - from) / (to - from)
+    }
+
     /// `before`, and inside.
     fn near(&self, v: &Vertex) -> bool {
         let inside = self.inside(v);
@@ -2962,11 +2979,25 @@ impl Side {
     }
 }
 
+/// From `o` to `p`.
+fn from(o: [f32; 2], p: [f32; 2]) -> [f64; 2] {
+    [p[0] - o[0], p[1] - o[1]].map(f64::from)
+}
+
+fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+/// Twice a triangle's area, with the sign of its winding.
+fn area([a, b, c]: &[Vertex; 3]) -> f64 {
+    cross(from(a.pos, b.pos), from(a.pos, c.pos))
+}
+
 /// Vertex `v` of the triangle `t`, moved to `pos` with the values the
 /// triangle has there, inside it or not: they are linear across the screen.
+/// For a thin triangle, less than a pixel away can be far out of its own
+/// values, and then it gets some between them.
 fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
-    let from = |o: [f32; 2], p: [f32; 2]| [p[0] - o[0], p[1] - o[1]].map(f64::from);
-    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
     let [a, b, c] = t;
     let (ab, ac, moved) = (from(a.pos, b.pos), from(a.pos, c.pos), from(v.pos, pos));
     let area = cross(ab, ac);
@@ -2976,7 +3007,20 @@ fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
         return Vertex { pos, ..*v };
     }
     let (to_b, to_c) = (cross(moved, ac) / area, cross(ab, moved) / area);
+    // How much of each corner the place has, 1 together.
+    let own = t.each_ref().map(|corner| f64::from(corner.pos == v.pos));
+    let parts = [own[0] - to_b - to_c, own[1] + to_b, own[2] + to_c];
+    let far = parts.iter().any(|part| !(-1.0..=2.0).contains(part));
+    let within = parts.map(|part| part.clamp(0.0, 1.0));
+    let all: f64 = within.iter().sum();
     let at = |value: &dyn Fn(&Vertex) -> f32| {
+        if far {
+            let values = t
+                .iter()
+                .zip(within)
+                .map(|(corner, part)| f64::from(value(corner)) * part);
+            return (values.sum::<f64>() / all) as f32;
+        }
         let [v, a, b, c] = [v, a, b, c].map(|p| f64::from(value(p)));
         (v + (b - a) * to_b + (c - a) * to_c) as f32
     };
@@ -4937,9 +4981,41 @@ pub(crate) mod tests {
         ] {
             assert_eq!(fill_outer_pixels(&other, &state)[..], other);
         }
-        // The part of a shape past the right edge, which meets the square.
-        let past = [v(639.75, 1.0), v(700.0, 1.0), v(639.75, 9.0)];
-        assert!(fill_outer_pixels(&past, &state).is_empty());
+        // The part of a shape past the right edge, which meets the square,
+        // also where the edge is slanted.
+        for past in [
+            [v(639.75, 1.0), v(700.0, 1.0), v(639.75, 9.0)],
+            [v(639.6875, 1.0), v(700.0, 5.0), v(639.75, 9.0)],
+        ] {
+            assert!(fill_outer_pixels(&past, &state).is_empty());
+        }
+        // Past the right edge, with an edge at the top alone: it stays.
+        let corner = [v(639.75, 0.5), v(700.0, 0.5), v(700.0, 60.0)];
+        assert_eq!(fill_outer_pixels(&corner, &state)[..3], corner);
+        // Two that share a slanted edge and both come from inside: the one
+        // on its inner side has the strip.
+        let (a, b) = (v(639.625, 100.0), v(639.875, 101.0));
+        assert_eq!(fill_outer_pixels(&[a, b, v(620.0, 150.0)], &state).len(), 9);
+        assert_eq!(fill_outer_pixels(&[a, b, v(639.5, 90.0)], &state).len(), 3);
+        // No strip and no corner without an area, and none of a thin
+        // triangle's values far past its corners' own.
+        let last = v(639.75, 479.75);
+        assert_eq!(
+            fill_outer_pixels(&[v(100.0, 50.0), last, last], &state).len(),
+            3
+        );
+        let red = |x, y, red| Vertex {
+            color: [red, 0.0, 0.0, 255.0],
+            ..v(x, y)
+        };
+        let thin = [
+            red(639.75, 100.0, 100.0),
+            red(639.75, 100.5, 120.0),
+            red(639.0, 0.0, 200.0),
+        ];
+        let filled = fill_outer_pixels(&thin, &state);
+        assert_eq!(filled.len(), 9);
+        assert!(filled.iter().all(|v| (100.0..=200.0).contains(&v.color[0])));
         // With the Y origin at the bottom, the card draws the last row of a
         // shape that ends on its centres.
         let row = [v(1.0, 470.0), v(20.0, 479.5), v(1.0, 479.5)];
@@ -4992,7 +5068,7 @@ pub(crate) mod tests {
             let (software, opengl) = both_pictures_with(
                 &t.gl,
                 |bus| {
-                    draw_scene(bus, 1 << 8, false);
+                    draw_scene(bus, 1 << 8 | 1, false);
                     whole_screen(bus, start, end);
                 },
                 true,
