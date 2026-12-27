@@ -1025,6 +1025,7 @@ impl Voodoo {
         if key.aux_overlaps() {
             return (asked, true);
         }
+        let soon = self.replay.borrow().soon();
         let gpu = &mut *self.gpu.borrow_mut();
         let waits = &mut gpu.waits;
         let rows = key.rows_in(start, end);
@@ -1050,7 +1051,8 @@ impl Voodoo {
         let many = counted || read && waits.whole > WHOLE_FRAMES / 2;
         waits.buffer = Some(at);
         let drawn = std::mem::take(&mut waits.drawn);
-        let again = std::mem::replace(&mut waits.waited, true) && drawn;
+        // A list that failed once serves them again in a frame or two.
+        let again = std::mem::replace(&mut waits.waited, true) && drawn && !(read && soon);
         // Every job that tests depth in hot rows is drawn here, over the
         // colours of the jobs before it.
         let depth = gpu.tracker.aux_hot(&key);

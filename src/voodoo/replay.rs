@@ -43,6 +43,10 @@ const JOBS: usize = 16384;
 /// The most frames without a list after reads it couldn't serve.
 const REST: u32 = 1024;
 
+/// Frames with all their reads served after which one failure counts as
+/// the odd one out (`Replay::soon`).
+const TRUSTED: u32 = 30;
+
 /// The width of the buffers a list draws into, which have one row.
 const WIDTH: usize = 4096;
 
@@ -74,6 +78,10 @@ pub struct Replay {
     /// failure took.
     rest: u32,
     back: u32,
+    /// Frames whose reads were all served since the last failure, and
+    /// whether that one came after `TRUSTED` of them.
+    good: u32,
+    trusted: bool,
     /// The program's reads in this frame, and those of them served.
     reads: u32,
     here: u32,
@@ -170,6 +178,7 @@ impl Replay {
         // served in each.
         if self.here > 0 && self.here == self.reads {
             self.back = 0;
+            self.good += 1;
         }
         (self.reads, self.here) = (0, 0);
         self.ended = true;
@@ -305,6 +314,13 @@ impl Replay {
         self.begun
     }
 
+    /// Whether the lists are likely to serve the reads again shortly: they
+    /// did for a while, and failed once since. The few waits until then
+    /// don't call for drawing whole periods here too (`gpu_wait`).
+    pub fn soon(&self) -> bool {
+        self.trusted
+    }
+
     /// The list gave the read's pixels.
     fn serve(&mut self) {
         self.served += 1;
@@ -313,6 +329,8 @@ impl Replay {
 
     fn fail(&mut self, why: &'static str) {
         *self.failed.entry(why).or_default() += 1;
+        self.trusted = self.good >= TRUSTED;
+        self.good = 0;
         self.back = (self.back * 2 + 1).min(REST);
         self.rest = self.back;
         self.stop();
@@ -610,6 +628,7 @@ mod tests {
     use super::super::gpu::{HOT_FRAMES, TestRenderer};
     use super::super::regs::*;
     use super::super::{Board, Now, Voodoo};
+    use super::TRUSTED;
 
     fn write(v: &mut Voodoo, reg: usize, data: u32) {
         v.write((reg as u32) << 2, data, u32::MAX, Now::default());
@@ -787,6 +806,43 @@ mod tests {
         assert_eq!(served(&v), 1);
         frame(&mut v, true);
         assert_eq!(served(&v), 1);
+    }
+
+    #[test]
+    fn a_frame_that_fails_after_many_leaves_the_drawing_to_the_renderer() {
+        let mut v = card(true);
+        // Two reads a frame, each after something was drawn.
+        let frame = |v: &mut Voodoo, pixels: bool| {
+            write(v, SWAPBUFFER_CMD, 0);
+            clear(v, 0x40_8020);
+            if pixels {
+                write(v, LFB_MODE, 1 << 4);
+                v.lfb_write(1 << 9 | 1, 0xF800_F800, !0);
+                write(v, LFB_MODE, 1 << 6);
+            }
+            for seed in 1..3 {
+                triangle(v, &mut Numbers(seed));
+                v.lfb_read(1 << 9 | 1);
+            }
+        };
+        let hot = |v: &Voodoo| v.gpu.borrow().tracker.any_hot();
+        // Before any list served a read, two waits are enough.
+        frame(&mut v, false);
+        assert!(hot(&v));
+        for _ in 0..2 * HOT_FRAMES + TRUSTED {
+            frame(&mut v, false);
+        }
+        assert!(!hot(&v));
+        // One failure, and the frame after it, which has no list yet.
+        let before = served(&v);
+        frame(&mut v, true);
+        frame(&mut v, false);
+        assert_eq!((hot(&v), served(&v)), (false, before));
+        frame(&mut v, false);
+        assert_eq!((hot(&v), served(&v)), (false, before + 2));
+        // Another one soon after.
+        frame(&mut v, true);
+        assert!(hot(&v));
     }
 
     #[test]
