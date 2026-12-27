@@ -3050,11 +3050,9 @@ impl Host for ToadForceGl {
             (clear.value >> 8, 0xFF_FFFF)
         };
         let writes_depth = depth_format && (d16 || clear.mask & 0xFFFF_FF00 != 0);
-        // The unused byte of a `D24X8` pixel is the host's stencil, which
-        // is cleared with the depth: a GPU that draws in tiles would load
-        // the buffer to keep it.
-        let unused = surface.format == Format::D24X8 && writes_depth;
-        let writes_stencil = depth_format && !d16 && (unused || clear.mask & 0xFF != 0);
+        // The unused byte of a `D24X8` pixel is the host's stencil, and
+        // `CLEAR` writes it with the depth (`depth_bits` in level 1).
+        let writes_stencil = depth_format && !d16 && clear.mask & 0xFF != 0;
         let exact = !writes_depth || depth == 0 || depth == most;
         if depth_format && !exact && !clear.whole() {
             return None;
