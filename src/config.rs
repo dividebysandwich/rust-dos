@@ -81,7 +81,7 @@ pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingE
         .map(|(section, key, value)| (section.name(), key, value))
         .collect()
 }
-pub(crate) use types::parse_bool;
+pub use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
