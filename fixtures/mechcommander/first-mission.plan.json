@@ -1,0 +1,179 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 475,
+     "y": 69
+    }
+   ]
+  },
+  {
+   "ms": 53000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 59000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 36,
+     "y": 376
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 139,
+     "y": 223
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 243,
+     "y": 71
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 62000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 92,
+     "y": 376
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 193,
+     "y": 223
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 295,
+     "y": 71
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "deployed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 572,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 75000,
+   "shot": "mission"
+  },
+  {
+   "ms": 95000,
+   "shot": "play"
+  }
+ ]
+}
