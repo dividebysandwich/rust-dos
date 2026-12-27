@@ -9079,6 +9079,51 @@ fn fpu_code_runs_under_every_rounding() {
 }
 
 #[test]
+fn a_block_run_once_under_a_rare_rounding_keeps_its_inline_sums() {
+    // A function of sums at 53 bits to nearest, called once under another
+    // control word, which is only a value in memory: whether sums have
+    // inline code for that one (24 bits) or not (rounding up), the
+    // function's code is the same, with those for 53 bits.
+    let (input, output, control) = (DATA, DATA + 0x1000, DATA + 0x100);
+    let code_bytes = |other: u32| {
+        let (mut a, mut b) = twins(|rig| {
+            let bits = f64::to_bits(1.0 / 3.0);
+            rig.write32(input, bits as u32);
+            rig.write32(input + 4, (bits >> 32) as u32);
+            for i in 0..16 {
+                rig.write32(control + 4 * i, if i == 5 { other } else { 0x027F });
+            }
+            rig.load(CODE, &asm32(CODE, |a| {
+                let (mut sums, mut next) = (a.create_label(), a.create_label());
+                a.fninit()?;
+                a.xor(ebx, ebx)?;
+                a.set_label(&mut next)?;
+                a.fldcw(word_ptr(control + ebx * 4))?;
+                a.call(sums)?;
+                a.inc(ebx)?;
+                a.cmp(ebx, 16)?;
+                a.jb(next)?;
+                a.hlt()?;
+                a.set_label(&mut sums)?;
+                a.fld1()?;
+                for _ in 0..4 {
+                    a.fadd(qword_ptr(input))?;
+                }
+                a.fstp(dword_ptr(output + ebx * 4))?;
+                a.ret()
+            }));
+        });
+        let stats = run_both(&mut a, &mut b);
+        if AVAILABLE && cfg!(target_arch = "aarch64") {
+            // `EXIT_TOP`: it was translated again.
+            assert_eq!(stats.exits[16], 1, "{:?}", stats);
+        }
+        stats.code_bytes
+    };
+    assert_eq!(code_bytes(0x0A7F), code_bytes(0x007F));
+}
+
+#[test]
 fn a_handler_that_changes_the_rounding_in_a_block_is_seen_after_it() {
     // Blocks that know their control word (ARM64), in which an FNINIT and an
     // FLDENV, which run in their handlers, change it: what comes after them
