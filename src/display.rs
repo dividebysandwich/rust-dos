@@ -429,6 +429,10 @@ impl<'a> Display<'a> {
     ) -> bool {
         match &mut self.out {
             Output::Gl(gl) => {
+                if gl.cards().wants_compiler(bus, renderer) {
+                    let shared = gl.share();
+                    gl.cards().set_compiler(bus, shared);
+                }
                 let dir = rust_dos::config::user_dir();
                 let run = gl.cards().run_voodoo(bus, renderer, settings, dir.as_deref());
                 // The frame `present` gets does not change with the

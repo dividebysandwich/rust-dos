@@ -187,8 +187,9 @@ when work ends or it won't build for an hour.
   can't be traced to its worktree isn't evidence, whatever its exit
   code, hashes or built-in commit say.
 
-**Sharing the processors and memory.** Don't hold back a build the work
-needs while the run lock, the processors and the memory have room.
+**Sharing the processors and memory.** Build and push only for a
+decision ("Fewer builds" in `docs/cargo-targets.md`). Don't hold back a
+needed build while the run lock, processors and memory have room.
 
 - A build takes no `-j` only when no other agent works on the machine.
   Otherwise it takes about the processors divided by the number of
@@ -513,9 +514,8 @@ the suite before you push. Run it locally only when you can't use CI.
 "Where the tests run" in `docs/writing-tests.md` says which jobs run
 which tests.
 
-- Always run `cargo clippy` on what you change, before you push: CI
-  runs it only in `libretro/`, and it is a check build, cheaper than a
-  test build.
+- Always run `cargo clippy` on what you change, before you push, and
+  fix its warnings for your code: CI runs it only in `libretro/`.
 - CI runs `stub_tables` for built-in DLLs and 16-bit modules. Append
   new entries and update `src/win32/stub_tables.txt`. Use a local run
   to bless or debug when needed. Fix failures reported after merge
@@ -558,9 +558,6 @@ style is rustfmt's default (edition 2024, 100 columns).
   at most 100 columns wide, and leave the lines around it as they are.
 - Don't run `cargo fmt` over the crate or `rustfmt` over a file you
   only touched, and don't add a rustfmt configuration.
-
-Run `cargo clippy` on what you change and fix the warnings it gives for
-your code.
 
 ## Prose: hard-wrapped at about 76 columns
 
