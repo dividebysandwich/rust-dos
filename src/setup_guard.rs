@@ -38,6 +38,19 @@ pub struct SetupGuard {
 /// Start a setup of `key` marked in the file `name` of `dir`. With
 /// `force` it goes ahead after a crash too, marked again.
 pub fn begin(dir: Option<&Path>, name: &str, key: &str, force: bool) -> Begin {
+    begin_with(dir, name, key, force, true)
+}
+
+/// `begin` with `force`, without a wait for the disk: the mark stays
+/// after a crash of the program, but may not after one of the host.
+pub fn begin_quick(dir: &Path, name: &str, key: &str) -> Option<SetupGuard> {
+    match begin_with(Some(dir), name, key, true, false) {
+        Begin::Go(guard) => guard,
+        Begin::Crashed => None,
+    }
+}
+
+fn begin_with(dir: Option<&Path>, name: &str, key: &str, force: bool, wait: bool) -> Begin {
     let Some(dir) = dir else {
         return Begin::Go(None);
     };
@@ -65,7 +78,7 @@ pub fn begin(dir: Option<&Path>, name: &str, key: &str, force: bool) -> Begin {
     let marked = file.set_len(0).is_ok()
         && file.seek(SeekFrom::Start(0)).is_ok()
         && file.write_all(key.as_bytes()).is_ok()
-        && file.sync_data().is_ok();
+        && (!wait || file.sync_data().is_ok());
     let guard = SetupGuard { file, path };
     Begin::Go(marked.then_some(guard))
 }

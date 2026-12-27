@@ -10,6 +10,7 @@ pub mod apm;
 pub mod archive;
 pub mod asm16;
 pub mod audio;
+pub mod auto_pad;
 pub mod autoinput;
 pub mod automount;
 pub mod autospeed;
