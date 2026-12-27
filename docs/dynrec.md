@@ -580,6 +580,16 @@ which they are loaded again, and those loaded where an instruction stops
 the block (it changes none before it may fault). The slow paths keep them
 around their calls into Rust.
 
+A block's slow paths for its memory operands are short: they put the
+operand in a few registers and call a routine of the trampoline (`Thunk`
+in both generators), which finds a page in the TLB, writes the VGA's
+planes, or calls into Rust. The routines are there once, on neighbouring
+cache lines, so the blocks take less of the processor's instruction
+cache. ARM64's blocks have two of these steps in their own code: the call
+of `jit_memref` where a segment's check fails, or with paging off or the
+A20 gate closed, and with those the handle of an operand that isn't in
+plain RAM.
+
 Registers while translated code runs:
 
 | Holds | x86-64 | ARM64 |
