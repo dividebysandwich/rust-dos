@@ -5377,12 +5377,12 @@ mod tests {
         estimate: u32,
         behind_ms: u64,
     ) -> Option<(u64, u32)> {
-        scene(auto, speed, estimate, |_| (16, behind_ms, 16 + behind_ms))
+        heavy_scene(auto, speed, estimate, |_| (16, behind_ms, 16 + behind_ms))
     }
 
     /// The same with the milliseconds that each frame runs, adds and works.
     /// As the program does, it drops a backlog over `MAX_LAG`.
-    fn scene(
+    fn heavy_scene(
         auto: &mut AutoSpeed,
         speed: u32,
         estimate: u32,
@@ -5423,7 +5423,7 @@ mod tests {
         assert!((52_000..=56_000).contains(&late.unwrap().1), "{late:?}");
         // Frames of 60 ms between others as it loads: no speed changes those.
         let loads = |frame| if frame % 3 == 0 { (16, 43, 59) } else { (16, 0, 14) };
-        let load = scene(&mut ranged(20_000, 80_000), 80_000, 56_500, loads);
+        let load = heavy_scene(&mut ranged(20_000, 80_000), 80_000, 56_500, loads);
         assert_eq!(load, None);
         // The range's minimum is the least here.
         let start = first_scene(&mut ranged(45_000, 250_000), 60_000, 30_000, 4);
@@ -5437,7 +5437,7 @@ mod tests {
     #[test]
     fn a_start_far_too_fast_goes_down_at_once() {
         let step = |frames: fn(u64) -> (u64, u64, u64)| {
-            scene(&mut ranged(20_000, 80_000), 80_000, 82_000, frames).unwrap()
+            heavy_scene(&mut ranged(20_000, 80_000), 80_000, 82_000, frames).unwrap()
         };
         let batches = step(|frame| {
             [(16, 8, 24), (24, 12, 36), (36, 18, 54), (54, 27, 81)][frame as usize % 4]
@@ -5465,7 +5465,7 @@ mod tests {
             14 => (16, 43, 59),
             _ => (16, 0, 14),
         };
-        assert_eq!(scene(&mut ranged(20_000, 80_000), 80_000, 82_000, frames), None);
+        assert_eq!(heavy_scene(&mut ranged(20_000, 80_000), 80_000, 82_000, frames), None);
     }
 
     /// A fast computer that something holds up for a moment has an estimate
@@ -5492,7 +5492,7 @@ mod tests {
     #[test]
     fn a_start_comes_back_up_past_an_estimate_too_low() {
         let mut auto = ranged(40_000, 90_000);
-        let step = scene(&mut auto, 90_000, 62_000, |_| (16, 4, 20)).unwrap();
+        let step = heavy_scene(&mut auto, 90_000, 62_000, |_| (16, 4, 20)).unwrap();
         assert!(step.1 <= 62_000, "{step:?}");
         let speeds = play_estimated(&mut auto, step.1, 73_000, 62_000, 100);
         assert!(speeds[60..].iter().all(|&s| s >= 64_000), "{speeds:?}");
