@@ -99,6 +99,15 @@ pub struct Calls {
     pub smc_check: u64,
     /// The FPU handlers' code (`helpers::fpu_helper`).
     pub fpu: u64,
+    /// Traps into the built-in Windows (`helpers::win32_call`), and those
+    /// of them after which the block stopped.
+    pub win32: u64,
+    pub win32_left: u64,
+    /// OpenGL's calls done without that (`helpers::jit_direct`), and
+    /// those of the same functions that it left to `win32_call`, which
+    /// `win32` counts too.
+    pub win32_direct: u64,
+    pub win32_declined: u64,
     /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
     /// whose code loads it since the last one (`block::SUM_PATCHES`).
     pub sum_patches: u64,
@@ -149,10 +158,12 @@ pub struct DynStats {
 /// of RAM, and `bits`, the block's mode with the `ENV_*` bits. None of
 /// these change within a block or a chain of linked blocks: paging (CR0)
 /// and CPL change only in instructions that end a block without a link,
-/// and the A20 gate stops the block after the port access that changed it.
-/// A block goes on after a segment load, checking the segment's accesses as
-/// if it weren't flat, and takes its links only where the segments are
-/// flat as they were (`helpers::jit_fallback` notes them in `JitCtx::flat`).
+/// the A20 gate stops the block after the port access that changed it, and
+/// so does a call of the built-in Windows that changed any of them
+/// (`helpers::win32_call`). A block goes on after a segment load, checking
+/// the segment's accesses as if it weren't flat, and takes its links only
+/// where the segments are flat as they were (`helpers::jit_fallback` notes
+/// them in `JitCtx::flat`).
 #[cfg(dynrec)]
 #[derive(Clone, Copy, Debug)]
 pub struct Env {
@@ -211,6 +222,33 @@ pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24;
 #[cfg(dynrec)]
 pub const fn seg_env_mask(seg: crate::cpu::Seg) -> u32 {
     (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32
+}
+
+/// Whether blocks of the mode `mode` (`Key::mode`) may hold traps into
+/// the built-in Windows: 32-bit code in protected mode at privilege level
+/// 3, where its DLLs' stubs run (`win32::in_stub_page`).
+#[cfg(dynrec)]
+const fn holds_traps(mode: u32) -> bool {
+    mode & (1 | ENV_USER | ENV_REAL | ENV_V86) == 1 | ENV_USER
+}
+
+/// Whether the interpreter runs the emulator service trap at `phys_ip`
+/// (`exec::is_service_trap`), which no block starts with: all but the
+/// calls of the built-in Windows that a block can hold (`holds_traps`,
+/// `code32` being the code's size).
+#[cfg(dynrec)]
+pub(crate) fn trap_for_interpreter(cpu: &Cpu, phys_ip: usize, code32: bool) -> bool {
+    let ram = cpu.bus.ram();
+    crate::exec::is_service_trap(ram, phys_ip)
+        && !(code32
+            && cpu.cpl == 3
+            && cpu.pm()
+            && block::is_win32_trap(&ram[phys_ip..(phys_ip | 0xFFF) + 1]))
+}
+
+#[cfg(not(dynrec))]
+pub(crate) fn trap_for_interpreter(cpu: &Cpu, phys_ip: usize, _: bool) -> bool {
+    crate::exec::is_service_trap(cpu.bus.ram(), phys_ip)
 }
 
 /// The `ENV_*` bits of the CPU now.
@@ -719,7 +757,17 @@ mod engine {
             };
             let decoded = &mut stats.decoded;
             let mut data = BlockData::build(
-                at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side, decoded,
+                at,
+                ram,
+                page_gen,
+                max,
+                pokes,
+                backend::TAIL,
+                next,
+                stop,
+                holds_traps(key.mode),
+                side,
+                decoded,
             )?;
             // 16-bit code with 32-bit operands or addresses was written
             // for a 386 (`Cpu::code386`), as the interpreter counts where
@@ -1124,6 +1172,7 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.ready = Default::default();
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
                 let ret = unsafe { (self.enter)(cpu, &mut *self.ctx, code) };
@@ -1428,11 +1477,11 @@ mod engine {
             return None;
         }
         let phys_ip = cpu.translated(lin_ip, cpu.cpl == 3)? as usize;
+        let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
         let translatable = (phys_ip & !0xFFF) + 0x1000 <= cpu.bus.ram().len()
             && phys_ip >> 12 != crate::mouse::CALLBACK_STUB >> 12
             && !cpu.in_shell_code()
-            && !crate::exec::is_service_trap(cpu.bus.ram(), phys_ip);
-        let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
+            && !super::trap_for_interpreter(cpu, phys_ip, code32);
         translatable.then_some(At { eip, lin_ip, cs_limit: cs.limit, code32, phys_ip, cacheable: true, in_window: true })
     }
     }
