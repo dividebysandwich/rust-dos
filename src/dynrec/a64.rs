@@ -1725,15 +1725,17 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch aarch64 ; fadd d19, D(from[0]), D(from[1]));
         }
         // A zero sum is exact, with the sign that rounding to nearest and
-        // chopping give; any other but a normal double is the routine's, and
-        // so is one that rounding up to 24 bits may take out of them.
-        let last = if p24 && !chop { 0x7FC } else { 0x7FD };
+        // chopping give; any other but a normal double is the routine's.
+        // Rounding to 24 bits converts it to a single and back, so it is
+        // one of a single's exponents, but for the largest, which rounding
+        // up could take out of them.
+        let (first, count) = if p24 && !chop { (0x381, 0x47D - 0x381) } else { (1, 0x7FD) };
         dynasm!(self.ops
             ; .arch aarch64
             ; fmov x7, d19
             ; ubfx x6, x7, 52, 11
-            ; sub w6, w6, 1
-            ; cmp w6, last
+            ; sub w6, w6, first
+            ; cmp w6, count
             ; b.hi =>odd
         );
         if chop {
@@ -1763,36 +1765,35 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; cut: ; and x7, x7, 0xFFFF_FFFF_E000_0000);
             }
         } else if p24 {
-            // As `narrow_addsub`'s `p24` and `round24` to nearest: a sum of
-            // 24 bits as it is, one halfway between two of them by the
-            // routine, others up from a half.
+            // As `narrow_addsub`'s `p24` and `round24` to nearest. The double
+            // is halfway between two values of 24 bits where its low 29 bits
+            // are 1000...0 (0 minus them overflows only then): the routine
+            // knows on which side the exact sum is.
             dynasm!(self.ops
                 ; .arch aarch64
-                ; tst w7, 0x1FFF_FFFF
-                ; b.eq =>store
-                ; tst w7, 0x0FFF_FFFF
-                ; b.eq =>at
-                ; ubfx x6, x7, 29, 1
-                ; add x7, x7, x6
-                ; movz w6, 0x0FFF, lsl 16
-                ; movk w6, 0xFFFF
-                ; add x7, x7, x6
-                ; and x7, x7, 0xFFFF_FFFF_E000_0000
+                ; cmp wzr, w7, lsl 3
+                ; b.vs =>at
+                ; fcvt s19, d19
+                ; fcvt d19, s19
             );
         }
         // ST(dst), which is a or b: the double alone. Its register is stale
         // already, as the check of the operands found.
         let to = if dst == a { phys[0] } else { phys[1] };
         dynasm!(self.ops ; .arch aarch64 ; =>store);
-        match self.fpu_reg(dst) {
-            Some(p) => self.field(Access::Str64, 7, layout::fpu::F64 + 8 * p),
-            None => dynasm!(self.ops ; .arch aarch64 ; str x7, [x2, X(to), lsl 3]),
+        match (self.fpu_reg(dst), chop) {
+            (Some(p), true) => self.field(Access::Str64, 7, layout::fpu::F64 + 8 * p),
+            (Some(p), false) => self.fpu_str(19, p),
+            (None, true) => dynasm!(self.ops ; .arch aarch64 ; str x7, [x2, X(to), lsl 3]),
+            (None, false) => dynasm!(self.ops ; .arch aarch64 ; str d19, [x2, X(to), lsl 3]),
         }
         // (The operands' registers, which one of them may be, aren't used
         // from here on.)
         let to = self.fpu_sum_host(dst);
-        if let Some(to) = to {
-            dynasm!(self.ops ; .arch aarch64 ; fmov D(to), x7);
+        match to {
+            Some(to) if chop => dynasm!(self.ops ; .arch aarch64 ; fmov D(to), x7),
+            Some(to) => dynasm!(self.ops ; .arch aarch64 ; fmov D(to), d19),
+            None => {}
         }
         dynasm!(self.ops ; .arch aarch64 ; =>back);
         self.slow.push(Slow::FpuSum { at, odd, store, back, regs, sub, value, to });
