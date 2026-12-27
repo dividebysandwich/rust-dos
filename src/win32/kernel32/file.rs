@@ -12,7 +12,7 @@ use super::{
     ERROR_INVALID_PARAMETER, FALSE, INVALID_HANDLE_VALUE, TRUE, set_error, string_at,
 };
 use crate::cpu::Cpu;
-use crate::disk::CharDevice;
+use crate::disk::{CharDevice, DriveKind};
 use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Wait};
@@ -205,11 +205,22 @@ fn open_through_dos(
         return Err(ERROR_ACCESS_DENIED);
     }
     let exists = disk.is_file(&name);
+    // CREATE_NEW fails for the file's being there, open or not, and an open
+    // that would write to a read-only file for that attribute. Only then
+    // does the sharing count (fixtures/probe-temp-file-name).
+    if exists && disposition == CREATE_NEW {
+        return Err(ERROR_FILE_EXISTS);
+    }
     if exists && sharing_violation(cpu, &name, access, share) {
-        return Err(ERROR_SHARING_VIOLATION);
+        let writes = access & GENERIC_WRITE != 0
+            || matches!(disposition, CREATE_ALWAYS | TRUNCATE_EXISTING);
+        return Err(if writes && read_only(cpu, &name) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_SHARING_VIOLATION
+        });
     }
     let create = match disposition {
-        CREATE_NEW if exists => return Err(ERROR_FILE_EXISTS),
         CREATE_NEW | CREATE_ALWAYS => true,
         OPEN_ALWAYS => !exists,
         OPEN_EXISTING | TRUNCATE_EXISTING => false,
@@ -234,6 +245,12 @@ fn open_through_dos(
     result.map(|sft| (sft, exists)).map_err(|e| e as u32)
 }
 
+/// Whether the file `name` has the read-only attribute.
+fn read_only(cpu: &Cpu, name: &str) -> bool {
+    let attributes = cpu.bus.disk.get_file_attribute(name).unwrap_or(0);
+    u32::from(attributes) & FILE_ATTRIBUTE_READONLY != 0
+}
+
 /// A handle of a new file object for the open file `sft`.
 pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 {
     let kind = Kind::File {
@@ -248,11 +265,23 @@ pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 
 /// Whether the file `name` is open with access or sharing that opening it
 /// with `access` and `share` conflicts with: each handle's access must be
 /// what the others share. Windows 95 takes no access as reading. Files on
-/// a CD aren't checked (`DiskController::on_cd`). The file of a
-/// program or DLL a process has loaded can't be opened for writing
-/// (`loaded_module`).
+/// a CD aren't checked (`DiskController::on_cd`). The file of a program
+/// or DLL a process has loaded can't be opened for writing
+/// (`loaded_module`), nor without sharing reading, as Windows has it open
+/// for reading (fixtures/probe-temp-file-name). An open metafile's file
+/// opens without sharing reading: Windows' answer there wasn't probed.
 pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u32) -> bool {
     if access & GENERIC_WRITE != 0 && loaded_module(cpu, name) {
+        return true;
+    }
+    let disk = &cpu.bus.disk;
+    let drive = disk.drive_of(name);
+    let on_cd = drive.and_then(|d| disk.drive_kind(d)) == Some(DriveKind::CdRom);
+    if share & FILE_SHARE_READ == 0
+        && !on_cd
+        && loaded_module(cpu, name)
+        && !metafiles_file(cpu, name)
+    {
         return true;
     }
     let reading = |access: u32| match access & (GENERIC_READ | GENERIC_WRITE) {
@@ -348,10 +377,11 @@ fn one_of<'a>(
 /// CreateFileA(name, access, share, security, disposition, flags,
 /// template): a handle of the file or device, or INVALID_HANDLE_VALUE.
 /// The last error is ERROR_ALREADY_EXISTS when CREATE_ALWAYS or
-/// OPEN_ALWAYS found the file there. OPEN_EXISTING leaves it as it was,
-/// and an empty name gives ERROR_BAD_PATHNAME, as on Windows 98 SE
-/// (`fixtures/probe-shlwapi-url`). Windows 95 does no overlapped I/O
-/// on files; FILE_FLAG_OVERLAPPED is taken and does nothing.
+/// OPEN_ALWAYS found the file there. The other dispositions leave it as
+/// it was (fixtures/probe-temp-file-name), and an empty name gives
+/// ERROR_BAD_PATHNAME, as on Windows 98 SE (`fixtures/probe-shlwapi-url`).
+/// Windows 95 does no overlapped I/O on files; FILE_FLAG_OVERLAPPED is
+/// taken and does nothing.
 pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         set_error(cpu, super::ERROR_PATH_NOT_FOUND);
@@ -396,16 +426,8 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
             let handle = new_file(cpu, sft, access, share);
-            let reported = matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS);
-            if disposition != OPEN_EXISTING {
-                set_error(
-                    cpu,
-                    if existed && reported {
-                        ERROR_ALREADY_EXISTS
-                    } else {
-                        0
-                    },
-                );
+            if matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS) {
+                set_error(cpu, if existed { ERROR_ALREADY_EXISTS } else { 0 });
             }
             Some(handle)
         }
@@ -1217,7 +1239,7 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let drive = full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
-    let fixed = cpu.bus.disk.drive_kind(drive) == Some(crate::disk::DriveKind::HardDisk);
+    let fixed = cpu.bus.disk.drive_kind(drive) == Some(DriveKind::HardDisk);
     let mut open_metafile = false;
     let result = if style & OF_PARSE != 0 {
         Ok(0)

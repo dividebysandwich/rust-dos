@@ -1,0 +1,219 @@
+version C0000A04
+A.TMP made 1 err 48879
+closed
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: opens err 48879
+  OPEN_EXISTING read, share 3: opens err 48879
+  OPEN_EXISTING write, share 0: opens err 48879
+  OPEN_EXISTING read-write, share 3: opens err 48879
+  TRUNCATE_EXISTING write, share 0: opens err 48879
+  OPEN_ALWAYS read, share 0: opens err 183
+  OPEN_ALWAYS write, share 0: opens err 183
+  CREATE_ALWAYS read, share 0: opens err 183
+  CREATE_ALWAYS read, share 3: opens err 183
+  CREATE_ALWAYS write, share 0: opens err 183
+A.TMP opened 1
+held open for writing, share 0
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: fails err 32
+  OPEN_EXISTING read, share 3: fails err 32
+  OPEN_EXISTING write, share 0: fails err 32
+  OPEN_EXISTING read-write, share 3: fails err 32
+  TRUNCATE_EXISTING write, share 0: fails err 32
+  OPEN_ALWAYS read, share 0: fails err 32
+  OPEN_ALWAYS write, share 0: fails err 32
+  CREATE_ALWAYS read, share 0: fails err 32
+  CREATE_ALWAYS read, share 3: fails err 32
+  CREATE_ALWAYS write, share 0: fails err 32
+A.TMP opened 1
+held open for writing, share read
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: fails err 32
+  OPEN_EXISTING read, share 3: opens err 48879
+  OPEN_EXISTING write, share 0: fails err 32
+  OPEN_EXISTING read-write, share 3: fails err 32
+  TRUNCATE_EXISTING write, share 0: fails err 32
+  OPEN_ALWAYS read, share 0: fails err 32
+  OPEN_ALWAYS write, share 0: fails err 32
+  CREATE_ALWAYS read, share 0: fails err 32
+  CREATE_ALWAYS read, share 3: opens err 183
+  CREATE_ALWAYS write, share 0: fails err 32
+A.TMP opened 1
+held open for reading, share read and write
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: fails err 32
+  OPEN_EXISTING read, share 3: opens err 48879
+  OPEN_EXISTING write, share 0: fails err 32
+  OPEN_EXISTING read-write, share 3: opens err 48879
+  TRUNCATE_EXISTING write, share 0: fails err 32
+  OPEN_ALWAYS read, share 0: fails err 32
+  OPEN_ALWAYS write, share 0: fails err 32
+  CREATE_ALWAYS read, share 0: fails err 32
+  CREATE_ALWAYS read, share 3: opens err 183
+  CREATE_ALWAYS write, share 0: fails err 32
+closed, read-only
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: opens err 48879
+  OPEN_EXISTING read, share 3: opens err 48879
+  OPEN_EXISTING write, share 0: fails err 5
+  OPEN_EXISTING read-write, share 3: fails err 5
+  TRUNCATE_EXISTING write, share 0: fails err 5
+  OPEN_ALWAYS read, share 0: opens err 183
+  OPEN_ALWAYS write, share 0: fails err 5
+  CREATE_ALWAYS read, share 0: fails err 5
+  CREATE_ALWAYS read, share 3: fails err 5
+  CREATE_ALWAYS write, share 0: fails err 5
+A.TMP opened 1
+read-only, held open for reading, share 0
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: fails err 32
+  OPEN_EXISTING read, share 3: fails err 32
+  OPEN_EXISTING write, share 0: fails err 5
+  OPEN_EXISTING read-write, share 3: fails err 5
+  TRUNCATE_EXISTING write, share 0: fails err 5
+  OPEN_ALWAYS read, share 0: fails err 32
+  OPEN_ALWAYS write, share 0: fails err 5
+  CREATE_ALWAYS read, share 0: fails err 5
+  CREATE_ALWAYS read, share 3: fails err 5
+  CREATE_ALWAYS write, share 0: fails err 5
+a directory
+  CREATE_NEW write, share 0: fails err 5
+  CREATE_NEW read, share 0: fails err 5
+  CREATE_NEW no access, share 0: fails err 5
+  CREATE_NEW read-write, share 3: fails err 5
+  OPEN_EXISTING read, share 0: fails err 5
+  OPEN_EXISTING read, share 3: fails err 5
+  OPEN_EXISTING write, share 0: fails err 5
+  OPEN_EXISTING read-write, share 3: fails err 5
+  TRUNCATE_EXISTING write, share 0: fails err 5
+  OPEN_ALWAYS read, share 0: fails err 5
+  OPEN_ALWAYS write, share 0: fails err 5
+  CREATE_ALWAYS read, share 0: fails err 5
+  CREATE_ALWAYS read, share 3: fails err 5
+  CREATE_ALWAYS write, share 0: fails err 5
+this program's own file
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: fails err 32
+  OPEN_EXISTING read, share 3: opens err 48879
+  OPEN_EXISTING write, share 0: fails err 32
+  OPEN_EXISTING read-write, share 3: fails err 32
+  TRUNCATE_EXISTING write, share 0: fails err 32
+  OPEN_ALWAYS read, share 0: fails err 32
+  OPEN_ALWAYS write, share 0: fails err 32
+  CREATE_ALWAYS read, share 0: fails err 32
+  CREATE_ALWAYS read, share 3: opens err 183
+  CREATE_ALWAYS write, share 0: fails err 32
+  _lopen read, compatibility: opens err 48879
+  _lopen read, exclusive: fails err 32
+  _lopen read, deny none: opens err 48879
+  _lopen write, compatibility: fails err 32
+  _lopen read-write, deny none: fails err 32
+  OpenFile read, compatibility: opens err 48879
+D.DLL loaded 1
+a loaded DLL's file
+  CREATE_NEW write, share 0: fails err 80
+  CREATE_NEW read, share 0: fails err 80
+  CREATE_NEW no access, share 0: fails err 80
+  CREATE_NEW read-write, share 3: fails err 80
+  OPEN_EXISTING read, share 0: fails err 32
+  OPEN_EXISTING read, share 3: opens err 48879
+  OPEN_EXISTING write, share 0: fails err 32
+  OPEN_EXISTING read-write, share 3: fails err 32
+  TRUNCATE_EXISTING write, share 0: fails err 32
+  OPEN_ALWAYS read, share 0: fails err 32
+  OPEN_ALWAYS write, share 0: fails err 32
+  CREATE_ALWAYS read, share 0: fails err 32
+  CREATE_ALWAYS read, share 3: opens err 183
+  CREATE_ALWAYS write, share 0: fails err 32
+  _lopen read, compatibility: opens err 48879
+  _lopen read, exclusive: fails err 32
+  _lopen read, deny none: opens err 48879
+  _lopen write, compatibility: fails err 32
+  _lopen read-write, deny none: fails err 32
+  OpenFile read, compatibility: opens err 48879
+given 1234h, whose file is held open: 1234 C:\TMPNAM\T\GIV1234.TMP err 48879
+no such directory: 0000 err 3
+300 calls, files held open: failed 0, a number twice 0, not opened 0
+  the number before plus 1: 299, of them in one tick 41
+  call 0: B0C6 err 0, ms since the first 0
+  call 1: B0C7 err 0, ms since the first 0
+  call 2: B0C8 err 0, ms since the first 0
+  call 3: B0C9 err 0, ms since the first 0
+  call 4: B0CA err 0, ms since the first 0
+  call 5: B0CB err 0, ms since the first 0
+  call 6: B0CC err 0, ms since the first 0
+  call 7: B0CD err 0, ms since the first 0
+  call 8: B0CE err 0, ms since the first 0
+  call 9: B0CF err 0, ms since the first 0
+  call 10: B0D0 err 0, ms since the first 0
+  call 11: B0D1 err 0, ms since the first 6
+  call 12: B0D2 err 0, ms since the first 6
+  call 13: B0D3 err 0, ms since the first 6
+  call 14: B0D4 err 0, ms since the first 6
+  call 15: B0D5 err 0, ms since the first 6
+  call 16: B0D6 err 0, ms since the first 10
+  call 17: B0D7 err 0, ms since the first 10
+  call 18: B0D8 err 0, ms since the first 10
+  call 19: B0D9 err 0, ms since the first 10
+  call 20: B0DA err 0, ms since the first 15
+  call 21: B0DB err 0, ms since the first 15
+  call 22: B0DC err 0, ms since the first 15
+  call 23: B0DD err 0, ms since the first 15
+300 calls, files closed: failed 0, a number twice 0, not opened 0
+  the number before plus 1: 299, of them in one tick 25
+  call 0: B104 err 0, ms since the first 0
+  call 1: B105 err 0, ms since the first 0
+  call 2: B106 err 0, ms since the first 0
+  call 3: B107 err 0, ms since the first 2
+  call 4: B108 err 0, ms since the first 2
+  call 5: B109 err 0, ms since the first 2
+  call 6: B10A err 0, ms since the first 2
+  call 7: B10B err 0, ms since the first 7
+  call 8: B10C err 0, ms since the first 7
+  call 9: B10D err 0, ms since the first 7
+  call 10: B10E err 0, ms since the first 12
+  call 11: B10F err 0, ms since the first 12
+  call 12: B110 err 0, ms since the first 12
+  call 13: B111 err 0, ms since the first 17
+  call 14: B112 err 0, ms since the first 17
+  call 15: B113 err 0, ms since the first 17
+  call 16: B114 err 0, ms since the first 22
+  call 17: B115 err 0, ms since the first 22
+  call 18: B116 err 0, ms since the first 27
+  call 19: B117 err 0, ms since the first 27
+  call 20: B118 err 0, ms since the first 32
+  call 21: B119 err 0, ms since the first 32
+  call 22: B11A err 0, ms since the first 32
+  call 23: B11B err 0, ms since the first 37
+400 of the 400 files after the first number made, closed
+  call 0: a number, past the made files, first plus 401, err 0
+  call 1: a number, past the made files, first plus 402, err 0
+  call 2: a number, past the made files, first plus 403, err 0
+  call 3: a number, past the made files, first plus 404, err 0
+400 of the 400 files after the first number made, held open
+  call 0: a number, past the made files, first plus 401, err 0
+  call 1: a number, past the made files, first plus 402, err 0
+  call 2: a number, past the made files, first plus 403, err 0
+  call 3: a number, past the made files, first plus 404, err 0
+done

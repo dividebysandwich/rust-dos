@@ -16311,6 +16311,95 @@ fn a_program_finds_its_paths_and_console() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+/// A file that is there makes CREATE_NEW fail with ERROR_FILE_EXISTS also
+/// while it is open or a running program's, where the other opens fail
+/// with a sharing violation. So GetTempFileNameA goes on to the next
+/// number past a temporary file that is still open: 32 calls in a row,
+/// each file held open with no sharing, all give a file, as on Windows 98
+/// SE (fixtures/probe-temp-file-name). InstallShield's Windows Installer
+/// setups stop with "Error 1711" when one doesn't.
+#[test]
+fn a_new_file_isnt_made_over_one_that_is_open() {
+    use Arg::I;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const CREATE_NEW: u32 = 1;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_ATTRIBUTE_READONLY: u32 = 1;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const ERROR_FILE_EXISTS: i32 = 80;
+    const CALLS: i32 = 32;
+    let names: &[&str] = &[
+        "GetTempFileNameA",
+        "CreateFileA",
+        "GetLastError",
+        "SetFileAttributesA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The directory, the prefix and the program's own file; at 40h the
+    // name GetTempFileNameA gives.
+    let (dir, prefix, own, temp) = (0, 8, 0x10, 0x40);
+    let mut data = vec![0; 0x200];
+    put(&mut data, dir, b".\0");
+    put(&mut data, prefix, b"pfx\0");
+    put(&mut data, own, b"C:\\T.EXE\0");
+    let (code, _) = run(
+        "new_file_over_open_one",
+        program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let at = |offset: usize| I(l.at(offset as u32) as u32);
+            let open = |a: &mut CodeAssembler, name, access, share, disposition| {
+                let args = [at(name), I(access), I(share), I(0), I(disposition), I(0x80), I(0)];
+                call_with(a, f("CreateFileA"), &args)
+            };
+            // The open of `name` fails with `error`.
+            let fails = |a: &mut CodeAssembler, name, access, disposition, error: i32, bit| {
+                open(a, name, access, 0, disposition)?;
+                a.call(f("GetLastError"))?;
+                a.cmp(eax, error)?;
+                check(a, false, bit)
+            };
+            a.xor(ebx, ebx)?;
+            // EDI counts the calls that gave a file, held open from then.
+            a.xor(edi, edi)?;
+            a.mov(esi, CALLS)?;
+            let mut next = a.create_label();
+            let mut failed = a.create_label();
+            a.set_label(&mut next)?;
+            let args = [at(dir), at(prefix), I(0), at(temp)];
+            call_with(a, f("GetTempFileNameA"), &args)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            open(a, temp, GENERIC_WRITE, 0, OPEN_EXISTING)?;
+            a.cmp(eax, -1)?;
+            a.je(failed)?;
+            a.inc(edi)?;
+            a.set_label(&mut failed)?;
+            a.dec(esi)?;
+            a.jnz(next)?;
+            a.cmp(edi, CALLS)?;
+            check(a, false, 0)?;
+            // The last one's file, open.
+            fails(a, temp, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 1)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 2)?;
+            // The running program's.
+            fails(a, own, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 3)?;
+            fails(a, own, GENERIC_WRITE, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 4)?;
+            fails(a, own, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 5)?;
+            // An open file made read-only: no open can write to it,
+            // whatever its sharing, and that comes first.
+            let args = [at(temp), I(FILE_ATTRIBUTE_READONLY)];
+            call_with(a, f("SetFileAttributesA"), &args)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_ACCESS_DENIED, 6)?;
+            fails(a, temp, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 7)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
 /// GetLargestConsoleWindowSize, which Borland C++'s runtime calls as a
 /// program starts (#812): 0 and ERROR_INVALID_HANDLE for a handle that
 /// isn't the console's, as for a GUI program's failed CONOUT$, and the
