@@ -4130,11 +4130,14 @@ impl AutoSpeed {
             let fps = if speed == current { fps } else { f64::NAN };
             hold_drawing(this, fps, speed, left, more)
         };
-        // On a host with less than the least speed for the program's CPU,
-        // the speed is what the estimate says, up and down. Where the host
-        // keeps up, a lower estimate doesn't lower it: a handheld slows its
-        // clock while it has little to do, so the estimate read 18,456 in
-        // Test Drive 4 on an RG Vita Pro that ran the game at 32,633.
+        // A host with less than the least speed for the program's CPU leaves
+        // nothing to search for: while it keeps up, the speed is the most
+        // that the estimate has read, and a hold doesn't keep it from a
+        // higher one. A first estimate can be far too low (5,682 after a
+        // state of No One Lives Forever loaded on an RG Vita Pro, then about
+        // 40,000), and so is one at a speed that leaves a handheld little
+        // to do, as it slows its clock then: 18,456 in Test Drive 4, which
+        // the same device ran at 32,633.
         if protected && host_max.max(have) < self.protected_least && m.pace >= KEPT_UP {
             let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
             let limit = past_fall.map_or(limit, |most| most.min(limit));

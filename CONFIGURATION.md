@@ -2227,6 +2227,10 @@ order.
   the work stops. Resetting the Sound Blaster, as a sound driver does before
   it times the card with delay loops, ends the loading speed at once.
 
+  A protected-mode program whose `cpu` model asks for more than the host has
+  gets the most the host was seen to have, and Rust-DOS lowers the speed only
+  when the host falls behind at it.
+
   When the host can't run a protected-mode program at this speed for a
   moment, as in a load, and the sound queued for the host's device runs
   short, the program runs at the speed the host manages for the rest of
