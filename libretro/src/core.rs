@@ -26,6 +26,7 @@ use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
+use rust_dos::touch::{Direct, Hold};
 use rust_dos::video::{self, Frame};
 
 use crate::almanac::{self, Lookup, Start};
@@ -407,6 +408,7 @@ impl Core {
                 program_closed: false,
                 kept: None,
                 kept_pad: None,
+                game_touch: Default::default(),
                 names_program: start.possible,
                 consent_said: None,
                 almanac_said: None,
@@ -889,7 +891,7 @@ impl Core {
             &mut self.screen,
             bus,
             self.cursor_visible,
-            self.m.options.get("direct_touch") != Some("hidden") || self.ui.is_open(),
+            self.m.touch().direct != Some(Direct::Hidden) || self.ui.is_open(),
         );
         video::mono::apply(&mut self.screen, self.m.settings.monochrome);
         if self.ui.is_open() {
@@ -1294,7 +1296,7 @@ impl Core {
         // first port's with the right stick as the mouse if `analog_mouse`
         // says so, unless direct touch replaces that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
+        let analog_mouse = self.m.options.analog_mouse() && !self.m.touch().taps();
         for (port, &play) in plays.iter().enumerate() {
             let wanted = match (play, port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
@@ -1551,7 +1553,8 @@ impl Core {
                 buttons &= !1;
             }
         }
-        if self.m.options.direct_touch() && !self.ui.is_open() {
+        let touch = self.m.touch();
+        if touch.taps() && !self.ui.is_open() {
             // Ignore delayed mouse clicks synthesized by the frontend.
             dx = 0.0;
             dy = 0.0;
@@ -1576,7 +1579,7 @@ impl Core {
                 (second || fingers > 1).then(|| place(1)),
             ];
             self.touch.fewer = fingers < fingers_before;
-            self.touch.hold_right = self.m.options.touch_hold_right();
+            self.touch.hold_right = touch.hold == Some(Hold::Right);
             buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, pressed);
         } else {
             self.touch = Touch::default();

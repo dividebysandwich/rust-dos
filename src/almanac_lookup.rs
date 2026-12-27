@@ -11,10 +11,11 @@ use std::time::Duration;
 use chrono::NaiveDate;
 
 use crate::almanac::{self, Candidate, FileInfo, OwnPad};
-use crate::almanac_note::{self, Change, Entry, Note, Setting};
+use crate::almanac_note::{self, Change, Entry, Inputs, Note, Setting};
 use crate::config::{self, Settings};
 use crate::config_ui::AlmanacQuestion;
 use crate::padmap;
+use crate::touch::Touch;
 
 /// How long a start waits for the almanac.
 pub const WAIT: Duration = Duration::from_secs(3);
@@ -48,18 +49,24 @@ pub fn today() -> NaiveDate {
 /// Whether the profile `text` in the folder `dir`, which plays with the
 /// settings `own`, is to be looked up: not with the settings it was given
 /// before, by the almanac, a package or somebody who validated them
-/// (`known_good`). A mapping that waited for a gamepad (`pad`: there is
-/// one) is asked about with the almanac's settings too.
-pub fn profile_waits(text: &str, dir: &Path, own: &Settings, known_good: bool, pad: bool) -> bool {
+/// (`known_good`). What waited for one of the device's `inputs` is asked
+/// about with the almanac's settings too.
+pub fn profile_waits(
+    text: &str,
+    dir: &Path,
+    own: &Settings,
+    known_good: bool,
+    inputs: Inputs,
+) -> bool {
     // Its installer isn't the game, and what the almanac says of that one
     // would keep the game from being looked up.
     if crate::make_config::installer_only(text).is_some() {
         return false;
     }
     let note = Note::of_profile(text);
-    let held = note.holds(own) && !note.pad_waits(pad);
+    let held = note.holds(own) && !note.waits_for(inputs);
     own.almanac == Setting::Ask
-        && note.may_ask(today(), known_good, pad)
+        && note.may_ask(today(), known_good, inputs)
         && !held
         && note.package.as_deref() != Some(&almanac_note::hash(text, dir))
 }
@@ -110,15 +117,21 @@ pub struct Offer {
     pub with: Settings,
     /// The almanac's gamepad mapping, if the player hasn't taken it before.
     pub pad: Option<Vec<(String, String)>>,
+    /// The almanac's settings for a touchscreen, if the device has one and
+    /// the player hasn't taken them before.
+    pub touch: Option<Touch>,
+    /// It has some, and the device has no touchscreen.
+    pub touch_later: bool,
 }
 
 impl Offer {
     /// `Doom's settings from the almanac (...)`, for the log and the player.
     pub fn about(&self) -> String {
         let mapping_alone = self.set.is_empty() && self.entry.source == almanac::UNREPORTED;
-        let what = match mapping_alone {
-            true => "gamepad mapping",
-            false => "settings",
+        let what = match (mapping_alone, &self.pad, self.touch) {
+            (false, ..) => "settings",
+            (true, None, Some(_)) => "touch settings",
+            (true, ..) => "gamepad mapping",
         };
         format!(
             "{}'s {} from the almanac ({})",
@@ -132,6 +145,10 @@ impl Offer {
         if let Some(pad) = self.pad {
             note.pad = pad;
         }
+        if let Some(touch) = self.touch {
+            note.touch = touch;
+        }
+        note.touch_later = self.touch_later;
     }
 }
 
@@ -148,13 +165,15 @@ pub struct Found {
 
 impl Found {
     /// For a game with the settings `own`, from its `profile` (the text and
-    /// its folder) or as a program of its own, which has the mapping `pad`
-    /// of the almanac's already. None if the almanac doesn't know it.
+    /// its folder) or as a program of its own, which has the almanac's
+    /// mapping and touch settings in `note` already, on a device with a
+    /// `touchscreen` or without. None if the almanac doesn't know it.
     pub fn of(
         candidates: &[Candidate],
         own: &Settings,
         profile: Option<(&str, &Path)>,
-        pad: &[(String, String)],
+        note: &Note,
+        touchscreen: bool,
     ) -> Option<Found> {
         let best = almanac::best(candidates)?;
         let found = best.recommendation.as_ref()?;
@@ -186,9 +205,17 @@ impl Found {
             Err(problem) => (Vec::new(), Some(format!("{}: {}", best.name, problem))),
         };
         let has_own = profile.is_some_and(|(text, dir)| OwnPad::of_profile(text, dir).is_some());
-        let new = !mapping.is_empty() && !has_own && mapping != pad;
+        let new = !mapping.is_empty() && !has_own && mapping != note.pad;
+        let own_touch = match profile {
+            Some((text, _)) => almanac::own_touch(text),
+            None => Touch::default(),
+        };
+        let touch = found.touch.offered_over(own_touch);
+        let new_touch = !touch.is_empty() && touch != note.touch;
         let offer = Offer {
             pad: new.then_some(mapping),
+            touch: (new_touch && touchscreen).then_some(touch),
+            touch_later: new_touch && !touchscreen,
             entry: Entry {
                 slug: best.slug.clone(),
                 version: best.version.as_ref().map(|(id, _)| *id),
@@ -208,14 +235,16 @@ impl Found {
     }
 
     /// Whether there is something to ask the player about, with a gamepad
-    /// there if `pad`.
+    /// there if `pad`. Touch settings are offered on a touchscreen alone.
     pub fn is_new(&self, pad: bool) -> bool {
-        !self.changes.is_empty() || pad && self.offer.pad.is_some()
+        let input = pad && self.offer.pad.is_some() || self.offer.touch.is_some();
+        !self.changes.is_empty() || input
     }
 
     /// Nothing is (`is_new`): note in `note` that the game has it all.
     pub fn settle(self, note: &mut Note, own: &Settings) {
         let later = self.offer.pad.is_some();
+        let touch_later = self.offer.touch_later;
         match self.has_settings {
             true => note.accept(self.offer.entry, self.offer.set, own),
             // It has a mapping alone. Its settings are asked for again, as
@@ -223,6 +252,7 @@ impl Found {
             false => note.unknown(today()),
         }
         note.pad_later = later;
+        note.touch_later = touch_later;
     }
 
     /// What to ask, `profile`: about a game with one.
@@ -232,6 +262,7 @@ impl Found {
             source: self.offer.entry.source.clone(),
             changes: self.changes.clone(),
             pad: self.offer.pad.as_deref().map(padmap::summary),
+            touch: self.offer.touch.map(Touch::summary),
             profile,
         }
     }

@@ -25,14 +25,18 @@ use rust_dos_libretro::*;
 static LOOKUPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Start the stand-in, once. It knows the programs named KNOWN*.COM: their
-/// game runs on a 386, with a gamepad mapping.
+/// game runs on a 386, with a gamepad mapping. That of TOUCH*.COM has
+/// settings for a touchscreen alone, which the device has.
 fn almanac() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let api = format!("http://{}", listener.local_addr().unwrap());
         // SAFETY: every test here starts with this, and no core runs yet.
-        unsafe { std::env::set_var("RUST_DOS_ALMANAC_API", api) };
+        unsafe {
+            std::env::set_var("RUST_DOS_ALMANAC_API", api);
+            std::env::set_var("RUST_DOS_TOUCHSCREEN", "true");
+        }
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 std::thread::spawn(move || answer(stream));
@@ -72,8 +76,15 @@ fn answer(mut stream: TcpStream) {
                 r#"[{"game":"known","name":"Known Game","version_id":7,
                      "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
             }
+            false if asked.contains("TOUCH") => {
+                r#"[{"game":"touch","name":"Touch Game","version_id":8,
+                     "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
+            }
             false => "[]",
         }
+    } else if request.contains("/games/touch/") {
+        r#"{"source":{"kind":"none"},"settings":[],
+            "touch":{"direct_touch":"on","touch_hold":"right","later":1}}"#
     } else {
         r#"{"source":{"kind":"consensus","reports":3},
             "settings":[{"section":"emulator","key":"cpu","value":"386"}],
@@ -106,6 +117,8 @@ struct Frontend {
     /// The first port's buttons, and the left mouse button.
     buttons: u16,
     clicks: bool,
+    /// A finger is on the middle of the picture.
+    finger: bool,
     hw_render_requests: usize,
     /// An option changed since the core last asked.
     options_changed: bool,
@@ -180,9 +193,13 @@ unsafe extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
 
 unsafe extern "C" fn input_poll() {}
 
-unsafe extern "C" fn input_state(port: u32, device: u32, _index: u32, id: u32) -> i16 {
+unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     let pad = port == 0 && device == RETRO_DEVICE_JOYPAD && id < 16;
     let click = port == 0 && device == RETRO_DEVICE_MOUSE && id == RETRO_DEVICE_ID_MOUSE_LEFT;
+    let down = [RETRO_DEVICE_ID_POINTER_PRESSED, RETRO_DEVICE_ID_POINTER_COUNT];
+    if port == 0 && device == RETRO_DEVICE_POINTER && index == 0 && down.contains(&id) {
+        return with(|fe| fe.finger) as i16;
+    }
     (pad && with(|fe| fe.buttons >> id & 1 != 0) || click && with(|fe| fe.clicks)) as i16
 }
 
@@ -362,6 +379,52 @@ fn a_program_gets_the_almanac_s_settings_after_two_questions() {
     assert!(told("With Known Game's settings"));
     assert_eq!(lookups("KNOWN1"), 1);
     stop();
+}
+
+/// What the almanac says of a finger on a touchscreen counts once the
+/// player has said yes, in the starts after that too, and never over the
+/// player's own core option.
+#[test]
+fn a_program_is_played_by_touch_as_the_almanac_says() {
+    let (dir, file) = scratch("TOUCH1");
+    // It keeps the mouse driver's buttons at 4F0h while one is down.
+    #[rustfmt::skip]
+    let reader = [
+        0x31, 0xC0,             // xor ax, ax
+        0x8E, 0xD8,             // mov ds, ax
+        0xCD, 0x33,             // int 33h
+        0xB8, 0x03, 0x00,       // read: mov ax, 3
+        0xCD, 0x33,             // int 33h
+        0x08, 0x1E, 0xF0, 0x04, // or [04F0h], bl
+        0xEB, 0xF5,             // jmp read
+    ];
+    fs::write(&file, reader).unwrap();
+    let tapped = || {
+        run(180);
+        with(|fe| fe.finger = true);
+        run(3);
+        with(|fe| fe.finger = false);
+        run(20);
+        let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+        // SAFETY: the machine's memory is a megabyte and more.
+        unsafe { *ram.add(0x4F0) }
+    };
+    load(&dir, &file, Some("almanac=ask"));
+    question_shows("TOUCH1");
+    press(YES);
+    assert_eq!(tapped(), 1);
+    stop();
+    let kept = fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
+    for line in ["touch.direct_touch=on", "touch.touch_hold=right"] {
+        assert!(kept.lines().any(|l| l == line), "{line} in {kept}");
+    }
+    for (option, buttons) in [("auto", 1), ("off", 0)] {
+        set_option("rust_dos_direct_touch", option);
+        load(&dir, &file, None);
+        assert_eq!(tapped(), buttons, "{option}");
+        stop();
+    }
+    assert_eq!(lookups("TOUCH1"), 1);
 }
 
 /// Esc's button asks another time, and nothing goes out until then. A no

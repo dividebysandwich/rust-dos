@@ -19,6 +19,7 @@ mod keys;
 mod memmap;
 mod options;
 mod state;
+mod touchscreen;
 mod vfs;
 
 // As the rust-dos program has it on musl (rust-dos's src/main.rs).

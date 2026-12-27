@@ -16,10 +16,12 @@ use rust_dos::hardware::Hardware;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
 use rust_dos::padmap::PadMapping;
+use rust_dos::touch::Touch;
 use rust_dos::timer::{CpuSpeed, Pacer};
 
 use crate::content::{self, Base, Dirs, Overlay, Profile};
 use crate::options::Values;
+use crate::touchscreen;
 
 /// The machine and what it was set up from.
 pub struct Machine {
@@ -63,6 +65,9 @@ pub struct Machine {
     /// content, whose settings go over the others', and its mapping.
     pub kept: Option<Note>,
     pub kept_pad: Option<PadMapping>,
+    /// How the game that plays is played on a touchscreen, by its profile
+    /// (`games::Prepared::touch`).
+    pub game_touch: Touch,
     /// Whether a game's profile keeps which program it ran, for the next
     /// start to look up.
     pub names_program: bool,
@@ -126,6 +131,18 @@ impl Machine {
             Some(game) => game.pad.as_ref(),
             None => self.kept_pad.as_ref(),
         }
+    }
+
+    /// How a finger on a touchscreen plays: as the core options say, and
+    /// where those leave it open, as what plays has it in its profile or
+    /// from the almanac. That counts on a device with a touchscreen alone.
+    pub fn touch(&self) -> Touch {
+        let of_game = match (&self.game, &self.kept) {
+            _ if !touchscreen::there() => Touch::default(),
+            (Some(_), _) => self.game_touch,
+            (None, kept) => kept.as_ref().map_or(Touch::default(), |note| note.touch),
+        };
+        self.options.touch().over(of_game)
     }
 
     /// Keep the player's word on lookups: in rust-dos.conf, if it is their
@@ -315,6 +332,7 @@ impl Machine {
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
+        self.game_touch = prepared.touch;
         let saved = rust_dos::hardware::profile_started(
             &mut self.cpu,
             &settings,

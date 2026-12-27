@@ -1865,6 +1865,7 @@ impl Host for MainHost<'_, '_> {
             if let Some((text, dir)) = profile {
                 program.about = Some(rust_dos::almanac::About::of_profile(&text));
                 program.pad = rust_dos::almanac::OwnPad::of_profile(&text, &dir);
+                program.touch = rust_dos::almanac::touch_to_report(&text, &dir);
                 let taken = rust_dos::almanac::taken_range(&text);
                 program.taken_ranges.extend(taken);
             }
@@ -1935,6 +1936,26 @@ impl Host for MainHost<'_, '_> {
         Ok(Some(format!(
             "the gamepad plays with its mapping, {summary}"
         )))
+    }
+
+    fn almanac_has_touch(&mut self, touch: rust_dos::touch::Touch) {
+        let Some(id) = self.game.as_ref().map(|game| game.id.clone()) else {
+            return;
+        };
+        let Ok((text, dir)) = self.game_profile(&id) else {
+            return;
+        };
+        let mut note = rust_dos::almanac_note::Note::of_profile(&text);
+        let offered = touch.offered_over(rust_dos::almanac::own_touch(&text));
+        if note.touch_later || offered.is_empty() || offered == note.touch {
+            return;
+        }
+        note.touch_later = true;
+        let path = dir.join(format!("{id}.conf"));
+        let text = note.into_profile(&text);
+        if let Err(e) = rust_dos::config::replace_file(&path, text.as_bytes()) {
+            self.cpu.bus.log_string(&format!("[ALMANAC] {e}"));
+        }
     }
 
     fn identify_game(&mut self, archive: &std::path::Path) -> Result<String, String> {

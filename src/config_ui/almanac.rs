@@ -15,6 +15,7 @@
 use super::dialog::TextField;
 use super::draw::{self, Grid};
 use crate::speedrange::SpeedRange;
+use crate::touch::Touch;
 use super::rooms::wrap;
 use super::{ConfigUi, Hit, Host, Target, UiKey, fit};
 use crate::almanac::{self, About, Candidate, Program, Rating, Reported, Subject};
@@ -61,6 +62,8 @@ pub(super) enum Line {
     /// opened, its lines.
     Pad,
     Mapped(usize),
+    /// Reporting: whether the profile's settings for a touchscreen go too.
+    Touch,
     /// Reporting: whether the two speeds of `cycles` go too.
     Range,
     Heading(&'static str),
@@ -79,6 +82,7 @@ impl Line {
                 | Line::About(_)
                 | Line::Pad
                 | Line::Mapped(_)
+                | Line::Touch
                 | Line::Range
                 | Line::Game(_)
                 | Line::NewGame
@@ -99,6 +103,8 @@ pub struct AlmanacView {
     /// The gamepad mapping's row: it is sent, and its lines show.
     send_pad: bool,
     pad_open: bool,
+    /// Whether the profile's settings for a touchscreen are sent.
+    send_touch: bool,
     /// The speed range set, if it isn't the almanac's, and whether the
     /// player said that they played at both speeds, which sends it.
     range: Option<SpeedRange>,
@@ -125,6 +131,8 @@ impl ConfigUi {
         let year = about.year.map_or(String::new(), |y| y.to_string());
         let pad = program.as_ref().and_then(|p| p.pad.as_ref());
         let send_pad = pad.is_some_and(|pad| pad.lines.is_ok() && !pad.imported);
+        let touch = program.as_ref().and_then(|p| p.touch);
+        let send_touch = touch.is_some_and(|(_, imported)| !imported);
         let own = |range: &SpeedRange| {
             program
                 .as_ref()
@@ -141,6 +149,7 @@ impl ConfigUi {
             notes: TextField::new(about.notes.as_deref().unwrap_or("")),
             send_pad,
             pad_open: false,
+            send_touch,
             range,
             send_range: false,
             candidates: Vec::new(),
@@ -163,6 +172,7 @@ impl ConfigUi {
                 let shown = pad.lines.as_ref().map_or(0, Vec::len);
                 lines.extend((0..shown).filter(|_| view.pad_open).map(Line::Mapped));
             }
+            lines.extend(view.touch().map(|_| Line::Touch));
             lines.extend(view.range.map(|_| Line::Range));
         }
         if view.asking.is_some() && view.candidates.is_empty() {
@@ -325,6 +335,9 @@ impl ConfigUi {
                 view.send_pad = !view.send_pad && view.pad().is_some_and(|pad| pad.lines.is_ok());
             }
             UiKey::Enter if line == Line::Pad => view.pad_open = !view.pad_open,
+            UiKey::Left | UiKey::Right | UiKey::Enter if line == Line::Touch => {
+                view.send_touch = !view.send_touch;
+            }
             UiKey::Left | UiKey::Right | UiKey::Enter if line == Line::Range => {
                 view.send_range = !view.send_range;
             }
@@ -363,6 +376,9 @@ impl ConfigUi {
     pub(super) fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
         let launch = c.recommendation.as_ref().and_then(|r| r.launch.as_ref()?.structured());
         let pad = save_mapping(c, host);
+        if let Some(found) = c.recommendation.as_ref().filter(|_| c.has_touch()) {
+            host.almanac_has_touch(found.touch);
+        }
         let Some(recommendation) = c.recommendation.as_ref().filter(|_| c.has_settings()) else {
             // It can have these all the same.
             let launch = launch.and_then(|l| host.almanac_save_launch(&l).transpose());
@@ -498,6 +514,7 @@ impl ConfigUi {
         let about = About {
             gamepad: view.pad_to_send(),
             speed_range: view.range_to_send(),
+            touch: view.touch_to_send(),
             ..about
         };
         let files = view
@@ -559,7 +576,9 @@ impl ConfigUi {
                     UiKey::Enter,
                 ),
             ],
-            Some(Line::Range) => vec![("\u{2190}\u{2192}", "Change", UiKey::Right)],
+            Some(Line::Touch | Line::Range) => {
+                vec![("\u{2190}\u{2192}", "Change", UiKey::Right)]
+            }
             Some(Line::Game(_)) if view.report => vec![("Enter", "Report", UiKey::Enter)],
             Some(Line::Game(_)) => vec![("Enter", "Apply", UiKey::Enter)],
             Some(Line::NewGame) => vec![("Enter", "Report", UiKey::Enter)],
@@ -678,6 +697,18 @@ impl ConfigUi {
                     let text = fit(text, (cols - 3).saturating_sub(value_col));
                     g.text_to(value_col, row, &text, bright(draw::DIM), cols - 2);
                 }
+                Line::Touch => {
+                    g.text(2, row, "Touch", bright(draw::TEXT));
+                    let (sent, color) = match view.send_touch {
+                        true => ("sent", draw::GOOD),
+                        false => ("not sent", draw::KEY),
+                    };
+                    let what = view.touch().map_or(String::new(), |(touch, _)| touch.summary());
+                    let text = format!("{sent}: {what}");
+                    let text = fit(&text, (cols - 7).saturating_sub(value_col));
+                    let text = format!("\u{25C4} {text} \u{25BA}");
+                    g.text_to(value_col, row, &text, color, cols - 2);
+                }
                 Line::Range => {
                     g.text(2, row, "Speeds", bright(draw::TEXT));
                     let range = view.range.map(|r| r.to_string()).unwrap_or_default();
@@ -757,6 +788,18 @@ impl AlmanacView {
             .unwrap_or_default()
     }
 
+    /// Reporting: the profile's own settings for a touchscreen, and whether
+    /// they may have come with its game.
+    fn touch(&self) -> Option<(Touch, bool)> {
+        self.program.as_ref()?.touch
+    }
+
+    /// Those that go with the report.
+    pub(super) fn touch_to_send(&self) -> Touch {
+        let touch = self.touch().filter(|_| self.send_touch);
+        touch.map_or_else(Touch::default, |(touch, _)| touch)
+    }
+
     /// The speeds that go with the report.
     pub(super) fn range_to_send(&self) -> Option<SpeedRange> {
         self.range.filter(|_| self.send_range)
@@ -778,6 +821,7 @@ impl AlmanacView {
             key,
             gamepad: Vec::new(),
             speed_range: None,
+            touch: Default::default(),
         })
     }
 }
@@ -907,6 +951,14 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                 .and_then(|lines| lines.get(*n))
                 .cloned()
                 .unwrap_or_default()
+        }
+        Line::Touch => {
+            let what = view.touch().map_or(String::new(), |(touch, _)| touch.summary());
+            let imported = match view.touch() {
+                Some((_, true)) => " This profile came with its game, and maybe these too.",
+                _ => "",
+            };
+            format!("How you play this game on a touchscreen, for other players: {what}.{imported}")
         }
         Line::Range => "Did you play the game at both speeds? Send them if it was worth playing at \
                         the first and ran as it should at the second. Other players' games then \

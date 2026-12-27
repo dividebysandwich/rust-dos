@@ -41,6 +41,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     };
     let mut about = About::default();
     let mut pad = None;
+    let mut touch = None;
     let mut name = report.name.clone();
     let mut drives = config.drives.clone();
     let mut machine = machine_drives(args, &config, &[]);
@@ -60,6 +61,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
             .map(|l| l.game);
         about = About::of_profile(text);
         pad = OwnPad::of_profile(text, dir).filter(|_| !report.no_gamepad);
+        touch = almanac::touch_to_report(text, dir).filter(|_| !report.no_touch);
         name = name.or_else(|| Some(entry.name.clone()));
     }
     about.year = report.year.or(about.year);
@@ -154,6 +156,16 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         None => Vec::new(),
     };
     about.speed_range = speed_range;
+    match touch {
+        Some((_, true)) => eprintln!(
+            "rust-dos report: the profile came with its game: its [touch] settings aren't sent"
+        ),
+        Some((touch, false)) => about.touch = touch,
+        None => {}
+    }
+    let touch_lines: String = (about.touch.lines().iter())
+        .map(|(key, value)| format!("\n{key}={value}"))
+        .collect();
     // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
     let settings = almanac::report_settings(&settings, home.as_deref());
@@ -185,6 +197,9 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         if let Some(range) = about.speed_range {
             println!("Speed range: {range}");
         }
+        if !about.touch.is_empty() {
+            println!("[touch]{touch_lines}");
+        }
         return Ok(());
     }
     // The almanac shows it to everybody, with the player's words: they see
@@ -194,6 +209,12 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
             "The profile's gamepad mapping goes with the report (--no-gamepad leaves it out):\n\
              [gamepad]\n{}",
             about.gamepad.join("\n")
+        );
+    }
+    if !about.touch.is_empty() {
+        println!(
+            "The profile's settings for a touchscreen go with the report (--no-touch leaves \
+             them out):\n[touch]{touch_lines}"
         );
     }
     let reported = almanac::report(

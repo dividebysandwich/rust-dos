@@ -533,6 +533,8 @@ pub struct Config {
     /// A game profile's `[gamepad]` lines, as written (padmap.rs reads
     /// them).
     pub game_pad: Vec<(String, String)>,
+    /// A game profile's `[touch]` settings.
+    pub game_touch: crate::touch::Touch,
     /// Which Windows a game profile runs in (`[game]`'s `windows`, see
     /// games.rs): `builtin` or `image`.
     pub game_windows: Option<String>,
@@ -755,6 +757,8 @@ enum Section {
     Game,
     /// A game profile's gamepad mapping (padmap.rs).
     Gamepad,
+    /// A game profile's settings for a touchscreen (touch.rs).
+    Touch,
     /// A game profile's installer archives (install.rs).
     Install,
     /// The game's program and installer (launch.rs).
@@ -785,6 +789,7 @@ impl Section {
             "autoexec" => Section::Autoexec,
             "game" => Section::Game,
             "gamepad" => Section::Gamepad,
+            "touch" => Section::Touch,
             "install" => Section::Install,
             "launch" => Section::Launch,
             "almanac" => Section::Almanac,
@@ -811,6 +816,7 @@ impl Section {
             Section::Autoexec => "autoexec",
             Section::Game => "game",
             Section::Gamepad => "gamepad",
+            Section::Touch => "touch",
             Section::Install => "install",
             Section::Launch => "launch",
             Section::Almanac => "almanac",

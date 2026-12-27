@@ -2455,6 +2455,7 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             launch: None,
             gamepad: None,
             speed_range: None,
+            touch: Default::default(),
         }),
     };
     let needs_nothing = Candidate {
@@ -4067,6 +4068,7 @@ fn the_almanacs_settings_are_asked_about() {
         source: "the choice of 4 reports".to_string(),
         changes: (0..changes).map(change).collect(),
         pad: Some("2 buttons (B Fire, START Menu)".to_string()),
+        touch: None,
         profile: false,
     };
     let mut host = FakeHost::new();
@@ -4600,6 +4602,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
             key: Some(key.clone()),
             gamepad: Vec::new(),
             speed_range: None,
+            touch: Default::default(),
         }),
         ..Program::default()
     });
@@ -4619,6 +4622,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
         key: Some(key),
         gamepad: Vec::new(),
         speed_range: None,
+        touch: Default::default(),
     };
     assert_eq!(about, Ok(expected));
     // Enter goes on to the next field.
@@ -4693,6 +4697,7 @@ fn a_speed_range_is_sent_once_the_player_says_so() {
     ] {
         let mut host = FakeHost::new();
         host.almanac = Some(Program {
+            touch: None,
             taken_ranges: taken.into_iter().collect(),
             ..Program::default()
         });
@@ -4733,6 +4738,7 @@ fn a_fetched_speed_range_is_the_almanacs() {
             launch: None,
             gamepad: None,
             speed_range: None,
+            touch: Default::default(),
         }),
     };
     let set = CpuSpeed::parse("auto 10000-60000").unwrap();
@@ -4768,6 +4774,7 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
             launch: Some(launch),
             gamepad: Some(vec!["b=space Fire".to_string()]),
             speed_range: None,
+            touch: Default::default(),
         }),
     };
     let memsize =

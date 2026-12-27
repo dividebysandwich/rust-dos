@@ -503,6 +503,11 @@ pub(crate) struct ReportArgs {
     #[arg(long)]
     pub(crate) no_gamepad: bool,
 
+    /// Leave out how --game's profile has the game played on a touchscreen
+    /// (`[touch]`), which is sent as the gamepad mapping is
+    #[arg(long)]
+    pub(crate) no_touch: bool,
+
     /// Send the two speeds of `cycles=auto 10000-60000`: you played the
     /// game at both, it was worth playing at the first and ran as it
     /// should at the second

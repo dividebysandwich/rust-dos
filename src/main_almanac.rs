@@ -27,7 +27,7 @@ use crate::config_ui::{AlmanacAnswer, AlmanacQuestion, Host};
 use crate::main_host::MainHost;
 use rust_dos::almanac::{self, Candidate};
 use rust_dos::almanac_lookup::{self as lookup, Answer, Found, Offer, Trouble};
-use rust_dos::almanac_note::{self, Answers, Note, Setting};
+use rust_dos::almanac_note::{self, Answers, Inputs, Note, Setting};
 use rust_dos::padmap::{self, PadMapping};
 
 /// After how long a start says that it waits for the almanac.
@@ -123,6 +123,15 @@ pub(crate) struct LookUp {
     pub(crate) program: String,
 }
 
+/// What a game can be played with here. Direct touch is the libretro core's
+/// alone: what the almanac has for it waits for a start there.
+fn inputs(host: &MainHost) -> Inputs {
+    Inputs {
+        gamepad: host.pad_connected,
+        touchscreen: false,
+    }
+}
+
 /// Whether the start of `launch` is to ask the almanac: with `almanac=ask`,
 /// unless `lookup::profile_waits` says that it needs none.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
@@ -130,13 +139,13 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         return None;
     }
     let note = Note::of_profile(&launch.text);
-    let (pad, known_good) = (host.pad_connected, host.has_known_good(launch));
+    let (inputs, known_good) = (inputs(host), host.has_known_good(launch));
     // Without the settings, most starts end here.
-    if !note.may_ask(lookup::today(), known_good, pad) {
+    if !note.may_ask(lookup::today(), known_good, inputs) {
         return None;
     }
     let (own, drives, near, program) = host.prepared(launch)?;
-    if !lookup::profile_waits(&launch.text, &launch.dir, &own, known_good, pad) {
+    if !lookup::profile_waits(&launch.text, &launch.dir, &own, known_good, inputs) {
         return None;
     }
     // A game that came with a configuration to be left alone isn't what
@@ -307,7 +316,7 @@ impl AutoApply {
         let same = same && asking.note.holds(&asking.own);
         // Only settings that are the player's own come with a mapping for
         // later (`answered`): looking it up leaves none out that they took.
-        let later = asking.note.pad_waits(host.pad_connected);
+        let later = asking.note.waits_for(inputs(host));
         let kept = asking
             .note
             .entry
@@ -326,6 +335,8 @@ impl AutoApply {
                 set,
                 with,
                 pad: None,
+                touch: None,
+                touch_later: asking.note.touch_later,
             };
             return self.play(host, asking, offer);
         } else if host.own_known_good() {
@@ -463,7 +474,7 @@ impl AutoApply {
             Waiting::Game(launch) => Some((launch.text.as_str(), launch.dir.as_path())),
         };
         let is_game = profile.is_some();
-        let Some(found) = Found::of(&candidates, &asking.own, profile, &asking.note.pad) else {
+        let Some(found) = Found::of(&candidates, &asking.own, profile, &asking.note, false) else {
             asking.note.unknown(lookup::today());
             self.keep(host, &mut asking);
             return self.start(host, asking);

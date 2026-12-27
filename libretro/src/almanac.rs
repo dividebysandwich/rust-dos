@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use rust_dos::almanac::{self, Candidate, FileInfo};
 use rust_dos::almanac_lookup::{self as lookup, Answer, Found, Offer, Trouble};
-use rust_dos::almanac_note::{self, Answers, Note, Setting};
+use rust_dos::almanac_note::{self, Answers, Inputs, Note, Setting};
 use rust_dos::config::{self, Settings};
 use rust_dos::config_ui::{AlmanacAnswer, AlmanacQuestion};
 use rust_dos::consent::{self, Consent, Question, Request};
@@ -31,6 +31,7 @@ use crate::content::{self, Base, Dirs, Plan, Profile};
 use crate::core::Core;
 use crate::ffi::RETRO_DEVICE_NONE;
 use crate::options::{self, Values};
+use crate::touchscreen;
 
 /// What isn't asked again while the frontend runs.
 #[derive(Default)]
@@ -70,7 +71,7 @@ impl Game {
         base: &Base,
         settings: &Settings,
         dirs: &Dirs,
-        pad: bool,
+        inputs: Inputs,
     ) -> Option<Game> {
         let Profile {
             id,
@@ -81,7 +82,7 @@ impl Game {
         let known_good = rust_dos::known_good::validated(file);
         let home = content::home();
         let mut prepared = games::prepare(id, settings, text, dir, home.as_deref()).ok()?;
-        if !lookup::profile_waits(text, dir, &prepared.settings, known_good, pad) {
+        if !lookup::profile_waits(text, dir, &prepared.settings, known_good, inputs) {
             return None;
         }
         let note = Note::of_profile(text);
@@ -197,6 +198,12 @@ fn is_option_set(options: &Values) -> bool {
         .is_some_and(|value| value != "default")
 }
 
+/// Whether a game's settings for a touchscreen count: there is one, and the
+/// player left Direct touch to the game.
+fn takes_touch(options: &Values) -> bool {
+    touchscreen::there() && options.touch().direct.is_none()
+}
+
 impl Start {
     /// For the content of `plan`, which plays with `settings`. Without
     /// `asks`, nothing is looked up.
@@ -229,12 +236,15 @@ impl Start {
             return start;
         }
         start.possible = true;
-        let pad = crate::ports()[0] != RETRO_DEVICE_NONE;
+        let inputs = Inputs {
+            gamepad: crate::ports()[0] != RETRO_DEVICE_NONE,
+            touchscreen: takes_touch(options),
+        };
         let game = match (&plan.profile, &plan.program, content) {
-            (Some(profile), ..) => Game::of_profile(profile, plan, base, settings, dirs, pad),
+            (Some(profile), ..) => Game::of_profile(profile, plan, base, settings, dirs, inputs),
             (None, Some(_), Some(file)) => {
                 let conf = plan.overlay.as_ref().map_or(&base.file, |own| &own.file);
-                start.program(file, conf, settings, dirs, pad)
+                start.program(file, conf, settings, dirs, inputs)
             }
             _ => None,
         };
@@ -266,7 +276,7 @@ impl Start {
         conf: &Path,
         settings: &Settings,
         dirs: &Dirs,
-        pad: bool,
+        inputs: Inputs,
     ) -> Option<Game> {
         if !settings.almanac.is_on() || consent::shipped(settings) {
             return None;
@@ -279,14 +289,14 @@ impl Start {
         }
         let info = almanac::file_info(&name, &hostfs::read(file).ok()?);
         let note = Answers::open(Some(&dirs.data)).of(info.md5.as_deref()?);
-        let later = note.pad_waits(pad);
+        let later = note.waits_for(inputs);
         if note.quiet(lookup::today()) && !later {
             return None;
         }
         if note.entry.is_some() && !later {
             let with = note.over(settings);
             let same = almanac_note::changes(settings, &with).is_empty();
-            if same && note.pad.is_empty() {
+            if same && note.pad.is_empty() && note.touch.is_empty() {
                 return None;
             }
             if same || note.own_holds(settings) {
@@ -438,7 +448,8 @@ impl Lookup {
         let game = &mut self.game;
         let profile = game.profile.as_ref();
         let text = profile.map(|p| (p.text.as_str(), p.dir.as_path()));
-        let Some(mut found) = Found::of(candidates, &game.own, text, &game.note.pad) else {
+        let touchscreen = takes_touch(&core.m.options);
+        let Some(mut found) = Found::of(candidates, &game.own, text, &game.note, touchscreen) else {
             game.note.unknown(lookup::today());
             return self.keeps(core);
         };
@@ -452,7 +463,8 @@ impl Lookup {
         let pad = core.ports[0] != RETRO_DEVICE_NONE;
         if !found.is_new(pad || apply) {
             // The game has them already.
-            if text.is_none() && !game.note.pad.is_empty() {
+            let kept = !game.note.pad.is_empty() || !game.note.touch.is_empty();
+            if text.is_none() && kept {
                 found.offer.pad = None;
                 return self.play(core, found.offer);
             }
