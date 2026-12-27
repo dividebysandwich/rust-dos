@@ -30,6 +30,7 @@ use crate::capture::avi::VideoRecorder;
 use crate::clipboard::Clipboard;
 use crate::capture::wav::WavWriter;
 use crate::recorder::ScreenRecorder;
+use crate::speedrange::{Front, GameSpeed};
 use crate::timer::CpuSpeed;
 
 mod args;
@@ -44,7 +45,6 @@ mod main_almanac;
 mod main_host;
 mod main_make_config;
 mod main_report;
-mod main_speed;
 mod monitor_power;
 mod parent_watch;
 mod path_errors;
@@ -515,7 +515,7 @@ fn main() -> Result<ExitCode, String> {
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
     // What the host holds in the game that plays, kept for its next start.
-    let mut game_speed = main_speed::GameSpeed::new();
+    let mut game_speed = GameSpeed::new(Front::Program, rust_dos::config::user_dir().as_deref());
     if det.is_none() {
         pacer.show_each_frame();
     }

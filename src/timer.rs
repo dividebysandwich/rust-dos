@@ -1232,6 +1232,11 @@ impl Pacer {
         self.auto.played.held()
     }
 
+    #[cfg(test)]
+    pub(crate) fn played(&mut self) -> &mut crate::speedrange::Played {
+        &mut self.auto.played
+    }
+
     /// In a range whose minimum the host doesn't hold: the speed it held,
     /// and the minimum. Once for each range set.
     pub fn take_too_slow(&mut self) -> Option<(u32, u32)> {
