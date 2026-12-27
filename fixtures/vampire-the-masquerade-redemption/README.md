@@ -42,16 +42,16 @@ patch.
 
 ### Results
 
-Build: main at a1af658e3 with #5239 at 67d09777d.
+Build: the branch of #5439 at 9aadc8376, whose dither the menu shows.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000000 | 274467846 | none | `faae4029bdf9fd5afadc6df16d2b8128` | 181 |
-| films+12000 | 13010000000 | 3335496190 | `143aea6034ba9cf2710b8f97279a202e` | `259ba8e020fa054fd5bbdf11c3325935` | 6236 |
-| films+18000 | 19010000000 | 5006230905 | none | `10b09dd07fb69b122df61573909191fb` | 17676 |
-| menu+3000 | 23500000003 | 5504445045 | `8a8722c95a493282ab13c6557acdd754` | `4d93d25002b215a15282c3906815bb3c` | 4718 |
+| 1000 | 1000000000 | 274466207 | none | `faae4029bdf9fd5afadc6df16d2b8128` | 181 |
+| films+12000 | 13010000000 | 3335186744 | `143aea6034ba9cf2710b8f97279a202e` | `259ba8e020fa054fd5bbdf11c3325935` | 6279 |
+| films+18000 | 19010000000 | 5006221079 | none | `10b09dd07fb69b122df61573909191fb` | 17717 |
+| menu+3000 | 23500000003 | 5504436254 | `0cfa8735721065248aac450246da349f` | `4d93d25002b215a15282c3906815bb3c` | 4718 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| films | wait_mode | 1010000000 | 277101673 | 0 |
-| menu | wait_frame | 20500000003 | 5447538702 | 1410 |
+| films | wait_mode | 1010000000 | 277100034 | 0 |
+| menu | wait_frame | 20500000003 | 5447529911 | 1410 |

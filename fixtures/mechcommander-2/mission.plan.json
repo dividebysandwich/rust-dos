@@ -57,7 +57,7 @@
     {
      "type": "wait_frame",
      "label": "main-menu",
-     "hash": "c8cc0ca0b32357d15914de32",
+     "hash": "ca93213ed3ac18cc15070caa",
      "timeout_ms": 45000
     }
    ]

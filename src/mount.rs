@@ -383,9 +383,13 @@ pub fn home_join(home: &Path, rest: &str) -> PathBuf {
 }
 
 /// Turn a user-supplied host path into a usable one: `~` expands to the
-/// home directory and relative paths are taken relative to `base`, with
-/// `.` and `..` folded away ("../games" from /home/u/dos is /home/u/games).
+/// home directory, `${RETROARCH_SYSTEM}` to that folder (`frontend_dirs`),
+/// and relative paths are taken relative to `base`, with `.` and `..`
+/// folded away ("../games" from /home/u/dos is /home/u/games).
 pub fn expand_host_path(raw: &str, base: &Path, home: Option<&Path>) -> PathBuf {
+    if let Some((dir, rest)) = crate::frontend_dirs::split(raw) {
+        return from_base(rest, &dir);
+    }
     if let Some(home) = home {
         if raw == "~" {
             return home.to_path_buf();
@@ -394,6 +398,11 @@ pub fn expand_host_path(raw: &str, base: &Path, home: Option<&Path>) -> PathBuf 
             return home_join(home, rest);
         }
     }
+    from_base(raw, base)
+}
+
+/// `raw` from `base`, unless it is a whole path itself.
+fn from_base(raw: &str, base: &Path) -> PathBuf {
     let path = Path::new(raw);
     if path.is_absolute() || crate::hostfs::has_scheme(path) {
         return path.to_path_buf();

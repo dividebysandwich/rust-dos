@@ -58,7 +58,7 @@ use super::outlines::{self, Outline};
 use super::raster_charsets::RASTER_CHARSETS;
 use super::sans;
 use super::ttf::{self, Ttf};
-use super::draw::{Canvas, Fill, value_for};
+use super::draw::{Canvas, Fill, value_drawn};
 use super::sans8;
 use super::small;
 use super::system16;
@@ -4074,8 +4074,8 @@ pub fn draw_text(
         Some(cr) => r.intersect(&cr),
         None => r,
     };
-    let bk = value_for(cpu, &dc, &c.surface, dc.attrs.bk_color);
-    let fg = value_for(cpu, &dc, &c.surface, dc.attrs.text_color);
+    let bk = value_drawn(cpu, &dc, &c.surface, dc.attrs.bk_color);
+    let fg = value_drawn(cpu, &dc, &c.surface, dc.attrs.text_color);
     if let Some(r) = rect
         && options & ETO_OPAQUE != 0
     {

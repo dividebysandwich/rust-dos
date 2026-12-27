@@ -166,6 +166,9 @@ impl PrinterSettings {
         let text = value.trim().trim_matches('"');
         let optional = |v: &str| (!v.is_empty()).then(|| v.to_string());
         let path = |v: &str| match (v.strip_prefix("~/"), home) {
+            _ if crate::frontend_dirs::split(v).is_some() => {
+                crate::mount::expand_host_path(v, std::path::Path::new(""), home)
+            }
             (Some(rest), Some(home)) => crate::mount::home_join(home, rest),
             _ => PathBuf::from(v),
         };

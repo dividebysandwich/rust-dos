@@ -368,7 +368,7 @@ pub fn value_for(cpu: &mut Cpu, canvas_dc: &Dc, s: &Surface, color: u32) -> u32 
     value_through(cpu, canvas_dc, s, color, None)
 }
 
-/// `value_for` of a pen's or brush's color: on the screen of a palette
+/// `value_for` of a pen's, brush's or text's color: on the screen of a palette
 /// device a PALETTEINDEX or PALETTERGB color whose entry shows another
 /// color draws the nearest color shown (`DeviceMap::index_drawn`), where
 /// SetPixel's takes the entry (EMF16.EXE, "pens and SetPixel of
@@ -4871,7 +4871,7 @@ pub fn device_line(cpu: &mut Cpu, hdc: u32, a: (i32, i32), b: (i32, i32), color:
         return;
     };
     let dc = c.dc.clone();
-    let v = value_for(cpu, &dc, &c.surface, color);
+    let v = value_drawn(cpu, &dc, &c.surface, color);
     let (ox, oy) = c.origin;
     for (x, y) in line_points(a.0, a.1, b.0, b.1) {
         c.plot(x + ox, y + oy, v, dc::R2_COPYPEN);

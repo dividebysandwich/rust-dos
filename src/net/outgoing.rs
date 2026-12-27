@@ -407,16 +407,19 @@ mod tests {
             let server = TcpListener::bind("127.0.0.1:0").unwrap();
             server.set_nonblocking(true).unwrap();
             let to = server.local_addr().unwrap();
-            let listener = UdpSocket::bind(to).unwrap();
+            // Its own port: the one TCP got can be taken or reserved for UDP.
+            let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
+            let udp = listener.local_addr().unwrap();
             let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
             let mut next = async || events.recv().await.unwrap();
-            let told =
-                |command| matches!(command, Command::Refused(Refused::Host(p)) if p == to.port());
+            let told = |command, at: SocketAddr| {
+                matches!(command, Command::Refused(Refused::Host(p)) if p == at.port())
+            };
 
             let mut router = NatHost::new(tx.downgrade());
             router.run(Action::Connect { flow: 1, to });
-            assert!(told(next().await), "the player is told");
+            assert!(told(next().await, to), "the player is told");
             assert!(matches!(
                 next().await,
                 Command::Nat(Event::ConnectFailed { flow: 1 })
@@ -424,18 +427,18 @@ mod tests {
             router.run(Action::UdpOpen { id: 2 });
             router.run(Action::UdpSend {
                 id: 2,
-                to,
+                to: udp,
                 data: vec![1],
                 head: vec![0; 28],
             });
-            assert!(told(next().await), "the player is told");
+            assert!(told(next().await, udp), "the player is told");
             assert!(matches!(
                 next().await,
                 Command::Nat(Event::UdpRefused { .. })
             ));
             for name in ["localhost", "127.0.0.1"] {
                 let _call = dial(3, format!("{name}:{}", to.port()), false, tx.downgrade());
-                assert!(told(next().await), "{name}: the player is told");
+                assert!(told(next().await, to), "{name}: the player is told");
                 let failed = next().await;
                 let Command::Serial(SerialCommand::Tcp(TcpEvent::Failed { id: 3, .. })) = failed
                 else {

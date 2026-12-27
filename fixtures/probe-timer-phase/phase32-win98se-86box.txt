@@ -1,0 +1,59 @@
+chip counts a second: 1193180
+one shot 1, resolution 1, period asked 1, set 100 us in: 2884/113 1890/2107 1877/119 1881/119 1880/121 1876/119
+one shot 1, resolution 1, period asked 1, set 500 us in: 4896/1104 1881/133 1879/119 1878/116 1877/116 1871/14123
+one shot 1, resolution 1, period asked 1, set 850 us in: 1879/119 1876/124 1882/119 1880/119 1881/1128 1880/16124
+one shot 2, resolution 1, period asked 1, set 100 us in: 3880/17117 2877/16122 2890/27111 2880/16121 2880/13121 2878/16121
+one shot 2, resolution 1, period asked 1, set 500 us in: 3007/118118 2877/5120 2880/119 2881/119 2886/112 2878/119
+one shot 2, resolution 1, period asked 1, set 850 us in: 2877/119 2878/124 2867/119 2881/119 2877/119 2884/112
+one shot 10, resolution 1, period asked 1, set 100 us in: 10880/124 10878/119 10881/119 10868/119 10881/119 10882/119
+one shot 10, resolution 1, period asked 1, set 500 us in: 10875/119 10881/119 10881/119 10881/119 10894/104 10881/119
+one shot 10, resolution 1, period asked 1, set 850 us in: 10875/121 10881/119 10881/119 10882/119 10882/119 10882/133
+one shot 35, resolution 1, period asked 1, set 100 us in: 35886/119 35879/119 35875/119 35875/119 35884/119 35878/119
+one shot 35, resolution 1, period asked 1, set 500 us in: 35865/119 35878/119 35898/98 35879/119 35880/119 35881/119
+one shot 35, resolution 1, period asked 1, set 850 us in: 35889/112 35880/119 35880/126 35878/119 35880/119 35882/119
+one shot 50, resolution 1, period asked 1, set 100 us in: 50881/119 50880/124 50875/132 50882/119 50879/119 50879/119
+one shot 50, resolution 1, period asked 1, set 500 us in: 50882/119 50880/119 50879/130 50876/119 50878/119 50880/119
+one shot 50, resolution 1, period asked 1, set 850 us in: 50893/105 50884/119 50882/119 50879/119 50880/119 50879/119
+one shot 10, resolution 1, period asked 0, set 100 us in: 10862/119 14879/124 14886/117 14894/110 14886/104 14876/124
+one shot 10, resolution 1, period asked 0, set 500 us in: 14924/77 14881/117 14894/110 14895/110 14883/117 14880/117
+one shot 10, resolution 1, period asked 0, set 850 us in: 14886/117 14893/110 14900/103 14886/117 14882/117 14897/110
+one shot 10, resolution 0, period asked 0, set 100 us in: 14898/110 14902/103 14882/117 14886/117 14885/117 14888/110
+one shot 10, resolution 0, period asked 0, set 500 us in: 14896/109 14884/117 14880/117 14883/117 14884/117 14883/117
+one shot 10, resolution 0, period asked 0, set 850 us in: 14886/117 14882/117 14887/117 14881/117 14884/124 14881/117
+one shot 10, resolution 10, period asked 0, set 100 us in: 14884/117 14880/124 14887/117 14881/124 14891/110 14882/117
+one shot 10, resolution 10, period asked 0, set 500 us in: 14886/117 14881/124 14882/117 14880/124 14886/117 14884/117
+one shot 10, resolution 10, period asked 0, set 850 us in: 14906/177 14890/126 11900/5100 11874/119 11880/119 11913/1080
+one shot 35, resolution 35, period asked 0, set 500 us in: 39893/105 39879/119 39884/112 39882/119 39886/119 39893/105
+one shot 1, timeGetTime in the call less the one before setting it: 4 4 4 4 4 4 4 4 4 4 4 4
+one shot 10, timeGetTime in the call less the one before setting it: 10 14 14 14 14 14 14 14 14 14 14 14
+one shot 35, timeGetTime in the call less the one before setting it: 39 39 39 39 39 39 39 39 39 39 39 39
+periodic 1, resolution 1: first after 4889, last 50 before a start, steps 13 13 13 4959 13 13 12 13 4944 13 13 13 13 4951 13 13 13 12 4955 13 12 13 13
+periodic 7, resolution 1: first after 10891, last 90 before a start, steps 5000 9994 5005 5007 10002 4985 10022 5020 4964 9993 5003 9995 5004 4994 10017 4982 10000 4999 5005 10005 4994 9994 5020
+periodic 35, resolution 1: first after 38890, last 111 before a start, steps 34994 35000 35000 35013 34987 35004 34994 35015 34984 35000 35000 34999 35000 35000 35013 34991 34995 34999 35012 34988 34999 35000 35000
+periodic 35, resolution 35: first after 38895, last 112 before a start, steps 34988 34999 35000 35000 34999 35000 35012 34991 34995 35000 35011 34987 35004 35000 34994 35000 34999 35017 34982 35000 35000 35012 34987
+WM_TIMER of 10, step/before a start: 53035/68 54993/69 55005/68 54996/69 55000/68 54990/77 55000/77 55006/76 54992/83 55002/76 55002/76 54994/88 55009/69 54996/76 54992/82
+WM_TIMER of 50, step/before a start: 54981/83 55008/76 55000/69 54999/76 54992/83 55002/76 55016/62 54992/68 54997/69 54999/76 54994/81 54996/83 55000/83 55006/76 55000/76
+WM_TIMER of 55, step/before a start: 54988/83 55003/76 55004/77 54995/76 55005/77 54991/83 55008/76 54994/76 55011/69 54985/88 55010/68 54998/76 54994/76 55000/76 55005/76
+WM_TIMER of 100, step/before a start: 109994/76 109997/76 110031/41 109982/62 109983/76 110012/69 110021/47 109966/76 110004/81 110005/68 109997/69 109996/76 110000/76 109696/381 110297/82
+nothing for 1000 ms: 0 taken, 25 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 26 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 27 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 28 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 29 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 30 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 31 calls, timeSetEvent gave 5308428, PostMessage 1
+nothing for 1000 ms: 0 taken, 32 calls, timeSetEvent gave 5308428, PostMessage 1
+timer 0, chain 35, work 0 us: 0 taken, 0 timers, a message waits 0 times, first at 0 ms:
+timer 50, chain 35, work 0 us: 0 taken, 144 timers, a message waits 0 times, first at 0 ms:
+timer 50, chain 35, work 1500 us: 0 taken, 145 timers, a message waits 0 times, first at 0 ms:
+timer 10, chain 35, work 0 us: 0 taken, 146 timers, a message waits 0 times, first at 0 ms:
+timer 100, chain 34, work 0 us: 0 taken, 72 timers, a message waits 0 times, first at 0 ms:
+period of 1 asked for:
+one shot 1, timeGetTime in the call less the one before setting it: 1 1 1 1 1 1 1 1 1 1 1 1
+one shot 10, timeGetTime in the call less the one before setting it: 10 10 10 10 10 10 10 10 10 10 10 10
+one shot 35, timeGetTime in the call less the one before setting it: 35 35 35 35 35 35 35 35 35 35 35 35
+periodic 1, resolution 1: first after 1886, last 111 before a start, steps 1000 1000 1000 1000 1000 1000 1000 1000 1000 1000 1000 1012 987 1005 994 1000 1000 1000 1000 1000 1000 1003 996
+periodic 7, resolution 1: first after 7887, last 111 before a start, steps 7000 7000 6999 7000 6999 7000 7000 7004 6994 7000 6999 7000 7000 7000 7011 6988 6999 7000 7000 7000 7000 7000 7000
+periodic 35, resolution 1: first after 35883, last 112 before a start, steps 34999 35000 34999 35000 34999 35000 35000 35000 34999 35000 34999 35000 35000 34999 35000 35000 35000 35000 35000 34999 35000 35004 34994
+timer 50, chain 35, work 0 us: 0 taken, 145 timers, a message waits 0 times, first at 0 ms:
+done

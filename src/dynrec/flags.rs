@@ -117,8 +117,10 @@ pub fn rep_sets_flags(uops: &[Uop]) -> bool {
 }
 
 /// The arithmetic flags live after each operation of each instruction
-/// (`items[ix]`, None for one its handler runs).
-pub fn live(items: &[Option<Vec<Uop>>]) -> Vec<Vec<u32>> {
+/// (`items[ix]`, None for one its handler runs). The code may leave the
+/// block before those with `exits[ix]`, for the interpreter to run whatever
+/// is there now.
+pub fn live(items: &[Option<Vec<Uop>>], exits: &[bool]) -> Vec<Vec<u32>> {
     let mut out: Vec<Vec<u32>> = items.iter().map(|i| vec![0; i.as_ref().map_or(0, |u| u.len())]).collect();
     // The block's end is an exit.
     let mut live = ARITH;
@@ -139,6 +141,9 @@ pub fn live(items: &[Option<Vec<Uop>>]) -> Vec<Vec<u32>> {
             out[ix][k] = live;
             live = (live & !uop.flags_set()) | uop.flags_used();
         }
+        if exits[ix] {
+            live = ARITH;
+        }
     }
     out
 }
@@ -150,12 +155,13 @@ pub struct Plan {
     pub live: Vec<Vec<u32>>,
     /// Operations that compute only the flags something in the block
     /// reads, and record their operands (`JitCtx::lazy`) for the ways out
-    /// that see all the flags: a fault, and a store into the block's later
-    /// bytes. The flags come from the record there (`jit_lazy_flags`).
+    /// that see all the flags: a fault, a store into the block's later
+    /// bytes, and an exit before an instruction (`live`'s `exits`). The
+    /// flags come from the record there (`jit_lazy_flags`).
     pub record: Vec<Vec<bool>>,
     /// Per instruction, whether the flags as it starts are a recorded
-    /// operation's (for its faults), and as it ends (for a store into the
-    /// block's later bytes).
+    /// operation's (for its faults and an exit before it), and as it ends
+    /// (for a store into the block's later bytes).
     pub lazy_start: Vec<bool>,
     pub lazy_end: Vec<bool>,
 }
@@ -197,12 +203,12 @@ impl Uop {
 }
 
 /// The flags plan of a block: `live`, but where an operation's flags are
-/// live only for a fault or a store into the block's later bytes (before
-/// an operation that sets them all again), recorded instead of computed.
-/// Instructions a jump in the block goes to (`targets`) start with the
-/// flags computed: the jump's are.
-pub fn plan(items: &[Option<Vec<Uop>>], targets: &[bool]) -> Plan {
-    let mut out = live(items);
+/// live only for a fault, a store into the block's later bytes or an exit
+/// before an instruction (`exits`), and an operation then sets them all
+/// again, recorded instead of computed. Instructions a jump in the block
+/// goes to (`targets`) start with the flags computed: the jump's are.
+pub fn plan(items: &[Option<Vec<Uop>>], targets: &[bool], exits: &[bool]) -> Plan {
+    let mut out = live(items, exits);
     // The flags something reads after each operation, not counting the
     // ways out that see them all.
     let mut real: Vec<Vec<u32>> = items.iter().map(|i| vec![0; i.as_ref().map_or(0, |u| u.len())]).collect();
@@ -286,7 +292,7 @@ mod tests {
         let shld = Uop::DoubleShift { left: true, size: 2, dst: T0, src: T1, count: 6 };
         let items = vec![Some(vec![shr]), Some(vec![shld]), Some(vec![alu(AluOp::Add)])];
         // SHLD leaves AF, which the ADD sets; the block's end reads all.
-        assert_eq!(live(&items), vec![vec![0], vec![0], vec![ARITH]]);
+        assert_eq!(live(&items, &[false; 3]), vec![vec![0], vec![0], vec![ARITH]]);
     }
 
     #[test]
@@ -295,7 +301,7 @@ mod tests {
         let adc = alu(AluOp::Adc);
         // ADC reads the SUB's CF past the INC.
         let items = vec![Some(vec![alu(AluOp::Sub)]), Some(vec![inc]), Some(vec![adc])];
-        assert_eq!(live(&items), vec![vec![CF], vec![CF], vec![ARITH]]);
+        assert_eq!(live(&items, &[false; 3]), vec![vec![CF], vec![CF], vec![ARITH]]);
     }
 
     #[test]
@@ -311,7 +317,7 @@ mod tests {
             None,
             Some(vec![alu(AluOp::Add)]),
         ];
-        let live = live(&items);
+        let live = live(&items, &[false; 7]);
         assert_eq!(live[0], vec![ARITH], "a fault");
         assert_eq!(live[2], vec![ARITH], "a store into the block");
         assert_eq!(live[4], vec![ARITH], "a handler");
@@ -332,7 +338,7 @@ mod tests {
             Some(vec![memref]),
             Some(vec![inc]),
         ];
-        let p = plan(&items, &[false; 7]);
+        let p = plan(&items, &[false; 7], &[false; 7]);
         // The ADD's flags matter only for the MemRef's fault, until the
         // SUB sets them all again: recorded, none computed.
         assert!(p.record[0][0]);
@@ -351,14 +357,55 @@ mod tests {
     }
 
     #[test]
+    fn flags_live_only_for_an_exit_before_an_instruction_are_recorded() {
+        let inc = Uop::Unary {
+            op: UnOp::Inc,
+            size: 4,
+            t: T0,
+        };
+        let konst = Uop::Const { t: T1, v: 1 };
+        let items = vec![
+            Some(vec![alu(AluOp::Add)]),
+            Some(vec![konst]),
+            Some(vec![alu(AluOp::Sub)]),
+        ];
+        // Without the exit, the ADD's flags are dead.
+        let p = plan(&items, &[false; 3], &[false; 3]);
+        assert!(!p.record[0][0] && p.live[0][0] == 0);
+        // With one before the SUB, they come from the record there.
+        let p = plan(&items, &[false; 3], &[false, false, true]);
+        assert!(p.record[0][0] && p.live[0][0] == 0);
+        assert!(p.lazy_start[1] && p.lazy_start[2] && !p.lazy_end[2]);
+        // INC leaves CF, so what comes before it is computed.
+        let items = vec![
+            Some(vec![alu(AluOp::Add)]),
+            Some(vec![inc]),
+            Some(vec![alu(AluOp::Sub)]),
+        ];
+        let p = plan(&items, &[false; 3], &[false, false, true]);
+        assert!(!p.record[0][0] && !p.record[1][0]);
+        assert_eq!((p.live[0][0], p.live[1][0]), (CF, ARITH));
+    }
+
+    #[test]
     fn a_shift_by_a_constant_sets_them_all_again() {
         let memref = Uop::MemRef { t: T2, seg: Seg::DS, size: 4, write: false, slot: 0 };
         let shr = Uop::Shift { op: ShiftOp::Shr, size: 4, t: T0, count: 25 };
         let sar = Uop::Shift { op: ShiftOp::Sar, size: 4, t: T0, count: 25 };
-        let p = plan(&[Some(vec![alu(AluOp::Add)]), Some(vec![memref]), Some(vec![shr])], &[false; 3]);
+        let items = [
+            Some(vec![alu(AluOp::Add)]),
+            Some(vec![memref]),
+            Some(vec![shr]),
+        ];
+        let p = plan(&items, &[false; 3], &[false; 3]);
         assert!(p.record[0][0]);
         // SAR leaves AF.
-        let p = plan(&[Some(vec![alu(AluOp::Add)]), Some(vec![memref]), Some(vec![sar])], &[false; 3]);
+        let items = [
+            Some(vec![alu(AluOp::Add)]),
+            Some(vec![memref]),
+            Some(vec![sar]),
+        ];
+        let p = plan(&items, &[false; 3], &[false; 3]);
         assert!(!p.record[0][0]);
     }
 }
