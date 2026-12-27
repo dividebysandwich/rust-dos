@@ -223,8 +223,8 @@ pub struct Hal {
     /// The `Undrawn` reasons logged so far, one bit each.
     pub logged: u32,
     /// The textures in place the card was last found to take
-    /// (`in_place`), newest last: most draws bind one of them again.
-    pub taken: Vec<Texture>,
+    /// (`in_place`): most draws bind one of them again.
+    pub taken: std::collections::HashSet<Texture>,
     /// The draws of screen vertices that went from the program's
     /// memory to the card (`direct::draw`) and their vertices, and the
     /// batches the pipeline handed the card (`Raster::finish`) and the
@@ -1592,33 +1592,23 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The faces of the texture `id`: itself, or the six of a cube map,
-/// +x first. None for a cube map made without one of them, which the
-/// card has no texture for.
-fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
-    let cube = state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
-    match cube {
-        true => (0..6)
-            .map(|face| super::super::texture::cube_face(cpu, id, face))
-            .collect(),
-        false => Some(vec![id]),
-    }
-}
-
 /// The surfaces of the texture `id`'s images in the card's order:
 /// level by level, and within a level a cube map's six faces. The
-/// levels are those every face has.
-fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
-    let chains: Vec<Vec<u32>> = faces(cpu, id)?
-        .into_iter()
-        .map(|face| super::super::texture::halving_levels(cpu, face))
+/// levels are those every face has. With them, how many a level has:
+/// one or six. None for a cube map made without one of its faces, which
+/// the card has no texture for.
+fn images_of(cpu: &mut Cpu, id: u32) -> Option<(Vec<u32>, usize)> {
+    use super::super::texture::{cube_face, halving_levels};
+    if state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP == 0 {
+        return Some((halving_levels(cpu, id), 1));
+    }
+    let chains: Option<Vec<Vec<u32>>> = (0..6)
+        .map(|face| cube_face(cpu, id, face).map(|face| halving_levels(cpu, face)))
         .collect();
+    let chains = chains?;
     let levels = chains.iter().map(Vec::len).min()?;
-    Some(
-        (0..levels)
-            .map(|level| chains.iter().map(|chain| chain[level]).collect())
-            .collect(),
-    )
+    let images = (0..levels).flat_map(|level| chains.iter().map(move |chain| chain[level]));
+    Some((images.collect(), chains.len()))
 }
 
 /// The surface `id` as a texture where it is: in card memory, in a
@@ -1650,26 +1640,22 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         (s.width, s.height, cube)
     };
     let block = format.block_bytes();
-    let mut images = Vec::new();
-    let mut levels = 0;
-    let all = images_of(cpu, id)?;
-    let count = all.len();
-    for (n, level) in all.into_iter().enumerate() {
-        let places: Option<Vec<(u32, u32)>> = level.iter().map(|&s| in_card(cpu, s)).collect();
-        let Some(places) = places else {
+    let (all, faces) = images_of(cpu, id)?;
+    let mut images = Vec::with_capacity(all.len());
+    for (i, &s) in all.iter().enumerate() {
+        let Some((offset, pitch)) = in_card(cpu, s) else {
             break;
         };
-        for (offset, pitch) in places {
-            // A block format's surface has its size where the pitch
-            // is.
-            let pitch = match block {
-                Some(_) => format.line_bytes((width >> n).max(1)) as u32,
-                None => pitch,
-            };
-            images.push((offset, pitch));
-        }
-        levels += 1;
+        // A block format's surface has its size where the pitch is.
+        let pitch = match block {
+            Some(_) => format.line_bytes((width >> (i / faces)).max(1)) as u32,
+            None => pitch,
+        };
+        images.push((offset, pitch));
     }
+    // A level is there with all of its faces.
+    let levels = (images.len() / faces) as u32;
+    images.truncate(levels as usize * faces);
     if levels == 0 {
         return None;
     }
@@ -1683,7 +1669,8 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         key: None,
         images,
     };
-    Some((texture, levels as usize == count))
+    let whole = texture.images.len() == all.len();
+    Some((texture, whole))
 }
 
 /// `texture` if the card takes its description, which the card is
@@ -1699,14 +1686,16 @@ fn taken(cpu: &mut Cpu, texture: Texture) -> Option<Texture> {
     }
     let taken = &mut hal(cpu).taken;
     if taken.len() >= TAKEN {
-        taken.remove(0);
+        taken.clear();
     }
-    taken.push(texture.clone());
+    taken.insert(texture.clone());
     Some(texture)
 }
 
-/// The descriptions `Hal::taken` keeps.
-const TAKEN: usize = 64;
+/// The descriptions `Hal::taken` keeps, more than a frame's textures: a
+/// scene that draws with more than there is room for would ask the card
+/// for each one again.
+const TAKEN: usize = 4096;
 
 /// The 8-bit palettized surface `id` as a texture where it is, in card
 /// memory, sampled through a copy of its palette in a block of card
@@ -1744,9 +1733,9 @@ fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // The card keys every level by one index, and a copy (`image`) each
     // level by its own surface's key: levels keyed otherwise are copied.
     if let Some(top) = keys {
-        let levels = images_of(cpu, id)?;
+        let (levels, _) = images_of(cpu, id)?;
         let st = state(cpu);
-        let same = levels.iter().flatten().all(|&level| {
+        let same = levels.iter().all(|&level| {
             st.surface(level)
                 .is_some_and(|l| l.keys[KEY_SRC_BLT] == top)
         });
@@ -2009,12 +1998,12 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let cube = s.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
     // The levels, each the surface of the level, or of the level of
     // each face of a cube map.
-    let mut levels = images_of(cpu, id)?;
+    let (mut levels, faces) = images_of(cpu, id)?;
     let mut data = Vec::new();
     if let Some(format) = texture_format(&s.format).filter(|_| pow2 && fits) {
         // The surface's bytes, each level's rows without padding.
         let mut images = Vec::new();
-        for (n, level) in levels.iter().enumerate() {
+        for (n, level) in levels.chunks(faces).enumerate() {
             for &face in level {
                 let l = state(cpu).surface(face)?.clone();
                 let (w, h) = ((s.width >> n).max(1), (s.height >> n).max(1));
@@ -2039,7 +2028,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
                 format,
                 width: s.width,
                 height: s.height,
-                levels: levels.len() as u32,
+                levels: (levels.len() / faces) as u32,
                 cube,
                 palette: None,
                 key,
@@ -2062,11 +2051,11 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let (w, h) = (size(s.width), size(s.height));
     if !(pow2 && fits) {
         // The top level alone: the levels below it halve another size.
-        levels.truncate(1);
+        levels.truncate(faces);
     }
     let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
-    for (n, level) in levels.iter().enumerate() {
+    for (n, level) in levels.chunks(faces).enumerate() {
         for &face in level {
             let l = state(cpu).surface(face)?.clone();
             let (lw, lh) = ((w >> n).max(1), (h >> n).max(1));
