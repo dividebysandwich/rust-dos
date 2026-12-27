@@ -1063,15 +1063,18 @@ impl Voodoo {
         let more = !waits.drawn && waits.buffer == Some(at);
         waits.reads = if more { waits.reads + 1 } else { 1 };
         waits.rows += bottom - top;
-        let counted = waits.reads >= MANY_READS || waits.rows > FEW_ROWS;
+        // A list that failed once serves the reads again in a frame or two.
+        // Until then, two of them come to more than `FEW_ROWS`: each one
+        // brings back a band of rows.
+        let let_off = reader == Reader::Program && soon;
+        let counted = waits.reads >= MANY_READS || waits.rows > FEW_ROWS && !let_off;
         // Only counted reads start `whole` again: a program that goes over
         // to a few rows a frame gets those alone after a while.
         let read = reader == Reader::Program;
         let many = counted || read && waits.whole > WHOLE_FRAMES / 2;
         waits.buffer = Some(at);
         let drawn = std::mem::take(&mut waits.drawn);
-        // A list that failed once serves them again in a frame or two.
-        let again = std::mem::replace(&mut waits.waited, true) && drawn && !(read && soon);
+        let again = std::mem::replace(&mut waits.waited, true) && drawn && !let_off;
         // Every job that tests depth in hot rows is drawn here, over the
         // colours of the jobs before it.
         let depth = gpu.tracker.aux_hot(&key);

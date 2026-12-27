@@ -82,6 +82,8 @@ pub struct Replay {
     /// whether that one came after `TRUSTED` of them.
     good: u32,
     trusted: bool,
+    /// Frames in a row with reads and none of them served.
+    empty: u32,
     /// The program's reads in this frame, and those of them served.
     reads: u32,
     here: u32,
@@ -179,6 +181,14 @@ impl Replay {
         if self.here > 0 && self.here == self.reads {
             self.back = 0;
             self.good += 1;
+        }
+        // After a failure, a list serves the reads from the second frame
+        // on, if frames begin with a fill.
+        if self.here > 0 {
+            self.empty = 0;
+        } else if self.reads > 0 {
+            self.empty += 1;
+            self.trusted &= self.empty <= 2;
         }
         (self.reads, self.here) = (0, 0);
         self.ended = true;
@@ -856,6 +866,47 @@ mod tests {
         assert_eq!((hot(&v), served(&v)), (false, before + 2));
         // Another one soon after.
         frame(&mut v, true);
+        assert!(hot(&v));
+    }
+
+    #[test]
+    fn a_program_whose_frames_stop_beginning_with_a_fill_is_drawn_here_again() {
+        let mut v = card(true);
+        // Two reads a frame, each after something was drawn.
+        let frame = |v: &mut Voodoo, fill: bool, pixels: bool| {
+            write(v, SWAPBUFFER_CMD, 0);
+            if fill {
+                clear(v, 0x40_8020);
+            }
+            if pixels {
+                write(v, LFB_MODE, 1 << 4);
+                v.lfb_write(1 << 9 | 1, 0xF800_F800, !0);
+                write(v, LFB_MODE, 1 << 6);
+            }
+            write(v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);
+            write(v, FBZ_COLOR_PATH, 0);
+            for (i, (x, y)) in [(0, 0), (64, 0), (0, 64)].into_iter().enumerate() {
+                write(v, VERTEX_AX + 2 * i, x << 4);
+                write(v, VERTEX_AX + 2 * i + 1, y << 4);
+            }
+            for red in 1..3 {
+                write(v, START_R, red << 18);
+                write(v, TRIANGLE_CMD, 0);
+                v.lfb_read(1 << 9 | 1);
+            }
+            v.take_mirror();
+        };
+        for _ in 0..2 * HOT_FRAMES + TRUSTED {
+            frame(&mut v, true, false);
+        }
+        // Without a fill no list begins: the waits after the failure are
+        // let off for a few frames, and then count.
+        frame(&mut v, true, true);
+        let hot = |v: &Voodoo| v.gpu.borrow().tracker.any_hot();
+        assert!(!hot(&v));
+        for _ in 0..4 {
+            frame(&mut v, false, false);
+        }
         assert!(hot(&v));
     }
 
