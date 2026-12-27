@@ -353,7 +353,13 @@ fn start(dir: &Path, options: &[(&str, &str)]) {
         fe.save = CString::new(dir.join("saves").to_string_lossy().as_bytes()).unwrap();
         // A fixed speed and the interpreter, for runs that come out the
         // same every time.
-        let fixed = [("rust_dos_cycles", "3000"), ("rust_dos_core", "normal")];
+        // Nothing is looked up in the almanac, or asked about it
+        // (almanac.rs beside this).
+        let fixed = [
+            ("rust_dos_cycles", "3000"),
+            ("rust_dos_core", "normal"),
+            ("rust_dos_almanac", "off"),
+        ];
         for (key, value) in fixed.iter().chain(options) {
             fe.variables.insert(key.to_string(), CString::new(*value).unwrap());
         }

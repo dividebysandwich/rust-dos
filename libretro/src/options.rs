@@ -255,6 +255,14 @@ fn definitions() -> Vec<Definition> {
             values: toadforce_identities,
         },
         Definition {
+            key: "almanac",
+            desc: "Almanac lookups",
+            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings and a gamepad mapping that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
+            category: "system",
+            target: config("emulator", "almanac"),
+            values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),
+        },
+        Definition {
             key: "cycles",
             desc: "CPU speed",
             info: "Instructions a millisecond. Max runs as fast as the host goes; auto gives a game as much as makes its frames come faster, up to the display's refresh rate.",

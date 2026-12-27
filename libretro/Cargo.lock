@@ -1670,8 +1670,10 @@ name = "rust-dos-libretro"
 version = "1.11.1"
 dependencies = [
  "glow",
+ "libc",
  "mimalloc",
  "rust-dos",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

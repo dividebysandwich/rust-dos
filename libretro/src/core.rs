@@ -28,6 +28,7 @@ use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
 
+use crate::almanac::{self, Lookup, Start};
 use crate::content::{self, Base, Dirs};
 use crate::ffi::*;
 use crate::host::{self, Machine};
@@ -40,6 +41,8 @@ use crate::{Callbacks, KeyEvent};
 pub const FPS: f64 = 60.0;
 /// The picture's largest size: the S3's 1600x1200.
 pub const MAX_SIZE: (u32, u32) = (1600, 1200);
+/// How long a key that started the content counts as held, in frames.
+const HELD_FRAMES: u64 = 20;
 /// The settings window: no window of its own to scale, but the host's
 /// files to mount.
 const LIBRETRO: Frontend = Frontend { window: false, host_files: true, osk: true };
@@ -179,6 +182,10 @@ pub struct Core {
     fingers: i16,
     pointer_down: bool,
     exit_sent: bool,
+    /// The game waits for the almanac, or for the player's word on it.
+    pub(crate) lookup: Option<Lookup>,
+    /// The frame at which the window opened with a question of its own.
+    asked_at: u64,
 }
 
 /// A directory the frontend names, if it does.
@@ -195,11 +202,13 @@ fn directory(cb: &Callbacks, cmd: u32) -> Option<PathBuf> {
 impl Core {
     /// The machine set up for `content` (None: the prompt), with the core
     /// options `options`, the disk `initial_image` of a list in its drive.
+    /// With `asks`, its game may be looked up in the almanac.
     pub fn new(
         content: Option<PathBuf>,
         cb: &Callbacks,
         options: Values,
         initial_image: Option<(usize, PathBuf)>,
+        asks: bool,
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
@@ -241,7 +250,14 @@ impl Core {
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
         rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
-        let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
+        let (mut settings, mut warnings) =
+            content::settings(&base, &options, plan.overlay.as_ref())?;
+        let conf = (&base, own_base);
+        let start =
+            Start::of(&plan, content.as_deref(), conf, &options, &settings, &dirs, asks);
+        if let Some(note) = &start.kept {
+            settings = content::frontend_settings(note.over(&settings));
+        }
         let home = content::home();
         let (memory, opengl) = match &plan.profile {
             Some(p) => {
@@ -341,6 +357,11 @@ impl Core {
                 memory_hint: None,
                 file_hint: None,
                 program_closed: false,
+                kept: None,
+                kept_pad: None,
+                names_program: start.possible,
+                consent_said: None,
+                almanac_said: None,
             },
             content,
             disk: DiskControl { drive: plan.disk_drive, ..DiskControl::default() },
@@ -379,7 +400,15 @@ impl Core {
             fingers: 0,
             pointer_down: false,
             exit_sent: false,
+            lookup: start.lookup,
+            asked_at: 0,
         });
+        if core.lookup.as_ref().is_some_and(Lookup::is_skippable) {
+            core.m.notices.push(almanac::WAITS.to_string());
+        }
+        if let Some(note) = start.kept {
+            core.m.play_kept(note);
+        }
         // What is mounted there now, before anything moves it.
         core.disk_drive();
         core.boot(&plan);
@@ -458,8 +487,10 @@ impl Core {
     }
 
     /// Run one frame: the input, a sixtieth of a second of emulated time,
-    /// then the sound and the picture for the frontend.
-    pub fn run_frame(&mut self, cb: &Callbacks) {
+    /// then the sound and the picture for the frontend. Or nothing, if it
+    /// is true: the machine is to be set up again first, with settings that
+    /// its game just got.
+    pub fn run_frame(&mut self, cb: &Callbacks) -> bool {
         let frame_start = Instant::now();
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
@@ -471,11 +502,15 @@ impl Core {
             }
         }
         self.poll_input(cb);
+        if self.step_lookup() {
+            return true;
+        }
 
         // Emulated time is counted in instructions (see timer.rs); each
         // frame runs to the next sixtieth of a second. The machine waits
-        // while the settings window is open, but for its Mixer page.
-        let waiting = self.ui.pauses_machine();
+        // while the settings window is open, but for its Mixer page, and
+        // while its game is looked up.
+        let waiting = self.ui.pauses_machine() || self.lookup.is_some();
         let fast = !waiting && !self.ui.is_open() && self.autoinput_step();
         let m = &mut self.m;
         m.cpu.bus.apply_freezes();
@@ -585,6 +620,7 @@ impl Core {
             code_bytes: code.code_bytes,
         };
         self.last_frame = Some((frame_start, times));
+        false
     }
 
     /// Press the game's next key, once its program has started: whether
@@ -668,7 +704,9 @@ impl Core {
             m.notices.push(format!("{} has ended", name));
         }
         let confirm_launch = m.confirm_launch.take();
-        let choose = m.choose.take();
+        // The ways to start a game come after its settings.
+        let looks_up = self.lookup.is_some();
+        let choose = m.choose.take_if(|_| !looks_up);
         // A game launched while a program runs: the window asks whether
         // to close it.
         if let Some(id) = confirm_launch {
@@ -933,6 +971,14 @@ impl Core {
         }
     }
 
+    /// Open the settings window for a question of the core's own.
+    pub(crate) fn open_question(&mut self) {
+        if !self.ui.is_open() {
+            self.toggle_settings();
+        }
+        self.asked_at = self.frames;
+    }
+
     /// Show the running game's manuals (Ctrl+Shift+M), or hide them.
     pub fn toggle_manuals(&mut self) {
         if self.ui.is_open() {
@@ -961,11 +1007,49 @@ impl Core {
 
     fn poll_input(&mut self, cb: &Callbacks) {
         cb.input_poll();
-        for event in crate::take_keys() {
+        let mut events = crate::take_keys();
+        // What started the content in the frontend's menu can still be
+        // held, and answers nothing.
+        let asks = self.ui.asks_consent() || self.ui.asks_almanac_settings();
+        if self.lookup.is_some() && asks && self.frames < self.asked_at + HELD_FRAMES {
+            events.clear();
+        }
+        if self.lookup.as_ref().is_some_and(Lookup::is_skippable) {
+            return self.skip_lookup(cb, &events);
+        }
+        for event in events {
             self.key(event);
         }
         self.pads(cb);
         self.mouse(cb);
+    }
+
+    /// The buttons down, for the machine that takes this one's place: the
+    /// one that answered a question isn't one for the game, until it is let
+    /// go (`keep_buttons`).
+    pub fn held_buttons(&self) -> [u16; 2] {
+        self.pads
+    }
+
+    pub fn keep_buttons(&mut self, held: [u16; 2]) {
+        self.pads = held;
+        self.window_buttons = held[0];
+    }
+
+    /// Any key or button ends the wait for the almanac. The game sees none
+    /// of them, nor a button until it is let go.
+    fn skip_lookup(&mut self, cb: &Callbacks, events: &[KeyEvent]) {
+        let down = |id: &u32| cb.input(0, RETRO_DEVICE_JOYPAD, 0, *id) != 0;
+        let buttons = (0..16).filter(down).fold(0u16, |b, id| b | 1 << id);
+        let before = std::mem::replace(&mut self.pads[0], buttons);
+        self.window_buttons = buttons;
+        let pressed = self.frames > 0 && buttons & !before != 0;
+        let typed = self.frames >= HELD_FRAMES && events.iter().any(|e| e.down);
+        if (pressed || typed)
+            && let Some(lookup) = &mut self.lookup
+        {
+            lookup.skip();
+        }
     }
 
     /// A key went down or up on the frontend's keyboard.
@@ -1114,7 +1198,7 @@ impl Core {
             (DEVICE_KEYS, _) => PadPlay::Mapping,
             (DEVICE_GAMEPORT, _) | (DEVICE_DEFAULT, 1) => PadPlay::Joystick,
             (DEVICE_DEFAULT, _) => {
-                let mapped = self.m.game.as_ref().is_some_and(|g| g.pad.is_some());
+                let mapped = self.m.pad_mapping().is_some();
                 match self.m.settings.joystick.pad {
                     _ if mapped => PadPlay::Mapping,
                     PadMode::Joystick => PadPlay::Joystick,
@@ -1135,7 +1219,7 @@ impl Core {
         // first port's with the right stick as the mouse if `analog_mouse`
         // says so, unless direct touch replaces that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let game = self.m.game.as_ref().and_then(|g| g.pad.as_ref());
+        let game = self.m.pad_mapping();
         let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
         for port in 0..2 {
             let wanted = match (plays[port], port, game) {

@@ -8,7 +8,6 @@
 // The `retro_*` functions are safe to call as libretro.h says to call them.
 #![allow(clippy::missing_safety_doc)]
 
-#[cfg(feature = "almanac")]
 mod almanac;
 mod content;
 mod core;
@@ -35,6 +34,7 @@ use std::ptr;
 
 use crate::core::{Core, DEVICE_DEFAULT, DEVICE_GAMEPORT, DEVICE_KEYS, FPS, MAX_SIZE};
 use crate::ffi::*;
+use rust_dos::render::Renderer;
 
 /// The frontend's functions, as it handed them over.
 #[derive(Clone, Copy)]
@@ -174,6 +174,11 @@ thread_local! {
     /// in the ports and the disk to start with.
     static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_DEFAULT; 2]) };
     pub(crate) static INITIAL_IMAGE: RefCell<Option<(usize, PathBuf)>> = const { RefCell::new(None) };
+}
+
+/// The devices in the ports.
+pub(crate) fn ports() -> [u32; 2] {
+    PORTS.with(Cell::get)
 }
 
 pub(crate) fn callbacks() -> Callbacks {
@@ -407,13 +412,20 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_reset() {
-    let cb = callbacks();
     // A power cycle: the machine as the content started it.
-    let Some(content) = with_core(|core| core.content.clone()) else { return };
-    let ports = PORTS.with(Cell::get);
-    match Core::new(content, &cb, options::read(cb.env), None) {
+    start_again(&callbacks());
+}
+
+/// Set the machine up again for the content it has.
+fn start_again(cb: &Callbacks) {
+    let Some((content, held)) = with_core(|core| (core.content.clone(), core.held_buttons()))
+    else {
+        return;
+    };
+    match Core::new(content, cb, options::read(cb.env), None, false) {
         Ok(mut core) => {
-            core.ports = ports;
+            core.ports = ports();
+            core.keep_buttons(held);
             CORE.with(|cell| *cell.borrow_mut() = Some(core));
         }
         Err(e) => cb.message(&format!("rust-dos can't start again: {}", e)),
@@ -423,7 +435,10 @@ pub extern "C" fn retro_reset() {
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_run() {
     let cb = callbacks();
-    with_core(|core| core.run_frame(&cb));
+    if with_core(|core| core.run_frame(&cb)) == Some(true) {
+        start_again(&cb);
+        with_core(|core| core.run_frame(&cb));
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -465,6 +480,7 @@ pub unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> 
     let cb = callbacks();
     with_core(|core| match state::load(&mut core.m, buf) {
         Ok(_) => {
+            core.drop_lookup();
             core.rebase();
             true
         }
@@ -496,13 +512,14 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         let path = unsafe { CStr::from_ptr(g.path) };
         PathBuf::from(path.to_string_lossy().into_owned())
     });
+    gl::forget();
     let initial = INITIAL_IMAGE.with(|i| i.borrow_mut().take());
     let values = options::read(cb.env);
     // As Dolphin does where Apple's rules keep a JIT out.
     if rust_dos::dynrec::AVAILABLE && !rust_dos::dynrec::usable() && values.get("core") != Some("normal") {
         cb.message("JIT is disabled on this device: the interpreter runs everything, and protected-mode games run slower");
     }
-    let core = catch_unwind(AssertUnwindSafe(|| Core::new(content, &cb, values, initial)));
+    let core = catch_unwind(AssertUnwindSafe(|| Core::new(content, &cb, values, initial, true)));
     let mut core = match core {
         Ok(Ok(core)) => core,
         Ok(Err(e)) => {
@@ -515,7 +532,7 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
             return false;
         }
     };
-    core.ports = PORTS.with(Cell::get);
+    core.ports = ports();
     // The 3dfx card's and the ToadForce's OpenGL renderers draw with the
     // frontend's OpenGL.
     if core.opengl {
@@ -527,6 +544,10 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
                 "The frontend has no OpenGL 3 or OpenGL ES 3 for the 3dfx card or the ToadForce: the software renderer draws it",
             );
         }
+    } else if core.lookup.is_some() && core.m.settings.renderer != Renderer::Software {
+        // The almanac's settings can bring a card, and the frontend gives
+        // its OpenGL only now.
+        gl::request(&cb);
     }
     let mut yes = true;
     // SAFETY: the calls take what libretro.h says.
@@ -535,10 +556,6 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
     }
     set_input_descriptors(&cb);
     core.memmap.refresh(&mut core.m.cpu.bus, cb.env);
-    #[cfg(feature = "almanac")]
-    if let Some(content) = &core.content {
-        almanac::start(content);
-    }
     CORE.with(|cell| *cell.borrow_mut() = Some(core));
     true
 }
@@ -604,8 +621,11 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
-    #[cfg(feature = "almanac")]
-    almanac::finish(&callbacks());
+    with_core(|core| {
+        if let Some(game) = &core.m.game {
+            core.m.name_program(&game.id);
+        }
+    });
     CORE.with(|cell| cell.borrow_mut().take());
 }
 
