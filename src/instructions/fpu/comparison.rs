@@ -22,9 +22,9 @@ fn invalid_operand(x: F80, unordered: bool) -> bool {
 
 /// How `lhs` and `rhs` order, None where either is a NaN. Where either
 /// register holds more than its double, `precise` has their 80 bits,
-/// which order them (`F80::compare`) where both are normal numbers or
-/// zeros: the doubles are rounded to nearest, so a value just below a
-/// double could compare equal to it.
+/// which order them (`F80::compare`) where both are numbers: the doubles
+/// are rounded to nearest, so a value just below a double could compare
+/// equal to it, and one far below their range to 0.
 fn order(lhs: f64, rhs: f64, precise: Option<(F80, F80)>) -> Option<Ordering> {
     precise.and_then(|(lhs, rhs)| lhs.compare(&rhs)).or_else(|| lhs.partial_cmp(&rhs))
 }
@@ -199,7 +199,8 @@ pub fn fxam(cpu: &mut Cpu) {
 // FTST: Test ST(0) against 0.0
 pub fn ftst(cpu: &mut Cpu) {
     let st0 = cpu.fpu_get(0);
-    let order = order(st0.get_f64(), 0.0, None);
+    let precise = cpu.fpu_beyond_double(0).then(|| (st0, F80::new()));
+    let order = order(st0.get_f64(), 0.0, precise);
     set_condition_codes(cpu, order, cpu.fpu_is_empty(0), invalid_operand(st0, false));
 }
 

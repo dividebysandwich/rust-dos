@@ -2627,7 +2627,7 @@ impl Gen<'_> {
             }
         }
         dynasm!(self.ops ; .arch aarch64 ; precise_regs:);
-        self.fpu_beyond_double(regs, false, at);
+        self.fpu_beyond_double(regs, false, matches!(when, Precise::Directed), at);
         dynasm!(self.ops ; .arch aarch64 ; precise_done:);
         self.fpu_bail(at);
     }
@@ -2645,7 +2645,7 @@ impl Gen<'_> {
             ; cset w4, eq
             ; cset w6, lt
         );
-        self.fpu_beyond_double(regs, true, at);
+        self.fpu_beyond_double(regs, true, true, at);
         self.field(Access::Ldr16, 0, layout::fpu::FLAGS);
         dynasm!(self.ops
             ; .arch aarch64
@@ -2659,10 +2659,11 @@ impl Gen<'_> {
     }
 
     /// Go to `at` where one of the registers in `regs` isn't stale and has
-    /// significand bits below a double's 53. For a compare, only where W4
-    /// isn't 0 (the doubles are equal), but also for a format the FPU
-    /// doesn't take. W4 and W6 stay.
-    fn fpu_beyond_double(&mut self, regs: u8, compare: bool, at: DynamicLabel) {
+    /// significand bits below a double's 53, or with `tiny` is a number
+    /// below a double's normal range (`FpuRegs::beyond_double`). For a
+    /// compare, only where W4 isn't 0 (the doubles are equal), but also for
+    /// a format the FPU doesn't take. W4 and W6 stay.
+    fn fpu_beyond_double(&mut self, regs: u8, compare: bool, tiny: bool, at: DynamicLabel) {
         let regs = regs & !self.fpu_doubles;
         if regs == 0 {
             return;
@@ -2704,8 +2705,19 @@ impl Gen<'_> {
                 ; .arch aarch64
                 ; tst x0, 0x7FF
                 ; b.ne =>at
-                ; precise_next:
             );
+            if tiny {
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; cbz x0, >precise_next
+                    ; ldrh w5, [x2, 8]
+                    ; and w5, w5, 0x7FFF
+                    ; movz w0, crate::f80::LEAST_DOUBLE as u32
+                    ; cmp w5, w0
+                    ; b.lo =>at
+                );
+            }
+            dynasm!(self.ops ; .arch aarch64 ; precise_next:);
         }
     }
 
@@ -2718,8 +2730,9 @@ impl Gen<'_> {
 
     /// `Uop::FToInt`: the conversion inline where the control word rounds
     /// to nearest or chops and the result fits, else through
-    /// `jit_fpu_to_int`. (AArch64's conversions saturate and make a NaN 0,
-    /// where the FPU stores the integer indefinite: those go the slow way.)
+    /// `jit_fpu_to_int`, which takes ST(0) itself. (AArch64's conversions
+    /// saturate and make a NaN 0, where the FPU stores the integer
+    /// indefinite: those go the slow way.)
     fn fpu_to_int(&mut self, t: T, x: X, size: u8) {
         let (t_, x_) = (r(t), x.0);
         dynasm!(self.ops ; .arch aarch64 ; fcmp D(x_), D(x_) ; b.vs >toint_slow);
@@ -2755,7 +2768,7 @@ impl Gen<'_> {
                 ; b.ne >toint_done
             );
         }
-        dynasm!(self.ops ; .arch aarch64 ; toint_slow: ; fmov d0, D(x_) ; mov x0, x19 ; mov x1, x20);
+        dynasm!(self.ops ; .arch aarch64 ; toint_slow: ; mov x0, x19 ; mov x1, x20);
         self.mov32(2, size as u32);
         dynasm!(self.ops
             ; .arch aarch64
@@ -4306,8 +4319,20 @@ impl Gen<'_> {
                         ; add x2, x2, x1, lsl 4
                         ; ldr x0, [x2]
                         ; tst x0, 0x7FF
-                        ; b.eq >single_inline
                     );
+                    if nearest {
+                        dynasm!(self.ops ; .arch aarch64 ; b.eq >single_inline);
+                    } else {
+                        // As x86-64's.
+                        dynasm!(self.ops
+                            ; .arch aarch64
+                            ; b.ne >single_call
+                            ; cbz x0, >single_inline
+                            ; fcmp D(x), 0.0
+                            ; b.ne >single_inline
+                            ; single_call:
+                        );
+                    }
                     self.fpu_op(5 << 13, None);
                     dynasm!(self.ops
                         ; .arch aarch64

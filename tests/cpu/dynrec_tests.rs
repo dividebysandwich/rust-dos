@@ -7504,6 +7504,209 @@ fn fpu_stores_and_compares_of_80_bit_values_round_once_on_both_cores() {
     assert_eq!(b.read32(at(k((0x3FFE, 0x8000_0000_0000_0001)), 0)), 1);
 }
 
+/// Numbers a double doesn't hold as normal ones, as 80 bits: sign and
+/// exponent, significand, and what FST m64 makes of them. The double is
+/// the bits it has chopped, whether rounding to nearest gives the next
+/// one, and whether it holds the number.
+const TINY: [(u16, u64, u64, bool, bool); 12] = [
+    (0x0001, 0x8000_0000_0000_0000, 0, false, false), // 2^-16382
+    (0x8001, 0x8000_0000_0000_0001, 0, false, false),
+    (0x8001, 0x8000_0000_0000_0000, 0, false, false),
+    (0x0000, 0x0000_0000_0000_0800, 0, false, false), // denormals
+    (0x8000, 0x0000_0000_0000_0001, 0, false, false),
+    (0x0000, 0x8000_0000_0000_0000, 0, false, false), // a pseudo-denormal
+    (0x3BCC, 0x8000_0000_0000_0000, 0, false, false), // half the least double
+    (0xBBCD, 0xC000_0000_0000_0000, 1, true, false),  // 1.5 of them
+    (0x3BEF, 0xAAAA_AAAA_AAAA_A800, 0x5_5555_5555, false, false),
+    (0x3C00, 0xFFFF_FFFF_FFFF_F800, 0x000F_FFFF_FFFF_FFFF, true, false),
+    (0xBBCD, 0x8000_0000_0000_0000, 1, false, true), // the least double
+    (0x3C01, 0x8000_0000_0000_0000, 0x0010_0000_0000_0000, false, true),
+];
+
+/// What an x87 stores of `TINY`'s number `k` and compares it as, under
+/// rounding control `rc`: FISTP to a word, a dword and a qword, FSTP to a
+/// single and a double, FRNDINT's result as a dword, C3, C2 and C0 of FTST,
+/// FCOM with the double 0, FICOM with the word 0, and FCOM and FUCOM with
+/// 2^-16382, and what FIST and FST store, which don't pop: a word, a dword,
+/// a single and a double.
+fn tiny_results(k: usize, rc: u32) -> [u64; 15] {
+    let (se, man, chopped, nearest_up, exact) = TINY[k];
+    let negative = se >> 15 != 0;
+    let up = rc == if negative { 1 } else { 2 };
+    let int = |mask: u64| if !up { 0 } else if negative { mask } else { 1 };
+    let sign = negative as u64;
+    let double = chopped + (!exact && if rc == 0 { nearest_up } else { up }) as u64;
+    let with_zero = if negative { 0x0100 } else { 0 };
+    // (2^-16382 has the significand of a denormal's exponent too.)
+    let with_least = match ((se & 0x7FFF).max(1), man).cmp(&(1, 1 << 63)) {
+        _ if negative => 0x0100,
+        std::cmp::Ordering::Less => 0x0100,
+        std::cmp::Ordering::Equal => 0x4000,
+        std::cmp::Ordering::Greater => 0,
+    };
+    let (word, dword, qword) = (int(0xFFFF), int(0xFFFF_FFFF), int(u64::MAX));
+    let (single, double) = (sign << 31 | up as u64, sign << 63 | double);
+    [
+        word, dword, qword, single, double, dword, with_zero, with_zero, with_zero, with_least,
+        with_least, word, dword, single, double,
+    ]
+}
+
+#[test]
+fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() {
+    // Their doubles are 0 or denormals, so rounding up or down, a single
+    // or a double from those lost the 1 (or the -1) and the compares with
+    // 0 called them equal.
+    let (input, output, zero) = (DATA, DATA + 0x8000, DATA + 0x7FF0);
+    let n = TINY.len() as u32 * 4;
+    let (mut a, mut b) = twins(|rig| {
+        for (k, (se, man, ..)) in TINY.iter().enumerate() {
+            for rc in 0..4u32 {
+                let at = input + 16 * (4 * k as u32 + rc);
+                rig.write32(at, *man as u32);
+                rig.write32(at + 4, (man >> 32) as u32);
+                rig.write32(at + 8, *se as u32);
+                rig.write32(at + 12, 0x037F | rc << 10);
+            }
+        }
+        for at in 0..4 {
+            rig.write32(zero + 4 * at, 0);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(esi, input)?;
+            a.mov(edi, output)?;
+            a.mov(ecx, n)?;
+            a.set_label(&mut again)?;
+            a.fldcw(word_ptr(esi + 12))?;
+            a.fld(tword_ptr(input))?;
+            a.fld(tword_ptr(esi))?;
+            a.fld(st0)?;
+            a.fistp(word_ptr(edi))?;
+            a.fld(st0)?;
+            a.fistp(dword_ptr(edi + 8))?;
+            a.fld(st0)?;
+            a.fistp(qword_ptr(edi + 16))?;
+            a.fld(st0)?;
+            a.fstp(dword_ptr(edi + 24))?;
+            a.fld(st0)?;
+            a.fstp(qword_ptr(edi + 32))?;
+            a.fld(st0)?;
+            a.frndint()?;
+            a.fistp(dword_ptr(edi + 40))?;
+            a.ftst()?;
+            a.fnstsw(word_ptr(edi + 48))?;
+            a.fcom(qword_ptr(zero))?;
+            a.fnstsw(word_ptr(edi + 56))?;
+            a.ficom(word_ptr(zero))?;
+            a.fnstsw(word_ptr(edi + 64))?;
+            a.fcom_2(st0, st1)?;
+            a.fnstsw(word_ptr(edi + 72))?;
+            a.fucom_2(st0, st1)?;
+            a.fnstsw(word_ptr(edi + 80))?;
+            a.fist(word_ptr(edi + 88))?;
+            a.fist(dword_ptr(edi + 96))?;
+            a.fst(dword_ptr(edi + 104))?;
+            a.fst(qword_ptr(edi + 112))?;
+            a.fcompp()?;
+            a.add(esi, 16)?;
+            a.add(edi, 128)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    for (core, rig) in [("interpreter", &a), ("recompiler", &b)] {
+        for i in 0..n {
+            let (k, rc) = (i as usize / 4, i % 4);
+            let mut got = [0; 15];
+            for (j, got) in got.iter_mut().enumerate() {
+                let at = output + 128 * i + 8 * j as u32;
+                *got = rig.read32(at) as u64 | (rig.read32(at + 4) as u64) << 32;
+                if (6..11).contains(&j) {
+                    *got &= 0x4500;
+                }
+            }
+            assert_eq!(got, tiny_results(k, rc), "{core}, {:X?}, RC {rc}", TINY[k]);
+        }
+    }
+}
+
+/// The host's own x87, on a 64-bit x86 host, gives `tiny_results`: they
+/// are what a real FPU does.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn tiny_results_are_the_hosts_fpus() {
+    let bytes = |se: u16, man: u64| {
+        let mut b = [0u8; 10];
+        b[..8].copy_from_slice(&man.to_le_bytes());
+        b[8..].copy_from_slice(&se.to_le_bytes());
+        b
+    };
+    let least = bytes(TINY[0].0, TINY[0].1);
+    for (k, (se, man, ..)) in TINY.iter().enumerate() {
+        for rc in 0..4u32 {
+            let (value, control) = (bytes(*se, *man), 0x037F | (rc as u16) << 10);
+            let (mut saved, mut got) = (0u16, [0u64; 15]);
+            // SAFETY: the x87 stack is empty before it. The two numbers
+            // are pushed and popped again, each store is within `got`,
+            // and the control word is put back.
+            unsafe {
+                std::arch::asm!(
+                    "fnstcw word ptr [{saved}]",
+                    "fldcw word ptr [{control}]",
+                    "fld tbyte ptr [{least}]",
+                    "fld tbyte ptr [{value}]",
+                    "fld st(0)",
+                    "fistp word ptr [{got}]",
+                    "fld st(0)",
+                    "fistp dword ptr [{got} + 8]",
+                    "fld st(0)",
+                    "fistp qword ptr [{got} + 16]",
+                    "fld st(0)",
+                    "fstp dword ptr [{got} + 24]",
+                    "fld st(0)",
+                    "fstp qword ptr [{got} + 32]",
+                    "fld st(0)",
+                    "frndint",
+                    "fistp dword ptr [{got} + 40]",
+                    "ftst",
+                    "fnstsw word ptr [{got} + 48]",
+                    "fcom qword ptr [{zero}]",
+                    "fnstsw word ptr [{got} + 56]",
+                    "ficom word ptr [{zero}]",
+                    "fnstsw word ptr [{got} + 64]",
+                    "fcom st(1)",
+                    "fnstsw word ptr [{got} + 72]",
+                    "fucom st(1)",
+                    "fnstsw word ptr [{got} + 80]",
+                    "fist word ptr [{got} + 88]",
+                    "fist dword ptr [{got} + 96]",
+                    "fst dword ptr [{got} + 104]",
+                    "fst qword ptr [{got} + 112]",
+                    "fcompp",
+                    "fnclex",
+                    "fldcw word ptr [{saved}]",
+                    saved = in(reg) &mut saved,
+                    control = in(reg) &control,
+                    least = in(reg) &least,
+                    value = in(reg) &value,
+                    zero = in(reg) &0u64,
+                    got = in(reg) got.as_mut_ptr(),
+                    out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
+                    out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _,
+                )
+            }
+            for flags in &mut got[6..11] {
+                *flags &= 0x4500;
+            }
+            assert_eq!(got, tiny_results(k, rc), "{:X?}, RC {rc}", TINY[k]);
+        }
+    }
+}
+
 #[test]
 fn fpu_single_stores_of_80_bit_sums_stay_in_translated_code() {
     // Sums keep 80 bits a double hasn't, and a game that rounds down (Sub
