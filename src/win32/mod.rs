@@ -84,7 +84,7 @@ pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
 pub(crate) mod olesvr32;
-mod opengl32;
+pub(crate) mod opengl32;
 mod pace;
 mod pif;
 mod advpack;
