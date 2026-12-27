@@ -2153,6 +2153,9 @@ order.
     loop, as those written in Turbo Pascal do, end with "Runtime error
     200". `core=dynamic` has no such limit, and neither have programs that
     address memory above 1 MB straight from real mode, as Ultima VII does.
+    While a program draws nothing and waits for the timer now and then, as
+    one that measures the processor does, the speed changes about once a
+    second instead of with every frame.
 
     If you want `max` because `auto` was too slow for a game, a range is
     usually better: with `auto 10000-60000` the game runs at 10000 or more

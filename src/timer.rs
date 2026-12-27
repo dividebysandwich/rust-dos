@@ -939,6 +939,9 @@ pub struct Pacer {
     /// old one (`Cpu::old_program`) that `core=auto` runs on the
     /// recompiler.
     max_most: u32,
+    /// Whether the program seems to measure the processor, for which `max`
+    /// holds the speed still.
+    measuring: Measuring,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -1067,6 +1070,7 @@ impl Pacer {
             more: false,
             real_most_hinted: false,
             max_most: MAX_CYCLES,
+            measuring: Measuring::default(),
         }
     }
 
@@ -1153,6 +1157,7 @@ impl Pacer {
         // state's, and the host's speed twice what it runs (`MOST_PER_RUN`).
         self.sync_counts(bus);
         self.waited = 0;
+        self.measuring = Measuring::default();
     }
 
     /// Take the counts the next frame's are measured from
@@ -1433,6 +1438,8 @@ impl Pacer {
             .saturating_sub(yielded)
             .saturating_sub(charged)
             .min(ran - idle);
+        let (now, drawn) = (cpu.bus.clock.now_ns(), cpu.bus.frames_drawn);
+        self.measuring.frame(now, drawn, ran, idle);
         self.sync_counts(&cpu.bus);
         self.recent_ran = self.recent_ran * BUSY_DECAY + ran as f64;
         self.recent_idle = self.recent_idle * BUSY_DECAY + idle as f64;
@@ -1716,7 +1723,10 @@ impl Pacer {
             CpuSpeed::Max => {
                 // Move gradually so one unusual frame can't swing the speed.
                 let next = match ideal {
-                    Some(ideal) => ideal.clamp(current as f64 * 0.9, current as f64 * 1.1),
+                    Some(ideal) => {
+                        let ideal = self.measuring.steady(ideal, current as f64, ns);
+                        ideal.clamp(current as f64 * 0.9, current as f64 * 1.1)
+                    }
                     // A frame that ran something (not one paused in the
                     // settings window), too little for a measurement to
                     // take it, at a speed too low for a frame to have
@@ -1960,6 +1970,86 @@ pub fn test_stall(now_ns: u64) -> Option<Duration> {
     }
     stalls.pop();
     Some(Duration::from_millis(length_ms))
+}
+
+/// The emulated time in which a program that draws nothing shows whether
+/// it measures the processor (`Measuring`).
+const MEASURING_NS: u64 = 500_000_000;
+/// The share of that time such a program waits, for the timer: from a
+/// little of it to most of it. One that only works, as a load does, or
+/// only waits, for a key, is no such program.
+const MEASURING_WAITS: std::ops::Range<f64> = 0.02..0.9;
+/// How long `max` holds the speed for one.
+const HOLD_NS: u64 = 1_000_000_000;
+/// The host's measurements this close to the speed don't end the hold.
+const HOLD_WITHIN: f64 = 0.1;
+
+/// Finds a program that measures the processor, so that `max` can hold the
+/// speed still for it. At `max` every measurement of the host changes the
+/// speed, at 60 Hz mostly by 1 to 10%. A program that times a loop by the
+/// timer until it gets the same result twice gets there only by luck then:
+/// Virtual Chess Platinum took up to a minute (#5543).
+///
+/// Such a program draws no picture and waits for the timer between its
+/// counts. One that draws is left alone: its speed follows the host.
+#[derive(Default)]
+struct Measuring {
+    /// Where the time looked at began, the pictures drawn up to then, and
+    /// the counts since and those of them the processor waited.
+    since: u64,
+    drawn: u64,
+    ran: u64,
+    idle: u64,
+    /// What the last such time showed.
+    found: bool,
+    /// The host's measurements since the hold began: their sum and number,
+    /// and when it began.
+    sum: f64,
+    samples: u32,
+    held_since: u64,
+}
+
+impl Measuring {
+    /// Count a frame of `ran` counts, `idle` of them waited, that ended at
+    /// `now`, with `drawn` pictures so far.
+    fn frame(&mut self, now: u64, drawn: u64, ran: u64, idle: u64) {
+        if drawn != self.drawn {
+            *self = Self {
+                since: now,
+                drawn,
+                ..Self::default()
+            };
+            return;
+        }
+        self.ran += ran;
+        self.idle += idle;
+        if now.saturating_sub(self.since) >= MEASURING_NS {
+            self.found = MEASURING_WAITS.contains(&(self.idle as f64 / self.ran.max(1) as f64));
+            (self.since, self.ran, self.idle) = (now, 0, 0);
+        }
+    }
+
+    /// The speed for `max` to go to from `current` where the host's
+    /// measurement asks for `ideal`: `ideal`, or `current` while it is held
+    /// still, and the average of the measurements at the end of the hold. A
+    /// host that turns out much slower or faster ends the hold at once.
+    fn steady(&mut self, ideal: f64, current: f64, now: u64) -> f64 {
+        if !self.found || (ideal / current - 1.0).abs() > HOLD_WITHIN {
+            self.samples = 0;
+            return ideal;
+        }
+        if self.samples == 0 {
+            (self.sum, self.held_since) = (0.0, now);
+        }
+        self.sum += ideal;
+        self.samples += 1;
+        if now.saturating_sub(self.held_since) < HOLD_NS {
+            return current;
+        }
+        let average = self.sum / self.samples as f64;
+        self.samples = 0;
+        average
+    }
 }
 
 /// Frames summed up until their instructions took long enough to time
@@ -4235,6 +4325,65 @@ mod tests {
         assert_eq!(CpuSpeed::Max.switched_from(180_000), None);
         assert_eq!(CpuSpeed::Fixed(9000).switched_from(180_000), Some(9000));
         assert_eq!(CpuSpeed::Auto(3000).switched_from(180_000), None);
+    }
+
+    /// The speeds `max` ran at in 10 s on a host whose measurements are up
+    /// to 6% off, one frame after the other, with a program that waits
+    /// `idle` of its counts and draws a picture a frame or none.
+    fn speeds_at_max(idle: f64, draws: bool) -> Vec<u32> {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
+        cpu.bus.clock.set_cycles_per_ms(800_000);
+        let mut speeds = Vec::new();
+        for frame in 0..600u64 {
+            let speed = cpu.bus.clock.cycles_per_ms();
+            let ran = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
+            let waited = (ran as f64 * idle) as u64;
+            let off = 1.0 + (frame * 7919 % 121) as f64 / 1000.0 - 0.06;
+            let exec = Duration::from_nanos(((ran - waited) as f64 * off * 1e6 / 941_000.0) as u64);
+            cpu.bus.clock.icount += ran;
+            cpu.bus.clock.idle += waited;
+            cpu.bus.frames_drawn += draws as u64;
+            if let Some(next) = pacer.end_cpu_frame(&mut cpu, ran - waited, exec, Duration::ZERO) {
+                cpu.bus.clock.set_cycles_per_ms(next);
+            }
+            speeds.push(cpu.bus.clock.cycles_per_ms());
+        }
+        speeds
+    }
+
+    /// Virtual Chess Platinum times a loop until two results are the same,
+    /// which took up to a minute while each frame changed the speed (#5543).
+    #[test]
+    fn max_holds_the_speed_for_a_program_that_measures_the_processor() {
+        let changes = |speeds: &[u32]| speeds.windows(2).filter(|w| w[0] != w[1]).count();
+        let measuring = speeds_at_max(0.2, false);
+        // About one change a second once the first half second is over.
+        assert!(changes(&measuring[60..]) <= 10, "{measuring:?}");
+        // At the speed the host has: 85% of 941,000 a ms.
+        let mean = measuring[60..].iter().map(|&s| s as f64).sum::<f64>() / 540.0;
+        assert!((mean / 800_000.0 - 1.0).abs() < 0.03, "{mean}");
+        // A program that draws, one that only works and one that only waits
+        // go on as the host's measurements say.
+        for (idle, draws) in [(0.2, true), (0.0, false), (0.95, false)] {
+            let speeds = speeds_at_max(idle, draws);
+            assert!(changes(&speeds[60..]) > 400, "{idle} {draws}: {speeds:?}");
+        }
+    }
+
+    /// Held still, the speed still follows a host that gets much slower.
+    #[test]
+    fn a_held_speed_gives_way_to_a_slower_host() {
+        let mut measuring = Measuring {
+            found: true,
+            ..Measuring::default()
+        };
+        assert_eq!(measuring.steady(790_000.0, 800_000.0, 0), 800_000.0);
+        assert_eq!(measuring.steady(400_000.0, 800_000.0, 16), 400_000.0);
+        // The hold after it counts from its own start.
+        let late = HOLD_NS + 32;
+        assert_eq!(measuring.steady(730_000.0, 720_000.0, late), 720_000.0);
     }
 
     #[test]
