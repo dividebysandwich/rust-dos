@@ -555,7 +555,8 @@ impl Core {
         m.cpu.bus.disk.close_idle_files();
         let plays = m.game.as_ref().map(|game| game.id.as_str());
         let now = Instant::now();
-        let told = self.speed.frame(plays, &m.settings, &mut m.pacer, &mut m.cpu.bus, now);
+        let bus = &mut m.cpu.bus;
+        let told = self.speed.frame(plays, &m.settings, &m.hardware, &mut m.pacer, bus, now);
         m.notices.extend(told.map(|text| text.replace('\n', " ")));
         for notice in m.notices.drain(..) {
             cb.message(&notice);
