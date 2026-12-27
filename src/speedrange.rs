@@ -11,6 +11,7 @@
 
 use crate::bus::Bus;
 use crate::config::Settings;
+use crate::hardware::Hardware;
 use crate::timer::{CpuSpeed, MAX_CYCLES, MIN_CYCLES, Pacer};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -64,14 +65,15 @@ const ENOUGH: u32 = 60;
 /// The windows after which the older play counts half: an hour's.
 const MANY: u32 = 7200;
 
-/// How long a game ran at each speed that the host kept up with.
+/// How long a game ran at each speed that the host kept up with, and at
+/// the range's minimum, which it runs at also where the host doesn't.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Played {
     windows: BTreeMap<u32, u32>,
 }
 
 impl Played {
-    /// The host kept up at `speed` for `windows`.
+    /// The game ran at `speed` for `windows`.
     pub fn add(&mut self, speed: u32, windows: u32) {
         *self.windows.entry(speed).or_default() += windows;
         if self.windows.values().sum::<u32>() > MANY {
@@ -140,9 +142,12 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// The setup of a machine with `settings` and the `range`.
-    pub fn of(front: Front, settings: &Settings, range: SpeedRange) -> Self {
-        let entries = crate::config::setting_entries(settings, None);
+    /// The setup of the machine that has `hardware` and otherwise runs with
+    /// `settings`, in the `range`. A card or a processor picked while a game
+    /// plays is in the settings at once, and in the machine only after it.
+    pub fn of(front: Front, settings: &Settings, hardware: &Hardware, range: SpeedRange) -> Self {
+        let settings = hardware.settings(settings);
+        let entries = crate::config::setting_entries(&settings, None);
         let value = |key: &str| {
             let of = entries.iter().find(|e| e.0 == "emulator" && e.1 == key);
             of.and_then(|e| e.2.clone()).unwrap_or_default()
@@ -171,7 +176,11 @@ impl Setup {
             &self.core,
             &range,
         ];
-        let clean = |part: &&str| part.replace(['|', '\n', '\r'], " ").trim().to_string();
+        // The line's last `=` is the one after the game (`read`).
+        let clean = |part: &&str| {
+            let part = part.replace(['|', '=', '\n', '\r'], " ");
+            part.trim().to_string()
+        };
         parts.iter().map(clean).collect::<Vec<_>>().join("|")
     }
 }
@@ -188,7 +197,8 @@ impl HeldSpeeds {
     /// Those kept in the folder `dir`. Without one, they last for the run.
     pub fn open(dir: Option<&Path>) -> Self {
         let file = dir.map(|dir| dir.join(FILE));
-        let games = file.as_deref().map(read).unwrap_or_default();
+        let games = file.as_deref().and_then(|file| read(file).ok());
+        let games = games.unwrap_or_default();
         Self { file, games }
     }
 
@@ -202,11 +212,15 @@ impl HeldSpeeds {
 
     /// Keep `speed` for `game`.
     pub fn keep(&mut self, game: &str, setup: &Setup, speed: u32) -> Result<(), String> {
-        // Another Rust-DOS may have kept some since this one read them.
-        if let Some(file) = &self.file
-            && file.exists()
-        {
-            self.games = read(file);
+        // Another Rust-DOS may have kept some since this one read them. A
+        // file that can't be read now, as while another program has it, stays
+        // as it is: written anew, it would lose the other games.
+        if let Some(file) = &self.file {
+            match read(file) {
+                Ok(games) => self.games = games,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("cannot read {}: {}", file.display(), e)),
+            }
         }
         self.games.retain(|(name, _)| name != game);
         let value = format!("{speed} {}", setup.line());
@@ -226,15 +240,18 @@ impl HeldSpeeds {
     }
 }
 
-/// The games in `file`: none if it can't be read, which costs a start from
-/// the minimum.
-fn read(file: &Path) -> Vec<(String, String)> {
-    let text = std::fs::read_to_string(file).unwrap_or_default();
-    text.lines()
-        .filter(|line| !line.starts_with('#'))
-        .filter_map(|line| line.split_once('='))
+/// The games in `file`. A game's id is its profile's file name, which may
+/// hold a `=` or start with a `#`: the last `=` ends it, and the comment at
+/// the top is told by having none. Bytes that aren't UTF-8, as an editor may
+/// leave, cost only the line they are in.
+fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
+    let bytes = std::fs::read(file)?;
+    let games = String::from_utf8_lossy(&bytes)
+        .lines()
+        .filter_map(|line| line.rsplit_once('='))
         .map(|(game, value)| (game.to_string(), value.to_string()))
-        .collect()
+        .collect();
+    Ok(games)
 }
 
 /// What is told once when the host can't hold the minimum: it held `held`
@@ -265,6 +282,8 @@ struct Playing {
     /// The speed held so far, and the one that the file has.
     held: Option<u32>,
     written: Option<u32>,
+    /// Whether the log has said that the file can't be written.
+    failed: bool,
     looked: Instant,
     wrote: Instant,
 }
@@ -285,6 +304,7 @@ impl GameSpeed {
         &mut self,
         game: Option<&str>,
         settings: &Settings,
+        hardware: &Hardware,
         pacer: &mut Pacer,
         bus: &mut Bus,
         now: Instant,
@@ -304,7 +324,7 @@ impl GameSpeed {
         }
         let plays = match settings.cycles {
             CpuSpeed::Range(range) => {
-                game.map(|game| (game, Setup::of(self.front, settings, range)))
+                game.map(|game| (game, Setup::of(self.front, settings, hardware, range)))
             }
             _ => None,
         };
@@ -330,6 +350,7 @@ impl GameSpeed {
                         setup,
                         held: None,
                         written: held,
+                        failed: false,
                         looked: now,
                         wrote: now,
                     }
@@ -339,7 +360,8 @@ impl GameSpeed {
         told
     }
 
-    /// Write the speed held, if the file has another.
+    /// Write the speed held, if the file has another. Where that fails, the
+    /// next write tries again.
     pub fn write(&mut self, bus: &mut Bus) {
         let Some(p) = &mut self.playing else {
             return;
@@ -347,9 +369,13 @@ impl GameSpeed {
         let Some(held) = p.held.filter(|&held| Some(held) != p.written) else {
             return;
         };
-        p.written = Some(held);
-        if let Err(e) = self.kept.keep(&p.game, &p.setup, held) {
-            bus.log_string(&format!("[SPEED] The speed held isn't kept: {e}"));
+        match self.kept.keep(&p.game, &p.setup, held) {
+            Ok(()) => p.written = Some(held),
+            Err(e) => {
+                if !std::mem::replace(&mut p.failed, true) {
+                    bus.log_string(&format!("[SPEED] The speed held isn't kept: {e}"));
+                }
+            }
         }
     }
 }
@@ -440,6 +466,110 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_games_file_name_may_hold_the_files_signs() {
+        let dir = crate::test_dir::path("held-speeds-names");
+        let _ = std::fs::remove_file(dir.join(FILE));
+        let mut kept = HeldSpeeds::open(Some(&dir));
+        let games = ["E=MC2", "#1 Golf"];
+        for game in games {
+            kept.keep(game, &setup(), 26_000).unwrap();
+        }
+        let kept = HeldSpeeds::open(Some(&dir));
+        assert_eq!(kept.games.len(), 2);
+        for game in games {
+            assert_eq!(kept.of(game, &setup()), Some(26_000), "{game}");
+        }
+    }
+
+    /// A name saved by an editor that doesn't write UTF-8 costs that game's
+    /// speed, and a file that can't be read isn't written over.
+    #[test]
+    fn a_broken_file_loses_no_other_game() {
+        let dir = crate::test_dir::path("held-speeds-broken");
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut kept = HeldSpeeds::open(Some(&dir));
+        kept.keep("one", &setup(), 26_000).unwrap();
+        let mut bytes = std::fs::read(dir.join(FILE)).unwrap();
+        bytes.extend_from_slice(b"caf\xE9=1000 x\n");
+        std::fs::write(dir.join(FILE), bytes).unwrap();
+        kept.keep("two", &setup(), 31_000).unwrap();
+        let mut kept = HeldSpeeds::open(Some(&dir));
+        assert_eq!(kept.of("one", &setup()), Some(26_000));
+        assert_eq!(kept.of("two", &setup()), Some(31_000));
+        // A folder in its place can't be read as a file.
+        std::fs::remove_file(dir.join(FILE)).unwrap();
+        std::fs::create_dir(dir.join(FILE)).unwrap();
+        assert!(kept.keep("two", &setup(), 32_000).is_err());
+        assert_eq!(kept.of("one", &setup()), Some(26_000));
+    }
+
+    /// The disk is full, or another program has the file: the speed is
+    /// written a minute later, though it is still the same.
+    #[test]
+    fn a_speed_that_could_not_be_written_is_tried_again() {
+        let dir = crate::test_dir::path("game-speed-again");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(FILE)).unwrap();
+        let settings = Settings {
+            cycles: CpuSpeed::Range(range()),
+            ..Settings::default()
+        };
+        let hardware = Hardware::of(&settings);
+        let start = Instant::now();
+        let mut bus = Bus::new(".".into());
+        let mut pacer = Pacer::for_settings(&settings, start);
+        let mut speed = GameSpeed::new(Front::Program, Some(&dir));
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            start,
+        );
+        pacer.played().add(26_000, ENOUGH);
+        let later = start + WRITE;
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            later,
+        );
+        std::fs::remove_dir(dir.join(FILE)).unwrap();
+        let later = later + WRITE;
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            later,
+        );
+        let on = Setup::of(Front::Program, &settings, &hardware, range());
+        assert_eq!(HeldSpeeds::open(Some(&dir)).of("doom", &on), Some(26_000));
+    }
+
+    /// A processor picked in the settings window while a game plays waits
+    /// for the game's end: until then, the speed held is the old one's.
+    #[test]
+    fn hardware_that_waits_for_the_games_end_does_not_count_yet() {
+        let mut settings = Settings {
+            cycles: CpuSpeed::Range(range()),
+            ..Settings::default()
+        };
+        let hardware = Hardware::of(&settings);
+        let before = Setup::of(Front::Program, &settings, &hardware, range());
+        settings.cpu = Some(crate::cpu::CpuModel::I386);
+        let waits = Setup::of(Front::Program, &settings, &hardware, range());
+        assert_eq!(waits, before);
+        let hardware = Hardware::of(&settings);
+        let after = Setup::of(Front::Program, &settings, &hardware, range());
+        assert_ne!(after, before);
+    }
+
     /// A game plays on a slow host, is switched off without an end, and
     /// starts again: from the speed it held, and with another renderer from
     /// the minimum.
@@ -457,15 +587,31 @@ mod tests {
             let mut pacer = Pacer::for_settings(settings, start);
             let mut speed = GameSpeed::new(Front::Libretro, Some(&dir));
             bus.set_cycles_per_ms(settings.cycles.initial_cycles());
-            speed.frame(Some("doom"), settings, &mut pacer, &mut bus, start);
+            let hardware = Hardware::of(settings);
+            speed.frame(
+                Some("doom"),
+                settings,
+                &hardware,
+                &mut pacer,
+                &mut bus,
+                start,
+            );
             (bus, pacer, speed)
         };
         let (mut bus, mut pacer, mut speed) = begin(&settings);
         assert_eq!(bus.clock.cycles_per_ms(), 10_000);
         pacer.played().add(26_000, ENOUGH);
+        let hardware = Hardware::of(&settings);
         for second in 1..=60 {
             let now = start + Duration::from_secs(second);
-            speed.frame(Some("doom"), &settings, &mut pacer, &mut bus, now);
+            speed.frame(
+                Some("doom"),
+                &settings,
+                &hardware,
+                &mut pacer,
+                &mut bus,
+                now,
+            );
         }
         let (bus, ..) = begin(&settings);
         assert_eq!(bus.clock.cycles_per_ms(), 26_000);
@@ -491,18 +637,33 @@ mod tests {
         let recorded = Settings::from_config(&crate::config::parse(text, &dir, None));
         let settings = recorded.clone();
         let mut kept = HeldSpeeds::open(Some(&dir));
-        let on = Setup::of(Front::Program, &settings, range());
+        let hardware = Hardware::of(&settings);
+        let on = Setup::of(Front::Program, &settings, &hardware, range());
         kept.keep("doom", &on, 26_000).unwrap();
 
         let start = Instant::now();
         let mut bus = Bus::new(".".into());
         let mut pacer = Pacer::for_settings(&settings, start);
         let mut speed = GameSpeed::new(Front::Program, Some(&dir));
-        speed.frame(Some("doom"), &settings, &mut pacer, &mut bus, start);
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            start,
+        );
         assert_eq!(bus.clock.cycles_per_ms(), 26_000);
         pacer.played().add(31_000, ENOUGH);
         let later = start + WRITE;
-        speed.frame(Some("doom"), &settings, &mut pacer, &mut bus, later);
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            later,
+        );
         assert_eq!(HeldSpeeds::open(Some(&dir)).of("doom", &on), Some(31_000));
 
         assert!(crate::almanac_note::changes(&recorded, &settings).is_empty());
