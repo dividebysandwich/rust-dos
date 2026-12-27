@@ -61,7 +61,15 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   `RUST_DOS_GL_NO_PER_SAMPLE=1` leaves out the program that blends each
   sample on its own, as on a driver without `GL_ARB_sample_shading`:
   blended triangles blend with each pixel's samples averaged, and
-  stderr says `blending pixels, not samples`.
+  stderr says `blending pixels, not samples`. On OpenGL ES,
+  `RUST_DOS_GL_NO_READS=1` leaves out the reads of what OpenGL drew, as
+  if the driver got them wrong: the CPU draws everything too, and the log
+  says `The CPU draws everything too`. `RUST_DOS_GL_NO_FETCH=1` leaves out
+  the program that the driver gives the pixel under it, as on a driver
+  without `GL_EXT_shader_framebuffer_fetch` and
+  `GL_ARM_shader_framebuffer_fetch`: dithered triangles that blend read a
+  copy of the pixels, or the buffer itself where the driver has a texture
+  barrier.
 - **C: drive:** `-d` sets it. `AUTOEXEC.BAT` in that directory runs at
   startup.
 - **`--no-config`:** without it, rust-dos reads `rust-dos.conf` from the
@@ -2307,6 +2315,22 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   have: alpha written with another colour buffer, by the CPU or by the
   blitter, or a depth test against them. From then on every job is drawn
   in software too, and `released_jobs` grows with `triangles`.
+  `gpu_read_ms` is the host time the reads took, the drawing they waited
+  for included.
+- **Drawn twice:** `software_jobs` counts the triangles and fills given
+  to the software rasterizer though OpenGL draws them too, by why:
+  `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`
+  says why, or it isn't set up yet), `exact` (`voodoo_readback=exact`),
+  `alpha` (`gpu_alpha`), `picture` (on a Banshee or Voodoo3, a
+  screenshot, a recording or the settings window wants the software
+  picture), `counters` (the program read the card's pixel counters, as
+  `counters_read` says, which only the software rasterizer keeps), `read`
+  (the program reads that buffer often, so it stays with software for a
+  while) and `place` (the job may draw outside the buffers OpenGL draws,
+  or uses the rotating stipple pattern). `pruned_jobs` counts the jobs it
+  then left out, as nothing could see them any more. A game that should
+  be OpenGL's alone and still keeps the `3dfx` threads busy shows its
+  reason here.
 - **Held pictures:** on a Banshee or Voodoo3, a program that draws into
   the buffer shown while a swap waits for its retrace holds the picture
   until the swap shows. With the software picture, `held_keeps` counts

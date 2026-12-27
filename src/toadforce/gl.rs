@@ -1646,7 +1646,7 @@ impl ToadForceGl {
         let made = compile_with::<Uniforms>(
             &self.gl,
             self.glsl,
-            self.caps.extensions(),
+            (self.caps.extensions(), ""),
             "ToadForce",
             &vertex,
             &fragment,
