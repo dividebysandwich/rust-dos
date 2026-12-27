@@ -57,6 +57,26 @@ impl Default for Callbacks {
     }
 }
 
+/// `message` as the pieces shown one by one: whole sentences, as many in a
+/// piece as fit in two lines on a screen 640 pixels wide. A sentence longer
+/// than that is a piece by itself.
+fn message_parts(message: &str) -> Vec<&str> {
+    const FITS: usize = 120;
+    let mut parts = Vec::new();
+    let mut rest = message;
+    while rest.chars().count() > FITS {
+        let ends = rest.match_indices(". ").map(|(at, _)| at + 1);
+        let fits = |&at: &usize| rest[..at].chars().count() <= FITS;
+        let Some(at) = ends.clone().take_while(fits).last().or(ends.clone().next()) else {
+            break;
+        };
+        parts.push(&rest[..at]);
+        rest = rest[at..].trim_start();
+    }
+    parts.push(rest);
+    parts
+}
+
 impl Callbacks {
     /// An environment call.
     ///
@@ -78,7 +98,9 @@ impl Callbacks {
     }
 
     /// A message on the screen, for long enough to read it: three seconds,
-    /// or 50 ms a character for a long one, up to ten seconds.
+    /// or 50 ms a character for a long one, up to ten seconds. RetroArch
+    /// shows two lines of a message and cuts the rest off, so its sentences
+    /// come as several where they don't fit.
     pub fn message(&self, message: &str) {
         let duration = (message.chars().count() as u32 * 50).clamp(3000, 10_000);
         self.log(RETRO_LOG_INFO, message);
@@ -89,16 +111,19 @@ impl Callbacks {
             if self.env(RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION, &mut version as *mut u32 as *mut c_void)
                 && version >= 1
             {
-                let ext = retro_message_ext {
-                    msg: text.as_ptr(),
-                    duration,
-                    priority: 1,
-                    level: RETRO_LOG_INFO,
-                    target: RETRO_MESSAGE_TARGET_ALL,
-                    type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
-                    progress: -1,
-                };
-                self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                for part in message_parts(message) {
+                    let Ok(text) = CString::new(part.replace('\0', " ")) else { continue };
+                    let ext = retro_message_ext {
+                        msg: text.as_ptr(),
+                        duration,
+                        priority: 1,
+                        level: RETRO_LOG_INFO,
+                        target: RETRO_MESSAGE_TARGET_ALL,
+                        type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
+                        progress: -1,
+                    };
+                    self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                }
             } else {
                 let msg = retro_message { msg: text.as_ptr(), frames: duration * 60 / 1000 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE, &msg as *const _ as *mut c_void);

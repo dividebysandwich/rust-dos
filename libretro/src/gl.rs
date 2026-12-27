@@ -40,9 +40,8 @@ thread_local! {
 /// to its video driver (`kept_to_its_driver`), with the names RetroArch's
 /// menu has. It says whose settings they are, as the core has a settings
 /// window of its own.
-const SWITCH_OFF: &str = "If this device has OpenGL, turn on RetroArch's \
-    Settings > Core > Allow Cores to Switch the Video Driver, \
-    then load the game again";
+const SWITCH_OFF: &str = "For OpenGL, turn on RetroArch's Settings > Core > \
+    Allow Cores to Switch the Video Driver, then load the game again";
 
 /// The way out where the frontend wasn't asked: it takes the question only
 /// as content is loaded, and a reset can start the content again with a

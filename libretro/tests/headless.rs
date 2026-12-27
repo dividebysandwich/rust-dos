@@ -538,6 +538,8 @@ fn a_refused_opengl_names_the_setting_that_kept_it() {
         let setting = "RetroArch's Settings > Core > Allow Cores to Switch the Video Driver";
         let names = |m: &String| m.contains(setting) && m.contains("load the game again");
         assert_eq!(messages.iter().any(names), named, "{preferred:?}: {messages:?}");
+        // RetroArch cuts off what doesn't fit in two lines.
+        assert!(messages.iter().all(|m| m.len() <= 120), "{messages:?}");
         stop();
     }
 }
