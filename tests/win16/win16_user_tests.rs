@@ -2829,6 +2829,16 @@ fn a_null_template_for_load_menu_indirect_ends_the_program() {
     null_pointer("user_31_null_menu", 220);
 }
 
+/// And for LoadMenuIndirect with a selector that isn't there.
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_bad_selector_for_load_menu_indirect_ends_the_program() {
+    let mut p = Program::default();
+    p.code.push(0xFFF7).push(0).call("USER", 220);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    run("user_31_bad_menu", p.build());
+}
+
 /// SetWindowWord(GWL_STYLE) changes the style's low half alone, as on
 /// Windows 98 (fixtures/probe-window-word): the window stays a child.
 /// Chessmaster 4000 Turbo's lists do this as they are created, and the

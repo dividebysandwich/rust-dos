@@ -578,9 +578,11 @@ fn load_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// LoadMenuIndirect(template): the menu of a 16-bit template, whose
-/// strings are in the ANSI code page. A null one ends the program.
+/// strings are in the ANSI code page. A null pointer ends the program, and
+/// so does one with a selector that isn't there
+/// (fixtures/probe-win16-user-31).
 fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if args[0] == 0 {
+    if super::linear(cpu, args[0]) == 0 {
         return null_pointer(cpu);
     }
     Some(menu_of_template(cpu, args[0]) as u32)
@@ -593,7 +595,8 @@ fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// draw that text.
 fn menu_of_template(cpu: &mut Cpu, template: u32) -> u16 {
     let at = super::linear(cpu, template);
-    let bytes = super::peek_upto(cpu, at, 0x8000);
+    let room = super::segment_room(cpu, template).min(0x8000);
+    let bytes = super::peek_upto(cpu, at, room as usize);
     let page = crate::win32::nls::ansi(cpu);
     let (converted, texts) = super::resource::menu32_texts(page, &bytes);
     let at = (on_stack32(cpu, &converted) + 3) & !3;
