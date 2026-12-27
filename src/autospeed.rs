@@ -3527,7 +3527,7 @@ impl AutoSpeed {
         }
         let current = bus.clock.cycles_per_ms();
         let holds = (host_max as f64 * START_KEEPS) as u32;
-        let least = self.least(protected, host_max);
+        let least = self.least(protected, holds);
         let next = holds.max(current / 2).max(least);
         if next as f64 > current as f64 / 1.01 {
             return None;
