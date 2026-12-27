@@ -303,9 +303,8 @@ impl CpuModel {
 /// Which core runs the instructions (the `core` setting).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CoreMode {
-    /// The interpreter until a program switches to protected mode, then
-    /// the dynamic recompiler until that program ends, as DOSBox's
-    /// `core=auto` does.
+    /// The dynamic recompiler where translated code can run on this host
+    /// (`dynrec::usable`), else the interpreter.
     #[default]
     Auto,
     /// The dynamic recompiler throughout.
@@ -701,9 +700,8 @@ pub struct Cpu {
     pub hle_retry: bool,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
+    /// A program switched to protected mode since it started: `cycles=auto`
+    /// runs it at max speed until it ends.
     pub pm_latched: bool,
     /// How many instructions of 16-bit code with an operand-size or
     /// address-size prefix (66h, 67h) the running program has run since
@@ -985,36 +983,16 @@ impl Cpu {
         })
     }
 
-    /// Whether the dynamic recompiler runs the instructions now: always
-    /// with `core=dynamic`, and with `core=auto` once the running program
-    /// has switched to protected mode or while the CPU is in big real mode
-    /// (`big_real`). Never on a host it has no code generator for.
-    #[inline(always)]
+    /// Whether the dynamic recompiler runs the instructions: never on a
+    /// host it has no code generator for, and with `core=auto` only where
+    /// the host also lets translated code run. The core changes between
+    /// batches only (`exec::run_batch`).
     pub fn dynamic_active(&self) -> bool {
-        crate::dynrec::AVAILABLE
-            && match self.core {
-                CoreMode::Dynamic => true,
-                CoreMode::Auto => self.pm_latched || self.big_real(),
-                CoreMode::Normal => false,
-            }
-    }
-
-    /// Real mode with a data segment whose limit is above 64 KB ("big
-    /// real mode"). Only code that switched to protected mode sets such a
-    /// limit, and a load in real mode keeps it, so the program running now
-    /// may not have switched itself: Ultima VII's U7.EXE runs in the 4 GB
-    /// limits MAINMENU.EXE set before it ended, as on a real machine. Such
-    /// a program was written for a 386, as a protected-mode one was, and
-    /// `core=auto` runs it on the recompiler too. The limits stay until
-    /// something switches to protected mode again and sets others, so the
-    /// programs after it do as well, as they all do after the first
-    /// switch under DOSBox's `core=auto`.
-    #[inline(always)]
-    pub fn big_real(&self) -> bool {
-        !self.pe()
-            && [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
-                .iter()
-                .any(|&s| self.seg[s as usize].limit > 0xFFFF)
+        match self.core {
+            CoreMode::Auto => crate::dynrec::usable(),
+            CoreMode::Dynamic => crate::dynrec::AVAILABLE,
+            CoreMode::Normal => false,
+        }
     }
 
     /// Switch the FPU between exact and fast arithmetic (`fpu_fast`). The
@@ -1453,8 +1431,7 @@ impl Cpu {
 
     /// Back to the parent's context `context`, taken off `process_stack`.
     fn restore_context(&mut self, context: ProcessContext) {
-        // The program ended: `core=auto` goes back to the interpreter and
-        // `cycles=auto` to the real-mode speed.
+        // The program ended: `cycles=auto` goes back to the real-mode speed.
         self.pm_latched = false;
         self.code386 = context.code386;
         self.os_idles = false;
@@ -1942,8 +1919,8 @@ impl Cpu {
             self.resident_upper.clear();
             self.bus.log_string("[BOOT] The booted system is off; DOS starts again");
         }
-        // No program runs: `core=auto` is back on the interpreter, and the
-        // dynamic recompiler's code for the last program goes.
+        // No program runs: the dynamic recompiler's code for the last one
+        // goes.
         self.pm_latched = false;
         self.code386 = 0;
         self.os_idles = false;

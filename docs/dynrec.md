@@ -19,17 +19,15 @@ settings window's Emulator page) picks what runs the instructions:
 
 | `core` | Runs |
 |---|---|
-| `auto` (default) | The interpreter, and the recompiler for a program from its first switch to protected mode (CR0.PE 0 to 1) until it ends, as DOSBox's `core=auto` does. The latch is `Cpu::pm_latched`: `note_mode_switch` sets it, `restore_process_context` and `load_shell` clear it. The recompiler also runs while the CPU is in real mode with a data segment limit above 64 KB (`Cpu::big_real`, "big real mode"): a program that switched to protected mode set it, and the program running may be a later one, as Ultima VII's U7.EXE runs in the limits MAINMENU.EXE left. |
-| `dynamic` | The recompiler throughout. |
+| `auto` (default) | The recompiler where translated code can run on the host (`dynrec::usable`), else the interpreter. |
+| `dynamic` | The recompiler wherever it has a code generator (`dynrec::AVAILABLE`). |
 | `normal` | The interpreter. |
 
-`Cpu::dynamic_active()` says which applies now. `run_batch` picks its loop
-by it at the start of a batch, so a program that switches to protected
-mode goes on the recompiler from the next batch. The debugger's
-per-instruction hooks (breakpoints, stepping, tracing) run on the
-interpreter; a hook whose `ExecHook::per_instruction` is false (the tests'
-`StopAtHlt`) sees the instructions the execution loop dispatches, which
-include every HLT.
+`Cpu::dynamic_active()` says which applies. `run_batch` picks its loop by
+it at the start of a batch. The debugger's per-instruction hooks
+(breakpoints, stepping, tracing) run on the interpreter; a hook whose
+`ExecHook::per_instruction` is false (the tests' `StopAtHlt`) sees the
+instructions the execution loop dispatches, which include every HLT.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the

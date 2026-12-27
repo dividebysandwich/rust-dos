@@ -999,7 +999,7 @@ impl Item {
             },
             AutoBusyOs => if s.auto_busy_os { "on" } else { "off" }.to_string(),
             Core => match s.core {
-                CoreMode::Auto => "auto (recomp. in prot. mode)",
+                CoreMode::Auto => "auto (recompiler)",
                 CoreMode::Dynamic => "dynamic recompiler",
                 CoreMode::Normal => "normal (interpreter)",
             }

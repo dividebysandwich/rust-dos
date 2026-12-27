@@ -54,9 +54,8 @@ Shown only while the CPU speed is auto.
 
 What runs the games' code:
 
-- **auto**: the interpreter for plain DOS games, the fast dynamic
-  recompiler once a game switches to protected mode (DOS/4GW games such
-  as Doom or Descent). Best for everything.
+- **auto**: the fast dynamic recompiler, or the interpreter where the
+  recompiler can't run. Best for everything.
 - **dynamic**: always the recompiler.
 - **normal**: always the interpreter.
 
