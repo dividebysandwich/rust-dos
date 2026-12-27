@@ -611,7 +611,8 @@ fn textures_over_a_drawn_surface_go_and_the_others_are_looked_at_once() {
     assert_eq!((textures.scans, textures.len()), (2, 3));
     // Many other surfaces later it is looked at anew.
     for i in 0..Textures::APART as u32 {
-        assert_eq!(dropped(&mut textures, surface(DEPTH + i * 0x2000, Format::D16)), 0);
+        let other = surface(DEPTH + i * 0x2000, Format::D16);
+        assert_eq!(dropped(&mut textures, other), 0);
     }
     let scans = textures.scans;
     assert_eq!(dropped(&mut textures, target), 0);
