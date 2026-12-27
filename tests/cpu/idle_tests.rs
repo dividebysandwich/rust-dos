@@ -173,26 +173,9 @@ fn a_dos_input_status_poll_is_skipped() {
 /// `apart`, the handler runs in another segment than the loop.
 fn a_handler_runs_translated(test: &str, apart: bool) {
     let code = assemble(|a| {
-        let [mut handler, mut work, mut wait] = std::array::from_fn(|_| a.create_label());
-        // The handler's segment is one paragraph up, for the same bytes.
-        a.lea(dx, ptr(handler))?;
-        a.mov(ax, cs)?;
-        if apart {
-            a.sub(dx, 0x10)?;
-            a.inc(ax)?;
-        }
-        a.cli()?;
-        a.xor(bx, bx)?;
-        a.mov(es, bx)?;
-        a.mov(word_ptr(0x20).es(), dx)?;
-        a.mov(word_ptr(0x22).es(), ax)?;
-        a.sti()?;
-        a.set_label(&mut wait)?;
-        a.cmp(word_ptr(DATA), 0x7000)?;
-        a.jne(wait)?;
-        a.mov(ax, 0x4C00)?;
-        a.int(0x21)?;
-        a.set_label(&mut handler)?;
+        let [mut start, mut work, mut wait] = std::array::from_fn(|_| a.create_label());
+        // The call's return address is the handler's, which follows it.
+        a.call(start)?;
         a.push(ax)?;
         a.push(cx)?;
         a.push(ds)?;
@@ -209,7 +192,26 @@ fn a_handler_runs_translated(test: &str, apart: bool) {
         a.out(0x20, al)?;
         a.pop(cx)?;
         a.pop(ax)?;
-        a.iret()
+        a.iret()?;
+        a.set_label(&mut start)?;
+        a.pop(dx)?;
+        a.mov(ax, cs)?;
+        if apart {
+            // One paragraph up, for the same bytes.
+            a.sub(dx, 0x10)?;
+            a.inc(ax)?;
+        }
+        a.cli()?;
+        a.xor(bx, bx)?;
+        a.mov(es, bx)?;
+        a.mov(word_ptr(0x20).es(), dx)?;
+        a.mov(word_ptr(0x22).es(), ax)?;
+        a.sti()?;
+        a.set_label(&mut wait)?;
+        a.cmp(word_ptr(DATA), 0x7000)?;
+        a.jne(wait)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)
     });
     let mut a = machine(test, "a", &code, CoreMode::Normal, false);
     let mut b = machine(test, "b", &code, CoreMode::Dynamic, true);
