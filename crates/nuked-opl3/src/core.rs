@@ -359,6 +359,25 @@ pub(crate) struct Chip {
     /// rust-dos: the slots that stay as they are until a register is
     /// written, a bit each (`slot_still`). `generate_4ch` leaves them out.
     still: u64,
+    /// rust-dos: the outputs each side of the mix adds up (`list_mix`).
+    mix_list: MixList,
+}
+
+/// rust-dos: the entries of `Chip::outputs` that the left, right, rear
+/// left and rear right mixes add up, and what they were listed for.
+#[derive(Clone, Copy, Debug)]
+struct MixList {
+    outs: [[u8; 72]; 4],
+    len: [u8; 4],
+    /// `Chip::still` when they were listed, or none since a register that
+    /// may change them was written.
+    still: Option<u64>,
+}
+
+impl Default for MixList {
+    fn default() -> Self {
+        Self { outs: [[0; 72]; 4], len: [0; 4], still: None }
+    }
 }
 
 impl Default for Chip {
@@ -403,6 +422,7 @@ impl Default for Chip {
             writebuf: [WriteBuf::default(); WRITEBUF_SIZE],
             mute: 0,
             still: 0,
+            mix_list: MixList::default(),
         }
     }
 }
@@ -586,6 +606,7 @@ impl Chip {
     /// rust-dos: leave the channels whose bits are set out of the mix.
     pub(crate) fn set_mute(&mut self, mask: u32) {
         self.mute = mask;
+        self.mix_list.still = None;
     }
 
     /// rust-dos: what channel `ch` plays, for a visualizer.
@@ -704,6 +725,7 @@ impl Chip {
     pub(crate) fn write_reg(&mut self, reg: u16, value: u8) {
         // rust-dos: any register may move a slot, or one it modulates.
         self.still = 0;
+        self.mix_list.still = None;
         let high = ((reg >> 8) & 0x01) as usize;
         let regm = (reg & 0xff) as u8;
 
@@ -900,7 +922,55 @@ impl Chip {
         (rm_xor as u16) << 9 | low
     }
 
-    fn mix(&self, right: bool) -> [i32; 2] {
+    /// The left or right mix, and the rear one of that side. rust-dos: from
+    /// a list of the outputs that play there, made anew after a register
+    /// was written. A channel's sum fits 16 bits (four outputs of 12 and a
+    /// sign), so adding them up one by one gives the same.
+    #[inline(always)]
+    fn mix(&mut self, right: bool) -> [i32; 2] {
+        if cfg!(feature = "stereo-ext") {
+            return self.mix_panned(right);
+        }
+        if self.mix_list.still != Some(self.still) {
+            self.list_mix();
+        }
+        let side = right as usize;
+        [self.mix_side(side), self.mix_side(side + 2)]
+    }
+
+    #[inline(always)]
+    fn mix_side(&self, side: usize) -> i32 {
+        let list = &self.mix_list.outs[side][..self.mix_list.len[side] as usize];
+        list.iter().map(|&out| self.outputs[out as usize] as i32).sum()
+    }
+
+    /// rust-dos: list the outputs each side of the mix adds up: those of the
+    /// channels heard there, without the still slots that give 0.
+    #[cold]
+    #[inline(never)]
+    fn list_mix(&mut self) {
+        let list = &mut self.mix_list;
+        list.still = Some(self.still);
+        list.len = [0; 4];
+        for (i, channel) in self.channels.iter().enumerate() {
+            if self.mute >> i & 1 != 0 {
+                continue;
+            }
+            let sides = [channel.cha, channel.chb, channel.chc, channel.chd];
+            for out in channel.out {
+                if out == 72 || self.still >> (out / 2) & 1 != 0 && self.outputs[out] == 0 {
+                    continue;
+                }
+                for (side, _) in sides.iter().enumerate().filter(|(_, on)| **on != 0) {
+                    list.outs[side][list.len[side] as usize] = out as u8;
+                    list.len[side] += 1;
+                }
+            }
+        }
+    }
+
+    /// The mix with the stereo extension's panning.
+    fn mix_panned(&self, right: bool) -> [i32; 2] {
         let mut mix = [0, 0];
         let active_bit = if right { 0x02 } else { 0x01 };
         for (i, channel) in self.channels.iter().enumerate() {
@@ -913,17 +983,8 @@ impl Chip {
                 + self.outputs[channel.out[2]] as i32
                 + self.outputs[channel.out[3]] as i32;
             let accm = sum as i16;
-            let main = if cfg!(feature = "stereo-ext") {
-                let pan = if right {
-                    channel.rightpan
-                } else {
-                    channel.leftpan
-                };
-                ((accm as i32).wrapping_mul(pan) >> 16) as i16
-            } else {
-                let main_mask = if right { channel.chb } else { channel.cha };
-                masked_accm(accm, main_mask)
-            };
+            let pan = if right { channel.rightpan } else { channel.leftpan };
+            let main = ((accm as i32).wrapping_mul(pan) >> 16) as i16;
             let rear_mask = if right { channel.chd } else { channel.chc };
             mix[0] += main as i32;
             mix[1] += masked_accm(accm, rear_mask) as i32;
