@@ -439,7 +439,10 @@ down by one where the exact sum is nearer to zero, and at 24 bits then
 clears the low 29 bits. The step takes no branch, since a game's sums go
 either way. At 24 bits a branch skips it where any of those 29 bits is set,
 as it can't change the result there. Each sum checks that the control word
-still asks for that rounding, and calls the routine otherwise.
+still asks for that rounding, and calls the routine otherwise. On ARM64, a
+sum rounded to nearest at 24 bits is converted to a single and back. The
+routine does those halfway between two values of 24 bits, and those with an
+exponent a single doesn't have or with its largest one.
 
 #### Fast mode
 
