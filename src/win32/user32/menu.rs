@@ -1342,19 +1342,48 @@ fn frame(w: &Window) -> Rect {
     super::window::adjust(Rect::default(), w.style, ex, false)
 }
 
+/// How high the menu bar of `hwnd` is, as it was laid out last: the rows
+/// of its items and a line below them. SM_CYMENU before the first time.
+pub fn bar_height(state: &State, hwnd: u32) -> i32 {
+    let laid_out = get(state, bar_menu(state, hwnd)).filter(|m| m.hwnd == hwnd);
+    laid_out.map_or(0, |m| m.height).max(metric(15))
+}
+
+/// Lay out the menu bar of `hwnd` for a window `width` wide: the bar's
+/// height, 0 when it takes no room.
+pub fn fit_bar(cpu: &mut Cpu, hwnd: u32, width: i32) -> i32 {
+    let state = user(cpu);
+    if !shows_bar(state, hwnd) {
+        return 0;
+    }
+    let h = bar_menu(state, hwnd);
+    let Some(rect) = state.window(hwnd).map(|w| bar_place(w, width)) else {
+        return 0;
+    };
+    let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[0]).filter(|&d| d != 0) else {
+        return metric(15);
+    };
+    with_font(cpu, mem, |cpu| layout_bar(cpu, h, hwnd, mem, rect));
+    gdi32::dc::delete_dc(cpu, &[mem]);
+    bar_height(user(cpu), hwnd)
+}
+
+/// The first row of the menu bar of `w`, its window `width` wide, in the
+/// window's coordinates.
+fn bar_place(w: &Window, width: i32) -> Rect {
+    let o = frame(w);
+    Rect::new(-o.left, -o.top, width - o.right, -o.top + metric(15))
+}
+
 /// Where the menu bar of `hwnd` is, in its window's coordinates.
 fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     if w.style & WS_MINIMIZE != 0 || !has_bar(state, hwnd) {
         return None;
     }
-    let o = frame(w);
-    Some(Rect::new(
-        -o.left,
-        -o.top,
-        w.rect.width() - o.right,
-        -o.top + metric(15),
-    ))
+    let mut r = bar_place(w, w.rect.width());
+    r.bottom = r.top + bar_height(state, hwnd);
+    Some(r)
 }
 
 /// The title of the menu bar of `hwnd` at the point (`x`, `y`) on the
@@ -1748,30 +1777,41 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     (0, 0, line)
 }
 
-/// Lay out the menu bar `h` of `hwnd` in `rect` (window coordinates) of
-/// `hdc`, on one line. The items from the first with MF_RIGHTJUSTIFY on
-/// go to the right end.
+/// The room an item of a menu bar needs to its right to stay on its row.
+const BAR_ROOM: i32 = 10;
+
+/// Lay out the menu bar `h` of `hwnd` from the top of `rect` (window
+/// coordinates) of `hdc` on, in as many rows as its items need, as
+/// Windows 98 SE does (fixtures/probe-menu-bar-rows): an item starts a new
+/// row with MF_MENUBREAK or MF_MENUBARBREAK, or when fewer than `BAR_ROOM`
+/// pixels would be left beside it. The items from the first with
+/// MF_RIGHTJUSTIFY on go to the right end, each up to the next one,
+/// whatever its row, but none to the left of where it was.
 fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
     let Some(items) = get(user(cpu), h).map(|m| m.items.clone()) else {
         return;
     };
-    let mut rects = Vec::with_capacity(items.len());
-    let mut x = rect.left;
+    let mut rects: Vec<Rect> = Vec::with_capacity(items.len());
+    let (mut x, mut y) = (rect.left, rect.top);
     let mut right_from = None;
     for (i, it) in items.iter().enumerate() {
         if right_from.is_none() && it.kind & MF_RIGHTJUSTIFY != 0 {
             right_from = Some(i);
         }
         let (w, _, h) = measure(cpu, hdc, it, true);
-        rects.push(Rect::new(x, rect.top, x + w, rect.top + h));
+        let breaks = it.kind & (MF_MENUBREAK | MF_MENUBARBREAK) != 0;
+        if x > rect.left && (breaks || x + w + BAR_ROOM > rect.right) {
+            x = rect.left;
+            y += h;
+        }
+        rects.push(Rect::new(x, y, x + w, y + h));
         x += w;
     }
     if let Some(i) = right_from {
-        let shift = rect.right - x;
-        if shift > 0 {
-            for r in &mut rects[i..] {
-                *r = r.offset(shift, 0);
-            }
+        let mut end = rect.right;
+        for r in rects[i..].iter_mut().rev() {
+            end -= r.width();
+            *r = r.offset((end - r.left).max(0), 0);
         }
     }
     if let Some(m) = get_mut(user(cpu), h) {
@@ -1780,7 +1820,7 @@ fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
             it.tab = 0;
         }
         m.width = rect.width();
-        m.height = rect.height();
+        m.height = y - rect.top + metric(15);
         m.hwnd = hwnd;
     }
 }
@@ -1995,7 +2035,7 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
 }
 
 /// Draw the menu bar of `hwnd` in `rect` of `hdc`, a DC of the whole
-/// window (window coordinates): one line, metric(15) high.
+/// window (window coordinates).
 pub fn draw_bar(cpu: &mut Cpu, hwnd: u32, hdc: u32, rect: Rect) {
     let h = bar_menu(user(cpu), hwnd);
     with_font(cpu, hdc, |cpu| {
@@ -3077,6 +3117,8 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     tr.mode &= !M_MOUSE;
     match vk {
         VK_MENU | VK_F10 => end(cpu, tr),
+        // They do nothing on the bar itself (fixtures/probe-menu-bar-rows).
+        VK_HOME | VK_END if cur == 0 && bar => {}
         VK_HOME | VK_END => {
             select(cpu, tr, cur, NONE, false, false);
             move_selection(cpu, tr, cur, if vk == VK_HOME { 1 } else { -1 });
@@ -3678,18 +3720,28 @@ fn unmeasured(it: &Item) -> bool {
     it.kind & MF_OWNERDRAW != 0 && *it.measured == (0, 0)
 }
 
-/// DefWindowProcA's answer to WM_NCCALCSIZE, 0, after the window `hwnd` was
-/// asked the size of each owner-drawn item of its menu bar that wasn't
-/// measured yet. Windows 98 SE asks here, also for a hidden window, and
-/// never again (fixtures/probe-owner-drawn-bar). Chessmaster 4000 Turbo
-/// paints its frame itself, so asking only for WM_NCPAINT left its titles
-/// without a width, and a click on one opened another's menu.
-pub fn measure_owner_drawn_bar(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
+/// DefWindowProcA's WM_NCCALCSIZE, which returns 0: the client area for
+/// the window rectangle at `at`, after the window `hwnd` was asked the size
+/// of each owner-drawn item of its menu bar that wasn't measured yet.
+/// Windows 98 SE asks here, also for a hidden window, and never again
+/// (fixtures/probe-owner-drawn-bar). Chessmaster 4000 Turbo paints its
+/// frame itself, so asking only for WM_NCPAINT left its titles without a
+/// width, and a click on one opened another's menu.
+pub fn calc_size(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
     if !unmeasured_bar(user(cpu), hwnd) {
+        write_client(cpu, hwnd, at);
         return Some(0);
     }
-    let vars = vec![K_MEASURE, hwnd, 0, 0, 0, 0, 0];
+    let vars = vec![K_MEASURE, hwnd, 0, 0, 0, at, 0];
     task::start(cpu, TASK_MENU, vars, DRAW_SIZE)
+}
+
+/// Put the client area in place of the rectangle of `hwnd` at `at`.
+fn write_client(cpu: &mut Cpu, hwnd: u32, at: u32) {
+    if at != 0 {
+        let r = Rect::read(cpu, at);
+        super::window::client_for(cpu, hwnd, r).write(cpu, at);
+    }
 }
 
 /// Ask the window for the size of the next item of its menu bar `h` that
@@ -3719,9 +3771,7 @@ fn measure_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         return next;
     }
     if t.var(0) == K_MEASURE {
-        if let Some(m) = get_mut(user(cpu), h) {
-            m.hwnd = hwnd;
-        }
+        write_client(cpu, hwnd, t.var(5));
         return Next::Done(t.var(3));
     }
     let found = find(user(cpu), t.var(6), t.var(7), true);
@@ -3911,7 +3961,7 @@ mod tests {
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
         let r = Rect::new(20, 20, 440, 220);
-        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        let client = super::super::window::client_for(&mut cpu, hwnd, r);
         user(&mut cpu).window_mut(hwnd).unwrap().client = client;
         layout_bar_now(&mut cpu, hwnd);
         let state = user(&mut cpu);
@@ -3919,6 +3969,76 @@ mod tests {
         let rect = |pos| item(state, (h, pos)).unwrap().rect.offset(x, y);
         assert_eq!(rect(0), Rect::new(24, 43, 52, 61), "File");
         assert_eq!(rect(3), Rect::new(150, 43, 184, 61), "Help");
+    }
+
+    /// A window of `width` by 200 whose menu bar has the items `texts`,
+    /// each with its type, and the rows it is laid out in: the client
+    /// area's top, and each item's place in the window.
+    fn bar_rows(width: i32, texts: &[(&str, u32)]) -> (i32, Vec<(i32, i32)>) {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), 0, 0);
+        for (i, &(text, kind)) in texts.iter().enumerate() {
+            let info = info_of(kind, i as u32 + 1, 0, Some(text.as_bytes().to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let r = Rect::new(0, 0, width, 200);
+        let w = Window {
+            style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+            rect: r,
+            id: h,
+            ..Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let client = super::super::window::client_for(&mut cpu, hwnd, r);
+        user(&mut cpu).window_mut(hwnd).unwrap().client = client;
+        let state = user(&mut cpu);
+        // The whole of the bar is HTMENU.
+        let bar = bar_rect(state, hwnd).expect("a bar");
+        assert_eq!(bar.bottom, client.top);
+        let hit = |y| super::super::input::hit_test(state, hwnd, 30, y);
+        assert_eq!(hit(client.top - 1), super::super::input::HTMENU);
+        assert_ne!(hit(client.top), super::super::input::HTMENU);
+        let items = &get(state, h).unwrap().items;
+        (client.top, items.iter().map(|it| (it.rect.left, it.rect.top)).collect())
+    }
+
+    /// The titles that don't fit go to more rows, and the client area
+    /// starts below them. The numbers are Windows 98 SE's
+    /// (fixtures/probe-menu-bar-rows). The smallest layout of Chessmaster
+    /// 4000 Turbo has its bar in four rows, and with one here the menus of
+    /// the lower three didn't open.
+    #[test]
+    fn a_menu_bar_takes_the_rows_its_titles_need() {
+        let names = ["File", "Edit", "Search", "Window", "Longer title", "Help", "&Options", "x"];
+        let all = names.map(|n| (n, 0));
+        let one_row = [4, 32, 62, 108, 159, 223, 257, 305].map(|x| (x, 23));
+        assert_eq!(bar_rows(400, &all), (42, one_row.to_vec()));
+        // The last ends 4 pixels before the end.
+        let (top, at) = bar_rows(330, &all);
+        assert_eq!((top, at[6], at[7]), (60, (257, 23), (4, 41)));
+        let (top, at) = bar_rows(180, &all);
+        assert_eq!(top, 78);
+        let rows = [(4, 23), (32, 23), (62, 23), (108, 23), (4, 41), (68, 41), (102, 41), (4, 59)];
+        assert_eq!(at, rows);
+
+        let breaks = [
+            ("File", 0),
+            ("Edit", 0),
+            ("Break", MF_MENUBREAK),
+            ("Four", 0),
+            ("Bar break", MF_MENUBARBREAK),
+            ("Six", 0),
+        ];
+        let rows = [(4, 23), (32, 23), (4, 41), (44, 41), (4, 59), (62, 59)];
+        assert_eq!(bar_rows(400, &breaks), (78, rows.to_vec()));
+
+        let right = [("File", 0), ("Right", MF_RIGHTJUSTIFY), ("After it", 0), ("Last of all", 0)];
+        let at = |width| bar_rows(width, &right).1;
+        assert_eq!(at(400), [(4, 23), (260, 23), (297, 23), (339, 23)]);
+        assert_eq!(at(180), [(4, 23), (40, 23), (77, 23), (119, 41)]);
+        assert_eq!(at(150), [(4, 23), (32, 23), (69, 23), (89, 41)]);
+        assert_eq!(at(112), [(4, 23), (32, 23), (9, 41), (51, 59)]);
     }
 
     /// An owner-drawn item of a menu bar that ModifyMenuA changes keeps
@@ -3945,7 +4065,7 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
-        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        let client = super::super::window::client_for(&mut cpu, hwnd, r);
         user(&mut cpu).window_mut(hwnd).unwrap().client = client;
         layout_bar_now(&mut cpu, hwnd);
         let rects = |cpu: &mut Cpu| [0, 1].map(|pos| item(user(cpu), (h, pos)).unwrap().rect);

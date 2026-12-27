@@ -1,0 +1,40 @@
+# A menu bar in several rows
+
+How Windows lays out a menu bar whose titles don't fit beside each other.
+The smallest layout of Chessmaster 4000 Turbo has its bar in four rows.
+rust-dos kept every bar in one, so the titles past the window's right edge
+couldn't be reached with the mouse.
+
+## The program
+
+`barwrap.c` is a Win32 program. It makes windows with several menu bars,
+gives each a number of widths, and writes the client area and the place
+GetMenuItemRect gives each item. For some it also writes what WM_NCHITTEST
+gives and which colours are drawn down a column of the window, and presses
+keys in the bar and writes WM_MENUSELECT and where the popups open. It
+writes to `C:\PRB\BARWRAP.TXT`. `build.cmd` builds it with the Visual
+Studio 2019 Build Tools.
+
+## Where it ran
+
+- **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
+  `tools/guest_probe.py`: `results-win98se-86box.txt`.
+- **rust-dos**, main and this pull request's branch, through the same
+  script: `results-rust-dos-main.txt` and `results-rust-dos-branch.txt`.
+
+## What Windows 98 SE does
+
+- An item goes to a new row when fewer than 10 pixels would be left to its
+  right. MF_MENUBREAK and MF_MENUBARBREAK start a new row too, and nothing
+  is drawn for the second.
+- A row is SM_CYMENU less one pixel high, whatever its items ask for, and
+  one line follows the last. The client area starts below that, also in a
+  window with no height left for it.
+- The items from the first with MF_RIGHTJUSTIFY on are placed from the
+  right end backwards, each up to the next one, also when that one is in
+  another row. An item that would move to the left stays where it was.
+- GetMenuItemRect gives the new places as soon as the menu changes. The
+  client area follows with DrawMenuBar.
+- WM_NCHITTEST gives HTMENU in all rows. AdjustWindowRect counts one row.
+- Left and Right go through the items in order, from row to row, and a
+  popup opens under its item's own row. Home and End do nothing on the bar.

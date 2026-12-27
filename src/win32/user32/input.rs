@@ -1447,10 +1447,10 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         r.top += height;
     }
     if super::menu::has_bar(state, hwnd) {
-        if y < r.top + m(15) {
+        r.top += super::menu::bar_height(state, hwnd);
+        if y < r.top {
             return HTMENU;
         }
-        r.top += m(15);
     }
     if ex & WS_EX_CLIENTEDGE != 0 {
         r = r.inflate(-m(45), -m(46));

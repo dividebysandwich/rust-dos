@@ -371,8 +371,10 @@ pub fn has_bar_room(state: &State, hwnd: u32) -> bool {
 }
 
 /// The client area for the window rectangle `r`: what DefWindowProcA's
-/// WM_NCCALCSIZE makes.
-pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
+/// WM_NCCALCSIZE makes. It lays the menu bar out for the width of `r`.
+pub fn client_for(cpu: &mut Cpu, hwnd: u32, r: Rect) -> Rect {
+    let menu = super::menu::fit_bar(cpu, hwnd, r.width());
+    let state = user(cpu);
     let Some(w) = state.window(hwnd) else {
         return r;
     };
@@ -381,7 +383,6 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
     if super::class::is_class(state, hwnd, "#32768") {
         return r;
     }
-    let menu = super::menu::shows_bar(state, hwnd);
     let outer = adjust(Rect::default(), style, ex, false);
     let mut c = Rect::new(
         r.left - outer.left,
@@ -389,9 +390,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
         r.right - outer.right,
         r.bottom - outer.bottom,
     );
-    if menu {
-        c.top += m(15);
-    }
+    c.top += menu;
     if style & WS_VSCROLL != 0 {
         c.right -= m(2);
     }
@@ -5205,7 +5204,7 @@ mod tests {
             (-4, -4),
             "the maximized place"
         );
-        let c = client_for(user(&mut cpu), hwnd, Rect::new(-4, -4, 644, 484));
+        let c = client_for(&mut cpu, hwnd, Rect::new(-4, -4, 644, 484));
         assert_eq!((c.left, c.top, c.width(), c.height()), (0, 38, 640, 442));
     }
 
@@ -5229,7 +5228,7 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
-        let client = client_for(user(&mut cpu), hwnd, r);
+        let client = client_for(&mut cpu, hwnd, r);
         assert_eq!(client, r);
         user(&mut cpu).window_mut(hwnd).expect("the window").client = client;
         let hit = super::super::input::hit_test(user(&mut cpu), hwnd, 0, 0);
