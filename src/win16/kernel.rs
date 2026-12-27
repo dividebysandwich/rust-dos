@@ -1392,7 +1392,12 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         let frames = &mut cpu.bus.win32.win16.tasks[t].frames;
         let inner = frames.iter().position(|f| match f {
             Frame::To32 { ctx, .. } => (ctx.gpr[ESP] as u16) < target,
-            _ => false,
+            // A call of 16-bit code for 16-bit code, as a WEP's.
+            Frame::To16 { ctx, .. } => {
+                ctx.seg[Seg::CS as usize] != crate::win32::system::CODE3
+                    && ctx.seg[Seg::SS as usize] == words[8]
+                    && (ctx.gpr[ESP] as u16) < target
+            }
         });
         if let Some(i) = inner {
             frames.truncate(i);
@@ -1722,12 +1727,7 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let handle = args[0] as u16;
-    if super::icm::closes_on_release(cpu, handle) {
-        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
-    }
-    module::release(cpu, handle);
-    Some(1)
+    super::freed::free_library(cpu, args[0] as u16)
 }
 
 /// GetModuleHandle(name): a module name's module, else the module loaded

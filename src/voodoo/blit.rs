@@ -1762,7 +1762,8 @@ mod tests {
         // it, though nothing is behind the GPU there to read back. It
         // goes back to the renderer for a frame, to see if the game still
         // waits too often, after one period (`HOT_FRAMES`) and then after
-        // two. A period without reads gives it back for good.
+        // two. A period without reads gives it back for good. No list
+        // serves the reads here (`replay`).
         use crate::voodoo::gpu::HOT_FRAMES;
         let mut v = glide_card(2);
         v.set_mirror(true);
@@ -1770,6 +1771,7 @@ mod tests {
         let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
         v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
         v.set_gpu_reads(true);
+        v.replay_off();
         glide_frames(&mut v, 2);
         let gpu_only = |v: &Voodoo| {
             v.describe(Now::default())["gpu_only_jobs"]
@@ -1872,7 +1874,8 @@ mod tests {
         // How many frames the host draws depends on its speed and on how
         // long a debugger keeps the machine paused. If they cooled the
         // rows, the program could read OpenGL's pixels in one run and
-        // the rasterizer's in the next, at the same instruction.
+        // the rasterizer's in the next, at the same instruction. No list
+        // serves the reads here (`replay`).
         let _mode = crate::deterministic::Deterministic::new(crate::deterministic::default_start());
         let mut v = glide_card(2);
         v.set_mirror(true);
@@ -1880,6 +1883,7 @@ mod tests {
         let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
         v.set_gpu_link(Some(Box::new(Renderer(log))));
         v.set_gpu_reads(true);
+        v.replay_off();
         glide_frames(&mut v, 2);
         let on_the_gpu = |v: &mut Voodoo| {
             let jobs = |v: &Voodoo| v.describe(Now::default())["gpu_only_jobs"].as_u64().unwrap();
@@ -2001,8 +2005,10 @@ mod tests {
     fn gpu_reads_of_the_back_buffer_take_its_depth_clears_to_software() {
         // A fill of the depth alone has dest 0, the front buffer here, and
         // goes with the colour buffer fbzMode selects: the back buffer,
-        // whose rows are hot, so it is drawn in software with it.
+        // whose rows are hot, so it is drawn in software with it. No list
+        // serves the reads that made them hot (`replay`).
         let (mut v, gpu_only) = hot_card();
+        v.replay_off();
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
         v.lfb_read(100 << 9 | 5);
         write(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);

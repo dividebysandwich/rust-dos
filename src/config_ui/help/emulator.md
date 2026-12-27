@@ -9,10 +9,21 @@ How fast the emulated processor runs, in instructions per millisecond.
   Games that don't draw full frames (mostly early games from the 1980s)
   run at 3000 cycles. Such games can be forced to a higher cycle value 
   by typing **auto 10000**.
-  While they load from their disks, they get all the speed there is.
+  While they load from their disks, they get all the speed there is, up
+  to 200000 for DOS games that need no DOS extender.
   Games for DOS extenders (DOS/4GW) get all the speed there is. 
   Finding the speed takes a few seconds when a game starts.
-- **max**: as fast as your computer allows, for every game.
+- **auto 10000-60000**, typed: a range, for a game whose speeds you
+  know. It runs at the higher speed, or at the most your computer holds
+  under it, and never below the lower one. DOS games that need no DOS
+  extender get no more than 200000 of it.
+- **max**: as fast as your computer allows. DOS games that need no DOS
+  extender get no more than 200000, unless **CPU core** is **dynamic**:
+  faster, some of them stop with "Runtime error 200". If **auto** was
+  too slow for a game, a range is usually better: it starts at the lower
+  speed at once, and tells you if your computer can't hold that. With a
+  high second number, such as **auto 50000-1000000**, it works much like
+  **max** with a least speed.
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 
@@ -54,9 +65,8 @@ Shown only while the CPU speed is auto.
 
 What runs the games' code:
 
-- **auto**: the interpreter for plain DOS games, the fast dynamic
-  recompiler once a game switches to protected mode (DOS/4GW games such
-  as Doom or Descent). Best for everything.
+- **auto**: the fast dynamic recompiler, or the interpreter where the
+  recompiler can't run. Best for everything.
 - **dynamic**: always the recompiler.
 - **normal**: always the interpreter.
 
@@ -599,6 +609,10 @@ the picture while a button bound to the wheel is held.
 - **F2** saves it into the profile, keeping the file's other lines. The
   game playing uses it at once.
 
+A game can play with a mapping from the almanac, if you said yes to it.
+This then opens on that one: **F2** makes it yours, with your changes.
+Clear every row and press **F2** to be rid of it.
+
 In the libretro core, RetroArch's Controls menu decides which of your
 pad's buttons is which RetroPad button; this maps those to the PC.
 
@@ -823,16 +837,18 @@ the current locations.
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
-under the box above the first DOS prompt names it. Only the version number
-is fetched; nothing about you or your games is sent. **Off** skips the
-check. Press **F2** to save in the base configuration before starting a
+under the box above the first DOS prompt names it. The request has your
+Rust-DOS's version and the time, and nothing about your games. None goes
+out before you have agreed once: Rust-DOS asks at its first start. **Off**
+skips the check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
 # Almanac lookups {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
-checksums, and nothing else. If the almanac has settings that differ from
+checksums, and nothing else, and only once you have agreed: Rust-DOS asks
+before the first lookup. If the almanac has settings that differ from
 yours, Rust-DOS asks whether to use them.
 
 **ask before using its settings** is the default. **use its settings
@@ -856,6 +872,9 @@ memory, sound cards and the like, never drives, commands or paths. Some,
 such as the memory size, take effect the next time Rust-DOS starts. Press
 **F2** to save this setting.
 
+The question can offer a player's gamepad mapping too. A game with a
+mapping of your own keeps yours.
+
 # The Almanac {#almanac}
 
 almanac.rust-dos.com collects players' reports on how games run in
@@ -871,7 +890,8 @@ program and installer, the game's profile gets them as its `[launch]` at
 once, unless it says how the game starts already: the next start installs
 the game if it isn't there, and starts it. **Enter** on another game puts
 that game's in place of a `[launch]` that the almanac gave, while the
-comment line in it that says so stays.
+comment line in it that says so stays. A player's gamepad mapping goes into
+the game's profile at once too, unless it has one of your own.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the
@@ -880,6 +900,15 @@ on the game. A game the almanac doesn't have yet is added by the name
 typed. The program's name and checksums go with the report, so others
 with the same version find it. The year and publisher fill in what the
 almanac doesn't know of the game, and the notes show with your report.
+
+If you mapped the gamepad's buttons for the game, the *Gamepad* row says
+whether the mapping is sent. **Left** and **Right** change that, and
+**Enter** shows its lines. The almanac shows them, with your words, to
+everybody. A mapping that may have come with the game isn't sent unless you
+turn it on.
+
+If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
+it. Turn it on only if you played the game at both speeds.
 
 While a game launched from its profile plays, the year, publisher and
 notes come from the profile and are kept in it, and the profile's UUID

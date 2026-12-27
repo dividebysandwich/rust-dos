@@ -2,7 +2,7 @@
 //! the recompiler side by side (tests/dyndiff), which must agree after
 //! every batch: code that rewrites the block it is in, faults in the
 //! middle of a block, interrupt shadows, the timer deadline, a full code
-//! memory, and `core=auto`'s switching.
+//! memory, and `core=auto` in real mode.
 
 use crate::dyndiff;
 use crate::pmrig;
@@ -2752,80 +2752,39 @@ fn a_full_code_memory_starts_over() {
 }
 
 #[test]
-fn auto_uses_the_recompiler_from_protected_mode_until_the_program_ends() {
+fn the_shell_starts_over_in_real_mode_after_a_protected_mode_program() {
     let mut rig = Rig::new();
-    rig.cpu.core = CoreMode::Auto;
-    assert!(!rig.cpu.dynamic_active(), "real mode starts on the interpreter");
-    rig.load(CODE, &asm32(CODE, |a| {
-        a.xor(eax, eax)?;
-        a.mov(ecx, 1000u32)?;
-        let mut top = a.create_label();
-        a.set_label(&mut top)?;
-        a.inc(eax)?;
-        a.dec(ecx)?;
-        a.jnz(top)?;
-        a.hlt()
-    }));
+    rig.load(CODE, &asm32(CODE, |a| a.hlt()));
     rig.enter_pm();
-    assert_eq!(rig.cpu.dynamic_active(), AVAILABLE, "on the recompiler once in protected mode");
-    rig.run_batched_to_halt();
-    assert_eq!(rig.cpu.eax(), 1000);
-    if AVAILABLE {
-        assert!(rig.cpu.dynrec.stats().runs > 0);
-    }
-    // The program ends: back to the shell, on the interpreter.
+    assert!(rig.cpu.pm_latched);
     rig.cpu.load_shell();
-    assert!(!rig.cpu.dynamic_active());
+    assert!(!rig.cpu.pm_latched, "`cycles` treats what runs next as a real-mode program");
 }
 
 #[test]
-fn auto_uses_the_recompiler_in_big_real_mode_a_program_before_set_up() {
-    // A program switches to protected mode, where the rig loads the data
-    // segments with 4 GB limits, switches back to real mode, which keeps
-    // them ("big real mode"), and ends. The next program runs in real
-    // mode with those limits without switching itself, as Ultima VII's
-    // U7.EXE does after MAINMENU.EXE, and reads and writes above 1 MB
-    // through DS = 0: it runs on the recompiler too.
-    const PM16: u32 = 0x8000;
+fn auto_runs_real_mode_programs_on_the_recompiler() {
     const REAL: u32 = 0x9000;
-    let mut rig = Rig::new();
-    rig.cpu.core = CoreMode::Auto;
-    rig.load(CODE, &asm32(CODE, |a| {
-        a.db(&[0xEA])?;
-        a.dd(&[PM16])?;
-        a.dw(&[CODE16])
-    }));
-    rig.load(PM16, &asm16(PM16, |a| {
-        a.mov(eax, cr0)?;
-        a.and(eax, 0xFFFF_FFFEu32 as i32)?;
-        a.mov(cr0, eax)?;
-        a.db(&[0xEA])?;
-        a.dw(&[0, (REAL >> 4) as u16])
-    }));
-    rig.load(REAL, &asm16(0, |a| a.hlt()));
-    rig.enter_pm();
-    rig.run_batched_to_halt();
-    assert!(!rig.cpu.pe(), "back in real mode");
-    // The program ends (`Cpu::restore_context`), and the limits stay.
-    rig.cpu.pm_latched = false;
-    assert_eq!(rig.cpu.dynamic_active(), AVAILABLE, "big real mode runs on the recompiler");
-    rig.load(REAL + 0x100, &asm16(0x100, |a| {
-        let mut top = a.create_label();
-        a.xor(ax, ax)?;
-        a.mov(ds, ax)?;
-        a.mov(ebx, 0x20_0000u32)?;
-        a.mov(cx, 1000)?;
-        a.set_label(&mut top)?;
-        a.add(word_ptr(ebx), cx)?;
-        a.loop_(top)?;
-        a.hlt()
-    }));
-    rig.cpu.set_ip(0x100);
-    rig.run_batched_to_halt();
-    assert_eq!(rig.cpu.bus.read_16(0x20_0000), (500_500 % 65_536) as u16);
-    if AVAILABLE {
-        assert!(rig.cpu.dynrec.stats().runs > 0, "{:?}", rig.cpu.dynrec.stats());
-    }
+    let run = |core| {
+        let mut rig = Rig::new();
+        rig.cpu.core = core;
+        rig.load(REAL, &asm16(0, |a| {
+            let mut top = a.create_label();
+            a.xor(ax, ax)?;
+            a.mov(cx, 1000)?;
+            a.set_label(&mut top)?;
+            a.add(ax, cx)?;
+            a.loop_(top)?;
+            a.hlt()
+        }));
+        rig.cpu.set_cs((REAL >> 4) as u16);
+        rig.cpu.set_ip(0);
+        assert!(!rig.cpu.pe());
+        rig.run_batched_to_halt();
+        assert_eq!(rig.cpu.ax(), (500_500 % 65_536) as u16);
+        rig.cpu.dynrec.stats().executed
+    };
+    assert_eq!(run(CoreMode::Normal), 0);
+    assert_eq!(run(CoreMode::Auto) > 0, rust_dos::dynrec::usable());
 }
 
 #[test]
@@ -7536,9 +7495,232 @@ fn fpu_stores_and_compares_of_80_bit_values_round_once_on_both_cores() {
     assert_eq!(b.read32(at(k((0x3FFF, 0x8000_017F_FFFF_FFFF)), 0) + 8), 0x3F80_0001);
     // Just under 2, chopped to a double: 1.9999999999999998.
     assert_eq!(read64(&b, at(k((0x3FFF, 0xFFFF_FFFF_FFFF_FFFF)), 3) + 12), 0x3FFF_FFFF_FFFF_FFFF);
+    // Above a double's range: infinity to nearest and up, chopped the
+    // largest double.
+    let largest = k((0x7FFE, 0xFFFF_FFFF_FFFF_FFFF));
+    assert_eq!(read64(&b, at(largest, 0) + 12), f64::INFINITY.to_bits());
+    assert_eq!(read64(&b, at(largest, 2) + 12), f64::INFINITY.to_bits());
+    assert_eq!(read64(&b, at(largest, 3) + 12), f64::MAX.to_bits());
     // Just over 2.5 and 0.5, to nearest: 3 and 1, not ties going even.
     assert_eq!(b.read32(at(k((0x4000, 0xA000_0000_0000_0001)), 0)), 3);
     assert_eq!(b.read32(at(k((0x3FFE, 0x8000_0000_0000_0001)), 0)), 1);
+}
+
+/// Numbers a double doesn't hold as normal ones, as 80 bits: sign and
+/// exponent, significand, and what FST m64 makes of them. The double is
+/// the bits it has chopped, whether rounding to nearest gives the next
+/// one, and whether it holds the number.
+const TINY: [(u16, u64, u64, bool, bool); 13] = [
+    (0x0001, 0x8000_0000_0000_0000, 0, false, false), // 2^-16382
+    (0x8001, 0x8000_0000_0000_0001, 0, false, false),
+    (0x8001, 0x8000_0000_0000_0000, 0, false, false),
+    (0x0000, 0x0000_0000_0000_0800, 0, false, false), // denormals
+    (0x8000, 0x0000_0000_0000_0001, 0, false, false),
+    (0x0000, 0x8000_0000_0000_0000, 0, false, false), // pseudo-denormals
+    (0x0000, 0xC000_0000_0000_0000, 0, false, false),
+    (0x3BCC, 0x8000_0000_0000_0000, 0, false, false), // half the least double
+    (0xBBCD, 0xC000_0000_0000_0000, 1, true, false),  // 1.5 of them
+    (0x3BEF, 0xAAAA_AAAA_AAAA_A800, 0x5_5555_5555, false, false),
+    (0x3C00, 0xFFFF_FFFF_FFFF_F800, 0x000F_FFFF_FFFF_FFFF, true, false),
+    (0xBBCD, 0x8000_0000_0000_0000, 1, false, true), // the least double
+    (0x3C01, 0x8000_0000_0000_0000, 0x0010_0000_0000_0000, false, true),
+];
+
+/// What an x87 stores of `TINY`'s number `k` and compares it as, under
+/// rounding control `rc`: FISTP to a word, a dword and a qword, FSTP to a
+/// single and a double, FRNDINT's result as a dword, C3, C2 and C0 of FTST,
+/// FCOM with the double 0, FICOM with the word 0, and FCOM and FUCOM with
+/// 2^-16382, what FIST and FST store, which don't pop (a word, a dword, a
+/// single and a double), and ZF, PF and CF of FCOMI with 2^-16382.
+fn tiny_results(k: usize, rc: u32) -> [u64; 16] {
+    let (se, man, chopped, nearest_up, exact) = TINY[k];
+    let negative = se >> 15 != 0;
+    let up = rc == if negative { 1 } else { 2 };
+    let int = |mask: u64| if !up { 0 } else if negative { mask } else { 1 };
+    let sign = negative as u64;
+    let double = chopped + (!exact && if rc == 0 { nearest_up } else { up }) as u64;
+    let with_zero = if negative { 0x0100 } else { 0 };
+    // (2^-16382 has the significand of a denormal's exponent too.)
+    let with_least = match ((se & 0x7FFF).max(1), man).cmp(&(1, 1 << 63)) {
+        _ if negative => 0x0100,
+        std::cmp::Ordering::Less => 0x0100,
+        std::cmp::Ordering::Equal => 0x4000,
+        std::cmp::Ordering::Greater => 0,
+    };
+    let (word, dword, qword) = (int(0xFFFF), int(0xFFFF_FFFF), int(u64::MAX));
+    let (single, double) = (sign << 31 | up as u64, sign << 63 | double);
+    [
+        word, dword, qword, single, double, dword, with_zero, with_zero, with_zero, with_least,
+        with_least, word, dword, single, double, with_least >> 8,
+    ]
+}
+
+#[test]
+fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() {
+    // Their doubles are 0 or denormals, so rounding up or down, a single
+    // or a double from those lost the 1 (or the -1) and the compares with
+    // 0 called them equal.
+    let (input, output, zero) = (DATA, DATA + 0x8000, DATA + 0x7FF0);
+    let n = TINY.len() as u32 * 4;
+    let (mut a, mut b) = twins(|rig| {
+        // (FCOMI is a P6's.)
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumII;
+        for (k, (se, man, ..)) in TINY.iter().enumerate() {
+            for rc in 0..4u32 {
+                let at = input + 16 * (4 * k as u32 + rc);
+                rig.write32(at, *man as u32);
+                rig.write32(at + 4, (man >> 32) as u32);
+                rig.write32(at + 8, *se as u32);
+                rig.write32(at + 12, 0x037F | rc << 10);
+            }
+        }
+        for at in 0..4 {
+            rig.write32(zero + 4 * at, 0);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(esi, input)?;
+            a.mov(edi, output)?;
+            a.mov(ecx, n)?;
+            a.set_label(&mut again)?;
+            a.fldcw(word_ptr(esi + 12))?;
+            a.fld(tword_ptr(input))?;
+            a.fld(tword_ptr(esi))?;
+            a.fld(st0)?;
+            a.fistp(word_ptr(edi))?;
+            a.fld(st0)?;
+            a.fistp(dword_ptr(edi + 8))?;
+            a.fld(st0)?;
+            a.fistp(qword_ptr(edi + 16))?;
+            a.fld(st0)?;
+            a.fstp(dword_ptr(edi + 24))?;
+            a.fld(st0)?;
+            a.fstp(qword_ptr(edi + 32))?;
+            a.fld(st0)?;
+            a.frndint()?;
+            a.fistp(dword_ptr(edi + 40))?;
+            a.ftst()?;
+            a.fnstsw(word_ptr(edi + 48))?;
+            a.fcom(qword_ptr(zero))?;
+            a.fnstsw(word_ptr(edi + 56))?;
+            a.ficom(word_ptr(zero))?;
+            a.fnstsw(word_ptr(edi + 64))?;
+            a.fcom_2(st0, st1)?;
+            a.fnstsw(word_ptr(edi + 72))?;
+            a.fucom(st0, st1)?;
+            a.fnstsw(word_ptr(edi + 80))?;
+            a.fist(word_ptr(edi + 88))?;
+            a.fist(dword_ptr(edi + 96))?;
+            a.fst(dword_ptr(edi + 104))?;
+            a.fst(qword_ptr(edi + 112))?;
+            a.fcomi(st0, st1)?;
+            a.lahf()?;
+            a.mov(byte_ptr(edi + 120), ah)?;
+            a.fcompp()?;
+            a.add(esi, 16)?;
+            a.add(edi, 128)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    for (core, rig) in [("interpreter", &a), ("recompiler", &b)] {
+        for i in 0..n {
+            let (k, rc) = (i as usize / 4, i % 4);
+            let mut got = [0; 16];
+            for (j, got) in got.iter_mut().enumerate() {
+                let at = output + 128 * i + 8 * j as u32;
+                *got = rig.read32(at) as u64 | (rig.read32(at + 4) as u64) << 32;
+                if (6..11).contains(&j) {
+                    *got &= 0x4500;
+                } else if j == 15 {
+                    *got &= 0x45;
+                }
+            }
+            assert_eq!(got, tiny_results(k, rc), "{core}, {:X?}, RC {rc}", TINY[k]);
+        }
+    }
+}
+
+/// The host's own x87, on a 64-bit x86 host, gives `tiny_results`: they
+/// are what a real FPU does (first run on an AMD Ryzen 7 7700X).
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn tiny_results_are_the_hosts_fpus() {
+    let bytes = |se: u16, man: u64| {
+        let mut b = [0u8; 10];
+        b[..8].copy_from_slice(&man.to_le_bytes());
+        b[8..].copy_from_slice(&se.to_le_bytes());
+        b
+    };
+    let least = bytes(TINY[0].0, TINY[0].1);
+    for (k, (se, man, ..)) in TINY.iter().enumerate() {
+        for rc in 0..4u32 {
+            let (value, control) = (bytes(*se, *man), 0x037F | (rc as u16) << 10);
+            let (mut saved, mut got) = (0u16, [0u64; 16]);
+            // SAFETY: the x87 stack is empty before it. The two numbers
+            // are pushed and popped again, each store is within `got`,
+            // and the control word is put back.
+            unsafe {
+                std::arch::asm!(
+                    "fnstcw word ptr [{saved}]",
+                    "fldcw word ptr [{control}]",
+                    "fld tbyte ptr [{least}]",
+                    "fld tbyte ptr [{value}]",
+                    "fld st(0)",
+                    "fistp word ptr [{got}]",
+                    "fld st(0)",
+                    "fistp dword ptr [{got} + 8]",
+                    "fld st(0)",
+                    "fistp qword ptr [{got} + 16]",
+                    "fld st(0)",
+                    "fstp dword ptr [{got} + 24]",
+                    "fld st(0)",
+                    "fstp qword ptr [{got} + 32]",
+                    "fld st(0)",
+                    "frndint",
+                    "fistp dword ptr [{got} + 40]",
+                    "ftst",
+                    "fnstsw word ptr [{got} + 48]",
+                    "fcom qword ptr [{zero}]",
+                    "fnstsw word ptr [{got} + 56]",
+                    "ficom word ptr [{zero}]",
+                    "fnstsw word ptr [{got} + 64]",
+                    "fcom st(1)",
+                    "fnstsw word ptr [{got} + 72]",
+                    "fucom st(1)",
+                    "fnstsw word ptr [{got} + 80]",
+                    "fist word ptr [{got} + 88]",
+                    "fist dword ptr [{got} + 96]",
+                    "fst dword ptr [{got} + 104]",
+                    "fst qword ptr [{got} + 112]",
+                    "fcomi st, st(1)",
+                    "lahf",
+                    "xchg al, ah",
+                    "mov byte ptr [{got} + 120], al",
+                    "fcompp",
+                    "fnclex",
+                    "fldcw word ptr [{saved}]",
+                    saved = in(reg) &mut saved,
+                    control = in(reg) &control,
+                    least = in(reg) &least,
+                    value = in(reg) &value,
+                    zero = in(reg) &0u64,
+                    got = in(reg) got.as_mut_ptr(),
+                    out("ax") _,
+                    out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
+                    out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _,
+                )
+            }
+            for flags in &mut got[6..11] {
+                *flags &= 0x4500;
+            }
+            got[15] &= 0x45;
+            assert_eq!(got, tiny_results(k, rc), "{:X?}, RC {rc}", TINY[k]);
+        }
+    }
 }
 
 #[test]
@@ -8993,6 +9175,235 @@ fn fpu_code_runs_under_every_stack_top() {
         // translation for its first.
         assert!(stats.exits[16] > 0, "{:?}", stats);
     }
+}
+
+#[test]
+fn fpu_code_runs_under_every_rounding() {
+    // A function of x87 sums and stores for each control word, always
+    // called with that one, so that it can stay translated for it (ARM64).
+    // Another is called with all of them in turn. In each, an FLDCW in the
+    // middle chops, as compilers' conversions to integers do, and one way
+    // to the last stores goes through it again.
+    const CONTROLS: [u32; 8] =
+        [0x027F, 0x007F, 0x037F, 0x0E7F, 0x0C7F, 0x067F, 0x0A7F, 0x0F7F];
+    let (input, output) = (DATA, DATA + 0x1000);
+    let (control, chop) = (input + 0x100, input + 0x104);
+    let (mut a, mut b) = twins(|rig| {
+        // Sums and products that no single and no double holds.
+        for (i, v) in [1.0 / 3.0, -2.8, 1e-9, 1e5 + 0.1].into_iter().enumerate() {
+            let bits = f64::to_bits(v);
+            rig.write32(input + 8 * i as u32, bits as u32);
+            rig.write32(input + 8 * i as u32 + 4, (bits >> 32) as u32);
+        }
+        rig.write32(chop, 0x0E7F);
+        let function = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let mut one = a.create_label();
+            a.fld(qword_ptr(input))?;
+            a.fadd(qword_ptr(input + 8))?;
+            a.fst(dword_ptr(edi))?;
+            a.fld(qword_ptr(input + 24))?;
+            a.fadd_2(st1, st0)?;
+            a.fist(dword_ptr(edi + 4))?;
+            a.fmul(qword_ptr(input + 16))?;
+            a.fstp(dword_ptr(edi + 8))?;
+            a.fst(qword_ptr(edi + 16))?;
+            a.fldcw(word_ptr(chop))?;
+            a.fist(dword_ptr(edi + 12))?;
+            a.fadd(qword_ptr(input + 16))?;
+            a.fst(dword_ptr(edi + 24))?;
+            a.fldcw(word_ptr(control))?;
+            a.fadd(qword_ptr(input + 16))?;
+            a.fst(dword_ptr(edi + 28))?;
+            a.test(ebx, 1)?;
+            a.jz(one)?;
+            a.fldcw(word_ptr(chop))?;
+            a.set_label(&mut one)?;
+            a.fsub(qword_ptr(input))?;
+            a.fst(dword_ptr(edi + 32))?;
+            a.fistp(dword_ptr(edi + 36))?;
+            a.ret()
+        };
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut own: Vec<_> = CONTROLS.iter().map(|_| a.create_label()).collect();
+            let (mut all, mut next) = (a.create_label(), a.create_label());
+            a.mov(edi, output)?;
+            a.xor(ebx, ebx)?;
+            a.set_label(&mut next)?;
+            for (&own, &word) in own.iter().zip(&CONTROLS) {
+                for f in [own, all] {
+                    a.fninit()?;
+                    a.mov(dword_ptr(control), word)?;
+                    a.fldcw(word_ptr(control))?;
+                    a.call(f)?;
+                    a.add(edi, 64)?;
+                }
+            }
+            a.inc(ebx)?;
+            a.cmp(ebx, 4)?;
+            a.jb(next)?;
+            a.hlt()?;
+            for f in own.iter_mut().chain([&mut all]) {
+                a.set_label(f)?;
+                function(a)?;
+            }
+            Ok(())
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 4);
+    // 1/3 - 2.8 as a single, to nearest and chopped.
+    let single = |i: u32| b.read32(output + 128 * i);
+    assert_ne!(single(0), single(3));
+    if AVAILABLE && cfg!(target_arch = "aarch64") {
+        // `EXIT_TOP`, for the function called with all of them.
+        assert!(stats.exits[16] > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn a_block_run_once_under_a_rare_rounding_keeps_its_inline_sums() {
+    // A function of sums at 53 bits to nearest, called once under another
+    // control word, which is only a value in memory: whether sums have
+    // inline code for that one (24 bits) or not (rounding up), the
+    // function's code is the same, with those for 53 bits.
+    let (input, output, control) = (DATA, DATA + 0x1000, DATA + 0x100);
+    let code_bytes = |other: u32| {
+        let (mut a, mut b) = twins(|rig| {
+            let bits = f64::to_bits(1.0 / 3.0);
+            rig.write32(input, bits as u32);
+            rig.write32(input + 4, (bits >> 32) as u32);
+            for i in 0..16 {
+                rig.write32(control + 4 * i, if i == 5 { other } else { 0x027F });
+            }
+            rig.load(CODE, &asm32(CODE, |a| {
+                let (mut sums, mut next) = (a.create_label(), a.create_label());
+                a.fninit()?;
+                a.xor(ebx, ebx)?;
+                a.set_label(&mut next)?;
+                a.fldcw(word_ptr(control + ebx * 4))?;
+                a.call(sums)?;
+                a.inc(ebx)?;
+                a.cmp(ebx, 16)?;
+                a.jb(next)?;
+                a.hlt()?;
+                a.set_label(&mut sums)?;
+                a.fld1()?;
+                for _ in 0..4 {
+                    a.fadd(qword_ptr(input))?;
+                }
+                a.fstp(dword_ptr(output + ebx * 4))?;
+                a.ret()
+            }));
+        });
+        let stats = run_both(&mut a, &mut b);
+        if AVAILABLE && cfg!(target_arch = "aarch64") {
+            // `EXIT_TOP`: it was translated again.
+            assert_eq!(stats.exits[16], 1, "{:?}", stats);
+        }
+        stats.code_bytes
+    };
+    assert_eq!(code_bytes(0x0A7F), code_bytes(0x007F));
+}
+
+#[test]
+fn a_handler_that_changes_the_rounding_in_a_block_is_seen_after_it() {
+    // Blocks that know their control word (ARM64), in which an FNINIT and an
+    // FLDENV, which run in their handlers, change it: what comes after them
+    // rounds as they say.
+    let (input, output) = (DATA, DATA + 0x1000);
+    let (control, image) = (input + 0x100, input + 0x200);
+    let (mut a, mut b) = twins(|rig| {
+        // Sums that no double holds, and one whose integer depends on it.
+        for (i, v) in [1.0 / 3.0, -2.8, 1e5 + 0.4].into_iter().enumerate() {
+            let bits = f64::to_bits(v);
+            rig.write32(input + 8 * i as u32, bits as u32);
+            rig.write32(input + 8 * i as u32 + 4, (bits >> 32) as u32);
+        }
+        rig.write32(control, 0x0E7F);
+        rig.write32(control + 4, 0x027F);
+        rig.load(CODE, &asm32(CODE, |a| {
+            let (mut init, mut env, mut next) =
+                (a.create_label(), a.create_label(), a.create_label());
+            a.mov(edi, output)?;
+            a.mov(ecx, 8u32)?;
+            a.set_label(&mut next)?;
+            // Chopped at 53 bits, then to nearest at 64.
+            a.fninit()?;
+            a.fldcw(word_ptr(control))?;
+            a.fld(qword_ptr(input))?;
+            a.call(init)?;
+            // To nearest, then chopped, with the same registers in use.
+            a.fninit()?;
+            a.fldcw(word_ptr(control + 4))?;
+            a.fld(qword_ptr(input + 16))?;
+            a.fnstenv(ptr(image))?;
+            a.mov(word_ptr(image), 0x0E7Fu32)?;
+            a.call(env)?;
+            a.add(edi, 64)?;
+            a.dec(ecx)?;
+            a.jnz(next)?;
+            a.hlt()?;
+            a.set_label(&mut init)?;
+            a.fadd(qword_ptr(input + 8))?;
+            a.fst(dword_ptr(edi))?;
+            a.fstp(qword_ptr(edi + 8))?;
+            a.fninit()?;
+            a.fld(qword_ptr(input))?;
+            a.fadd(qword_ptr(input + 8))?;
+            a.fst(dword_ptr(edi + 4))?;
+            a.fstp(tword_ptr(edi + 16))?;
+            a.ret()?;
+            a.set_label(&mut env)?;
+            a.fadd(qword_ptr(input))?;
+            a.fst(dword_ptr(edi + 32))?;
+            a.fist(dword_ptr(edi + 36))?;
+            a.fldenv(ptr(image))?;
+            a.fst(dword_ptr(edi + 40))?;
+            a.fist(dword_ptr(edi + 44))?;
+            a.fadd(qword_ptr(input + 8))?;
+            a.fstp(qword_ptr(edi + 48))?;
+            a.ret()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    // 1/3 - 2.8 as a single, and 100000.73 as a single and an integer, are
+    // others chopped than to nearest.
+    for (one, other) in [(0, 4), (32, 40), (36, 44)] {
+        assert_ne!(b.read32(output + one), b.read32(output + other));
+    }
+}
+
+#[test]
+fn addresses_with_large_displacements_are_the_interpreters() {
+    // A displacement that fits an ADD's immediate, its negative, and larger
+    // ones either way, behind a base, a scaled index and both, with sums
+    // that wrap, in 32-bit and 16-bit addresses.
+    let (mut a, mut b) = twins(|rig| {
+        for i in 0..0x4000 {
+            rig.write32(DATA + 4 * i, 0x9E37_79B9u32.wrapping_mul(i + 1));
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut next = a.create_label();
+            a.mov(ebx, DATA + 0x8000)?;
+            a.mov(ecx, 40u32)?;
+            a.xor(eax, eax)?;
+            a.set_label(&mut next)?;
+            for disp in [0, 0x7C, -0x80, 0xFFC, -0xFFC, 0x1000, -0x1000, 0x5678, -0x5678] {
+                a.add(eax, dword_ptr(ebx + disp))?;
+                a.xor(eax, dword_ptr(ebx + ecx * 4 + disp))?;
+                a.lea(edx, dword_ptr(ecx * 8 + disp))?;
+                a.add(eax, edx)?;
+                a.lea(esi, dword_ptr(ebx + eax * 2 + disp))?;
+                a.xor(eax, esi)?;
+                a.lea(edx, word_ptr(bx + si + disp))?;
+                a.add(eax, edx)?;
+            }
+            a.dec(ecx)?;
+            a.jnz(next)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
 }
 
 #[test]

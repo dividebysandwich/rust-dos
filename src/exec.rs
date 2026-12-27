@@ -199,10 +199,9 @@ pub fn run_batch(cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool) -> StopReaso
     let mut fetch = Fetch::new(cpu);
     // Copies of the loop: the one without the per-instruction hook doesn't
     // test for it on every instruction, and the interpreter's doesn't look
-    // for translated code. A program that switches to protected mode
-    // during the batch (`core=auto`) goes on the recompiler in the next.
-    // The copies for a running profile note each interpreted instruction
-    // (`profile::WORD`); the others have no trace of the profiler.
+    // for translated code. The copies for a running profile note each
+    // interpreted instruction (`profile::WORD`); the others have no trace
+    // of the profiler.
     let dynamic = cpu.dynamic_active() && !(hot && hook.per_instruction());
     let reason = match (hot, dynamic, cpu.bus.profile.is_some()) {
         (false, false, false) => run::<false, false, false>(cpu, &mut fetch, hook),
@@ -339,7 +338,6 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             && !cpu.irq_shadow
             && !cpu.get_cpu_flag(CpuFlags::TF)
             && !cpu.code_breakpoints()
-            && cpu.dynamic_active()
         {
             dynamic::<HOT, PROF>(cpu, fetch, hook, false)
         } else if !HOT && !DYN {
@@ -953,20 +951,18 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         }
         None => {}
     }
-    let mut data = Vec::new();
+    let disk = &mut cpu.bus.disk;
     // A file another program made since a read that lacked it keeps what
     // it has (`look_again`).
     if *append {
-        cpu.bus.disk.look_again();
+        disk.look_again();
     }
-    if *append && let Some(file) = cpu.bus.disk.file_data(path) {
-        data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
-        if data.last() == Some(&0x1A) {
-            data.pop();
-        }
-    }
-    data.extend_from_slice(captured);
-    if cpu.bus.disk.write_whole_file(path, &data, None).is_err() {
+    let written = if *append && disk.exists(path) {
+        disk.append_to_file(path, captured)
+    } else {
+        disk.write_whole_file(path, captured, None)
+    };
+    if written.is_err() {
         crate::video::print_string(cpu, "File creation error\r\n");
     }
 }

@@ -1013,9 +1013,11 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   `build: {"commit", "commit_short", "dirty"}`: the git commit the program
   was built from, and `dirty: true` when a tracked file differed from it.
   `version` stays the same between releases, so record `build` to tell
-  which source a session ran. All three are null when the program was
-  built outside a git checkout (a crate tarball, a copied tree, no git).
-  `rust-dos --version` prints the same commit.
+  which source a session ran. A build from a source archive (`git
+  archive`, GitHub's source downloads) has the commit the archive was
+  made from, and `dirty` is null, since nothing shows whether a file was
+  changed. All three are null when the program was built from a copied
+  tree or without git. `rust-dos --version` prints the same commit.
 - **Quit:** `POST /api/control/quit` turns the emulator off. The journal
   ends with `shutdown`, which long polls and streams get before the
   connection closes, and the process exits with code 0.
@@ -2171,22 +2173,26 @@ costs and misses:
   images, levels and cube faces, decoded for those),
   `texture_converts` (images of textures filled from a surface the
   GPU has, with nothing read back), `clears` and `blits` done on the
-  GPU, `presents` (frames the window showed from the GPU's surface),
-  `overlay_rows` (the rows of those frames given to compare with the
-  machine's picture for what is drawn over it, of which the
+  GPU, `presents` (frames the window drew from the GPU's surface; one
+  that shows the picture and what is over it as they were isn't
+  drawn), `overlay_rows` (the rows of those frames given to compare
+  with the machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
-  `programs` compiled and `failed_programs`,
+  `programs` compiled, `failed_programs` and `compile_ms` (the host time
+  they took, while the program stood still),
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
-  and has a vertex outside the depth range) and `texture_lookups`
-  (one for each stage that samples a texture, in each run), the
-  `surfaces` and `textures` it holds, the `framebuffers` it keeps for
-  its draws, clears and read-backs, `framebuffers_made` (each asked
-  once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end),
-  `target_changes` (a GPU that draws in tiles stores and loads the
-  whole picture at each) and `reads` (of the GPU's pixels).
+  and has a vertex outside the depth range), `texture_lookups` (one
+  for each stage that samples a texture, in each run) and
+  `texture_scans` (times it went through all its textures for those
+  over a surface the GPU drew into), the `surfaces` and `textures` it
+  holds, the `framebuffers` it keeps for its draws, clears and
+  read-backs, `framebuffers_made` (each asked once whether it is
+  complete), `flushes` (runs of the card's commands whose work went to
+  the GPU at the run's end), `target_changes` (a GPU that draws in tiles
+  stores and loads the whole picture at each) and `reads` (of the GPU's
+  pixels).
 - `counts`' `gles`: null on desktop OpenGL. On OpenGL ES, whether the
   driver has depth clamp and clip distances (`clamp_and_clip`), border
   colours (`border`) and anisotropic filtering (`anisotropic`), and what
@@ -2325,8 +2331,30 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   OpenGL can't give back what it drew (`no_link` below). Elsewhere it
   counts the shaders with a mode's registers compiled in: `there` is how
   many there are, `compiling` how many another thread has yet to finish,
-  and `compiled` how many it has tried since the renderer was set up,
-  those the driver refused included.
+  `compiled` how many it has tried since the renderer was set up, those
+  the driver refused included, and `loaded` how many came finished from
+  an earlier run (`src/render/saved.rs`). `waited_ms` is the time the
+  drawing waited for them in the libretro core, which has no other thread
+  for it.
+- **A few pixels read in a frame:** `pixel_reads` counts the reads of a
+  few pixels that didn't wait for OpenGL (`served`), as software drew just
+  those pixels from the frame's triangles (`src/voodoo/replay.rs`), and
+  the reads it couldn't serve, by why (`read_back`): `many` reads in one
+  frame, no `list` since a frame's first fill, one too `long`, drawing
+  into other `buffers`, or done by the `software` rasterizer, something
+  `other` than triangles and fills drew into the buffers, a
+  `texture` was written since a triangle drew with it, the read is of
+  another `place` than pixels in one row of a colour buffer, or the
+  `depth` or `colour` from before the frame matters. A screenshot or a
+  saved state in the middle of a frame reads the picture back, so the next
+  such read gets OpenGL's pixels, a step or two apart. With
+  `RUST_DOS_CHECK_PIXEL_READS=1` each such read asks OpenGL as well, and
+  `checked` has the `reads`, how many of them `differ`, and by how much at
+  most (`most`, in steps of a colour channel). It also has the reads of
+  the same pixels `again` in one frame, and for how many of those only one
+  of the two says that they changed (`answers_differ`). With
+  `RUST_DOS_CHECK_PIXEL_READS=log` the log has each read's values.
+  `RUST_DOS_PIXEL_READS=0` reads all of them back.
 - **Drawn twice:** `software_jobs` counts the triangles and fills given
   to the software rasterizer though OpenGL draws them too, by why:
   `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`

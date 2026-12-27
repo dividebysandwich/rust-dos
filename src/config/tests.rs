@@ -3102,14 +3102,17 @@ fn a_configuration_in_the_current_folder_keeps_to_it() {
     let drive = found.left_out.iter().find(|note| note.contains("drive E")).unwrap();
     assert!(drive.contains("--config rust-dos.conf"), "{drive}");
     assert_eq!(told(&found), 1, "{:?}", found.warnings);
+    assert!(found.foreign);
 
     let cli = Some(Path::new(FILE_NAME));
     let named = load(cli, &game, None, default.clone(), None).unwrap();
+    assert!(named.foreign && named.kept_to.is_none());
     assert_eq!(named.drives.len(), 2);
     assert_eq!(named.left_out.len(), 1, "{:?}", named.left_out);
     assert_eq!(told(&named), 1, "{:?}", named.warnings);
 
     let own = load(None, &game, Some(&game), default, None).unwrap();
+    assert!(!own.foreign);
     assert_eq!(own.drives.len(), 2);
     assert!(own.left_out.is_empty(), "{:?}", own.left_out);
     assert_eq!(told(&own), 0, "{:?}", own.warnings);

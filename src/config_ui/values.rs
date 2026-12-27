@@ -625,7 +625,7 @@ impl Item {
             Cycles => {
                 let current = match s.cycles {
                     CpuSpeed::Max => CYCLES_MAX,
-                    CpuSpeed::Auto(_) => CYCLES_AUTO,
+                    CpuSpeed::Auto(_) | CpuSpeed::Range(_) => CYCLES_AUTO,
                     CpuSpeed::Fixed(n) => n,
                 };
                 // At the end, auto keeps its real-mode speed.

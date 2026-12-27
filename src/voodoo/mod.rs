@@ -82,6 +82,7 @@ pub mod overlay;
 pub mod raster;
 pub mod register;
 pub mod regs;
+mod replay;
 pub mod setup;
 pub mod tables;
 pub mod texture;
@@ -773,6 +774,11 @@ pub struct Voodoo {
     /// the debugger.
     gpu_too: gpu::DrawnToo,
     gpu_writes_ahead: Cell<u64>,
+    /// The triangles and fills left to the renderer, kept for a program
+    /// that reads a few pixels in the middle of its frames (`replay`), and
+    /// whether any are.
+    replay: RefCell<replay::Replay>,
+    replaying: Cell<bool>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
@@ -909,6 +915,8 @@ impl Voodoo {
             gpu_only: Cell::new(0),
             gpu_too: gpu::DrawnToo::default(),
             gpu_writes_ahead: Cell::new(0),
+            replay: RefCell::default(),
+            replaying: Cell::new(false),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
@@ -2510,6 +2518,8 @@ impl Voodoo {
                 self.set_gpu_link(None);
             }
             *self.mirror.get_mut() = on.then(|| Box::new(mirror::Mirror::new()));
+            // `Mirror::others`, which the list goes by, starts over.
+            self.replay_lose("other");
             self.release_backlog();
             self.update_tiles();
             // A renderer starting over has none of the picture.
@@ -2696,22 +2706,31 @@ impl Voodoo {
             tmu.note_written(start, end);
         }
         // With no layout yet, the next snapshot reads the memory.
-        let Some(key) = mirror.layout().copied() else {
+        let Some(pixels_wide) = mirror.layout().map(|key| key.width) else {
             return;
         };
         let ram = &self.fbi.ram;
         let word = |at: usize| if at < ram.len() { ram.get(at) } else { 0 };
         let by_word = |mirror: &mut mirror::Mirror| {
-            for at in start / 2..end.div_ceil(2) {
-                if let Some((dest, x, y)) = key.locate(at) {
-                    mirror.pixel(dest, x, y, word(at as usize), key.width);
-                }
+            let (mut at, end) = (start / 2, end.div_ceil(2));
+            while at < end {
+                let Some((dest, x, y, run)) = mirror.row_at(at) else {
+                    at += 1;
+                    continue;
+                };
+                let words = at..(at + run).min(end);
+                at = words.end;
+                let values = words.map(|at| word(at as usize));
+                mirror.pixel_run(dest, (x, y), values, pixels_wide);
             }
         };
         if end.saturating_sub(start) <= 16 {
             by_word(mirror);
             return;
         }
+        let Some(key) = mirror.layout().copied() else {
+            return;
+        };
         // The rows the bytes may touch, or the words themselves if they
         // are fewer: a tiled buffer's rows come in bands of 32, which a
         // burst into one tile would push whole.
@@ -2861,6 +2880,7 @@ impl Voodoo {
         v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
         v["gpu_programs"] = self.gpu.borrow().programs();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
+        v["pixel_reads"] = self.replay.borrow().describe();
         v
     }
 }

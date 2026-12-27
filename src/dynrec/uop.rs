@@ -65,7 +65,9 @@ pub enum Precise {
     /// To a double, where the control word rounds other than to nearest.
     Directed,
     /// To an integer, where the double in x is one or halfway between two
-    /// (or is 2^52 or more, or not finite).
+    /// (or is 2^52 or more, or not finite). A double of 0 needs no handler:
+    /// rounding to nearest or chopping makes 0 of the 80 bits too, and
+    /// `Uop::FToInt` calls the handlers' code for the other roundings.
     Int(X),
 }
 
@@ -90,6 +92,27 @@ pub enum VSrc {
     /// The `size` bytes (8 or 16) at handle m, which is RAM's
     /// (`BailUnlessRam`).
     Mem { m: T, size: u8 },
+}
+
+/// Whether the code generators have inline code for sums under a control
+/// word with the upper byte `rounding`: 24 or 53 bits, to nearest or toward
+/// zero (their `fpu_sum`).
+pub fn has_inline_sums(rounding: u8) -> bool {
+    matches!(rounding & 0xF, 0 | 2 | 0xC | 0xE)
+}
+
+/// Whether what `uop` does depends on the FPU's precision or rounding, so
+/// that a block's code is shorter where it knows them
+/// (`BlockData::fpu_rounding`).
+pub fn rounds(uop: &Uop) -> bool {
+    matches!(
+        uop,
+        Uop::FAddSt { .. }
+            | Uop::FAddValue { .. }
+            | Uop::FToSingle { .. }
+            | Uop::FToInt { .. }
+            | Uop::FBailPrecise { when: Precise::Directed, .. }
+    )
 }
 
 /// The FPU registers known to hold a double and no more after `uop` ran in
@@ -707,8 +730,10 @@ pub enum Uop {
     /// t = dword `part` (0 or 1) of ST(0)'s 80 bits, or (2) its sign and
     /// exponent, as `FpuRegs::get` makes them.
     FToX80 { t: T, part: u8 },
-    /// t = x as a word or dword (`size` 2 or 4), rounded as the control
-    /// word says (`fpu::data::to_int`).
+    /// t = the word or dword (`size` 2 or 4) FIST stores of ST(0), whose
+    /// double x holds (`data::st0_int_bits`): x converted where the
+    /// control word rounds to nearest or chops and the value fits, else
+    /// through the handlers' code.
     FToInt { t: T, x: X, size: u8 },
     /// lo and hi = the low and high dwords of the qword FISTP stores of
     /// ST(0), whose double x holds (`data::st0_int_bits`): x converted

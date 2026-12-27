@@ -58,8 +58,9 @@ pub const EXIT_ENV: u32 = 14;
 /// (`far_goes_on`): the engine goes on in the block for them where it can
 /// find it without the execution loop's fetch.
 pub const EXIT_FAR_ENV: u32 = 15;
-/// The FPU's stack top isn't the one the block was translated for
-/// (`BlockData::fpu_top`): nothing ran.
+/// The FPU's stack top, or its precision and rounding, aren't those the
+/// block was translated for (`BlockData::fpu_top`, `fpu_rounding`):
+/// nothing ran.
 pub const EXIT_TOP: u32 = 16;
 /// With EXIT_FAULT, EXIT_GP0, EXIT_DE, EXIT_SMC and EXIT_WATCHED: the
 /// guest's arithmetic flags are in the context's `flags`, not yet in the
@@ -1076,7 +1077,6 @@ fn call_goes_on(cpu: &Cpu, ctx: &JitCtx) -> bool {
         && !cpu.irq_shadow
         && !cpu.get_cpu_flag(crate::cpu::CpuFlags::TF)
         && !cpu.code_breakpoints()
-        && cpu.dynamic_active()
 }
 
 /// `jit_far_ret`'s result where the instruction's handler runs it.
@@ -1790,9 +1790,12 @@ jit_fn! {
 
 jit_fn! {
     /// `Uop::FToInt`, for what the code's own conversion doesn't cover:
-    /// rounding up or down, and values that don't fit.
-    fn jit_fpu_to_int(cpu: *mut Cpu, ctx: *mut JitCtx, size: u32, value: f64) -> u32 {
-        fpu_helper(cpu, ctx, |cpu| crate::instructions::fpu::data::to_int(cpu, value, size as u8))
+    /// rounding up or down (which makes 1 or -1 of a number so small that
+    /// its double is 0), and values that don't fit.
+    fn jit_fpu_to_int(cpu: *mut Cpu, ctx: *mut JitCtx, size: u32) -> u32 {
+        fpu_helper(cpu, ctx, |cpu| {
+            crate::instructions::fpu::data::st0_int_bits(cpu, size as u8) as u32
+        })
     }
 }
 

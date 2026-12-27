@@ -97,6 +97,7 @@ fn toadforce(c: &mut Criterion, gl: &Rc<glow::Context>) {
         rects: std::slice::from_ref(&all),
         value: 0x1234,
         mask: 0xFFFF_FFFF,
+        beside: None,
     };
     assert_eq!(
         host.clear(&clear, &memory, &Pages::default()),

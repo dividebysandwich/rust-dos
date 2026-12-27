@@ -96,6 +96,12 @@ impl HostSlot {
         host.as_ref().map_or((1, 1), ToadForceGl::scale)
     }
 
+    /// The state of the pixels in the renderer's copy of `surface`
+    /// (`ToadForceGl::version`). None without a renderer or a copy.
+    pub fn version(&self, surface: &Surface) -> Option<u64> {
+        self.host.borrow().as_ref()?.version(surface)
+    }
+
     /// The picture of `surface` from the renderer's copy, with what
     /// `screen` has over `base` (`ToadForceGl::composite`). None without
     /// a renderer or a copy.
@@ -130,6 +136,11 @@ impl Host for HostLink {
             Some(host) => host.declines(state),
             None => Some(Decline::NoHost),
         }
+    }
+
+    fn draws(&self, state: &DrawState) -> bool {
+        let host = self.0.borrow();
+        host.as_ref().is_some_and(|host| host.draws(state))
     }
 
     fn transforms(&self, state: &DrawState) -> bool {

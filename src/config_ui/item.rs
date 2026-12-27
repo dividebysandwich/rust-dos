@@ -997,6 +997,7 @@ impl Item {
                 CpuSpeed::Fixed(n) => format!("{} per ms", n),
                 CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "auto".to_string(),
                 CpuSpeed::Auto(n) => format!("auto (at least {})", n),
+                CpuSpeed::Range(r) => format!("auto ({} to {})", r.minimum(), r.ideal()),
             },
             AutoFps => match s.auto_fps {
                 None => "auto (display refresh)".to_string(),
@@ -1004,7 +1005,7 @@ impl Item {
             },
             AutoBusyOs => if s.auto_busy_os { "on" } else { "off" }.to_string(),
             Core => match s.core {
-                CoreMode::Auto => "auto (recomp. in prot. mode)",
+                CoreMode::Auto => "auto (recompiler)",
                 CoreMode::Dynamic => "dynamic recompiler",
                 CoreMode::Normal => "normal (interpreter)",
             }
