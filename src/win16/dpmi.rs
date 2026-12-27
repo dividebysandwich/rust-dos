@@ -574,9 +574,9 @@ fn release_block(cpu: &mut Cpu, base: u32) {
 /// Function 0503h: the memory block `handle` gets room for `size` bytes.
 /// As on Windows 98 SE (fixtures/probe-dpmi-resize), a block stays where it
 /// is while its pages are enough, and one made smaller keeps them all. One
-/// that needs more moves to a new block, which gets what it held, before the
-/// old one goes: its address and handle change. None, with the block as it
-/// was, for no bytes, no such block or not enough memory. The heap of
+/// that needs more moves: its address and handle change. Its pages move
+/// with it, so only the ones it gets more take memory. None, with the block
+/// as it was, for no bytes, no such block or not enough memory. The heap of
 /// Chessmaster 4000 Turbo's 32-bit engine, a WATCOM Win386 program, grows
 /// with it.
 fn resize_block(cpu: &mut Cpu, handle: u32, size: u32) -> Option<u32> {
@@ -596,15 +596,32 @@ fn resize_block(cpu: &mut Cpu, handle: u32, size: u32) -> Option<u32> {
     if size <= held {
         return Some(handle);
     }
-    let base = alloc_block(cpu, size)?;
-    super::with_win16(cpu, pid, |p, bus| {
-        let mut page = [0; PAGE as usize];
-        for at in (0..held).step_by(PAGE as usize) {
-            p.memory.read(bus, handle + at, &mut page)?;
-            p.memory.write(bus, base + at, &page)?;
+    let len = size.checked_next_multiple_of(PAGE)?;
+    let base = super::with_win16(cpu, pid, |p, bus| {
+        let m = &mut p.memory;
+        let base = m.reserve(None, len, PRIVATE, SHARED)?;
+        if m.commit(bus, base + held, len - held, USER | WRITABLE).is_none() {
+            m.release_region(bus, base);
+            return None;
         }
-        Some(())
-    });
+        for at in (0..held).step_by(PAGE as usize) {
+            // A page table may need a page too. The old block has its
+            // entries still, so without one the new ones only go.
+            let entry = m.entry(bus, handle + at).unwrap_or(0);
+            if m.set_entry(bus, base + at, entry).is_none() {
+                for done in (0..at).step_by(PAGE as usize) {
+                    m.take_entry(bus, base + done);
+                }
+                m.release_region(bus, base);
+                return None;
+            }
+        }
+        for at in (0..held).step_by(PAGE as usize) {
+            m.take_entry(bus, handle + at);
+        }
+        Some(base)
+    })
+    .flatten()?;
     release_block(cpu, handle);
     cpu.bus.win32.win16.dpmi_blocks[i] = base;
     Some(base)
