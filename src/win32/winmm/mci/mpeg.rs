@@ -63,7 +63,10 @@ pub struct Invalid;
 
 /// Whether `d` has a start code at `i`.
 fn code_at(d: &[u8], i: usize) -> Option<u8> {
-    (d.get(i..i + 3)? == [0, 0, 1]).then(|| d[i + 3])
+    match *d.get(i..i + 4)? {
+        [0, 0, 1, code] => Some(code),
+        _ => None,
+    }
 }
 
 /// The next start code from `i`, and where it is.
