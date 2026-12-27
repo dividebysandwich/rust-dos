@@ -823,8 +823,9 @@ impl Core {
         // The frontend refused the OpenGL the core asked for as the
         // content was loaded.
         if self.opengl && !crate::gl::granted() {
-            no_opengl(bus, Card::ToadForce, self.m.settings.toadforce_renderer());
-            no_opengl(bus, Card::Voodoo, self.m.settings.voodoo_renderer());
+            let way_out = Some(crate::gl::REFUSED);
+            no_opengl(bus, Card::ToadForce, self.m.settings.toadforce_renderer(), way_out);
+            no_opengl(bus, Card::Voodoo, self.m.settings.voodoo_renderer(), way_out);
         }
         // The GPU draws a ToadForce's triangles where the frontend has
         // OpenGL, and shows its picture from its own copy unless

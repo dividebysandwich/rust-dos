@@ -32,6 +32,13 @@ thread_local! {
     static SCREEN: RefCell<Option<Screen>> = const { RefCell::new(None) };
 }
 
+/// What the player can do when the frontend refuses every context, with
+/// the names RetroArch's menu has. RetroArch with another video driver
+/// refuses them where it isn't allowed to switch to its own OpenGL driver
+/// (`driver_switch_enable`), and also where the device has no OpenGL.
+pub const REFUSED: &str = "If this device has OpenGL, turn on \
+    Settings > Core > Allow Cores to Switch the Video Driver";
+
 /// Ask the frontend for an OpenGL 3.2 core context, a compatibility one
 /// (of 3.0 or later, as the shaders need), or an OpenGL ES 3.0 one, which
 /// is what RetroArch has on Android: whether it has one to give.

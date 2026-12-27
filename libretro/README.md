@@ -370,18 +370,21 @@ program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
-OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
-is loaded; without such a driver, or with **3D renderer** set to Software,
-the software renderer draws the card. A message says so where **3D
-renderer** is OpenGL and there is no such driver. With OpenGL ES,
-antialiasing takes the pixels' resolved colours where a draw blends, as on a
-desktop driver without `GL_ARB_sample_shading`. A Voodoo3 or Banshee
-(`machine=svga_voodoo3` or `svga_banshee`) is drawn the same way, the core
-option **3dfx Voodoo** aside: the renderer composes its whole desktop, with
-the video overlay and the hardware cursor, and does the card's 2D operations
-on the GPU, as in the program's window. Save states and the settings window
-work as with the software renderer; while the settings window or the
-performance overlay is open, the card's picture is the software one.
+OpenGL ES 3 as RetroArch has on Android. With another driver, such as
+`vulkan`, RetroArch switches to one of them for the core where **Allow Cores
+to Switch the Video Driver** is on, under **Settings > Core**. The renderer
+is picked when content is loaded; without such a driver, or with **3D
+renderer** set to Software, the software renderer draws the card. A message
+says so, and names that setting, where **3D renderer** is OpenGL and there
+is no such driver. With OpenGL ES, antialiasing takes the pixels' resolved
+colours where a draw blends, as on a desktop driver without
+`GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
+`svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
+aside: the renderer composes its whole desktop, with the video overlay and
+the hardware cursor, and does the card's 2D operations on the GPU, as in the
+program's window. Save states and the settings window work as with the
+software renderer; while the settings window or the performance overlay is
+open, the card's picture is the software one.
 
 Each mode of the card that a game draws with gets a shader of its own,
 which a slow graphics chip draws faster. The game can pause for a moment
