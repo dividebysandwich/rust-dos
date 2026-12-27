@@ -227,6 +227,25 @@ impl AutoApply {
         Some(question)
     }
 
+    /// Have the prompt wait with the programs it starts, if they are to be
+    /// looked up, and return whether they are. Also before the first frame:
+    /// that one can run `[autoexec]` up to the game. Nothing is sent here:
+    /// `program_waits` and `game_waits` look for the player's agreement as
+    /// they send a request.
+    pub(crate) fn arm(&self, host: &mut MainHost) -> bool {
+        let programs = host.settings.almanac.is_on()
+            && host.game.is_none()
+            && self.applied.is_none()
+            && asks_here(host);
+        host.cpu.almanac.auto = programs
+            && host.look_up.is_none()
+            && self
+                .asking
+                .as_ref()
+                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        programs
+    }
+
     /// Every frame: ask about a program or a game that waits, take the
     /// answer, and put the settings back after the program. Returns what to
     /// tell the user over the picture. `asks`: the window shows the
@@ -244,16 +263,7 @@ impl AutoApply {
             host.saved.almanac = None;
         }
         self.name_program(host);
-        let programs = host.settings.almanac.is_on()
-            && host.game.is_none()
-            && self.applied.is_none()
-            && asks_here(host);
-        host.cpu.almanac.auto = programs
-            && host.look_up.is_none()
-            && self
-                .asking
-                .as_ref()
-                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)));
+        let programs = self.arm(host);
         // What waits, waits on while the player is asked whether it may be
         // looked up.
         if host.consent.asking {

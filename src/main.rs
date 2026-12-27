@@ -1011,6 +1011,8 @@ fn main() -> Result<ExitCode, String> {
     cpu.bus.monitor_noise.enabled = settings.monitor_effects.sound();
     power_on(&mut power, &mut cpu.bus, settings.monitor_effects);
 
+    lookups.arm(&mut host!());
+
     // Main Loop
     'running: loop {
         // The game in the window's title.
