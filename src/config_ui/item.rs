@@ -639,8 +639,10 @@ impl Item {
     pub(super) fn available(self, frontend: Frontend) -> bool {
         match self {
             Item::Scale | Item::Fullscreen | Item::Vrr => frontend.window,
-            // The libretro core's ports have their own devices.
-            Item::PadMode | Item::PadMouse => frontend.window,
+            // The browser's gamepads are joysticks only.
+            Item::PadMode => frontend.osk,
+            // The libretro core has an option for it.
+            Item::PadMouse => frontend.window,
             // The window's OpenGL draws the scene.
             Item::VrMode
             | Item::VrScene
