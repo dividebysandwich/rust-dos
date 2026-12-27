@@ -312,7 +312,15 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
         // interpreter, which raises their debug exceptions. (IRET,
         // which can set TF, ends translated blocks, and POPF stops one
         // where it sets TF.)
-        let watching = !HOT && cpu.bus.observe.watching();
+        let mut watching = !HOT && cpu.bus.observe.watching();
+        // On the way to the head of a loop to look at, an interrupt's
+        // handler for one, the program runs translated.
+        let ahead = if DYN && watching && translates(cpu) {
+            cpu.bus.observe.head_ahead((cpu.cs(), cpu.eip(), cpu.pe()), cpu.bus.clock.icount)
+        } else {
+            None
+        };
+        watching &= ahead.is_none();
         if !HOT && watching != cpu.bus.observe.in_watch() {
             // The host time this takes is kept apart (`Observe::watch_from`).
             let run = cpu.bus.clock.run_count();
@@ -335,13 +343,8 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 continue;
             }
             instruction::<false, false, PROF>(cpu, fetch, hook)
-        } else if DYN
-            && !cpu.irq_shadow
-            && !cpu.get_cpu_flag(CpuFlags::TF)
-            && !cpu.code_breakpoints()
-            && cpu.dynamic_active()
-        {
-            dynamic::<HOT, PROF>(cpu, fetch, hook, false)
+        } else if DYN && (ahead.is_some() || translates(cpu)) {
+            dynamic::<HOT, PROF>(cpu, fetch, hook, Blocks { single: false, ahead })
         } else if !HOT && !DYN {
             instruction::<HOT, true, PROF>(cpu, fetch, hook)
         } else {
@@ -417,8 +420,8 @@ impl Cpu {
             && !self.get_cpu_flag(CpuFlags::TF)
             && !self.code_breakpoints();
         match (translated, self.bus.profile.is_some()) {
-            (true, false) => dynamic::<false, false>(self, &mut fetch, &mut NoHook, true),
-            (true, true) => dynamic::<false, true>(self, &mut fetch, &mut NoHook, true),
+            (true, false) => dynamic::<false, false>(self, &mut fetch, &mut NoHook, Blocks::SINGLE),
+            (true, true) => dynamic::<false, true>(self, &mut fetch, &mut NoHook, Blocks::SINGLE),
             (false, false) => instruction::<false, false, false>(self, &mut fetch, &mut NoHook),
             (false, true) => instruction::<false, false, true>(self, &mut fetch, &mut NoHook),
         };
@@ -1249,7 +1252,7 @@ fn dynamic<const HOT: bool, const PROF: bool>(
     cpu: &mut Cpu,
     fetch: &mut Fetch,
     hook: &mut dyn ExecHook,
-    single: bool,
+    Blocks { single, ahead }: Blocks,
 ) -> Option<StopReason> {
     let at = fetch_location(cpu, fetch)?;
     if HOT && hook.before_exec(cpu, at.phys_ip, fetch.ram) {
@@ -1270,11 +1273,19 @@ fn dynamic<const HOT: bool, const PROF: bool>(
     }
     // What the code window depends on, before the blocks run.
     let window = (cpu.tlb.epoch, cpu.cpl, cpu.bus.a20_mask());
-    match fetch.dynrec.run(cpu, &at, single) {
+    let run = match ahead {
+        Some(head) => fetch.dynrec.run_ahead(cpu, &at, head),
+        None => fetch.dynrec.run(cpu, &at, single),
+    };
+    match run {
         // No block runs here (or none fits before the timer event, which
         // the interpreter then runs up to): the interpreter goes on through
         // the simple instructions after this one, as on its own.
-        Run::Interpret if !single => execute_at::<false, true, PROF>(cpu, fetch, hook, at),
+        // (On the way to a loop's head the loop looks before each
+        // instruction.)
+        Run::Interpret if !single && ahead.is_none() => {
+            execute_at::<false, true, PROF>(cpu, fetch, hook, at)
+        }
         Run::Interpret => execute_at::<false, false, PROF>(cpu, fetch, hook, at),
         Run::Ran { page } => {
             fetch.window.moved(page, window);
@@ -1290,6 +1301,30 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         }
         Run::Panic(payload) => std::panic::resume_unwind(payload),
     }
+}
+
+/// Whether the next instruction can run in translated code, as far as the
+/// CPU's state goes.
+#[inline(always)]
+fn translates(cpu: &Cpu) -> bool {
+    !cpu.irq_shadow
+        && !cpu.get_cpu_flag(CpuFlags::TF)
+        && !cpu.code_breakpoints()
+        && cpu.dynamic_active()
+}
+
+/// How `dynamic` runs translated blocks.
+#[derive(Clone, Copy)]
+struct Blocks {
+    /// One instruction each.
+    single: bool,
+    /// On the way to a loop's head (`Observe::head_ahead`): a block or a
+    /// few at a time, none with the head in it.
+    ahead: Option<Option<u32>>,
+}
+
+impl Blocks {
+    const SINGLE: Self = Self { single: true, ahead: None };
 }
 
 /// Whether the instruction `locate` found at `at` is in the last 15 bytes

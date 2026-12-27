@@ -391,6 +391,21 @@ impl DynState {
     /// `single`, blocks hold one instruction (`Cpu::step`).
     #[cfg(dynrec)]
     pub(crate) fn run(&mut self, cpu: &mut Cpu, at: &At, single: bool) -> Run {
+        self.run_to(cpu, at, single, None)
+    }
+
+    /// `run`, coming back after a block or a few, for a program on its way
+    /// to a loop's head that the idle skip waits for
+    /// (`Observe::head_ahead`): `head` is the head's EIP, where it is in
+    /// this segment. A block that has the head's instruction in it is left
+    /// to the interpreter.
+    #[cfg(dynrec)]
+    pub(crate) fn run_ahead(&mut self, cpu: &mut Cpu, at: &At, head: Option<u32>) -> Run {
+        self.run_to(cpu, at, false, Some(head))
+    }
+
+    #[cfg(dynrec)]
+    fn run_to(&mut self, cpu: &mut Cpu, at: &At, single: bool, ahead: Option<Option<u32>>) -> Run {
         if self.engine.is_none() {
             if self.unavailable {
                 return Run::Interpret;
@@ -408,13 +423,19 @@ impl DynState {
         // The translated code counts its instructions as it returns, as
         // the interpreter counts each.
         let before = cpu.executed;
-        let run = engine.run(cpu, at, single, &mut self.stats);
+        let run = engine.run(cpu, at, single, ahead, &mut self.stats);
+        cpu.bus.clock.release_stop();
         self.stats.executed += cpu.executed.wrapping_sub(before);
         run
     }
 
     #[cfg(not(dynrec))]
     pub(crate) fn run(&mut self, _cpu: &mut Cpu, _at: &At, _single: bool) -> Run {
+        Run::Interpret
+    }
+
+    #[cfg(not(dynrec))]
+    pub(crate) fn run_ahead(&mut self, _cpu: &mut Cpu, _at: &At, _head: Option<u32>) -> Run {
         Run::Interpret
     }
 }
@@ -569,6 +590,12 @@ mod engine {
         mode: u32,
         flushes: u64,
     }
+
+    /// The instructions `DynState::run_ahead` runs at most before it comes
+    /// back, unless the first block has more, in a segment without the
+    /// loop's head: as many as cost little to run of a loop that could be
+    /// skipped.
+    const AHEAD_RUN: u64 = 256;
 
     /// The blocks that start in a physical page (`Engine::starts`), by
     /// where they start and their index, in that order, and the most bytes
@@ -1151,7 +1178,14 @@ mod engine {
             stats.live_blocks -= 1;
         }
 
-        pub fn run(&mut self, cpu: &mut Cpu, at: &At, single: bool, stats: &mut DynStats) -> Run {
+        pub fn run(
+            &mut self,
+            cpu: &mut Cpu,
+            at: &At,
+            single: bool,
+            ahead: Option<Option<u32>>,
+            stats: &mut DynStats,
+        ) -> Run {
             if cpu.model != self.model || cpu.bus.ram().len() as u32 != self.ram_len {
                 // The handlers were chosen for the other model, or the code
                 // for another size of RAM.
@@ -1168,6 +1202,21 @@ mod engine {
                 && (p.eip, p.mode, p.flushes) == (at.eip, mode, stats.flushes)
             {
                 self.link_guarded(p, index, cpu, at);
+            }
+            if let Some(head) = ahead {
+                // SAFETY: owned by the block, which is live.
+                let data = unsafe { self.blocks[index as usize].as_ref().unwrap().data.as_ref() };
+                if head.is_some_and(|head| head.wrapping_sub(data.eip) < data.len) {
+                    return Run::Interpret;
+                }
+                // The blocks check their count against the deadline as they
+                // are entered, so those linked after this one that would go
+                // past it come back. A block that fits all the same, as
+                // this one left early, may pass the head: the loop is met
+                // at its next pass then. So it is where an interrupt's
+                // handler in another segment returns to the loop.
+                let count = data.count() as u64;
+                cpu.bus.clock.stop_after(if head.is_some() { count } else { count.max(AHEAD_RUN) });
             }
 
             // A block that stops before its first instruction (the timer

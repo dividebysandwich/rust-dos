@@ -166,6 +166,73 @@ fn a_dos_input_status_poll_is_skipped() {
     assert!(stats.proofs > 0 && stats.skipped > 0, "{:?}", stats);
 }
 
+/// A program waits for the ticks its timer interrupt's handler counts, a
+/// handler that runs some 6000 instructions each time, as one that plays
+/// music does. The idle skip waits from the event for the CPU to come back
+/// to the loop: the handler runs in translated code meanwhile. With
+/// `apart`, the handler runs in another segment than the loop.
+fn a_handler_runs_translated(test: &str, apart: bool) {
+    let code = assemble(|a| {
+        let [mut handler, mut work, mut wait] = std::array::from_fn(|_| a.create_label());
+        // The handler's segment is one paragraph up, for the same bytes.
+        a.lea(dx, ptr(handler))?;
+        a.mov(ax, cs)?;
+        if apart {
+            a.sub(dx, 0x10)?;
+            a.inc(ax)?;
+        }
+        a.cli()?;
+        a.xor(bx, bx)?;
+        a.mov(es, bx)?;
+        a.mov(word_ptr(0x20).es(), dx)?;
+        a.mov(word_ptr(0x22).es(), ax)?;
+        a.sti()?;
+        a.set_label(&mut wait)?;
+        a.cmp(word_ptr(DATA), 0x7000)?;
+        a.jne(wait)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)?;
+        a.set_label(&mut handler)?;
+        a.push(ax)?;
+        a.push(cx)?;
+        a.push(ds)?;
+        a.mov(cx, 0)?;
+        a.mov(ds, cx)?;
+        a.mov(cx, 2000)?;
+        a.set_label(&mut work)?;
+        a.add(ax, cx)?;
+        a.rol(ax, 1)?;
+        a.loop_(work)?;
+        a.pop(ds)?;
+        a.inc(word_ptr(DATA))?;
+        a.mov(al, 0x20)?;
+        a.out(0x20, al)?;
+        a.pop(cx)?;
+        a.pop(ax)?;
+        a.iret()
+    });
+    let mut a = machine(test, "a", &code, CoreMode::Normal, false);
+    let mut b = machine(test, "b", &code, CoreMode::Dynamic, true);
+    lockstep(&mut a, &mut b, BATCHES, 100_000, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+    let stats = b.bus.observe.stats;
+    assert!(stats.skipped > a.executed / 2, "the wait is skipped: {stats:?}");
+    if !rust_dos::dynrec::AVAILABLE {
+        return;
+    }
+    let interpreted = b.executed - b.dynrec.stats().executed;
+    assert!(interpreted < b.executed / 4, "{interpreted} of {} interpreted: {stats:?}", b.executed);
+}
+
+#[test]
+fn an_interrupt_handler_runs_translated_on_the_way_to_the_loop() {
+    a_handler_runs_translated("handler", false);
+}
+
+#[test]
+fn an_interrupt_handler_in_another_segment_runs_translated_on_the_way_to_the_loop() {
+    a_handler_runs_translated("handler_apart", true);
+}
+
 #[test]
 fn a_load_ends_what_was_armed_before_it() {
     // A head armed or a proof running when an older state is loaded

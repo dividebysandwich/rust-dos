@@ -170,6 +170,9 @@ pub struct Clock {
     /// (`waited`). Only differences between two points count, so a save
     /// state leaves it out.
     pub handed_over: u64,
+    /// The deadline, while `deadline` stops translated code earlier
+    /// (`stop_after`).
+    held: Option<u64>,
     batch_end: u64,
     cycles_per_ms: u32,
     /// The fraction of an instruction count, in 1/65536ths, that the
@@ -222,6 +225,7 @@ impl Clock {
             offloaded: 0,
             disk_wait: 0,
             handed_over: 0,
+            held: None,
             batch_end: u64::MAX,
             cycles_per_ms: cycles_per_ms.clamp(MIN_CYCLES, MAX_CYCLES),
             video_frac: 0,
@@ -365,6 +369,39 @@ impl Clock {
     pub fn schedule(&mut self, next_event: Option<u64>) {
         let event = next_event.map_or(u64::MAX, |t| self.icount_at(t));
         self.deadline = event.min(self.batch_end);
+        self.held = None;
+    }
+
+    /// Have translated code come back to the execution loop once `n`
+    /// instructions ran, until `release_stop`. Nothing is due then, so
+    /// whatever the program could notice goes by `due`.
+    pub fn stop_after(&mut self, n: u64) {
+        let stop = self.icount + n;
+        if stop < self.deadline {
+            self.held = Some(std::mem::replace(&mut self.deadline, stop));
+        }
+    }
+
+    /// The end of `stop_after`. If the timer events were scheduled anew
+    /// meanwhile, the deadline is theirs.
+    pub fn release_stop(&mut self) {
+        if let Some(deadline) = self.held.take() {
+            self.deadline = deadline;
+        }
+    }
+
+    /// Bring the deadline forward to instruction count `at`, if it is
+    /// later: for a service or a device with something to do then.
+    pub fn due_by(&mut self, at: u64) {
+        self.deadline = self.deadline.min(at);
+        if let Some(due) = &mut self.held {
+            *due = at.min(*due);
+        }
+    }
+
+    /// The deadline, whether or not `stop_after` put a stop before it.
+    pub fn due(&self) -> u64 {
+        self.held.unwrap_or(self.deadline)
     }
 
     /// Let `ns` nanoseconds of emulated time pass without executing
@@ -410,7 +447,7 @@ impl Clock {
     /// Fast-forward to the deadline, for a CPU that is waiting for an
     /// interrupt. Returns the number of instructions skipped.
     pub fn skip_to_deadline(&mut self) -> u64 {
-        let target = self.deadline.min(self.batch_end);
+        let target = self.due().min(self.batch_end);
         let skipped = target.saturating_sub(self.icount);
         self.icount += skipped;
         self.idle += skipped;
@@ -2566,7 +2603,7 @@ crate::state_fields!(PitPort {
     latched,
     status
 });
-crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, video_frac });
+crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, held, video_frac });
 crate::state_fields!(Tsc { base, icount, hz });
 
 #[cfg(test)]
