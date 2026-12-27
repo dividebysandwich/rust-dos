@@ -665,10 +665,12 @@ const LIFTED_KEEPS: f64 = 0.97;
 /// time it is lifted again after that takes twice as long.
 const BACK_AFTER: u32 = 20;
 /// The windows in time that show that a step up under a lifted minimum
-/// holds, and the most between two that failed: two minutes.
+/// holds, those after which a speed that held before comes back, and the
+/// most between two steps that failed: five minutes.
 const CLIMBED: u32 = 4;
+const RETURNS: u32 = 8;
 const CLIMB_STEP: f64 = 1.05;
-const CLIMB_AT_MOST: u32 = 240;
+const CLIMB_AT_MOST: u32 = 600;
 /// The windows of play with the minimum lifted that show whether the game
 /// runs badly: 10 s.
 const BADLY_AFTER: u32 = 20;
@@ -2160,8 +2162,13 @@ struct Minimum {
     steady: u32,
     due: u32,
     retry: u32,
-    /// Whether the last step up hasn't shown yet that it holds.
-    tries: bool,
+    /// The last step's speed, until it has shown that it holds.
+    tries: Option<u32>,
+    /// The speed that the last windows in time were at, how many, and the
+    /// highest that held for `BACK_AFTER`: after a heavy scene the speed
+    /// goes back to that at once.
+    at: (u32, u32),
+    proven: u32,
     /// What the game did under it, until that is looked at.
     lower: Lower,
     /// Whether the player was told.
@@ -2179,7 +2186,9 @@ impl Default for Minimum {
             steady: 0,
             due: BACK_AFTER,
             retry: BACK_AFTER,
-            tries: false,
+            tries: None,
+            at: (0, 0),
+            proven: 0,
             lower: Lower::default(),
             told: false,
         }
@@ -2193,32 +2202,47 @@ impl Minimum {
         }
         self.lifted = Some(floor);
         (self.behind, self.kept) = (0, 0);
-        (self.steady, self.due, self.tries) = (0, self.retry, false);
+        (self.steady, self.due, self.tries) = (0, self.retry, None);
+        (self.at, self.proven) = ((0, 0), 0);
         self.lower = Lower::default();
     }
 
     /// The host fell behind under it.
     fn fell(&mut self) {
-        (self.steady, self.kept) = (0, 0);
-        if std::mem::take(&mut self.tries) {
+        (self.steady, self.kept, self.at) = (0, 0, (0, 0));
+        let tried = self.tries.take();
+        if let Some(target) = tried {
+            if target <= self.proven {
+                self.proven = 0;
+            }
             self.retry = (self.retry * 2).min(CLIMB_AT_MOST);
         }
-        self.due = self.retry;
+        let returns = tried.is_none() && self.proven > 0;
+        self.due = if returns { RETURNS } else { self.retry };
     }
 
-    /// After `windows` in time under it: whether the speed goes a step up.
-    /// The estimate may be under the minimum on a host that holds it, and
-    /// without these a dip of seconds would leave the speed there for good.
-    fn climbs(&mut self, windows: u32) -> bool {
+    /// After `windows` in time at the speed `current` under it: the speed
+    /// to go up to, if it's time for one. The estimate may be under what
+    /// the host holds, also under the minimum, and without these a heavy
+    /// scene of seconds would leave the speed at the estimate for good.
+    fn climbs(&mut self, windows: u32, current: u32) -> Option<u32> {
+        let before = if self.at.0 == current { self.at.1 } else { 0 };
+        self.at = (current, before + windows);
+        if self.at.1 >= BACK_AFTER {
+            self.proven = self.proven.max(current);
+        }
         self.steady += windows;
-        if self.tries && self.steady >= CLIMBED {
-            (self.tries, self.due) = (false, CLIMBED);
+        if self.steady >= CLIMBED
+            && let Some(target) = self.tries.take()
+        {
+            self.due = if target > self.proven { CLIMBED } else { self.retry };
         }
         if self.steady < self.due {
-            return false;
+            return None;
         }
-        (self.steady, self.tries) = (0, true);
-        true
+        self.steady = 0;
+        self.tries = Some(self.proven.max((current as f64 * CLIMB_STEP) as u32));
+        self.tries
     }
 }
 
@@ -4026,8 +4050,10 @@ impl AutoSpeed {
         let limited = self.lagged.is_some_and(|limit| limit.most <= current);
         if late {
             min.fell();
-        } else if under && !limited && min.climbs(windows) {
-            let next = (current as f64 * CLIMB_STEP) as u32;
+        } else if under
+            && !limited
+            && let Some(next) = min.climbs(windows, current)
+        {
             self.start_ran = self.start_ran.max(next.min(range.minimum()));
         }
         if min.kept >= min.wait {
@@ -5343,14 +5369,31 @@ mod tests {
 
     /// Carmageddon II's race on an RG Vita Pro runs at 73,000, and the
     /// estimate reads 62,000 there. Under the minimum, the range still goes
-    /// by what the device holds, and the estimate doesn't lower the speed.
+    /// by what the device holds: it stays near that for ten minutes and
+    /// tries more minutes apart, and a heavy moment of 1.5 s doesn't leave
+    /// it at the estimate.
     #[test]
     fn a_lifted_minimum_goes_on_past_an_estimate_too_low() {
-        let mut auto = ranged(100_000, 200_000);
-        let speeds = play_estimated(&mut auto, 100_000, 73_000, 62_000, 160);
-        assert!(speeds[80..].iter().all(|&s| (64_000..80_000).contains(&s)), "{speeds:?}");
-        let late = speeds[80..].iter().filter(|&&s| s as f64 * KEPT_UP > 73_000.0).count();
-        assert!(late <= 4, "{late}: {speeds:?}");
+        let run = |heavy: bool| {
+            let mut auto = ranged(100_000, 200_000);
+            let (mut speed, mut late) = (100_000, 0);
+            let mut speeds = Vec::new();
+            for i in 0..1200 {
+                let host = if heavy && (150..153).contains(&(i % 200)) { 50_000 } else { 73_000 };
+                let pace = (host as f64 / speed as f64).min(1.0);
+                late += u32::from(i >= 60 && pace < KEPT_UP);
+                let m = Measurement { pace, ..plays(0) };
+                speed = auto.decide(speed, &m, true, 62_000);
+                speeds.push(speed);
+            }
+            (speeds.split_off(60), late)
+        };
+        let (speeds, late) = run(false);
+        assert!(speeds.iter().all(|&s| (69_000..80_000).contains(&s)), "{speeds:?}");
+        assert!(late <= 8, "{late}: {speeds:?}");
+        let (speeds, late) = run(true);
+        let low = speeds.iter().filter(|&&s| s < 69_000).count();
+        assert!(low <= 120 && late <= 30, "{low} {late}: {speeds:?}");
     }
 
     /// The next start begins with the speed under the minimum, and a host
