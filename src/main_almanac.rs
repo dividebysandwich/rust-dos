@@ -9,6 +9,10 @@
 //! once it has ended. What was answered is kept (`Note`), so that the next
 //! start sends no request.
 //!
+//! The almanac's gamepad mapping goes the same way, but is a reason to ask
+//! by itself only while there is a gamepad. One that the profile has of its
+//! own (`[gamepad]`) is never asked about.
+//!
 //! Without an answer the game starts as it would without the almanac, and
 //! the log alone says so.
 
@@ -21,8 +25,9 @@ use crate::config::Settings;
 use crate::config_file::config_warning;
 use crate::config_ui::{AlmanacAnswer, AlmanacQuestion, Host};
 use crate::main_host::MainHost;
-use rust_dos::almanac::{self, Candidate, FileInfo};
+use rust_dos::almanac::{self, Candidate, FileInfo, OwnPad};
 use rust_dos::almanac_note::{self, Answers, Entry, Note, Setting};
+use rust_dos::padmap::{self, PadMapping};
 
 /// How long a start waits for the almanac, and after how long it says so.
 const WAIT: Duration = Duration::from_secs(3);
@@ -76,6 +81,8 @@ struct Offer {
     entry: Entry,
     set: std::collections::BTreeMap<String, String>,
     with: Settings,
+    /// The almanac's gamepad mapping, if the player hasn't taken it before.
+    pad: Option<Vec<(String, String)>>,
 }
 
 pub(crate) struct AutoApply {
@@ -92,6 +99,8 @@ pub(crate) struct AutoApply {
     /// settings was about to start. The settings before it are in
     /// `Saved::almanac`.
     applied: Option<u64>,
+    /// The gamepad mapping that program plays with.
+    pad: Option<PadMapping>,
     /// The game that plays, and the program it ran last.
     playing: Option<(String, Option<String>)>,
     /// What the window is to ask, and whether it does.
@@ -129,7 +138,8 @@ pub(crate) struct LookUp {
 
 /// Whether the start of `launch` is to ask the almanac: with `almanac=ask`,
 /// unless its settings are the ones it was given before, by the almanac, a
-/// package or as known-good ones.
+/// package or as known-good ones. A mapping that waited for a gamepad is
+/// asked about with the almanac's settings too.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     if host.settings.almanac != Setting::Ask || !asks_here(host) {
         return None;
@@ -140,13 +150,15 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         return None;
     }
     let note = Note::of_profile(&launch.text);
-    if note.quiet(today()) || host.has_known_good(launch) {
+    let pad = host.pad_connected;
+    let later = note.pad_waits(pad);
+    if !note.may_ask(today(), host.has_known_good(launch), pad) {
         return None;
     }
     let (own, drives, near, program) = host.prepared(launch)?;
     let package =
         || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
-    if own.almanac != Setting::Ask || note.holds(&own) || package() {
+    if own.almanac != Setting::Ask || note.holds(&own) && !later || package() {
         return None;
     }
     let program = program.or_else(|| note.program.clone())?;
@@ -168,10 +180,17 @@ impl AutoApply {
             failed: false,
             kept: Answers::open(rust_dos::config::user_dir().as_deref()),
             applied: None,
+            pad: None,
             playing: None,
             question: None,
             shown: false,
         }
+    }
+
+    /// The almanac's gamepad mapping for the program from the prompt that
+    /// plays with its settings.
+    pub(crate) fn pad(&self) -> Option<&PadMapping> {
+        self.pad.as_ref().filter(|_| self.applied.is_some())
     }
 
     /// The question to show, once.
@@ -281,20 +300,29 @@ impl AutoApply {
         // What it plays with after an earlier yes.
         let with = asking.note.over(&asking.own);
         let same = almanac_note::changes(&asking.own, &with).is_empty();
+        let same = same && asking.note.holds(&asking.own);
+        // Only settings that are the player's own come with a mapping for
+        // later (`answered`): looking it up leaves none out that they took.
+        let later = asking.note.pad_waits(host.pad_connected);
         let kept = asking
             .note
             .entry
             .clone()
-            .filter(|_| asking.note.own_holds(&asking.own));
-        if asking.note.quiet(today()) || self.declined.contains(&md5) {
+            .filter(|_| !later && (same || asking.note.own_holds(&asking.own)));
+        if asking.note.quiet(today()) && !later || self.declined.contains(&md5) {
             host.cpu.almanac.answer = Some("your own settings".to_string());
-        } else if same && asking.note.holds(&asking.own) {
+        } else if same && !later && asking.note.pad.is_empty() {
             // The player has made them their own.
             host.cpu.almanac.answer = Some("your settings are the almanac's".to_string());
         } else if let Some(entry) = kept {
             // The player said yes before.
             let set = asking.note.set.clone();
-            let offer = Offer { entry, set, with };
+            let offer = Offer {
+                entry,
+                set,
+                with,
+                pad: None,
+            };
             return self.play(host, asking, offer);
         } else if host.own_known_good() {
             host.cpu.almanac.answer = Some("your known-good settings".to_string());
@@ -445,7 +473,19 @@ impl AutoApply {
             Waiting::Program(_) => machine,
             Waiting::Game(_) => with,
         };
+        let mapping = found.mapping().unwrap_or_else(|problem| {
+            host.cpu
+                .bus
+                .log_string(&format!("[ALMANAC] {}: {}", best.name, problem));
+            Vec::new()
+        });
+        let has_own = match &asking.waiting {
+            Waiting::Program(_) => false,
+            Waiting::Game(launch) => OwnPad::of_profile(&launch.text, &launch.dir).is_some(),
+        };
+        let new = !mapping.is_empty() && !has_own && mapping != asking.note.pad;
         let offer = Offer {
+            pad: new.then_some(mapping),
             entry: Entry {
                 slug: best.slug.clone(),
                 version: best.version.as_ref().map(|(id, _)| *id),
@@ -456,19 +496,31 @@ impl AutoApply {
             set: almanac_note::set_by(&usable, &with),
             with,
         };
-        if changes.is_empty() {
+        let apply = asking.own.almanac == Setting::Apply;
+        let new_pad = offer.pad.as_ref().filter(|_| host.pad_connected || apply);
+        if changes.is_empty() && new_pad.is_none() {
             // The game has them already.
-            asking.note.accept(offer.entry, offer.set, &asking.own);
+            if matches!(asking.waiting, Waiting::Program(_)) && !asking.note.pad.is_empty() {
+                return self.play(host, asking, Offer { pad: None, ..offer });
+            }
+            match best.has_settings() {
+                true => asking.note.accept(offer.entry, offer.set, &asking.own),
+                // It has a mapping alone. Its settings are asked for again,
+                // as for a program that the almanac doesn't know.
+                false => asking.note.unknown(today()),
+            }
+            asking.note.pad_later = offer.pad.is_some();
             self.keep(host, &mut asking);
             return self.start(host, asking);
         }
-        if asking.own.almanac == Setting::Apply {
+        if apply {
             return self.play(host, asking, offer);
         }
         self.question = Some(AlmanacQuestion {
             game: offer.entry.game.clone(),
             source: offer.entry.source.clone(),
             changes,
+            pad: offer.pad.as_deref().map(padmap::summary),
             profile: matches!(asking.waiting, Waiting::Game(_)),
         });
         self.shown = false;
@@ -510,11 +562,18 @@ impl AutoApply {
 
     /// What waits plays with the almanac's settings.
     fn play(&mut self, host: &mut MainHost, mut asking: Asking, offer: Offer) -> Option<String> {
+        let what = match offer.set.is_empty() && offer.entry.source == almanac::UNREPORTED {
+            true => "gamepad mapping",
+            false => "settings",
+        };
         let about = format!(
-            "{}'s settings from the almanac ({})",
-            offer.entry.game, offer.entry.source
+            "{}'s {} from the almanac ({})",
+            offer.entry.game, what, offer.entry.source
         );
         asking.note.accept(offer.entry, offer.set, &asking.own);
+        if let Some(pad) = offer.pad {
+            asking.note.pad = pad;
+        }
         if let Waiting::Game(launch) = &mut asking.waiting {
             asking.note.own.clear();
             // The settings and the note go into the profile together.
@@ -534,6 +593,11 @@ impl AutoApply {
             Err(e) => config_warning(host.cpu, &e),
         }
         self.applied = Some(host.cpu.programs_loaded);
+        // The file it was kept in can have been changed since.
+        let pad = &asking.note.pad;
+        self.pad = padmap::check_shared(pad)
+            .ok()
+            .and_then(|()| PadMapping::parse(pad).0);
         host.saved.almanac = Some(almanac::Run::new(asking.own, host.settings.clone()));
         host.cpu.almanac.answer = Some(format!("with {}", about));
         Some(format!("With {}", about))

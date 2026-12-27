@@ -92,7 +92,7 @@ pub const RETURN_BITS: u32 = 14;
 /// lead elsewhere (a function called from many places in turn) goes there
 /// without the execution loop where its guard holds as a link's would,
 /// in the same mode (`Key::mode`, which no block has where `mode` is
-/// `u32::MAX`).
+/// `u32::MAX`). The ARM64 code looks here before its own links.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
@@ -193,6 +193,13 @@ pub struct BlockData {
     /// (`cpu::program_386_code`): its translation counts them in
     /// `Cpu::code386`, and so does `jit_revalidate`.
     pub sized386: u32,
+    /// The FPU's stack top the block was translated for (ARM64): with
+    /// another one, its code leaves before it runs anything (`EXIT_TOP`),
+    /// and the engine translates it for every stack top.
+    pub fpu_top: Option<u8>,
+    /// With `fpu_top`, the upper byte of the FPU's control word it was
+    /// translated for, which it checks too.
+    pub fpu_rounding: Option<u8>,
 }
 
 impl BlockData {
@@ -711,6 +718,8 @@ impl Decoded {
             watched: watched.into_boxed_slice(),
             live_imms: Box::new([]),
             sized386: 0,
+            fpu_top: None,
+            fpu_rounding: None,
         };
         data.note_gens(page_gen);
         data

@@ -15,10 +15,14 @@
 //! on-screen keyboard it plays, which then moves through it as through
 //! the rest of the window. F2 writes the lines into the profile
 //! (`config::save_gamepad`), and the game playing takes them at once.
+//! For a game that plays with the almanac's mapping (almanac_note.rs) it
+//! opens on that, and F2 makes it the profile's own, or, with every row
+//! cleared, takes it away.
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
 use super::{ConfigUi, Hit, Host, Target, UiKey, fit};
+use crate::almanac_note::GamePad;
 use crate::padmap::{self, INPUTS};
 
 /// Up to how many actions an input presses, as `padmap` reads them.
@@ -101,6 +105,8 @@ pub struct PadEditor {
     /// order, the keys added after them.
     saved: Vec<(String, String)>,
     lines: Vec<(String, String)>,
+    /// `saved` is the almanac's.
+    almanac: bool,
     pub row: usize,
     scroll: usize,
     mode: Mode,
@@ -192,12 +198,12 @@ fn join(actions: &[String], words: &str) -> Option<String> {
 }
 
 impl PadEditor {
-    /// The editor on `lines`, a profile's `[gamepad]` lines as
-    /// `config::parse` has them, a key there twice once, with its last
-    /// value.
-    pub fn new(id: &str, name: &str, lines: Vec<(String, String)>, finding: bool) -> Self {
+    /// The editor on `pad`, a profile's `[gamepad]` lines as
+    /// `config::parse` has them, or the almanac's, a key there twice once,
+    /// with its last value.
+    pub fn new(id: &str, name: &str, pad: GamePad, finding: bool) -> Self {
         let mut saved: Vec<(String, String)> = Vec::new();
-        for (key, value) in lines {
+        for (key, value) in pad.lines {
             match saved.iter_mut().find(|(k, _)| *k == key) {
                 Some(line) => line.1 = value,
                 None => saved.push((key, value)),
@@ -208,6 +214,7 @@ impl PadEditor {
             name: name.to_string(),
             lines: saved.clone(),
             saved,
+            almanac: pad.almanac,
             row: 0,
             scroll: 0,
             mode: Mode::Rows,
@@ -312,9 +319,23 @@ impl PadEditor {
         self.leaving = false;
     }
 
+    /// Of the almanac's mapping, once every row is cleared, take the lines
+    /// that have no row too (the mouse's speeds and its wheel). Kept as the
+    /// player's own, they would hold off any other mapping of the
+    /// almanac's, and nothing here shows them.
+    fn drop_rowless(&mut self) {
+        let has_row = |(key, _): &(String, String)| {
+            INPUTS.contains(&key.as_str()) || key.starts_with("wheel_")
+        };
+        if self.almanac && !self.lines.iter().any(has_row) {
+            self.lines.clear();
+        }
+    }
+
     /// The lines are in the profile now.
     pub fn saved(&mut self) {
         self.saved = self.lines.clone();
+        self.almanac = false;
         self.leaving = false;
     }
 
@@ -374,9 +395,9 @@ impl ConfigUi {
     /// Open the editor on the game `id`'s mapping.
     pub(super) fn open_pad_editor(&mut self, id: &str, name: &str, host: &dyn Host) {
         match host.game_pad(id) {
-            Ok(lines) => {
+            Ok(pad) => {
                 let finding = !self.from_pad;
-                self.pad_editor = Some(PadEditor::new(id, name, lines, finding));
+                self.pad_editor = Some(PadEditor::new(id, name, pad, finding));
                 self.status = None;
             }
             Err(e) => self.error(e),
@@ -589,6 +610,7 @@ impl ConfigUi {
         let Some(editor) = &mut self.pad_editor else {
             return;
         };
+        editor.drop_rowless();
         match host.save_game_pad(&editor.id, editor.lines()) {
             Ok(path) => {
                 editor.saved();
@@ -628,10 +650,15 @@ impl ConfigUi {
             return;
         };
         let cols = g.cols;
-        let title = format!(
-            "{}'s gamepad: the [gamepad] lines of its profile",
-            editor.name
-        );
+        let title = match editor.almanac {
+            // Short, to fit whole beside the note: the window's last line
+            // names the profile.
+            true => "The almanac's mapping: F2 makes it yours".to_string(),
+            false => format!(
+                "{}'s gamepad: the [gamepad] lines of its profile",
+                editor.name
+            ),
+        };
         let finding = "Pad buttons find their rows";
         // The note goes where there is room for it beside a word of the
         // title; the window draws down to 20 columns.

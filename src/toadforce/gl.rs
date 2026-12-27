@@ -2252,6 +2252,15 @@ impl ToadForceGl {
         }
     }
 
+    /// A number for the pixels the host's copy of `surface` has now: it
+    /// is new whenever any of them may have changed, and no two states of
+    /// any copy share one. None without a copy of the surface.
+    pub fn version(&self, surface: &Surface) -> Option<u64> {
+        let mut copies = self.copies.iter();
+        let copy = copies.find(|c| gpu::within(surface, &c.surface))?;
+        Some(copy.version)
+    }
+
     /// The picture of `surface`, which the screen shows, from the
     /// host's copy of it, with `screen`'s pixels over it where they
     /// differ from `base` (a cursor, messages): a texture of 8 bits a
