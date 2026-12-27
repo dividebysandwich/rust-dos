@@ -28,7 +28,7 @@
 //!   driver that a buffer can't be read from, or that gets the drawn ones
 //!   wrong too, has no OpenGL renderer.
 
-use super::scale::{Part, drop_errors};
+use super::scale::Part;
 use super::*;
 
 /// The channels of `pixels`, four bytes each, from red to alpha where they
@@ -131,18 +131,20 @@ unsafe fn mixed(gl: &glow::Context) -> bool {
 }
 
 /// The line for the log that says what an OpenGL ES driver has.
-fn class(caps: Caps, anisotropic: bool) -> String {
+/// `took` is the time that trying its depth buffers took.
+fn class(caps: Caps, anisotropic: bool, took: std::time::Duration) -> String {
     let has = |has: bool| if has { "yes" } else { "no" };
     format!(
         "[TOADFORCE] OpenGL ES: depth clamp and clip distances {}, border colours {}, \
          anisotropic filtering {}, colour and depth buffers of two sizes {}, uploads of a \
-         depth buffer {}, parts of one {}",
+         depth buffer {}, parts of one {} (tried in {} ms)",
         has(caps.clamp),
         has(caps.border),
         has(anisotropic),
         has(caps.mixed),
         has(caps.uploads),
         has(caps.parts),
+        took.as_millis(),
     )
 }
 
@@ -631,7 +633,7 @@ impl ToadForceGl {
             let (w, h) = (size.0 as i32, size.1 as i32);
             let none = glow::PixelUnpackData::Slice(None);
             let (inside, order, kind) = (glow::RG32F as i32, glow::RG, glow::FLOAT);
-            drop_errors(gl);
+            readback::drop_errors(gl);
             gl.tex_image_2d(glow::TEXTURE_2D, 0, inside, w, h, 0, order, kind, none);
             if gl.get_error() != glow::NO_ERROR {
                 gl.delete_texture(texture);
@@ -1003,6 +1005,7 @@ impl ToadForceGl {
         if !self.caps.es {
             return Ok(());
         }
+        let started = std::time::Instant::now();
         // SAFETY: the context is current (see the module comment).
         let found = unsafe {
             self.enter();
@@ -1022,7 +1025,7 @@ impl ToadForceGl {
         }
         // Neither the check nor its reads are the card's.
         (self.es.depth_reads, self.es.drawn) = (0, 0);
-        self.note(class(self.caps, self.anisotropy > 0.0));
+        self.note(class(self.caps, self.anisotropy > 0.0, started.elapsed()));
         Ok(())
     }
 

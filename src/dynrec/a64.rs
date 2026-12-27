@@ -54,9 +54,9 @@ const _: () = assert!(crate::config::MAX_MEMSIZE << 20 <= 0x8000_0000 && SLOW as
 const VIDEO: u32 = 0xA0000;
 const EXTENDED: u32 = 0x10_0000;
 /// The upper memory between the ROMs (`bus::UPPER_RAM`), RAM that the
-/// inline checks don't take (`dev_read`, `dev_write`): its first page and
-/// its number of pages. Its ends are on page boundaries, so an operand
-/// within one page is all in it or all out.
+/// inline checks don't take (`load_routine`, `store_routine`): its first
+/// page and its number of pages. Its ends are on page boundaries, so an
+/// operand within one page is all in it or all out.
 const UPPER_START: u32 = (UPPER_RAM.start >> 12) as u32;
 const UPPER_PAGES: u32 = ((UPPER_RAM.end - UPPER_RAM.start) >> 12) as u32;
 const _: () = assert!(UPPER_RAM.start & 0xFFF == 0 && UPPER_RAM.end & 0xFFF == 0);
@@ -110,10 +110,49 @@ pub struct Trampoline {
     pub exit: usize,
     /// `fpu_addsub`.
     pub addsub: usize,
-    /// `dev_read` and `dev_write`, for `JitCtx::dev`.
-    pub dev_read: usize,
-    pub dev_write: usize,
+    /// The routines of the slow paths (`Thunk`), for `JitCtx::thunks`.
+    pub thunks: [usize; THUNKS],
 }
+
+/// The trampoline's routines for memory the inline code doesn't take: the
+/// blocks' slow paths call them with a few registers set, so that each
+/// memory operand carries little code of its own.
+#[derive(Clone, Copy)]
+enum Thunk {
+    /// `paged_routine`.
+    Paged,
+    /// `load_routine` and `store_routine` of 1, 2 and 4 bytes.
+    Load1,
+    Load2,
+    Load4,
+    Store1,
+    Store2,
+    Store4,
+}
+
+impl Thunk {
+    fn load(size: u8) -> Thunk {
+        match size {
+            1 => Thunk::Load1,
+            2 => Thunk::Load2,
+            _ => Thunk::Load4,
+        }
+    }
+
+    fn store(size: u8) -> Thunk {
+        match size {
+            1 => Thunk::Store1,
+            2 => Thunk::Store2,
+            _ => Thunk::Store4,
+        }
+    }
+
+    /// Where the context has it.
+    fn slot(self) -> u32 {
+        CTX_THUNKS as u32 + 8 * self as u32
+    }
+}
+const _: () = assert!((Thunk::Store4 as usize) < THUNKS);
 
 pub type Enter = unsafe extern "C" fn(*mut crate::cpu::Cpu, *mut JitCtx, *const u8) -> u64;
 
@@ -159,75 +198,275 @@ pub fn trampoline() -> Trampoline {
     );
     let addsub = ops.offset().0;
     fpu_addsub(&mut ops);
-    let dev_read = ops.offset().0;
-    dev_read_routine(&mut ops);
-    let dev_write = ops.offset().0;
-    dev_write_routine(&mut ops);
-    Trampoline { bytes: ops.finalize().expect("trampoline"), enter, exit, addsub, dev_read, dev_write }
+    let mut thunks = [0; THUNKS];
+    let mut routine = |thunk: Thunk, emit: &dyn Fn(&mut Asm)| {
+        // Each on as few cache lines as it takes.
+        dynasm!(ops ; .arch aarch64 ; .align 64);
+        thunks[thunk as usize] = ops.offset().0;
+        emit(&mut ops);
+    };
+    routine(Thunk::Paged, &paged_routine);
+    for size in [4, 1, 2] {
+        routine(Thunk::load(size), &|ops| load_routine(ops, size));
+        routine(Thunk::store(size), &|ops| store_routine(ops, size));
+    }
+    Trampoline { bytes: ops.finalize().expect("trampoline"), enter, exit, addsub, thunks }
 }
 
-/// `jit_dev_read`'s way in (`JitCtx::dev`), with its arguments: an operand
-/// of W3 bytes at physical address W2, within one page, that the inline
-/// checks didn't take as plain RAM. The upper memory between the ROMs is
-/// RAM (`UPPER_PAGES`), read here into W0 without the call; the rest goes
-/// on to `jit_dev_read`. Keeping the check here rather than at each
-/// operand keeps the blocks' code as small as without it. X9 and X16 are
-/// changed.
-fn dev_read_routine(ops: &mut Asm) {
+/// `Thunk::Paged`: X0 = the handle of the operand that W3 describes
+/// (`memref_desc`), at linear address W0 and offset W2 in its segment,
+/// with paging on and the A20 gate open, where the TLB entry's tag for the
+/// code didn't match: within a page the TLB holds as `Cpu::lin_to_phys`
+/// wants it, its physical address with `DEV_BIT`, else what `jit_memref`
+/// says.
+fn paged_routine(ops: &mut Asm) {
+    const _: () = assert!(layout::TLB_READ_TAG + 4 == layout::TLB_PHYS);
+    let user = CTX_TLB as u32 + 8;
     dynasm!(ops
         ; .arch aarch64
+        ; ubfx w4, w3, MEMREF_SIZE_SHIFT, 5
+        ; and w1, w0, 0xFFF
+        ; add w1, w1, w4
+        ; cmp w1, 1, lsl 12
+        ; b.hi >slow
+    );
+    field(ops, Access::Ldr8, 5, layout::CPL);
+    dynasm!(ops
+        ; .arch aarch64
+        ; ldr x6, [x20, CTX_TLB as u32]
+        ; ldr x7, [x20, user]
+        ; cmp w5, 3
+        ; csel x6, x7, x6, eq
+        ; lsr w1, w0, 12
+        ; lsr w7, w0, 12 - TLB_ENTRY_SHIFT
+        ; and w7, w7, TLB_INDEX
+        ; add x6, x6, x7
+        ; ldp w5, w4, [x6, layout::TLB_READ_TAG as i32]
+        ; tbz w3, MEMREF_WRITE_BIT, >read
+        ; ldr w5, [x6, layout::TLB_WRITE_TAG as u32]
+        ; read:
+        // The tag is the page + 1.
+        ; add w1, w1, 1
+        ; cmp w5, w1
+        ; b.ne >slow
+        ; and w0, w0, 0xFFF
+        ; orr w0, w0, w4
+        ; orr x0, x0, 1u64 << DEV_BIT
+        ; ret
+        ; slow:
+        ; mov x0, x19
+        ; mov x1, x20
+        ; ldr x16, [x20, CTX_MEMREF as u32]
+        ; br x16
+    );
+}
+
+/// `Thunk::Load1` and on: W0 = the `size` bytes at handle X2, which isn't
+/// plain RAM's. The upper memory between the ROMs is RAM (`UPPER_PAGES`),
+/// read here without a call into Rust; `jit_dev_read` and `jit_read` read
+/// the rest.
+fn load_routine(ops: &mut Asm, size: u8) {
+    dynasm!(ops
+        ; .arch aarch64
+        ; tbz x2, DEV_BIT as u32, >generic
+        ; mov w2, w2
         ; sub w9, w2, UPPER_START, lsl 12
         ; cmp w9, UPPER_PAGES, lsl 12
         ; b.hs >helper
-        ; cmp w3, 2
-        ; b.lo >byte
-        ; b.eq >word
-        ; ldr w0, [x21, x2]
-        ; ret
-        ; byte:
-        ; ldrb w0, [x21, x2]
-        ; ret
-        ; word:
-        ; ldrh w0, [x21, x2]
+    );
+    match size {
+        1 => dynasm!(ops ; .arch aarch64 ; ldrb w0, [x21, x2]),
+        2 => dynasm!(ops ; .arch aarch64 ; ldrh w0, [x21, x2]),
+        _ => dynasm!(ops ; .arch aarch64 ; ldr w0, [x21, x2]),
+    }
+    dynasm!(ops
+        ; .arch aarch64
         ; ret
         ; helper:
+        ; mov x0, x19
+        ; mov x1, x20
+        ; movz w3, size as u32
+        ; ldr x16, [x20, CTX_DEV as u32]
+        ; br x16
+        ; generic:
+        ; mov x0, x19
+        ; mov x1, x20
+        ; and w2, w2, 3
+        ; ldr x16, [x20, CTX_READ as u32]
+        ; br x16
     );
-    mov64(ops, 16, jit_dev_read as *const () as u64);
-    dynasm!(ops ; .arch aarch64 ; br x16);
 }
 
-/// `jit_dev_write`'s way in, as `dev_read_routine` is `jit_dev_read`'s:
-/// W3 written as W4 bytes at W2. Upper memory of a block without code is
-/// written here, as the inline stores write RAM (without bumping its
-/// generation, see `Bus::code_blocks`), and W0 = 0: it can't have hit
-/// the running block's bytes, which are code. The rest goes on to
-/// `jit_dev_write`. X9-X11 and X16 are changed.
-fn dev_write_routine(ops: &mut Asm) {
+/// `Thunk::Store1` and on: the `size` bytes of W3 stored at handle X2,
+/// which isn't plain RAM's or is in a block of RAM with code. W5 bytes from
+/// physical address W6 on are the rest of the block that runs. W0 = 1 if
+/// the store hit those, or took bus time near the timer deadline
+/// (`NEAR_DEADLINE`), else 0.
+fn store_routine(ops: &mut Asm, size: u8) {
+    let (s, last) = (size as u32, size as u32 - 1);
+    let shift = crate::bus::GEN_SHIFT as u32;
     dynasm!(ops
         ; .arch aarch64
+        ; tst x2, NOT_RAM
+        ; b.ne >other
+    );
+    // RAM with code: the generations of the chunks it is in are bumped.
+    store_at(ops, size, 21, 2);
+    dynasm!(ops
+        ; .arch aarch64
+        ; lsr w1, w2, shift
+        ; ldr w9, [x22, x1, lsl 2]
+        ; add w9, w9, 1
+        ; str w9, [x22, x1, lsl 2]
+    );
+    if size > 1 {
+        dynasm!(ops
+            ; .arch aarch64
+            ; add w1, w2, last
+            ; lsr w1, w1, shift
+            ; ldr w9, [x22, x1, lsl 2]
+            ; add w9, w9, 1
+            ; str w9, [x22, x1, lsl 2]
+        );
+    }
+    dynasm!(ops
+        ; .arch aarch64
+        // Within the rest of the block?
+        ; mov w0, wzr
+        ; cbz w5, >done
+        ; add w7, w6, w5
+        ; add w1, w2, s
+        ; cmp w2, w7
+        ; ccmp w1, w6, 0, lo
+        ; cset w0, hi
+        ; done:
+        ; ret
+        ; other:
+        ; tbz x2, DEV_BIT as u32, >generic
+        ; mov w2, w2
         ; sub w9, w2, UPPER_START, lsl 12
         ; cmp w9, UPPER_PAGES, lsl 12
-        ; b.hs >helper
-        ; ldr x10, [x1, CTX_CODE_BLOCKS as u32]
-        ; lsr w11, w2, crate::bus::GEN_SHIFT as u32
+        ; b.hs >vga
+        // Upper memory of a block without code is written here, as the
+        // inline stores write RAM (without bumping its generation, see
+        // `Bus::code_blocks`): it can't have hit the running block's bytes,
+        // which are code.
+        ; ldr x10, [x20, CTX_CODE_BLOCKS as u32]
+        ; lsr w11, w2, shift
         ; ldrb w11, [x10, x11]
         ; cbnz w11, >helper
-        ; mov w0, wzr
-        ; cmp w4, 2
-        ; b.lo >byte
-        ; b.eq >word
-        ; str w3, [x21, x2]
-        ; ret
-        ; byte:
-        ; strb w3, [x21, x2]
-        ; ret
-        ; word:
-        ; strh w3, [x21, x2]
-        ; ret
-        ; helper:
     );
-    mov64(ops, 16, jit_dev_write as *const () as u64);
-    dynasm!(ops ; .arch aarch64 ; br x16);
+    store_at(ops, size, 21, 2);
+    dynasm!(ops ; .arch aarch64 ; mov w0, wzr ; ret ; vga:);
+    vga_store(ops, size);
+    dynasm!(ops
+        ; .arch aarch64
+        ; helper:
+        // (Without a rest, W6 is anything.)
+        ; cmp w5, 0
+        ; csel w6, w6, wzr, ne
+        ; add w7, w6, w5
+        ; str w6, [x20, CTX_SMC_LO as u32]
+        ; str w7, [x20, CTX_SMC_HI as u32]
+        ; mov x0, x19
+        ; mov x1, x20
+        ; movz w4, s
+        ; ldr x16, [x20, (CTX_DEV + 8) as u32]
+        ; br x16
+        ; generic:
+        ; cmp w5, 0
+        ; csel w6, w6, wzr, ne
+        ; add w7, w6, w5
+        ; str w6, [x20, CTX_SMC_LO as u32]
+        ; str w7, [x20, CTX_SMC_HI as u32]
+        ; mov x0, x19
+        ; mov x1, x20
+        ; and w2, w2, 3
+        ; ldr x16, [x20, CTX_WRITE as u32]
+        ; br x16
+    );
+}
+
+/// The `size` bytes of W3 stored at X`base` + X`at`.
+fn store_at(ops: &mut Asm, size: u8, base: u8, at: u8) {
+    match size {
+        1 => dynasm!(ops ; .arch aarch64 ; strb w3, [X(base), X(at)]),
+        2 => dynasm!(ops ; .arch aarch64 ; strh w3, [X(base), X(at)]),
+        _ => dynasm!(ops ; .arch aarch64 ; str w3, [X(base), X(at)]),
+    }
+}
+
+/// `store_routine`'s write at physical address W2: if it is to the VGA's
+/// graphics window, with writes there plain ones into the planes
+/// (`JitCtx::vga_ok`), write each plane the map mask selects, count it in
+/// the bus's activity as `Activity::video_write` does, and return W0; else
+/// (and where the write would start a burst of its own) fall through, to
+/// `jit_dev_write`. W1 and X7 to X12 are changed.
+fn vga_store(ops: &mut Asm, size: u8) {
+    let s = size as u32;
+    dynasm!(ops
+        ; .arch aarch64
+        ; ldrb w9, [x20, CTX_VGA_OK as u32]
+        ; cbz w9, >slow
+        ; movz w9, 0xA, lsl 16
+        ; sub w1, w2, w9
+        ; movz w9, 0x10000 - s
+        ; cmp w1, w9
+        ; b.hi >slow
+    );
+    field(ops, Access::Ldr64, 7, layout::ICOUNT);
+    field(ops, Access::Ldr64, 8, layout::LAST_WRITE);
+    dynasm!(ops
+        ; .arch aarch64
+        ; sub x10, x7, x8
+        ; movz w11, layout::BURST_GAP as u32
+        ; cmp x10, x11
+        ; b.hi >slow
+    );
+    field(ops, Access::Ldr64, 10, layout::VIDEO_BYTES);
+    dynasm!(ops ; .arch aarch64 ; add x10, x10, s);
+    field(ops, Access::Str64, 10, layout::VIDEO_BYTES);
+    field(ops, Access::Ldr64, 10, layout::BURST);
+    dynasm!(ops ; .arch aarch64 ; add x10, x10, s);
+    field(ops, Access::Str64, 10, layout::BURST);
+    field(ops, Access::Str64, 7, layout::LAST_WRITE);
+    dynasm!(ops ; .arch aarch64 ; movz w11, 1 ; strb w11, [x20, CTX_VGA_WROTE as u32]);
+    for p in 0..4u32 {
+        let at = CTX_VGA_PLANES as u32 + p * 8;
+        dynasm!(ops ; .arch aarch64 ; ldr x12, [x20, at]);
+        store_at(ops, size, 12, 1);
+    }
+    bus_time(ops, video_bus::slot(video_bus::Path::Vga, true, size as usize));
+    dynasm!(ops ; .arch aarch64 ; ret ; slow:);
+}
+
+/// What the bus charges for a write at `slot` of video memory's charges,
+/// as `x64::bus_time` does it: the bus time and the reads' not charged
+/// yet, with the fraction the last charge left, and W0 = 1 (for the check
+/// after the store) where the count comes within `NEAR_DEADLINE` of the
+/// timer deadline, else 0. X7 to X11 are changed.
+fn bus_time(ops: &mut Asm, slot: usize) {
+    field(ops, Access::Ldr32, 7, layout::VIDEO_FRAC);
+    field(ops, Access::Ldr64, 8, layout::VIDEO_COST + slot * 8);
+    dynasm!(ops ; .arch aarch64 ; add x7, x7, x8);
+    field(ops, Access::Ldr64, 8, layout::VIDEO_READS);
+    dynasm!(ops ; .arch aarch64 ; add x7, x7, x8 ; movz x8, 0);
+    field(ops, Access::Str64, 8, layout::VIDEO_READS);
+    dynasm!(ops ; .arch aarch64 ; lsr x10, x7, 16 ; and w7, w7, 0xFFFF);
+    field(ops, Access::Str32, 7, layout::VIDEO_FRAC);
+    for off in [layout::STALLED, layout::LAST_WRITE, layout::ICOUNT] {
+        field(ops, Access::Ldr64, 8, off);
+        dynasm!(ops ; .arch aarch64 ; add x8, x8, x10);
+        field(ops, Access::Str64, 8, off);
+    }
+    // X8 is the count now.
+    field(ops, Access::Ldr64, 11, layout::DEADLINE);
+    dynasm!(ops
+        ; .arch aarch64
+        ; add x8, x8, NEAR_DEADLINE as u32
+        ; cmp x8, x11
+        ; cset w0, hi
+    );
 }
 
 /// ST(dst) = a + b, or a - b with W3 set, rounded as the control word
@@ -789,6 +1028,12 @@ fn d(x: X) -> u8 {
     8 + x.0
 }
 
+/// A TLB entry's size as a shift, and the bits of its offset in its set.
+const TLB_ENTRY_SHIFT: u32 = layout::TLB_ENTRY_SIZE.trailing_zeros();
+const TLB_INDEX: u32 = ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as u32;
+const _: () =
+    assert!(layout::TLB_ENTRY_SIZE.is_power_of_two() && layout::TLB_SET.is_power_of_two());
+
 /// Host register of a temporary.
 fn r(t: T) -> u8 {
     24 + t.0
@@ -815,19 +1060,58 @@ enum Access {
     Str64,
 }
 
+/// Load or store W/X`reg` from or to the CPU field at `off`: through
+/// X19 or X27 where an offset reaches it, else X9 holds the offset.
+fn field(ops: &mut Asm, access: Access, reg: u8, off: usize) {
+    let (base, rel) = if off < 4096 {
+        (CPU, off as u32)
+    } else if off >= HI && off - HI < 4096 {
+        (HIB, (off - HI) as u32)
+    } else if off >= REGS && off - REGS < 4096 {
+        (REGSB, (off - REGS) as u32)
+    } else {
+        mov32(ops, 9, off as u32);
+        match access {
+            Access::Ldr8 => dynasm!(ops ; .arch aarch64 ; ldrb W(reg), [x19, x9]),
+            Access::Ldr16 => dynasm!(ops ; .arch aarch64 ; ldrh W(reg), [x19, x9]),
+            Access::Ldr32 => dynasm!(ops ; .arch aarch64 ; ldr W(reg), [x19, x9]),
+            Access::Ldr64 => dynasm!(ops ; .arch aarch64 ; ldr X(reg), [x19, x9]),
+            Access::Str8 => dynasm!(ops ; .arch aarch64 ; strb W(reg), [x19, x9]),
+            Access::Str16 => dynasm!(ops ; .arch aarch64 ; strh W(reg), [x19, x9]),
+            Access::Str32 => dynasm!(ops ; .arch aarch64 ; str W(reg), [x19, x9]),
+            Access::Str64 => dynasm!(ops ; .arch aarch64 ; str X(reg), [x19, x9]),
+        }
+        return;
+    };
+    match access {
+        Access::Ldr8 => dynasm!(ops ; .arch aarch64 ; ldrb W(reg), [X(base), rel]),
+        Access::Ldr16 => dynasm!(ops ; .arch aarch64 ; ldrh W(reg), [X(base), rel]),
+        Access::Ldr32 => dynasm!(ops ; .arch aarch64 ; ldr W(reg), [X(base), rel]),
+        Access::Ldr64 => dynasm!(ops ; .arch aarch64 ; ldr X(reg), [X(base), rel]),
+        Access::Str8 => dynasm!(ops ; .arch aarch64 ; strb W(reg), [X(base), rel]),
+        Access::Str16 => dynasm!(ops ; .arch aarch64 ; strh W(reg), [X(base), rel]),
+        Access::Str32 => dynasm!(ops ; .arch aarch64 ; str W(reg), [X(base), rel]),
+        Access::Str64 => dynasm!(ops ; .arch aarch64 ; str X(reg), [X(base), rel]),
+    }
+}
+
 /// Code emitted after the block's instructions, reached from them.
 enum Slow {
-    /// A memory operand the inline checks didn't take.
-    MemRef { at: DynamicLabel, back: DynamicLabel, t: T, desc: u32, fail: DynamicLabel },
+    /// A memory operand the inline checks didn't take, through
+    /// `jit_memref`; a fault goes to `fault`.
+    MemRef { at: DynamicLabel, back: DynamicLabel, t: T, desc: u32, fault: DynamicLabel },
+    /// One at the linear address in W`addr` whose TLB entry's tag for the
+    /// code didn't match, through `Thunk::Paged`.
+    Paged { at: DynamicLabel, back: DynamicLabel, t: T, addr: u8, desc: u32, fault: DynamicLabel },
     Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8 },
     /// Where a memory reference's slow paths come back to before a load or
     /// store that takes its handle as RAM's: to `slow` with one that isn't,
     /// else to the RAM access at `ram`.
     Recheck { at: DynamicLabel, m: T, slow: DynamicLabel, ram: DynamicLabel },
+    /// A store that isn't into plain RAM, or is into a block of RAM with
+    /// code, through `Thunk::Store1` and on. `lo..hi` are the block's later
+    /// bytes.
     Store { at: DynamicLabel, back: DynamicLabel, m: T, src: T, size: u8, lo: u32, hi: u32 },
-    /// A store into a block of RAM with code: the code generations bumped
-    /// and a store into the block's later bytes (`lo..hi`) noted.
-    CodeStore { at: DynamicLabel, back: DynamicLabel, m: T, src: T, size: u8, lo: u32, hi: u32 },
     /// An instruction's fault with an exit code of its own (#GP(0), #DE).
     Fault { at: DynamicLabel, code: u32, fail: DynamicLabel },
     /// The instruction is done, and the block stops after it, at `next`,
@@ -865,7 +1149,14 @@ enum Slow {
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.
-    Dev { at: DynamicLabel, back: DynamicLabel, slow: DynamicLabel, t: T, addr: u8, size: u8 },
+    Dev {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        slow: DynamicLabel,
+        t: T,
+        addr: u8,
+        size: u8,
+    },
 }
 
 /// A conditional jump the block goes on after (`block::SIDE_EXITS`): its
@@ -905,7 +1196,7 @@ struct Merge {
 struct Gen<'a> {
     ops: Asm,
     data: &'a BlockData,
-    /// Where the block's data pointer is, in the literal after the code.
+    /// Where the block's data pointer is, in the literal after the hot code.
     data_lit: DynamicLabel,
     /// Per instruction: where it stops the block with the exit code in W0
     /// (made where something jumps there), and how far the instruction
@@ -913,6 +1204,9 @@ struct Gen<'a> {
     fail: Vec<Option<DynamicLabel>>,
     synced: Vec<i32>,
     fail_tail: DynamicLabel,
+    /// The last instruction with a memory operand, and where its faults go
+    /// (`memory_fault`).
+    fault: Option<(usize, DynamicLabel)>,
     /// Where the instruction being translated ends (made where something
     /// branches there), and per instruction whether the flags are in W28
     /// there.
@@ -979,11 +1273,135 @@ struct Gen<'a> {
 /// far behind each instruction the instruction count is (`BlockData::lag`).
 pub struct Code {
     pub bytes: Vec<u8>,
+    /// Where in `bytes` the code starts that seldom runs: the ways out of
+    /// the prologue, the links' stubs and the slow paths. It goes into the
+    /// cold part of a piece of the code memory (`place`). The 8 bytes before
+    /// it are the literal, the address of the block's data, which each run
+    /// of the block reads.
+    pub cold: usize,
     pub stubs: [Option<usize>; LINKS],
     /// The links' jumps, which go to their stubs: the link, and the jump's
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+    /// Where the code has the sum of its chunks' generations, and the
+    /// address of the block's data (`BlockData::sum_at`, `sum_in_w3`,
+    /// `load_sum`).
+    pub sum: Option<[usize; 2]>,
+}
+
+/// The two instructions that set W3 to a sum of generations.
+fn sum_in_w3(sum: u32) -> [u32; 2] {
+    // MOVZ W3, #lo; MOVK W3, #hi, LSL #16.
+    [0x5280_0003 | (sum & 0xFFFF) << 5, 0x72A0_0003 | (sum >> 16) << 5]
+}
+
+/// The two instructions that load it from the block's data instead, whose
+/// address is `lit` bytes behind the first one.
+fn load_sum(lit: usize) -> [u32; 2] {
+    debug_assert!(lit.is_multiple_of(4) && lit < 1 << 20);
+    // LDR X1, lit; LDR W3, [X1, #DATA_GEN_SUM].
+    [0x5800_0001 | (lit as u32 >> 2) << 5, 0xB940_0023 | (DATA_GEN_SUM as u32 >> 2) << 10]
+}
+
+/// Put `sum` into a block's code (`BlockData::sum_at`).
+///
+/// # Safety
+/// As `codemem::patch_running`, with `sum_in_w3`'s instructions at `at`.
+pub unsafe fn patch_sum(at: usize, sum: u32) {
+    unsafe { patch_pair(at, sum_in_w3(sum)) };
+}
+
+/// Have a block's code load the sum from now on, from the block's data,
+/// whose address the code has at `lit`.
+///
+/// # Safety
+/// As `patch_sum`, with the data's address at `lit` in the same code.
+pub unsafe fn patch_sum_load(at: usize, lit: usize) {
+    unsafe { patch_pair(at, load_sum(lit - at)) };
+}
+
+/// # Safety
+/// As `codemem::patch_running`.
+unsafe fn patch_pair(at: usize, words: [u32; 2]) {
+    let pair = words[0] as u64 | (words[1] as u64) << 32;
+    unsafe { super::codemem::patch_running(at as *mut u8, &pair.to_le_bytes()) };
+}
+
+/// The size of a piece of the code memory: a block's conditional branches
+/// and literal loads reach 1 MB, from its hot to its cold code.
+pub const PIECE: usize = 1 << 20;
+
+impl Code {
+    /// The bytes of the hot and the cold code.
+    pub fn parts(&self) -> (usize, usize) {
+        (self.cold, self.bytes.len() - self.cold)
+    }
+
+    /// Move the cold code `delta` bytes further from the hot code than it
+    /// is in `bytes`: the branches and literal loads that go from one to the
+    /// other, and what the block notes of places in it.
+    pub fn place(&mut self, delta: usize) {
+        let cold = self.cold;
+        // (Not the literal: an address may look like a branch.)
+        let hot_code = (0..cold - 8).step_by(4);
+        let cold_code = (cold..self.bytes.len()).step_by(4);
+        for at in hot_code.chain(cold_code) {
+            let word = u32::from_le_bytes(self.bytes[at..at + 4].try_into().unwrap());
+            let Some((shift, bits)) = branch_field(word) else {
+                continue;
+            };
+            let mask = (1u32 << bits) - 1;
+            let field = word >> shift & mask;
+            let rel = ((field << (32 - bits)) as i32 >> (32 - bits)) as isize * 4;
+            let to = at.wrapping_add_signed(rel);
+            debug_assert!(to < self.bytes.len());
+            let rel = match (at < cold, to < cold) {
+                (true, false) => rel + delta as isize,
+                (false, true) => rel - delta as isize,
+                _ => continue,
+            };
+            let reach = 4isize << (bits - 1);
+            assert!(
+                (-reach..reach).contains(&rel),
+                "{word:08X} to the block's other part"
+            );
+            let word = word & !(mask << shift) | (rel as u32 >> 2 & mask) << shift;
+            self.bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        for stub in self.stubs.iter_mut().flatten() {
+            *stub += if *stub < cold { 0 } else { delta };
+        }
+        for (_, site) in &mut self.sites {
+            *site += if (*site as usize) < cold {
+                0
+            } else {
+                delta as u32
+            };
+        }
+    }
+}
+
+/// Where an instruction with a target relative to itself has it, in words:
+/// the field's lowest bit and its bits. The blocks have no ADR, and their
+/// TBZ and TBNZ, which reach 32 KB, stay within the hot or the cold code
+/// (a TST and a B.cond go from one to the other).
+fn branch_field(word: u32) -> Option<(u32, u32)> {
+    if word & 0x7C00_0000 == 0x1400_0000 {
+        // B, BL.
+        Some((0, 26))
+    } else if word & 0xFF00_0000 == 0x5400_0000
+        || word & 0x7E00_0000 == 0x3400_0000
+        || word & 0x3B00_0000 == 0x1800_0000
+    {
+        // B.cond; CBZ, CBNZ; LDR of a literal.
+        Some((5, 19))
+    } else if word & 0x7E00_0000 == 0x3600_0000 {
+        // TBZ, TBNZ.
+        Some((5, 14))
+    } else {
+        None
+    }
 }
 
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
@@ -1029,6 +1447,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fail: vec![None; n],
         synced: vec![0; n],
         fail_tail,
+        fault: None,
         end: None,
         end_dirty: vec![false; n],
         tail,
@@ -1063,7 +1482,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         rep_top: None,
         known: [None; 8],
     };
-    g.prologue(items);
+    let sum = g.prologue(items);
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1197,7 +1616,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     for merge in std::mem::take(&mut g.merges) {
         g.jump_in(merge);
     }
-    g.epilogue();
+    // The literal, which the prologue reads, is hot too. (The hot code goes
+    // to a multiple of 16, which keeps it aligned.)
     let data_ptr = data as *const BlockData as u64;
     dynasm!(g.ops
         ; .arch aarch64
@@ -1205,10 +1625,14 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         ; =>data_lit
         ; .u64 data_ptr
     );
+    let cold = g.ops.offset().0;
+    g.epilogue();
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
+    let lit = g.ops.labels().resolve_dynamic(data_lit).expect("the data's address").0;
+    let sum = sum.map(|at| [at, lit]);
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), cold, stubs, sites, lag, sum }
 }
 
 impl Gen<'_> {
@@ -1216,39 +1640,9 @@ impl Gen<'_> {
         mov32(&mut self.ops, reg, v);
     }
 
-    /// Load or store W/X`reg` from or to the CPU field at `off`: through
-    /// X19 or X27 where an offset reaches it, else X9 holds the offset.
+    /// See `field`.
     fn field(&mut self, access: Access, reg: u8, off: usize) {
-        let (base, rel) = if off < 4096 {
-            (CPU, off as u32)
-        } else if off >= HI && off - HI < 4096 {
-            (HIB, (off - HI) as u32)
-        } else if off >= REGS && off - REGS < 4096 {
-            (REGSB, (off - REGS) as u32)
-        } else {
-            self.mov32(9, off as u32);
-            match access {
-                Access::Ldr8 => dynasm!(self.ops ; .arch aarch64 ; ldrb W(reg), [x19, x9]),
-                Access::Ldr16 => dynasm!(self.ops ; .arch aarch64 ; ldrh W(reg), [x19, x9]),
-                Access::Ldr32 => dynasm!(self.ops ; .arch aarch64 ; ldr W(reg), [x19, x9]),
-                Access::Ldr64 => dynasm!(self.ops ; .arch aarch64 ; ldr X(reg), [x19, x9]),
-                Access::Str8 => dynasm!(self.ops ; .arch aarch64 ; strb W(reg), [x19, x9]),
-                Access::Str16 => dynasm!(self.ops ; .arch aarch64 ; strh W(reg), [x19, x9]),
-                Access::Str32 => dynasm!(self.ops ; .arch aarch64 ; str W(reg), [x19, x9]),
-                Access::Str64 => dynasm!(self.ops ; .arch aarch64 ; str X(reg), [x19, x9]),
-            }
-            return;
-        };
-        match access {
-            Access::Ldr8 => dynasm!(self.ops ; .arch aarch64 ; ldrb W(reg), [X(base), rel]),
-            Access::Ldr16 => dynasm!(self.ops ; .arch aarch64 ; ldrh W(reg), [X(base), rel]),
-            Access::Ldr32 => dynasm!(self.ops ; .arch aarch64 ; ldr W(reg), [X(base), rel]),
-            Access::Ldr64 => dynasm!(self.ops ; .arch aarch64 ; ldr X(reg), [X(base), rel]),
-            Access::Str8 => dynasm!(self.ops ; .arch aarch64 ; strb W(reg), [X(base), rel]),
-            Access::Str16 => dynasm!(self.ops ; .arch aarch64 ; strh W(reg), [X(base), rel]),
-            Access::Str32 => dynasm!(self.ops ; .arch aarch64 ; str W(reg), [X(base), rel]),
-            Access::Str64 => dynasm!(self.ops ; .arch aarch64 ; str X(reg), [X(base), rel]),
-        }
+        field(&mut self.ops, access, reg, off);
     }
 
     /// In real mode, unless loading segment register `seg` changes only its
@@ -1329,86 +1723,6 @@ impl Gen<'_> {
     fn bail_load(&mut self, at: DynamicLabel, leave: bool) {
         let end = self.end();
         self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave });
-    }
-
-    /// A store of `src` through handle `m` that isn't to plain RAM: if it is
-    /// to the VGA's graphics window, with writes there plain ones into the
-    /// planes (`JitCtx::vga_ok`), write each plane the map mask selects
-    /// and count it in the bus's activity as `Activity::video_write` does,
-    /// and go on at `back`; else (and where the write would start a burst
-    /// of its own) fall through, to `jit_dev_write`.
-    fn vga_store(&mut self, back: DynamicLabel, m: T, src: T, size: u8) {
-        let s = size as u32;
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; tbz X(r(m)), DEV_BIT as u32, >slow
-            ; ldrb w0, [x20, CTX_VGA_OK as u32]
-            ; cbz w0, >slow
-            ; movz w2, 0xA, lsl 16
-            ; sub w1, W(r(m)), w2
-            ; movz w2, 0x10000 - s
-            ; cmp w1, w2
-            ; b.hi >slow
-        );
-        self.field(Access::Ldr64, 3, layout::ICOUNT);
-        self.field(Access::Ldr64, 4, layout::LAST_WRITE);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; sub x5, x3, x4
-            ; movz w6, layout::BURST_GAP as u32
-            ; cmp x5, x6
-            ; b.hi >slow
-        );
-        self.field(Access::Ldr64, 5, layout::VIDEO_BYTES);
-        dynasm!(self.ops ; .arch aarch64 ; add x5, x5, s);
-        self.field(Access::Str64, 5, layout::VIDEO_BYTES);
-        self.field(Access::Ldr64, 5, layout::BURST);
-        dynasm!(self.ops ; .arch aarch64 ; add x5, x5, s);
-        self.field(Access::Str64, 5, layout::BURST);
-        self.field(Access::Str64, 3, layout::LAST_WRITE);
-        dynasm!(self.ops ; .arch aarch64 ; movz w6, 1 ; strb w6, [x20, CTX_VGA_WROTE as u32]);
-        for p in 0..4u32 {
-            let at = CTX_VGA_PLANES as u32 + p * 8;
-            dynasm!(self.ops ; .arch aarch64 ; ldr x7, [x20, at]);
-            match size {
-                1 => dynasm!(self.ops ; .arch aarch64 ; strb W(r(src)), [x7, x1]),
-                2 => dynasm!(self.ops ; .arch aarch64 ; strh W(r(src)), [x7, x1]),
-                _ => dynasm!(self.ops ; .arch aarch64 ; str W(r(src)), [x7, x1]),
-            }
-        }
-        self.bus_time(video_bus::slot(video_bus::Path::Vga, true, size as usize));
-        dynasm!(self.ops ; .arch aarch64 ; b =>back ; slow:);
-    }
-
-    /// What the bus charges for a write at `slot` of video memory's
-    /// charges, as `x64::bus_time` does it: the bus time and the reads'
-    /// not charged yet, with the fraction the last charge left, and W23
-    /// (the check after the store) set where the count comes within
-    /// `NEAR_DEADLINE` of the timer deadline. It changes X3 to X6.
-    fn bus_time(&mut self, slot: usize) {
-        self.field(Access::Ldr32, 3, layout::VIDEO_FRAC);
-        self.field(Access::Ldr64, 4, layout::VIDEO_COST + slot * 8);
-        dynasm!(self.ops ; .arch aarch64 ; add x3, x3, x4);
-        self.field(Access::Ldr64, 4, layout::VIDEO_READS);
-        dynasm!(self.ops ; .arch aarch64 ; add x3, x3, x4 ; movz x4, 0);
-        self.field(Access::Str64, 4, layout::VIDEO_READS);
-        dynasm!(self.ops ; .arch aarch64 ; lsr x5, x3, 16 ; and w3, w3, 0xFFFF);
-        self.field(Access::Str32, 3, layout::VIDEO_FRAC);
-        for off in [layout::STALLED, layout::LAST_WRITE, layout::ICOUNT] {
-            self.field(Access::Ldr64, 4, off);
-            dynasm!(self.ops ; .arch aarch64 ; add x4, x4, x5);
-            self.field(Access::Str64, 4, off);
-        }
-        // X4 is the count now.
-        self.field(Access::Ldr64, 6, layout::DEADLINE);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; add x4, x4, NEAR_DEADLINE as u32
-            ; cmp x4, x6
-            ; b.ls >fits
-            ; movz w23, 1
-            ; fits:
-        );
     }
 
     /// Store the `size` bytes of `src` into RAM at handle `m`.
@@ -1912,7 +2226,8 @@ impl Gen<'_> {
         );
     }
 
-    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) {
+    /// Returns where the sum of the chunks' generations is in the code.
+    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) -> Option<usize> {
         let data = self.data;
         let n = data.count() as u32;
         let (deadline, revalidate, limit, body) = (self.deadline, self.revalidate, self.limit, self.body);
@@ -1951,10 +2266,22 @@ impl Gen<'_> {
             self.mov32(2, data.next >> crate::bus::GEN_SHIFT << 2);
             dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x22, x2] ; add w0, w0, w3);
         }
-        self.data_x1();
+        // The sum they had is in the code where that can be changed later:
+        // the block's data and its address would each take a load from a
+        // cache line of their own.
+        let sum = if self.env.patch {
+            let at = self.ops.offset().0;
+            for word in sum_in_w3(data.gen_sum) {
+                self.ops.push_u32(word);
+            }
+            Some(at)
+        } else {
+            self.data_x1();
+            dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, DATA_GEN_SUM as u32]);
+            None
+        };
         dynasm!(self.ops
             ; .arch aarch64
-            ; ldr w3, [x1, DATA_GEN_SUM as u32]
             ; cmp w0, w3
             ; b.ne =>revalidate
             ; =>body
@@ -1962,12 +2289,14 @@ impl Gen<'_> {
         if items.iter().flatten().flatten().any(|u| matches!(u, Uop::Store { .. })) {
             dynasm!(self.ops ; .arch aarch64 ; movz w23, 0);
         }
+        sum
     }
 
     /// Run instruction `ix` through its handler.
     fn fallback(&mut self, ix: u32) {
         let fail = self.fail();
-        self.call_for(CTX_FALLBACK, ix);
+        let (func, what) = fallback_of(self.data, ix as usize);
+        self.call_for(func, what);
         dynasm!(self.ops ; .arch aarch64 ; cbnz w0, =>fail);
     }
 
@@ -2053,7 +2382,7 @@ impl Gen<'_> {
         }
         for slow in std::mem::take(&mut self.slow) {
             match slow {
-                Slow::MemRef { at, back, t, desc, fail } => {
+                Slow::MemRef { at, back, t, desc, fault } => {
                     dynasm!(self.ops
                         ; .arch aarch64
                         ; =>at
@@ -2066,12 +2395,27 @@ impl Gen<'_> {
                         ; .arch aarch64
                         ; ldr x16, [x20, CTX_MEMREF as u32]
                         ; blr x16
-                        ; tbnz x0, 63, >fault
+                        ; cmp x0, 0
+                        ; b.lt =>fault
                         ; mov X(r(t)), x0
                         ; b =>back
-                        ; fault:
-                        ; movz w0, EXIT_FAULT
-                        ; b =>fail
+                    );
+                }
+                Slow::Paged { at, back, t, addr, desc, fault } => {
+                    dynasm!(self.ops ; .arch aarch64 ; =>at);
+                    if addr != 0 {
+                        dynasm!(self.ops ; .arch aarch64 ; mov w0, W(addr));
+                    }
+                    dynasm!(self.ops ; .arch aarch64 ; mov w2, W(r(t)));
+                    self.mov32(3, desc);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; ldr x16, [x20, Thunk::Paged.slot()]
+                        ; blr x16
+                        ; cmp x0, 0
+                        ; b.lt =>fault
+                        ; mov X(r(t)), x0
+                        ; b =>back
                     );
                 }
                 Slow::Recheck { at, m, slow, ram } => {
@@ -2084,25 +2428,11 @@ impl Gen<'_> {
                     );
                 }
                 Slow::Load { at, back, dst, m, size } => {
-                    // Memory that isn't plain RAM, by its physical address
-                    // (`DEV_BIT`), or else the operand checked into a slot.
                     dynasm!(self.ops
                         ; .arch aarch64
                         ; =>at
-                        ; tbz X(r(m)), DEV_BIT as u32, >generic
-                        ; mov x0, x19
-                        ; mov x1, x20
-                        ; mov w2, W(r(m))
-                        ; movz w3, size as u32
-                        ; ldr x16, [x20, CTX_DEV as u32]
-                        ; blr x16
-                        ; mov W(r(dst)), w0
-                        ; b =>back
-                        ; generic:
-                        ; mov x0, x19
-                        ; mov x1, x20
-                        ; and w2, W(r(m)), 3
-                        ; ldr x16, [x20, CTX_READ as u32]
+                        ; mov x2, X(r(m))
+                        ; ldr x16, [x20, Thunk::load(size).slot()]
                         ; blr x16
                         ; mov W(r(dst)), w0
                         ; b =>back
@@ -2210,67 +2540,20 @@ impl Gen<'_> {
                     self.mov32(9, (ix as u32) << 8);
                     dynasm!(self.ops ; .arch aarch64 ; orr w0, w8, w9 ; b =>fail_tail);
                 }
-                Slow::CodeStore { at, back, m, src, size, lo, hi } => {
-                    let m_ = r(m);
-                    let (last, width, shift) = (size as u32 - 1, size as u32, crate::bus::GEN_SHIFT as u32);
-                    dynasm!(self.ops ; .arch aarch64 ; =>at);
-                    self.store_ram(m, src, size);
-                    dynasm!(self.ops
-                        ; .arch aarch64
-                        ; lsr w1, W(m_), shift
-                        ; ldr w2, [x22, x1, lsl 2]
-                        ; add w2, w2, 1
-                        ; str w2, [x22, x1, lsl 2]
-                    );
-                    if size > 1 {
-                        dynasm!(self.ops
-                            ; .arch aarch64
-                            ; add w1, WSP(m_), last
-                            ; lsr w1, w1, shift
-                            ; ldr w2, [x22, x1, lsl 2]
-                            ; add w2, w2, 1
-                            ; str w2, [x22, x1, lsl 2]
-                        );
-                    }
-                    if lo < hi {
-                        self.mov32(3, hi);
-                        dynasm!(self.ops ; .arch aarch64 ; cmp W(m_), w3 ; b.hs =>back);
-                        self.mov32(3, lo);
-                        dynasm!(self.ops
-                            ; .arch aarch64
-                            ; add w1, WSP(m_), width
-                            ; cmp w1, w3
-                            ; b.ls =>back
-                            ; movz w23, 1
-                        );
-                    }
-                    dynasm!(self.ops ; .arch aarch64 ; b =>back);
-                }
                 Slow::Store { at, back, m, src, size, lo, hi } => {
-                    dynasm!(self.ops ; .arch aarch64 ; =>at);
-                    self.vga_store(back, m, src, size);
-                    self.mov32(9, lo);
-                    dynasm!(self.ops ; .arch aarch64 ; str w9, [x20, CTX_SMC_LO as u32]);
-                    self.mov32(9, hi);
                     dynasm!(self.ops
                         ; .arch aarch64
-                        ; str w9, [x20, CTX_SMC_HI as u32]
-                        ; tbz X(r(m)), DEV_BIT as u32, >generic
-                        ; mov x0, x19
-                        ; mov x1, x20
-                        ; mov w2, W(r(m))
+                        ; =>at
+                        ; mov x2, X(r(m))
                         ; mov w3, W(r(src))
-                        ; movz w4, size as u32
-                        ; ldr x16, [x20, (CTX_DEV + 8) as u32]
-                        ; blr x16
-                        ; orr w23, w23, w0
-                        ; b =>back
-                        ; generic:
-                        ; mov x0, x19
-                        ; mov x1, x20
-                        ; and w2, W(r(m)), 3
-                        ; mov w3, W(r(src))
-                        ; ldr x16, [x20, CTX_WRITE as u32]
+                        ; movz w5, hi - lo
+                    );
+                    if hi > lo {
+                        self.mov32(6, lo);
+                    }
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; ldr x16, [x20, Thunk::store(size).slot()]
                         ; blr x16
                         ; orr w23, w23, w0
                         ; b =>back
@@ -2313,13 +2596,13 @@ impl Gen<'_> {
         }
         let at = self.fault_exit(EXIT_NEXT_PAGE);
         if paging {
-            // W0 = the page's number, and 1 more for the next one's.
+            // W4 = the page's number, and 1 more for the next one's.
             self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_BASE));
             self.mov32(1, data.eips[self.ix]);
-            dynasm!(self.ops ; .arch aarch64 ; add w0, w0, w1 ; lsr w0, w0, 12);
+            dynasm!(self.ops ; .arch aarch64 ; add w0, w0, w1 ; lsr w4, w0, 12);
             self.tlb_holds(at, Some(data.phys & !0xFFF));
             // (But at the top of memory.)
-            dynasm!(self.ops ; .arch aarch64 ; and w0, w0, 0xF_FFFF);
+            dynasm!(self.ops ; .arch aarch64 ; and w4, w4, 0xF_FFFF);
             self.tlb_holds(at, crosses.then_some(data.next));
         }
         if written {
@@ -2335,34 +2618,15 @@ impl Gen<'_> {
         }
     }
 
-    /// Go to `at` unless the TLB holds linear page W0, for reads at the
+    /// Go to `at` unless the TLB holds linear page W4, for reads at the
     /// privilege level the block was translated for, and has it at the
-    /// physical address `phys` where one is given. W0 is 1 more after it.
+    /// physical address `phys` where one is given. W4 is 1 more after it.
     fn tlb_holds(&mut self, at: DynamicLabel, phys: Option<u32>) {
-        let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
-        dynasm!(self.ops ; .arch aarch64 ; and w3, w0, (layout::TLB_SET - 1) as u32);
-        if set != 0 {
-            dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
-        }
-        self.mov32(4, layout::TLB_ENTRY_SIZE as u32);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; umull x3, w3, w4
-            ; ldr x6, [x20, CTX_TLB as u32]
-            ; add x6, x6, x3
-            ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
-            ; add w0, w0, 1
-            ; cmp w5, w0
-            ; b.ne =>at
-        );
+        self.page_entry();
+        dynasm!(self.ops ; .arch aarch64 ; b.ne =>at);
         if let Some(phys) = phys {
-            self.mov32(4, phys);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; ldr w5, [x6, layout::TLB_PHYS as u32]
-                ; cmp w5, w4
-                ; b.ne =>at
-            );
+            self.mov32(3, phys);
+            dynasm!(self.ops ; .arch aarch64 ; cmp w5, w3 ; b.ne =>at);
         }
     }
 
@@ -2374,6 +2638,19 @@ impl Gen<'_> {
         let fail = self.fail();
         self.slow.push(Slow::Fault { at, code, fail });
         at
+    }
+
+    /// Where the instruction being translated raises the fault that
+    /// `jit_memref` left in the context.
+    fn memory_fault(&mut self) -> DynamicLabel {
+        match self.fault {
+            Some((ix, at)) if ix == self.ix => at,
+            _ => {
+                let at = self.fault_exit(EXIT_FAULT);
+                self.fault = Some((self.ix, at));
+                at
+            }
+        }
     }
 
     /// The physical addresses of the block's bytes after the current
@@ -2512,7 +2789,7 @@ impl Gen<'_> {
                 self.slow.push(Slow::Load { at, back, dst, m, size });
             }
             Uop::Store { m, src, size } => {
-                let (at, back, code) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+                let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
                 let m_ = r(m);
                 // RAM of a block without code is written as it is, without
                 // bumping its generation, which nothing reads (see
@@ -2523,13 +2800,12 @@ impl Gen<'_> {
                     ; ldr x3, [x20, CTX_CODE_BLOCKS as u32]
                     ; lsr w1, W(m_), crate::bus::GEN_SHIFT as u32
                     ; ldrb w2, [x3, x1]
-                    ; cbnz w2, =>code
+                    ; cbnz w2, =>at
                 );
                 self.store_ram(m, src, size);
                 dynasm!(self.ops ; .arch aarch64 ; =>back);
                 let (lo, hi) = self.rest();
                 self.slow.push(Slow::Store { at, back, m, src, size, lo, hi });
-                self.slow.push(Slow::CodeStore { at: code, back, m, size, src, lo, hi });
             }
             Uop::Alu { op, size, a, b } => self.alu(op, size, a, b),
             Uop::Unary { op, size, t } => self.unary(op, size, t),
@@ -2850,12 +3126,12 @@ impl Gen<'_> {
                 // As x86-64's: stop after the instruction where SS's B bit
                 // changed.
                 let at = self.stop_after();
-                let db = crate::cpu::ATTR_DB.trailing_zeros();
                 self.field(Access::Ldr16, 0, seg_field(Seg::SS, layout::SEG_ATTR));
+                dynasm!(self.ops ; .arch aarch64 ; tst w0, crate::cpu::ATTR_DB as u32);
                 if stack32 {
-                    dynasm!(self.ops ; .arch aarch64 ; tbz w0, db, =>at);
+                    dynasm!(self.ops ; .arch aarch64 ; b.eq =>at);
                 } else {
-                    dynasm!(self.ops ; .arch aarch64 ; tbnz w0, db, =>at);
+                    dynasm!(self.ops ; .arch aarch64 ; b.ne =>at);
                 }
                 if self.ix + 1 < self.data.count() {
                     dynasm!(self.ops ; .arch aarch64 ; movz w2, 0);
@@ -2972,9 +3248,9 @@ impl Gen<'_> {
                 self.mov32(1, max);
                 dynasm!(self.ops
                     ; .arch aarch64
-                    // TF.
-                    ; tbnz w0, 8, =>at
-                    ; cmp W(r(t)), w1
+                    // With TF set, the flags of a count over `max` (C).
+                    ; tst w0, 0x100
+                    ; ccmp W(r(t)), w1, 2, eq
                     ; b.hi =>at
                 );
                 let end = self.end();
@@ -3437,10 +3713,11 @@ impl Gen<'_> {
         let last = size32 - 1;
         // W0 = the linear address: a flat segment's is the offset (a wrap
         // past 4 GB goes past the end of RAM below; with paging off and the
-        // A20 gate open, it is the physical address in T itself), else the
+        // A20 gate open, it is the physical address in T itself, and with
+        // both on, the TLB's lookup takes it from there), else the
         // segment's limit and type are checked as `seg_linear` does, and
         // its base added.
-        let addr = if flat && !paging && a20 { t_ } else { 0 };
+        let addr = if flat && a20 { t_ } else { 0 };
         if flat {
             if addr == 0 {
                 dynasm!(self.ops ; .arch aarch64 ; mov w0, W(t_));
@@ -3474,6 +3751,41 @@ impl Gen<'_> {
             self.field(Access::Ldr32, 2, seg_field(seg, layout::SEG_BASE));
             dynasm!(self.ops ; .arch aarch64 ; add w0, W(t_), w2);
         }
+        if paging && a20 {
+            // As x86-64's: the entry's tag for this code must be the last
+            // byte's page, which an operand in two pages and a page that
+            // isn't plain RAM miss, and its delta takes the address to RAM.
+            const _: () = assert!(
+                layout::TLB_JIT_READ + 4 == layout::TLB_JIT_DELTA
+                    && layout::TLB_JIT_DELTA + 4 == layout::TLB_JIT_WRITE
+            );
+            self.tlb_entry(addr);
+            if size > 1 {
+                dynasm!(self.ops ; .arch aarch64 ; add w1, WSP(addr), last ; and w1, w1, !0xFFFu32);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; and w1, W(addr), !0xFFFu32);
+            }
+            let (dev, delta) = (self.ops.new_dynamic_label(), layout::TLB_JIT_DELTA as i32);
+            if write {
+                dynasm!(self.ops ; .arch aarch64 ; ldp w4, w5, [x6, delta]);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; ldp w5, w4, [x6, delta - 4]);
+            }
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; cmp w5, w1
+                ; b.ne =>dev
+                ; add W(t_), W(addr), w4
+            );
+            self.ram_back = Some((t, back));
+            let desc = memref_desc(seg, size, write, slot);
+            let fault = self.memory_fault();
+            self.slow.push(Slow::Paged { at: dev, back, t, addr, desc, fault });
+            if !flat {
+                self.slow.push(Slow::MemRef { at, back, t, desc, fault });
+            }
+            return;
+        }
         if paging || !a20 {
             // An operand in two pages takes two translations (or with the
             // A20 gate closed, may wrap around at a megabyte).
@@ -3487,32 +3799,7 @@ impl Gen<'_> {
             }
         }
         if paging {
-            // The page's entry (linear address >> 12) in the TLB's set of
-            // the privilege level, whose tag must be the page + 1.
-            let tag = (if write { layout::TLB_WRITE_TAG } else { layout::TLB_READ_TAG }) as u32;
-            let set = if bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; lsr w1, w0, 12
-                ; and w3, w1, (layout::TLB_SET - 1) as u32
-            );
-            if set != 0 {
-                dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
-            }
-            self.mov32(4, layout::TLB_ENTRY_SIZE as u32);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; umull x3, w3, w4
-                ; ldr x6, [x20, CTX_TLB as u32]
-                ; add x6, x6, x3
-                ; ldr w5, [x6, tag]
-                ; add w1, w1, 1
-                ; cmp w5, w1
-                ; b.ne =>at
-                ; ldr w5, [x6, layout::TLB_PHYS as u32]
-                ; and w0, w0, 0xFFF
-                ; orr w0, w0, w5
-            );
+            self.tlb_phys(addr, write, at);
         }
         if !a20 {
             dynasm!(self.ops ; .arch aarch64 ; and w0, w0, !0x10_0000u32);
@@ -3569,9 +3856,55 @@ impl Gen<'_> {
         }
         self.ram_back = Some((t, back));
         let desc = memref_desc(seg, size, write, slot);
-        let fail = self.fail();
+        let fault = self.memory_fault();
         self.slow.push(Slow::Dev { at: dev, back, slow: at, t, addr, size });
-        self.slow.push(Slow::MemRef { at, back, t, desc, fail });
+        self.slow.push(Slow::MemRef { at, back, t, desc, fault });
+    }
+
+    /// X6 = the TLB's entry for the page of the linear address in W`addr`,
+    /// in the set of the privilege level. W3 is changed.
+    fn tlb_entry(&mut self, addr: u8) {
+        let set = self.tlb_set();
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; lsr w3, W(addr), 12 - TLB_ENTRY_SHIFT
+            ; ldr x6, [x20, set]
+            ; and w3, w3, TLB_INDEX
+            ; add x6, x6, x3
+        );
+    }
+
+    /// Where the context has the TLB's set of the privilege level.
+    fn tlb_set(&self) -> u32 {
+        CTX_TLB as u32 + if self.env.bits & super::ENV_USER != 0 { 8 } else { 0 }
+    }
+
+    /// W0 = the physical address of the linear one in W`addr`, from the
+    /// TLB; to `miss`, with W`addr` as it is, where the TLB doesn't have
+    /// its page for a read, or for a write (`write`). W1, W3 to W5 and X6
+    /// are changed.
+    fn tlb_phys(&mut self, addr: u8, write: bool, miss: DynamicLabel) {
+        const _: () = assert!(
+            layout::TLB_READ_TAG + 4 == layout::TLB_PHYS
+                && layout::TLB_PHYS + 4 == layout::TLB_WRITE_TAG
+        );
+        self.tlb_entry(addr);
+        let phys = layout::TLB_PHYS as i32;
+        if write {
+            dynasm!(self.ops ; .arch aarch64 ; ldp w4, w5, [x6, phys]);
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; ldp w5, w4, [x6, phys - 4]);
+        }
+        // The tag is the page + 1.
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; lsr w1, W(addr), 12
+            ; add w1, w1, 1
+            ; cmp w5, w1
+            ; b.ne =>miss
+            ; and w0, W(addr), 0xFFF
+            ; orr w0, w0, w4
+        );
     }
 
     /// Set (Some(true)), clear or complement the flags in `mask`, in W28
@@ -4695,27 +5028,11 @@ impl Gen<'_> {
             ; b.ne =>miss
         );
         if self.env.bits & super::ENV_PAGING != 0 {
-            // The TLB entry of the page in the set of the privilege level.
-            let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
+            dynasm!(self.ops ; .arch aarch64 ; ldr w4, [x2, g + GUARD_PAGE as u32]);
+            self.page_entry();
             dynasm!(self.ops
                 ; .arch aarch64
-                ; ldr w4, [x2, g + GUARD_PAGE as u32]
-                ; and w3, w4, (layout::TLB_SET - 1) as u32
-            );
-            if set != 0 {
-                dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
-            }
-            self.mov32(5, layout::TLB_ENTRY_SIZE as u32);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; umull x3, w3, w5
-                ; ldr x6, [x20, CTX_TLB as u32]
-                ; add x6, x6, x3
-                ; add w4, w4, 1
-                ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
-                ; cmp w4, w5
                 ; b.ne =>miss
-                ; ldr w5, [x6, layout::TLB_PHYS as u32]
                 ; ldr w3, [x2, g + GUARD_PHYS as u32]
                 ; cmp w5, w3
                 ; b.ne =>miss
@@ -4734,61 +5051,46 @@ impl Gen<'_> {
     fn guarded(&mut self, slot: usize) {
         let stub = *self.stubs[slot].get_or_insert_with(|| self.ops.new_dynamic_label());
         let g = DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32;
-        let (g_cs, g_a20, g_paging, g_page, g_phys) = (
-            g + GUARD_CS_BASE as u32,
-            g + GUARD_A20 as u32,
-            g + GUARD_PAGING as u32,
-            g + GUARD_PAGE as u32,
-            g + GUARD_PHYS as u32,
-        );
         self.field(Access::Ldr32, 2, seg_field(Seg::CS, layout::SEG_BASE));
-        dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_cs] ; cmp w2, w3 ; b.ne =>stub);
-        self.field(Access::Ldr32, 2, layout::A20_MASK);
-        dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_a20] ; cmp w2, w3 ; b.ne =>stub);
-        let go = self.ops.new_dynamic_label();
-        self.field(Access::Ldr32, 2, layout::CR0);
         dynasm!(self.ops
             ; .arch aarch64
-            ; lsr w2, w2, 31
-            ; ldr w3, [x1, g_paging]
+            ; ldr w3, [x1, g + GUARD_CS_BASE as u32]
             ; cmp w2, w3
             ; b.ne =>stub
-            ; cbz w2, =>go
         );
-        let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-        self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; =>back
-            // The TLB entry of the page in the set of the privilege level.
-            ; ldr w4, [x1, g_page]
-            ; and w3, w4, (layout::TLB_SET - 1) as u32
-        );
-        self.field(Access::Ldr8, 2, layout::CPL);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; cmp w2, 3
-            ; b.ne >supervisor
-            ; add w3, w3, layout::TLB_SET as u32
-            ; supervisor:
-        );
-        self.mov32(5, layout::TLB_ENTRY_SIZE as u32);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; umull x3, w3, w5
-            ; ldr x6, [x20, CTX_TLB as u32]
-            ; add x6, x6, x3
-            ; add w4, w4, 1
-            ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
-            ; cmp w4, w5
-            ; b.ne =>fetch
-            ; ldr w5, [x6, layout::TLB_PHYS as u32]
-            ; ldr w3, [x1, g_phys]
-            ; cmp w5, w3
-            ; b.ne =>stub
-            ; =>go
-        );
+        // The A20 gate and paging are as the link was made, as on x86-64.
+        if self.env.bits & super::ENV_PAGING != 0 {
+            let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+            let go = self.ops.new_dynamic_label();
+            self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
+            dynasm!(self.ops ; .arch aarch64 ; =>back ; ldr w4, [x1, g + GUARD_PAGE as u32]);
+            self.page_entry();
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; b.ne =>fetch
+                ; ldr w3, [x1, g + GUARD_PHYS as u32]
+                ; cmp w5, w3
+                ; b.ne =>stub
+                ; =>go
+            );
+        }
         self.link_jump(slot);
+    }
+
+    /// W5 = the physical address of page W4 from its TLB entry, in the set
+    /// of the privilege level, and the host's Z set if the entry is that
+    /// page's. W3, W4 and X6 are changed.
+    fn page_entry(&mut self) {
+        let (set, tag) = (self.tlb_set(), layout::TLB_READ_TAG as i32);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; and w3, w4, (layout::TLB_SET - 1) as u32
+            ; ldr x6, [x20, set]
+            ; add w4, w4, 1
+            ; add x6, x6, x3, lsl TLB_ENTRY_SHIFT
+            ; ldp w3, w5, [x6, tag]
+            ; cmp w4, w3
+        );
     }
 
     /// The jump of link `slot`: to its stub, until the engine makes it a
@@ -4879,5 +5181,58 @@ impl Gen<'_> {
                 cc == C::le
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placing_the_cold_code_moves_what_goes_between_the_parts_and_not_the_literal() {
+        let bytes =
+            |words: [u32; 12]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+        let mut stubs = [None; LINKS];
+        stubs[0] = Some(40);
+        let mut code = Code {
+            bytes: bytes([
+                0x5400_0108, // 0: b.hi 8
+                0x5800_00A1, // 1: ldr x1, 6
+                0x3500_00E0, // 2: cbnz w0, 9
+                0x1400_0001, // 3: b 4
+                0x1400_0006, // 4: b 10, a link's jump
+                0xD503_201F, // 5: nop
+                // The literal, whose words would be B and B.NE to 10.
+                0x1400_0004,
+                0x5400_0061,
+                // The cold code.
+                0x58FF_FFC2, // 8: ldr x2, 6
+                0x34FF_FF60, // 9: cbz w0, 4
+                0x3600_0020, // 10: tbz w0, 0, 11
+                0x17FF_FFFD, // 11: b 8
+            ]),
+            cold: 32,
+            stubs,
+            sites: vec![(0, 16)],
+            lag: Box::new([]),
+        };
+        // 400h words on.
+        code.place(0x1000);
+        let placed = bytes([
+            0x5400_8108,
+            0x5800_00A1,
+            0x3500_80E0,
+            0x1400_0001,
+            0x1400_0406,
+            0xD503_201F,
+            0x1400_0004,
+            0x5400_0061,
+            0x58FF_7FC2,
+            0x34FF_7F60,
+            0x3600_0020,
+            0x17FF_FFFD,
+        ]);
+        assert_eq!(code.bytes, placed);
+        assert_eq!((code.stubs[0], code.sites[0].1), (Some(0x1028), 16));
     }
 }

@@ -555,7 +555,8 @@ What the first game controller is for a game without its own gamepad
 mapping:
 
 - **auto**: keys while the computer has no keyboard, as on a handheld,
-  else the joystick.
+  else the joystick. In the libretro core, keys until the game reads the
+  joystick.
 - **the joystick**: the game port's joystick.
 - **keys**: the D-pad and the left stick are the arrow keys, **B**
   Ctrl, **A** Alt, **Y** Space, **X** Shift, **Start** Enter, **Select**
@@ -565,6 +566,9 @@ mapping:
 Switch while the game runs: keys in its menus, the joystick in play.
 Many Windows games look for a joystick only when they start. Start those
 with **the joystick**.
+
+In the libretro core, this counts while the device type of port 1 in
+RetroArch's Controls menu is **Automatic**.
 
 # Right stick as mouse {#pad-mouse}
 
