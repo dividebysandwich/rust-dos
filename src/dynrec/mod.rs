@@ -26,6 +26,10 @@ mod flags;
 mod fpu;
 #[cfg(dynrec)]
 mod helpers;
+// (Only ARM64's code has runs; its tests run everywhere.)
+#[cfg(dynrec)]
+#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+mod ranges;
 #[cfg(dynrec)]
 mod simd;
 #[cfg(dynrec)]
@@ -213,15 +217,20 @@ pub const ENV_PLAIN: u32 = 1 << 16;
 /// every offset in its limits (any base).
 #[cfg(dynrec)]
 pub const ENV_BIG: u32 = 1 << 24;
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits.
+/// Every EIP is in CS's limit (4 GB), whatever CS's base and rights are: a
+/// block needs no check of it, nor does a jump.
 #[cfg(dynrec)]
-pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24;
+pub const ENV_CS_4G: u32 = 1 << 14;
+/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits, and `ENV_CS_4G`.
+#[cfg(dynrec)]
+pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24 | ENV_CS_4G;
 
 /// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg`.
+/// `seg`, and CS's `ENV_CS_4G`.
 #[cfg(dynrec)]
 pub const fn seg_env_mask(seg: crate::cpu::Seg) -> u32 {
-    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32
+    let own = if matches!(seg, crate::cpu::Seg::CS) { ENV_CS_4G } else { 0 };
+    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32 | own
 }
 
 /// Whether blocks of the mode `mode` (`Key::mode`) may hold traps into
@@ -272,15 +281,14 @@ pub fn env_bits(cpu: &Cpu) -> u32 {
     bits
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of the segment registers
-/// now.
+/// The `ENV_FLAT_ALL` bits of the segment registers now.
 #[cfg(dynrec)]
 pub fn flat_bits(cpu: &Cpu) -> u32 {
     crate::cpu::Seg::ALL.iter().fold(0, |bits, &seg| bits | flat_bit(cpu, seg))
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg` now.
+/// The `ENV_FLAT_ALL` bits of segment register `seg` now
+/// (`seg_env_mask`'s).
 #[cfg(dynrec)]
 #[inline]
 pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
@@ -289,7 +297,10 @@ pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
     let plain = c.lo == 0 && c.rights & (RIGHT_READ | RIGHT_WRITE) == RIGHT_READ | RIGHT_WRITE;
     let big = plain && c.hi == u32::MAX;
     let flat = big && c.base == 0;
-    ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32
+    let bits = ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32;
+    // (A code segment is never writable in protected mode, so never plain.)
+    let cs_4g = seg == crate::cpu::Seg::CS && c.limit == u32::MAX;
+    bits | if cs_4g { ENV_CS_4G } else { 0 }
 }
 
 /// What `DynState::run` did.
@@ -584,11 +595,10 @@ mod engine {
         /// The blocks of keys' slots.
         front: Box<[Front]>,
         /// Places returns and indirect calls went to, for all blocks
-        /// (`Return`, at a fixed address the code has), and the index + 1
-        /// of the block each leads to (0 for none). That block starts at
-        /// the entry's EIP, so retiring it clears that entry alone.
+        /// (`Return`, at a fixed address the code has; `jit_return`
+        /// writes them too). The block an entry leads to starts at the
+        /// entry's EIP, so retiring it clears that entry alone.
         returns: Box<[Return]>,
-        return_blocks: Box<[u32]>,
         /// Per physical page, how often each byte was poked: changed where
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
@@ -621,13 +631,13 @@ mod engine {
             // SAFETY: `enter` is the trampoline's entry, whose signature
             // `Enter` is.
             let enter = unsafe { std::mem::transmute::<usize, backend::Enter>(base + tramp.enter) };
-            let returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
+            let mut returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
             let mut ctx = Box::new(JitCtx::new(base + tramp.exit));
             ctx.fpu[4] = base + tramp.addsub;
             for (thunk, at) in ctx.thunks.iter_mut().zip(tramp.thunks) {
                 *thunk = base + at;
             }
-            ctx.returns = returns.as_ptr();
+            ctx.returns = returns.as_mut_ptr();
             Ok(Engine {
                 mem,
                 pending: None,
@@ -639,7 +649,6 @@ mod engine {
                 none: vec![None; 1 << NONE_BITS].into_boxed_slice(),
                 front: vec![Front::EMPTY; 1 << FRONT_BITS].into_boxed_slice(),
                 returns,
-                return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
                 any_top: Default::default(),
                 starts: HashMap::new(),
@@ -660,7 +669,6 @@ mod engine {
             self.none.fill(None);
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
-            self.return_blocks.fill(0);
             self.pokes.clear();
             self.any_top.clear();
             self.mem.clear();
@@ -1042,7 +1050,6 @@ mod engine {
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
                 self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
-                self.return_blocks[i] = to + 1;
             }
         }
 
@@ -1122,8 +1129,7 @@ mod engine {
                 // the block for it starts there: only that entry can lead
                 // here.
                 let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
-                if self.return_blocks[i] == index + 1 {
-                    self.return_blocks[i] = 0;
+                if self.returns[i].code == block.code as usize {
                     self.returns[i] = Return::NONE;
                 }
             }
@@ -1190,6 +1196,7 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.count_from(cpu, 0);
                 self.ctx.ready = Default::default();
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
@@ -1215,6 +1222,7 @@ mod engine {
                 if let Some(payload) = self.ctx.panic.take() {
                     // Rust code the block called panicked (it went on with
                     // made-up values): nothing it did counts.
+                    cpu.executed = self.ctx.executed(cpu);
                     return Run::Panic(payload);
                 }
                 let (kind, ix) = (ret as u32 & 0xFF, (ret as u32 >> 8 & 0xFF) as usize);
@@ -1242,7 +1250,9 @@ mod engine {
                     // ran by the instructions of a block it jumped into:
                     // they wrap here.)
                     cpu.bus.clock.icount = cpu.bus.clock.icount.wrapping_add(data.lag[ix] as u64);
-                    cpu.executed = cpu.executed.wrapping_add(ix as u64 + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64);
+                    cpu.executed = self.ctx.executed(cpu) + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64;
+                } else {
+                    cpu.executed = self.ctx.executed(cpu);
                 }
                 let exited = data.id;
                 let none_ran = cpu.bus.clock.icount == start;
@@ -1291,6 +1301,8 @@ mod engine {
                     }
                     EXIT_ENV => Run::Ran { page },
                     EXIT_DEADLINE | EXIT_LIMIT => {
+                        // (Its links don't set EIP on ARM64.)
+                        cpu.set_eip(data.eip);
                         if kind == EXIT_DEADLINE {
                             stats.deadline += 1;
                             self.stepping_to = Some(cpu.bus.clock.deadline);
@@ -1303,6 +1315,7 @@ mod engine {
                         if none_ran { Run::Interpret } else { Run::Ran { page } }
                     }
                     EXIT_STALE | EXIT_TOP => {
+                        cpu.set_eip(data.eip);
                         if kind == EXIT_TOP {
                             let block = self.blocks[exited as usize].as_ref().unwrap();
                             self.any_top.insert(block.key);
