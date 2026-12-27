@@ -160,7 +160,12 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
 
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
     if data.is_null() {
-        with(|fe| fe.dupes += 1);
+        with(|fe| {
+            // RetroArch draws the last picture again at the size given here,
+            // for its screenshots.
+            assert_eq!((width, height, pitch), (fe.width, fe.height, fe.width as usize * 4));
+            fe.dupes += 1;
+        });
         return;
     }
     if with(|fe| fe.hidden) {

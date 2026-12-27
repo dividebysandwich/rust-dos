@@ -869,7 +869,7 @@ impl Core {
             let presented =
                 crate::gl::with_screen(|s| s.present(&self.screen, rows, base, toadforce.as_ref()));
             let Some((w, h)) = presented else {
-                cb.video_dupe();
+                cb.video_dupe(self.screen.width, self.screen.height);
                 return;
             };
             self.shown = Some((w, h));
@@ -900,7 +900,7 @@ impl Core {
             && self.xrgb_shown.is_some_and(|at| self.frames - at < RESEND_FRAMES);
         let video_start = Instant::now();
         if still && shows && cb.can_dupe() {
-            cb.video_dupe();
+            cb.video_dupe(w, h);
         } else {
             cb.video(&self.xrgb, w, h);
             self.xrgb_shown = shows.then_some(self.frames);
