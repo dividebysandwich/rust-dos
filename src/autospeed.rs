@@ -674,6 +674,11 @@ const START_FRAMES: usize = 12;
 const START_ADDS: i64 = 8_000_000;
 const START_STALL: f64 = 1.1;
 const START_CAUGHT_UP: i64 = 1_500_000;
+/// The most of real time that a start runs at which goes down in a step.
+/// The search sees less within a second or two, takes less off and is back
+/// sooner: with a step for 3 to 6 % too, one of three starts of Doom on that
+/// device kept 29 pictures a second of 33.
+const START_SLOW: f64 = 0.9;
 /// What a frame takes beside the machine's work, in nanoseconds: RetroArch
 /// on that device takes 4.7 ms.
 const START_OTHERS: i64 = 5_000_000;
@@ -3481,6 +3486,9 @@ impl AutoSpeed {
         // says more, with room for the frontend's.
         let ran = ran as f64;
         let runs = ran / (ran + sum as f64);
+        if runs > START_SLOW {
+            return None;
+        }
         let by_time = runs * START_KEEPS;
         let by_work = (ran - (frames * START_OTHERS) as f64) / worked.max(1) as f64;
         let holds = host_max.min((current as f64 * by_time.max(by_work)) as u32);
@@ -5156,6 +5164,8 @@ mod tests {
         // It holds, though the next scene's estimate reads more.
         let speeds = play(&mut auto, speed, plays, |_| 66_000, 7);
         assert!(speeds.iter().all(|&s| s == speed), "{speeds:?}");
+        // A little too slow, which the search deals with.
+        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 56_500, 1), None);
         // On time, nothing happens.
         assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 56_500, 0), None);
         // The estimate hasn't followed the scene yet: by what the frames
