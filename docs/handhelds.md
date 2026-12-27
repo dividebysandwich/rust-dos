@@ -324,8 +324,8 @@ Options* in the core options, then set it.
 
 To share your choice with other players, write it into the [`[touch]`
 section](../CONFIGURATION.md#touchscreens) of the game's profile and [report
-the game](../CONFIGURATION.md#reporting-a-game-to-the-almanac). A choice that you made only
-in RetroArch's core options isn't reported.
+the game](../CONFIGURATION.md#reporting-a-game-to-the-almanac). A choice
+that you made only in RetroArch's core options isn't reported.
 
 ### A strategy game
 
