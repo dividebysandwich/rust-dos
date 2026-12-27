@@ -622,6 +622,8 @@ mod tests {
         let mut v = Voodoo::with_workers(Board::Voodoo2, 1);
         v.reg[FBI_INIT1] = 10 << 4;
         v.reg[FBI_INIT2] = 150 << 11;
+        // The texture units on.
+        v.reg[FBI_INIT3] &= !(1 << 6);
         v.reg[FBI_INIT5] &= !(3 << 9);
         v.reg[FBI_INIT6] &= !(1 << 30);
         v.recompute_video_memory();
@@ -634,8 +636,10 @@ mod tests {
         write(&mut v, LFB_MODE, 1 << 6);
         write(&mut v, CLIP_LEFT_RIGHT, 640);
         write(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
-        // Both units: 5-6-5, the largest level only.
-        write(&mut v, TEXTURE_MODE, 10 << 8 | 1 << 1 | 1 << 2);
+        // Both units: 5-6-5, the largest level only, each with its own
+        // texel for its colour and its alpha.
+        let own = 1 << 12 | 1 << 18 | 1 << 21 | 1 << 27;
+        write(&mut v, TEXTURE_MODE, 10 << 8 | 1 << 1 | 1 << 2 | own);
         write(&mut v, T_LOD, 0);
         v
     }
