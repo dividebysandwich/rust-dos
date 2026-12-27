@@ -105,6 +105,7 @@ locations!(Triangle {
     u_fbzcp: i32,
     u_fbz: i32,
     u_alpha: i32,
+    u_alpha_ref: i32,
     u_fog: i32,
     u_color0: i32,
     u_color1: i32,
