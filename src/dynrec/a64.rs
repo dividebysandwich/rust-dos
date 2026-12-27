@@ -1724,25 +1724,13 @@ impl Gen<'_> {
                 ; and x7, x7, 0xFFFF_FFFF_E000_0000
             );
         }
-        // ST(dst), which is a or b: the double alone.
+        // ST(dst), which is a or b: the double alone. Its register is stale
+        // already, as the check of the operands found.
         let to = if dst == a { phys[0] } else { phys[1] };
         dynasm!(self.ops ; .arch aarch64 ; =>store);
-        let known = self.fpu_reg(dst);
-        match known {
+        match self.fpu_reg(dst) {
             Some(p) => self.field(Access::Str64, 7, layout::fpu::F64 + 8 * p),
             None => dynasm!(self.ops ; .arch aarch64 ; str x7, [x2, X(to), lsl 3]),
-        }
-        if self.fpu_doubles >> dst & 1 != 0 {
-            // (Its 80 bits were to be made from the double before.)
-        } else if let Some(p) = known {
-            self.set_byte(layout::fpu::STALE + p, 1);
-        } else {
-            self.cpu_addr(2, layout::fpu::STALE);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; movz w4, 1
-                ; strb w4, [x2, X(to)]
-            );
         }
         dynasm!(self.ops ; .arch aarch64 ; =>back);
         self.slow.push(Slow::FpuSum { at, odd, store, back, regs, sub, value });
