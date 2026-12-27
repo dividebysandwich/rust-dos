@@ -36,9 +36,48 @@ take the one that ends in `-compat`.
 * **On Android,** copy `rust_dos_libretro_android.so` to the device, and in
   RetroArch choose *Load Core → Install or Restore a Core*.
 
-The Linux files need a 64-bit RetroArch. The RG35XX Pro's own system has two,
-and the one it starts by default is a 32-bit one, which can't load the core.
-`retroarch64` can.
+The Linux files need a 64-bit RetroArch. The RG35XX Pro's own system needs a
+start file for that, as follows.
+
+### The RG35XX Pro's own system
+
+The system's menu starts a 32-bit RetroArch, which can't load the core.
+There is a 64-bit one beside it, `retroarch64`, and a small file in the
+menu's *PORTS* list starts a game with it:
+
+1. On the SD card, make the folder `rust-dos` in `Roms/PORTS`. Copy
+   `rust_dos_libretro.so` from the `-compat` zip and your game's zip into
+   it.
+2. Save these lines as a text file in `Roms/PORTS`, with the game's name and
+   the ending `.sh`, such as `Doom.sh`. Put the name of your zip after
+   `game=`. The lines must end as on Linux (LF), which Notepad++ and VS Code
+   can set.
+
+   ```sh
+   #!/bin/sh
+   # Plays a game with Rust-DOS in the system's 64-bit RetroArch.
+   game="Doom.zip"
+
+   folder="$(cd "$(dirname "$0")" && pwd)/rust-dos"
+   # That RetroArch needs the newer of the system's two SDL2 libraries.
+   mkdir -p /tmp/rust-dos-lib
+   for sdl in /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0.*; do
+     ln -sf "$sdl" /tmp/rust-dos-lib/libSDL2-2.0.so.0
+   done
+   export LD_LIBRARY_PATH=/tmp/rust-dos-lib
+   # Settings of its own, so that the other RetroArch keeps its settings.
+   settings="$folder/retroarch.cfg"
+   [ -f "$settings" ] || cp /.config/retroarch/retroarch.cfg "$settings"
+   exec /mnt/vendor/deep/retro/retroarch64 -c "$settings" \
+     -L "$folder/rust_dos_libretro.so" "$folder/$game"
+   ```
+
+3. Restart the device: the menu reads its list only when it starts. The game
+   is under *RA Game → PORTS*.
+
+For another game, copy the file under another name and change `game=`. These
+games have RetroArch settings of their own, in `rust-dos/retroarch.cfg`. If
+they are too quiet, look at the line `audio_volume` there.
 
 ## Add your games
 
@@ -51,6 +90,10 @@ from a folder, but it has no settings of its own then.
   *Load Content*.
 * **To have your games in a list,** use *Import Content → Manual Scan*: pick
   the folder with your zips and Rust-DOS as the core.
+
+The first game waits at a question: whether Rust-DOS may look games up in
+the [Almanac](#without-a-connection). Pick with the D-pad and A. B asks
+again another time, and the game starts.
 
 If a zip has more than one program and Rust-DOS doesn't know which to start,
 you get the DOS prompt. Type the program's name with the
