@@ -84,9 +84,10 @@ too quiet, look at the line `audio_volume` there.
 
 ### The RG Vita Pro's own system
 
-RetroArch is in the tools menu. The device's game lists offer only other
-cores for DOS games. To have a game of yours in the *Ports* list, make a
-start file for it:
+Start your games from the device's *Ports* list: the launcher sets the
+processor, the memory and the graphics chip to full speed for them.
+RetroArch from the tools menu can run at lower clocks than a game from this
+list, which makes heavy 3D games slower. Each game needs a small start file:
 
 1. In the `ports` folder of your games (`/storage/roms/ports` on the
    device), make the folder `rust-dos`. Copy `rust_dos_libretro.so` and your
