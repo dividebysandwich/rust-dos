@@ -139,6 +139,24 @@ impl Callbacks {
         }
     }
 
+    /// Whether the frontend takes `video_dupe`.
+    pub fn can_dupe(&self) -> bool {
+        let mut can = false;
+        let data = &mut can as *mut _ as *mut c_void;
+        // SAFETY: GET_CAN_DUPE fills in a bool.
+        unsafe { self.env(RETRO_ENVIRONMENT_GET_CAN_DUPE, data) && can }
+    }
+
+    /// Whether the frontend says it shows this frame's picture: not for
+    /// the frames run-ahead throws away.
+    pub fn shows_video(&self) -> bool {
+        let mut enabled = 0i32;
+        let data = &mut enabled as *mut _ as *mut c_void;
+        // SAFETY: GET_AUDIO_VIDEO_ENABLE fills in an int of flags, bit 0
+        // for the picture.
+        unsafe { self.env(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, data) && enabled & 1 != 0 }
+    }
+
     /// Stereo samples, interleaved, all of them.
     pub fn audio(&self, samples: &[i16]) {
         let Some(batch) = self.audio_batch else { return };

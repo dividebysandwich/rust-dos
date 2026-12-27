@@ -26,6 +26,7 @@ use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
+use rust_dos::video::compose::Composition;
 use rust_dos::video::{self, Frame};
 
 use crate::content::{self, Base, Dirs};
@@ -38,6 +39,10 @@ use crate::{Callbacks, KeyEvent};
 
 /// The frames the core hands over a second.
 pub const FPS: f64 = 60.0;
+/// Frames after which a picture that stands still is handed over again: a
+/// frontend that made its video driver anew meanwhile, as for full screen,
+/// has none to show.
+const RESEND_FRAMES: u64 = 30;
 /// The picture's largest size: the S3's 1600x1200.
 pub const MAX_SIZE: (u32, u32) = (1600, 1200);
 /// The settings window: no window of its own to scale, but the host's
@@ -127,7 +132,11 @@ pub struct Core {
     /// cursors and the settings window on top, as handed over.
     picture: Frame,
     screen: Frame,
+    composition: Composition,
+    /// `screen` as a frontend without OpenGL gets it, and in which frame
+    /// (`frames`) it was handed over last, if the frontend shows it.
     xrgb: Vec<u32>,
+    xrgb_shown: Option<u64>,
     /// The size of the picture handed over: the 3dfx card's OpenGL
     /// picture's while it is shown, else `screen`'s.
     shown: Option<(u32, u32)>,
@@ -353,7 +362,9 @@ impl Core {
             frontend: std::time::Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
+            composition: Composition::default(),
             xrgb: Vec::new(),
+            xrgb_shown: None,
             shown: None,
             voodoo_gl_shown: false,
             toadforce_blank: false,
@@ -777,7 +788,8 @@ impl Core {
         if resized {
             bus.vga.mark_dirty_full();
         }
-        if toadforce.is_some() {
+        let height = height as usize;
+        let changed = if toadforce.is_some() {
             // Card memory isn't drawn, and what the card drew stays
             // marked for the frame that is. The machine's picture is one
             // colour meanwhile, so that the cursors and messages drawn
@@ -785,24 +797,48 @@ impl Core {
             // drawn over the GPU's picture. No cursor has the colour.
             if resized || !std::mem::replace(&mut self.toadforce_blank, true) {
                 self.picture.fill([1, 2, 3, 0]);
+                0..height
+            } else {
+                0..0
             }
         } else {
             if std::mem::take(&mut self.toadforce_blank) {
                 bus.vga.mark_dirty_full();
             }
             if bus.vga.dirty {
-                video::render_screen(&mut self.picture, bus);
+                let rows = video::render_screen_rows(&mut self.picture, bus);
                 bus.vga.clear_dirty();
+                rows
+            } else {
+                0..0
             }
-        }
-        self.screen.clone_from(&self.picture);
+        };
+        // Only the rows that changed, or have or had something drawn over
+        // them, are composed and handed over again. A card's picture that
+        // the GPU has is laid under all of `screen`.
+        let on_gpu = voodoo_gl || toadforce.is_some();
+        let covered = on_gpu
+            || self.ui.is_open()
+            || self.ui.overlay_shown()
+            || self.wheel_view.is_some()
+            || self.osk.is_open();
+        let over = if covered {
+            0..height
+        } else {
+            video::overlay::cursor_rows(&self.picture, bus, self.cursor_visible)
+        };
+        let mono = self.m.settings.monochrome;
+        let rows = self.composition.restore(&mut self.screen, &self.picture, changed, over, mono);
+        // (The picture is all there at half the size only where nothing
+        // goes over it.)
+        self.screen.doubled &= !covered && !video::overlay::draws_cursors(bus);
         video::overlay::draw_cursors_with_pointer(
             &mut self.screen,
             bus,
             self.cursor_visible,
             self.m.options.get("direct_touch") != Some("hidden") || self.ui.is_open(),
         );
-        video::mono::apply(&mut self.screen, self.m.settings.monochrome);
+        video::mono::apply_rows(&mut self.screen, mono, rows.clone());
         if self.ui.is_open() {
             self.ui.set_mixer_status(bus.mixer.muted, bus.mixer.take_peaks());
         }
@@ -829,9 +865,9 @@ impl Core {
         // With the frontend's OpenGL, the picture is drawn into its
         // framebuffer; before it made a context, the last one stays.
         if crate::gl::granted() {
-            let base = (voodoo_gl || toadforce.is_some()).then_some(&self.picture);
+            let base = on_gpu.then_some(&self.picture);
             let presented =
-                crate::gl::with_screen(|s| s.present(&self.screen, base, toadforce.as_ref()));
+                crate::gl::with_screen(|s| s.present(&self.screen, rows, base, toadforce.as_ref()));
             let Some((w, h)) = presented else {
                 cb.video_dupe();
                 return;
@@ -843,15 +879,32 @@ impl Core {
             self.frontend += video_start.elapsed();
             return;
         }
-        self.xrgb.clear();
-        self.xrgb.extend(
-            self.screen.rgba.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| u32::from_be_bytes([0, r, g, b])),
-        );
+        let width = self.screen.width as usize;
+        let size = width * height;
+        let rows = if self.xrgb.len() == size { rows } else { 0..height };
+        self.xrgb.resize(size, 0);
+        let band = rows.start * width..rows.end * width;
+        let pixels = &self.screen.rgba.as_chunks::<4>().0[band.clone()];
+        for (out, &[r, g, b, _]) in self.xrgb[band].iter_mut().zip(pixels) {
+            *out = u32::from_be_bytes([0, r, g, b]);
+        }
         self.shown = None;
-        self.set_geometry(cb);
+        let told = self.set_geometry(cb);
         let (w, h) = (self.screen.width, self.screen.height);
+        // A frame the frontend doesn't show, as run-ahead's, leaves the
+        // one before it on the screen, though this one's rows count as
+        // handed over here.
+        let shows = cb.shows_video();
+        let still = rows.is_empty()
+            && !told
+            && self.xrgb_shown.is_some_and(|at| self.frames - at < RESEND_FRAMES);
         let video_start = Instant::now();
-        cb.video(&self.xrgb, w, h);
+        if still && shows && cb.can_dupe() {
+            cb.video_dupe();
+        } else {
+            cb.video(&self.xrgb, w, h);
+            self.xrgb_shown = shows.then_some(self.frames);
+        }
         self.frontend += video_start.elapsed();
     }
 
@@ -868,11 +921,12 @@ impl Core {
         self.max_size = (MAX_SIZE.0.max(800 * scale), MAX_SIZE.1.max(600 * scale));
     }
 
-    /// Tell the frontend the picture's size and shape when they change.
-    fn set_geometry(&mut self, cb: &Callbacks) {
+    /// Tell the frontend the picture's size and shape when they change:
+    /// whether they did.
+    fn set_geometry(&mut self, cb: &Callbacks) -> bool {
         let geometry = self.geometry_now();
         if self.geometry == Some(geometry) {
-            return;
+            return false;
         }
         self.geometry = Some(geometry);
         if geometry.base_width > self.max_size.0 || geometry.base_height > self.max_size.1 {
@@ -892,11 +946,12 @@ impl Core {
             };
             // SAFETY: SET_SYSTEM_AV_INFO takes a retro_system_av_info.
             unsafe { cb.env(crate::ffi::RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &mut av as *mut _ as *mut std::ffi::c_void) };
-            return;
+            return true;
         }
         let mut geometry = geometry;
         // SAFETY: SET_GEOMETRY takes a retro_game_geometry.
         unsafe { cb.env(RETRO_ENVIRONMENT_SET_GEOMETRY, &mut geometry as *mut _ as *mut std::ffi::c_void) };
+        true
     }
 
     /// The picture's size and shape now: the selected target ratio, or

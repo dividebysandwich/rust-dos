@@ -33,6 +33,11 @@ struct Frontend {
     width: u32,
     height: u32,
     pixels: Vec<u32>,
+    /// The frames that said the picture is still the last one, and
+    /// whether the frontend throws the pictures away now, as run-ahead
+    /// does.
+    dupes: usize,
+    hidden: bool,
     audio_frames: usize,
     input: HashMap<(u32, u32, u32, u32), i16>,
     /// The folder `test://` paths are in, for a frontend with a VFS, and
@@ -54,6 +59,14 @@ fn with<R>(f: impl FnOnce(&mut Frontend) -> R) -> R {
 unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
     unsafe {
         match cmd {
+            RETRO_ENVIRONMENT_GET_CAN_DUPE => {
+                *(data as *mut bool) = true;
+                true
+            }
+            RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE => {
+                *(data as *mut i32) = if with(|fe| fe.hidden) { 2 } else { 3 };
+                true
+            }
             RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.system.as_ptr());
                 true
@@ -146,6 +159,13 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
 }
 
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
+    if data.is_null() {
+        with(|fe| fe.dupes += 1);
+        return;
+    }
+    if with(|fe| fe.hidden) {
+        return;
+    }
     assert_eq!(pitch, width as usize * 4);
     let pixels = unsafe { std::slice::from_raw_parts(data as *const u32, (width * height) as usize) };
     with(|fe| {
@@ -388,6 +408,53 @@ fn run(frames: usize) {
 fn stop() {
     retro_unload_game();
     retro_deinit();
+}
+
+/// A program in mode 13h that fills one more of its 200 rows with colour
+/// 15 for each key.
+const ROW_A_KEY: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, 0xB8, 0x00, 0xA0, 0x8E, 0xC0, 0x31, 0xFF, // mode, ES:DI
+    0x30, 0xE4, 0xCD, 0x16, 0xB0, 0x0F, 0xB9, 0x40, 0x01, 0xF3, 0xAA, 0xEB, 0xF3,
+];
+
+/// The rows of the frontend's 640x400 picture that are white from side to
+/// side: the first ones.
+fn white_rows() -> usize {
+    with(|fe| {
+        assert_eq!((fe.width, fe.height), (640, 400));
+        let white = |row: &[u32]| row.iter().all(|&p| p & 0xFC_FCFC == 0xFC_FCFC);
+        let rows = fe.pixels.chunks_exact(640).take_while(|row| white(row)).count();
+        let other = fe.pixels.iter().skip(rows * 640).position(|&p| p != 0);
+        assert_eq!(other.map(|at| (at, fe.pixels[rows * 640 + at])), None, "black after {rows} rows");
+        rows
+    })
+}
+
+/// A picture that stands still isn't handed over again but now and then,
+/// and one that changed is, though the frontend threw away the frame that
+/// changed it.
+#[test]
+fn a_still_picture_is_told_as_one_and_a_change_is_never_lost() {
+    let dir = scratch("still");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    // (With the notices over the picture gone.)
+    run(600);
+    assert_eq!(white_rows(), 0);
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    type_text("a");
+    assert_eq!(white_rows(), 2);
+    with(|fe| fe.hidden = true);
+    type_text("a");
+    assert_eq!(white_rows(), 2, "the frontend saw none of it");
+    with(|fe| fe.hidden = false);
+    run(1);
+    assert_eq!(white_rows(), 4);
+    stop();
 }
 
 /// Type `text` on the frontend's keyboard, a key a frame.
