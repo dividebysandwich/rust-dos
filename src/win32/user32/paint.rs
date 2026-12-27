@@ -22,7 +22,8 @@ use super::message::{WM_ERASEBKGND, WM_MOVE, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
     SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MAXIMIZE, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MAXIMIZE, WS_MINIMIZE, WS_VISIBLE,
+    Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -2498,13 +2499,13 @@ fn scroll_bits(
     let whole = Rect::new(l, t, r, bt).ordered();
     let clip = clip.map_or(whole, |c| c.intersect(&whole));
     let src = rect.unwrap_or(whole).intersect(&clip);
-    let moved = src.offset(dx, dy);
-    let dst = moved.intersect(&clip);
+    let dst = src.offset(dx, dy).intersect(&clip);
+    let from = dst.offset(-dx, -dy);
     // The same in device coordinates.
     let on = |r: &Rect| dc.rect_to_device(r);
     let by = (
-        on(&moved).left - on(&src).left,
-        on(&moved).top - on(&src).top,
+        on(&dst).left - on(&from).left,
+        on(&dst).top - on(&from).top,
     );
     let shown = vis.diff(waiting);
     let copied = if dst.is_empty() {
@@ -2516,7 +2517,6 @@ fn scroll_bits(
             .and(&shown.and_rect(&on(&dst)))
     };
     if !copied.is_empty() {
-        let from = dst.offset(-dx, -dy);
         let args = [
             hdc,
             dst.left as u32,
@@ -2543,7 +2543,9 @@ fn scroll_bits(
     touched(&src).or(&touched(&dst)).diff(&copied)
 }
 
-/// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect).
+/// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect): the
+/// region is in the client area's pixels, and the rectangle in the DC's
+/// units (fixtures/probe-scroll-covered on Windows 98 SE).
 pub fn scroll_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, dx, dy, scroll, clip, rgn, prc] = args else {
         unreachable!()
@@ -2559,7 +2561,16 @@ pub fn scroll_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         gdi32::set_region(cpu, rgn, uncovered.clone());
     }
     if prc != 0 {
-        uncovered.bounds().write(cpu, prc);
+        let b = uncovered.bounds();
+        let units = match gdi32::gdi(cpu).dc(hdc) {
+            Some(dc) if !b.is_empty() => {
+                let (left, top) = dc.to_logical(b.left, b.top);
+                let (right, bottom) = dc.to_logical(b.right, b.bottom);
+                Rect::new(left, top, right, bottom).ordered()
+            }
+            _ => b,
+        };
+        units.write(cpu, prc);
     }
     Some(TRUE)
 }
@@ -2578,15 +2589,19 @@ pub fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     scroll(cpu, args, false)
 }
 
+/// The children of a window that is hidden, or whose clip or client area
+/// is empty, move too, though there is nothing to copy or to paint
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
 fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
     let &[hwnd, dx, dy, rect, clip, rgn, prc, flags] = args else {
         unreachable!()
     };
     let (dx, dy) = (dx as i32, dy as i32);
     let state = user(cpu);
-    if !state.is_visible(hwnd) {
+    if state.window(hwnd).is_none() {
         return Some(if boolean { FALSE } else { 0 });
     }
+    let visible = state.is_visible(hwnd);
     let client = state.screen_client(hwnd);
     let whole = Rect::new(0, 0, client.width(), client.height());
     let mut rc = whole;
@@ -2599,7 +2614,8 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
     }
     let mut uncovered = Region::new();
     let mut moves = Vec::new();
-    if !cliprc.is_empty() && (dx != 0 || dy != 0) {
+    let scrolls = dx != 0 || dy != 0;
+    if scrolls && visible && !cliprc.is_empty() {
         // ScrollWindow of a program for a Windows before 3.10 copies what
         // waits to be painted, and what was to paint moves with it.
         let copies_waiting = boolean && before_310(cpu, hwnd);
@@ -2621,15 +2637,22 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
         uncovered = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc), excluded);
         release_dc(cpu, &[hwnd, hdc]);
         if copies_waiting {
-            uncovered = uncovered.or(&waiting.and_rect(&rc).offset_by(dx, dy));
+            // It reaches the children too, where they are before they move.
+            let along = waiting.and_rect(&rc).offset_by(dx, dy);
+            let area = along.offset_by(client.left, client.top);
+            let rdw = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
+            redraw_tree(user(cpu), hwnd, &area, rdw);
         }
         // What it scrolled under a window above it doesn't show there.
         let state = user(cpu);
         let scrolled = cliprc.offset(client.left, client.top);
         stale_bits_under(state, hwnd, &Region::from_rect(scrolled));
+    }
+    if scrolls {
         // The pictures of the children have moved with the rest: only
         // their places are left to change. They hear of it when all the
         // client area scrolls.
+        let state = user(cpu);
         let under = super::input::under_cursor(state);
         let mut changed = Vec::new();
         if flags & SW_SCROLLCHILDREN != 0 {
@@ -2694,9 +2717,10 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
 }
 
 /// After ScrollWindow and ScrollWindowEx: WM_MOVE to each child that they
-/// moved, and nothing else (fixtures/probe-scroll-covered). SW_ERASE sends
-/// nothing: the erase it asks for waits for BeginPaint
-/// (fixtures/probe-erase-again on Windows 98 SE).
+/// moved, and nothing else but what the mouse sends if one is under it now
+/// (fixtures/probe-scroll-covered). SW_ERASE sends nothing: the erase it
+/// asks for waits for BeginPaint (fixtures/probe-erase-again on Windows 98
+/// SE).
 fn scrolled_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let at = t.var(V_AT) as usize;
     let Some(&child) = t.vars.get(V_LIST + at) else {
@@ -4683,9 +4707,9 @@ mod tests {
     /// ScrollWindow by 20 across, with the rectangle 20 20 130 100 and the
     /// clip rectangle 30 10 140 90, of a window that has 60 50 120 100 to
     /// paint. In a program for a Windows before 3.10 all of that is to
-    /// paint 20 further too, past the clip rectangle's bottom; in others
-    /// only what the clip rectangle lets through
-    /// (fixtures/probe-scroll-covered on Windows 98 SE).
+    /// paint 20 further too, past the clip rectangle's bottom and in a
+    /// child that stays where it is; in others only what the clip rectangle
+    /// lets through (fixtures/probe-scroll-covered on Windows 98 SE).
     #[test]
     fn what_waits_scrolls_past_the_clip_only_before_windows_310() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -4701,8 +4725,22 @@ mod tests {
                 ..Window::default()
             })
             .expect("a window");
+        let place = Rect::new(50, 40, 90, 80);
+        let child = user(&mut cpu)
+            .new_window(Window {
+                style: WS_CHILD | WS_VISIBLE,
+                parent: hwnd,
+                rect: place,
+                client: place,
+                tid: 7,
+                ..Window::default()
+            })
+            .expect("a child");
         let state = user(&mut cpu);
         state.window_mut(DESKTOP).unwrap().children.push(hwnd);
+        let window = state.window_mut(hwnd).unwrap();
+        window.style |= WS_CLIPCHILDREN;
+        window.children.push(child);
         let (rect, clip) = (0x1000, 0x1010);
         Rect::new(20, 20, 130, 100).write(&mut cpu, rect);
         Rect::new(30, 10, 140, 90).write(&mut cpu, clip);
@@ -4720,13 +4758,18 @@ mod tests {
             }];
             let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
             user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
+            user(&mut cpu).window_mut(child).unwrap().update = Region::new();
             scroll_window(&mut cpu, &[hwnd, 20, 0, rect, clip]);
             let update = &user(&mut cpu).window(hwnd).unwrap().update;
             let to_paint = |x, y| !update.and_rect(&Rect::sized(x, y, 1, 1)).is_empty();
             assert!(to_paint(135, 60), "{expected_version:#x}");
             assert_eq!(to_paint(135, 95), moved, "{expected_version:#x}");
             assert!(to_paint(100, 95), "{expected_version:#x}");
-            assert!(!to_paint(50, 60), "{expected_version:#x}");
+            assert!(!to_paint(45, 60), "{expected_version:#x}");
+            let update = user(&mut cpu).window(child).unwrap().update.bounds();
+            let strip = Rect::new(30, 10, 40, 40);
+            let expected = if moved { strip } else { Rect::default() };
+            assert_eq!(update, expected, "{expected_version:#x}");
         }
     }
 

@@ -28,6 +28,9 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "InvalidateRect",
             "GetDC",
             "ScrollWindow",
+            "ScrollDC",
+            "ShowWindow",
+            "SetWindowPos",
             "GetUpdateRgn",
             "GetUpdateRect",
             "GetWindowRect",
@@ -41,6 +44,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetPixel",
             "CreateRectRgn",
             "PtInRegion",
+            "GetRgnBox",
+            "SetViewportOrgEx",
         ],
     ),
 ];
@@ -276,6 +281,57 @@ fn a_child_moves_with_its_picture() {
         g.check(7, 0);
     });
     assert_eq!(bits, 0xFF, "{bits:#010b}");
+}
+
+/// The children move also where nothing can be copied: with an empty clip
+/// rectangle, in a client area without height, and in a hidden window.
+#[test]
+fn a_child_moves_where_nothing_is_copied() {
+    let bits = run("nothing", |g| {
+        let place = [50, 20, 40, 40];
+        g.window(WS_CHILD, place, Var(TOP), [OTHER, OTHER_DC], BLACKNESS);
+        let left = |g: &mut Guest, bit, x| {
+            g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
+            g.a.mov(eax, g.var(RECT)).unwrap();
+            g.check(bit, x);
+        };
+        for side in 0..4 {
+            g.a.mov(g.var(RECT + 4 * side), 0).unwrap();
+        }
+        g.call("ScrollWindow", &[Var(TOP), N(20), N(0), N(0), At(RECT)]);
+        left(g, 0, 70);
+        let size = [N(0), N(0), N(200), N(0), N(0x16)];
+        g.call("SetWindowPos", &[&[Var(TOP), N(0)][..], &size].concat());
+        g.scroll(20);
+        left(g, 1, 90);
+        g.call("ShowWindow", &[Var(TOP), N(0)]);
+        g.scroll(20);
+        left(g, 2, 110);
+    });
+    assert_eq!(bits, 0b111, "{bits:#05b}");
+}
+
+/// With the DC's origin at 10, 5, ScrollDC gives the uncovered region in the
+/// client area's pixels and its rectangle in the DC's units.
+#[test]
+fn scroll_dc_gives_pixels_and_units() {
+    let bits = run("units", |g| {
+        g.call("SetViewportOrgEx", &[Var(TOP_DC), N(10), N(5), N(0)]);
+        g.call("CreateRectRgn", &[N(0), N(0), N(0), N(0)]);
+        g.keep(REGION);
+        let args = [Var(TOP_DC), N(20), N(0), N(0), N(0), Var(REGION), At(RECT)];
+        g.call("ScrollDC", &args);
+        for (bit, x) in [(0, -10), (2, 10)] {
+            g.a.mov(eax, g.var(RECT + 4 * bit)).unwrap();
+            g.check(bit / 2, x as u32);
+        }
+        g.call("GetRgnBox", &[Var(REGION), At(RECT)]);
+        for (bit, x) in [(0, 0), (2, 20)] {
+            g.a.mov(eax, g.var(RECT + 4 * bit)).unwrap();
+            g.check(2 + bit / 2, x);
+        }
+    });
+    assert_eq!(bits, 0b1111, "{bits:#06b}");
 }
 
 /// What waits to be painted, 50 to 100 across, isn't copied, and where it
