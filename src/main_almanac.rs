@@ -538,7 +538,14 @@ impl AutoApply {
                     .cpu
                     .bus
                     .log_string(&format!("[ALMANAC] games/{}.conf has {}", launch.id, about)),
-                Err(e) => config_warning(host.cpu, &e),
+                Err(e) => {
+                    config_warning(host.cpu, &e);
+                    // The game plays with them all the same, and the file
+                    // can't say that its speed range is the almanac's.
+                    if let Some(range) = almanac::taken_range(&launch.text) {
+                        host.saved.fetched_range = Some((Some(launch.id.clone()), range));
+                    }
+                }
             }
             return self.start(host, asking);
         }
