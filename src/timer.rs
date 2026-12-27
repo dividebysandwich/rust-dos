@@ -1715,6 +1715,8 @@ impl Pacer {
         });
         let outlier = self.speed.is_auto()
             && frame_ideal.is_some_and(|ideal| self.host.outlier(ideal));
+        // Whether a measurement that this frame completes is its alone.
+        let alone = self.sample.frames == 0;
         let ideal = if outlier {
             None
         } else {
@@ -1729,7 +1731,7 @@ impl Pacer {
                     // No lower than frames can be timed at.
                     Some(ideal) => {
                         let ideal = ideal.max(self.least_timed() as f64);
-                        self.follow.next(ideal, current as f64)
+                        self.follow.next(ideal, current as f64, alone)
                     }
                     // A frame that ran something (not one paused in the
                     // settings window), too little for a measurement to
@@ -1976,8 +1978,9 @@ pub fn test_stall(now_ns: u64) -> Option<Duration> {
     Some(Duration::from_millis(length_ms))
 }
 
-/// A measurement of the host this far below the speed is no noise, but a
-/// breakdown or a hiccup (`Follow`).
+/// Below this share of the speed, a measurement of the host is more than
+/// the scatter of a program's frames: a breakdown or a hiccup. So is a
+/// speed below this share of what the measurement asks for (`Follow`).
 const FAR_SHORT: f64 = 0.7;
 
 /// Takes `max` from its speed to what the host's measurements ask for, by
@@ -1989,13 +1992,34 @@ const FAR_SHORT: f64 = 0.7;
 /// ms to 180,000 within a frame. A tenth at a time took 20 frames to get
 /// there, each of them up to nine times as long as it should be, and the
 /// sound ran dry (#5545). So the second measurement in a row that is far
-/// below the speed takes it there at once, and the way back to the speed
-/// before is quick too. One such measurement alone is most often a hiccup
-/// of the host, and lowers the speed by a tenth.
+/// below the speed takes it there at once. One such measurement alone is
+/// most often a hiccup of the host, and lowers the speed by a tenth.
+///
+/// The second has to be a single frame's. One that adds up several
+/// (`HostSample`) had quick frames before the slow one, as in a program
+/// that waits for most of each frame. Two hiccups there can be a second
+/// apart, with no measurement between them.
+///
+/// A third in a row, taken at the speed the host just managed, is most
+/// often time that doesn't go with the instructions: frames that each stall
+/// for 100 ms do so at any speed. Following each of them, four would take
+/// the speed to a 450th, where frames are so short that it takes hundreds
+/// of them to measure the host again (`HOST_SAMPLE`). So the speed goes on
+/// from there by a tenth at a time.
+///
+/// The way back to the speed before is quick too: from the second
+/// measurement in a row that asks for far more, the speed up to doubles
+/// each time. One alone can be a light frame in the hard scene, and the
+/// frames after it would each take up to twice their time. The speed
+/// before stays known however long the scene lasts.
 #[derive(Default)]
 struct Follow {
     /// The last measurement was far below the speed.
     short: bool,
+    /// The speed went straight down since the last measurement that wasn't.
+    fell: bool,
+    /// The last measurement was far above the speed.
+    over: bool,
     /// The speed before the breakdown, until the speed is back there. 0
     /// for none.
     before: f64,
@@ -2003,19 +2027,25 @@ struct Follow {
 
 impl Follow {
     /// The speed after `current` where the host's measurement asks for
-    /// `ideal`.
-    fn next(&mut self, ideal: f64, current: f64) -> f64 {
+    /// `ideal`. `alone` says that it is one frame's.
+    fn next(&mut self, ideal: f64, current: f64, alone: bool) -> f64 {
+        let gradual = ideal.clamp(current * 0.9, current * 1.1);
+        let over = current < ideal * FAR_SHORT;
+        let over_again = std::mem::replace(&mut self.over, over) && over;
         if ideal < current * FAR_SHORT {
-            let again = std::mem::replace(&mut self.short, true);
+            let falls = self.short && alone && !self.fell;
+            self.short = true;
+            self.fell |= falls;
             self.before = self.before.max(current);
-            return if again { ideal } else { current * 0.9 };
+            return if falls { ideal } else { gradual };
         }
         self.short = false;
-        if self.before <= current {
-            self.before = 0.0;
-            return ideal.clamp(current * 0.9, current * 1.1);
-        }
-        let next = ideal.min(self.before).clamp(current * 0.9, current * 2.0);
+        self.fell = false;
+        let next = if over_again && self.before > current {
+            ideal.min(self.before).min(current * 2.0)
+        } else {
+            gradual
+        };
         if next >= self.before * 0.9 {
             self.before = 0.0;
         }
@@ -4353,12 +4383,13 @@ mod tests {
         assert!(near(speeds[11], 100_000.0), "{speeds:?}");
         assert!(near(speeds[99], 100_000.0), "{speeds:?}");
         // Frames as short as the first ones after it are measured several at
-        // a time (`HOST_SAMPLE`).
-        assert!(near(speeds[115], 800_000.0), "{speeds:?}");
+        // a time (`HOST_SAMPLE`). A tenth a measurement gets to 133,100.
+        assert!(near(speeds[118], 800_000.0), "{speeds:?}");
     }
 
     /// One slow frame, as from another program that wakes up, lowers the
-    /// speed by a tenth, and it is back with the next.
+    /// speed by a tenth, and the next takes it nearly back. Followed at
+    /// once, it would leave a tenth of the speed.
     #[test]
     fn one_slow_frame_does_not_take_max_far_down() {
         let host = |frame| if frame == 10 { 80_000.0 } else { 800_000.0 };
@@ -4366,6 +4397,66 @@ mod tests {
         let least = *speeds.iter().min().unwrap();
         assert!(least >= 719_000, "{speeds:?}");
         assert!(speeds[11..].iter().all(|&s| s > 780_000), "{speeds:?}");
+    }
+
+    /// Two slow frames with quick ones between them, in a program that waits
+    /// for most of each frame, aren't a breakdown. The quick ones are too
+    /// short to be measured by themselves. With the two taken as in a row,
+    /// the speed went to 32,600, where the program had too little for its
+    /// work for 27 frames.
+    #[test]
+    fn slow_frames_with_quick_ones_between_do_not_take_max_far_down() {
+        let (mut cpu, mut pacer) = at_max();
+        cpu.bus.clock.set_cycles_per_ms(800_000);
+        crate::hostio::take();
+        let mut speeds = Vec::new();
+        for frame in 0..60 {
+            let speed = cpu.bus.clock.cycles_per_ms();
+            let room = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
+            // A tenth of a frame at 800,000, in 1.4 ms of the host's time.
+            let ran = room.min(1_333_000);
+            cpu.bus.clock.icount += room;
+            cpu.bus.clock.idle += room - ran;
+            let ns = ran as f64 * 1e6 * MAX_BUSY_SHARE / 800_000.0;
+            let mut exec = Duration::from_nanos(ns as u64);
+            if frame == 10 || frame == 13 {
+                exec += Duration::from_millis(100);
+            }
+            if let Some(next) = pacer.end_cpu_frame(&mut cpu, ran, exec, Duration::ZERO) {
+                cpu.bus.clock.set_cycles_per_ms(next);
+            }
+            speeds.push(cpu.bus.clock.cycles_per_ms());
+        }
+        assert!(speeds.iter().all(|&s| s > 640_000), "{speeds:?}");
+        assert!(speeds[59] > 780_000, "{speeds:?}");
+    }
+
+    /// A light frame now and then in a scene that broke the speed down
+    /// raises it by a tenth. Taken as the way back, each made the two
+    /// frames after it 1.8 and 1.6 times as long.
+    #[test]
+    fn a_light_frame_in_a_hard_scene_leaves_max_near_its_speed() {
+        let host = |frame: u32| {
+            if frame < 10 || frame.is_multiple_of(5) {
+                800_000.0
+            } else {
+                100_000.0
+            }
+        };
+        let speeds = speeds_at_max(200, host, |_| Duration::ZERO);
+        assert!(speeds[12..].iter().all(|&s| s <= 111_000), "{speeds:?}");
+    }
+
+    /// Frames that each stall for as long at any speed take it down at once
+    /// only the first time. Followed each time, these ten took it to the
+    /// least that frames can be timed at, and it needed 16 seconds to come
+    /// back.
+    #[test]
+    fn frames_that_stall_in_a_row_do_not_take_max_to_the_bottom() {
+        let speeds = speeds_at_max(100, |_| 800_000.0, ten_stalls);
+        let least = *speeds.iter().min().unwrap();
+        assert!(least > 30_000, "{speeds:?}");
+        assert!(speeds[99] > 780_000, "{speeds:?}");
     }
 
     /// Time blocked in the host's file reads, as when a program loads from
