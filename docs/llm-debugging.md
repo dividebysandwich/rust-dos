@@ -2319,6 +2319,19 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   in software too, and `released_jobs` grows with `triangles`.
   `gpu_read_ms` is the host time the reads took, the drawing they waited
   for included.
+- **A few pixels read in a frame:** `pixel_reads` counts the reads of a
+  few pixels that didn't wait for OpenGL (`served`), as software drew just
+  those pixels from the frame's triangles (`src/voodoo/replay.rs`), and
+  the reads it couldn't serve, by why (`read_back`): `many` reads in one
+  frame, no `list` of all that was drawn since the frame's first fill,
+  something `other` than triangles and fills drew into the buffers, a
+  `texture` was written since a triangle drew with it, or the `depth` or
+  `colour` from before the frame matters. With
+  `RUST_DOS_CHECK_PIXEL_READS=1` each such read asks OpenGL as well, and
+  `checked` has the `reads`, how many of them `differ`, and by how much at
+  most (`most`, in steps of a colour channel). It also has the reads of
+  the same pixels `again` in one frame, and for how many of those only one
+  of the two says that they changed (`answers_differ`).
 - **Drawn twice:** `software_jobs` counts the triangles and fills given
   to the software rasterizer though OpenGL draws them too, by why:
   `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`
