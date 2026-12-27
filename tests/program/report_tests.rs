@@ -353,7 +353,8 @@ fn a_report_has_the_speed_range_the_player_says_they_tried() {
         let dir = scratch(&format!("speeds_{name}"));
         std::fs::create_dir_all(dir.join("games")).unwrap();
         let text = format!("[game]\nname=Test Game\n{profile}[autoexec]\nGAME\n");
-        std::fs::write(dir.join("games").join("test.conf"), text).unwrap();
+        let conf = dir.join("games").join("test.conf");
+        std::fs::write(&conf, &text).unwrap();
         let (api, requests) = almanac();
         let mut command = Command::new(env!("CARGO_BIN_EXE_rust-dos"));
         command
@@ -369,7 +370,12 @@ fn a_report_has_the_speed_range_the_player_says_they_tried() {
         let out = command.output().unwrap();
         let errors = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.success(), sent.is_some(), "{name}: {errors}");
-        let report = requests.try_iter().find(|r| r.path.ends_with("/reports"));
+        let requests: Vec<Request> = requests.try_iter().collect();
+        if sent.is_none() {
+            assert!(requests.is_empty(), "{name}: it asked the almanac");
+            assert_eq!(std::fs::read_to_string(&conf).unwrap(), text, "{name}");
+        }
+        let report = requests.iter().find(|r| r.path.ends_with("/reports"));
         assert_eq!(report.is_some(), sent.is_some(), "{name}");
         if let (Some(report), Some(sent)) = (report, sent) {
             let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();

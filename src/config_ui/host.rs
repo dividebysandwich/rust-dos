@@ -33,6 +33,10 @@ pub trait Host {
     /// While a game plays, the next save names the settings `keys` in its
     /// profile, with `default` where they are at it.
     fn name_in_profile(&mut self, _keys: &[SettingKey]) {}
+    /// The player fetched the speed range `range` from the almanac, so it
+    /// isn't theirs to report (`almanac::Program::taken_ranges`). The
+    /// profile of the game playing says so once it is saved there.
+    fn range_fetched(&mut self, _range: crate::speedrange::SpeedRange) {}
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {

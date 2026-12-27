@@ -125,8 +125,12 @@ impl ConfigUi {
         let year = about.year.map_or(String::new(), |y| y.to_string());
         let pad = program.as_ref().and_then(|p| p.pad.as_ref());
         let send_pad = pad.is_some_and(|pad| pad.lines.is_ok() && !pad.imported);
-        let taken = program.as_ref().and_then(|p| p.taken_range);
-        let range = almanac::range_of(self.settings.cycles).filter(|&r| Some(r) != taken);
+        let own = |range: &SpeedRange| {
+            program
+                .as_ref()
+                .is_none_or(|p| !p.taken_ranges.contains(range))
+        };
+        let range = almanac::range_of(self.settings.cycles).filter(own);
         let mut view = AlmanacView {
             report,
             program,
@@ -384,6 +388,11 @@ impl ConfigUi {
         // For F2 to save them, also those the program started with.
         let named = almanac::keys_of(&usable);
         host.settings_chosen(&named);
+        // One that was set already stays whose it was.
+        let had = almanac::range_of(before.cycles);
+        if let Some(range) = recommendation.range().filter(|&range| had != Some(range)) {
+            host.range_fetched(range);
+        }
         self.almanac = None;
         // The reports ran on the default machine. A game's profile says so
         // when it is saved, and the player's own configuration, where

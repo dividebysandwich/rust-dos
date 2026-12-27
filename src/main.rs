@@ -461,6 +461,7 @@ fn main() -> Result<ExitCode, String> {
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
         almanac: None,
+        fetched_range: None,
     };
     saved.report_sources(&mut cpu, None);
     config_file::tell_left_out(&mut cpu, &config.left_out);

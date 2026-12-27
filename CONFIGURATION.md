@@ -3081,10 +3081,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   leaves your own in use, and says so. A player's [gamepad
   mapping](#gamepad-mappings) for the game can come with the settings: the
   question names it, and while a gamepad is connected, Rust-DOS asks about
-  it where the settings are the same too. The two speeds that players
-  tried a game at can come too, as the setting `cycles=auto 10000-60000`
+  it where the settings are the same too. The two speeds that players tried
+  a game at can come too, as the setting `cycles=auto 10000-60000`
   ([processor and speed](#processor-and-speed)). A speed that you set in the
-  game's profile stays. The values:
+  game's profile stays, but its `cycles=auto`, which Rust-DOS writes there
+  itself, makes way for them. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -6967,12 +6968,13 @@ starts. The settings sent are the ones Rust-DOS would start the game with:
 the configuration file's (or `--config`'s), the options given before
 `report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
 game profile's over them. As from the settings window, only the machine's
-settings and the profile's own [gamepad mapping](#gamepad-mappings) go: no
-drives, paths or commands. `report` prints the mapping that it sends. One in
-a profile that came with its game isn't sent, nor one that the almanac would
-refuse, which `report` tells you. Of the settings, the report has the ones
-that you, the profile or the almanac chose, and says that the game ran with
-the defaults besides ([a setting's value, its default, or
+settings, the profile's own [gamepad mapping](#gamepad-mappings) and, with
+`--speed-range`, the two speeds go: no drives, paths or commands. `report`
+prints the mapping that it sends. One in a profile that came with its game
+isn't sent, nor one that the almanac would refuse, which `report` tells you.
+Of the settings, the report has the ones that you, the profile or the
+almanac chose, and says that the game ran with the defaults besides ([a
+setting's value, its default, or
 nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
 unreadable` goes as `cd_pregap=unreadable`.
 

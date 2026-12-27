@@ -181,9 +181,9 @@ pub struct Program {
     pub about: Option<About>,
     /// That profile's gamepad mapping.
     pub pad: Option<OwnPad>,
-    /// The speed range that the almanac gave the game playing, which isn't
-    /// the player's to report.
-    pub taken_range: Option<SpeedRange>,
+    /// The speed ranges that the almanac gave what plays, which aren't the
+    /// player's to report.
+    pub taken_ranges: Vec<SpeedRange>,
 }
 
 /// What a game profile tells the almanac of its game (`[game]`'s `year`,
@@ -306,7 +306,7 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         name,
         about: None,
         pad: None,
-        taken_range: None,
+        taken_ranges: Vec::new(),
     })
 }
 
@@ -530,7 +530,7 @@ pub struct Recommendation {
     pub gamepad: Option<Vec<String>>,
     /// The speeds that players played the game at. A field of its own, as
     /// a Rust-DOS before ranges can't read `cycles=auto 10000-60000`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "range_or_none")]
     pub speed_range: Option<StoredRange>,
 }
 
@@ -540,6 +540,15 @@ pub struct Recommendation {
 pub struct StoredRange {
     pub minimum: i64,
     pub ideal: i64,
+}
+
+/// A range that isn't two whole numbers costs a game the range alone, and
+/// not its other settings.
+fn range_or_none<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<StoredRange>, D::Error> {
+    let range = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(range).ok())
 }
 
 /// The setting that a speed range is, and whether `setting` is one.
@@ -626,6 +635,12 @@ impl Recommendation {
             });
         }
         self
+    }
+
+    /// The speed range among its settings (`with_range`).
+    pub fn range(&self) -> Option<SpeedRange> {
+        let setting = self.settings.iter().find(|s| is_range(s))?;
+        range_of(CpuSpeed::parse(&setting.value).ok()?)
     }
 
     /// `usable` for a game whose profile is `text`: without the speed range
@@ -758,11 +773,28 @@ pub fn subject_for(candidates: &[Candidate], name: Option<&str>) -> Option<Subje
 }
 
 /// Whether the profile `text` has a speed that isn't what the almanac gave
-/// it: the player's own, which a speed range doesn't replace.
+/// it: the player's own, which a speed range doesn't replace. `auto` is one
+/// only where the almanac gave another: Rust-DOS writes it into the profiles
+/// it makes (`config::windows_profile_settings`).
 pub fn has_own_speed(text: &str) -> bool {
-    let speed = config::parse(text, Path::new("/"), None).cycles;
-    let taken = taken_speed(text);
-    config::set_keys(text).contains(&CYCLES) && (speed.is_none() || speed != taken)
+    let speed = read_profile(text).cycles.unwrap_or_default();
+    let given = taken_speed(text).unwrap_or_default();
+    config::set_keys(text).contains(&CYCLES) && speed != given
+}
+
+/// Whether `settings`, a configuration's, have a speed.
+pub fn names_speed(settings: &[crate::make_config::Setting]) -> bool {
+    settings.iter().any(|s| {
+        s.section.eq_ignore_ascii_case(CYCLES.0) && s.key.eq_ignore_ascii_case(CYCLES.1)
+    })
+}
+
+/// The line of a profile's `[almanac]` that says that the almanac gave it
+/// the speed range `range` (`taken_range`).
+pub fn range_note(range: SpeedRange) -> crate::make_config::Setting {
+    let key = format!("{}.{}", CYCLES.0, CYCLES.1);
+    let value = CpuSpeed::Range(range).to_string();
+    crate::make_config::Setting::new(crate::almanac_note::SECTION, &key, &value)
 }
 
 /// The speed that the almanac gave the profile `text`.
@@ -1713,6 +1745,7 @@ mod tests {
         let pad = OwnPad::of_profile(&text, Path::new("/games")).unwrap();
         assert_eq!(pad.lines, Ok(vec!["x=space".to_string()]));
         assert_eq!(About::of_profile(&text).year, Some(1991));
+        assert!(!has_own_speed(&text));
         assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
     }
 
@@ -2201,6 +2234,11 @@ mod tests {
             let bad = format!(r#""speed_range":{{"minimum":{minimum},"ideal":{ideal}}}"#);
             assert_eq!(cycles(&bad), "");
         }
+        // One in a form that nobody knows yet leaves the settings.
+        for bad in [r#"{"minimum":100.5,"ideal":60000}"#, r#"{"ideal":60000}"#, "[1]"] {
+            let answer = format!(r#"{},"speed_range":{bad}"#, set("8000"));
+            assert_eq!(cycles(&answer), "8000", "{bad}");
+        }
 
         let r = Recommendation {
             source: Source::Consensus { reports: 1 },
@@ -2220,9 +2258,37 @@ mod tests {
             // The almanac's from an earlier yes, and the player's change to it.
             (format!("[emulator]\ncycles=auto 9000-50000\n{note}"), 1),
             (format!("[emulator]\ncycles=8000\n{note}"), 0),
+            // Rust-DOS's own line in a profile it made, and the player's
+            // way back from the almanac's.
+            ("[emulator]\ncycles=auto\n".to_string(), 1),
+            (format!("[emulator]\ncycles=auto\n{note}"), 0),
         ] {
             assert_eq!(r.usable_over(&profile).len(), taken, "{profile}");
         }
+    }
+
+    /// A profile that is made with the almanac's settings says that the
+    /// range is the almanac's: it isn't the player's to report, and the
+    /// next one can take its place.
+    #[test]
+    fn a_made_profile_says_that_its_speed_range_is_the_almanacs() {
+        use crate::make_config::{Game, Setting, layer, text};
+        let range = SpeedRange::parse("10000-60000").unwrap();
+        let cycles = Setting::new("emulator", "cycles", "auto 10000-60000");
+        assert!(names_speed(std::slice::from_ref(&cycles)));
+        assert!(!names_speed(&[range_note(range)]));
+        let made = |settings: Vec<Setting>| {
+            let game = Game {
+                settings,
+                ..Game::default()
+            };
+            text(&game, &[], &[])
+        };
+        let own = made(vec![cycles.clone()]);
+        assert!(has_own_speed(&own) && taken_range(&own).is_none());
+        let noted = made(layer(vec![cycles], &[range_note(range)]));
+        assert!(!has_own_speed(&noted), "{noted}");
+        assert_eq!(taken_range(&noted), Some(range));
     }
 
     /// A report says `auto` for a range, which every almanac takes.

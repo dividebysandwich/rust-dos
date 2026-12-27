@@ -14,6 +14,7 @@ use rust_dos::config::{Config, Settings};
 use rust_dos::disk::{DRIVE_C, MountOptions};
 use rust_dos::games;
 use rust_dos::mount::MountSpec;
+use rust_dos::speedrange::SpeedRange;
 
 /// Send the report; the process's exit code.
 pub(crate) fn report(args: &Args, report: ReportArgs) -> i32 {
@@ -74,6 +75,15 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         Some(key) if games::valid_uuid(key) => Some(key.to_ascii_lowercase()),
         Some(key) => return Err(format!("--key {} isn't a UUID", key)),
         None => None,
+    };
+    // Before anything is asked or written: what is turned down here leaves
+    // the profile as it is.
+    let speed_range = match report.speed_range {
+        true => {
+            let text = profile.as_ref().map(|(_, text, _)| text.as_str());
+            Some(range_to_send(&settings, text)?)
+        }
+        false => None,
     };
 
     let (program, bytes) = read_program(report.program.as_deref(), launch.as_deref(), &machine)?;
@@ -143,17 +153,8 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         }
         None => Vec::new(),
     };
+    about.speed_range = speed_range;
     // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
-    if report.speed_range {
-        let taken = profile.as_ref().and_then(|(_, text, _)| almanac::taken_range(text));
-        about.speed_range = match almanac::range_of(settings.cycles) {
-            Some(range) if Some(range) != taken => Some(range),
-            Some(_) => return Err("--speed-range: this range is the almanac's own".to_string()),
-            None => {
-                return Err("--speed-range needs a range, as in cycles=auto 10000-60000".to_string());
-            }
-        };
-    }
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
     let settings = almanac::report_settings(&settings, home.as_deref());
     if report.dry_run {
@@ -227,6 +228,17 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// The speeds that `--speed-range` sends: the range that `settings` have,
+/// unless the almanac gave it to the game's profile, `text`.
+fn range_to_send(settings: &Settings, text: Option<&str>) -> Result<SpeedRange, String> {
+    let range = almanac::range_of(settings.cycles)
+        .ok_or("--speed-range needs a range, as in cycles=auto 10000-60000")?;
+    if text.and_then(almanac::taken_range) == Some(range) {
+        return Err("--speed-range: this range is the almanac's own".to_string());
+    }
+    Ok(range)
 }
 
 /// The program the report is of, as a path its name is taken from, and

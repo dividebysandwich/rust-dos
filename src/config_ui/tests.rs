@@ -63,6 +63,8 @@ struct FakeHost {
     chosen: Vec<crate::config::SettingKey>,
     /// What the next save names in the game's profile.
     to_name: Vec<crate::config::SettingKey>,
+    /// The speed ranges fetched from the almanac.
+    fetched_ranges: Vec<crate::speedrange::SpeedRange>,
     /// The drives `choose_image` was asked for.
     images: Vec<Option<u8>>,
     /// Whether CRT shaders are refused, as without OpenGL 3.
@@ -172,6 +174,7 @@ impl FakeHost {
             layer: None,
             chosen: vec![],
             to_name: vec![],
+            fetched_ranges: vec![],
             images: vec![],
             no_shaders: false,
             games: vec![],
@@ -449,6 +452,10 @@ impl Host for FakeHost {
 
     fn name_in_profile(&mut self, keys: &[crate::config::SettingKey]) {
         self.to_name.extend_from_slice(keys);
+    }
+
+    fn range_fetched(&mut self, range: crate::speedrange::SpeedRange) {
+        self.fetched_ranges.push(range);
     }
 
     fn settings_chosen(&mut self, keys: &[crate::config::SettingKey]) {
@@ -4621,7 +4628,7 @@ fn a_speed_range_is_sent_once_the_player_says_so() {
     ] {
         let mut host = FakeHost::new();
         host.almanac = Some(Program {
-            taken_range: taken,
+            taken_ranges: taken.into_iter().collect(),
             ..Program::default()
         });
         let mut ui = opened(&host);
@@ -4634,6 +4641,43 @@ fn a_speed_range_is_sent_once_the_player_says_so() {
         keys(&mut ui, &mut host, &[Right]);
         assert_eq!(sent(&ui), range.filter(|_| offered));
         ui.draw(&mut Frame::new(320, 200));
+    }
+}
+
+/// A speed range that the player fetches is the almanac's, unless they had
+/// set the same one before.
+#[test]
+fn a_fetched_speed_range_is_the_almanacs() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Setting, Source, range_of};
+    use crate::timer::CpuSpeed;
+    let candidate = Candidate {
+        slug: "keen-4".into(),
+        name: "Keen 4".into(),
+        version: None,
+        hash_match: true,
+        ratings: Ratings::default(),
+        recommendation: Some(Recommendation {
+            source: Source::Consensus { reports: 2 },
+            rating: Ratings::default(),
+            settings: vec![Setting {
+                section: "emulator".into(),
+                key: "cycles".into(),
+                value: "auto 10000-60000".into(),
+            }],
+            notes: Vec::new(),
+            launch: None,
+            gamepad: None,
+            speed_range: None,
+        }),
+    };
+    let set = CpuSpeed::parse("auto 10000-60000").unwrap();
+    for (before, fetched) in [(CpuSpeed::default(), range_of(set)), (set, None)] {
+        let mut host = FakeHost::new();
+        let mut ui = opened(&host);
+        ui.settings.cycles = before;
+        ui.apply_almanac(&candidate, &mut host);
+        assert_eq!(ui.settings.cycles, set);
+        assert_eq!(host.fetched_ranges, Vec::from_iter(fetched));
     }
 }
 

@@ -319,6 +319,8 @@ pub(crate) fn one(
     let mut over: Vec<Setting> = Vec::new();
     // They are from the almanac, which has reports of the game.
     let mut from_almanac = false;
+    // The almanac's speed range, unless the game has a speed of its own.
+    let mut range = None;
     // How the almanac says the game starts, a [launch] it has for it.
     let mut stored: Option<Launch> = None;
     if ask {
@@ -345,6 +347,7 @@ pub(crate) fn one(
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();
                 from_almanac = recommendation.reported();
+                range = recommendation.range();
                 game.comments.push(format!(
                     "Settings from https://{}/games/{}: {}.",
                     almanac::SITE,
@@ -426,6 +429,7 @@ pub(crate) fn one(
     // they come from.
     let mut commands = None;
     if let Some(d) = &dosbox {
+        range = range.filter(|_| !almanac::names_speed(&d.settings));
         over = make_config::layer(over, &d.settings);
         game.comments.extend(d.warnings.iter().map(|w| format!("Not from DOSBox's: {}", w)));
         commands = Some((dir.join("dosbox.conf"), d.autoexec.clone()));
@@ -436,6 +440,7 @@ pub(crate) fn one(
         let own = make_config::settings_of(&text).into_iter();
         let (defaults, own): (Vec<_>, Vec<_>) = own.partition(almanac::is_default_machine);
         unnamed = defaults;
+        range = range.filter(|_| !almanac::names_speed(&own));
         over = make_config::layer(over, &own);
         game.game_extra = make_config::game_settings_of(&text);
         let lines = rust_dos::config::autoexec_lines(&text);
@@ -516,6 +521,11 @@ pub(crate) fn one(
     game.settings = make_config::layer(base, &over);
     if from_almanac {
         almanac::default_machine(&mut game.settings);
+    }
+    // The player's own profile says whose the range is, as after the
+    // question (`almanac::taken_range`). The others are for other players.
+    if let Some(range) = range.filter(|_| make.profile == Profile::RustDos) {
+        game.settings = make_config::layer(game.settings, &[almanac::range_note(range)]);
     }
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
