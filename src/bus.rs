@@ -548,7 +548,7 @@ pub struct Bus {
     /// aren't timed then. The host's, and left out of save states.
     pub service_time: Option<std::time::Duration>,
     /// The frames whose time blocked in the host's file reads
-    /// `cycles=auto` left out of its estimate of the host, and that time
+    /// `cycles=auto` or `max` left out of the host's speed, and that time
     /// (`Pacer::end_cpu_frame`). The host's, and left out of save states.
     pub host_blocked: crate::hostio::Kept,
     /// Writes logged so far to each port nothing emulates: a program
