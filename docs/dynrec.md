@@ -379,6 +379,29 @@ stops the block after it. So the code of a block checks CR0 once, and a
 register's tag once, or not at all where the block pushed it
 (`x64::Gen::fpu_known`): what one instruction found holds for those
 after it, until a handler's call.
+
+On ARM64, an instruction takes a register's double from the host register
+(D8 to D15) that an earlier one of the block left it in, and loads it only
+where there is none (`values.rs`, `Gen::values`). Every double is also
+stored in the `Cpu` where it is made, with its tag and the stack top, so a
+fault, a handler's call and the block's ways out have nothing to write
+back. The host registers are named by ST(i) and move with it: a push, a pop
+and FXCH change only which one stands for which ST(i). A pass over the
+block's operations finds the registers that are read again before they are
+written (`values::live_after`), and only those are kept.
+
+- Calls into Rust keep the host registers. After an instruction that ran
+  through its handler on a slow path, they are loaded from the `Cpu` again,
+  and after a handler's call in the block's own path they are forgotten.
+- They are also forgotten where a jump of the block comes in, and by
+  whatever changes the registers without an operation of its own: FNINIT,
+  FRSTOR, FFREE and FINCSTP, which run in handlers.
+- The double of a loaded single is marked. FST and FSTP of it as a single
+  convert it back without looking at the rounding: that is exact, and a
+  NaN is quiet since FLD.
+- A sum's routine takes its operands from the `Cpu` and gives back the
+  result, which goes to a host register from there.
+
 Memory operands are checked as the handlers check them, before anything
 changes. Operands of 8 and 10 bytes and the other instructions go
 through the handlers. ARM64's conversions to integers saturate and make a
@@ -603,7 +626,7 @@ Registers while translated code runs:
 | the TLB's entries | in the `Cpu`, from RBX | |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
-| an FPU instruction's doubles | XMM0, XMM1 | D8, D9 (kept by calls) |
+| an FPU instruction's doubles, and on ARM64 the FPU registers' | XMM0, XMM1 | D8–D15 (kept by calls) |
 | an MMX or SSE instruction's operands | XMM0, XMM1 (XMM2 scratch) | |
 | the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | |
 
