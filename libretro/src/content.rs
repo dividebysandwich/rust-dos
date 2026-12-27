@@ -460,6 +460,31 @@ mod tests {
         assert!(!starts_game("[autoexec]\n# GAME\n"));
     }
 
+    /// A `.conf`, or the `rust-dos.conf` of a folder, was only settings
+    /// unless it had an `[autoexec]`: its game didn't start.
+    #[test]
+    fn a_configuration_with_launch_alone_is_a_game() {
+        let dir = scratch("launch");
+        let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
+        let game = dir.join("game");
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join("GAME.EXE"), "MZ").unwrap();
+        for before in ["", "[autoexec]\nSET SOUND=C:\\\n"] {
+            let text = format!("[drives]\nC=\".\"\n{before}[launch]\ngame=C:\\GAME.EXE\n");
+            for file in ["own.conf", "rust-dos.conf"] {
+                fs::write(game.join(file), &text).unwrap();
+            }
+            for content in [game.join("own.conf"), game.clone()] {
+                let plan = plan(Some(&content), &dirs, false, None).unwrap();
+                assert!(plan.overlay.is_none(), "{}", content.display());
+                let profile = plan.profile.unwrap();
+                let started = config::parse(&profile.text, &profile.dir, None).autoexec;
+                assert_eq!(started.last().unwrap(), "GAME.EXE");
+                assert_eq!(started[0].starts_with("SET"), !before.is_empty());
+            }
+        }
+    }
+
     #[test]
     fn programs_run_from_their_folder() {
         let dir = scratch("program");
