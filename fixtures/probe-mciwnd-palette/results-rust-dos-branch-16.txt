@@ -1,0 +1,194 @@
+registered 1, 8 bits a pixel, palette 1
+== no device, window 1; device none (257); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  REALIZE 0: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 1: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 1: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 0: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 0, lParam 1: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  WM_QUERYNEWPALETTE: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  WM_PALETTECHANGED, another window: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  WM_PALETTECHANGED, itself: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  MCI_PLAY: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE a brush: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE 1234h: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  MCI_CLOSE: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 0: 0; device none (257); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  destroyed: the program's palette is 1
+== a movie of 24 bits, window 1; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  GETPALETTE: one of 256, 20 is 66 66 66; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  REALIZE 0: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  GETPALETTE: one of 256, 20 is 66 66 66; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 0: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 1; error 0
+  REALIZE 0, lParam 1: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  WM_QUERYNEWPALETTE: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  WM_PALETTECHANGED, another window: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  WM_PALETTECHANGED, itself: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 1; error 0
+  GETPALETTE: the program's; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 1; error 0
+  SETPALETTE a brush: 0; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 1; error 0
+  GETPALETTE: the program's; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE 1234h: 66156; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  GETPALETTE: the program's; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 1; error 0
+  MCI_CLOSE: 0; device none (257); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  REALIZE 0: 0; device none (257); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  destroyed: the program's palette is 1
+== a movie of 8 bits, window 1; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 200 blues; to paint 0; error 0
+  GETPALETTE: one of 256, 20 is 7 1 60; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 200 blues; to paint 0; error 0
+  REALIZE 0: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 200 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  GETPALETTE: one of 256, 20 is 7 1 60; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 0: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 1; error 0
+  REALIZE 0, lParam 1: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  WM_QUERYNEWPALETTE: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  WM_PALETTECHANGED, another window: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  WM_PALETTECHANGED, itself: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 1; error 0
+  GETPALETTE: the program's; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 1; error 0
+  SETPALETTE a brush: 0; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 1; error 0
+  GETPALETTE: the program's; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  SETPALETTE 1234h: 66156; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  GETPALETTE: the program's; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 1; error 0
+  MCI_CLOSE: 0; device none (257); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  REALIZE 0: 0; device none (257); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  destroyed: the program's palette is 1
+== a sound, window 1; device one of 0, 20 is 0 0 0 (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device one of 0, 20 is 0 0 0 (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  REALIZE 0: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 261; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 0: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 0, lParam 1: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  WM_QUERYNEWPALETTE: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  WM_PALETTECHANGED, another window: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  WM_PALETTECHANGED, itself: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  MCI_PLAY: 0; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE 0: 261; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 261; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE a brush: 261; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE 1234h: 261; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 261; device one of 0, 20 is 0 0 0 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  MCI_CLOSE: 0; device none (257); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  GETPALETTE: none; device none (257); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device none (257); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 0: 0; device none (257); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  destroyed: the program's palette is 1
+== plays of a movie of 24 bits, window 1; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  MCI_PLAY: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  played; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  MCI_PLAY after REALIZE 1: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  painted; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  painted; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  MCI_PLAY: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE a brush: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  REALIZE 1: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  REALIZE 1 while it plays: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  played; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device the program's (0); screen 0 greens 200 reds 0 blues; to paint 1; error 0
+  REALIZE 0: 0; device the program's (0); screen 200 greens 0 reds 0 blues; to paint 1; error 0
+  MCI_PLAY after SETPALETTE 0: 0; device one of 256, 20 is 66 66 66 (0); screen 200 greens 0 reds 0 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  played; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 1; error 0
+  MCI_SEEK to 200: 282; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  sought; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 1; error 0
+  MCI_PLAY: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  SETPALETTE the program's while it plays: 0; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 1; error 0
+  playing; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+  played; device one of 256, 20 is 66 66 66 (0); screen 0 greens 0 reds 0 blues; to paint 0; error 0
+== plays of a movie of 8 bits, window 1; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 200 blues; to paint 0; error 0
+  MCI_PLAY: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 0 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 200 blues; to paint 0; error 0
+  played; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 200 blues; to paint 0; error 0
+  REALIZE 1: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  MCI_PLAY after REALIZE 1: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  painted; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  painted; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  MCI_PLAY: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  playing; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE a brush: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  playing; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  REALIZE 1: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  MCI_PLAY: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  REALIZE 1 while it plays: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  playing; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  played; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device the program's (0); screen 0 greens 200 reds 36 blues; to paint 1; error 0
+  REALIZE 0: 0; device the program's (0); screen 200 greens 0 reds 36 blues; to paint 1; error 0
+  MCI_PLAY after SETPALETTE 0: 0; device one of 256, 20 is 7 1 60 (0); screen 200 greens 0 reds 36 blues; to paint 0; error 0
+  playing; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  played; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  SETPALETTE the program's: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 1; error 0
+  MCI_SEEK to 200: 282; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  sought; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  SETPALETTE 0: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 1; error 0
+  MCI_PLAY: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  SETPALETTE the program's while it plays: 0; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 1; error 0
+  playing; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+  played; device one of 256, 20 is 7 1 60 (0); screen 0 greens 0 reds 236 blues; to paint 0; error 0
+done
