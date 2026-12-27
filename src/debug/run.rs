@@ -581,6 +581,8 @@ impl DebugHub {
                 "lar": c.lar,
                 "smc_check": c.smc_check,
                 "fpu": c.fpu,
+                "sum_patches": c.sum_patches,
+                "sums_left": c.sums_left,
             })
         }
         let st = &self.stats;
