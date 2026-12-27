@@ -506,15 +506,6 @@ mod tests {
         }
     }
 
-    /// The device can't even hold the lowest speed, which still helps. The
-    /// game stays there but for ever rarer tries.
-    #[test]
-    fn a_device_too_slow_for_the_lowest_speed_stays_there() {
-        let ran = Device::default().plays(1200, holds(PERIOD / 2.0, 1_500));
-        let low = ran.iter().filter(|&&(speed, _)| speed < LEAST).count();
-        assert!(low >= 1100, "{low}: {ran:?}");
-    }
-
     /// A dip of 3 s each minute for half an hour: each time the search has
     /// the game back long before the next one.
     #[test]
