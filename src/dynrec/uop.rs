@@ -92,6 +92,20 @@ pub enum VSrc {
     Mem { m: T, size: u8 },
 }
 
+/// Whether what `uop` does depends on the FPU's precision or rounding, so
+/// that a block's code is shorter where it knows them
+/// (`BlockData::fpu_rounding`).
+pub fn rounds(uop: &Uop) -> bool {
+    matches!(
+        uop,
+        Uop::FAddSt { .. }
+            | Uop::FAddValue { .. }
+            | Uop::FToSingle { .. }
+            | Uop::FToInt { .. }
+            | Uop::FBailPrecise { when: Precise::Directed, .. }
+    )
+}
+
 /// The FPU registers known to hold a double and no more after `uop` ran in
 /// translated code (`FpuRegs`: their 80 bits are stale), as ST(i) in bit i,
 /// where `known` were before it. The code generators leave out what a

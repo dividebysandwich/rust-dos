@@ -580,6 +580,11 @@ mod engine {
         longest: u32,
     }
 
+    /// In `Engine::any_top`: a block ran with several stack tops, or
+    /// with several precisions or ways to round.
+    const TOPS: u8 = 1;
+    const ROUNDINGS: u8 = 2;
+
     pub struct Engine {
         mem: CodeMemory,
         pending: Option<Pending>,
@@ -604,8 +609,9 @@ mod engine {
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
         /// The keys of blocks that ran with several stack tops of the FPU
-        /// (`EXIT_TOP`): they aren't translated for one.
-        any_top: std::collections::HashSet<Key, std::hash::BuildHasherDefault<KeyHasher>>,
+        /// or several ways to round (`EXIT_TOP`), and with which
+        /// (`TOPS`, `ROUNDINGS`): they aren't translated for one.
+        any_top: HashMap<Key, u8, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
         starts: HashMap<u32, Starts>,
@@ -834,14 +840,23 @@ mod engine {
             // A block with several FPU instructions is translated for the
             // stack top as it is now, unless it ran with others before: a
             // check as it starts, instead of a load of the stack top and
-            // the registers' numbers worked out for each.
+            // the registers' numbers worked out for each. The same goes
+            // for the control word's precision and rounding, where one of
+            // its operations depends on them.
             // (Not 16-bit code, which another translation would count again
             // in `Cpu::code386`.)
-            if backend::KNOWN_TOP && at.code32 && !self.any_top.contains(&key) {
+            let several = self.any_top.get(&key).copied().unwrap_or(0);
+            if backend::KNOWN_TOP && at.code32 && several & TOPS == 0 {
                 let fpu =
                     |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
                 if items.iter().flatten().filter(fpu).count() >= KNOWN_TOP_USES {
                     data.fpu_top = Some(cpu.fpu_top as u8 & 7);
+                    let rounding = (cpu.fpu_control >> 8) as u8;
+                    let mut uops = items.iter().flatten().flatten();
+                    // (`ccmp` has 5 bits for it.)
+                    if several & ROUNDINGS == 0 && rounding < 32 && uops.any(super::uop::rounds) {
+                        data.fpu_rounding = Some(rounding);
+                    }
                 }
             }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
@@ -1318,7 +1333,9 @@ mod engine {
                         cpu.set_eip(data.eip);
                         if kind == EXIT_TOP {
                             let block = self.blocks[exited as usize].as_ref().unwrap();
-                            self.any_top.insert(block.key);
+                            let other = data.fpu_top != Some(cpu.fpu_top as u8 & 7);
+                            *self.any_top.entry(block.key).or_default() |=
+                                if other { TOPS } else { ROUNDINGS };
                         } else {
                             stats.stale += 1;
                             let profile = cpu.bus.profile.as_mut();
