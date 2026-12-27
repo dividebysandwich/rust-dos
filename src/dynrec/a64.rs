@@ -1793,6 +1793,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.dirty_at[ix] = g.dirty;
                 g.check_watched();
                 g.check_next_page();
+                g.check_values();
                 // A register or constant a store takes goes before its
                 // memory reference, as on x86-64.
                 let mut order: Vec<usize> = (0..uops.len()).collect();
@@ -2105,6 +2106,39 @@ impl Gen<'_> {
         self.fpu_phys(1, i);
         self.cpu_addr(2, layout::fpu::F64);
         dynasm!(self.ops ; .arch aarch64 ; ldr D(host), [x2, x1, lsl 3]);
+    }
+
+    /// Where the tests ask for it (`DynState::check_fpu_values`), before an
+    /// instruction: every host register that is kept for an ST(i) holds the
+    /// double the `Cpu` has, and one that is marked as a single's value is
+    /// one. The host's flags stay as they are.
+    fn check_values(&mut self) {
+        if !self.env.check_values {
+            return;
+        }
+        let kept: Vec<(u8, u8)> = (0..8).filter_map(|i| Some((i, self.values.st(i)?))).collect();
+        for (i, host) in kept {
+            self.fpu_load(17, i);
+            dynasm!(self.ops ; .arch aarch64 ; fmov x2, D(host) ; fmov x3, d17 ; eor x1, x2, x3);
+            if self.values.st_single(i) {
+                // (A NaN's way through a single makes it quiet, which a
+                // loaded one is already.)
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; fcvt s18, D(host)
+                    ; fcvt d18, s18
+                    ; fmov x4, d18
+                    ; eor x4, x4, x2
+                    ; orr x1, x1, x4
+                );
+            }
+            dynasm!(self.ops ; .arch aarch64 ; cbz x1, >same);
+            self.mov32(0, self.data.eips[self.ix]);
+            self.mov32(1, i as u32);
+            let stop: extern "C" fn(u32, u32, u64, u64) -> ! = super::helpers::value_differs;
+            mov64(&mut self.ops, 16, stop as usize as u64);
+            dynasm!(self.ops ; .arch aarch64 ; blr x16 ; same:);
+        }
     }
 
     /// The host register with ST(i)'s double, loaded if none has it. X1 and
@@ -2481,6 +2515,10 @@ impl Gen<'_> {
             ; canon_done:
         );
     }
+
+    // The FPU's operations. After a change to them, or to `values.rs`, run
+    // the long version of their random test once, on ARM64: "Testing" in
+    // docs/dynrec.md has the command.
 
     /// `Uop::FpuGuard`: the instruction's handler runs it after all where
     /// CR0 has EM or TS set, or one of the registers in `valid` is empty

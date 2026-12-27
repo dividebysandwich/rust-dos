@@ -10,6 +10,7 @@ use crate::pmrig;
 use chrono::NaiveDate;
 use dyndiff::lockstep_with;
 use iced_x86::code_asm::*;
+use iced_x86::{Decoder, Instruction, Mnemonic, OpKind};
 use pmrig::*;
 use rust_dos::cpu::{CoreMode, Cpu};
 use rust_dos::dynrec::{AVAILABLE, DynStats, TAIL_STARTS};
@@ -27,6 +28,9 @@ fn twins(setup: impl Fn(&mut Rig)) -> (Rig, Rig) {
     let mut b = Rig::new();
     a.cpu.core = CoreMode::Normal;
     b.cpu.core = CoreMode::Dynamic;
+    // Every x87 value in a host register is compared with the `Cpu`'s as
+    // the tests run (ARM64).
+    b.cpu.dynrec.check_fpu_values(true);
     for rig in [&mut a, &mut b] {
         setup(rig);
         rig.enter_pm();
@@ -8097,12 +8101,46 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
 /// registers over, a register is emptied, more values are pushed than
 /// there are registers, and the tag word is stored. In some sequences the
 /// emulator's state is saved and loaded between instructions. Every pass of
-/// a sequence's loop has other operands and saves the whole FPU state.
-/// `FPU_SEQUENCES` sets how many sequences run, 150 by default.
+/// a sequence's loop has other operands and saves the whole FPU state. In
+/// two of three sequences, the code also checks its host registers itself
+/// (`DynState::check_fpu_values`).
+///
+/// Every FPU instruction that the recompiler translates has to be among the
+/// sequences: a new one goes into the match over `op` or into `others`.
+///
+/// `FPU_SEQUENCES` sets how many sequences run, 150 by default, and
+/// `FPU_SEQUENCES_FROM` the first one's number: each number is another
+/// sequence. After a change to `dynrec::values` or the FPU's operations, run
+/// a long one ("Testing" in docs/dynrec.md).
+///
+/// Each of these mistakes, put into the recompiler on purpose, made it
+/// fail, also without the code's own check. After a change to the test, try
+/// them again:
+/// - `Values::pop` doesn't move the registers.
+/// - `Values::exchange` changes nothing.
+/// - An operation changes a register in place that a copy shares
+///   (`Gen::fpu_operands`).
+/// - An operation's result keeps the mark of a single.
+/// - `Values::forget` isn't called for an instruction its handler runs.
+/// - The registers aren't loaded again after a handler on a slow path
+///   (`Values::reloads`).
+/// - They aren't forgotten where a jump of the block comes in.
 #[test]
 fn fpu_values_kept_through_random_sequences_are_the_handlers() {
     let sequences: u64 = std::env::var("FPU_SEQUENCES")
         .map_or(150, |n| n.parse().expect("FPU_SEQUENCES is a number"));
+    let first: u64 = std::env::var("FPU_SEQUENCES_FROM")
+        .map_or(0, |n| n.parse().expect("FPU_SEQUENCES_FROM is a number"));
+    // The FPU instructions in the sequences, without the operands' places.
+    // (FSTPNCE, an undocumented FSTP, isn't an instruction of its own.)
+    let form = |i: &Instruction| {
+        let mnemonic = match i.mnemonic() {
+            Mnemonic::Fstpnce => Mnemonic::Fstp,
+            m => m,
+        };
+        (mnemonic, i.op0_kind() == OpKind::Memory, i.memory_size())
+    };
+    let mut seen = std::collections::HashSet::new();
     const PASSES: u32 = 24;
     const IN: u32 = 48;
     const OUT: u32 = 256;
@@ -8114,7 +8152,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
     let controls = [0x027Fu32, 0x007F, 0x0E7F, 0x0C7F, 0x037F, 0x077F, 0x0B7F, 0x0240];
     // Room for a saved state, 16 bytes aligned.
     let image = output + OUT * PASSES + 0x1000;
-    for sequence in 0..sequences {
+    for sequence in first..first + sequences {
         let mut rng = SplitMix(0x5EC0_0000 ^ sequence);
         let control = controls[rng.below(8) as usize];
         let operands: Vec<u8> = (0..PASSES)
@@ -8136,6 +8174,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
         // Half of the sequences keep their registers for longer.
         let calm = sequence % 2 == 1;
         let fast = sequence % 8 >= 6;
+        let code = std::cell::RefCell::new(Vec::new());
         let (mut a, mut b) = twins(|rig| {
             // (With MMX and FXSAVE.)
             rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
@@ -8161,7 +8200,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                 a.xor(ebx, ebx)?;
                 a.jmp(body as u64)
             }));
-            rig.load(body, &asm32(body, |a| {
+            code.replace(asm32(body, |a| {
                 let mut again = a.create_label();
                 a.set_label(&mut again)?;
                 a.mov(ax, FREE as u32)?;
@@ -8251,6 +8290,82 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                     }
                     let i = (of % depth) as usize;
                     let sti = [st0, st1, st2, st3, st4, st5, st6, st7][i];
+                    // The other forms, in turn, where the registers in use
+                    // allow it: how many they push, and how many they need.
+                    if k % 4 == 2 {
+                        let word = word_ptr(esi + 32);
+                        let others = [(0, 2); 38].into_iter().chain([(1, 0); 10]);
+                        let mut others = others.chain([(-1, 3); 11]).chain([(-2, 4); 2]);
+                        let n = (sequence * 15 + k as u64 / 4) % 61;
+                        let (pushes, needs) = others.nth(n as usize).unwrap();
+                        if depth >= needs && depth as i64 + pushes <= 7 {
+                            match n {
+                                0 => a.fdiv(single)?,
+                                1 => a.fdiv(double)?,
+                                2 => a.fdivr(double)?,
+                                3 => a.fadd(double)?,
+                                4 => a.fsub(single)?,
+                                5 => a.fsubr(double)?,
+                                6 => a.fcom(double)?,
+                                7 => a.fimul(word)?,
+                                8 => a.fimul(int)?,
+                                9 => a.fidiv(word)?,
+                                10 => a.fidiv(int)?,
+                                11 => a.fidivr(word)?,
+                                12 => a.fidivr(int)?,
+                                13 => a.fiadd(word)?,
+                                14 => a.fisub(word)?,
+                                15 => a.fisub(int)?,
+                                16 => a.fisubr(word)?,
+                                17 => a.fisubr(int)?,
+                                18 => a.ficom(word)?,
+                                19 => a.ficom(int)?,
+                                20 => a.fist(word_ptr(to))?,
+                                21 => a.fcos()?,
+                                22 => a.f2xm1()?,
+                                23 => a.fdiv_2(sti, st0)?,
+                                24 => a.fdivr_2(st0, sti)?,
+                                25 => a.fdivr_2(sti, st0)?,
+                                26 => a.fsub_2(sti, st0)?,
+                                27 => a.fsubr_2(st0, sti)?,
+                                28 => a.fucom(st0, sti)?,
+                                29 => a.fnstcw(word_ptr(to))?,
+                                30 => a.wait()?,
+                                31 => a.fsqrt()?,
+                                32 => a.fsin()?,
+                                33 => a.fscale()?,
+                                34 => a.frndint()?,
+                                35 => a.fnstsw(ax)?,
+                                36 => a.fist(dword_ptr(to))?,
+                                37 => a.fxch(st0, sti)?,
+                                38 => a.fild(word)?,
+                                39 => a.fld1()?,
+                                40 => a.fldz()?,
+                                41 => a.fldpi()?,
+                                42 => a.fldl2e()?,
+                                43 => a.fldl2t()?,
+                                44 => a.fldlg2()?,
+                                45 => a.fldln2()?,
+                                46 => a.fptan()?,
+                                47 => a.fsincos()?,
+                                48 => a.fcomp(double)?,
+                                49 => a.fcomp_2(st0, sti)?,
+                                50 => a.fucomp(st0, sti)?,
+                                51 => a.ficomp(word)?,
+                                52 => a.ficomp(int)?,
+                                53 => a.fistp(word_ptr(to))?,
+                                54 => a.fsubrp(st1, st0)?,
+                                55 => a.fdivp(st1, st0)?,
+                                56 => a.fyl2x()?,
+                                57 => a.fpatan()?,
+                                58 => a.fstp(dword_ptr(to))?,
+                                59 => a.fcompp()?,
+                                _ => a.fucompp()?,
+                            }
+                            depth = (depth as i64 + pushes) as u64;
+                            continue;
+                        }
+                    }
                     // Pushes while few registers are in use, pops while
                     // many are.
                     let op = match depth {
@@ -8356,7 +8471,10 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                 a.jnz(again)?;
                 a.hlt()
             }));
+            rig.load(body, &code.borrow());
         });
+        b.cpu.dynrec.check_fpu_values(sequence % 3 != 0);
+        seen.extend(Decoder::with_ip(32, &code.borrow(), body as u64, 0).iter().map(|i| form(&i)));
         // Batches end anywhere in the loop, so a state saved after one has
         // the registers of a sequence that isn't done.
         let reload = |batch: usize, cpu: &mut Cpu| {
@@ -8372,6 +8490,17 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
         let stats = b.cpu.dynrec.stats();
         let native = stats.native * 2 > stats.instructions;
         assert!(!AVAILABLE || native, "handlers ran them: {stats:?}");
+    }
+    // Every form of the FPU's opcodes that is translated ran.
+    #[cfg(dynrec)]
+    if sequences >= 150 {
+        let bytes = (0xD8..=0xDFu8).flat_map(|op| (0..=0xFFu8).map(move |modrm| [op, modrm]));
+        for [op, modrm] in bytes.chain([[0x9B, 0x90]]) {
+            let code = [op, modrm, 0, 0, 0, 0, 0, 0];
+            let i = Decoder::with_ip(32, &code, 0, 0).decode();
+            let there = !rust_dos::dynrec::translates_fpu(&i) || seen.contains(&form(&i));
+            assert!(there, "no sequence has a translated form: {i}");
+        }
     }
 }
 

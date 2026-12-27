@@ -7,6 +7,11 @@
 //! register holds here is always the double the `Cpu` has for the same
 //! ST(i) (`f80::FpuRegs`), whether or not its 80 bits hold more. Calls into
 //! Rust keep the host registers. Only ARM64's code generator uses this.
+//!
+//! A mistake here gives a program wrong results without a crash. After a
+//! change to this file or to a64.rs's FPU operations, run the long version
+//! of the random test once, on ARM64 (@LONG@): "Testing" in docs/dynrec.md
+//! has the command.
 
 use super::uop::{Uop, Vr, X};
 

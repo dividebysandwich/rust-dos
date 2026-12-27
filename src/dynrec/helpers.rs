@@ -72,6 +72,14 @@ pub const EXIT_FLAGS: u32 = 1 << 16;
 /// still fits: a block's most instructions.
 pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 
+/// `Gen::check_values`: before the instruction at `eip`, the host register
+/// that is kept for ST(`i`) holds `host`, where the `Cpu` has `cpu`. (A
+/// panic can't leave the translated code, so this ends the program.)
+#[cfg(target_arch = "aarch64")]
+pub extern "C" fn value_differs(eip: u32, i: u32, host: u64, cpu: u64) -> ! {
+    panic!("x87 values: before {eip:08X}, ST({i}) is {cpu:016X}, its host register {host:016X}");
+}
+
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
 /// `jit_read` and `jit_write` with the operand checked in `refs[slot]`.
