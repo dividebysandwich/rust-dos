@@ -1460,6 +1460,8 @@ fn take_given_palette(cpu: &mut Cpu, i: usize) {
     let Some(given) = v.given.0.take() else {
         return;
     };
+    // The frame shown is drawn again, with its colours.
+    v.drawn = None;
     let old = std::mem::replace(&mut v.palette, given);
     if old == given || !own_palette(cpu, old) {
         return;

@@ -4821,7 +4821,7 @@ fn mciwnd_plays_an_avi_file_in_a_child_window() {
 /// another palette (bit 4) until MCI_PLAY, and then the program's (bit 5).
 /// A number that is no handle gives MCIAVI's error 620 with the device's
 /// id, 1, in the high word (bit 6). MCIWNDM_SETPALETTE of 0 and a seek give
-/// the movie its own palette again (bit 7).
+/// the movie its own palette again and draw with it (bit 7).
 #[test]
 fn mciwnd_gives_and_realizes_a_palette() {
     const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
@@ -4939,7 +4939,15 @@ fn mciwnd_gives_and_realizes_a_palette() {
         send(a, MCIWNDM_SETPALETTE, Some(0))?;
         send(a, MCI_SEEK, Some(0))?;
         is_own(a)?;
-        check_eax(a, 0, 7)?;
+        a.mov(ebp, eax)?;
+        a.push(l.at(ENTRY) as i32)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.push(esi)?;
+        a.call(l.import(10))?;
+        a.mov(eax, dword_ptr(l.at(ENTRY)))?;
+        a.add(eax, ebp)?;
+        check_eax(a, movie, 7)?;
         a.push(ebx)?;
         a.call(l.import(0))?;
         a.int3()
@@ -5059,8 +5067,6 @@ fn mciwnd_answers_palette_messages_without_a_palette() {
         send(a, MCIWNDM_GETPALETTE, 0)?;
         check_eax(a, 0, 3)?;
         create(a, l.at(MCIWND_CLIP) as i32)?;
-        changed(a, true, 0, 4)?;
-        changed(a, false, 1, 5)?;
         send(a, MCIWNDM_REALIZE, 1)?;
         // The program's palette in front, in its own window.
         a.push(esi)?;
@@ -5080,6 +5086,10 @@ fn mciwnd_answers_palette_messages_without_a_palette() {
         a.call(l.import(10))?;
         a.mov(eax, dword_ptr(l.at(ENTRY)))?;
         check_eax(a, movie, 6)?;
+        // After the first drawing, which has every window painted. Another
+        // window is any value but this one's handle: the DC's here.
+        changed(a, true, 0, 4)?;
+        changed(a, false, 1, 5)?;
         a.push(ebx)?;
         a.call(l.import(0))?;
         a.int3()

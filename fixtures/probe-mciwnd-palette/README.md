@@ -15,7 +15,11 @@ writes the answer, the palette that the device has
 of the movie's are in the system palette, whether the window is to paint,
 and `MCIWNDM_GETERROR`. "The program's" palette has 200 greens, and another
 one of 200 reds is realized before most steps. A second part plays the
-movies after each change. It needs a display of 256 colours, and writes to
+movies after each change. A third logs the device's id, the rectangle that
+is to paint and whether painting it erased the background. It has a MIDI
+file, seeks, a step, a pause, the MCI commands sent without MCIWnd to a
+device in the program's own window, and one device's palette given to
+another. The program needs a display of 256 colours, and writes to
 `C:\PRB\MCIPAL16.TXT` or `C:\PRB\MCIPAL32.TXT`.
 
 `build.sh` builds the Win16 program with Open Watcom 2.0 beta (the build of
@@ -26,39 +30,65 @@ movies after each change. It needs a display of 256 colours, and writes to
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
   `tools/guest_probe.py`: `results-win98se-86box-16.txt` and
   `results-win98se-86box-32.txt`.
-- **rust-dos**, main and this pull request's branch, through the same script
-  with `--no-86box --rust-dos-set windows_color_depth=8`:
-  `results-rust-dos-main-*.txt` and `results-rust-dos-branch-*.txt`.
+- **rust-dos**, main at f69bb0662 and the branch of #5567, through the same
+  script: `results-rust-dos-main-*.txt` and `results-rust-dos-branch-*.txt`.
+
+    python tools/guest_probe.py --kind windows --image win98se.img \
+        --put mcipal32.exe='C:\PRB\MCIPAL32.EXE' --run 'C:\PRB\MCIPAL32.EXE' \
+        --log 'C:\PRB\MCIPAL32.TXT' --done done --work WORK \
+        --out results-win98se-86box-32.txt
+
+For rust-dos, `--no-86box --rust-dos RUST-DOS --rust-dos-set
+windows_color_depth=8 --rust-dos-out FILE` take the place of `--image` and
+`--out`.
 
 ## What Windows 98 SE does
 
-- `MCIWNDM_SETPALETTE` returns 0 and leaves the window to paint. The device
-  goes on with the palette it had, also when it paints or plays, and takes
-  the new one at the next `MCI_PLAY`. Until then `MCIWNDM_GETPALETTE` gives
-  the old one.
-- A handle of 0 gives the device its own palette again, at the next play.
+- `MCIWNDM_SETPALETTE` returns 0. The window is to paint, all of it and with
+  an erase. The device goes on with the palette it had, also while it plays,
+  and takes the new one at the next `MCI_PLAY`, `MCI_SEEK` or `MCI_STEP`.
+  `MCI_RESUME` doesn't take it. Until then `MCIWNDM_GETPALETTE` gives the
+  old one.
+- A handle of 0 gives the device its own palette again, in the same way.
 - A number that is no handle gives MCIAVI's error 620, with the device's id
-  in the high word, and changes nothing.
+  in the high word. Nothing is to paint, and a palette that waits stays.
 - A white brush is taken as a palette without entries: after the next play
   the device's palette has none.
 - `MCIWNDM_REALIZE` realizes the palette the device has now, in front for 0
-  and in the background for 1, and returns 0. The window is left to paint
-  only if the system palette changed. The device stays in the background
-  until a message realizes it in front, also for the plays after it.
-- `WM_QUERYNEWPALETTE` realizes it in front and returns 0.
-  `WM_PALETTECHANGED` from another window only leaves the window to paint,
-  and from the window itself does nothing.
-- With no device each message returns 0, and so does `MCI_PLAY`. With a
-  sound `MCIWNDM_SETPALETTE` gives 261 (MCIERR_UNRECOGNIZED_COMMAND) and the
-  others 0.
-- Closing the device or the window doesn't delete the program's palette.
+  and in the background for 1, and returns 0. If the palette's colours went
+  to other entries of the system palette than at its last realize, the
+  movie's place in the window is to paint, with an erase. The device stays
+  in the background until a message realizes it in front, also for the
+  plays after it.
+- `WM_QUERYNEWPALETTE` does what `MCIWNDM_REALIZE` of 0 does.
+  `WM_PALETTECHANGED` from another window leaves all of the window to paint,
+  without an erase, whether a colour moved or not. From the window itself
+  it does nothing.
+- `MCI_SETVIDEO` and `MCI_REALIZE` do the same without MCIWnd.
+- With no device each message returns 0, and so does `MCI_PLAY`. With a WAV
+  or a MIDI file `MCIWNDM_SETPALETTE` gives 261
+  (MCIERR_UNRECOGNIZED_COMMAND) and `MCIWNDM_GETPALETTE` 0.
+- Closing the device, or destroying the window with it, doesn't delete the
+  program's palette. Closing a device deletes its own palette, also if the
+  program gave that to another device.
 
 ## Where rust-dos differs
 
 - `MCIWNDM_GETERROR` isn't there yet and gives 0, for every command
   (#5564).
 - After `MCI_PLAY` the palette is realized with the first picture, a moment
-  after the call returns. The line after it, 0.3 seconds later, is the same.
+  after the call returns. The next line of the log is the same again.
 - A brush given as a palette is ignored.
-- Near the end of the 16-bit log, 36 entries of the system palette that the
-  movie's palette doesn't need keep greens on Windows and hold blues here.
+- A device's own palette that another one draws with stays until that one
+  goes on to another palette. Windows deletes it with its device.
+- After a seek to a frame in the middle, Windows takes a new palette as soon
+  as the window paints. It waits here for the next command.
+- In the lines from the 8-bit movie's last plays on, 36 entries of the
+  system palette hold blues in Windows' 32-bit log and old greens or reds in
+  its 16-bit one. Here they hold blues in both.
+- `MCI_WINDOW` leaves the movie's place to paint on Windows, and that place
+  keeps the size it had in the device's own window (100x24 of a window of
+  100x60). Here nothing is to paint, and the place is the whole window.
+- A device that plays in its own window, as at the end of the log, realizes
+  its palette in front on Windows and in the background here.
+- MPEGVideo wasn't tried.
