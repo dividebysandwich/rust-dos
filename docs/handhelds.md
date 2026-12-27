@@ -104,8 +104,9 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
 
 * **Video driver:** nothing to change, `vulkan` included. The graphics chip
   draws 3D games through OpenGL ES 3, and RetroArch switches to a driver
-  that has it when such a game starts. If you turned off *Allow Cores to
-  Switch the Video Driver* (*Settings → Core*), turn it on again.
+  that has it when such a game starts. If a message says that the CPU draws
+  the card's 3D, check that *Allow Cores to Switch the Video Driver*
+  (*Settings → Core*) is on, and start the game again.
 * **3D renderer:** leave it on its default. *Software* makes the processor
   draw.
 * **3dfx OpenGL scale:** set it to 1x. The default of 2x draws four times as
