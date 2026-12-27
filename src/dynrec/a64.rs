@@ -1284,6 +1284,48 @@ pub struct Code {
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+    /// Where the code has the sum of its chunks' generations, and the
+    /// address of the block's data (`BlockData::sum_at`, `sum_in_w3`,
+    /// `load_sum`).
+    pub sum: Option<[usize; 2]>,
+}
+
+/// The two instructions that set W3 to a sum of generations.
+fn sum_in_w3(sum: u32) -> [u32; 2] {
+    // MOVZ W3, #lo; MOVK W3, #hi, LSL #16.
+    [0x5280_0003 | (sum & 0xFFFF) << 5, 0x72A0_0003 | (sum >> 16) << 5]
+}
+
+/// The two instructions that load it from the block's data instead, whose
+/// address is `lit` bytes behind the first one.
+fn load_sum(lit: usize) -> [u32; 2] {
+    debug_assert!(lit.is_multiple_of(4) && lit < 1 << 20);
+    // LDR X1, lit; LDR W3, [X1, #DATA_GEN_SUM].
+    [0x5800_0001 | (lit as u32 >> 2) << 5, 0xB940_0023 | (DATA_GEN_SUM as u32 >> 2) << 10]
+}
+
+/// Put `sum` into a block's code (`BlockData::sum_at`).
+///
+/// # Safety
+/// As `codemem::patch_running`, with `sum_in_w3`'s instructions at `at`.
+pub unsafe fn patch_sum(at: usize, sum: u32) {
+    unsafe { patch_pair(at, sum_in_w3(sum)) };
+}
+
+/// Have a block's code load the sum from now on, from the block's data,
+/// whose address the code has at `lit`.
+///
+/// # Safety
+/// As `patch_sum`, with the data's address at `lit` in the same code.
+pub unsafe fn patch_sum_load(at: usize, lit: usize) {
+    unsafe { patch_pair(at, load_sum(lit - at)) };
+}
+
+/// # Safety
+/// As `codemem::patch_running`.
+unsafe fn patch_pair(at: usize, words: [u32; 2]) {
+    let pair = words[0] as u64 | (words[1] as u64) << 32;
+    unsafe { super::codemem::patch_running(at as *mut u8, &pair.to_le_bytes()) };
 }
 
 /// The size of a piece of the code memory: a block's conditional branches
@@ -1440,7 +1482,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         rep_top: None,
         known: [None; 8],
     };
-    g.prologue(items);
+    let sum = g.prologue(items);
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1586,9 +1628,11 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let cold = g.ops.offset().0;
     g.epilogue();
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
+    let lit = g.ops.labels().resolve_dynamic(data_lit).expect("the data's address").0;
+    let sum = sum.map(|at| [at, lit]);
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), cold, stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), cold, stubs, sites, lag, sum }
 }
 
 impl Gen<'_> {
@@ -2182,7 +2226,8 @@ impl Gen<'_> {
         );
     }
 
-    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) {
+    /// Returns where the sum of the chunks' generations is in the code.
+    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) -> Option<usize> {
         let data = self.data;
         let n = data.count() as u32;
         let (deadline, revalidate, limit, body) = (self.deadline, self.revalidate, self.limit, self.body);
@@ -2221,10 +2266,22 @@ impl Gen<'_> {
             self.mov32(2, data.next >> crate::bus::GEN_SHIFT << 2);
             dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x22, x2] ; add w0, w0, w3);
         }
-        self.data_x1();
+        // The sum they had is in the code where that can be changed later:
+        // the block's data and its address would each take a load from a
+        // cache line of their own.
+        let sum = if self.env.patch {
+            let at = self.ops.offset().0;
+            for word in sum_in_w3(data.gen_sum) {
+                self.ops.push_u32(word);
+            }
+            Some(at)
+        } else {
+            self.data_x1();
+            dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, DATA_GEN_SUM as u32]);
+            None
+        };
         dynasm!(self.ops
             ; .arch aarch64
-            ; ldr w3, [x1, DATA_GEN_SUM as u32]
             ; cmp w0, w3
             ; b.ne =>revalidate
             ; =>body
@@ -2232,6 +2289,7 @@ impl Gen<'_> {
         if items.iter().flatten().flatten().any(|u| matches!(u, Uop::Store { .. })) {
             dynasm!(self.ops ; .arch aarch64 ; movz w23, 0);
         }
+        sum
     }
 
     /// Run instruction `ix` through its handler.

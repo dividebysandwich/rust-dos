@@ -95,6 +95,10 @@ pub struct Calls {
     pub smc_check: u64,
     /// The FPU handlers' code (`helpers::fpu_helper`).
     pub fpu: u64,
+    /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
+    /// whose code loads it since the last one (`block::SUM_PATCHES`).
+    pub sum_patches: u64,
+    pub sums_left: u64,
 }
 
 /// Counts for the statistics.
@@ -159,6 +163,11 @@ pub struct Env {
     /// and isn't part of the block's key: the code checks the control word
     /// as it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
+    /// The code's bytes can be changed later (`CodeMemory::patchable`): the
+    /// ARM64 code has the sum of its chunks' generations in itself
+    /// (`BlockData::sum_at`).
+    #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+    pub patch: bool,
 }
 
 /// Paging is on.
@@ -764,7 +773,13 @@ mod engine {
                 let mode = crate::profile::Mode::of(cpu.pe(), cpu.v86(), key.mode & 1 != 0);
                 crate::profile::Loc::guest(crate::profile::Engine::Jit, mode, cpu.cs(), key.eip).0
             });
-            let env = Env { ram_len: self.ram_len, bits: key.mode, profile, fpu_control: cpu.fpu_control };
+            let env = Env {
+                ram_len: self.ram_len,
+                bits: key.mode,
+                profile,
+                fpu_control: cpu.fpu_control,
+                patch: self.mem.patchable(),
+            };
             let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
             let (hot_len, cold_len) = code.parts();
             let (base, cold) = match self.mem.place(hot_len, cold_len) {
@@ -822,6 +837,10 @@ mod engine {
                 data.sites = code.sites.into_boxed_slice();
                 data.id = index;
                 data.lag = code.lag;
+                if let Some([at, lit]) = code.sum {
+                    data.sum_at = base as usize + at;
+                    data.sum_lit = base as usize + lit;
+                }
                 if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
                     page.translated += 1;
                 }

@@ -107,6 +107,13 @@ impl Return {
     };
 }
 
+/// How often the instructions that have the sum in a block's code are
+/// changed (`BlockData::sum_at`): the last time they become the loads of
+/// `gen_sum`. Writing code makes the host fetch it again, which costs more
+/// than the loads it saves where a program keeps writing beside its code or
+/// into it.
+pub const SUM_PATCHES: u32 = 8;
+
 /// A block of guest code. The translated code reads `gen_sum` and passes
 /// the block to the helpers, so it lives at a fixed address (boxed) for
 /// as long as the code can run.
@@ -134,6 +141,17 @@ pub struct BlockData {
     pub next: u32,
     pub next_len: u32,
     pub next_gen: u32,
+    /// Where the block's code compares with a copy of `gen_sum` of its own,
+    /// the address of the two instructions that have it, else 0. Whenever
+    /// `gen_sum` changes, `note_gens` changes them too (`sum_patches` counts
+    /// that), so the code never has an old sum. The `SUM_PATCHES`th time it
+    /// makes them load `gen_sum`, through the data's address at `sum_lit` in
+    /// the code, and they stay so.
+    #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+    pub sum_at: usize,
+    #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+    pub sum_lit: usize,
+    pub sum_patches: u32,
     /// The instructions, their EIPs and handlers, and whether each may
     /// write memory (and with it the block's own bytes).
     pub instrs: Box<[Instruction]>,
@@ -300,8 +318,30 @@ impl BlockData {
 
     /// Note the generations now, the bytes being as translated.
     pub fn note_gens(&mut self, page_gen: &[u32]) {
-        self.gen_sum = self.gens_now(page_gen);
         self.next_gen = self.next_gen_now(page_gen);
+        let sum = self.gens_now(page_gen);
+        if sum == self.gen_sum {
+            // Nothing was written: `jit_smc_check` also asks after a store
+            // that took bus time near the timer deadline. The code's copy
+            // stays as it is, and doesn't use up one of its changes.
+            return;
+        }
+        self.gen_sum = sum;
+        #[cfg(target_arch = "aarch64")]
+        if self.sum_at != 0 {
+            self.sum_patches += 1;
+            // SAFETY: the two instructions in the block's prologue, in code
+            // memory that is `patchable`, and the data's address in the same
+            // code. A helper called from behind the prologue is running.
+            unsafe {
+                if self.sum_patches < SUM_PATCHES {
+                    super::a64::patch_sum(self.sum_at, self.gen_sum);
+                } else {
+                    super::a64::patch_sum_load(self.sum_at, self.sum_lit);
+                    self.sum_at = 0;
+                }
+            }
+        }
     }
 
     /// Where instruction `ix` starts in the block's bytes.
@@ -621,6 +661,9 @@ impl Decoded {
             next,
             next_len,
             next_gen: 0,
+            sum_at: 0,
+            sum_lit: 0,
+            sum_patches: 0,
             lag: Box::new([]),
             instrs: instrs.into(),
             eips: self.eips[..n].into(),
