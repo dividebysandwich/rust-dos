@@ -430,14 +430,22 @@ no program runs.
 * **Mouse**: RetroArch's mouse is the DOS mouse (*Mouse speed* scales it).
   With *Right stick moves the mouse*, the gamepad's right stick moves it and
   R2 and L2 are its buttons.
-* **Direct touch** (off by default): tap to left-click instead of using
-  the frontend's relative mouse. Put a second finger down within 100 ms
-  to right-click at the first finger's position. The right button stays
-  down until both fingers lift. Otherwise a long press holds the left
-  button. Moving a finger does not drag. A second tap close to the first
-  and within 300 ms of it clicks in the same place, for a double-click.
-  While Direct touch is on, *Right stick moves the mouse* does nothing.
-  Choose *On, hide pointer* to hide the pointer the core draws, not a
+* **Direct touch** (off by default): for a touchscreen and games in which
+  you point at things, such as adventures, strategy and management games.
+  Tap to left-click instead of using the frontend's relative mouse. Move the
+  finger to drag, for a selection box, a slider or an item: the left button
+  goes down where the finger first touched, and comes up where it lifts. A
+  drag that leaves the picture goes on at its edge. A finger that moves less
+  than a fortieth of the picture still taps. Put a second finger down within
+  100 ms to right-click at the first finger's position. The right button
+  stays down until both fingers lift. Otherwise a long press holds the left
+  button. With *Direct touch: long press* on *Right click*, it right-clicks
+  after half a second instead, and the second finger has that long too. A
+  second tap close to the first and within 300 ms of it clicks in the same
+  place, for a double-click. While Direct touch is on, *Right stick moves
+  the mouse* does nothing. To have it in one game only, choose *Manage Core
+  Options → Save Game Options* in RetroArch's core options before you turn
+  it on. Choose *On, hide pointer* to hide the pointer the core draws, not a
   game's own pointer. It is for programs that ask the mouse driver or the
   built-in Windows where the pointer is. Leave it off for a system started
   from a disk image, such as Windows 98, and for games that steer by the

@@ -598,11 +598,24 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "direct_touch",
             desc: "Direct touch",
-            info: "Tap to left-click, hold for a left press or tap with two fingers to \
-                   right-click. Replaces relative mouse input. No dragging.",
+            info: "For a touchscreen: the pointer goes where you tap. Good for adventures, \
+                   strategy and management games. Tap to left-click, move the finger to drag, tap \
+                   with two fingers to right-click. Leave it off for games that steer by the \
+                   mouse's motion, such as shooters, and for a booted Windows. Replaces relative \
+                   mouse input.",
             category: "input",
             target: Target::Core,
             values: values(&[("off", "Off"), ("on", "On"), ("hidden", "On, hide pointer")]),
+        },
+        Definition {
+            key: "touch_hold",
+            desc: "Direct touch: long press",
+            info: "What a finger that stays in its place does with Direct touch on. Right click \
+                   presses the right button after half a second, for games that give orders with \
+                   it. The left button then goes down only when the finger moves or lifts.",
+            category: "input",
+            target: Target::Core,
+            values: values(&[("left", "Hold the left button"), ("right", "Right click")]),
         },
         Definition {
             key: "analog_mouse",
@@ -696,6 +709,11 @@ impl Values {
     /// place of the frontend's mouse and the right stick's.
     pub fn direct_touch(&self) -> bool {
         matches!(self.get("direct_touch"), Some("on" | "hidden"))
+    }
+
+    /// Whether a long press with direct touch clicks right.
+    pub fn touch_hold_right(&self) -> bool {
+        self.get("touch_hold") == Some("right")
     }
 
     /// The OS image to start games in.
