@@ -239,13 +239,26 @@ pub struct Hal {
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
     /// The buffers of `direct::draw`.
     pub scratch: direct::Scratch,
+    /// The buffers of `bind_as` and `draw_gl`, empty between their calls:
+    /// a program can change its state thousands of times a second.
+    pub room: Room,
+}
+
+/// `Hal::room`.
+#[derive(Clone, Debug, Default)]
+pub struct Room {
+    /// The commands of a bind, and the states of one of them.
+    words: Vec<u32>,
+    pairs: Vec<(u32, u32)>,
+    /// The places of a draw's vertices, as its command has them.
+    places: Vec<u16>,
 }
 
 crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch });
+} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch, room });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -1253,7 +1266,7 @@ fn bind_as(
     }
     hal(cpu).clock = hal(cpu).clock.wrapping_add(1);
     let mut sent = sent(cpu);
-    let mut words = Vec::new();
+    let mut words = std::mem::take(&mut hal(cpu).room.words);
     let asked_lit = lit;
     // The numbers OpenGL's ambient light has, sent after the states.
     let mut ambient = None;
@@ -1446,7 +1459,7 @@ fn bind_as(
     drop(profile);
     let profile = crate::profile::zone(crate::profile::Zone::D3dBindStates);
     let depth = target.depth.map(|depth| depth.format);
-    let mut pairs = Vec::new();
+    let mut pairs = std::mem::take(&mut hal(cpu).room.pairs);
     for (have, id) in sent.render.iter_mut().zip(render_states()) {
         let Some(def) = states::render(id) else {
             continue;
@@ -1543,6 +1556,10 @@ fn bind_as(
             words.len(),
         );
     }
+    words.clear();
+    pairs.clear();
+    let room = &mut hal(cpu).room;
+    (room.words, room.pairs) = (words, pairs);
     let bind = Kept {
         device: d.stamp(),
         objects: Stamped::stamp(&state(cpu).objects),
@@ -2689,20 +2706,27 @@ pub fn draw_gl(
         2 => pipeline::LINELIST,
         _ => pipeline::TRIANGLELIST,
     };
-    let mut words = Vec::new();
     match lists {
         // One list that fits a command with all the vertices, as most
         // do, is the words as they are and the places: the card
-        // transforms a vertex only if a place names it.
+        // transforms a vertex only if a place names it. They go straight
+        // to the end of the card's queue.
         [(kind, order)]
             if count <= 0x1_0000
                 && 5 + packed.len() + order.len().div_ceil(2) <= COMMAND_WORDS =>
         {
-            let indexed: Vec<u16> = order.iter().map(|&i| i as u16).collect();
-            words.reserve(5 + packed.len() + indexed.len().div_ceil(2));
-            encode::draw_indexed(&mut words, kind_of(*kind), fvf, count as u32, packed, &indexed);
+            let mut places = std::mem::take(&mut hal(cpu).room.places);
+            places.extend(order.iter().map(|&i| i as u16));
+            cpu.bus.toadforce_submit_with(|_, words| {
+                words.reserve(5 + packed.len() + places.len().div_ceil(2));
+                encode::draw_indexed(words, kind_of(*kind), fvf, count as u32, packed, &places);
+            });
+            places.clear();
+            hal(cpu).room.places = places;
+            drew(cpu, &card);
         }
         _ => {
+            let mut words = Vec::new();
             let put = |words: &mut Vec<u32>, i: usize| {
                 words.extend_from_slice(&packed[i * size..][..size])
             };
@@ -2710,11 +2734,11 @@ pub fn draw_gl(
                 let order = Some(order.as_slice());
                 words.extend(words_of(fvf, size, count, &put, kind_of(*kind), order, COMMAND_WORDS));
             }
+            if !words.is_empty() {
+                submit(cpu, &words);
+                drew(cpu, &card);
+            }
         }
-    }
-    if !words.is_empty() {
-        submit(cpu, &words);
-        drew(cpu, &card);
     }
     true
 }

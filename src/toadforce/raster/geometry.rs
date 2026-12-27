@@ -262,8 +262,9 @@ pub fn coordinates(
 ) -> [f32; 4] {
     let (from, numbers): ([f32; 4], usize) = match generate {
         0 => {
-            let mut c = [0.0; 4];
-            c[..numbers.min(4)].copy_from_slice(&set[..numbers.min(4)]);
+            // Not a copy of the first `numbers`: with a length that isn't
+            // known, that is a call of the C library's memcpy.
+            let c = std::array::from_fn(|i| if i < numbers { set[i] } else { 0.0 });
             (c, numbers.min(4))
         }
         1 => ([normal[0], normal[1], normal[2], 0.0], 3),

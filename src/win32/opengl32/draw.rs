@@ -1098,7 +1098,10 @@ pub fn waiting_pid(w: &Waiting, s: &super::State) -> Option<u32> {
 /// their vertices. The card takes a flat primitive's color from its
 /// last vertex (`FLAT_VERTEX`), so with `flat` a triangle starts after
 /// the vertex that gives its color, wound as it was.
-fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
+///
+/// The first list is made in `room`, whose contents go.
+fn card_lists(prims: &[Prim], flat: bool, mut room: Vec<u32>) -> Vec<(u32, Vec<u32>)> {
+    room.clear();
     let mut out: Vec<(u32, Vec<u32>)> = Vec::new();
     for p in prims {
         let (kind, places): (u32, [u32; 3]) = match *p {
@@ -1108,18 +1111,25 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
             Prim::Triangle([a, b, c], provoking, _) if flat && provoking == b => (4, [c, a, b]),
             Prim::Triangle(t, ..) => (4, t),
         };
-        let places = &places[..(kind as usize).min(3)];
+        // Each kind's number of places by itself: with a length that isn't
+        // known, the copy is a call of the C library's memcpy.
+        let add = |list: &mut Vec<u32>| match kind {
+            1 => list.push(places[0]),
+            2 => list.extend_from_slice(&[places[0], places[1]]),
+            _ => list.extend_from_slice(&places),
+        };
         match out.last_mut() {
-            Some((last, list)) if *last == kind => list.extend_from_slice(places),
+            Some((last, list)) if *last == kind => add(list),
             _ => {
                 // The draws that wait are nearly always of one kind, so
                 // the first list gets room for all the primitives. A
                 // later list, after a change of kind, grows as it
                 // fills: room for the rest in each would add up when
                 // the kinds alternate.
-                let room = if out.is_empty() { prims.len() } else { 1 };
-                let mut list = Vec::with_capacity(room * places.len());
-                list.extend_from_slice(places);
+                let mut list = std::mem::take(&mut room);
+                let count = if out.is_empty() { prims.len() } else { 1 };
+                list.reserve(count * (kind as usize).min(3));
+                add(&mut list);
                 out.push((kind, list));
             }
         }
@@ -1132,6 +1142,12 @@ pub fn flush_waiting(cpu: &mut Cpu) {
     let Some(w) = state(cpu).waiting.take() else {
         return;
     };
+    draw_waiting(cpu, &w);
+    state(cpu).spare.keep(w);
+}
+
+/// Draw `w`, which waited.
+fn draw_waiting(cpu: &mut Cpu, w: &Waiting) {
     let put = {
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlApply);
         put(cpu, &w.applied, w.card.is_some())
@@ -1145,7 +1161,8 @@ pub fn flush_waiting(cpu: &mut Cpu) {
         return;
     };
     let flat = w.applied.render.contains(&(RS_SHADEMODE, 1));
-    let lists = card_lists(&w.prims, flat);
+    let room = std::mem::take(&mut state(cpu).spare.places);
+    let mut lists = card_lists(&w.prims, flat, room);
     let layout = if gl.lighting.is_some() {
         lit_layout()
     } else {
@@ -1162,6 +1179,35 @@ pub fn flush_waiting(cpu: &mut Cpu) {
             cpu.bus
                 .log_string("[W32] OPENGL32: the card refused draws it was to transform");
         }
+    }
+    if let Some((_, places)) = lists.first_mut() {
+        state(cpu).spare.places = std::mem::take(places);
+    }
+}
+
+/// Memory of draws that waited and are drawn, for the next ones: a
+/// program that changes its state often makes thousands of them a second.
+/// None of it holds anything.
+#[derive(Clone, Debug, Default)]
+pub struct Spare {
+    packed: Vec<u32>,
+    prims: Vec<Prim>,
+    /// `card_lists`' first list.
+    places: Vec<u32>,
+}
+
+impl Spare {
+    /// Keep the memory of `w`. A list that never got any doesn't take the
+    /// place of one that has some.
+    fn keep(&mut self, w: Waiting) {
+        fn emptied<T>(kept: &mut Vec<T>, mut list: Vec<T>) {
+            if list.capacity() > kept.capacity() {
+                list.clear();
+                *kept = list;
+            }
+        }
+        emptied(&mut self.packed, w.packed);
+        emptied(&mut self.prims, w.prims);
     }
 }
 
@@ -1380,8 +1426,10 @@ fn draw_in(
         let card = if on_card { card_of(c).cloned() } else { None };
         let mut packed = Vec::new();
         if on_card {
+            packed = std::mem::take(&mut st.spare.packed);
             pack_all(&mut packed);
         }
+        let spare = std::mem::take(&mut st.spare.prims);
         let waiting = Waiting {
             context: index as u32,
             stamp,
@@ -1390,7 +1438,7 @@ fn draw_in(
             card,
             vertices,
             packed,
-            prims: std::mem::take(prims),
+            prims: std::mem::replace(prims, spare),
         };
         flush_waiting(cpu);
         state(cpu).waiting = Some(waiting);
@@ -2631,7 +2679,7 @@ mod tests {
         let triangles: Vec<Prim> = (0..100)
             .map(|i| Prim::Triangle([3 * i, 3 * i + 1, 3 * i + 2], 3 * i + 2, 7))
             .collect();
-        let lists = card_lists(&triangles, false);
+        let lists = card_lists(&triangles, false, Vec::new());
         assert_eq!(lists, [(4, (0..300).collect::<Vec<u32>>())]);
         // The room it was made with: a list that grew to its 300 places
         // would have more.
@@ -2643,7 +2691,7 @@ mod tests {
         let mixed: Vec<Prim> = (0..100)
             .flat_map(|i| [Prim::Point(i), Prim::Line(i, i + 1, i + 1)])
             .collect();
-        let lists = card_lists(&mixed, false);
+        let lists = card_lists(&mixed, false, vec![9; 3]);
         assert_eq!(lists.len(), 200);
         for (i, pair) in lists.as_chunks::<2>().0.iter().enumerate() {
             let i = i as u32;
