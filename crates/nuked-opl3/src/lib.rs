@@ -877,8 +877,9 @@ mod tests {
     }
 }
 
-/// rust-dos: the work left out for each sample changes no output.
-#[cfg(test)]
+/// rust-dos: the work left out for each sample changes no output. (The
+/// stereo extension has another mix, so other samples.)
+#[cfg(all(test, not(feature = "stereo-ext")))]
 mod output_tests {
     use super::*;
 
@@ -954,7 +955,9 @@ mod output_tests {
                     4 => (0xE0 + slot, value & 7),
                     5 => (0xA0 + channel, if stopped { 0 } else { value }),
                     6..=8 => (0xB0 + channel, if stopped { value & 0x20 } else { value }),
-                    9 => (0xC0 + channel, value | 0x30),
+                    // Heard on the left, on the right or on both.
+                    9 if value & 0x30 == 0 => (0xC0 + channel, value | 0x30),
+                    9 => (0xC0 + channel, value),
                     10 if matches!(script, Script::Rhythm | Script::StillDrums) => {
                         (0xBD, value | 0x20)
                     }
@@ -990,19 +993,52 @@ mod output_tests {
     /// The hashes are those of nuked-opl3 0.1.0's synthesis, which works
     /// out every operator and channel for every sample.
     #[test]
-    #[cfg(not(feature = "stereo-ext"))]
     fn scripts_give_the_output_of_the_full_synthesis() {
         let expected = [
             (Script::Opl2, 0x0E07_0592_6A2B_4581),
             (Script::Rhythm, 0xE0BB_BF4D_2309_0BE6),
-            (Script::StillDrums, 0xBF61_DBEA_AE06_F61C),
-            (Script::Opl3, 0xE6D1_1AE6_956D_E526),
-            (Script::FourOperators, 0x83F1_46A0_9D31_ABF4),
+            (Script::StillDrums, 0x0D87_8543_7583_4D52),
+            (Script::Opl3, 0x002D_B239_2129_B70A),
+            (Script::FourOperators, 0x5ADC_BF0D_95D4_6012),
             (Script::Stopped, 0xE082_BD8A_BB86_A116),
             (Script::Buffered, 0xA15A_DCEA_70AE_EEB3),
         ];
         let played = expected.map(|(script, _)| (script, play(script)));
         assert_eq!(played, expected);
+    }
+
+    /// An operator with feedback, stopped where its sine turns negative and
+    /// released to silence, gives 0, 0 and -1 in turn: its feedback moves
+    /// the phase over that point and back. It never becomes still.
+    #[test]
+    fn feedback_that_goes_round_keeps_an_operator_running() {
+        let mut chip = Opl3Chip::new(49_716);
+        let left = |chip: &mut Opl3Chip| {
+            let mut frame = [0; 2];
+            chip.generate(&mut frame).unwrap();
+            frame[0]
+        };
+        // Channel 0's first operator moves half a wave in the one sample
+        // played, attacks at once and has the fastest release. Both
+        // operators are heard; the second one never attacks.
+        for (reg, value) in [(0x20, 0x08), (0x60, 0xF0), (0x80, 0x0F), (0xC0, 0x0F)] {
+            chip.write_register(reg, value);
+        }
+        chip.write_register(0xB0, 0x3E);
+        left(&mut chip);
+        chip.write_register(0xB0, 0x00);
+        for _ in 0..300 {
+            left(&mut chip);
+        }
+        assert_eq!(chip.active_voice_count(), 0);
+        let heard: Vec<i16> = (0..30).map(|_| left(&mut chip)).collect();
+        assert!(
+            heard
+                .chunks(3)
+                .all(|frames| frames.iter().sum::<i16>() == -1),
+            "{heard:?}"
+        );
+        assert_eq!(chip.chip.still() & 0b1001, 0b1000);
     }
 
     /// A program that knows only the OPL2 leaves the second bank's

@@ -618,7 +618,7 @@ impl Chip {
     }
 
     /// rust-dos: the slots left out until a register is written.
-    #[cfg(test)]
+    #[cfg(all(test, not(feature = "stereo-ext")))]
     pub(crate) fn still(&self) -> u64 {
         self.still
     }
