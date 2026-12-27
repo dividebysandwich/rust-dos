@@ -2152,6 +2152,15 @@ order.
     loop, as those written in Turbo Pascal do, end with "Runtime error
     200". `core=dynamic` has no such limit, and neither have programs that
     address memory above 1 MB straight from real mode, as Ultima VII does.
+
+    If you want `max` because `auto` was too slow for a game, a range is
+    usually better: with `auto 10000-60000` the game runs at 10000 or more
+    at once, and at no more than 60000 but while it loads. A game with a
+    profile starts the next time from the speed your computer held, and
+    Rust-DOS tells you if your computer is too slow for 10000. With a high
+    second number, such as `auto 50000-1000000`, a range works much like
+    `max` with a least speed. Real-mode programs get no more than 200000
+    of it, or the first number if that is higher.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
