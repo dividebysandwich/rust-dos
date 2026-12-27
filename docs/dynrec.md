@@ -514,17 +514,16 @@ first instruction in a block that changes them:
   through `jit_memref`, which runs the real `Cpu::mem_ref`. It returns
   the physical address when the operand turns out to be plain RAM, so the
   loads and stores after it are direct as well.
-- An operand within one page that isn't plain RAM (video memory, a
-  frame buffer, a card's registers, the ROMs, nothing at all) is its
-  physical address too, marked as one the bus must access
-  (`helpers::DEV_BIT`): the code finds it without a call with paging off
-  (and on x86-64 hosts, looking up a page the TLB holds as
-  `Cpu::lin_to_phys` does, with paging on), and its loads and stores
-  each call `jit_dev_read` or `jit_dev_write`, which read and write it as
-  `Cpu::mem_read` and `mem_write` do. Where writes to the VGA's
-  graphics window are plain ones into its planes, as mode X programs
-  write every pixel (Doom's columns and spans), the code writes them
-  itself: the context has the planes the map mask selects
+- An operand within one page that isn't plain RAM (video memory, a frame
+  buffer, a card's registers, the ROMs, nothing at all) is its physical
+  address too, marked as one the bus must access (`helpers::DEV_BIT`):
+  the code finds it without a call with paging off (and, looking up a
+  page the TLB holds as `Cpu::lin_to_phys` does, with paging on), and
+  its loads and stores each call `jit_dev_read` or `jit_dev_write`,
+  which read and write it as `Cpu::mem_read` and `mem_write` do. Where
+  writes to the VGA's graphics window are plain ones into its planes, as
+  mode X programs write every pixel (Doom's columns and spans), the code
+  writes them itself: the context has the planes the map mask selects
   (`helpers::vga_state`, `Bus::plain_planes`), found where the code is
   entered and again after each port access, handler and device write in
   it, and the code counts the write in the bus's `Activity` as
@@ -591,7 +590,7 @@ Registers while translated code runs:
 | the code generations | | X22 |
 | which chunks hold code (`Bus::code_blocks`) | R14 | in the `JitCtx`, from X20 |
 | set when a store hit the block's later bytes | `JitCtx::smc` | W23 |
-| the TLB's entries | in the `Cpu`, from RBX | |
+| the TLB's entries | in the `Cpu`, from RBX | in the `JitCtx`, from X20 |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
 | an FPU instruction's doubles | XMM0, XMM1 | D8, D9 (kept by calls) |
@@ -681,21 +680,25 @@ translated code.
 The code generators leave out what the environment makes unnecessary:
 the limit checks and base of flat segments, the TLB lookup with paging
 off, the A20 mask with the gate open, and then the check for an operand
-in two pages, whose RAM is contiguous. With paging on, the x86-64 one
-looks the page up in the TLB's set for the CPL, whose 32-byte entries (in
-the `Cpu`) it indexes with the linear address shifted and masked. It
-compares the entry's tag for its code with the page of the operand's last
-byte, which an entry of the first byte's page never holds for an operand
-in two pages, nor one of a page that isn't plain RAM (`TlbEntry::jit_read`
-and `jit_write`), and adds the entry's difference between the physical
-and linear page to the address. A link to another page checks the TLB's
-translation of its target, but not the A20 gate and paging, which are as
-when the link was made. The ARM64 one looks the page up in the TLB with
-its tag for the page + 1, and checks links' guards at run time.
-Last, both check that the operand is in plain RAM with two range checks,
-extended memory first in 32-bit code and conventional memory first in
-16-bit code, and make the handle of one that isn't (`DEV_BIT`) out of
-line.
+in two pages, whose RAM is contiguous.
+
+With paging on and the A20 gate open, they look the page up in the TLB's
+set for the CPL, whose 32-byte entries (in the `Cpu`) they index with the
+linear address shifted and masked. They compare the entry's tag for their
+code with the page of the operand's last byte, which an entry of the first
+byte's page never holds for an operand in two pages, nor one of a page
+that isn't plain RAM (`TlbEntry::jit_read` and `jit_write`), and add the
+entry's difference between the physical and linear page to the address.
+
+With paging off or the gate closed, they check that the operand is in
+plain RAM with two range checks of its physical address, extended memory
+first in 32-bit code and conventional memory first in 16-bit code. (With
+paging on, that address comes from the entry's `read_tag` or `write_tag`
+and `phys`.) In each case they make the handle of an operand that isn't in
+plain RAM (`DEV_BIT`) out of line.
+
+A link to another page checks the TLB's translation of its target, but not
+the A20 gate and paging, which are as when the link was made.
 
 ### Linking
 

@@ -1070,7 +1070,11 @@ mod engine {
             let profiling = cpu.bus.profile.is_some();
             self.ctx.ram = cpu.bus.ram().as_ptr();
             self.ctx.ram_len = cpu.bus.ram().len() as u64;
-            self.ctx.tlb = cpu.tlb.entries_ptr() as *const u8;
+            let tlb = cpu.tlb.entries_ptr() as *const u8;
+            self.ctx.tlb = [
+                tlb,
+                tlb.wrapping_add(crate::cpu::layout::TLB_SET * crate::cpu::layout::TLB_ENTRY_SIZE),
+            ];
             self.ctx.page_gen = cpu.bus.page_gen.as_ptr();
             self.ctx.code_blocks = cpu.bus.code_blocks.as_ptr();
             // (A chain goes on through the execution loop only as the
