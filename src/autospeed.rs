@@ -5696,6 +5696,29 @@ mod tests {
         assert!(ran.iter().all(|&(speed, _)| speed == PROTECTED_LEAST), "{ran:?}");
     }
 
+    /// A load of 5 s that shows pictures and runs at 0.8 of real time, as
+    /// it reads: no lower speed is tried for that. Nor is one for a device
+    /// that has a little more than the least speed.
+    #[test]
+    fn neither_a_load_nor_a_speed_that_holds_goes_under_the_least() {
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_in_frontend();
+        let mut speed = PROTECTED_LEAST;
+        for i in 0..200 {
+            let load = Measurement { pace: 0.8, io: LOADS, ..plays(0) };
+            let m = if (50..60).contains(&i) { load } else { plays(0) };
+            speed = auto.decide(speed, &m, true, 20_000);
+            assert!(speed >= PROTECTED_LEAST && auto.low.at().is_none(), "{i}: {speed}");
+        }
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_in_frontend();
+        for i in 0..1200 {
+            let pace = (21_000.0 / speed as f64).min(1.0);
+            speed = auto.decide(speed, &Measurement { pace, ..plays(0) }, true, 25_000);
+            assert!(speed >= PROTECTED_LEAST && auto.low.at().is_none(), "{i}: {speed}");
+        }
+    }
+
     /// With run-ahead, RetroArch loads a state before each frame: the search
     /// starts over each time, and the speed stays.
     #[test]
