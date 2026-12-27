@@ -3417,7 +3417,15 @@ impl Gen<'_> {
                         ; jne >single_inline
                         ; shl eax, 4
                         ; test WORD [rbx + rax + FPU_X80], 0x7FF
-                        ; jz >single_inline
+                        ; jnz >single_call
+                        // Its double is 0, but not the number: one far
+                        // below a double's range.
+                        ; cmp QWORD [rbx + rax + FPU_X80], 0
+                        ; je >single_inline
+                        ; movq rax, Rx(x.0)
+                        ; add rax, rax
+                        ; jnz >single_inline
+                        ; single_call:
                     );
                     self.fpu_op(5 << 13, None);
                     dynasm!(self.ops
@@ -4259,7 +4267,8 @@ impl Gen<'_> {
 
     /// `Uop::FBailPrecise`: the handler runs the instruction where `when`
     /// holds and one of the registers in `regs` isn't stale and has
-    /// significand bits below a double's 53.
+    /// significand bits below a double's 53, or for `Precise::Directed` is
+    /// a number below a double's normal range.
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
         if regs & !self.fpu_doubles == 0 {
             return;
@@ -4294,7 +4303,7 @@ impl Gen<'_> {
             }
         }
         dynasm!(self.ops ; .arch x64 ; precise_regs:);
-        self.fpu_beyond_double(regs, None, at);
+        self.fpu_beyond_double(regs, None, matches!(when, Precise::Directed), at);
         dynasm!(self.ops ; .arch x64 ; precise_done:);
         self.fpu_bail(at);
     }
@@ -4313,7 +4322,7 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch x64 ; pushfq ; pop rax ; shl eax, 8);
         }
         dynasm!(self.ops ; .arch x64 ; and eax, C0_C3 ; mov edx, eax);
-        self.fpu_beyond_double(regs, Some(1 << 14), at);
+        self.fpu_beyond_double(regs, Some(1 << 14), true, at);
         dynasm!(self.ops
             ; .arch x64
             ; movzx eax, WORD [rbx + FPU_FLAGS]
@@ -4325,10 +4334,18 @@ impl Gen<'_> {
     }
 
     /// Go to `at` where one of the registers in `regs` isn't stale and has
-    /// significand bits below a double's 53. For a compare, with the bit
-    /// of EDX that says the doubles are equal: only where it is set, but
-    /// also for a format the FPU doesn't take. EDX stays.
-    fn fpu_beyond_double(&mut self, regs: u8, equal: Option<i32>, at: DynamicLabel) {
+    /// significand bits below a double's 53, or with `tiny` is a number
+    /// below a double's normal range (`FpuRegs::beyond_double`). For a
+    /// compare, with the bit of EDX that says the doubles are equal: only
+    /// where it is set, but also for a format the FPU doesn't take. EDX
+    /// stays.
+    fn fpu_beyond_double(
+        &mut self,
+        regs: u8,
+        equal: Option<i32>,
+        tiny: bool,
+        at: DynamicLabel,
+    ) {
         let regs = regs & !self.fpu_doubles;
         if regs == 0 {
             return;
@@ -4362,8 +4379,19 @@ impl Gen<'_> {
                 ; .arch x64
                 ; test WORD [rbx + rcx + FPU_X80], 0x7FF
                 ; jnz =>at
-                ; precise_next:
             );
+            if tiny {
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp QWORD [rbx + rcx + FPU_X80], 0
+                    ; je >precise_next
+                    ; movzx ecx, WORD [rbx + rcx + FPU_X80 + 8]
+                    ; and ecx, 0x7FFF
+                    ; cmp ecx, crate::f80::LEAST_DOUBLE as i32
+                    ; jb =>at
+                );
+            }
+            dynasm!(self.ops ; .arch x64 ; precise_next:);
         }
     }
 
@@ -4665,7 +4693,8 @@ impl Gen<'_> {
     }
 
     /// `Uop::FToInt`: the conversion inline where the control word rounds
-    /// to nearest or chops and the result fits, else through `jit_fpu_to_int`.
+    /// to nearest or chops and the result fits, else through
+    /// `jit_fpu_to_int`, which takes ST(0) itself.
     fn fpu_to_int(&mut self, t: T, x: X, size: u8) {
         let t_ = r(t);
         dynasm!(self.ops
@@ -4688,9 +4717,6 @@ impl Gen<'_> {
         }
         dynasm!(self.ops ; .arch x64 ; toint_slow:);
         self.save_for_call();
-        if x.0 != 0 {
-            dynasm!(self.ops ; .arch x64 ; movsd xmm0, Rx(x.0));
-        }
         dynasm!(self.ops
             ; .arch x64
             ; mov edx, size as i32

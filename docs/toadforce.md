@@ -687,9 +687,10 @@ section covers names that section.
   lights, clips and culls every vertex on the emulator's thread, and so does
   the OpenGL renderer for the draws its vertex shader doesn't take ("The
   OpenGL renderer"): blended vertices, a back lit by itself, point sizes,
-  wrapped texture coordinates, clip planes of the program's, flat shading,
-  lines and points. A draw's setup (matrix products, lights in camera
-  space) is worked out again for every draw.
+  wrapped texture coordinates, clip planes of the program's, flat shading
+  with lighting or with several colours in a triangle, lines and points. A
+  draw's setup (matrix products, lights in camera space) is worked out
+  again for every draw.
 - **The software renderer** is several times slower than the OpenGL
   renderer in most games (Unreal's Direct3D intro: 20.7 frames a second
   against 53), and too slow for some at their usual resolutions ("The
@@ -973,10 +974,13 @@ draw them (see "Between the card and the host renderer").
   blend weights, with a back lit by itself (`TWO_SIDED_LIGHTING`), with
   point sizes or with clip planes of the program's
   (`geometry::Setup::hosted`), and wrapped coordinates (`WRAP0` to `WRAP7`),
-  flat shading, lines and points: for those the host gets screen vertices
-  after the card's transform, lighting, clipping and culling. It keeps no
-  copies of the vertex buffers in card memory. Where the software
-  renderer draws, the card transforms everything.
+  lines and points: for those the host gets screen vertices after the
+  card's transform, lighting, clipping and culling. It keeps flat triangles
+  too, unless they are unlit and each has one colour at its corners, where
+  flat shading looks as smooth shading does (`even` in
+  `src/toadforce/raster/mod.rs`). It keeps no copies of the vertex buffers
+  in card memory. Where the software renderer draws, the card transforms
+  everything.
 - **Textures** are host textures decoded once and kept by their
   description (format, size, levels and the offset of each image), with
   the write counters of the pages each image covers. A write to a page
@@ -1436,8 +1440,10 @@ does this once a frame from the main loop:
 - Where the setting asks for OpenGL and the processor draws, the log and a
   message on the screen say why, once for a machine
   (`render::host::draws_in_software`). With `auto` in a window drawn by
-  SDL's renderer, or in a libretro frontend without OpenGL, only the log
-  does (`render::host::no_opengl`).
+  SDL's renderer, only the log does (`render::host::no_opengl`). With
+  `auto` in a libretro frontend that refused the core its OpenGL, the
+  message comes once, until OpenGL has drawn again: the core keeps a note
+  (`RefusalNote` in `libretro/src/gl.rs`).
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,

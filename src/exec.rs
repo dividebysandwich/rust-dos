@@ -955,20 +955,18 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         }
         None => {}
     }
-    let mut data = Vec::new();
+    let disk = &mut cpu.bus.disk;
     // A file another program made since a read that lacked it keeps what
     // it has (`look_again`).
     if *append {
-        cpu.bus.disk.look_again();
+        disk.look_again();
     }
-    if *append && let Some(file) = cpu.bus.disk.file_data(path) {
-        data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
-        if data.last() == Some(&0x1A) {
-            data.pop();
-        }
-    }
-    data.extend_from_slice(captured);
-    if cpu.bus.disk.write_whole_file(path, &data, None).is_err() {
+    let written = if *append && disk.exists(path) {
+        disk.append_to_file(path, captured)
+    } else {
+        disk.write_whole_file(path, captured, None)
+    };
+    if written.is_err() {
         crate::video::print_string(cpu, "File creation error\r\n");
     }
 }

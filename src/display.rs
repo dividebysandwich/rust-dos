@@ -444,7 +444,7 @@ impl<'a> Display<'a> {
                 run.shown
             }
             Output::Sdl { .. } => {
-                no_opengl(bus, Card::Voodoo, renderer);
+                no_opengl(bus, Card::Voodoo, renderer, None, false);
                 false
             }
         }
@@ -463,7 +463,7 @@ impl<'a> Display<'a> {
                 let dir = rust_dos::config::user_dir();
                 self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
-            Output::Sdl { .. } => no_opengl(bus, Card::ToadForce, renderer),
+            Output::Sdl { .. } => no_opengl(bus, Card::ToadForce, renderer, None, false),
         }
     }
 

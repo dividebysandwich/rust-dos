@@ -28,8 +28,10 @@ use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
 
+use crate::almanac::{self, Lookup, Start};
 use crate::content::{self, Base, Dirs};
 use crate::ffi::*;
+use crate::gl::RefusalNote;
 use crate::host::{self, Machine};
 use crate::keys;
 use crate::memmap::Published;
@@ -40,6 +42,8 @@ use crate::{Callbacks, KeyEvent};
 pub const FPS: f64 = 60.0;
 /// The picture's largest size: the S3's 1600x1200.
 pub const MAX_SIZE: (u32, u32) = (1600, 1200);
+/// How long a key that started the content counts as held, in frames.
+const HELD_FRAMES: u64 = 20;
 /// The settings window: no window of its own to scale, but the host's
 /// files to mount.
 const LIBRETRO: Frontend = Frontend { window: false, host_files: true, osk: true };
@@ -55,6 +59,51 @@ const AUTOINPUT_FAST_FRAMES: u64 = 8;
 pub const DEVICE_DEFAULT: u32 = RETRO_DEVICE_JOYPAD;
 pub const DEVICE_KEYS: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
 pub const DEVICE_GAMEPORT: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 1);
+
+/// The buttons down on the gamepads and the mouse, and the finger on the
+/// screen, as the frontend has them.
+#[derive(Clone, Copy, Debug)]
+pub struct Held {
+    pads: [u16; 2],
+    mouse: u8,
+    touched: bool,
+    fingers: i16,
+}
+
+impl Held {
+    fn now(cb: &Callbacks) -> Held {
+        let pad = |port| {
+            let down = |id: &u32| cb.input(port, RETRO_DEVICE_JOYPAD, 0, *id) != 0;
+            (0..16).filter(down).fold(0u16, |b, id| b | 1 << id)
+        };
+        let pointer = |id| cb.input(0, RETRO_DEVICE_POINTER, 0, id);
+        Held {
+            pads: [pad(0), pad(1)],
+            mouse: mouse_buttons(cb),
+            touched: pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0,
+            fingers: pointer(RETRO_DEVICE_ID_POINTER_COUNT),
+        }
+    }
+
+    /// Whether something is down that wasn't `before`.
+    fn pressed_since(self, before: Held) -> bool {
+        let pads = [0, 1].map(|port| self.pads[port] & !before.pads[port]);
+        pads != [0, 0] || self.mouse & !before.mouse != 0 || self.touched && !before.touched
+    }
+}
+
+/// The frontend's mouse buttons that are down, a bit for each.
+fn mouse_buttons(cb: &Callbacks) -> u8 {
+    [
+        RETRO_DEVICE_ID_MOUSE_LEFT,
+        RETRO_DEVICE_ID_MOUSE_RIGHT,
+        RETRO_DEVICE_ID_MOUSE_MIDDLE,
+    ]
+    .iter()
+    .enumerate()
+    .filter(|&(_, &id)| cb.input(0, RETRO_DEVICE_MOUSE, 0, id) != 0)
+    .fold(0u8, |b, (i, _)| b | 1 << i)
+}
 
 /// What a port's gamepad does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +165,8 @@ pub struct Core {
     /// profile gives it, draws with the frontend's OpenGL
     /// (`rust_dos::render::host::wants_opengl`).
     pub opengl: bool,
+    /// Whether the player knows that the frontend refused its OpenGL.
+    refusal: RefusalNote,
     /// The save states' buffer size, once asked for.
     pub state_size: usize,
     stats: Stats,
@@ -179,6 +230,10 @@ pub struct Core {
     fingers: i16,
     pointer_down: bool,
     exit_sent: bool,
+    /// The game waits for the almanac, or for the player's word on it.
+    pub(crate) lookup: Option<Lookup>,
+    /// The frame at which the window opened with a question of its own.
+    asked_at: u64,
 }
 
 /// A directory the frontend names, if it does.
@@ -195,11 +250,13 @@ fn directory(cb: &Callbacks, cmd: u32) -> Option<PathBuf> {
 impl Core {
     /// The machine set up for `content` (None: the prompt), with the core
     /// options `options`, the disk `initial_image` of a list in its drive.
+    /// With `asks`, its game may be looked up in the almanac.
     pub fn new(
         content: Option<PathBuf>,
         cb: &Callbacks,
         options: Values,
         initial_image: Option<(usize, PathBuf)>,
+        asks: bool,
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
@@ -240,9 +297,19 @@ impl Core {
         let own_base = own_file.is_some();
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
         let shaders = dirs.data.join(rust_dos::render::SHADERS_FOLDER);
-        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[shaders]);
+        let refusal = RefusalNote::open(&dirs.data);
+        // Nor does the machine answer for the player (almanac.rs).
+        let own = [base.file.clone(), dirs.data.join("asked"), RefusalNote::file(&dirs.data)];
+        rust_dos::own_files::protect(&own, &[dirs.games()], &[shaders]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
-        let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
+        let (mut settings, mut warnings) =
+            content::settings(&base, &options, plan.overlay.as_ref())?;
+        let conf = (&base, own_base);
+        let start =
+            Start::of(&plan, content.as_deref(), conf, &options, &settings, &dirs, asks);
+        if let Some(note) = &start.kept {
+            settings = content::frontend_settings(note.over(&settings));
+        }
         let home = content::home();
         let (memory, opengl) = match &plan.profile {
             Some(p) => {
@@ -342,11 +409,17 @@ impl Core {
                 memory_hint: None,
                 file_hint: None,
                 program_closed: false,
+                kept: None,
+                kept_pad: None,
+                names_program: start.possible,
+                consent_said: None,
+                almanac_said: None,
             },
             content,
             disk: DiskControl { drive: plan.disk_drive, ..DiskControl::default() },
             memmap: Published::default(),
             opengl,
+            refusal,
             state_size: 0,
             stats: Stats::new(),
             last_frame: None,
@@ -380,7 +453,15 @@ impl Core {
             fingers: 0,
             pointer_down: false,
             exit_sent: false,
+            lookup: start.lookup,
+            asked_at: 0,
         });
+        if core.lookup.as_ref().is_some_and(Lookup::is_skippable) {
+            core.m.notices.push(almanac::WAITS.to_string());
+        }
+        if let Some(note) = start.kept {
+            core.m.play_kept(note);
+        }
         // What is mounted there now, before anything moves it.
         core.disk_drive();
         core.boot(&plan);
@@ -459,8 +540,10 @@ impl Core {
     }
 
     /// Run one frame: the input, a sixtieth of a second of emulated time,
-    /// then the sound and the picture for the frontend.
-    pub fn run_frame(&mut self, cb: &Callbacks) {
+    /// then the sound and the picture for the frontend. Or nothing, if it
+    /// is true: the machine is to be set up again first, with settings that
+    /// its game just got.
+    pub fn run_frame(&mut self, cb: &Callbacks) -> bool {
         let frame_start = Instant::now();
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
@@ -469,14 +552,22 @@ impl Core {
             let values = options::read(cb.env);
             if values != self.m.options {
                 self.m.options_changed(values);
+                // The player can turn lookups off there while a game waits.
+                if !self.m.settings.almanac.is_on() {
+                    self.drop_lookup();
+                }
             }
         }
         self.poll_input(cb);
+        if self.step_lookup() {
+            return true;
+        }
 
         // Emulated time is counted in instructions (see timer.rs); each
         // frame runs to the next sixtieth of a second. The machine waits
-        // while the settings window is open, but for its Mixer page.
-        let waiting = self.ui.pauses_machine();
+        // while the settings window is open, but for its Mixer page, and
+        // while its game is looked up.
+        let waiting = self.ui.pauses_machine() || self.lookup.is_some();
         let fast = !waiting && !self.ui.is_open() && self.autoinput_step();
         let m = &mut self.m;
         m.cpu.bus.apply_freezes();
@@ -586,6 +677,7 @@ impl Core {
             code_bytes: code.code_bytes,
         };
         self.last_frame = Some((frame_start, times));
+        false
     }
 
     /// Press the game's next key, once its program has started: whether
@@ -669,7 +761,9 @@ impl Core {
             m.notices.push(format!("{} has ended", name));
         }
         let confirm_launch = m.confirm_launch.take();
-        let choose = m.choose.take();
+        // The ways to start a game come after its settings.
+        let looks_up = self.lookup.is_some();
+        let choose = m.choose.take_if(|_| !looks_up);
         // A game launched while a program runs: the window asks whether
         // to close it.
         if let Some(id) = confirm_launch {
@@ -731,11 +825,25 @@ impl Core {
         if let Some(v) = &mut bus.voodoo {
             v.set_software_picture(voodoo_picture);
         }
-        // The frontend refused the OpenGL the core asked for as the
-        // content was loaded.
-        if self.opengl && !crate::gl::granted() {
-            no_opengl(bus, Card::ToadForce, self.m.settings.toadforce_renderer());
-            no_opengl(bus, Card::Voodoo, self.m.settings.voodoo_renderer());
+        // The frontend refused its OpenGL as the content was loaded, or
+        // wasn't asked for it then, and the player chose a card or a
+        // renderer since.
+        if !crate::gl::granted() {
+            let way_out = crate::gl::way_out();
+            // `renderer=auto` tells the player of a refusal once, and not
+            // again before OpenGL has drawn. That the content has to be
+            // loaded again comes whenever it does.
+            let refused = crate::gl::refused();
+            let at_auto = !refused || !self.refusal.is_told();
+            let (toadforce, voodoo) =
+                (self.m.settings.toadforce_renderer(), self.m.settings.voodoo_renderer());
+            no_opengl(bus, Card::ToadForce, toadforce, way_out, at_auto);
+            no_opengl(bus, Card::Voodoo, voodoo, way_out, at_auto);
+            if refused && at_auto && bus.cpu_draws_told.contains(&Some(true)) {
+                self.refusal.set_told(true);
+            }
+        } else if self.refusal.is_told() && crate::gl::with_screen(|_| ()).is_some() {
+            self.refusal.set_told(false);
         }
         // The GPU draws a ToadForce's triangles where the frontend has
         // OpenGL, and shows its picture from its own copy unless
@@ -937,6 +1045,16 @@ impl Core {
         }
     }
 
+    /// Open the settings window for a question of the core's own.
+    pub(crate) fn open_question(&mut self) {
+        if !self.ui.is_open() {
+            self.toggle_settings();
+        }
+        self.asked_at = self.frames;
+        // A click or a touch that began before the question is no answer.
+        self.pointer_down = true;
+    }
+
     /// Show the running game's manuals (Ctrl+Shift+M), or hide them.
     pub fn toggle_manuals(&mut self) {
         if self.ui.is_open() {
@@ -965,11 +1083,67 @@ impl Core {
 
     fn poll_input(&mut self, cb: &Callbacks) {
         cb.input_poll();
-        for event in crate::take_keys() {
+        let mut events = crate::take_keys();
+        // What started the content in the frontend's menu can still be
+        // held, and answers nothing.
+        let asks = self.ui.asks_consent() || self.ui.asks_almanac_settings();
+        if self.lookup.is_some() && asks && self.frames < self.asked_at + HELD_FRAMES {
+            events.clear();
+        }
+        if self.lookup.as_ref().is_some_and(Lookup::is_skippable) {
+            return self.skip_lookup(cb, &events);
+        }
+        for event in events {
             self.key(event);
         }
         self.pads(cb);
         self.mouse(cb);
+    }
+
+    /// What is down, for the machine that takes this one's place: what
+    /// answered a question isn't for the game, until it is let go
+    /// (`keep_held`).
+    pub fn held(&self) -> Held {
+        Held {
+            pads: self.pads,
+            mouse: self.mouse_buttons,
+            touched: self.touched,
+            fingers: self.fingers,
+        }
+    }
+
+    pub fn keep_held(&mut self, held: Held) {
+        self.pads = held.pads;
+        self.window_buttons = held.pads[0];
+        self.mouse_buttons = held.mouse;
+        self.touched = held.touched;
+        self.fingers = held.fingers;
+    }
+
+    /// Another machine takes this one's place, and is set up while this one
+    /// is still there. It needs what one machine at a time has: the saves
+    /// of the game (`games::SavesLock`), and the network's ports, where the
+    /// game hosts a LAN or the modem takes calls. The network's thread has
+    /// let go of them once it is dropped.
+    pub fn make_way(&mut self) {
+        drop(std::mem::take(&mut self.m.cpu.bus.net));
+        if let Some(game) = &mut self.m.game {
+            game.saves_lock = None;
+        }
+    }
+
+    /// Any key or button, a click or a touch ends the wait for the almanac.
+    /// The game sees none of them, nor a button until it is let go.
+    fn skip_lookup(&mut self, cb: &Callbacks, events: &[KeyEvent]) {
+        let (before, now) = (self.held(), Held::now(cb));
+        self.keep_held(now);
+        let pressed = self.frames > 0 && now.pressed_since(before);
+        let typed = self.frames >= HELD_FRAMES && events.iter().any(|e| e.down);
+        if (pressed || typed)
+            && let Some(lookup) = &mut self.lookup
+        {
+            lookup.skip();
+        }
     }
 
     /// A key went down or up on the frontend's keyboard.
@@ -1118,7 +1292,7 @@ impl Core {
             (DEVICE_KEYS, _) => PadPlay::Mapping,
             (DEVICE_GAMEPORT, _) | (DEVICE_DEFAULT, 1) => PadPlay::Joystick,
             (DEVICE_DEFAULT, _) => {
-                let mapped = self.m.game.as_ref().is_some_and(|g| g.pad.is_some());
+                let mapped = self.m.pad_mapping().is_some();
                 match self.m.settings.joystick.pad {
                     _ if mapped => PadPlay::Mapping,
                     PadMode::Joystick => PadPlay::Joystick,
@@ -1139,19 +1313,18 @@ impl Core {
         // first port's with the right stick as the mouse if `analog_mouse`
         // says so, unless direct touch replaces that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let game = self.m.game.as_ref().and_then(|g| g.pad.as_ref());
         let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
         for (port, &play) in plays.iter().enumerate() {
-            let wanted = match (play, port, game) {
+            let wanted = match (play, port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
                 (PadPlay::Mapping, 0, Some(mapping)) => Some(mapping),
                 _ => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
             };
             if wanted != self.padmaps[port].as_ref().map(|m| m.mapping()) {
-                if let Some(mut old) = self.padmaps[port].take() {
+                let new = wanted.cloned().map(rust_dos::padmap::PadMapper::new);
+                if let Some(mut old) = std::mem::replace(&mut self.padmaps[port], new) {
                     old.release(&mut self.m.cpu.bus);
                 }
-                self.padmaps[port] = wanted.cloned().map(rust_dos::padmap::PadMapper::new);
             }
         }
         self.wheel_view = None;
@@ -1344,11 +1517,7 @@ impl Core {
         let mouse = |id| cb.input(0, RETRO_DEVICE_MOUSE, 0, id);
         let mut dx = mouse(RETRO_DEVICE_ID_MOUSE_X) as f64 * speed;
         let mut dy = mouse(RETRO_DEVICE_ID_MOUSE_Y) as f64 * speed;
-        let mut buttons = [RETRO_DEVICE_ID_MOUSE_LEFT, RETRO_DEVICE_ID_MOUSE_RIGHT, RETRO_DEVICE_ID_MOUSE_MIDDLE]
-            .iter()
-            .enumerate()
-            .filter(|&(_, &id)| mouse(id) != 0)
-            .fold(0u8, |b, (i, _)| b | 1 << i);
+        let mut buttons = mouse_buttons(cb);
         // Unless the first port's mapping moves it by the right stick
         // itself, while the settings window is closed.
         let stick_mapped = !self.ui.is_open()
@@ -1378,7 +1547,8 @@ impl Core {
         // RetroArch on Android and iOS reports no press for a finger on the
         // border around the picture, but counts it.
         let fingers = cb.input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_COUNT);
-        let slid_in = std::mem::replace(&mut self.fingers, fingers) > 0;
+        let fingers_before = std::mem::replace(&mut self.fingers, fingers);
+        let slid_in = fingers_before > 0;
         let mut on_osk = false;
         if self.osk.is_open() || self.osk_click {
             let (w, h) = (self.screen.width as i32, self.screen.height as i32);
@@ -1411,8 +1581,22 @@ impl Core {
                 )
             });
             let second = cb.input(0, RETRO_DEVICE_POINTER, 1, RETRO_DEVICE_ID_POINTER_PRESSED);
-            let fingers = (touched && !self.osk_click, second != 0);
-            buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, fingers);
+            let second = second != 0;
+            let pressed = (touched && !self.osk_click, second);
+            let place = |index| {
+                let at = |id| cb.input(0, RETRO_DEVICE_POINTER, index, id) as i32;
+                (at(RETRO_DEVICE_ID_POINTER_X), at(RETRO_DEVICE_ID_POINTER_Y))
+            };
+            // A finger that is counted but not pressed is on the border: a
+            // drag that leaves the picture hasn't ended.
+            let first = touched || fingers > second as i16;
+            self.touch.places = [
+                (first && !self.osk_click).then(|| place(0)),
+                (second || fingers > 1).then(|| place(1)),
+            ];
+            self.touch.fewer = fingers < fingers_before;
+            self.touch.hold_right = self.m.options.touch_hold_right();
+            buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, pressed);
         } else {
             self.touch = Touch::default();
         }
@@ -1524,10 +1708,20 @@ const MAX_TAPS: usize = 4;
 /// for a double-click only within 2 pixels, closer than a finger lands.
 const DOUBLE_TAP_FRAMES: u8 = 18;
 const DOUBLE_TAP_DISTANCE: i32 = 65534 / 40;
+/// A finger drags once it is further than this from where it came down,
+/// across or down. The core can't tell how large the screen is, only where
+/// in the picture the finger is. On a 5.5-inch screen, a fortieth of a 4:3
+/// picture is 2.3 mm across and 1.7 mm down: more than the 1.3 mm (8 dp)
+/// that Android lets a tap slip, and little for a selection box.
+const DRAG_DISTANCE: i32 = 65534 / 40;
+/// The frames (500 ms) after which a finger that stays where it is clicks
+/// right, where the player chose that for a long press.
+const LONG_PRESS_FRAMES: u8 = 30;
 
 /// Direct touch: the pointer goes where a finger comes down, and the
 /// button is pressed in a later frame, as programs that act on a button
-/// only after they have seen the pointer over it need.
+/// only after they have seen the pointer over it need. A finger that moves
+/// takes the pointer along with the left button down.
 ///
 /// What the fingers do (`follow`) is kept apart from what the mouse does
 /// for it (`play`): a tap can be over before its button goes down, or
@@ -1539,12 +1733,28 @@ struct Touch {
     taps: VecDeque<Tap>,
     /// Where the last tap began, and how many frames ago.
     last: Option<((i32, i32), u8)>,
+    /// Where the first and the second finger are in this frame, if they are
+    /// on the screen: in the picture or on the border around it.
+    places: [Option<(i32, i32)>; 2],
+    /// `places` in the last frame.
+    before: [Option<(i32, i32)>; 2],
+    /// The frontend counts fewer fingers than in the last frame.
+    fewer: bool,
+    /// A long press clicks right. Otherwise it holds the left button.
+    hold_right: bool,
 }
 
 #[derive(Default)]
 struct Tap {
-    /// Where the first finger came down, as the frontend gives it.
+    /// Where it clicks, as the frontend gives it: where the first finger
+    /// came down, or the place of the tap before for a double tap.
     at: (i32, i32),
+    /// Where the first finger came down.
+    down: (i32, i32),
+    /// Where it has dragged to, once it has moved far enough.
+    to: Option<(i32, i32)>,
+    /// The place of a drag that the pointer is at, and for how many frames.
+    dragged: Option<((i32, i32), u8)>,
     /// The frames since then, counted until `button` is known.
     age: u8,
     /// The button it presses, once the fingers have shown which.
@@ -1560,7 +1770,7 @@ struct Tap {
 impl Touch {
     /// The buttons to hold this frame. `began` is where the first finger
     /// came down in this frame, if it did, and `fingers` whether the
-    /// first and the second are down.
+    /// first and the second are down in the picture.
     fn poll(
         &mut self,
         bus: &mut rust_dos::bus::Bus,
@@ -1575,6 +1785,17 @@ impl Touch {
     /// The fingers: a new tap, or how the last one goes on. A finger that
     /// starts no tap is ignored until it lifts.
     fn follow(&mut self, began: Option<(i32, i32)>, (first, second): (bool, bool)) {
+        // Once the first of several fingers lifts, the frontend can give the
+        // second as the first: it is where the second was.
+        let before = std::mem::replace(&mut self.before, self.places);
+        let replaced = match (before, self.places) {
+            ([Some(one), Some(other)], [Some(finger), next]) if next.is_none() || self.fewer => {
+                apart(finger, other) < apart(finger, one)
+            }
+            _ => false,
+        };
+        // Whether the finger that began the last tap is on the screen.
+        let stays = (first || self.places[0].is_some()) && !replaced;
         if let Some((_, age)) = &mut self.last {
             *age = age.saturating_add(1);
         }
@@ -1582,6 +1803,7 @@ impl Touch {
             && self.taps.back().is_none_or(|tap| tap.lifted)
             && self.taps.len() < MAX_TAPS
         {
+            let down = at;
             let at = match self.last {
                 Some((last, age)) if age <= DOUBLE_TAP_FRAMES && is_double_tap(last, at) => last,
                 _ => at,
@@ -1589,28 +1811,44 @@ impl Touch {
             self.last = Some((at, 0));
             self.taps.push_back(Tap {
                 at,
+                down,
                 ..Tap::default()
             });
         }
         let Some(tap) = self.taps.back_mut().filter(|tap| !tap.lifted) else {
             return;
         };
+        if stays && let Some(finger) = self.places[0] {
+            tap.drag(finger);
+        }
         if tap.button.is_none() {
             // The second finger first: a quick tap's can come down in the
             // frame the first one lifts in.
             if second {
                 tap.button = Some(BUTTON_RIGHT);
-            } else if !first || tap.age > SECOND_FINGER_FRAMES {
+            } else if !stays {
+                tap.button = Some(BUTTON_LEFT);
+            } else if self.hold_right && tap.to.is_none() {
+                if tap.age > LONG_PRESS_FRAMES {
+                    tap.button = Some(BUTTON_RIGHT);
+                }
+            } else if tap.age > SECOND_FINGER_FRAMES {
                 tap.button = Some(BUTTON_LEFT);
             }
             tap.age += 1;
         }
-        tap.lifted = !(first || second);
+        tap.lifted = match tap.button {
+            Some(BUTTON_RIGHT) => !(first || second),
+            // The left button is the first finger's alone.
+            _ => !stays,
+        };
     }
 
     /// The mouse for the first tap: the pointer goes there, in a later
     /// frame the button goes down, and up again for a frame before the
-    /// next tap.
+    /// next tap. A drag leaves the pointer where the button went down for
+    /// `PRESS_FRAMES`, then follows the finger, and holds the button for as
+    /// long at its end: a program that looks once a tick sees both places.
     fn play(&mut self, bus: &mut rust_dos::bus::Bus, frame: &Frame) -> u8 {
         let Some(tap) = self.taps.front_mut() else {
             return 0;
@@ -1625,13 +1863,53 @@ impl Touch {
         let Some(button) = tap.button else {
             return 0;
         };
-        if tap.lifted && tap.held >= PRESS_FRAMES {
+        let to = tap.to.filter(|_| button == BUTTON_LEFT);
+        let shown = match (to, tap.dragged) {
+            (None, _) => true,
+            (Some(to), Some((place, frames))) => place == to && frames >= PRESS_FRAMES,
+            (Some(_), None) => false,
+        };
+        if tap.lifted && tap.held >= PRESS_FRAMES && shown {
             self.taps.pop_front();
             return 0;
+        }
+        if let Some(to) = to
+            && tap.held >= PRESS_FRAMES
+        {
+            if let Some((_, frames)) = tap.dragged.filter(|&(place, _)| place == to) {
+                tap.dragged = Some((to, frames.saturating_add(1)));
+            } else if drag_pointer(bus, frame, to) || tap.lifted {
+                // Where another button keeps the pointer from moving, it
+                // catches up once that is up, unless the finger has lifted.
+                tap.dragged = Some((to, 1));
+            }
         }
         tap.held = tap.held.saturating_add(1);
         button
     }
+}
+
+impl Tap {
+    /// The first finger is at `finger`. Off the picture, it is at the edge
+    /// that it was nearest to.
+    fn drag(&mut self, finger: (i32, i32)) {
+        let last = self.to.unwrap_or(self.down);
+        let inside = |v: i32, last: i32| match v {
+            POINTER_OUTSIDE if last < 0 => -32767,
+            POINTER_OUTSIDE => 32767,
+            v => v,
+        };
+        let finger = (inside(finger.0, last.0), inside(finger.1, last.1));
+        let far = |a: i32, b: i32| (a - b).abs() > DRAG_DISTANCE;
+        if self.to.is_some() || far(finger.0, self.down.0) || far(finger.1, self.down.1) {
+            self.to = Some(finger);
+        }
+    }
+}
+
+/// How far `a` is from `b`, across or down, whichever is more.
+fn apart(a: (i32, i32), b: (i32, i32)) -> i32 {
+    (a.0 - b.0).abs().max((a.1 - b.1).abs())
 }
 
 /// Whether a tap at `at` is near enough to one at `last`, both inside the
@@ -1645,7 +1923,17 @@ fn is_double_tap(last: (i32, i32), at: (i32, i32)) -> bool {
 /// outside the picture or something else, such as a gamepad's mapping,
 /// holds a mouse button, which would then drag.
 fn move_pointer(bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) -> bool {
-    let Some(pixel) = touch_position(frame, at).filter(|_| bus.mouse.buttons == 0) else {
+    bus.mouse.buttons == 0 && put_pointer(bus, frame, at)
+}
+
+/// Put the pointer where the frontend says a finger that drags is, unless
+/// something else holds a button besides the finger's left one.
+fn drag_pointer(bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) -> bool {
+    bus.mouse.buttons & !BUTTON_LEFT == 0 && put_pointer(bus, frame, at)
+}
+
+fn put_pointer(bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) -> bool {
+    let Some(pixel) = touch_position(frame, at) else {
         return false;
     };
     let size = (frame.width, frame.height);
@@ -1697,7 +1985,7 @@ mod tests {
     }
 
     #[test]
-    fn touch_does_not_drag_or_pick_up_a_contact_from_outside() {
+    fn a_long_press_holds_left_and_a_contact_from_outside_does_nothing() {
         let (mut cpu, frame) = machine();
         let bus = &mut cpu.bus;
         let mut touch = Touch::default();
@@ -1780,6 +2068,170 @@ mod tests {
             }
             assert_eq!(touch.poll(bus, &frame, None, UP), 0);
         }
+    }
+
+    /// The frames of `path`, a finger's place in each, then of a finger
+    /// that is up: the buttons and the pointer of every frame.
+    fn drag(touch: &mut Touch, path: &[(i32, i32)], after: usize) -> Vec<(u8, i32, i32)> {
+        let (mut cpu, frame) = machine();
+        let bus = &mut cpu.bus;
+        let places = path.iter().map(|&at| Some(at)).chain(vec![None; after]);
+        let mut seen = Vec::new();
+        for (i, at) in places.enumerate() {
+            touch.places = [at, None];
+            let began = at.filter(|_| i == 0);
+            let buttons = touch.poll(bus, &frame, began, (at.is_some(), false));
+            seen.push((buttons, bus.mouse.x, bus.mouse.y));
+        }
+        seen
+    }
+
+    /// The button goes down where the finger did, stays there long enough
+    /// to be seen, follows it, and comes up where it lifted. A finger too
+    /// quick for that is played to its end all the same.
+    #[test]
+    fn a_finger_that_moves_drags_from_where_it_came_down() {
+        let slow: Vec<_> = (0..40).map(|i| ((i * 800).min(24000), 0)).collect();
+        let quick = [(0, 0), (12000, 0), (24000, 0)];
+        for path in [&slow[..], &quick[..]] {
+            let seen = drag(&mut Touch::default(), path, 20);
+            let pressed: Vec<_> = seen.iter().filter(|s| s.0 != 0).collect();
+            assert!(pressed.iter().all(|s| s.0 == BUTTON_LEFT));
+            assert!(pressed[..4].iter().all(|s| (s.1, s.2) == (320, 240)), "{seen:?}");
+            let end = &pressed[pressed.len() - 4..];
+            assert!(end.iter().all(|s| (s.1, s.2) == (554, 240)), "{seen:?}");
+            assert_eq!(seen.last(), Some(&(0, 554, 240)));
+            // One press, not several.
+            let downs = seen.windows(2).filter(|w| w[0].0 == 0 && w[1].0 != 0);
+            assert_eq!(downs.count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_tap_or_a_long_press_that_slips_stays_in_its_place() {
+        for frames in [4, 40] {
+            let path: Vec<_> = (0..frames)
+                .map(|i| (i * 1600 / frames, -i * 1600 / frames))
+                .collect();
+            let seen = drag(&mut Touch::default(), &path, 20);
+            assert!(seen.iter().any(|s| s.0 == BUTTON_LEFT));
+            assert!(seen.iter().all(|s| (s.1, s.2) == (320, 240)), "{seen:?}");
+        }
+    }
+
+    /// The frontend gives -32768 on the side a finger has left the picture
+    /// by. A game that scrolls at the screen's edge needs the edge.
+    #[test]
+    fn a_drag_off_the_picture_goes_to_its_edge() {
+        let mut path = vec![(0, 0), (20000, 3000)];
+        path.extend([(POINTER_OUTSIDE, 3000); 20]);
+        let seen = drag(&mut Touch::default(), &path, 10);
+        assert_eq!(seen.last(), Some(&(0, 639, 261)));
+    }
+
+    /// When one of two fingers lifts, the frontend gives the one that stays
+    /// as the first, whichever it was: the pointer jumped to the second's
+    /// place. The drag goes on only where the first stays.
+    #[test]
+    fn a_second_finger_does_not_take_over_a_drag() {
+        let (second, third) = ((-30000, 0), Some((-20000, 20000)));
+        for (stays, next, held) in [
+            ((10400, 0), None, BUTTON_LEFT),
+            (second, None, 0),
+            // With a third finger down, one is second before and after.
+            ((10400, 0), third, BUTTON_LEFT),
+            (second, third, 0),
+        ] {
+            let (mut cpu, frame) = machine();
+            let bus = &mut cpu.bus;
+            let mut touch = Touch::default();
+            let mut poll = |began: bool, places: [Option<(i32, i32)>; 2], fewer| {
+                (touch.places, touch.fewer) = (places, fewer);
+                let fingers = (places[0].is_some(), places[1].is_some());
+                let buttons = touch.poll(bus, &frame, places[0].filter(|_| began), fingers);
+                (buttons, bus.mouse.x)
+            };
+            poll(true, [Some((0, 0)), None], false);
+            for _ in 0..20 {
+                poll(false, [Some((10000, 0)), None], false);
+            }
+            let dragged = poll(false, [Some((10000, 0)), Some(second)], false);
+            assert_eq!(dragged.0, BUTTON_LEFT);
+            for i in 0..10 {
+                let (buttons, x) = poll(false, [Some(stays), next], i == 0);
+                assert_eq!(buttons, held, "{stays:?}, {next:?}");
+                assert!((x - dragged.1).abs() <= 4, "{stays:?}, {next:?}: {x}");
+            }
+        }
+    }
+
+    /// RetroArch on Android reports no press for a finger on the border
+    /// around the picture, but counts it: the drag ended there. A second
+    /// finger that rests on the border doesn't keep the button down.
+    #[test]
+    fn a_drag_onto_the_border_lasts_until_the_finger_lifts() {
+        for rests in [None, Some((-32767, 9000))] {
+            let (mut cpu, frame) = machine();
+            let bus = &mut cpu.bus;
+            let mut touch = Touch::default();
+            let mut poll = |began, first, places| {
+                touch.places = places;
+                let buttons = touch.poll(bus, &frame, began, (first, false));
+                (buttons, bus.mouse.x)
+            };
+            poll(Some((0, 0)), true, [Some((0, 0)), None]);
+            for _ in 0..20 {
+                poll(None, true, [Some((20000, 0)), None]);
+            }
+            for _ in 0..10 {
+                let seen = poll(None, false, [Some((32767, 0)), rests]);
+                assert_eq!(seen, (BUTTON_LEFT, 639), "{rests:?}");
+            }
+            for _ in 0..10 {
+                assert_eq!(poll(None, false, [rests, None]), (0, 639), "{rests:?}");
+            }
+        }
+    }
+
+    /// A button that a gamepad's mapping holds keeps the pointer in its
+    /// place. Once it was up, the pointer stayed there until the finger
+    /// moved again.
+    #[test]
+    fn a_drag_catches_up_once_another_button_is_up() {
+        let (mut cpu, frame) = machine();
+        let bus = &mut cpu.bus;
+        let mut touch = Touch {
+            places: [Some((0, 0)), None],
+            ..Touch::default()
+        };
+        touch.poll(bus, &frame, Some((0, 0)), ONE);
+        for _ in 0..20 {
+            touch.poll(bus, &frame, None, ONE);
+        }
+        bus.mouse.button_down(1);
+        touch.places = [Some((20000, 0)), None];
+        for _ in 0..10 {
+            assert_eq!(touch.poll(bus, &frame, None, ONE), BUTTON_LEFT);
+            assert_eq!(bus.mouse.x, 320);
+        }
+        bus.mouse.button_up(1);
+        assert_eq!(touch.poll(bus, &frame, None, ONE), BUTTON_LEFT);
+        assert_eq!(bus.mouse.x, 515);
+    }
+
+    #[test]
+    fn a_long_press_clicks_right_where_the_player_chose_that() {
+        let presses = |path: &[(i32, i32)]| {
+            let mut touch = Touch { hold_right: true, ..Touch::default() };
+            let seen = drag(&mut touch, path, 20);
+            let mut buttons: Vec<_> = seen.iter().map(|s| s.0).filter(|&b| b != 0).collect();
+            buttons.dedup();
+            buttons
+        };
+        assert_eq!(presses(&[(0, 0); 60]), [BUTTON_RIGHT]);
+        assert_eq!(presses(&[(0, 0); 20]), [BUTTON_LEFT]);
+        let moves: Vec<_> = (0..60).map(|i| (i * 400, 0)).collect();
+        assert_eq!(presses(&moves), [BUTTON_LEFT]);
     }
 
     /// Taps that come faster than they are played keep their places and
