@@ -210,7 +210,9 @@ impl HeldSpeeds {
         let (speed, on) = value.split_once(' ')?;
         let speed: u32 = speed.parse().ok()?;
         // A host that couldn't hold the minimum was under it.
-        (on == setup.line()).then(|| speed.clamp(MIN_CYCLES, setup.range.ideal()))
+        // Under the range's minimum too, but no lower than `auto` goes.
+        let least = crate::timer::AUTO_REAL_MODE_CYCLES.min(setup.range.minimum());
+        (on == setup.line()).then(|| speed.clamp(least, setup.range.ideal()))
     }
 
     /// Keep `speed` for `game`.
@@ -834,14 +836,16 @@ mod tests {
         assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
     }
 
-    /// Somebody's edit of the file can't take a game out of its range.
+    /// Somebody's edit of the file can't take a game over its range, or under
+    /// what `auto` runs at least.
     #[test]
     fn a_speed_out_of_the_range_is_brought_into_it() {
         let games = |speed: &str| HeldSpeeds {
             file: None,
             games: vec![("one".to_string(), format!("{speed} {}", setup().line()))],
         };
-        assert_eq!(games("5").of("one", &setup()), Some(10_000));
+        assert_eq!(games("5").of("one", &setup()), Some(3000));
+        assert_eq!(games("4000").of("one", &setup()), Some(4000));
         assert_eq!(games("999999").of("one", &setup()), Some(60_000));
         assert_eq!(games("fast").of("one", &setup()), None);
     }
