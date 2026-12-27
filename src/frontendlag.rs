@@ -206,6 +206,11 @@ impl FrontendLag {
         self.after.clear();
     }
 
+    /// What the late frames add up to and isn't lost yet.
+    pub fn owes(&self) -> Duration {
+        self.late + self.owed
+    }
+
     /// The time lost so far.
     pub fn lost(&self) -> Duration {
         self.lost

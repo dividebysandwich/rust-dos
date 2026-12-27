@@ -566,7 +566,7 @@ impl Core {
             let since = (frame_start - start).saturating_sub(blocked);
             self.lag.frame(since, times.wall.saturating_sub(blocked), fill)
         });
-        self.m.pacer.set_frontend_lag(late, self.lag.lost());
+        self.m.pacer.set_frontend_lag(late, self.lag.owes(), self.lag.lost());
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
         }
