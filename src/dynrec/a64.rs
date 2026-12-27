@@ -1457,7 +1457,7 @@ impl Gen<'_> {
 
     /// ST(i)'s physical number, where the stack top is known.
     fn fpu_reg(&self, i: u8) -> Option<usize> {
-        self.fpu_top.map(|top| (top + i & 7) as usize)
+        self.fpu_top.map(|top| ((top + i) & 7) as usize)
     }
 
     /// The operation moves the stack top by `n` (-1 for a push), and
