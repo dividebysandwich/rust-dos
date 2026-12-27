@@ -16,7 +16,20 @@ rm -f ./*.obj
 # instance is.
 wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 -fe=libwin.exe libwin.c
 rm -f ./*.obj
-wcl -q -bd -bt=windows -l=windows_dll -mm -zu -wx -fe=libw.dll libw.c
+dll() {
+    name=$1
+    shift
+    wcl -q -bd -bt=windows -l=windows_dll -mm -zu -wx -fe="$name.dll" "$@"
+    rm -f ./*.obj
+}
+dll libw libw.c
+wlib -q -n -b imports.lib +libw.dll '++VIDEOFORWINDOWSVERSION.MSVIDEO.2'
+dll libx -dIMPORTS libw.c imports.lib
+dll libv -dVIDEO libw.c imports.lib
+dll libf -dFAILS libw.c
+wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 -fe=libst.exe libst.c \
+    imports.lib
+rm -f imports.lib
 # The object files hold the host's paths: none is left here.
 rm -f ./*.obj
 ls -l ./*.exe ./*.dll

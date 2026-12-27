@@ -1388,7 +1388,6 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let at = super::linear(cpu, buffer);
     let words: Vec<u16> = (0..9).map(|i| super::read_16(cpu, at + 2 * i)).collect();
     let target = words[2];
-    let mut left = Vec::new();
     if let Some(t) = super::current_task(cpu) {
         let frames = &mut cpu.bus.win32.win16.tasks[t].frames;
         let inner = frames.iter().position(|f| match f {
@@ -1396,10 +1395,9 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             _ => false,
         });
         if let Some(i) = inner {
-            left = frames.split_off(i);
+            frames.truncate(i);
         }
     }
-    super::freed::abandoned(cpu, &left);
     ctx.eip = words[0] as u32;
     ctx.seg[Seg::CS as usize] = words[1];
     thunk::set_sp(&mut ctx, target);

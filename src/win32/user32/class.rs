@@ -472,8 +472,8 @@ pub fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// A Win16 module of the process `pid` was freed: the classes it
-/// registered, local and global, are unregistered, as USER does for
-/// Windows 3.1 and Windows 95 when KERNEL frees a module (an
+/// registered, local and global, are unregistered, as Windows 98 SE does
+/// (fixtures/probe-win16-freed-library) when KERNEL frees a module (an
 /// application's when its last instance ends, a library's when its last
 /// user frees it). `ours` holds the instance handles the module's
 /// classes were registered with. Those handles can come back as another

@@ -3,14 +3,31 @@
 #include <windows.h>
 
 #define LOG "C:\\PRB\\LIBWIN.TXT"
-#define CASES 14
+#define CASES 33
+/* Windows 98 may not come back from this one: it runs, alone,
+   when the file C:\PRB\HANG.ON is there. */
+#define HANGS 34
 
 typedef ATOM(FAR PASCAL *REGISTER)(LPCSTR, UINT);
+typedef void(FAR PASCAL *WATCH)(HWND, UINT);
+typedef BOOL(FAR PASCAL *INSTALL)(DWORD, DWORD, LPARAM, LPSTR, UINT);
+typedef WORD(FAR PASCAL *OPEN)(DWORD, DWORD, UINT);
 
 static HINSTANCE app, lib;
 static HWND main_window;
 static char line[200];
 static FARPROC lib_proc, sub_proc, dialog_proc, timer_proc;
+/* What the program's procedure and its hook do and log in some cases. */
+static BOOL log_main, log_hook, refuse;
+static HWND window_a, window_b, lib_window;
+static enum { NOTHING, LOOK, THROW, END, FREE, LOAD } in_destroy;
+static CATCHBUF back;
+static HHOOK hook;
+static void release(void);
+
+/* What was written reaches the disk even if the next call never returns. */
+static void flush(void);
+#pragma aux flush = "mov ah, 0Dh" "int 21h" modify[ax];
 
 static void put(LPCSTR text) {
     HFILE out = _lopen(LOG, OF_WRITE);
@@ -18,28 +35,81 @@ static void put(LPCSTR text) {
     _lwrite(out, text, lstrlen(text));
     _lwrite(out, "\r\n", 2);
     _lclose(out);
+    flush();
+}
+
+/* The library and its window, as the program sees them now. */
+static void look(LPCSTR when) {
+    WNDCLASS c;
+    HINSTANCE h = GetModuleHandle("LIBW");
+    wsprintf(line, "    %s: library loaded %d, usage %d, its window %d, class LibA %d", when, h != 0,
+             h ? GetModuleUsage(h) : 0, IsWindow(lib_window), GetClassInfo(lib, "LibA", &c) != 0);
+    put(line);
+}
+
+static void end_task(void);
+#pragma aux end_task = "mov ax, 4C00h" "int 21h" modify[ax];
+
+LRESULT FAR PASCAL _export HookProc(int code, WPARAM w, LPARAM l) {
+    if (log_hook) {
+        wsprintf(line, "    hook: %d for %s", code,
+                 (LPSTR)((HWND)w == lib_window ? "the library's window" : (HWND)w == main_window ? "the main window"
+                                                                                               : "another"));
+        put(line);
+        if (refuse && code == HCBT_DESTROYWND)
+            return 1;
+    }
+    return CallNextHookEx(hook, code, w, l);
+}
+
+/* A codec that the program installs in MSVIDEO. */
+LRESULT FAR PASCAL _export Codec(DWORD id, HDRVR d, UINT m, LPARAM a, LPARAM b) {
+    wsprintf(line, "    codec: %04X", m);
+    put(line);
+    return 1;
 }
 
 LRESULT FAR PASCAL _export AppProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    int what = in_destroy;
     if (h != main_window && main_window) {
-        wsprintf(line, "    program's procedure: %04X %04X", m, w);
+        wsprintf(line, "    program's procedure: %04X %04X%s", m, w,
+                 (LPSTR)(h == window_a ? ", window a" : h == window_b ? ", window b" : ""));
         put(line);
+    } else if (log_main) {
+        wsprintf(line, "    main window's procedure: %04X %04X", m, w);
+        put(line);
+    }
+    if (m == WM_DESTROY && what != NOTHING && (h == main_window) == (what == FREE)) {
+        in_destroy = NOTHING;
+        look("in WM_DESTROY");
+        if (what == THROW)
+            Throw(back, 1);
+        if (what == END)
+            end_task();
+        if (what == FREE)
+            release();
+        if (what == LOAD)
+            LoadLibrary("C:\\PRB\\LIBW.DLL");
     }
     return DefWindowProc(h, m, w, l);
 }
 
-static ATOM reg(LPCSTR name, WNDPROC proc) {
+static ATOM reg_for(LPCSTR name, WNDPROC proc, HINSTANCE inst, UINT style) {
     WNDCLASS c;
-    c.style = 0;
+    c.style = style;
     c.lpfnWndProc = proc;
     c.cbClsExtra = c.cbWndExtra = 0;
-    c.hInstance = app;
+    c.hInstance = inst;
     c.hIcon = 0;
     c.hCursor = 0;
     c.hbrBackground = GetStockObject(WHITE_BRUSH);
     c.lpszMenuName = NULL;
     c.lpszClassName = name;
     return RegisterClass(&c);
+}
+
+static ATOM reg(LPCSTR name, WNDPROC proc) {
+    return reg_for(name, proc, app, 0);
 }
 
 static LPCSTR proc_name(FARPROC p) {
@@ -96,6 +166,10 @@ static void load(void) {
     sub_proc = GetProcAddress(lib, "SubProc");
     dialog_proc = GetProcAddress(lib, "LibDialog");
     timer_proc = GetProcAddress(lib, "LibTimer");
+    if (lib >= HINSTANCE_ERROR) {
+        wsprintf(line, "  loaded, module %04X", lib);
+        put(line);
+    }
 }
 
 static void lib_class(LPCSTR name, UINT style) {
@@ -139,16 +213,56 @@ static void after(HWND h) {
 }
 
 /* A dialog template without controls. */
-static HWND dialog(void) {
+static HWND dialog_of(HINSTANCE inst, FARPROC proc) {
     HGLOBAL g = GlobalAlloc(GHND, 64);
     LPBYTE p = (LPBYTE)GlobalLock(g);
     HWND h;
     *(DWORD FAR *)p = WS_POPUP | WS_CAPTION;
     *(int FAR *)(p + 9) = 100;
     *(int FAR *)(p + 11) = 50;
-    h = CreateDialogIndirect(app, p, main_window, (DLGPROC)dialog_proc);
+    h = CreateDialogIndirect(inst, p, main_window, (DLGPROC)proc);
     GlobalUnlock(g);
     return h;
+}
+
+static HWND dialog(void) {
+    return dialog_of(app, dialog_proc);
+}
+
+BOOL FAR PASCAL _export AppDialog(HWND h, UINT m, WPARAM w, LPARAM l) {
+    return FALSE;
+}
+
+/* A window of the library's, which its WEP and the log name. */
+static HWND lib_made(DWORD style, HWND parent) {
+    lib_class("LibA", 0);
+    lib_window = make("LibA", style, parent, lib);
+    ((WATCH)GetProcAddress(lib, "LibWatch"))(lib_window, 0);
+    return lib_window;
+}
+
+/* A control that the library subclassed, before and after. */
+static void control(LPCSTR name) {
+    char text[20];
+    HWND h;
+    FARPROC own, now;
+    if (!GetModuleHandle("LIBW"))
+        load();
+    h = make(name, WS_CHILD, main_window, app);
+    own = (FARPROC)GetWindowLong(h, GWL_WNDPROC);
+    SetWindowLong(h, GWL_WNDPROC, (LONG)sub_proc);
+    release();
+    state("freed", h);
+    if (!IsWindow(h))
+        return;
+    now = (FARPROC)GetWindowLong(h, GWL_WNDPROC);
+    SetWindowText(h, "changed");
+    text[0] = 0;
+    GetWindowText(h, text, sizeof(text));
+    wsprintf(line, "  procedure its own %d, text \"%s\", WM_GETDLGCODE %lX", now == own, (LPSTR)text,
+             SendMessage(h, WM_GETDLGCODE, 0, 0));
+    put(line);
+    DestroyWindow(h);
 }
 
 static void run(int n) {
@@ -306,12 +420,215 @@ static void run(int n) {
         DestroyWindow(main_window);
         pump(100);
         break;
+    case 15:
+        put("15 a class with the library's instance and the program's procedure");
+        wsprintf(line, "  registered %d", reg_for("AppI", AppProc, lib, 0) != 0);
+        put(line);
+        h = make("AppI", WS_POPUP, 0, lib);
+        state("made", h);
+        release();
+        state("freed", h);
+        class_state("freed", "AppI");
+        after(h);
+        break;
+    case 16:
+        put("16 the library's window, subclassed by the program");
+        h = lib_made(WS_POPUP, 0);
+        SetWindowLong(h, GWL_WNDPROC, (LONG)AppProc);
+        release();
+        state("freed", h);
+        after(h);
+        break;
+    case 17:
+        put("17 controls, subclassed by the library");
+        control("EDIT");
+        control("LISTBOX");
+        control("COMBOBOX");
+        break;
+    case 18:
+        put("18 the other controls");
+        control("BUTTON");
+        control("STATIC");
+        control("SCROLLBAR");
+        break;
+    case 19:
+        put("19 the program's dialog, its window procedure the library's");
+        h = dialog_of(app, (FARPROC)AppDialog);
+        wsprintf(line, "  DWL_DLGPROC the program's %d", (FARPROC)GetWindowLong(h, DWL_DLGPROC) == (FARPROC)AppDialog);
+        put(line);
+        SetWindowLong(h, GWL_WNDPROC, (LONG)sub_proc);
+        wsprintf(line, "  subclassed: %d", (FARPROC)GetWindowLong(h, DWL_DLGPROC) == (FARPROC)AppDialog);
+        put(line);
+        release();
+        state("freed", h);
+        if (IsWindow(h)) {
+            wsprintf(line, "  DWL_DLGPROC the program's %d, 0 %d", (FARPROC)GetWindowLong(h, DWL_DLGPROC) == (FARPROC)AppDialog,
+                     GetWindowLong(h, DWL_DLGPROC) == 0);
+            put(line);
+            DestroyWindow(h);
+        }
+        break;
+    case 20:
+        put("20 a STATIC with the library's instance");
+        h = make("STATIC", WS_CHILD, main_window, lib);
+        state("made", h);
+        release();
+        state("freed", h);
+        break;
+    case 21:
+        put("21 a dialog with the library's instance and the program's procedure");
+        h = dialog_of(lib, (FARPROC)AppDialog);
+        state("made", h);
+        release();
+        state("freed", h);
+        break;
+    case 22:
+        put("22 a window of the program's global class, with the library's instance");
+        wsprintf(line, "  registered %d", reg_for("AppG", AppProc, app, CS_GLOBALCLASS) != 0);
+        put(line);
+        h = make("AppG", WS_POPUP, 0, lib);
+        state("made", h);
+        release();
+        state("freed", h);
+        break;
+    case 23:
+        put("23 a child of the main window, with the main window's messages");
+        ShowWindow(main_window, SW_SHOW);
+        window_a = make("AppA", WS_CHILD | WS_VISIBLE, main_window, app);
+        h = lib_made(WS_CHILD | WS_VISIBLE, window_a);
+        SetFocus(h);
+        pump(100);
+        log_main = TRUE;
+        release();
+        wsprintf(line, "  focus on window a %d, on the main window %d, none %d", GetFocus() == window_a,
+                 GetFocus() == main_window, GetFocus() == 0);
+        put(line);
+        pump(100);
+        break;
+    case 24:
+    case HANGS:
+        put(n == 24 ? "24 an active popup that the main window owns, with a hook"
+                    : "34 the same, and the hook refuses HCBT_DESTROYWND");
+        ShowWindow(main_window, SW_SHOW);
+        h = lib_made(WS_POPUP | WS_VISIBLE, main_window);
+        SetActiveWindow(h);
+        pump(100);
+        hook = SetWindowsHookEx(WH_CBT, (HOOKPROC)HookProc, app, GetCurrentTask());
+        log_main = log_hook = TRUE;
+        refuse = n == HANGS;
+        release();
+        log_hook = FALSE;
+        state("freed", h);
+        wsprintf(line, "  the main window active %d", GetActiveWindow() == main_window);
+        put(line);
+        UnhookWindowsHookEx(hook);
+        break;
+    case 25:
+        put("25 a popup of the program's, owned by the library's window");
+        h = lib_made(WS_POPUP, 0);
+        window_a = make("AppA", WS_POPUP, h, app);
+        release();
+        state("freed", window_a);
+        if (IsWindow(window_a)) {
+            wsprintf(line, "  owner %d", GetWindow(window_a, GW_OWNER) != 0);
+            put(line);
+            DestroyWindow(window_a);
+        }
+        break;
+    case 26:
+    case 27:
+    case 28:
+    case 29:
+        put(n == 26   ? "26 what the child's WM_DESTROY sees"
+            : n == 27 ? "27 Throw in the child's WM_DESTROY"
+            : n == 28 ? "28 the task ends in the child's WM_DESTROY"
+                      : "29 the library is loaded again in the child's WM_DESTROY");
+        h = lib_made(WS_POPUP, 0);
+        window_a = make("AppA", WS_CHILD, h, app);
+        window_b = make("AppA", WS_CHILD, h, app);
+        in_destroy = n == 26 ? LOOK : n == 27 ? THROW : n == 28 ? END : LOAD;
+        if (Catch(back) == 0)
+            release();
+        else
+            put("  thrown");
+        look("then");
+        wsprintf(line, "    window a %d, window b %d", IsWindow(window_a), IsWindow(window_b));
+        put(line);
+        break;
+    case 30:
+        put("30 FreeLibrary in the main window's WM_DESTROY");
+        lib_made(WS_CHILD, main_window);
+        window_a = make("AppA", WS_CHILD, lib_window, app);
+        in_destroy = FREE;
+        log_main = TRUE;
+        wsprintf(line, "  DestroyWindow gave %d", DestroyWindow(main_window));
+        put(line);
+        break;
+    case 31:
+        put("31 a library that imports this one, each with a window");
+        k = 0;
+        FreeLibrary(lib);
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBX.DLL");
+            REGISTER r = (REGISTER)GetProcAddress(other, "LibRegister");
+            lib = GetModuleHandle("LIBW");
+            r("LibX", 0);
+            k = make("LibX", WS_POPUP, 0, other);
+            window_a = make("AppA", WS_CHILD, k, app);
+            h = lib_made(WS_POPUP, 0);
+            window_b = make("AppA", WS_CHILD, h, app);
+            put("  FreeLibrary of the first");
+            FreeLibrary(other);
+        }
+        look("then");
+        break;
+    case 32:
+        put("32 a library that takes MSVIDEO along, with a codec open");
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBV.DLL"), video = GetModuleHandle("MSVIDEO");
+            INSTALL install = (INSTALL)GetProcAddress(video, MAKEINTRESOURCE(201));
+            OPEN open = (OPEN)GetProcAddress(video, MAKEINTRESOURCE(203));
+            REGISTER r = (REGISTER)GetProcAddress(other, "LibRegister");
+            wsprintf(line, "  loaded %d, MSVIDEO's usage %d", other >= HINSTANCE_ERROR, GetModuleUsage(video));
+            put(line);
+            r("LibX", 0);
+            k = make("LibX", WS_POPUP, 0, other);
+            window_a = make("AppA", WS_CHILD, k, app);
+            wsprintf(line, "  installed %d", install(0x63646976, 0x62727067, (LPARAM)Codec, NULL, 1));
+            put(line);
+            wsprintf(line, "  open %d", open(0x63646976, 0x62727067, 1) != 0);
+            put(line);
+            put("  FreeLibrary");
+            FreeLibrary(other);
+            wsprintf(line, "  MSVIDEO loaded %d", GetModuleHandle("MSVIDEO") != 0);
+            put(line);
+        }
+        break;
+    case 33:
+        put("33 a library whose LibMain fails, and a program that imports the library");
+        {
+            HINSTANCE bad = LoadLibrary("C:\\PRB\\LIBF.DLL");
+            wsprintf(line, "  LoadLibrary %s", (LPSTR)(bad < HINSTANCE_ERROR ? "failed" : "gave a handle"));
+            put(line);
+            FreeLibrary(lib);
+            put("  LIBST starts");
+            bad = WinExec("C:\\PRB\\LIBST.EXE", SW_SHOWNOACTIVATE);
+            wsprintf(line, "  WinExec %d", bad >= HINSTANCE_ERROR);
+            put(line);
+            pump(1500);
+            wsprintf(line, "  LIBST running %d, library loaded %d", GetModuleHandle("LIBST") != 0,
+                     GetModuleHandle("LIBW") != 0);
+            put(line);
+        }
+        break;
     }
+    log_main = log_hook = FALSE;
     put("  the case's end");
 }
 
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     int n = 0;
+    HFILE marker;
     app = inst;
     while (*cmd >= '0' && *cmd <= '9')
         n = n * 10 + *cmd++ - '0';
@@ -328,7 +645,10 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         return 0;
     }
     _lclose(_lcreat(LOG, 0));
-    for (n = 1; n <= CASES; n++) {
+    marker = _lopen("C:\\PRB\\HANG.ON", OF_READ);
+    if (marker != HFILE_ERROR)
+        _lclose(marker);
+    for (n = marker != HFILE_ERROR ? HANGS : 1; n <= CASES || n == HANGS && marker != HFILE_ERROR; n++) {
         HINSTANCE h;
         DWORD end;
         char c[60];

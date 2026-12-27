@@ -627,9 +627,9 @@ pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> 
 }
 
 /// Those windows go with their children, and get no messages. Their
-/// threads go on, so what is queued for the windows goes too, as when
-/// DestroyWindow frees one (`window::free_window`): a later window can get
-/// the same handle.
+/// threads go on, so what is queued for the windows and what the windows
+/// have goes too, as when DestroyWindow frees one (`window::free_window`):
+/// a later window can get the same handle.
 pub(crate) fn destroy_class_windows(cpu: &mut Cpu, pid: u32, instances: &[u32]) {
     let windows = class_windows(cpu, pid, instances);
     if windows.is_empty() {
@@ -640,15 +640,45 @@ pub(crate) fn destroy_class_windows(cpu: &mut Cpu, pid: u32, instances: &[u32]) 
         .iter()
         .flat_map(|&hwnd| window::pre_order(state, hwnd))
         .collect();
-    for hwnd in going {
+    for &hwnd in &going {
         message::kill_window_timers(cpu, hwnd);
         track::window_destroyed(user(cpu), hwnd);
+        crate::win32::opengl32::wgl::window_destroyed(cpu, hwnd);
     }
     let state = user(cpu);
+    // Their own menus and DCs go once the windows have left the screen.
+    let had: Vec<(u32, u32, u32)> = going
+        .iter()
+        .filter_map(|&hwnd| state.window(hwnd))
+        .map(|w| {
+            let menu = if window::is_child_style(w.style) {
+                0
+            } else {
+                w.id
+            };
+            (menu, w.sysmenu, w.dc)
+        })
+        .collect();
     let classes: Vec<u32> = (0..state.classes.len() as u32)
         .filter(|&class| class_of(state, class, pid, instances))
         .collect();
     let shown = forget_windows(cpu, |w| classes.contains(&w.class), &[]);
+    // A window that stays has none of them as its owner any more.
+    for w in user(cpu).windows.iter_mut().flatten() {
+        if going.contains(&w.owner) {
+            w.owner = 0;
+        }
+    }
+    for (menu, sysmenu, dc) in had {
+        for menu in [menu, sysmenu] {
+            if menu != 0 {
+                menu::destroy(cpu, menu);
+            }
+        }
+        if dc != 0 {
+            crate::win32::gdi32::dc::free_window_dc(cpu, dc);
+        }
+    }
     redraw_after(cpu, &shown);
 }
 
@@ -711,11 +741,6 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     for w in state.windows.iter_mut().flatten() {
         if gone.contains(&w.last_popup) {
             w.last_popup = 0;
-        }
-        // One that stays has no owner any more, as when DestroyWindow
-        // frees the owner: a later window can get its handle.
-        if gone.contains(&w.owner) {
-            w.owner = 0;
         }
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));

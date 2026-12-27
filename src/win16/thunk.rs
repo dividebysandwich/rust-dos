@@ -135,6 +135,7 @@ pub static THENS: &[Then] = &[
     super::icm::then,
     super::module::then_library_booted,
     super::olesvr::then_released,
+    super::freed::then_wep,
 ];
 
 // Place 13 is then_block, which no call names now.
@@ -164,6 +165,7 @@ pub const THEN_EXEC_BOOTED: u16 = 23;
 pub const THEN_LIBRARY_BOOTED: u16 = 25;
 pub const THEN_OLESVR: u16 = 26;
 pub const THEN_ICM: u16 = 24;
+pub const THEN_WEP: u16 = 27;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)

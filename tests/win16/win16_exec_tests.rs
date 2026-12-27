@@ -2342,6 +2342,127 @@ fn a_window_a_freed_library_subclassed_gets_defwindowproc() {
     assert_eq!(exit, 0, "{log}");
 }
 
+/// A BUTTON that a library subclassed gets its own procedure back when the
+/// library is freed, and a window with the library's instance keeps that
+/// number, as on Windows 98 SE (fixtures/probe-win16-freed-library). The
+/// program ends with 1 or 2 when CreateWindow or GetProcAddress fails, 3
+/// when the procedure isn't the button's, 4 when the instance changed,
+/// else with 0.
+#[test]
+fn a_button_a_freed_library_subclassed_gets_its_procedure_back() {
+    const GWL_WNDPROC: u16 = (-4i16) as u16;
+    const GWW_HINSTANCE: u16 = (-6i16) as u16;
+    const GET_WINDOW_WORD: u16 = 133;
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    keep_ax(&mut code, LIB);
+    let class_at = make_window(&mut code, LIB);
+    exit_if_zero(&mut code, 1);
+    push_word(&mut code, LIB);
+    code.push(0).push(1).call("KERNEL", GET_PROC_ADDRESS); // ordinal 1
+    code.emit(&[0x8B, 0xF2]); // mov si,dx
+    exit_if_zero(&mut code, 2);
+    code.emit(&[0x8B, 0xD8]); // mov bx,ax
+    push_word(&mut code, HWND);
+    code.push(GWL_WNDPROC)
+        .emit(&[0x56, 0x53]) // push si; push bx
+        .call("USER", SET_WINDOW_LONG);
+    code.emit(&[0x8B, 0xF0, 0x8B, 0xFA]); // mov si,ax; mov di,dx: the old one
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    push_word(&mut code, HWND);
+    code.push(GWL_WNDPROC).call("USER", GET_WINDOW_LONG);
+    code.emit(&[
+        0x2B, 0xC6, 0x2B, 0xD7, 0x0B, 0xC2, // sub ax,si; sub dx,di; or ax,dx
+        0x74, 0x06, // jz over the exit
+        0xB0, 0x03, 0xB4, 0x4C, 0xCD, 0x21, // mov al,3; exit
+    ]);
+    push_word(&mut code, HWND);
+    code.push(GWW_HINSTANCE).call("USER", GET_WINDOW_WORD);
+    let [a, b] = LIB.to_le_bytes();
+    code.emit(&[
+        0x3B, 0x06, a, b, // cmp ax,[LIB]
+        0xB0, 0x00, // mov al,0
+        0x74, 0x02, // je end
+        0xB0, 0x04, // mov al,4
+    ]);
+    code.exit_al();
+    let name = code.here();
+    code.emit(b"BUTTON\0");
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    code.patch(path_at, path);
+    code.patch(class_at, name);
+    let (exit, log) = run_with("freed_button", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), subclassing_library()).unwrap();
+    });
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// The last FreeLibrary calls the library's WEP with 0, and one before it
+/// doesn't (fixtures/probe-win16-freed-library). The WEP ends the program
+/// with [HWND] and its argument: 40, or 0 when the first call runs it. The
+/// program ends with 1 when both calls return.
+#[test]
+fn the_last_free_library_calls_the_librarys_wep() {
+    let mut code = Code::new();
+    let mut paths = Vec::new();
+    for _ in 0..2 {
+        paths.push(code.here() + 2);
+        code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+        keep_ax(&mut code, LIB);
+    }
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    // The first call came back.
+    let [a, b] = HWND.to_le_bytes();
+    code.emit(&[0xC7, 0x06, a, b, 40, 0]); // mov word [HWND],40
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    for at in paths {
+        code.patch(at, path);
+    }
+    let (exit, log) = run_with("freed_wep", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), library_with_wep()).unwrap();
+    });
+    assert_eq!(exit, 40, "{log}");
+}
+
+/// LIB.DLL, whose WEP ends the program with its argument and the word at
+/// HWND in the program's data, which is its stack's segment too.
+fn library_with_wep() -> Vec<u8> {
+    let mut b = ne::Builder::new("LIB", ne::LIBMODULE);
+    let [low, high] = HWND.to_le_bytes();
+    let text = b.segment(ne::SegmentSpec {
+        data: vec![
+            0xB8, 0x01, 0x00, 0xCB, // mov ax,1; retf
+            0x8B, 0xDC, // mov bx,sp
+            0x36, 0x8A, 0x47, 0x04, // mov al,ss:[bx+4]
+            0x36, 0x02, 0x06, low, high, // add al,ss:[HWND]
+            0xB4, 0x4C, 0xCD, 0x21, // mov ah,4Ch; int 21h
+        ],
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    b.entry_point(text, 0);
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: text as u8,
+            offset: 4,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.export("WEP", 1, true);
+    b.build()
+}
+
 /// LIB.DLL, whose export 1 is a window procedure that answers 7.
 fn subclassing_library() -> Vec<u8> {
     let mut b = ne::Builder::new("LIB", ne::LIBMODULE);

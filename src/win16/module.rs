@@ -1263,6 +1263,41 @@ pub fn going(cpu: &Cpu, handle: u16) -> Vec<u16> {
         .collect()
 }
 
+/// `release` for a FreeLibrary whose modules go one after the other
+/// (`freed::free_library`): the handles of those whose count is 0 now, each
+/// after the ones it imports from, as Windows 98 SE frees them
+/// (fixtures/probe-win16-freed-library).
+pub(super) fn let_go(cpu: &mut Cpu, handle: u16) -> Vec<u16> {
+    fn visit(modules: &[Module16], index: usize, seen: &mut Vec<usize>, order: &mut Vec<usize>) {
+        if seen.contains(&index) {
+            return;
+        }
+        seen.push(index);
+        for d in &modules[index].deps {
+            if let Some(i) = modules.iter().position(|m| m.handle == *d) {
+                visit(modules, i, seen, order);
+            }
+        }
+        order.push(index);
+    }
+    let Some(start) = super::module_index(cpu, handle) else {
+        return Vec::new();
+    };
+    let modules = &mut cpu.bus.win32.win16.modules;
+    let mut order = Vec::new();
+    visit(modules, start, &mut Vec::new(), &mut order);
+    let mut gone = Vec::new();
+    for index in order {
+        let m = &mut modules[index];
+        let least = is_system(m) as u16;
+        m.refs = m.refs.saturating_sub(1).max(least);
+        if m.refs == 0 {
+            gone.push(m.handle);
+        }
+    }
+    gone
+}
+
 /// Whether `m` is one of the system's own modules, which stay loaded.
 fn is_system(m: &Module16) -> bool {
     m.builtin.is_some() && SYSTEM_MODULES.contains(&m.name.as_str())
@@ -1307,9 +1342,10 @@ pub(crate) fn recount_users(modules: &mut [Module16]) {
 
 /// Take the module at `index` away: its windows and their classes, its
 /// blocks, and its entry.
-fn unload(cpu: &mut Cpu, index: usize) {
+pub(super) fn unload(cpu: &mut Cpu, index: usize) {
     super::freed::detach(cpu, index);
     free_classes(cpu, index);
+    super::freed::keep_instances(cpu, index);
     let m = cpu.bus.win32.win16.modules.remove(index);
     let loaders = &mut cpu.bus.win32.win16.loaders;
     loaders.running.retain(|&module| module != m.handle);
@@ -1392,8 +1428,8 @@ pub(super) fn class_instances(cpu: &mut Cpu, index: usize) -> Vec<u32> {
 }
 
 /// Unregister the window classes the module at `index` registered, as
-/// Windows 3.1's and Windows 95's USER does when KERNEL frees a module:
-/// a later program may register the same names with the same handles.
+/// Windows 98 SE does (fixtures/probe-win16-freed-library): a later program
+/// may register the same names with the same handles.
 /// Windows of theirs that are left go first, without messages.
 fn free_classes(cpu: &mut Cpu, index: usize) {
     let pid = cpu.bus.win32.win16.pid;
