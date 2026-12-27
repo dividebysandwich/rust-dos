@@ -1203,14 +1203,16 @@ impl Pacer {
     }
 
     /// A game starts in a range, or goes on with another renderer or card:
-    /// count afresh what the host holds, and start from `held`, what it
-    /// held for the game before. The caller sets the clock's rate to what
-    /// this returns.
+    /// find afresh what the host holds, with nothing left of the limits of
+    /// what ran before, and start from `held`, what it held for the game
+    /// the last time. The caller sets the clock's rate to what this
+    /// returns.
     pub fn start_from(&mut self, held: Option<u32>) -> Option<u32> {
         let CpuSpeed::Range(range) = self.speed else {
             return None;
         };
-        self.auto.played = Default::default();
+        self.auto = self.auto.with(range.minimum(), self.auto.target_fps());
+        self.auto.set_range(range);
         let speed = range.clamp(held?);
         self.auto.start_from(speed);
         Some(speed)
@@ -1228,7 +1230,7 @@ impl Pacer {
     }
 
     /// In a range whose minimum the host doesn't hold: the speed it held,
-    /// and the minimum. Once for each range set.
+    /// and the minimum. Once for each range set and each `start_from`.
     pub fn take_too_slow(&mut self) -> Option<(u32, u32)> {
         self.auto.too_slow.take()
     }
@@ -1727,7 +1729,8 @@ impl Pacer {
                     // the machine rebooted): whatever runs next starts
                     // from the real-mode speed, with no idle loop seen.
                     // A range is the game's in both modes, and the host
-                    // the same: it measures afresh and keeps its speed.
+                    // the same: it measures afresh and keeps its speed,
+                    // but for a load's (`AutoSpeed::update`).
                     if matches!(self.speed, CpuSpeed::Range(_)) {
                         self.auto.start_over();
                     } else if protected {

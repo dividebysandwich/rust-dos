@@ -2068,6 +2068,16 @@ struct Limit {
     back: Option<u32>,
 }
 
+/// What the play in a range found of the host (`AutoSpeed::play_limits`).
+#[derive(Clone, Copy, Debug)]
+struct PlayLimits {
+    lagged: Option<Limit>,
+    fell_at: Option<u32>,
+    lag_wait: u32,
+    tried: Option<(u32, Option<u32>)>,
+    slow_host: Option<u32>,
+}
+
 /// Finds the speed for `CpuSpeed::Auto`.
 #[derive(Clone, Debug)]
 pub struct AutoSpeed {
@@ -2299,6 +2309,11 @@ pub struct AutoSpeed {
     /// The two speeds of `cycles=auto 10000-60000`: nothing is searched for
     /// then (`in_range`), and `base` is the lower one.
     range: Option<SpeedRange>,
+    /// While a load gets all the host has in a range (`in_range`), the
+    /// limits of the play before it. They hold no load back, and what the
+    /// load finds of the host says nothing of the play after it, which
+    /// gets them back (`load_over`).
+    play_limits: Option<PlayLimits>,
     /// How long the program played at each speed of the range.
     pub(crate) played: Played,
     /// The windows of play that fell behind at the range's minimum, up to
@@ -2415,6 +2430,7 @@ impl AutoSpeed {
             loading: false,
             protected_least: PROTECTED_LEAST,
             range: None,
+            play_limits: None,
             played: Played::default(),
             short: Some((0, 0.0)),
             pictures: 0,
@@ -2634,6 +2650,7 @@ impl AutoSpeed {
     /// Measure afresh. How the host kept up stays: it says the same of
     /// what the same program does next.
     pub fn start_over(&mut self) {
+        self.load_over();
         self.trying = None;
         self.mark = None;
         self.settle_until = 0;
@@ -2882,6 +2899,21 @@ impl AutoSpeed {
                 return None;
             }
         }
+        // Only a load runs outside a range. A speed from before it was set,
+        // a state's, or a load's that the program left protected mode in
+        // ends with the frame: a measurement would run the first half a
+        // second of the game at it, where games time their delay loops.
+        if let Some(range) = self.range
+            && self.working.is_none()
+        {
+            let current = bus.clock.cycles_per_ms();
+            if range.clamp(current) != current {
+                self.start_over();
+                self.settle_until = now.ns + SETTLE_NS;
+                let limit = self.lagged.map_or(current, |limit| limit.most);
+                return Some(range.clamp(current.min(limit)));
+            }
+        }
         // A real-mode program's work is on its drives only (see `decide`).
         // In a range too (`in_range`).
         let writes = protected && self.range.is_none();
@@ -2894,9 +2926,11 @@ impl AutoSpeed {
         if drew {
             self.drew_at = Some(now.ns);
         }
+        // A state loaded can take the clock back to before it.
         self.drawing = self
             .drew_at
-            .is_some_and(|at| now.ns.saturating_sub(at) < WORK_DONE_NS);
+            .and_then(|at| now.ns.checked_sub(at))
+            .is_some_and(|since| since < WORK_DONE_NS);
         let done = now.ns.saturating_sub(worked) >= WORK_DONE_NS || drew && self.range.is_some();
         let current = bus.clock.cycles_per_ms();
         if let Some(before) = self.work_return().filter(|_| done) {
@@ -3483,14 +3517,17 @@ impl AutoSpeed {
 
     /// The speed to go on at from `current` in a range, where nothing is
     /// searched for: its ideal, or the most the host holds under it.
-    /// `have` is what the host has within its limits, and `back` the speed
-    /// that a limit which ended goes back to.
+    /// `have` is what the host has, its limits (`lagged`) left out, and
+    /// `back` the speed that a limit which ended goes back to.
     ///
     /// Only a program that loads goes past the ideal, to all the host has:
     /// one in protected mode that moves `LOADS` on its drives, shows no
     /// frames and drew no picture just now. That it writes to video memory,
     /// as `works` goes by in the search, may be a game's own piecemeal
     /// drawing here, and that it shows nothing for a while a pause in it.
+    /// The play's limits, a remembered speed's among them (`start_from`),
+    /// don't hold a load (`play_limits`): the start of a game on a slow
+    /// host would load at the speed its heaviest scenes ran at.
     fn in_range(
         &mut self,
         range: SpeedRange,
@@ -3503,37 +3540,69 @@ impl AutoSpeed {
         let loads = m.io >= LOADS && m.fps.is_none() && !self.drawing;
         let kept_up = m.pace >= KEPT_UP;
         if self.since_reset > FRESH {
-            // A game that streams its level shows frames as it reads.
-            if kept_up && (m.io < LOADS || m.fps.is_some()) {
+            // A game that streams its level shows frames as it reads. The
+            // minimum counts also where the host is behind at it: left out,
+            // scenes that heavy would leave the quiet ones' speed held.
+            let ran = kept_up || current <= range.minimum();
+            if ran && (m.io < LOADS || m.fps.is_some()) {
                 self.played.add(range.clamp(current), self.windows);
             }
             if m.io < LOADS {
                 self.watch_minimum(range, current, m);
             }
         }
-        let most = range.clamp(have);
         if protected && loads && m.halted < IDLES {
+            if self.play_limits.is_none() {
+                self.play_limits = Some(PlayLimits {
+                    lagged: self.lagged.take(),
+                    fell_at: self.fell_at.take(),
+                    lag_wait: std::mem::replace(&mut self.lag_wait, RETEST),
+                    tried: self.tried.take(),
+                    slow_host: self.slow_host.take(),
+                });
+                self.far_more = 0;
+            }
             self.working = Some(range.clamp(current));
             self.flat_out = true;
-            return have.max(most);
+            let have = self.lagged.map_or(have, |limit| limit.most.min(have));
+            return have.max(range.minimum());
         }
+        self.load_over();
+        let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
+        let most = range.clamp(have.min(limit));
+        let here = range.clamp(current.min(limit));
+        // The host just fell behind here, whatever its estimate says.
+        if !kept_up {
+            return here.min(most);
+        }
+        // Where the host keeps up with a speed, an estimate under it says
+        // nothing. Only a limit lowers it then, and not one that ends.
         if let Some(back) = back {
-            return back.clamp(range.minimum(), most);
+            return back.clamp(range.minimum(), most).max(here);
+        }
+        if current >= most {
+            return here;
         }
         let c = current as f64;
-        if current >= most {
-            // Where the host keeps up with a speed, an estimate under it
-            // says nothing. Only a limit lowers it then.
-            let limited = self.lagged.is_some_and(|limit| limit.most < current);
-            let stays = kept_up && !limited;
-            return if stays { range.clamp(current) } else { most };
-        }
         // No further at once than a step under where the host fell behind,
         // and past it a step at a time, as in the search.
         let step = self.fell_at.map_or(f64::INFINITY, |at| {
             (at as f64 / FINE_STEP / c).max(FINE_STEP)
         });
         range.clamp((c * step).min(most as f64) as u32)
+    }
+
+    /// No load runs in the range now: the limits of the play before one
+    /// count again (`play_limits`).
+    fn load_over(&mut self) {
+        let Some(play) = self.play_limits.take() else {
+            return;
+        };
+        (self.lagged, self.fell_at) = (play.lagged, play.fell_at);
+        (self.lag_wait, self.tried) = (play.lag_wait, play.tried);
+        self.slow_host = play.slow_host;
+        (self.pace, self.behind, self.slipped) = (1.0, false, None);
+        self.far_more = 0;
     }
 
     /// Count a measurement of play towards what is told of a host too slow
@@ -3812,6 +3881,9 @@ impl AutoSpeed {
             self.far_more = 0;
             self.slow_host = None;
         }
+        if let Some(range) = self.range {
+            return self.in_range(range, current, m, protected, have, restore);
+        }
         // A faster CPU model's least speed is only up to what the host has,
         // the cap included: an estimate that reads high where the host keeps
         // up would otherwise take the speed back past the cap at once.
@@ -3867,9 +3939,6 @@ impl AutoSpeed {
             }
             _ => c,
         };
-        if let Some(range) = self.range {
-            return self.in_range(range, current, m, protected, have, restore);
-        }
         // Nor past a step above where the host fell behind (`fell_at`).
         let past_fall = self.fell_at.map(|at| (at as f64 * FINE_STEP) as u32);
         let base = self.least(protected, past_fall.map_or(have, |most| most.min(have)));
@@ -4815,6 +4884,53 @@ mod tests {
         let mut auto = ranged(10_000, 60_000);
         for _ in 0..20 {
             assert!(auto.decide(60_000, &load, false, HOST) <= 60_000);
+        }
+    }
+
+    /// A remembered speed is the play's. A game that starts with a load
+    /// gets all the host has for it, and a load that falls behind leaves
+    /// the play the limit it had.
+    #[test]
+    fn a_load_neither_has_the_plays_limits_nor_leaves_its_own() {
+        let load = Measurement {
+            io: LOADS,
+            ..plays(0).with_fps(None)
+        };
+        let mut auto = past_start(ranged(10_000, 60_000));
+        auto.start_from(26_000);
+        assert_eq!(auto.decide(26_000, &load, true, HOST), HOST);
+        assert_eq!(auto.work_return(), Some(26_000));
+        let behind = Measurement { pace: 0.5, ..load };
+        let speed = auto.decide(HOST, &behind, true, HOST);
+        assert!(speed < HOST, "{speed}");
+        auto.start_over();
+        assert_eq!(auto.decide(26_000, &plays(0), true, HOST), 26_000);
+    }
+
+    /// Scenes that the host doesn't even hold the minimum in are the ones
+    /// that the next start goes by.
+    #[test]
+    fn a_minimum_that_the_host_falls_behind_at_is_remembered() {
+        let mut auto = ranged(20_000, 60_000);
+        let host = |i| if i < 60 { 90_000 } else { 14_000 };
+        play(&mut auto, 20_000, plays, host, 200);
+        assert_eq!(auto.played.held(), Some(20_000));
+    }
+
+    /// A measurement behind takes the speed no higher, however much the
+    /// host's estimate reads, and a limit that ends takes it no lower,
+    /// however little.
+    #[test]
+    fn what_the_host_ran_counts_before_its_estimate_in_a_range() {
+        let mut auto = past_start(ranged(10_000, 60_000));
+        let behind = |pace| Measurement { pace, ..plays(0) };
+        assert_eq!(auto.decide(30_000, &behind(0.9), true, HOST), 30_000);
+
+        let mut auto = past_start(ranged(10_000, 60_000));
+        assert_eq!(auto.decide(60_000, &plays(0), true, HOST), 60_000);
+        assert_eq!(auto.decide(60_000, &behind(0.5), true, 20_000), 28_500);
+        for _ in 0..20 {
+            assert_eq!(auto.decide(28_500, &plays(0), true, 20_000), 28_500);
         }
     }
 
@@ -6826,6 +6942,21 @@ mod tests {
         let uneven = |n: u32| n % 5 == 0 || n % 7 == 0;
         let play: Vec<u32> = (0..600).map(|n| frame(&mut auto, uneven(n))).collect();
         assert!(play.iter().all(|&speed| speed == 60_000), "{play:?}");
+    }
+
+    /// The speed of the prompt before the game, and a load's when the
+    /// program left protected mode in it, end with the frame.
+    #[test]
+    fn a_speed_outside_the_range_ends_with_the_frame() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = ranged(10_000, 60_000);
+        bus.set_cycles_per_ms(3000);
+        assert_eq!(auto.update(bus, false, HOST, 0), Some(10_000));
+        bus.set_cycles_per_ms(HOST);
+        assert_eq!(auto.update(bus, false, HOST, 0), Some(60_000));
+        auto.start_from(26_000);
+        assert_eq!(auto.update(bus, false, HOST, 0), Some(26_000));
     }
 
     #[test]
