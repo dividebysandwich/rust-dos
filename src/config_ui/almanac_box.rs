@@ -111,9 +111,10 @@ impl ConfigUi {
             false => "Almanac entry found, apply settings?",
         };
         let head = texts(&[(ask, draw::BRIGHT, None), (&game, draw::TEXT, None)]);
-        let apply = match asked.profile {
-            true => "Apply, and keep them in the game's profile",
-            false => "Apply for this program",
+        let apply = match (asked.profile, asked.changes.is_empty()) {
+            (true, true) => "Apply, and keep it in the game's profile",
+            (true, false) => "Apply, and keep them in the game's profile",
+            (false, _) => "Apply for this program",
         };
         let choices = texts(&[
             (apply, draw::BRIGHT, Some(Target::Row(0))),

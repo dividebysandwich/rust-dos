@@ -346,6 +346,7 @@ impl ConfigUi {
         let Some(recommendation) = c.recommendation.as_ref().filter(|_| c.has_settings()) else {
             // It can have these all the same.
             let launch = launch.and_then(|l| host.almanac_save_launch(&l).transpose());
+            let pad = pad.map(|told| told.map(|saved| saved.unwrap_or_else(no_profile)));
             let told: Vec<Result<String, String>> = launch.into_iter().chain(pad).collect();
             let failed = told.is_empty() || told.iter().any(Result::is_err);
             let told: Vec<String> = told.into_iter().map(|t| t.unwrap_or_else(|e| e)).collect();
@@ -359,9 +360,13 @@ impl ConfigUi {
             }
             return;
         };
-        let pad = pad.map_or(String::new(), |told| {
-            format!("; {}", told.unwrap_or_else(|problem| problem))
-        });
+        // The line has room for no more than that it came with the settings.
+        let mapped = matches!(pad, Some(Ok(Some(_))));
+        let pad = match pad {
+            None | Some(Ok(Some(_))) => String::new(),
+            Some(Ok(None)) => format!("; {}", no_profile()),
+            Some(Err(problem)) => format!("; {problem}"),
+        };
         let usable = recommendation.usable();
         let before = self.settings.clone();
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
@@ -399,6 +404,10 @@ impl ConfigUi {
         let changed =
             !crate::config::changed_keys(&before, &self.settings, self.home.as_deref()).is_empty();
         if usable.is_empty() && !changed {
+            let pad = match mapped {
+                true => "; its gamepad mapping is saved",
+                false => pad.as_str(),
+            };
             return self.info(format!(
                 "{} needs no settings ({source}){kept}{saved}{pad}",
                 c.name
@@ -408,7 +417,11 @@ impl ConfigUi {
             0 => "the default machine".to_string(),
             n => format!("{n} settings"),
         };
-        let about = format!("{what} for {} ({source}){kept}", c.name);
+        let mapping = match mapped {
+            true => " and the gamepad mapping",
+            false => "",
+        };
+        let about = format!("{what}{mapping} for {} ({source}){kept}", c.name);
         match host.apply(&self.settings) {
             Err(problem) => self.error(problem),
             Ok(Some(note)) => self.info(format!("Applied {}{}{}. {}", about, saved, pad, note)),
@@ -756,18 +769,21 @@ fn ask(view: &mut AlmanacView) {
 }
 
 /// Keep the gamepad mapping that comes with `c` in the profile of the game
-/// playing: what to tell the user, None if `c` has none.
-fn save_mapping(c: &Candidate, host: &mut dyn Host) -> Option<Result<String, String>> {
+/// playing: what to tell the user, `Ok(None)` without such a profile, None
+/// if `c` has no mapping.
+fn save_mapping(c: &Candidate, host: &mut dyn Host) -> Option<Result<Option<String>, String>> {
     let lines = match c.recommendation.as_ref()?.mapping() {
         Ok(lines) if lines.is_empty() => return None,
         Ok(lines) => lines,
         Err(problem) => return Some(Err(problem)),
     };
-    Some(match host.almanac_save_pad(&lines) {
-        Ok(Some(saved)) => Ok(saved),
-        Ok(None) => Ok("its gamepad mapping needs a game profile".to_string()),
-        Err(problem) => Err(format!("its gamepad mapping wasn't saved: {problem}")),
-    })
+    let saved = host.almanac_save_pad(&lines);
+    Some(saved.map_err(|problem| format!("its gamepad mapping wasn't saved: {problem}")))
+}
+
+/// What to tell of a mapping that no game's profile can keep.
+fn no_profile() -> String {
+    "its gamepad mapping needs a game profile".to_string()
 }
 
 /// A report on the game `c`, to the version the program matched.
