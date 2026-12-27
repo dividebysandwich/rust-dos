@@ -82,10 +82,12 @@ fn sent_after(
     let ((versions, checked), (almanac, asked)) = (server(), server());
     let run = |home: &Path| {
         Command::new(env!("CARGO_BIN_EXE_rust-dos"))
-            .args(["--hidden", "--mute", "--config"])
+            .args(["--mute", "--config"])
             .arg(dir.join("game.conf"))
             .args(profile.map(|_| ["--game", "game"]).into_iter().flatten())
             .envs(["HOME", "XDG_CONFIG_HOME", "APPDATA"].map(|name| (name, home)))
+            // A window needs a display, even a hidden one.
+            .env("SDL_VIDEO_DRIVER", "dummy")
             .env("RUST_DOS_VERSION_URL", &versions)
             .env("RUST_DOS_ALMANAC_API", &almanac)
             .env_remove("RUST_DOS_ALMANAC_TOKEN")
