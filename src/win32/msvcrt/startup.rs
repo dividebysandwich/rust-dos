@@ -2369,13 +2369,58 @@ fn inherit_block(cpu: &mut Cpu) -> Vec<u8> {
     block
 }
 
-/// Start the program `path` with the arguments `argv`, joined by spaces
+/// The full path of the program `name` for the _spawn and _exec
+/// functions: from the current directory, a name without an extension
+/// with ".COM", ".EXE", ".BAT" and ".CMD" in turn. A batch file then
+/// starts only if argv[0] has its extension (kernel32/process.rs,
+/// `spawn_in`), and a .CMD never does. A drive without a path in front of
+/// the name isn't taken. Those
+/// with a p in their name (`on_path`) look in PATH's directories next for
+/// a name without a path. None of them looks in the running program's
+/// directory or the system's (fixtures/probe-application-name, Windows 98
+/// SE's MSVCRT.DLL). Windows 98 SE's own PATH has the Windows directory
+/// (fixtures/probe-win98-environment) and the built-in DOS's doesn't, so
+/// that comes after PATH's: "_spawnlp" of NOTEPAD.EXE starts it there.
+fn find_program(cpu: &mut Cpu, name: &str, on_path: bool) -> Option<String> {
+    use super::super::kernel32::files;
+    let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
+    let has_path = file.len() != name.len();
+    if name.len() == file.len() + 2 && name.as_bytes()[1] == b':' {
+        return None;
+    }
+    let extensions: &[&str] = if file.contains('.') {
+        &[""]
+    } else {
+        &[".COM", ".EXE", ".BAT", ".CMD"]
+    };
+    let mut directories = vec![files::current_directory(cpu)];
+    if on_path && !has_path {
+        let path = files::expand(cpu, "%PATH%");
+        directories.extend(path.split(';').filter(|d| !d.is_empty()).map(str::to_string));
+        directories.push(super::super::loader::WINDOWS_DIR.to_string());
+    }
+    directories.chunks(1).find_map(|directory| {
+        extensions
+            .iter()
+            .find_map(|e| files::search_in(cpu, directory, &format!("{name}{e}")))
+    })
+}
+
+/// Start the program `path`, looked for on PATH too if `on_path`
+/// (`find_program`), with the arguments `argv`, joined by spaces
 /// as MSVCRT joins them, and the environment `envp` (NULL for the
 /// running one's), as `mode` says: _P_WAIT waits for it and gives its
 /// exit code, _P_NOWAIT gives its process handle, _P_OVERLAY ends this
 /// process; the others start it and give 0. -1, errno set, when it
 /// can't start.
-fn spawn(cpu: &mut Cpu, mode: u32, path: u32, argv: u32, envp: u32) -> Option<u32> {
+fn spawn(
+    cpu: &mut Cpu,
+    mode: u32,
+    path: u32,
+    argv: u32,
+    envp: u32,
+    on_path: bool,
+) -> Option<u32> {
     let path = crate::dosstr::from_bytes(&cstr(cpu, path)?);
     let line = string_list(cpu, argv)?.join(" ");
     let environment = match envp {
@@ -2386,6 +2431,11 @@ fn spawn(cpu: &mut Cpu, mode: u32, path: u32, argv: u32, envp: u32) -> Option<u3
         set_errno(cpu, EINVAL);
         return Some(EOF);
     }
+    let Some(path) = find_program(cpu, &path, on_path) else {
+        set_doserrno(cpu, 2);
+        set_errno(cpu, ENOENT);
+        return Some(EOF);
+    };
     let size = super::super::kernel32::STARTUPINFO_SIZE;
     let mut startup = vec![0u8; size as usize];
     startup[..4].copy_from_slice(&size.to_le_bytes());
@@ -2452,31 +2502,54 @@ pub fn spawned(cpu: &mut Cpu, _: u32, call: Call) {
     call::finish(cpu, call.resume, code);
 }
 
-/// _spawnv(mode, path, argv) and _spawnvp, which looks in PATH too.
+/// _spawnv(mode, path, argv).
 pub fn spawnv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, args[0], args[1], args[2], 0)
+    spawn(cpu, args[0], args[1], args[2], 0, false)
+}
+
+/// _spawnvp(mode, name, argv): _spawnv, which looks in PATH too.
+pub fn spawnvp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    spawn(cpu, args[0], args[1], args[2], 0, true)
 }
 
 /// _spawnve(mode, path, argv, envp).
 pub fn spawnve(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, args[0], args[1], args[2], args[3])
+    spawn(cpu, args[0], args[1], args[2], args[3], false)
 }
 
-/// _spawnl(mode, path, arg0, ..., NULL) and _spawnlp.
+/// _spawnl(mode, path, arg0, ..., NULL).
 pub fn spawnl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = varargs(cpu, 2);
-    spawn(cpu, args[0], args[1], argv, 0)
+    spawn(cpu, args[0], args[1], argv, 0, false)
 }
 
-/// _execv(path, argv) and _execvp: the program in this one's place.
+/// _spawnlp(mode, name, arg0, ..., NULL): _spawnl, which looks in PATH
+/// too.
+pub fn spawnlp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let argv = varargs(cpu, 2);
+    spawn(cpu, args[0], args[1], argv, 0, true)
+}
+
+/// _execv(path, argv): the program in this one's place.
 pub fn execv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, P_OVERLAY, args[0], args[1], 0)
+    spawn(cpu, P_OVERLAY, args[0], args[1], 0, false)
 }
 
-/// _execl(path, arg0, ..., NULL) and _execlp.
+/// _execvp(name, argv): _execv, which looks in PATH too.
+pub fn execvp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    spawn(cpu, P_OVERLAY, args[0], args[1], 0, true)
+}
+
+/// _execl(path, arg0, ..., NULL).
 pub fn execl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = varargs(cpu, 1);
-    spawn(cpu, P_OVERLAY, args[0], argv, 0)
+    spawn(cpu, P_OVERLAY, args[0], argv, 0, false)
+}
+
+/// _execlp(name, arg0, ..., NULL): _execl, which looks in PATH too.
+pub fn execlp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let argv = varargs(cpu, 1);
+    spawn(cpu, P_OVERLAY, args[0], argv, 0, true)
 }
 
 // The heap.

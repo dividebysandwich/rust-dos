@@ -336,6 +336,7 @@ mod tests {
         let avi = Avi {
             main: vec![],
             streams: vec![s],
+            indexed: true,
         };
         (avi, entries)
     }

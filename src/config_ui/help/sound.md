@@ -39,7 +39,7 @@ so it starts **off**.
 
 The AWE32's 1 MB sample ROM, `awe32.raw`, with the General MIDI
 instruments its music plays with. It is Creative's and doesn't come with
-Rust-DOS. Enter picks the file, Del goes back to **default**, which looks
+Rust-DOS. Enter picks the file, Left goes back to **default**, which looks
 in Rust-DOS's configuration directory and the working directory.
 
 Without it the card still works: games that load their own instruments

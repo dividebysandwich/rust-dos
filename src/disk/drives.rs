@@ -159,7 +159,7 @@ impl DiskController {
         let label = d.mount.as_ref().and_then(|m| m.opts.label.clone()).unwrap_or_else(|| {
             root.file_name().map_or_else(|| d.label.clone(), |n| n.to_string_lossy().into_owned())
         });
-        let disc = crate::cdrom::folder::build(&root, &label)
+        let disc = crate::cdrom::folder::build(&root, &label, &self.guard)
             .map_err(|e| format!("Drive {}: can't be made a CD: {}", letter, e))?;
         let mut lines = vec![format!(
             "Drive {}: is a CD made from {} ({} MB)",
@@ -207,7 +207,7 @@ impl DiskController {
             let d = self.drives[drive as usize].as_mut().expect("a shareable drive");
             let root = d.host_root().expect("a host directory").to_path_buf();
             let shown = d.shown_root().expect("a host directory").to_path_buf();
-            match crate::shared_disk::SharedDisk::build_named(&root, &shown) {
+            match crate::shared_disk::SharedDisk::build_named(&root, &shown, self.guard.clone()) {
                 Ok((shared, skipped)) => {
                     lines.push(format!("Drive {}: is a hard disk made from {}", drive_letter(drive), shown.display()));
                     lines.extend(skipped.into_iter().map(|s| format!("Drive {}: left off the disk: {}", drive_letter(drive), s)));
@@ -269,7 +269,7 @@ impl DiskController {
             };
             if d.shared.is_none() {
                 let root = d.host_root().expect("a host directory").to_path_buf();
-                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root)?);
+                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root, self.guard.clone())?);
                 // For a load that fails.
                 if let Some(replaced) = &mut self.replaced {
                     replaced.push(super::state::Replaced::Shared(drive));
@@ -700,16 +700,18 @@ impl DiskController {
     }
 
     /// Return to the fresh-session working directories after a running
-    /// program is closed: every mounted drive at its root, and C: current.
+    /// program is closed: every mounted drive at its root, and C: current,
+    /// or Z: while C: is empty.
     pub fn reset_current_directories(&mut self) {
         for drive in self.drives.iter_mut().flatten() {
             drive.current_dir.clear();
         }
-        self.current_drive = if self.is_mounted(DRIVE_C) {
-            DRIVE_C
-        } else {
-            self.drives.iter().position(Option::is_some).unwrap_or(DRIVE_C as usize) as u8
-        };
+        self.current_drive = self.start_drive();
+    }
+
+    /// The drive that DOS starts on: C:, or Z: while C: is empty.
+    pub fn start_drive(&self) -> u8 {
+        if self.is_free(DRIVE_C) { DRIVE_Z } else { DRIVE_C }
     }
 
     /// The current drive and the current directory of each mounted drive,

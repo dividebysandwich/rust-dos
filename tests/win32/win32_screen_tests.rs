@@ -890,6 +890,8 @@ enum Step {
     Print,
     /// Show a window.
     Window,
+    /// Show a window and set a full-screen DirectDraw mode for it.
+    FullScreen,
     /// Make a DirectDraw surface in video memory, without a window.
     Surface,
     /// Load a 16-bit DLL through the flat thunks' LoadLibrary16, which
@@ -919,7 +921,7 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
         let text = match step {
             Step::Run(name) | Step::RunHidden(name) => name,
             Step::Print => TOOL_TEXT,
-            Step::Window => "STATIC",
+            Step::Window | Step::FullScreen => "STATIC",
             Step::LoadLibrary16 => "KEYBOARD",
             _ => continue,
         };
@@ -942,7 +944,8 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
     // Only for the steps that need them, as USER32 changes how Windows
     // treats a program.
     let mut dlls = vec![kernel32];
-    if (steps.iter()).any(|s| matches!(s, Step::Window | Step::Surface)) {
+    let needs = |s: &Step| matches!(s, Step::Window | Step::FullScreen | Step::Surface);
+    if steps.iter().any(needs) {
         dlls.extend([("USER32.DLL", &["CreateWindowExA"][..]), DDRAW]);
     }
     let (mut image, _) = program(&dlls, &d, |a, l| {
@@ -970,12 +973,20 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
                     c.api(a, l, 7, &args)?;
                 }
                 Step::LoadLibrary16 => c.api(a, l, 8, &[Arg::At(at(i))])?,
-                Step::Window => {
+                Step::Window | Step::FullScreen => {
                     let mut args = [Arg::I(0); 12];
                     args[1] = Arg::At(at(i));
                     args[3] = Arg::I(WS_POPUP | WS_VISIBLE);
                     (args[6], args[7], args[10]) = (Arg::I(64), Arg::I(64), Arg::I(BASE));
                     c.api(a, l, 9, &args)?;
+                    if matches!(step, Step::FullScreen) {
+                        a.mov(dword_ptr(l.at(HWND)), eax)?;
+                        c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+                        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+                        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+                        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+                        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                    }
                 }
                 Step::Surface => {
                     c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
@@ -1019,7 +1030,9 @@ fn screens(cpu: &mut Cpu) -> Vec<&'static str> {
 /// the program that ran it ends at once. Without windows, the desktop
 /// stays only for a GUI program that no console was opened after, or for
 /// a surface in video memory, and it leaves for a failing program's
-/// message, also when that has a task in the Win16 process.
+/// message, also when that has a task in the Win16 process. If windows or
+/// a full-screen mode come on the screen later, or are there already, the
+/// message is there again once the session has ended.
 #[test]
 fn the_desktop_waits_for_consoles_and_dos_programs() {
     use Step::*;
@@ -1054,7 +1067,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
     // screen when it has ended.
     type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
     let (text, desktop) = ("vga", "banshee");
-    let cases: [Case; 21] = [
+    let cases: [Case; 24] = [
         (
             "long_child",
             CONSOLE,
@@ -1187,7 +1200,28 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             GUI,
             &[Sleep(1200), Run("FAIL.EXE"), Sleep(100)],
             &[text, desktop],
-            "",
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_child_before_the_desktop",
+            GUI,
+            &[Run("FAIL.EXE"), Sleep(1200)],
+            &[text, desktop],
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_with_window",
+            GUI,
+            &[Window, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
+        ),
+        (
+            "failing_full_screen",
+            GUI,
+            &[FullScreen, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
         ),
         (
             "failing_with_win16_task",
@@ -1197,17 +1231,23 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             "T.EXE ended",
         ),
     ];
+    let mut wrong = Vec::new();
     for (name, subsystem, steps, expected, left) in cases {
         let mut files = files.to_vec();
         files.push(("T.EXE", steps_program(subsystem, steps)));
         let mut cpu = machine_with(&format!("desktop_{name}"), &files);
         let seen = screens(&mut cpu);
-        assert_eq!(seen, expected, "{name}: {:?}", printed(&cpu));
+        if seen != expected {
+            wrong.push(format!("{name}: {seen:?}, {:?}", printed(&cpu)));
+        }
         let shown: String = (0..80 * 25)
             .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
             .collect();
-        assert!(shown.contains(left), "{name}: {shown}");
+        if !shown.contains(left) {
+            wrong.push(format!("{name}: no {left:?} in {:?}", shown.trim()));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A program whose second thread makes a visible window and ends, which
@@ -4156,9 +4196,9 @@ fn background_palette_program() -> (Vec<u8>, u32) {
 /// as they are: Windows 95 OSR2.5 at 256 colours does, and a DDB or a
 /// pixel drawn through it then shows the palette's colors once it is
 /// realized in the foreground. Memphis Math makes its pictures so. A
-/// DIB's color drawn on the screen then takes the system palette's entry
-/// of the nearest color, not B's entry nearest to it: Memphis Math's
-/// toolbar draws so.
+/// DIB's color drawn on the screen takes the nearest of B's own colors,
+/// and the entry that one got on the screen, as on Windows 98 SE
+/// (fixtures/probe-background-palette, "diboff").
 #[test]
 fn a_background_palette_maps_to_its_foreground_entries() {
     let (program, data) = background_palette_program();
@@ -4174,7 +4214,9 @@ fn a_background_palette_maps_to_its_foreground_entries() {
     let system = peek(&cpu, data + SYSTEM_10) & 0xFF_FFFF;
     assert_eq!(system, a_color(0), "entry 10 keeps A's color");
     assert_eq!(r[12], 1, "SetDIBitsToDevice's lines");
-    assert_eq!(pixel(102, 100), 110, "A's color 100 is entry 110");
+    // A's color 100 is nearest to B's color 112, (133, 37, 122), which the
+    // screen shows as the static (128, 0, 128).
+    assert_eq!(pixel(102, 100), 5, "A's color 100 through B");
 }
 
 const USER32_DITHER: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA", "GetDC", "FillRect"]);
@@ -4599,6 +4641,21 @@ fn with_cursors(cpu: &Cpu, at: &[(usize, usize)]) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// The pixels of the screen that drawing the cursors marks as drawn over
+/// the picture, and those that Windows' cursor set, by their index. The
+/// frame has marks of an earlier cursor, which go.
+fn cursor_marks(cpu: &Cpu) -> (Vec<usize>, Vec<usize>) {
+    let (width, height) = video::frame_size(&cpu.bus);
+    let mut frame = Frame::new(width, height);
+    frame.track_overlays(true);
+    frame.cursor_pixels = vec![7];
+    video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
+    let mask = frame.overlay_mask().unwrap();
+    let marked = (0..mask.len()).filter(|&at| mask[at] != 0).collect();
+    let set = frame.cursor_pixels.iter().map(|&at| at as usize).collect();
+    (marked, set)
+}
+
 /// The built-in Windows draws the cursor SetCursor set where the mouse
 /// is, on a desktop of 256 colours: the arrow's tip at the cursor's place
 /// is black and its inside white. ShowCursor(FALSE) takes it away.
@@ -4621,11 +4678,22 @@ fn the_cursor_shows(test: &str, board: Option<Board>) {
     assert_eq!(shown[1], [0xFF, 0xFF, 0xFF], "the arrow's inside");
     let background = shown[2];
     assert_ne!(background, [0xFF, 0xFF, 0xFF], "the background isn't white");
+    // The black pixels count as drawn over the picture like the white
+    // ones: a card's compositor and the upscalers go by that.
+    let (marked, set) = cursor_marks(&cpu);
+    let width = video::frame_size(&cpu.bus).0 as usize;
+    for (x, y) in [(100, 100), (101, 102)] {
+        assert!(marked.contains(&(y * width + x)), "({x}, {y}) is marked");
+        assert!(set.contains(&(y * width + x)), "({x}, {y}) is noted");
+    }
+    assert_eq!(marked, set, "the arrow inverts nothing");
+    assert!(!marked.contains(&(150 * width + 150)), "nothing beside it");
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
     assert_eq!(results(&cpu, data, 5)[4], u32::MAX, "ShowCursor(FALSE)");
     let hidden = with_cursors(&cpu, &points);
     assert_eq!(hidden[1], background, "no cursor over the window");
+    assert_eq!(cursor_marks(&cpu), (Vec::new(), Vec::new()), "nothing marked");
 }
 
 #[test]

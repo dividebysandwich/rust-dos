@@ -18,7 +18,7 @@
 //! `CONTS`, run when the program's function returns.
 
 mod apis;
-mod cxx;
+pub(super) mod cxx;
 pub(super) mod format;
 mod io;
 mod iostream;

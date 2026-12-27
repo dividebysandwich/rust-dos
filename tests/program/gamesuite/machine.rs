@@ -102,7 +102,7 @@ impl Machine {
         }
         cpu.bus.set_cycles_per_ms(cycles);
         cpu.load_shell();
-        cpu.queue_batch_lines(&config.autoexec);
+        cpu.queue_host_lines(&config.autoexec);
         Ok(Machine {
             cpu,
             ms: 0,

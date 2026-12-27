@@ -1,0 +1,74 @@
+== windowed: a hold of 200 ms, the other thread's call 50 ms into it
+ front
+  GetCursorPos: began at 1572, took 168 ms
+ front, DDLOCK_NOSYSLOCK
+  GetCursorPos: began at 1972, took 150 ms
+ back
+  GetCursorPos: began at 2267, took 161 ms
+ back, DDLOCK_NOSYSLOCK
+  GetCursorPos: began at 2582, took 0 ms
+ video
+  GetCursorPos: began at 2892, took 150 ms
+ video, DDLOCK_NOSYSLOCK
+  GetCursorPos: began at 3286, took 0 ms
+  PostMessage: began at 3511, took 150 ms
+  SendMessage to its own window: began at 3746, took 145 ms
+  GetWindowThreadProcessId: began at 3966, took 173 ms
+  DefWindowProc WM_SETTEXT: began at 4216, took 150 ms
+== exclusive, 640x480x16: a hold of 200 ms, the other thread's call 50 ms into it
+ front
+  GetCursorPos: began at 4651, took 150 ms
+ front, DDLOCK_NOSYSLOCK
+  GetCursorPos: began at 4906, took 150 ms
+ back
+  GetCursorPos: began at 5161, took 150 ms
+ back, DDLOCK_NOSYSLOCK
+  GetCursorPos: began at 5416, took 0 ms
+ video
+  GetCursorPos: began at 5671, took 150 ms
+ video, DDLOCK_NOSYSLOCK
+  GetCursorPos: began at 5926, took 0 ms
+  PostMessage: began at 6151, took 150 ms
+  SendMessage to its own window: began at 6376, took 150 ms
+  GetWindowThreadProcessId: began at 6601, took 150 ms
+  DefWindowProc WM_SETTEXT: began at 6826, took 150 ms
+== the holder unlocks and locks again at once, 40 holds of 10 ms; the other calls GetCursorPos with Sleep(1) between
+  priority 0, the holder sleeps: 35 calls in 581 ms
+  priority 2, the holder sleeps: 36 calls in 441 ms
+  priority 15, the holder sleeps: 39 calls in 456 ms
+  priority 0, the holder is busy: 16 calls in 400 ms
+  priority 2, the holder is busy: 35 calls in 400 ms
+  priority 15, the holder is busy: 38 calls in 400 ms
+== the holder sends a message to a window of the other thread, which waits in GetMessage
+ without a lock, its procedure answers at once
+  SendMessageTimeout gave 1, answer 77, after 1 ms
+  the other's loop: began at 9934, took 726 ms
+ with the back buffer locked, its procedure answers at once
+  SendMessageTimeout gave 0, answer 0, after 400 ms
+  the other's loop: began at 10714, took 716 ms
+ without a lock, its procedure calls GetCursorPos
+  SendMessageTimeout gave 1, answer 78, after 0 ms
+  the other's loop: began at 11484, took 716 ms
+ with the back buffer locked, its procedure calls GetCursorPos
+  SendMessageTimeout gave 0, answer 0, after 400 ms
+  the other's loop: began at 12254, took 716 ms
+== the holder of the back buffer waits; the other thread starts 50 ms after it
+ Sleep 400 ms, the other calls GetCursorPos
+  waited from 13054 to 13455, gave 0, unlocked at 13655
+  the other: began at 13105, took 550 ms
+ Sleep 400 ms, the other calls PostMessage to it
+  waited from 13738 to 14140, gave 0, unlocked at 14340
+  the other: began at 13790, took 550 ms
+ WaitForSingleObject for 400 ms, the other calls GetCursorPos
+  waited from 14423 to 14825, gave 102, unlocked at 15025
+  the other: began at 14475, took 550 ms
+ WaitForSingleObject for 400 ms, the other calls PostMessage to it
+  waited from 15158 to 15560, gave 102, unlocked at 15760
+  the other: began at 15210, took 550 ms
+ PeekMessage in a loop for 400 ms, the other calls GetCursorPos
+  waited from 15843 to 16243, gave 0, unlocked at 16440
+  the other: began at 15910, took 530 ms
+ PeekMessage in a loop for 400 ms, the other calls PostMessage to it
+  waited from 16523 to 16923, gave 0, unlocked at 17119
+  the other: began at 16589, took 531 ms
+ GetMessage with a timer of 400 ms, the other calls GetCursorPos

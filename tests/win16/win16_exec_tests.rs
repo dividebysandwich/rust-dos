@@ -1073,6 +1073,24 @@ fn search_after(
 }
 
 #[test]
+fn a_program_the_prompt_starts_has_its_path_in_short_names() {
+    // As on Windows 98 SE (fixtures/probe-dos-command-line). The program
+    // ends with the length of C:\LONGFO~1\T.EXE, 3 less than that of its
+    // long path.
+    let mut code = Code::new();
+    code.emit(&[0x8B, 0xC7]); // mov ax,di: the instance
+    exit_with_path_length(&mut code);
+    let exe = program(&code, CODE);
+    let copy = exe.clone();
+    let name = "\"Long Folder\\T.EXE\"";
+    let (exit, log) = run_command("short_module_path", exe, name, "", move |_, base| {
+        fs::create_dir_all(base.join("Long Folder")).unwrap();
+        fs::write(base.join("Long Folder/T.EXE"), copy).unwrap();
+    });
+    assert_eq!(exit, "C:\\LONGFO~1\\T.EXE".len() as u8, "{log}");
+}
+
+#[test]
 fn the_current_directory_comes_before_the_windows_directory() {
     let places = ["", "WINDOWS", "WINDOWS/SYSTEM", "APP"];
     let (exit, log) = search("search_current", &[], "PICK.DLL", &places);
@@ -2162,36 +2180,34 @@ fn a_freed_librarys_classes_go_with_it() {
     assert_eq!(exit, 0, "{log}");
 }
 
-/// USER's GetClassName.
-const GET_CLASS_NAME: u16 = 58;
+/// USER's IsWindow, SetWindowLong and KERNEL's GetProcAddress.
+const IS_WINDOW: u16 = 47;
+const SET_WINDOW_LONG: u16 = 136;
+const GET_PROC_ADDRESS: u16 = 50;
 
-/// Where the kept-class test keeps the program's instance, its window
-/// and the name GetClassName gives.
+/// Where these tests keep the program's instance and its window.
 const INSTANCE: u16 = 0x22;
 const HWND: u16 = 0x24;
-const CLASS_NAME: u16 = 0x60;
 
-/// A freed library's class that still has a window stays, as
-/// UnregisterClass leaves one. The window keeps its class, so a class
-/// registered after the library went doesn't take its place: the
-/// window's class is still MINE. The program ends with 1 to 3 when
-/// RegisterClass, CreateWindow or the second RegisterClass fails, 4 when
-/// GetClassName gives another name, else with 0.
-#[test]
-fn a_freed_librarys_class_with_a_window_stays() {
-    let mut code = Code::new();
-    let [a, b] = INSTANCE.to_le_bytes();
-    code.emit(&[0x89, 0x3E, a, b]); // mov [INSTANCE],di
-    let path_at = code.here() + 2;
-    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
-    let [l, m] = LIB.to_le_bytes();
-    code.emit(&[0xA3, l, m]); // mov [LIB],ax
-    let mine = register_class(&mut code);
-    exit_if_zero(&mut code, 1);
+/// `push word [at]`.
+fn push_word(code: &mut Code, at: u16) {
+    let [a, b] = at.to_le_bytes();
+    code.emit(&[0xFF, 0x36, a, b]);
+}
+
+/// `mov [at],ax`.
+fn keep_ax(code: &mut Code, at: u16) {
+    let [a, b] = at.to_le_bytes();
+    code.emit(&[0xA3, a, b]);
+}
+
+/// Code that makes a hidden window of the class whose name's offset goes
+/// where it says, for the instance at `instance`: [HWND].
+fn make_window(code: &mut Code, instance: u16) -> u16 {
     let class_at = code.here() + 2;
-    code.push_far(0);
-    let title_at = code.here() + 2;
     code.push_far(0)
+        .push(0) // title
+        .push(0)
         .push(0x8000) // WS_POPUP
         .push(0)
         .push(0)
@@ -2199,40 +2215,15 @@ fn a_freed_librarys_class_with_a_window_stays() {
         .push(10)
         .push(10)
         .push(0) // parent
-        .push(0) // menu
-        .emit(&[0xFF, 0x36, l, m]) // push word [LIB]
-        .push(0)
-        .push(0)
-        .call("USER", CREATE_WINDOW);
-    let [h, i] = HWND.to_le_bytes();
-    code.emit(&[0xA3, h, i]); // mov [HWND],ax
-    exit_if_zero(&mut code, 2);
-    code.emit(&[0xFF, 0x36, l, m]) // push word [LIB]
-        .call("KERNEL", FREE_LIBRARY);
-    // OTHER, the program's own class.
-    code.emit(&[0xA1, a, b, 0xA3, l, m]); // mov ax,[INSTANCE]; mov [LIB],ax
-    let other = register_class(&mut code);
-    exit_if_zero(&mut code, 3);
-    code.emit(&[0xFF, 0x36, h, i]) // push word [HWND]
-        .emit(&[0x1E]) // push ds
-        .push(CLASS_NAME)
-        .push(16)
-        .call("USER", GET_CLASS_NAME);
-    let [n0, n1] = CLASS_NAME.to_le_bytes();
-    let [n2, n3] = (CLASS_NAME + 2).to_le_bytes();
-    let [n4, n5] = (CLASS_NAME + 4).to_le_bytes();
-    code.emit(&[
-        0xB0, 0x04, // mov al,4
-        0x81, 0x3E, n0, n1, b'M', b'I', // cmp word [CLASS_NAME],'MI'
-        0x75, 0x11, // jne end
-        0x81, 0x3E, n2, n3, b'N', b'E', // cmp word [CLASS_NAME+2],'NE'
-        0x75, 0x09, // jne end
-        0x80, 0x3E, n4, n5, 0x00, // cmp byte [CLASS_NAME+4],0
-        0x75, 0x02, // jne end
-        0xB0, 0x00, // mov al,0
-    ])
-    .exit_al();
-    // The window procedure, in the program: DefWindowProc's.
+        .push(0); // menu
+    push_word(code, instance);
+    code.push(0).push(0).call("USER", CREATE_WINDOW);
+    keep_ax(code, HWND);
+    class_at
+}
+
+/// A window procedure in the program that calls DefWindowProc: its offset.
+fn def_procedure(code: &mut Code) -> u16 {
     let proc = code.here();
     code.emit(&[
         0x55, 0x8B, 0xEC, // push bp; mov bp,sp
@@ -2244,25 +2235,297 @@ fn a_freed_librarys_class_with_a_window_stays() {
     ])
     .call("USER", DEF_WINDOW_PROC)
     .emit(&[0x5D, 0xCA, 0x0A, 0x00]); // pop bp; retf 10
-    let mine_name = code.here();
+    proc
+}
+
+/// A freed library takes the windows of its classes with it, as Windows 98
+/// SE does (fixtures/probe-win16-freed-library). Macromedia's MACROMIX.DLL
+/// leaves a hidden one: it stayed here, and its next message ran freed
+/// code. The program ends with 1 or 2 when RegisterClass or CreateWindow
+/// fails, 3 when the window is still there, else with 0.
+#[test]
+fn a_freed_librarys_window_goes_with_it() {
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    keep_ax(&mut code, LIB);
+    let (proc_at, name_at) = register_class(&mut code);
+    exit_if_zero(&mut code, 1);
+    let class_at = make_window(&mut code, LIB);
+    exit_if_zero(&mut code, 2);
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    push_word(&mut code, HWND);
+    code.call("USER", IS_WINDOW).emit(&[
+        0x85, 0xC0, // test ax,ax
+        0xB0, 0x00, // mov al,0
+        0x74, 0x02, // jz end
+        0xB0, 0x03, // mov al,3
+    ]);
+    code.exit_al();
+    let proc = def_procedure(&mut code);
+    let name = code.here();
     code.emit(b"MINE\0");
-    let other_name = code.here();
-    code.emit(b"OTHER\0");
-    let title = code.here();
-    code.emit(b"\0");
     let path = code.here();
     code.emit(b"C:\\LIB.DLL\0");
     code.patch(path_at, path);
-    code.patch(class_at, mine_name);
-    code.patch(title_at, title);
-    for ((proc_at, name_at), name) in [(mine, mine_name), (other, other_name)] {
-        code.patch(proc_at, proc);
-        code.patch(name_at, name);
-    }
-    let (exit, log) = run_with("kept_class", program(&code, CODE), |_, base| {
+    code.patch(class_at, name);
+    code.patch(proc_at, proc);
+    code.patch(name_at, name);
+    let (exit, log) = run_with("freed_window", program(&code, CODE), |_, base| {
         fs::write(base.join("LIB.DLL"), library("LIB")).unwrap();
     });
     assert_eq!(exit, 0, "{log}");
+}
+
+/// A window of the program's that a library subclassed gets DefWindowProc
+/// when the library is freed, as on Windows 98 SE
+/// (fixtures/probe-win16-freed-library): its messages ran freed code here.
+/// The program ends with 1 to 3 when RegisterClass, CreateWindow or
+/// GetProcAddress fails, 4 when the library's procedure doesn't answer 7
+/// before, else with the answer after: 0.
+#[test]
+fn a_window_a_freed_library_subclassed_gets_defwindowproc() {
+    const WM_USER: u16 = 0x0400;
+    let mut code = Code::new();
+    let [a, b] = INSTANCE.to_le_bytes();
+    code.emit(&[0x89, 0x3E, a, b]); // mov [INSTANCE],di
+    code.emit(&[0x89, 0x3E, LIB as u8, 0]); // mov [LIB],di
+    let (proc_at, name_at) = register_class(&mut code);
+    exit_if_zero(&mut code, 1);
+    let class_at = make_window(&mut code, INSTANCE);
+    exit_if_zero(&mut code, 2);
+    let path_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    keep_ax(&mut code, LIB);
+    push_word(&mut code, LIB);
+    code.push(0).push(1).call("KERNEL", GET_PROC_ADDRESS); // ordinal 1
+    code.emit(&[0x8B, 0xF2]); // mov si,dx
+    exit_if_zero(&mut code, 3);
+    code.emit(&[0x8B, 0xD8]); // mov bx,ax
+    push_word(&mut code, HWND);
+    code.push((-4i16) as u16) // GWL_WNDPROC
+        .emit(&[0x56, 0x53]) // push si; push bx
+        .call("USER", SET_WINDOW_LONG);
+    push_word(&mut code, HWND);
+    code.push(WM_USER)
+        .push(0)
+        .push(0) // lParam
+        .push(0)
+        .call("USER", SEND_MESSAGE);
+    code.emit(&[
+        0x3D, 0x07, 0x00, // cmp ax,7
+        0x74, 0x06, // je over the exit
+        0xB0, 0x04, 0xB4, 0x4C, 0xCD, 0x21, // mov al,4; exit
+    ]);
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    push_word(&mut code, HWND);
+    code.push(WM_USER)
+        .push(0)
+        .push(0) // lParam
+        .push(0)
+        .call("USER", SEND_MESSAGE)
+        .exit_al();
+    let proc = def_procedure(&mut code);
+    let name = code.here();
+    code.emit(b"MINE\0");
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    code.patch(path_at, path);
+    code.patch(class_at, name);
+    code.patch(proc_at, proc);
+    code.patch(name_at, name);
+    let (exit, log) = run_with("freed_subclass", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), subclassing_library()).unwrap();
+    });
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// A BUTTON that a library subclassed gets its own procedure back when the
+/// library is freed, and a window with the library's instance keeps that
+/// number, as on Windows 98 SE (fixtures/probe-win16-freed-library). The
+/// program ends with 1 or 2 when CreateWindow or GetProcAddress fails, 3
+/// when the procedure isn't the button's, 4 when the instance changed,
+/// else with 0.
+#[test]
+fn a_button_a_freed_library_subclassed_gets_its_procedure_back() {
+    const GWL_WNDPROC: u16 = (-4i16) as u16;
+    const GWW_HINSTANCE: u16 = (-6i16) as u16;
+    const GET_WINDOW_WORD: u16 = 133;
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    keep_ax(&mut code, LIB);
+    let class_at = make_window(&mut code, LIB);
+    exit_if_zero(&mut code, 1);
+    push_word(&mut code, LIB);
+    code.push(0).push(1).call("KERNEL", GET_PROC_ADDRESS); // ordinal 1
+    code.emit(&[0x8B, 0xF2]); // mov si,dx
+    exit_if_zero(&mut code, 2);
+    code.emit(&[0x8B, 0xD8]); // mov bx,ax
+    push_word(&mut code, HWND);
+    code.push(GWL_WNDPROC)
+        .emit(&[0x56, 0x53]) // push si; push bx
+        .call("USER", SET_WINDOW_LONG);
+    code.emit(&[0x8B, 0xF0, 0x8B, 0xFA]); // mov si,ax; mov di,dx: the old one
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    push_word(&mut code, HWND);
+    code.push(GWL_WNDPROC).call("USER", GET_WINDOW_LONG);
+    code.emit(&[
+        0x2B, 0xC6, 0x2B, 0xD7, 0x0B, 0xC2, // sub ax,si; sub dx,di; or ax,dx
+        0x74, 0x06, // jz over the exit
+        0xB0, 0x03, 0xB4, 0x4C, 0xCD, 0x21, // mov al,3; exit
+    ]);
+    push_word(&mut code, HWND);
+    code.push(GWW_HINSTANCE).call("USER", GET_WINDOW_WORD);
+    let [a, b] = LIB.to_le_bytes();
+    code.emit(&[
+        0x3B, 0x06, a, b, // cmp ax,[LIB]
+        0xB0, 0x00, // mov al,0
+        0x74, 0x02, // je end
+        0xB0, 0x04, // mov al,4
+    ]);
+    code.exit_al();
+    let name = code.here();
+    code.emit(b"BUTTON\0");
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    code.patch(path_at, path);
+    code.patch(class_at, name);
+    let (exit, log) = run_with("freed_button", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), subclassing_library()).unwrap();
+    });
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// The last FreeLibrary calls the library's WEP with 0, and one before it
+/// doesn't (fixtures/probe-win16-freed-library). The WEP ends the program
+/// with [HWND] and its argument: 40, or 0 when the first call runs it. The
+/// program ends with 1 when both calls return.
+#[test]
+fn the_last_free_library_calls_the_librarys_wep() {
+    let mut code = Code::new();
+    let mut paths = Vec::new();
+    for _ in 0..2 {
+        paths.push(code.here() + 2);
+        code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+        keep_ax(&mut code, LIB);
+    }
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    // The first call came back.
+    let [a, b] = HWND.to_le_bytes();
+    code.emit(&[0xC7, 0x06, a, b, 40, 0]); // mov word [HWND],40
+    push_word(&mut code, LIB);
+    code.call("KERNEL", FREE_LIBRARY);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    for at in paths {
+        code.patch(at, path);
+    }
+    let (exit, log) = run_with("freed_wep", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), library_with_wep()).unwrap();
+    });
+    assert_eq!(exit, 40, "{log}");
+}
+
+/// A WEP that calls FreeLibrary for its own library and then faults runs
+/// once for each load, and the program goes on
+/// (fixtures/probe-win16-freed-library, cases 35 and 42). The WEP adds 1 to
+/// [HWND]: 2 after two loads. The library has a data segment, so that its
+/// instance isn't its module's handle.
+#[test]
+fn a_wep_that_frees_its_library_and_faults_ends_alone() {
+    let [a, b] = HWND.to_le_bytes();
+    let [low, high] = LIB.to_le_bytes();
+    let mut lib = Code::new();
+    lib.emit(&[0xB8, 0x01, 0x00, 0xCB]); // mov ax,1; retf
+    let wep = lib.here();
+    lib.emit(&[0x36, 0xFF, 0x06, a, b]); // inc word ss:[HWND]
+    lib.emit(&[0x36, 0xFF, 0x36, low, high]); // push word ss:[LIB]
+    lib.call("KERNEL", FREE_LIBRARY);
+    lib.emit(&[0xB8, 0xF8, 0xFF, 0x8E, 0xC0]); // mov ax,FFF8h; mov es,ax
+    lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
+
+    let mut code = Code::new();
+    code.emit(&[0xC7, 0x06, a, b, 0, 0]); // mov word [HWND],0
+    let mut paths = Vec::new();
+    for _ in 0..2 {
+        paths.push(code.here() + 2);
+        code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+        keep_ax(&mut code, LIB);
+        push_word(&mut code, LIB);
+        code.call("KERNEL", FREE_LIBRARY);
+    }
+    code.emit(&[0xA0, a, b]).exit_al(); // mov al,[HWND]
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    for at in paths {
+        code.patch(at, path);
+    }
+    let (exit, log) = run_with("freed_wep_faults", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), win16::library("LIB", &lib, &[("WEP", wep)])).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+}
+
+/// LIB.DLL, whose WEP ends the program with its argument and the word at
+/// HWND in the program's data, which is its stack's segment too.
+fn library_with_wep() -> Vec<u8> {
+    let mut b = ne::Builder::new("LIB", ne::LIBMODULE);
+    let [low, high] = HWND.to_le_bytes();
+    let text = b.segment(ne::SegmentSpec {
+        data: vec![
+            0xB8, 0x01, 0x00, 0xCB, // mov ax,1; retf
+            0x8B, 0xDC, // mov bx,sp
+            0x36, 0x8A, 0x47, 0x04, // mov al,ss:[bx+4]
+            0x36, 0x02, 0x06, low, high, // add al,ss:[HWND]
+            0xB4, 0x4C, 0xCD, 0x21, // mov ah,4Ch; int 21h
+        ],
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    b.entry_point(text, 0);
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: text as u8,
+            offset: 4,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.export("WEP", 1, true);
+    b.build()
+}
+
+/// LIB.DLL, whose export 1 is a window procedure that answers 7.
+fn subclassing_library() -> Vec<u8> {
+    let mut b = ne::Builder::new("LIB", ne::LIBMODULE);
+    let text = b.segment(ne::SegmentSpec {
+        data: vec![
+            0xB8, 0x01, 0x00, 0xCB, // mov ax,1; retf
+            0xB8, 0x07, 0x00, 0x99, 0xCA, 0x0A, 0x00, // mov ax,7; cwd; retf 10
+        ],
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    b.entry_point(text, 0);
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: text as u8,
+            offset: 4,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.build()
 }
 
 /// USER's SendMessage, CallWindowProc and GetWindowLong.

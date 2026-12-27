@@ -58,6 +58,19 @@ impl Media {
         }
     }
 
+    /// Whether its pictures take a codec that the program installed.
+    pub fn needs_codec(&self) -> bool {
+        matches!(&self.video, Kind::Avi(v) if v.needs_codec())
+    }
+
+    /// The file's sound without its pictures, or None when it has none.
+    pub fn sound_only(&self) -> Option<Media> {
+        Some(Media {
+            audio: Some(self.audio.clone()?),
+            ..Media::default()
+        })
+    }
+
     /// The length in milliseconds: the video's, or the audio's without
     /// video.
     pub fn length_ms(&self) -> u32 {
@@ -360,6 +373,18 @@ impl Pictures {
     /// The frame `n` of `media` as rows of 24-bit pixels from the top,
     /// `stride` bytes each, in a DIB's order: blue, green, red.
     pub fn rows(&mut self, media: &Media, n: u32, stride: usize) -> Option<Vec<u8>> {
+        self.rows_for(media, n, stride, false)
+    }
+
+    /// `rows`, of a picture that goes to a YUV output if `yuv`: there an
+    /// Indeo 5 film's transparent pixels don't take their colour.
+    pub fn rows_for(
+        &mut self,
+        media: &Media,
+        n: u32,
+        stride: usize,
+        yuv: bool,
+    ) -> Option<Vec<u8>> {
         match &media.video {
             Kind::None => None,
             Kind::Mpeg(v) => {
@@ -372,8 +397,8 @@ impl Pictures {
                 p.frame(v, n).map(|f| mpeg::bgr_rows(f, stride))
             }
             Kind::Avi(v) => {
-                if !matches!(self, Pictures::Avi(_)) {
-                    *self = Pictures::Avi(avi::Pictures::default());
+                if !matches!(self, Pictures::Avi(p) if p.whole() == yuv) {
+                    *self = Pictures::Avi(avi::Pictures::new(yuv));
                 }
                 let Pictures::Avi(p) = self else {
                     return None;

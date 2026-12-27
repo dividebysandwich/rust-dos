@@ -294,6 +294,14 @@ impl Channel {
         Self { id, devices: [None, None], select: 0, nien: false, host_reset: false, pic_line: false }
     }
 
+    /// The DOS drive of the CD-ROM drive selected, if one is.
+    pub fn selected_cd(&self) -> Option<u8> {
+        match &self.devices[self.select as usize] {
+            Some(Device::Atapi(cd)) => Some(cd.drive),
+            _ => None,
+        }
+    }
+
     fn selected(&mut self) -> Option<&mut Device> {
         self.devices[self.select as usize].as_mut()
     }

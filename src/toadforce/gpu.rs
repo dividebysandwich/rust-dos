@@ -514,13 +514,22 @@ pub trait Host {
     fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool;
 
     /// Whether the host's copy has every pixel of `surface` as it is
-    /// now: it is ahead, or what card memory holds (by `pages`). The
-    /// screen then shows the surface from the copy, with nothing read
-    /// back. A host that can't show its copies has none.
-    fn shows(&mut self, surface: &Surface, pages: &Pages) -> bool {
-        let _ = (surface, pages);
+    /// now: it is ahead, or what card memory holds (by `pages`), or it
+    /// is made that from `memory`, card memory, now. The screen then
+    /// shows the surface from the copy, with nothing read back. A host
+    /// that can't show its copies has none.
+    fn shows(&mut self, surface: &Surface, memory: &[u8], pages: &Pages) -> bool {
+        let _ = (surface, memory, pages);
         false
     }
+
+    /// The size of the picture the card shows in a mode of its own from
+    /// now on, or None when it shows none. The host may draw surfaces
+    /// of that size with more pixels than the card has. Told again when
+    /// the host is attached and after a saved state was loaded. It has
+    /// no default, so a host that passes the calls on to another passes
+    /// this one on too.
+    fn screen(&mut self, size: Option<(u32, u32)>);
 
     /// The end of a run of the card's commands: hand the GPU what the
     /// host has queued for it since the last time, so it draws while
@@ -785,10 +794,12 @@ pub enum Decline {
     SrcAlphaSatDestination,
     /// The state's shader didn't compile.
     ProgramFailed,
+    /// A cube map with a border colour, which OpenGL ES never samples.
+    CubeBorder,
 }
 
 impl Decline {
-    pub const NAMES: [&str; 14] = [
+    pub const NAMES: [&str; 15] = [
         "serial state",
         "no host",
         "host broken",
@@ -803,6 +814,7 @@ impl Decline {
         "texture with two samplings",
         "SRCALPHASAT destination",
         "program failed",
+        "cube map with a border",
     ];
 
     /// The name the status counts it under.
@@ -1738,7 +1750,7 @@ impl Gpu {
     pub fn shows(&mut self, surface: &Surface, memory: &mut [u8]) -> bool {
         self.push(memory, &[]);
         let shows = match self.host.get_mut() {
-            Some(host) => host.shows(surface, &self.pages),
+            Some(host) => host.shows(surface, memory, &self.pages),
             None => false,
         };
         self.presents = shows;
@@ -1808,6 +1820,13 @@ impl Gpu {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The card shows a picture of `size` from now on (`Host::screen`).
+    pub fn screen(&mut self, size: Option<(u32, u32)>) {
+        if let Some(host) = self.host.get_mut() {
+            host.screen(size);
         }
     }
 

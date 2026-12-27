@@ -1,0 +1,251 @@
+MENU, LoadMenu alone: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0803, text 0 ""
+  item 2: id 103, state 0803, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0004, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 1
+  measure 104 state 0: 1
+  measure popup 4 state 0: 1
+  measure 110 state 0: 1
+  draw 101 state 0: 1
+  draw 104 state 6: 1
+  draw popup 4 state 0: 1
+  draw 110 state 0: 1
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 1
+  draw 106 state 0: 1
+MENU, LoadMenuIndirect: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0803, text 0 ""
+  item 2: id 103, state 0803, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0004, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 1
+  measure 104 state 0: 1
+  measure popup 4 state 0: 1
+  measure 110 state 0: 1
+  draw 101 state 0: 1
+  draw 104 state 6: 1
+  draw popup 4 state 0: 1
+  draw 110 state 0: 1
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 1
+  draw 106 state 0: 1
+MENU, LoadMenu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0803, text 0 ""
+  item 2: id 103, state 0803, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0004, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 1
+  measure 104 state 0: 1
+  measure popup 4 state 0: 1
+  measure 110 state 0: 1
+  draw 101 state 0: 1
+  draw 104 state 6: 1
+  draw popup 4 state 0: 1
+  draw 110 state 0: 1
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 1
+  draw 106 state 0: 1
+MENU, the class's menu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0803, text 0 ""
+  item 2: id 103, state 0803, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0004, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 1
+  measure 104 state 0: 1
+  measure popup 4 state 0: 1
+  measure 110 state 0: 1
+  draw 101 state 0: 1
+  draw 104 state 6: 1
+  draw popup 4 state 0: 1
+  draw 110 state 0: 1
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 1
+  draw 106 state 0: 1
+MENU, the dialog's menu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0803, text 0 ""
+  item 2: id 103, state 0803, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0004, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 1
+  measure 104 state 0: 1
+  measure popup 4 state 0: 1
+  measure 110 state 0: 1
+  draw 101 state 0: 1
+  draw 104 state 6: 1
+  draw popup 4 state 0: 1
+  draw 110 state 0: 1
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 1
+  draw 106 state 0: 1
+MENUEX, LoadMenu alone: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0900, text 0 ""
+  item 2: id 103, state 0900, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0804, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 0
+  measure 104 state 0: 0
+  measure 105 state 0: 0
+  measure 110 state 0: 0
+  draw 101 state 0: 0
+  draw 102 state 0: 0
+  draw 103 state 0: 0
+  draw 104 state 6: 0
+  draw 105 state 0: 0
+  draw 110 state 0: 0
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 0
+  draw 106 state 0: 0
+MENUEX, LoadMenuIndirect: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0900, text 0 ""
+  item 2: id 103, state 0900, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0804, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 0
+  measure 104 state 0: 0
+  measure 105 state 0: 0
+  measure 110 state 0: 0
+  draw 101 state 0: 0
+  draw 102 state 0: 0
+  draw 103 state 0: 0
+  draw 104 state 6: 0
+  draw 105 state 0: 0
+  draw 110 state 0: 0
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 0
+  draw 106 state 0: 0
+MENUEX, LoadMenu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0900, text 0 ""
+  item 2: id 103, state 0900, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0804, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 0
+  measure 104 state 0: 0
+  measure 105 state 0: 0
+  measure 110 state 0: 0
+  draw 101 state 0: 0
+  draw 102 state 0: 0
+  draw 103 state 0: 0
+  draw 104 state 6: 0
+  draw 105 state 0: 0
+  draw 110 state 0: 0
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 0
+  draw 106 state 0: 0
+MENUEX, the class's menu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0900, text 0 ""
+  item 2: id 103, state 0900, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0804, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 0
+  measure 104 state 0: 0
+  measure 105 state 0: 0
+  measure 110 state 0: 0
+  draw 101 state 0: 0
+  draw 102 state 0: 0
+  draw 103 state 0: 0
+  draw 104 state 6: 0
+  draw 105 state 0: 0
+  draw 110 state 0: 0
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 0
+  draw 106 state 0: 0
+MENUEX, the dialog's menu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0900, text 0 ""
+  item 2: id 103, state 0900, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 0804, text 0 ""
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: 0
+  measure 104 state 0: 0
+  measure 105 state 0: 0
+  measure 110 state 0: 0
+  draw 101 state 0: 0
+  draw 102 state 0: 0
+  draw 103 state 0: 0
+  draw 104 state 6: 0
+  draw 105 state 0: 0
+  draw 110 state 0: 0
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: 0
+  draw 106 state 0: 0
+done

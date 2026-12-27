@@ -208,6 +208,11 @@ const MIN_PLACED: u32 = 0x1000;
 /// its account (`State::join_owner`).
 pub const SHARES_INPUT: u32 = 0x4000;
 
+/// Its WM_NCCREATE hasn't returned, so it isn't in its parent's list yet
+/// and nothing of it is drawn (`paint::in_tree`), unless SetWindowPos put
+/// it on the screen (`shown_while_created`).
+pub const CREATING: u32 = 0x8000;
+
 /// A window.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
@@ -262,6 +267,31 @@ pub struct Window {
     /// The popup of it that was active last.
     pub last_popup: u32,
     pub help_id: u32,
+    pub bar: BarRoom,
+}
+
+/// How high the menu bar was when WM_NCCALCSIZE last made room for it, 0
+/// before the first time. The menu can have other items since, or be
+/// another window's too.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BarRoom(pub i32);
+
+/// The W32 section version whose states keep `BarRoom`. In an older one
+/// every bar has one row.
+pub const BAR_ROOM_SAVED: u16 = 255;
+
+impl crate::savestate::State for BarRoom {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        self.0 = 0;
+        if r.version().is_none_or(|v| v >= BAR_ROOM_SAVED) {
+            self.0.load(r)?;
+        }
+        Ok(())
+    }
 }
 
 /// WM_NCCALCSIZE's and AdjustWindowRectEx's frame: whether the style has
@@ -367,8 +397,10 @@ pub fn has_bar_room(state: &State, hwnd: u32) -> bool {
 }
 
 /// The client area for the window rectangle `r`: what DefWindowProcA's
-/// WM_NCCALCSIZE makes.
-pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
+/// WM_NCCALCSIZE makes. It lays the menu bar out for the width of `r`.
+pub fn client_for(cpu: &mut Cpu, hwnd: u32, r: Rect) -> Rect {
+    let menu = super::menu::fit_bar(cpu, hwnd, r.width());
+    let state = user(cpu);
     let Some(w) = state.window(hwnd) else {
         return r;
     };
@@ -377,7 +409,6 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
     if super::class::is_class(state, hwnd, "#32768") {
         return r;
     }
-    let menu = super::menu::shows_bar(state, hwnd);
     let outer = adjust(Rect::default(), style, ex, false);
     let mut c = Rect::new(
         r.left - outer.left,
@@ -385,9 +416,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
         r.right - outer.right,
         r.bottom - outer.bottom,
     );
-    if menu {
-        c.top += m(15);
-    }
+    c.top += menu;
     if style & WS_VSCROLL != 0 {
         c.right -= m(2);
     }
@@ -1100,6 +1129,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         tid: current_tid(cpu),
         pid,
         icon_pos: (-1, -1),
+        flags: CREATING,
         ..Window::default()
     };
     let state = user(cpu);
@@ -1325,7 +1355,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 link(state, hwnd, after);
                 if let Some(w) = state.window_mut(hwnd) {
-                    w.flags |= LINKED;
+                    w.flags = w.flags & !CREATING | LINKED;
                 }
                 super::paint::tree_changed(cpu);
                 // WM_NCCALCSIZE without wParam has the rectangle on the
@@ -1585,6 +1615,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
     super::message::kill_window_timers(cpu, hwnd);
     super::track::window_destroyed(user(cpu), hwnd);
     crate::win32::opengl32::wgl::window_destroyed(cpu, hwnd);
+    crate::win32::comctl32::window_gone(cpu, hwnd);
     let state = user(cpu);
     let Some(slot) = super::slot(hwnd) else {
         return;
@@ -1661,6 +1692,9 @@ const D_LIST: usize = 3;
 /// The window activated next, while the palette is to go, before the
 /// list is there.
 const D_NEXT: usize = 3;
+/// Whether the window was the first one active (`input::first_active`),
+/// before the list is there.
+const D_FIRST: usize = 4;
 
 /// DestroyWindow(hwnd).
 pub fn destroy_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1797,6 +1831,10 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the owner of a popup hidden so and destroyed is active.
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
+                    let how = super::input::DESTROYED;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
+                    t.set(D_FIRST, first as u32);
+                    t.step = 11;
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
@@ -1810,9 +1848,20 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             10 => {
-                t.step = 9;
+                t.step = 11;
                 let args = [t.var(D_NEXT), hwnd];
-                return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 9);
+                return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 11);
+            }
+            11 => {
+                // The capture ends as it does when the window hides
+                // (ShowWindow's step 8).
+                t.step = 9;
+                let queue = super::input::current_queue(cpu);
+                let first = t.var(D_FIRST) != 0;
+                let state = user(cpu);
+                if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, 9);
+                }
             }
             9 => {
                 if !user(cpu).is_window(hwnd) {
@@ -1884,8 +1933,8 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// The focus leaves windows that are going: no WM_KILLFOCUS, as on
-/// Windows.
+/// The focus and the capture leave windows that are going: no
+/// WM_KILLFOCUS or WM_CAPTURECHANGED, as on Windows.
 fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     let state = user(cpu);
     for a in &mut state.input.queues {
@@ -1895,6 +1944,11 @@ fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     }
     if list.contains(&state.input.capture) {
         state.input.capture = 0;
+        // The move that hiding the window brought went to the capture
+        // window and goes with it. The window under the cursor gets one
+        // now, as on Windows 98 SE (fixtures/probe-capture-hidden,
+        // "DestroyWindow").
+        super::input::window_moved(cpu, list[0], list[0], true);
     }
 }
 
@@ -1942,8 +1996,8 @@ const S_PALETTE: usize = 9;
 /// windows are then to show again.
 const S_OWNED: usize = 10;
 /// What the focus does: 1, a window minimized loses it if it is in it;
-/// 2, the active window restored from minimized takes it if no window
-/// has it.
+/// 2, a top-level window restored from minimized takes it, and gets
+/// WM_ACTIVATE.
 const S_FOCUS: usize = 11;
 /// Whether SW_MINIMIZE minimizes the foreground window, which then
 /// gives the activation to another window (step 4).
@@ -1954,6 +2008,10 @@ const S_UNFOCUSED: usize = 13;
 /// The window that SW_MINIMIZE's ActivateOtherWindow activates (step
 /// 4), or 0, which RestoreDefaultPalette is given.
 const S_ACTIVATED: usize = 14;
+/// Whether the active window that hides was the first one active
+/// (`input::first_active`), or the window that SW_MINIMIZE minimized is
+/// another thread's and leaves the front, for step 8.
+const S_CANCEL: usize = 15;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -2098,7 +2156,6 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 let (style, rect) = (w.style, w.rect);
                 let child = is_child_style(style);
-                let active = state.is_active(hwnd);
                 let mut swp = 0;
                 let mut new = rect;
                 let mut show = true;
@@ -2112,7 +2169,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         show = false;
                         swp |= SWP_HIDEWINDOW | SWP_NOSIZE | SWP_NOMOVE;
-                        if !active {
+                        // Only the caller's own active window hides as an
+                        // active one. Another thread's isn't raised either
+                        // (fixtures/probe-show-other-thread, 17 and 18).
+                        if super::input::active(cpu) != hwnd {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                     }
@@ -2293,12 +2353,40 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             2 => {
                 // The active window hidden: another is activated, after
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
-                if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
-                    t.step = 6;
+                // Another thread's window stays the active one, hidden
+                // (fixtures/probe-show-other-thread).
+                if cmd == SW_HIDE && super::input::active(cpu) == hwnd {
+                    t.step = 8;
+                    let how = super::input::HIDDEN;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
+                    t.set(S_CANCEL, first as u32);
                     let args = [hwnd, super::input::HIDDEN];
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 6);
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                 }
                 t.step = 6;
+            }
+            8 => {
+                // When the program loses the foreground so, its window
+                // that has the capture gets WM_CANCELMODE, whose
+                // DefWindowProc answer releases it. A window hidden
+                // otherwise keeps it (fixtures/probe-capture-hidden).
+                // A queue that lost the foreground has no active window
+                // by now (DeactivateQueue). Another thread's window gets it
+                // from its own thread, just before that hears that it
+                // isn't active any more (fixtures/probe-show-other-thread,
+                // 41).
+                t.step = if cmd == SW_HIDE { 6 } else { 4 };
+                let state = user(cpu);
+                let queue = state.window_queue(hwnd);
+                let first = t.var(S_CANCEL) != 0;
+                if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    let of = state.window_queue(capture);
+                    if of != super::input::current_queue(cpu) {
+                        let args = [capture, WM_CANCELMODE, 0, 0];
+                        return Next::call(address_of(cpu, "SendNotifyMessageA"), &args, t.step);
+                    }
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, t.step);
+                }
             }
             6 => {
                 if cmd == SW_HIDE {
@@ -2314,23 +2402,36 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     return Next::Done(was as u32);
                 }
-                // A window minimized loses the focus if it is in it, and
-                // the active window restored from minimized takes it, as
-                // on Windows 98 SE (fixtures/probe-savebits-static).
+                // A window minimized loses the focus if it is in it, as on
+                // Windows 98 SE (fixtures/probe-savebits-static). Another
+                // thread's keeps it (fixtures/probe-show-other-thread).
                 let focus_rule = t.var(S_FOCUS);
-                if focus_rule != 0 {
-                    t.set(S_FOCUS, 0);
+                // The windows it owns show before it takes the focus
+                // (fixtures/probe-ddraw-deactivate, 95 to 103).
+                if focus_rule == 2 && t.var(S_OWNED) != 0 {
+                    t.set(S_OWNED, 0);
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 6);
+                }
+                t.set(S_FOCUS, 0);
+                if focus_rule == 1 {
                     let focus = super::input::focus(cpu);
                     let state = user(cpu);
-                    let inside = focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
-                    if focus_rule == 1 && inside {
-                        t.step = 6;
+                    if focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus)) {
                         return Next::call(address_of(cpu, "SetFocus"), &[0], 6);
                     }
-                    if focus_rule == 2 && focus == 0 && state.is_active(hwnd) {
-                        t.step = 6;
-                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 6);
+                }
+                // One restored from minimized takes it, which activates it
+                // in its queue. That only works in the caller's own queue,
+                // so another thread's window gets the focus from its
+                // DefWindowProc, as it answers the WM_ACTIVATE that every
+                // top-level window restored so is sent.
+                if focus_rule == 2 {
+                    t.step = 9;
+                    let queue = super::input::current_queue(cpu);
+                    if user(cpu).window_queue(hwnd) == queue {
+                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 9);
                     }
+                    continue;
                 }
                 let state = user(cpu);
                 let Some(w) = state.window_mut(hwnd) else {
@@ -2349,6 +2450,12 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return send(cpu, hwnd, WM_SIZE, wp, size, 3);
                 }
                 t.step = 4;
+            }
+            9 => {
+                t.step = 6;
+                if user(cpu).is_window(hwnd) {
+                    return send(cpu, hwnd, WM_ACTIVATE, super::input::WA_ACTIVE, 0, 6);
+                }
             }
             3 => {
                 let client = user(cpu).window(hwnd).map(|w| w.client).unwrap_or_default();
@@ -2374,10 +2481,15 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // The window ActivateOtherWindow picks. One of
                         // another thread is activated by that thread
                         // later, so the foreground window isn't it yet.
-                        let next = super::input::other_window(cpu, hwnd, super::input::HIDDEN);
+                        let next = super::input::other_window(cpu, hwnd, super::input::MINIMIZED);
                         t.set(S_ACTIVATED, next);
-                        let args = [hwnd, super::input::HIDDEN];
-                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 4);
+                        let state = user(cpu);
+                        let leaves = state.foreground_window() == hwnd
+                            && state.window_queue(next) != state.window_queue(hwnd);
+                        let theirs = super::input::active(cpu) != hwnd;
+                        t.set(S_CANCEL, (leaves && theirs) as u32);
+                        let args = [hwnd, super::input::MINIMIZED];
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                     }
                 }
                 // A window with a palette was minimized. Windows 98 passes
@@ -2739,6 +2851,17 @@ fn zorder_unchanged(state: &State, hwnd: u32, after: u32, flags: u32) -> bool {
     }
 }
 
+/// Whether SetWindowPos with `flags` puts the window `w` on the screen
+/// though its WM_NCCREATE hasn't returned (`CREATING`). On Windows 98 SE a
+/// visible child gets its clip region then, and is painted later
+/// (fixtures/probe-window-creating). A window that ShowWindow shows there
+/// hangs that Windows, and SWP_SHOWWINDOW isn't measured. Here such a
+/// window is drawn from then on, as nothing would paint it once it is made.
+fn shown_while_created(w: &Window, flags: u32) -> bool {
+    w.flags & CREATING != 0
+        && (flags & SWP_SHOWWINDOW != 0 || is_child_style(w.style) && w.style & WS_VISIBLE != 0)
+}
+
 /// SetWindowPos's steps.
 pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     let hwnd = t.var(P_HWND);
@@ -2837,6 +2960,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_WINDOWPOSCHANGING wrote there, as a frame change with
                 // both leaves the client area unpainted.
                 let mut flags = p[6] & !(SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE);
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && shown_while_created(w, flags)
+                {
+                    w.flags &= !CREATING;
+                }
                 let after = p[1];
                 let new = rect_var(t, P_WAS_VISIBLE + 1);
                 let client = rect_var(t, P_WAS_VISIBLE + 5);
@@ -2999,20 +3127,17 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     }
                 }
                 if flags & SWP_HIDEWINDOW != 0 {
-                    let state = user(cpu);
-                    if state.input.capture == hwnd || state.is_descendant(hwnd, state.input.capture)
-                    {
-                        state.input.capture = 0;
-                    }
+                    super::input::hidden_in_front(user(cpu), hwnd);
                 }
                 // The window under the cursor gets a move if the window
                 // moved, resized, showed or hid (`input::window_moved`
                 // says which changes count). After paint::moved, which
                 // puts the desktop on the screen as a program's first
                 // window shows (`under` is 0 then, as nothing was under
-                // the cursor), and after a hidden window lost the
-                // capture, so the move goes to the window under the
-                // cursor and not to the one hidden.
+                // the cursor). A window hidden keeps the capture, and gets
+                // the move and the button's release that follow: Dare to
+                // Dream's buttons are pictures that hide themselves as
+                // they are pressed (fixtures/probe-capture-hidden).
                 // Its place counts as changed if its place on the screen
                 // or its client area's did, not because the flags asked
                 // for a move: a WM_WINDOWPOSCHANGING that keeps the window
@@ -3036,6 +3161,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // when the process received the last key (the hidden
                 // parent of fixtures/probe-ddraw-launcher).
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
+                if showing_active {
+                    super::input::shown_in_front_again(user(cpu), hwnd);
+                }
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     // A second thread of the program in front activates an
                     // unowned window it shows behind it once it has ended
@@ -3044,6 +3172,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     // or a raise of a window already shown, which the probe
                     // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
+                    // A show or a raise, whose SWP_SHOWWINDOW is gone here if
+                    // the window showed already. The probe has a raise to the
+                    // top with that flag, and no move, new frame or raise
+                    // without it (fixtures/probe-second-window).
+                    let in_place = flags & (SWP_NOMOVE | SWP_NOSIZE) == SWP_NOMOVE | SWP_NOSIZE;
+                    if shown || now_visible && in_place {
+                        super::input::showing_in_front(cpu, hwnd);
+                    }
                     let call = if shown && super::input::shown_behind(cpu, hwnd) {
                         "SetActiveWindow"
                     } else {
@@ -5025,12 +5161,33 @@ crate::state_fields!(Window {
     region,
     control,
     last_popup,
-    help_id
+    help_id,
+    bar
 });
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SetWindowPos in WM_NCCREATE gives a visible child its clip region,
+    /// and a visible top-level window none (Windows 98 SE,
+    /// fixtures/probe-window-creating). A child left without one was never
+    /// painted.
+    #[test]
+    fn set_window_pos_shows_a_visible_child_that_is_being_created() {
+        let window = |style: u32, flags: u32| Window {
+            style,
+            flags,
+            ..Window::default()
+        };
+        let child = window(WS_CHILD | WS_VISIBLE, CREATING);
+        assert!(shown_while_created(&child, SWP_FRAMECHANGED));
+        assert!(!shown_while_created(&window(WS_CHILD, CREATING), SWP_FRAMECHANGED));
+        assert!(shown_while_created(&window(WS_CHILD, CREATING), SWP_SHOWWINDOW));
+        let top = window(WS_CAPTION | WS_VISIBLE, CREATING);
+        assert!(!shown_while_created(&top, SWP_FRAMECHANGED));
+        assert!(!shown_while_created(&window(child.style, LINKED), SWP_FRAMECHANGED));
+    }
 
     /// A child that answers WM_NCHITTEST with HTTRANSPARENT passes the
     /// click on to its parent when no sibling below it is at the point,
@@ -5110,7 +5267,7 @@ mod tests {
             (-4, -4),
             "the maximized place"
         );
-        let c = client_for(user(&mut cpu), hwnd, Rect::new(-4, -4, 644, 484));
+        let c = client_for(&mut cpu, hwnd, Rect::new(-4, -4, 644, 484));
         assert_eq!((c.left, c.top, c.width(), c.height()), (0, 38, 640, 442));
     }
 
@@ -5134,7 +5291,7 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
-        let client = client_for(user(&mut cpu), hwnd, r);
+        let client = client_for(&mut cpu, hwnd, r);
         assert_eq!(client, r);
         user(&mut cpu).window_mut(hwnd).expect("the window").client = client;
         let hit = super::super::input::hit_test(user(&mut cpu), hwnd, 0, 0);

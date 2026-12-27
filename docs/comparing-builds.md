@@ -163,6 +163,9 @@ why.
   draws differently. For such a program,
   `voodoo_readback=exact` gives a Voodoo card's reads the software
   rasterizer's pixels, which costs its drawing.
+- **What differs in every run's saved states:** the last section, `OWNS`,
+  has a code that only the run that saved the state can make
+  (`savestate/owners.rs`). Compare two runs' states without that section.
 - **What asks for a picture costs a read-back:** a screenshot, the
   screen stream, `/api/frame/hash`, and a `wait_frame` for as long as
   it waits. All of them show OpenGL's picture. A frame hash is of the
@@ -175,11 +178,11 @@ why.
   and a stop, a picture, a frame hash or a saved state can change which
   rows those are. So give both runs the same stops, with the same
   requests at each, and leave `rewind` off, since it saves states by the
-  host's clock. On a host that draws a ToadForce's 16-bit targets in 8
-  bits a channel (`packed_565` is false), a picture read back can change
-  what is blended after it. The settings window, the performance overlay
-  and a recording have a Banshee's or Voodoo3's 3D drawn in software for
-  as long as they are there, as in play.
+  host's clock. OpenGL keeps a ToadForce's 16-bit targets in 8 bits a
+  channel, so a picture read back can change what is blended after it.
+  The settings window, the performance overlay and a recording have a
+  Banshee's or Voodoo3's 3D drawn in software for as long as they are
+  there, as in play.
 - **Runs from a state:** a loaded state has the card's pixels at the
   card's resolution, and no rows count as read. Such a run can differ
   from the one that saved the state, so start both runs from a state, or

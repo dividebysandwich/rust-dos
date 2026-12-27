@@ -54,10 +54,12 @@ mod counted {
 
     // One slice of a loop of x87 products and sums (a 3D program's
     // transform) on the recompiler, under the control words of 24 bits
-    // and of 53 bits, both rounding to nearest.
+    // and of 53 bits, rounding to nearest and chopping.
     #[library_benchmark]
     #[bench::precision_24(guest::running_x87("icount_x87_24", 0x007F))]
     #[bench::precision_53(guest::running_x87("icount_x87_53", 0x027F))]
+    #[bench::precision_24_chop(guest::running_x87("icount_x87_24_chop", 0x0C7F))]
+    #[bench::precision_53_chop(guest::running_x87("icount_x87_53_chop", 0x0E7F))]
     fn x87_slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
         guest::slice(&mut cpu);
         cpu
@@ -344,7 +346,20 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit);
+    // 400 `dynamic_cast`s to the eighth of a class's twelve bases, as
+    // Star Wars: Force Commander casts its material at nearly every draw
+    // (`msvcrt::cxx::rt_dynamic_cast`).
+    #[library_benchmark]
+    #[bench::bases_12(rust_dos::win32::cast_bench(scratch("icount_dynamic_cast")))]
+    fn dynamic_cast(mut b: rust_dos::win32::CastBench) -> rust_dos::win32::CastBench {
+        assert_eq!(
+            black_box(rust_dos::win32::cast_bench_run(&mut b)),
+            400
+        );
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
 }
 
 #[cfg(target_os = "linux")]

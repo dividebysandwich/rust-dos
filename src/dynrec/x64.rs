@@ -29,7 +29,6 @@ type Asm = VecAssembler<X64Relocation>;
 
 const ICOUNT: i32 = layout::ICOUNT as i32;
 const DEADLINE: i32 = layout::DEADLINE as i32;
-const EXECUTED: i32 = layout::EXECUTED as i32;
 const EIP: i32 = layout::EIP as i32;
 const FLAGS: i32 = layout::FLAGS as i32;
 const CR0: i32 = layout::CR0 as i32;
@@ -1666,6 +1665,9 @@ struct Gen<'a> {
     record_now: bool,
     lazy_start: Vec<bool>,
     lazy_end: Vec<bool>,
+    /// Per instruction, whether the code may leave the block before it to
+    /// have its pages looked up (`BlockData::next_page_exits`).
+    next_page_exits: Vec<bool>,
     join: Vec<Option<DynamicLabel>>,
     /// What the code is translated for.
     env: super::Env,
@@ -1709,6 +1711,20 @@ pub struct Code {
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+    /// (The ARM64 code's `BlockData::sum_at`.)
+    pub sum: Option<[usize; 2]>,
+}
+
+/// The code memory is one piece, and all of a block's code is hot.
+pub const PIECE: usize = usize::MAX;
+
+impl Code {
+    /// The bytes of the hot and the cold code (see `a64::Code::parts`).
+    pub fn parts(&self) -> (usize, usize) {
+        (self.bytes.len(), 0)
+    }
+
+    pub fn place(&mut self, _delta: usize) {}
 }
 
 /// Translate a block: each instruction's operations (`items[ix]`), or a
@@ -1719,8 +1735,8 @@ pub struct Code {
 /// that its bytes' chunks haven't been written since it was translated
 /// (or if they have, that its bytes are still the same). Before each
 /// handler call the instruction count is brought up to date, as devices
-/// read the time from it; the count of executed instructions is only
-/// brought up to date where the code returns.
+/// read the time from it; the count of executed instructions is worked out
+/// from it (`JitCtx::executed`).
 /// Blocks go on into the last 15 bytes of their page (see
 /// `BlockData::in_tail`), with paging checking the TLB holds their page and
 /// the next one, and their last instruction may run on into that
@@ -1734,6 +1750,8 @@ pub const SEGMENTS: bool = true;
 pub const FPU: bool = true;
 /// And those of MMX and SSE instructions.
 pub const SIMD: bool = true;
+/// Its blocks run with any stack top of the FPU (`BlockData::fpu_top`).
+pub const KNOWN_TOP: bool = false;
 
 /// Point the link jump at `site` (`Code::sites`) at `to`.
 pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *const u8) {
@@ -1747,7 +1765,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let (tail, deadline, revalidate, body) =
         (ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label());
     let (limit, fail_tail) = (ops.new_dynamic_label(), ops.new_dynamic_label());
-    let plan = super::flags::plan(items, &data.targets());
+    let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
+    let plan = super::flags::plan(items, &data.targets(), &next_page_exits);
     let mut g = Gen {
         ops,
         data,
@@ -1779,6 +1798,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         record_now: false,
         lazy_start: plan.lazy_start,
         lazy_end: plan.lazy_end,
+        next_page_exits,
         join: vec![None; n],
         env,
         // Blocks start with the flags in EBP, from the trampoline or the
@@ -1949,10 +1969,16 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag, sum: None }
 }
 
 impl Gen<'_> {
+    /// Every EIP is in CS's limit while the block runs: only its last
+    /// instruction can load CS.
+    fn cs_4g(&self) -> bool {
+        self.env.bits & super::ENV_CS_4G != 0
+    }
+
     fn prologue(&mut self) {
         let data = self.data;
         let n = data.count() as i32;
@@ -1975,8 +2001,16 @@ impl Gen<'_> {
             ; add rax, n
             ; cmp rax, QWORD [rbx + DEADLINE]
             ; ja =>deadline
-            ; cmp DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)], data.limit_need as i32
-            ; jb =>limit
+        );
+        if !self.cs_4g() {
+            dynasm!(self.ops
+                ; .arch x64
+                ; cmp DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)], data.limit_need as i32
+                ; jb =>limit
+            );
+        }
+        dynasm!(self.ops
+            ; .arch x64
             ; mov rdx, QWORD data_ptr
             ; mov rcx, QWORD [r12 + CTX_PAGE_GEN]
             ; mov eax, DWORD [rcx + (data.chunk_first * 4) as i32]
@@ -2054,9 +2088,8 @@ impl Gen<'_> {
     fn check_next_page(&mut self) {
         let data = self.data;
         let paging = self.env.bits & super::ENV_PAGING != 0;
-        let crosses = data.crosses(self.ix);
-        let written = crosses && data.writes[..self.ix].contains(&true);
-        if !data.in_tail(self.ix) || !paging && !written {
+        let (crosses, written) = (data.crosses(self.ix), data.next_written(self.ix));
+        if !self.next_page_exits[self.ix] {
             return;
         }
         let at = self.fault_exit(EXIT_NEXT_PAGE);
@@ -2113,13 +2146,14 @@ impl Gen<'_> {
     fn fallback(&mut self, ix: i32) {
         let data_ptr = self.data_ptr;
         let fail = self.fail();
+        let (func, what) = fallback_of(self.data, ix as usize);
         dynasm!(self.ops
             ; .arch x64
             ; mov rdi, rbx
             ; mov rsi, r12
             ; mov rdx, QWORD data_ptr
-            ; mov ecx, ix
-            ; call QWORD [r12 + CTX_FALLBACK]
+            ; mov ecx, what as i32
+            ; call QWORD [r12 + func]
             ; test eax, eax
             ; jnz =>fail
         );
@@ -2137,10 +2171,18 @@ impl Gen<'_> {
             ; mov eax, (EXIT_DEADLINE | EXIT_FLAGS) as i32
             ; mov rdx, QWORD data_ptr
             ; jmp QWORD [r12 + CTX_EXIT]
-            ; =>limit
-            ; mov eax, (EXIT_LIMIT | EXIT_FLAGS) as i32
-            ; mov rdx, QWORD data_ptr
-            ; jmp QWORD [r12 + CTX_EXIT]
+        );
+        if !self.cs_4g() {
+            dynasm!(self.ops
+                ; .arch x64
+                ; =>limit
+                ; mov eax, (EXIT_LIMIT | EXIT_FLAGS) as i32
+                ; mov rdx, QWORD data_ptr
+                ; jmp QWORD [r12 + CTX_EXIT]
+            );
+        }
+        dynasm!(self.ops
+            ; .arch x64
             ; =>revalidate
             ; mov rdi, rbx
             ; mov rsi, r12
@@ -3069,6 +3111,7 @@ impl Gen<'_> {
             Uop::Unspill { t, slot } => {
                 dynasm!(self.ops ; .arch x64 ; mov Rd(r(t)), DWORD [r12 + CTX_SCRATCH + slot as i32 * 4]);
             }
+            Uop::CheckLimit { .. } if self.cs_4g() => {}
             Uop::CheckLimit { src } => {
                 self.value_eax(src);
                 let gp = self.fault_exit(EXIT_GP0);
@@ -3388,12 +3431,16 @@ impl Gen<'_> {
                     ; cvtss2sd xmm3, xmm2
                     ; cmp ecx, 0x800
                     ; je >single_up
-                    ; cmp ecx, 0x400
-                    ; je >single_down
-                    // Toward zero: down from a positive single, up from a
-                    // negative one.
-                    ; test Rd(r(t)), Rd(r(t))
-                    ; js >single_up
+                    ; jb >single_down
+                    // Toward zero: one less where the single is further
+                    // from zero than the value. Both have one sign, so
+                    // their bits compare as their sizes do. (A quiet NaN's
+                    // single has no more of its payload.)
+                    ; movq rax, Rx(x.0)
+                    ; movq rcx, xmm3
+                    ; cmp rax, rcx
+                    ; sbb Rd(r(t)), 0
+                    ; jmp >single_done
                     ; single_down:
                     // The nearest single above the value (not a NaN): the
                     // next one down.
@@ -4365,22 +4412,25 @@ impl Gen<'_> {
 
     /// `Uop::FAddSt` (`value` None) and `Uop::FAddValue` (the double in X
     /// and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8 for the
-    /// value. Where the control word rounds to nearest at 24 or 53 bits as
-    /// it did when the block was translated (`Env::fpu_control`), the code
-    /// has the trampoline's sum (`narrow_addsub`) inline for its common
-    /// case: both operands registers that aren't empty and whose doubles
-    /// are their values (stale), or the value, and a sum that is 0 or a
-    /// normal double, rounded at 24 bits where that keeps it normal. It
+    /// value. Where the control word rounds to nearest or chops at 24 or 53
+    /// bits as it did when the block was translated (`Env::fpu_control`),
+    /// the code has the trampoline's sum (`narrow_addsub`) inline for its
+    /// common case: both operands registers that aren't empty and whose
+    /// doubles are their values (stale), or the value, and a sum that is 0
+    /// or a normal double, rounded at 24 bits where that keeps it normal. It
     /// computes what the routine computes for that case, step for step,
     /// and calls the routine (`fpu_sum_call`, after the block's code) for
     /// anything else, before it has changed anything: the control word is
     /// checked on every sum, so a block runs right under any control word.
     fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(X, u32)>) {
         let cw = self.env.fpu_control;
-        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0).
-        let p24 = match cw >> 8 & 0xF {
-            0 => true,
-            2 => false,
+        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
+        // toward zero (0xC).
+        let (p24, chop) = match cw >> 8 & 0xF {
+            0 => (true, false),
+            2 => (false, false),
+            0xC => (true, true),
+            0xE => (false, true),
             _ => return self.fpu_sum_call(regs, sub, value),
         };
         let [a, b, dst] = regs;
@@ -4419,17 +4469,30 @@ impl Gen<'_> {
         }
         // The routine adds b with its sign turned for a difference, which
         // is the same IEEE operation, signs of zeros included.
+        if chop {
+            // The operands stay in XMM2 and XMM3, for `chop_sum`.
+            if b == 8 {
+                dynasm!(self.ops ; .arch x64 ; movapd xmm3, Rx(x));
+            } else {
+                dynasm!(self.ops ; .arch x64 ; movsd xmm3, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]);
+            }
+            dynasm!(self.ops ; .arch x64 ; movapd xmm4, xmm2);
+        }
         match (b == 8, sub) {
+            _ if chop && sub => dynasm!(self.ops ; .arch x64 ; subsd xmm4, xmm3),
+            _ if chop => dynasm!(self.ops ; .arch x64 ; addsd xmm4, xmm3),
             (true, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, Rx(x)),
             (true, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, Rx(x)),
             (false, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
             (false, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
         }
         // A zero sum is exact and the host's sign is the one rounding to
-        // nearest gives; any other sum but a normal double is the routine's.
+        // nearest and chopping give; any other sum but a normal double is
+        // the routine's.
+        let sum = if chop { 4 } else { 2 };
         dynasm!(self.ops
             ; .arch x64
-            ; movq rdx, xmm2
+            ; movq rdx, Rx(sum)
             ; mov rcx, rdx
             ; shl rcx, 1
             ; jz =>store
@@ -4438,7 +4501,20 @@ impl Gen<'_> {
             ; cmp ecx, 0x7FD
             ; ja =>at
         );
-        if p24 {
+        if chop {
+            // The exact sum chopped at 53 bits, and that chopped at 24. The
+            // result stays normal: below 2^-1021 every sum of doubles is
+            // exact, and from there a step down can't leave the normals.
+            if p24 {
+                // With any of its low 29 bits set, the double sum and the
+                // exact one have the same 24 bits.
+                dynasm!(self.ops ; .arch x64 ; test edx, 0x1FFF_FFFF ; jnz >cut);
+            }
+            self.chop_sum(sub);
+            if p24 {
+                dynasm!(self.ops ; .arch x64 ; cut: ; and rdx, -0x2000_0000);
+            }
+        } else if p24 {
             // As `narrow_addsub`'s `p24` and `round24` to nearest. Nothing
             // becomes a single: the precision control cuts the significand
             // to 24 bits and keeps the 80 bits' exponent, so the result is
@@ -4478,6 +4554,42 @@ impl Gen<'_> {
             ; =>back
         );
         self.slow.push(Slow::FpuSum { at, back, regs, sub, value });
+    }
+
+    /// The double sum in RDX and XMM4 (rounded to nearest) of XMM2 and XMM3,
+    /// or their difference with `sub`, chopped instead: its neighbour
+    /// toward zero where the exact sum is nearer to zero. RCX, R10, XMM2,
+    /// XMM3 and XMM5 are changed (RAX is ST(0)'s number).
+    fn chop_sum(&mut self, sub: bool) {
+        // What the sum left out, as `narrow_addsub`'s `error` has it, with
+        // part = sum - a: (a - (sum - part)) + (b - part), and for a
+        // difference (a - (sum - part)) - (b + part).
+        dynasm!(self.ops ; .arch x64 ; movapd xmm5, xmm4 ; subsd xmm5, xmm2);
+        if sub {
+            dynasm!(self.ops ; .arch x64 ; addsd xmm3, xmm5);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; subsd xmm3, xmm5);
+        }
+        dynasm!(self.ops ; .arch x64 ; subsd xmm5, xmm4 ; addsd xmm2, xmm5);
+        if sub {
+            dynasm!(self.ops ; .arch x64 ; subsd xmm2, xmm3);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; addsd xmm2, xmm3);
+        }
+        // Less one where that isn't 0 (RCX all ones) and its sign isn't
+        // the sum's (R10 negative): no branch, as games' sums go either
+        // way.
+        dynasm!(self.ops
+            ; .arch x64
+            ; movq r10, xmm2
+            ; lea rcx, [r10 + r10]
+            ; xor r10, rdx
+            ; neg rcx
+            ; sbb rcx, rcx
+            ; and r10, rcx
+            ; sar r10, 63
+            ; add rdx, r10
+        );
     }
 
     /// The sum of `fpu_sum` through the trampoline's routine, and where it
@@ -5802,9 +5914,6 @@ impl Gen<'_> {
         if behind != 0 {
             dynasm!(self.ops ; .arch x64 ; add QWORD [rbx + ICOUNT], behind);
         }
-        if skipped != 0 {
-            dynasm!(self.ops ; .arch x64 ; sub QWORD [rbx + EXECUTED], skipped);
-        }
         self.writeback(self.cache.dirty & !fall.dirty);
         self.load_cached(fall.loaded & !self.cache.loaded);
         match (self.dirty, fall_dirty) {
@@ -5818,13 +5927,15 @@ impl Gen<'_> {
     /// Leave for the target `taken` of a conditional jump through link
     /// `slot`, after `commit`: the target must be within the CS limit.
     fn taken(&mut self, taken: u32, commit: Option<(Gpr, T)>, slot: usize) {
-        let gp = self.fault_exit(EXIT_GP0);
-        dynasm!(self.ops
-            ; .arch x64
-            ; mov eax, taken as i32
-            ; cmp eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)]
-            ; ja =>gp
-        );
+        if !self.cs_4g() {
+            let gp = self.fault_exit(EXIT_GP0);
+            dynasm!(self.ops
+                ; .arch x64
+                ; mov eax, taken as i32
+                ; cmp eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)]
+                ; ja =>gp
+            );
+        }
         self.commit(commit);
         self.leave(Some(taken), slot, true);
     }
@@ -5890,7 +6001,6 @@ impl Gen<'_> {
         dynasm!(self.ops
             ; .arch x64
             ; add QWORD [rbx + ICOUNT], n - synced
-            ; add QWORD [rbx + EXECUTED], n
             ; mov rdx, QWORD data_ptr
         );
     }
@@ -5907,15 +6017,19 @@ impl Gen<'_> {
 
     /// Leave through the return (or indirect call) link to EIP `t`, if
     /// there is one (see `guarded`), else to the execution loop, to be
-    /// linked. RDX is the block. After a far transfer (`far`) the blocks
-    /// may be another mode's, which the context has (`far_goes_on`).
+    /// linked. RDX is the block. With `far`, the blocks may be another
+    /// mode's, which the context has: after a far transfer (`far_goes_on`)
+    /// or a segment load that changed it (`check_flat`).
     fn returned(&mut self, t: T, far: bool) {
         let miss = *self.return_miss.get_or_insert_with(|| self.ops.new_dynamic_label());
         for slot in RETURN_LINK..LINKS {
             let next = self.ops.new_dynamic_label();
             let g = DATA_GUARDS + slot as i32 * GUARD_SIZE;
             dynasm!(self.ops ; .arch x64 ; cmp Rd(r(t)), DWORD [rdx + g + GUARD_EIP] ; jne =>next);
-            if far {
+            // After a segment load too: `check_flat` has links made to blocks
+            // of other modes. (Without `far`, the context's mode is still
+            // the block's.)
+            if far || self.loaded_segs != 0 {
                 dynasm!(self.ops
                     ; .arch x64
                     ; mov ecx, DWORD [r12 + CTX_MODE]

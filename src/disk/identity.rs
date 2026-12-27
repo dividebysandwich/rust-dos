@@ -152,7 +152,7 @@ impl DiskController {
 
 /// Where a rename of the host path `from` to `to` moves `path`: None for
 /// one that isn't `from` or under it.
-fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+pub(super) fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
     let below = path.strip_prefix(from).ok()?;
     Some(if below.as_os_str().is_empty() {
         to.to_path_buf()

@@ -1834,12 +1834,17 @@ pub fn string_values(cpu: &mut Cpu, keys: &[(u32, &str)]) -> Vec<Vec<(String, St
     values
 }
 
-/// The subkeys of the key `path` under the predefined key `hkey` that
-/// have a string value `name`, as (subkey's name, text), in the order
-/// RegEnumKeyA lists them: MSACM32's drivers under MediaResources\ACM.
-/// As `string_values`, the registry is let go after with no program
-/// running.
-pub fn subkey_strings(cpu: &mut Cpu, hkey: u32, path: &str, name: &str) -> Vec<(String, String)> {
+/// The subkeys of the key `path` under the predefined key `hkey`, as
+/// (subkey's name, text of its string value `name` if it has one), in the
+/// order RegEnumKeyA lists them: MSACM32's drivers under
+/// MediaResources\ACM, a class's verbs. As `string_values`, the registry
+/// is let go after with no program running.
+pub fn subkey_strings(
+    cpu: &mut Cpu,
+    hkey: u32,
+    path: &str,
+    name: &str,
+) -> Vec<(String, Option<String>)> {
     let idle = cpu.bus.win32.processes.is_empty();
     let registry = get(cpu);
     let found = match registry.open(hkey, 0) {
@@ -1848,11 +1853,12 @@ pub fn subkey_strings(cpu: &mut Cpu, hkey: u32, path: &str, name: &str) -> Vec<(
                 .key(key)
                 .children
                 .iter()
-                .filter_map(|&child| {
-                    let value = registry.value(child, name)?;
-                    let text = (value.kind == REG_SZ || value.kind == REG_EXPAND_SZ)
-                        .then(|| value.text())?;
-                    Some((registry.key(child).name.clone(), text))
+                .map(|&child| {
+                    let text = registry
+                        .value(child, name)
+                        .filter(|v| v.kind == REG_SZ || v.kind == REG_EXPAND_SZ)
+                        .map(|v| v.text());
+                    (registry.key(child).name.clone(), text)
                 })
                 .collect()
         }),

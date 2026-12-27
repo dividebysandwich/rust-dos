@@ -214,6 +214,8 @@ impl TestHost {
 }
 
 impl Host for TestHost {
+    fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
     fn name(&self) -> &str {
         "test"
     }
@@ -540,7 +542,7 @@ impl Host for TestHost {
         true
     }
 
-    fn shows(&mut self, surface: &Surface, pages: &Pages) -> bool {
+    fn shows(&mut self, surface: &Surface, _memory: &[u8], pages: &Pages) -> bool {
         let found = self
             .copies
             .iter_mut()

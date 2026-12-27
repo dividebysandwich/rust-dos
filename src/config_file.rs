@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use crate::args::Args;
 use crate::config::{self, Settings};
 use crate::cpu::Cpu;
-use crate::disk::{DRIVE_SLOTS, DriveKind};
+use crate::disk::{DRIVE_C, DRIVE_SLOTS, DriveKind};
 use crate::games;
 use crate::mount::{self, MountCmd, MountSpec};
 use rust_dos::games::GameEntry;
@@ -29,8 +29,17 @@ pub(crate) struct Saved {
     pub(crate) known_good: Option<Option<(String, String)>>,
     /// The `[autoexec]` lines, whose MOUNTs aren't copied to `[drives]`.
     pub(crate) autoexec: Vec<String>,
+    /// They came with a game (`Config::kept_to`).
+    pub(crate) foreign: bool,
     pub(crate) settings: Settings,
     pub(crate) drives: BTreeMap<u8, MountSpec>,
+    /// While a program plays with the almanac's settings, the user's own,
+    /// which saving writes to.
+    pub(crate) almanac: Option<rust_dos::almanac::Run>,
+    /// The almanac's speed range that no profile says is the almanac's: the
+    /// last one fetched in this run (`Host::range_fetched`), or one that the
+    /// profile couldn't be given. With the id of the game, if one played.
+    pub(crate) fetched_range: Option<(Option<String>, rust_dos::speedrange::SpeedRange)>,
 }
 
 impl Saved {
@@ -98,62 +107,102 @@ pub(crate) fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
         .collect()
 }
 
-/// The drives the startup commands (`[autoexec]` and C:\AUTOEXEC.BAT)
-/// mount with MOUNT or IMGMOUNT, in the configuration file in `config_dir`.
-fn startup_mounts(cpu: &Cpu, autoexec: &[String], config_dir: Option<&std::path::Path>) -> Vec<MountSpec> {
+/// The MOUNT and IMGMOUNT commands among the startup commands (`[autoexec]`
+/// and C:\AUTOEXEC.BAT) that mount or unmount a drive, in the configuration
+/// file in `config_dir`.
+fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountCmd> {
+    let config_dir = config_dir(saved.file.as_deref());
     let cwd = std::env::current_dir().unwrap_or_default();
     let home = rust_dos::hostdirs::home_dir();
-    let mut lines = autoexec.to_vec();
-    if let Some(file) = cpu.bus.disk.file_data("C:\\AUTOEXEC.BAT")
+    let disk = &cpu.bus.disk;
+    let mut bat = String::new();
+    if let Some(file) = disk.file_data("C:\\AUTOEXEC.BAT")
         && let Ok(bytes) = file.read()
     {
-        lines.extend(String::from_utf8_lossy(&bytes).lines().map(str::to_string));
+        bat = String::from_utf8_lossy(&bytes).into_owned();
     }
-    let disk = &cpu.bus.disk;
     let locate = |path: &str| disk.resolve_path(path);
-    let paths = mount::PathContext { base: &cwd, config_dir, home: home.as_deref(), locate: &locate };
-    lines
-        .iter()
-        .filter_map(|line| {
-            let (command, args) = line.trim().trim_start_matches('@').split_once(char::is_whitespace)?;
-            if !command.eq_ignore_ascii_case("MOUNT") && !command.eq_ignore_ascii_case("IMGMOUNT") {
-                return None;
+    let find = |line: &str, guest: bool| {
+        let (command, args) = line.trim().trim_start_matches('@').split_once(char::is_whitespace)?;
+        if !command.eq_ignore_ascii_case("MOUNT") && !command.eq_ignore_ascii_case("IMGMOUNT") {
+            return None;
+        }
+        let _off = guest.then(|| disk.guard.off_other_shares());
+        let paths = mount::PathContext {
+            base: &cwd,
+            config_dir: config_dir.as_deref(),
+            home: home.as_deref(),
+            locate: &locate,
+            guard: guest.then_some(&disk.guard),
+        };
+        match mount::parse_mount_command(args, &paths) {
+            Ok(MountCmd::Mount(spec)) => {
+                // One that AUTOEXEC.BAT can't mount isn't mounted at the
+                // next start either.
+                let there = !guest || !cpu.startup.refused.contains(&spec.path);
+                there.then_some(MountCmd::Mount(spec))
             }
-            match mount::parse_mount_command(args, &paths) {
-                Ok(MountCmd::Mount(spec)) => Some(spec),
-                _ => None,
-            }
-        })
-        .collect()
+            Ok(unmount @ MountCmd::Unmount(_)) => Some(unmount),
+            _ => None,
+        }
+    };
+    let own = saved.autoexec.iter().filter_map(|line| find(line, saved.foreign));
+    own.chain(bat.lines().filter_map(|line| find(line, true))).collect()
 }
 
 /// The drive letters the startup commands mount (`startup_mounts`), for
 /// the configuration `saved` was read from.
 pub(crate) fn startup_mount_drives(cpu: &Cpu, saved: &Saved) -> Vec<u8> {
-    let dir = config_dir(saved.file.as_deref());
-    startup_mounts(cpu, &saved.autoexec, dir.as_deref()).iter().map(|spec| spec.drive).collect()
+    let drive = |command: &MountCmd| match command {
+        MountCmd::Mount(spec) => Some(spec.drive),
+        _ => None,
+    };
+    startup_mounts(cpu, saved).iter().filter_map(drive).collect()
 }
 
 /// The drives that changed since the configuration file was read or last
-/// saved, but for those the startup commands mount.
+/// saved, but for those the startup commands mount. None is a drive that
+/// isn't there any more, or an empty C:.
 pub(crate) fn drive_changes(cpu: &Cpu, saved: &Saved) -> Vec<config::DriveChange> {
     let current = mounted_drives(cpu);
-    let startup = startup_mounts(cpu, &saved.autoexec, config_dir(saved.file.as_deref()).as_deref());
+    let startup = startup_mounts(cpu, saved);
     let same_place = |a: &MountSpec, b: &MountSpec| {
         a.drive == b.drive && std::fs::canonicalize(&a.path).ok() == std::fs::canonicalize(&b.path).ok()
+    };
+    let mounts = |command: &MountCmd, spec: &MountSpec| {
+        matches!(command, MountCmd::Mount(startup) if same_place(startup, spec))
     };
     let mut changes = Vec::new();
     for drive in 0..DRIVE_SLOTS {
         let (before, now) = (saved.drives.get(&drive), current.get(&drive));
         match now {
             _ if before == now => {}
+            // A startup command empties it again anyway.
+            None if drive == DRIVE_C && startup.contains(&MountCmd::Unmount(drive)) => {}
             None => changes.push((drive, None)),
             // A startup command mounts it again anyway.
-            Some(spec) if before.is_none() && startup.iter().any(|s| same_place(s, spec)) => {}
-            Some(spec) => changes.push((drive, Some(spec.clone()))),
+            Some(spec) if before.is_none() && startup.iter().any(|s| mounts(s, spec)) => {}
+            Some(spec) => changes.push((drive, Some(from_anywhere(spec)))),
         }
     }
     changes
+}
+
+/// `spec` with whole paths: those of `-d` and of the C: that a start
+/// without one has are from the current folder, and the file's are from
+/// its own.
+fn from_anywhere(spec: &MountSpec) -> MountSpec {
+    let mut spec = spec.clone();
+    let opts = &mut spec.opts;
+    for path in std::iter::once(&mut spec.path).chain(&mut opts.more_images).chain(&mut opts.overlay) {
+        // `./` too: `absolute` leaves out what isn't needed.
+        if path.is_relative()
+            && let Ok(whole) = std::path::absolute(&path)
+        {
+            *path = whole;
+        }
+    }
+    spec
 }
 
 /// Save every setting, and the drives that changed since the file was read
@@ -164,9 +213,14 @@ pub(crate) fn save_config(cpu: &mut Cpu, saved: &mut Saved, settings: &Settings)
     };
     let changes = drive_changes(cpu, saved);
     let home = rust_dos::hostdirs::home_dir();
-    config::save(&path, &saved.settings, settings, &changes, home.as_deref(), config::Saving::All)?;
+    let run = saved.almanac.as_ref();
+    let own = run.map_or_else(|| settings.clone(), |r| r.to_save(settings, home.as_deref()));
+    config::save(&path, &saved.settings, &own, &changes, home.as_deref(), config::Saving::All)?;
     cpu.bus.log_string(&format!("[CONFIG] Saved the settings to {}", path.display()));
-    saved.settings = settings.clone();
+    if let Some(run) = &mut saved.almanac {
+        run.saved(settings, home.as_deref());
+    }
+    saved.settings = own;
     saved.drives = mounted_drives(cpu);
     Ok(())
 }
@@ -276,11 +330,36 @@ pub(crate) fn banner_notes(config: &config::Config, no_config: bool) -> Vec<(Str
         None if no_config => "none (--no-config)".to_string(),
         None => "none".to_string(),
     };
-    let left_out = config.left_out.iter().map(|note| {
-        let note = note.strip_prefix(config::LEFT_OUT).unwrap_or(note);
-        (config::LEFT_OUT.to_string(), note.to_string())
-    });
-    std::iter::once(("Config file: ".to_string(), file)).chain(left_out).collect()
+    let names = config.left_out.iter().map(|note| short_note(note));
+    let names = names.collect::<Vec<_>>().join(", ");
+    let left_out = (config::LEFT_OUT.to_string(), names);
+    std::iter::once(("Config file: ".to_string(), file))
+        .chain((!config.left_out.is_empty()).then_some(left_out))
+        .collect()
+}
+
+/// What `note` (`config::LEFT_OUT`) says in the few columns that the box
+/// has: the drive's letter or the setting's name, and the end of the path
+/// after a drive's. The messages over the picture and the log have it all.
+fn short_note(note: &str) -> String {
+    const PATH_COLUMNS: usize = 24;
+    let note = note.strip_prefix(config::LEFT_OUT).unwrap_or(note);
+    let Some((name, rest)) = note.split_once(" is ") else {
+        return note.to_string();
+    };
+    if !name.starts_with("drive ") {
+        return name.to_string();
+    }
+    let path = rest.split(", outside ").next().unwrap_or(rest);
+    let path = path.split(", a system ").next().unwrap_or(path);
+    let columns = path.chars().count();
+    match columns > PATH_COLUMNS {
+        true => {
+            let end: String = path.chars().skip(columns - PATH_COLUMNS + 3).collect();
+            format!("{name} (...{end})")
+        }
+        false => format!("{name} ({path})"),
+    }
 }
 
 /// Take the host's programs from the user's own configuration file
@@ -296,9 +375,11 @@ pub(crate) fn protect_own_files(used: Option<&std::path::Path>) {
 /// Keep the machine from changing the program, the user's own
 /// configuration files, the one used (`used`), and what beside them names
 /// folders or other computers: the game profiles, the installed games that
-/// are remembered, the save states, the fetched phone book and the prompt's
-/// history (own_files.rs). The per-user file is among them where one beside
-/// the program goes before it: another copy of rust-dos reads it.
+/// are remembered, the save states, the fetched phone book, the prompt's
+/// history, what the player lets go online, and the finished shaders, which
+/// the host's graphics driver runs (own_files.rs). The per-user file is
+/// among them where one beside the program goes before it: another copy of
+/// rust-dos reads it.
 pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
     let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
     let users = own.into_iter().chain(config::default_path());
@@ -319,9 +400,11 @@ pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
         .chain(config::user_dir())
         .map(|dir| dir.join("folders"));
     let states = folders.iter().map(|dir| dir.join("states"));
-    let states: Vec<PathBuf> = states.chain(downloads).collect();
+    let shaders = config::user_dir().map(|dir| dir.join(rust_dos::render::SHADERS_FOLDER));
+    let states: Vec<PathBuf> = states.chain(downloads).chain(shaders).collect();
     files.extend(rust_dos::serial::phonebook::cache_path());
     files.extend(rust_dos::cmdline::default_history_file());
+    files.extend(rust_dos::consent::asked_file());
     rust_dos::own_files::protect(&files, &records, &states);
 }
 
@@ -381,5 +464,84 @@ mod tests {
         assert_eq!(unused_library(&old, &old), None);
         std::fs::create_dir_all(new.join("states/game")).unwrap();
         assert_eq!(unused_library(&old, &new), None);
+    }
+
+    /// What AUTOEXEC.BAT couldn't mount isn't there at the next start: a
+    /// drive the player mounts in its place is one to save.
+    #[test]
+    fn a_line_that_couldnt_mount_mounts_nothing_at_the_next_start() {
+        let dir = std::path::absolute(crate::test_dir::path("startup-refused")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c/GAME", "outside"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let outside = dir.join("outside").display().to_string();
+        let lines = format!("MOUNT E \"{outside}\"\r\nMOUNT F C:\\GAME\r\n");
+        std::fs::write(dir.join("c/AUTOEXEC.BAT"), lines).unwrap();
+        let mut cpu = Cpu::new(dir.join("c"));
+        let saved = Saved {
+            file: None,
+            launcher: None,
+            own_title: None,
+            title: None,
+            known_good: None,
+            almanac: None,
+            fetched_range: None,
+            autoexec: Vec::new(),
+            foreign: false,
+            settings: Settings::default(),
+            drives: BTreeMap::new(),
+        };
+        assert_eq!(startup_mount_drives(&cpu, &saved), [4, 5]);
+        cpu.start_dos();
+        cpu.queue_batch_file("C:\\AUTOEXEC.BAT");
+        for _ in 0..400 {
+            let end = cpu.bus.clock.icount + 1000;
+            cpu.bus.start_batch(end);
+            rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+        }
+        assert_eq!(startup_mount_drives(&cpu, &saved), [5]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The C: that a start without one has is the current folder, given as
+    /// a relative path. As D: it is saved by its whole path, since the
+    /// file's paths are from the file's folder, and C: as empty, unless
+    /// `[autoexec]` empties it.
+    #[test]
+    fn c_moved_to_d_is_saved_as_the_folder_it_is() {
+        // A folder of the repository, which isn't written to.
+        let whole = std::path::absolute("src").unwrap();
+        let mut cpu = Cpu::new("src".into());
+        let mut saved = Saved {
+            file: None,
+            launcher: None,
+            own_title: None,
+            title: None,
+            known_good: None,
+            almanac: None,
+            fetched_range: None,
+            autoexec: Vec::new(),
+            foreign: false,
+            settings: Settings::default(),
+            drives: mounted_drives(&cpu),
+        };
+        cpu.bus.remount_drive(2, 3).unwrap();
+        let changes = drive_changes(&cpu, &saved);
+        let drives: Vec<_> =
+            changes.iter().map(|(d, spec)| (*d, spec.as_ref().map(|s| s.path.clone()))).collect();
+        assert_eq!(drives, [(2, None), (3, Some(whole))]);
+        saved.autoexec = vec!["MOUNT -u C".to_string()];
+        let changes = drive_changes(&cpu, &saved);
+        assert_eq!(changes.iter().map(|(d, _)| *d).collect::<Vec<_>>(), [3]);
+    }
+
+    /// A long folder leaves the drive's letter in the box's one line.
+    #[test]
+    fn the_box_names_the_drive_before_its_shortened_folder() {
+        let long = r"Left out: drive E is D:\games\a long folder name\another one\outside, outside D:\g (x)";
+        assert_eq!(short_note(long), r"drive E (...e\another one\outside)");
+        assert_eq!(short_note(r"Left out: drive E is D:\cd, outside D:\g (x)"), r"drive E (D:\cd)");
+        assert_eq!(short_note("Left out: open_with is read only from a.conf"), "open_with");
     }
 }

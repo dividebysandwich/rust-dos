@@ -3,16 +3,15 @@
 //! behind `gpu::Host`.
 //!
 //! - **Targets.** Each surface the card draws into has a host texture:
-//!   8 bits a channel for the 32-bit formats, 5-6-5 for `R5G6B5` (see
-//!   `Colour`), and the host's 16-bit depth or 24-bit depth with
-//!   stencil for the depth formats. A texture is filled from card
-//!   memory when the card's pages say its copy is stale, and read back
-//!   into the card's own bytes. One that is ahead of card memory is
-//!   never filled from it. Row 0 of the surface is row 0 of the
-//!   texture, so the host's window coordinates are the card's and
-//!   nothing is turned over. A surface that is the top left part of
-//!   another (`gpu::within`) has no texture of its own: the two are
-//!   one texture, of the larger.
+//!   8 bits a channel for every colour format (see `Colour`), and the
+//!   host's 16-bit depth or 24-bit depth with stencil for the depth
+//!   formats. A texture is filled from card memory when the card's
+//!   pages say its copy is stale, and read back into the card's own
+//!   bytes. One that is ahead of card memory is never filled from it.
+//!   Row 0 of the surface is row 0 of the texture, so the host's
+//!   window coordinates are the card's and nothing is turned over. A
+//!   surface that is the top left part of another (`gpu::within`) has
+//!   no texture of its own: the two are one texture, of the larger.
 //! - **Textures** are decoded by the software renderer's decoders
 //!   (`texture.rs`) and kept as 8 bits a channel, by the texture's
 //!   description and the stamps of the memory it was read from. The
@@ -32,12 +31,19 @@
 //!   half a pixel where the card's pixel centres are at whole
 //!   coordinates, since the host's are at half.
 //!
+//! On OpenGL ES some of this goes another way (`es.rs`).
+//!
+//! With `toadforce_scale` above 1 the copies of the screen's size have
+//! several host pixels for each of the card's (`scale.rs`).
+//!
 //! What it doesn't draw as the software renderer does, it declines
 //! (`Host::declines`), and the software renderer draws that.
 //!
 //! The host is made, used and dropped on the thread whose OpenGL
 //! context it was given, while that context is current.
 
+mod es;
+mod scale;
 mod shader;
 mod slot;
 mod texture;
@@ -55,19 +61,21 @@ use super::gpu::{self, Batch, Clear, Decline, Host, Pages, Stamp};
 use super::level1::Texture;
 use super::raster::pipeline::{self, Blend, DrawState, Shape, Step, Values};
 use super::raster::sample::{Address, Filter, Mip, Tex};
-use super::raster::span;
 use super::raster::texel::{self, Rgba};
 use super::raster::vertex::ScreenVertex;
 use crate::render::overlay;
-use crate::render::program::{Locations, Program, compile};
+use crate::render::program::{Locations, Program, compile, compile_with};
 use crate::render::readback;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
+use es::Es;
 use glow::HasContext;
-use shader::Uniforms;
+use scale::{Held, Scaling, add_strips, pick};
+use shader::{Caps, Uniforms};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::num::NonZeroU32;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -94,13 +102,10 @@ enum Colour {
     /// alpha as 1, and a draw writes 0 there as the software renderer
     /// does.
     Xrgb,
-    /// `R5G6B5` in the host's 5-6-5 format: the host rounds what a
-    /// draw writes to the format's bits, as the card does.
-    Packed,
-    /// `R5G6B5` in 8 bits a channel, on a host whose 5-6-5 format is
-    /// missing or fails `ToadForceGl::packed_fault`. The colours are
-    /// reduced when they are read back, so blended layers keep 8 bits
-    /// until then.
+    /// `R5G6B5` in 8 bits a channel. The colours are reduced when they
+    /// are read back, so blended layers keep 8 bits until then: smoke
+    /// made of many faint layers keeps its colour, where a 5-6-5 target
+    /// rounds each layer by itself.
     Wide,
 }
 
@@ -119,6 +124,10 @@ struct Copy {
     /// new with each change of the pixels: what a texture filled from
     /// the copy keeps of it.
     version: u64,
+    /// The host pixels along each side of one of the card's, and what
+    /// is known of a scaled copy (`scale.rs`).
+    scale: u32,
+    held: Held,
 }
 
 /// The sampling states of a stage, as last set on a host texture.
@@ -282,9 +291,14 @@ struct Keys {
 
 impl Keys {
     /// The number of the key `shader::set_key` gives.
-    fn find(&mut self, state: &DrawState, anisotropic: bool, outside: bool) -> usize {
+    fn find(
+        &mut self,
+        state: &DrawState,
+        filters: shader::Filters,
+        special: shader::Special,
+    ) -> usize {
         self.lookups += 1;
-        shader::set_key(&mut self.key, state, anisotropic, outside);
+        shader::set_key(&mut self.key, state, filters, special);
         if let Some(&number) = self.index.get(&self.key) {
             return number;
         }
@@ -397,6 +411,21 @@ fn pack_565(pixels: &[u8], out: &mut Vec<u8>) {
     }
 }
 
+/// `pixels` of R5G6B5 as four bytes each from blue to alpha, what
+/// `texel::decode` gives. A picture that a program writes into a target
+/// goes up through here, so it is one more loop for vector code.
+fn widen_565(pixels: &[u8]) -> Vec<u8> {
+    let mut out = vec![0; pixels.len() * 2];
+    let from = pixels.as_chunks::<2>().0;
+    for (to, &p) in out.as_chunks_mut::<4>().0.iter_mut().zip(from) {
+        let p = u32::from(u16::from_le_bytes(p));
+        let (r, g, b) = (p >> 11, p >> 5 & 63, p & 31);
+        let wide = |v: u32, bits: u32| v << (8 - bits) | v >> (2 * bits - 8);
+        *to = (0xFF00_0000 | wide(r, 5) << 16 | wide(g, 6) << 8 | wide(b, 5)).to_le_bytes();
+    }
+    out
+}
+
 /// The pixels of `rect` of `s` in `memory`, a row after another with
 /// nothing between them.
 fn rect_rows(s: &Surface, rect: &Rect, memory: &[u8]) -> Vec<u8> {
@@ -463,11 +492,10 @@ fn all_of(s: &Surface) -> Rect {
 
 /// Fills a texture's image from the host's copy of the surface it is:
 /// one triangle over the image, each pixel the copy's. `u_mode` is the
-/// texture's format and how the copy is kept: 0 for `A8R8G8B8`, 1 for
-/// `X8R8G8B8`, whose alpha is 1 (`texel::decode`), and for `R5G6B5` 2
-/// from a copy of 8 bits a channel, rounded to the format's bits as a
-/// read-back rounds it (`span::pack`), or 3 from a 5-6-5 copy. The
-/// bits are widened as `texel::widen` widens them.
+/// texture's format: 0 for `A8R8G8B8`, 1 for `X8R8G8B8`, whose alpha is
+/// 1 (`texel::decode`), and 2 for `R5G6B5`, whose copy of 8 bits a
+/// channel is rounded to the format's bits as a read-back rounds it
+/// (`span::pack`) and widened as `texel::widen` widens them.
 const CONVERT_VERTEX: &str = "
 void main() {
     vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
@@ -489,11 +517,8 @@ void main() {
     if (u_mode == 1) {
         c.a = 1.0;
     }
-    if (u_mode >= 2) {
-        ivec3 v = ivec3(c.rgb * vec3(31.0, 63.0, 31.0) + 0.5);
-        if (u_mode == 2) {
-            v = (ivec3(c.rgb * 255.0 + 0.5) * ivec3(31, 63, 31) + 127) / 255;
-        }
+    if (u_mode == 2) {
+        ivec3 v = (ivec3(c.rgb * 255.0 + 0.5) * ivec3(31, 63, 31) + 127) / 255;
         v = ivec3((v.r << 3) | (v.r >> 2), (v.g << 2) | (v.g >> 4), (v.b << 3) | (v.b >> 2));
         c = vec4(vec3(v) / 255.0, 1.0);
     }
@@ -514,6 +539,9 @@ struct Convert {
     ramp_on: Option<glow::UniformLocation>,
     /// The card's gamma ramp, four entries a vector.
     ramp: Option<glow::UniformLocation>,
+    /// `u_over`, `u_times`, `u_row` and `u_pick` of
+    /// `scale::convert_scaled`.
+    scaled: [Option<glow::UniformLocation>; 4],
 }
 
 impl Locations for Convert {
@@ -528,6 +556,8 @@ impl Locations for Convert {
                 mode: gl.get_uniform_location(program, "u_mode"),
                 ramp_on: gl.get_uniform_location(program, "u_ramp_on"),
                 ramp: gl.get_uniform_location(program, "u_ramp"),
+                scaled: ["u_over", "u_times", "u_row", "u_pick"]
+                    .map(|name| gl.get_uniform_location(program, name)),
             }
         }
     }
@@ -543,20 +573,74 @@ fn snap(v: f32) -> f32 {
     ((v.clamp(-limit, limit) as f64 * 256.0).round() / 256.0) as f32
 }
 
+/// How far the host's pixels are from the card's coordinates, in the
+/// card's pixels, for a target at `scale`: the host's pixel centres
+/// are at half coordinates. The picked pixel of a block samples where
+/// the card's pixel does (`scale::pick`).
+fn shift(half_centre: bool, scale: u32) -> f32 {
+    let centre = if half_centre { 0.5 } else { 0.0 };
+    let picked = pick(half_centre, scale) as f32 + 0.5;
+    picked / scale as f32 - centre
+}
+
 /// The triangles of a run as the host's vertices, added to `out`:
-/// the card's, with x and y where the host's pixels are. Gives how
-/// many vertices there are.
-fn vertices(shape: &Shape, from: &[gpu::Vertex], out: &mut Vec<u8>) -> usize {
-    // The host's pixel centres are at half coordinates.
-    let shift = if shape.half_centre { 0.0 } else { 0.5 };
+/// the card's, with x and y where the host's pixels are, for a target
+/// of `size` card pixels at `scale`, which above 1 has more of them
+/// (`add_strips`). Gives how many vertices there are.
+fn vertices(
+    shape: &Shape,
+    scale: u32,
+    size: [u32; 2],
+    from: &[gpu::Vertex],
+    out: &mut Vec<u8>,
+) -> usize {
+    let shift = shift(shape.half_centre, scale);
     let first = out.len();
     out.extend_from_slice(gpu::Vertex::bytes(from));
-    for vertex in out[first..].as_chunks_mut::<VERTEX_BYTES>().0 {
+    if scale > 1 {
+        for triangle in from.as_chunks::<3>().0 {
+            add_strips(triangle, shape.half_centre, size, out);
+        }
+    }
+    let all = out[first..].as_chunks_mut::<VERTEX_BYTES>().0;
+    for vertex in &mut *all {
         for number in vertex[..8].as_chunks_mut::<4>().0 {
             *number = (snap(f32::from_ne_bytes(*number)) + shift).to_ne_bytes();
         }
     }
-    from.len()
+    all.len()
+}
+
+/// Triangles of a run, as `gpu::Run::vertices` or as
+/// `gpu::Geometry::indices` has them. The other one is empty.
+struct Triangles {
+    vertices: Range<usize>,
+    indices: Range<usize>,
+}
+
+/// Triangles of a run that one program draws.
+struct Piece {
+    /// The run's number in its batch.
+    run: usize,
+    /// Its vertices in the batch's buffer (`vertices`), and its triangles
+    /// in `Batch::indices` for a run the host transforms.
+    first: i32,
+    count: i32,
+    indices: Range<usize>,
+    /// The program's `shader::Special`.
+    outside: bool,
+    edge: bool,
+}
+
+/// What the shader takes from a depth of `state`, as a part of the
+/// buffer's range: the bias in steps of the depth buffer.
+fn depth_bias(state: &DrawState) -> f32 {
+    let bias = state.values.z_bias;
+    let (bias, steps) = match state.target.depth.map(|d| d.format) {
+        Some(Format::D16) => (bias, 0xFFFF),
+        _ => (bias >> 8, 0xFF_FFFF),
+    };
+    bias as f32 / steps as f32
 }
 
 /// The bytes of `words`, as a buffer of the host takes them.
@@ -571,8 +655,10 @@ fn words(words: &[u32]) -> &[u8] {
 pub struct ToadForceGl {
     gl: Rc<glow::Context>,
     glsl: Glsl,
-    /// Whether `R5G6B5` targets are in the host's 5-6-5 format.
-    packed: bool,
+    /// What the host has beyond OpenGL ES 3.0, and what OpenGL ES needs
+    /// done another way.
+    caps: Caps,
+    es: Es,
     /// The highest anisotropy the host filters with, or 0 where it
     /// has none.
     anisotropy: f32,
@@ -600,14 +686,21 @@ pub struct ToadForceGl {
     /// A vertex array without attributes, for `CONVERT`.
     plain: glow::VertexArray,
     /// The picture the window shows (`composite`): its framebuffer,
-    /// its texture and its size, and the texture of what is drawn over
-    /// it.
-    picture: Option<(glow::Framebuffer, glow::Texture, glow::Texture, (u32, u32))>,
+    /// its texture, the texture of what is drawn over it, and its size
+    /// in the card's pixels with its scale.
+    #[allow(clippy::type_complexity)]
+    picture: Option<(
+        glow::Framebuffer,
+        glow::Texture,
+        glow::Texture,
+        ((u32, u32), u32),
+    )>,
     convert: Program<Convert>,
     /// The gamma ramp `convert` has in `u_ramp`, set when the picture
     /// shown first needed another.
     ramp: Option<[u32; 256]>,
     copies: Vec<Copy>,
+    scaling: Scaling,
     /// Counted up with every change of a copy's pixels: the version of
     /// the copy changed last.
     changes: u64,
@@ -661,6 +754,13 @@ pub struct ToadForceGl {
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).
     framebuffers_made: u64,
+    /// The colour and the depth buffer attached last (`attach`), and how
+    /// often they were others than the time before. A GPU that draws in
+    /// tiles stores and loads the whole picture at each.
+    attached: Option<(glow::Texture, Option<glow::Texture>)>,
+    target_changes: u64,
+    /// The times pixels were read back (`read_rows`).
+    reads: u64,
     /// Whether the card's commands went to the context since it was
     /// last flushed (`submit`) or read from, which waits for them all;
     /// and the flushes, for the status. The window's picture
@@ -677,11 +777,15 @@ pub struct ToadForceGl {
 
 impl ToadForceGl {
     /// A host renderer on `gl`, a desktop OpenGL context of version
-    /// 3.2 or above that is current.
+    /// 3.2 or above or an OpenGL ES one of 3.0 or above, that is current.
     pub fn new(gl: Rc<glow::Context>, glsl: Glsl) -> Result<Self, String> {
-        if glsl != Glsl::Gl150 {
-            return Err("the ToadForce's OpenGL renderer needs desktop OpenGL 3.2".to_string());
-        }
+        // SAFETY: the caller's context is current on this thread.
+        let caps = unsafe { es::caps(&gl, glsl) }?;
+        Self::with_caps(gl, glsl, caps)
+    }
+
+    /// `new` with the `caps` of the context, or with fewer.
+    fn with_caps(gl: Rc<glow::Context>, glsl: Glsl, caps: Caps) -> Result<Self, String> {
         // SAFETY: the caller's context is current on this thread.
         let mut host = unsafe {
             let extensions = gl.supported_extensions();
@@ -692,16 +796,17 @@ impl ToadForceGl {
             } else {
                 0.0
             };
-            let version = gl.version();
-            let packed = (version.major, version.minor) >= (4, 1)
-                || extensions.contains("GL_ARB_ES2_compatibility");
             let target = gl.create_framebuffer()?;
             let depth_only = gl.create_framebuffer()?;
             let from_colour = gl.create_framebuffer()?;
             let from_depth = gl.create_framebuffer()?;
             for colourless in [depth_only, from_depth] {
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(colourless));
-                gl.draw_buffer(glow::NONE);
+                if caps.es {
+                    gl.draw_buffers(&[glow::NONE]);
+                } else {
+                    gl.draw_buffer(glow::NONE);
+                }
                 gl.read_buffer(glow::NONE);
             }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -735,7 +840,8 @@ impl ToadForceGl {
             ToadForceGl {
                 gl,
                 glsl,
-                packed,
+                caps,
+                es: Es::default(),
                 anisotropy,
                 target,
                 depth_only,
@@ -752,6 +858,7 @@ impl ToadForceGl {
                 convert,
                 ramp: None,
                 copies: Vec::new(),
+                scaling: Scaling::default(),
                 changes: 0,
                 textures: Textures::default(),
                 id: {
@@ -774,6 +881,9 @@ impl ToadForceGl {
                 converts: 0,
                 clears: 0,
                 framebuffers_made: 0,
+                attached: None,
+                target_changes: 0,
+                reads: 0,
                 queued: Cell::new(false),
                 flushes: 0,
                 blits: 0,
@@ -784,52 +894,19 @@ impl ToadForceGl {
                 notes: RefCell::default(),
             }
         };
-        if host.packed
-            && let Some(fault) = host.packed_fault()
-        {
-            host.note(format!(
-                "[TOADFORCE] the host's 5-6-5 targets don't hold what the card's do ({fault}): \
-                 16-bit targets are drawn with 8 bits a channel"
-            ));
-            host.packed = false;
-        }
+        host.check_depths()?;
+        host.try_draw()?;
         host.forget();
         Ok(host)
     }
 
-    /// Keep `line` for the log. What the renderer notes is what it chose
-    /// for this host (as the 5-6-5 targets drawn with 8 bits a channel
-    /// on most NVIDIA cards), which the log is enough for.
-    fn note(&self, line: String) {
-        self.notes.borrow_mut().push(line);
-    }
-
-    /// The lines for the log since the last call.
-    pub fn take_notes(&self) -> Vec<String> {
-        self.notes.take()
-    }
-
-    /// Whether `R5G6B5` targets are in the host's 5-6-5 format.
-    pub fn packed(&self) -> bool {
-        self.packed
-    }
-
-    /// Keep `R5G6B5` targets in 8 bits a channel from now on, as on a
-    /// host whose 5-6-5 format fails the test.
-    pub fn keep_wide(&mut self) {
-        self.forget();
-        self.packed = false;
-    }
-
-    /// What the host's 5-6-5 format gets wrong, or None where it holds
-    /// what the card's does: a target filled from card memory reads
-    /// back as it was, a colour written reads back as `span::pack` has
-    /// it, and a blend's result is rounded to the nearest value the
-    /// format holds. The format being there doesn't say so: drivers
-    /// have got packed formats wrong, some put an 8-bit format in its
-    /// place, and some cut a blend's result off where the card rounds
-    /// it.
-    fn packed_fault(&mut self) -> Option<&'static str> {
+    /// Draw a blended triangle into a small 16-bit target from card
+    /// memory, and read it back. The setup is marked while this runs
+    /// (`crate::setup_guard`): a driver that crashes as it compiles one of
+    /// the card's programs, draws with it or reads a target does so here,
+    /// and the next start leaves it alone. An error where the host has no
+    /// framebuffer for the target.
+    fn try_draw(&mut self) -> Result<(), String> {
         const SIDE: u32 = 4;
         let colour = Surface {
             offset: 0,
@@ -842,134 +919,55 @@ impl ToadForceGl {
             colour,
             depth: None,
         };
-        let mut memory = vec![0u8; (SIDE * SIDE * 2) as usize];
-        let pages = Pages::default();
-        let pixel =
-            |memory: &[u8], i: usize| u16::from_le_bytes([memory[2 * i], memory[2 * i + 1]]);
-        // One triangle over every pixel, in one colour.
-        let corner = |x: f32, y: f32, diffuse: Rgba| ScreenVertex {
-            x,
-            y,
-            diffuse,
-            ..ScreenVertex::default()
-        };
+        // One triangle over every pixel.
         let far = 2.0 * SIDE as f32;
-        let triangle = |c: Rgba| {
-            [
-                corner(0.0, 0.0, c),
-                corner(far, 0.0, c),
-                corner(0.0, far, c),
-            ]
-        };
-        let state = |blend: Option<Blend>| {
-            Arc::new(DrawState {
-                steps: vec![
-                    Step::Colours { specular: false },
-                    Step::Write { blend, mask: 0xF },
-                ],
-                values: Values::default(),
-                target,
-                clip: [0, 0, SIDE as i32, SIDE as i32],
-                tex: Default::default(),
-                sets: Vec::new(),
-                coords: Vec::new(),
-                wrap: [0; pipeline::SLOTS],
-                shape: Shape {
-                    half_centre: false,
-                    cull: 1,
-                    fill: 3,
-                    flat: false,
-                    flat_last: false,
-                    last_pixel: false,
-                    point_size: 1.0,
-                    point_min: 1.0,
-                    point_max: 1.0,
-                    point_sprite: false,
-                },
-                specular: false,
-                serial: false,
-                program: pipeline::HostProgram::default(),
-            })
-        };
-        // The destination's pixels: a ramp of every field.
-        let ramp: Vec<u16> = (0..SIDE * SIDE)
-            .map(|i| ((i * 2) << 11 | (i * 4) << 5 | (31 - i * 2)) as u16)
-            .collect();
-        let fill = |memory: &mut [u8]| {
-            for (i, value) in ramp.iter().enumerate() {
-                memory[2 * i..2 * i + 2].copy_from_slice(&value.to_le_bytes());
-            }
-        };
+        let vertices = [(0.0, 0.0), (far, 0.0), (0.0, far)].map(|(x, y)| {
+            let corner = ScreenVertex {
+                x,
+                y,
+                ..ScreenVertex::default()
+            };
+            gpu::Vertex::of(&corner, &[])
+        });
+        // `SRCALPHA` and `INVSRCALPHA`, added.
         let blend = Blend {
             src: 5,
             dst: 6,
             op: 1,
         };
-        // Channel values each side of where the 5 and the 6 bits
-        // round, in different company.
-        let values = [0u8, 4, 5, 12, 13, 127, 128, 131, 132, 250, 251, 255];
-        for (i, &v) in values.iter().enumerate() {
-            let c: Rgba = [v, values[(i + 5) % values.len()], 255 - v, 128];
-            for blend in [None, Some(blend)] {
-                // A new copy of the target each time, from memory.
-                self.forget();
-                fill(&mut memory);
-                let vertices = triangle(c).map(|v| gpu::Vertex::of(&v, &[]));
-                let runs = [gpu::Run {
-                    state: state(blend),
-                    vertices: 0..3,
-                    geometry: None,
-                }];
-                let batch = Batch {
-                    target,
-                    runs: &runs,
-                    vertices: &vertices,
-                    words: &[],
-                    indices: &[],
-                };
-                self.draw(&batch, &memory, &pages);
-                if self.broken || !self.read_back(&colour, &mut memory, None) {
-                    return Some("it is no render target");
-                }
-                for (i, &old) in ramp.iter().enumerate() {
-                    let got = pixel(&memory, i) as u32;
-                    let ok = match blend {
-                        None => got == span::pack(Format::R5G6B5, c),
-                        // The blend of the fields as the host has
-                        // them, each of its own range. A result near
-                        // the middle between two values, or near one,
-                        // says nothing: the host's arithmetic may be
-                        // a little off either way.
-                        Some(_) => [(11, 31, texel::R), (5, 63, texel::G), (0, 31, texel::B)]
-                            .into_iter()
-                            .all(|(shift, max, ch)| {
-                                let alpha = c[texel::A] as f64 / 255.0;
-                                let src = c[ch] as f64 / 255.0;
-                                let dst = (old as u32 >> shift & max) as f64 / max as f64;
-                                let ideal = (src * alpha + dst * (1.0 - alpha)) * max as f64;
-                                let part = ideal.fract();
-                                let clear =
-                                    (0.2..=0.4).contains(&part) || (0.6..=0.8).contains(&part);
-                                !clear || (got >> shift & max) == ideal.round() as u32
-                            }),
-                    };
-                    if !ok {
-                        return Some(match blend {
-                            None => "a colour written reads back as another",
-                            Some(_) => "a blend isn't rounded to the nearest value",
-                        });
-                    }
-                }
-            }
-        }
-        // A target read back unchanged.
-        self.forget();
-        fill(&mut memory);
-        let vertices = triangle([0; 4]).map(|v| gpu::Vertex::of(&v, &[]));
-        let mut hidden = (*state(None)).clone();
-        hidden.clip = [0, 0, 0, 0];
+        let state = DrawState {
+            steps: vec![
+                Step::Colours { specular: false },
+                Step::Write {
+                    blend: Some(blend),
+                    mask: 0xF,
+                },
+            ],
+            values: Values::default(),
+            target,
+            clip: [0, 0, SIDE as i32, SIDE as i32],
+            tex: Default::default(),
+            sets: Vec::new(),
+            coords: Vec::new(),
+            wrap: [0; pipeline::SLOTS],
+            shape: Shape {
+                half_centre: false,
+                cull: 1,
+                fill: 3,
+                flat: false,
+                flat_last: false,
+                last_pixel: false,
+                point_size: 1.0,
+                point_min: 1.0,
+                point_max: 1.0,
+                point_sprite: false,
+            },
+            specular: false,
+            serial: false,
+            program: pipeline::HostProgram::default(),
+        };
         let runs = [gpu::Run {
-            state: Arc::new(hidden),
+            state: Arc::new(state),
             vertices: 0..3,
             geometry: None,
         }];
@@ -980,17 +978,37 @@ impl ToadForceGl {
             words: &[],
             indices: &[],
         };
-        self.draw(&batch, &memory, &pages);
-        let mut back = vec![0u8; memory.len()];
-        let same = self.read_back(&colour, &mut back, None) && back == memory;
-        (!same).then_some("a target doesn't read back as it was filled")
+        let mut memory = vec![0u8; (SIDE * SIDE * 2) as usize];
+        self.draw(&batch, &memory, &Pages::default());
+        self.read_back(&colour, &mut memory, None);
+        match self.problem() {
+            Some(problem) => Err(problem.to_string()),
+            None => Ok(()),
+        }
+    }
+
+    /// Keep `line` for the log. What the renderer notes is what it chose
+    /// for this host, which the log is enough for.
+    fn note(&self, line: String) {
+        self.notes.borrow_mut().push(line);
+    }
+
+    /// The lines for the log since the last call.
+    pub fn take_notes(&self) -> Vec<String> {
+        self.notes.take()
+    }
+
+    /// Why the software renderer draws everything from now on, once the
+    /// host had no framebuffer for a target of the card's (`attach`).
+    pub fn problem(&self) -> Option<&'static str> {
+        self.broken
+            .then_some("the graphics driver has no framebuffer for the card's target")
     }
 
     /// How the host keeps a colour buffer of `format`.
     fn colour(&self, format: Format) -> Colour {
         match format {
             Format::A8R8G8B8 => Colour::Argb,
-            Format::R5G6B5 if self.packed => Colour::Packed,
             Format::R5G6B5 => Colour::Wide,
             _ => Colour::Xrgb,
         }
@@ -1011,7 +1029,8 @@ impl ToadForceGl {
                 glow::DEPTH_STENCIL,
                 glow::UNSIGNED_INT_24_8,
             ),
-            Format::R5G6B5 if self.packed => (glow::RGB565, glow::RGB, glow::UNSIGNED_SHORT_5_6_5),
+            // OpenGL ES takes no pixels from blue on (`es::swap`).
+            _ if self.caps.es => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
             _ => (glow::RGBA8, glow::BGRA, glow::UNSIGNED_BYTE),
         }
     }
@@ -1031,12 +1050,19 @@ impl ToadForceGl {
             gl.disable(glow::CULL_FACE);
             // The card's dither is the shader's.
             gl.disable(glow::DITHER);
-            gl.disable(glow::TEXTURE_CUBE_MAP_SEAMLESS);
+            // OpenGL ES filters across the edges of a cube map's faces
+            // whatever it is told.
+            if !self.caps.es {
+                gl.disable(glow::TEXTURE_CUBE_MAP_SEAMLESS);
+            }
             // Depth outside 0 to 1 cuts no triangle. Without the
             // depth test it is clamped, as `span.rs` clamps it, and
             // with the test the shader drops the fragment (`draw`
-            // gives a run that has such a depth that shader).
-            gl.enable(glow::DEPTH_CLAMP);
+            // gives a run that has such a depth that shader). A host
+            // without the clamp has a shader do it (`Special::edge`).
+            if self.caps.clamp {
+                gl.enable(glow::DEPTH_CLAMP);
+            }
         }
     }
 
@@ -1057,8 +1083,10 @@ impl ToadForceGl {
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
             gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
             gl.enable(glow::DITHER);
+            if self.caps.clamp {
+                gl.disable(glow::DEPTH_CLAMP);
+            }
             for state in [
-                glow::DEPTH_CLAMP,
                 glow::DEPTH_TEST,
                 glow::STENCIL_TEST,
                 glow::BLEND,
@@ -1124,6 +1152,9 @@ impl ToadForceGl {
             // SAFETY: the texture is this context's.
             unsafe { gl.delete_texture(texture) };
         }
+        for &texture in textures {
+            self.sized(texture, None);
+        }
     }
 
     /// Drop the textures that share a byte with `surfaces`, copies the
@@ -1154,56 +1185,71 @@ impl ToadForceGl {
         let copy = &mut self.copies[at];
         copy.ahead = true;
         copy.version = self.changes;
+        copy.held.forget();
     }
 
     /// The pixels of rows `rows` (first to after last) of `surface`,
     /// whose copy is `texture`, as card memory has them, row after row
-    /// with nothing between them, into `read_bytes`. The copy is at the
-    /// card's own size, one sample a pixel, with its rows the surface's
-    /// from the top, as `upload` fills it. False when the copy can't be
-    /// read.
-    fn read_rows(&mut self, texture: glow::Texture, surface: &Surface, rows: (u32, u32)) -> bool {
+    /// with nothing between them, into `read_bytes`. The copy has
+    /// `scale` host pixels a side for each of the card's, one sample a
+    /// pixel, with its rows the surface's from the top, as `upload`
+    /// fills it. False when the copy can't be read.
+    fn read_rows(
+        &mut self,
+        texture: glow::Texture,
+        scale: u32,
+        surface: &Surface,
+        rows: (u32, u32),
+    ) -> bool {
         let (_, format, kind) = self.formats(surface.format);
         let depth_format = surface.format.in_mask(super::caps::DEPTH_FORMATS);
-        let wide = !depth_format && self.colour(surface.format) == Colour::Wide;
+        let wide = surface.format == Format::R5G6B5;
         let (w, h) = (surface.width as i32, (rows.1 - rows.0) as i32);
         let bytes = if wide { 4 } else { surface.format.bytes() };
+        let (format, kind) = match self.caps.es {
+            true => (glow::RGBA, glow::UNSIGNED_BYTE),
+            false => (format, kind),
+        };
+        self.reads += 1;
         let mut pixels = std::mem::take(&mut self.read_bytes);
         pixels.resize((surface.width * (rows.1 - rows.0) * bytes) as usize, 0);
         // SAFETY: the context is current (see the module comment), and
         // every object used is this host's.
         unsafe {
             self.enter();
-            if depth_format {
-                let gl = &*self.gl;
-                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.depth_only));
-                let d16 = surface.format == Format::D16;
-                let (point, other) = if d16 {
-                    (glow::DEPTH_ATTACHMENT, glow::DEPTH_STENCIL_ATTACHMENT)
-                } else {
-                    (glow::DEPTH_STENCIL_ATTACHMENT, glow::DEPTH_ATTACHMENT)
-                };
-                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, other, glow::TEXTURE_2D, None, 0);
-                gl.framebuffer_texture_2d(
-                    glow::FRAMEBUFFER,
-                    point,
-                    glow::TEXTURE_2D,
-                    Some(texture),
-                    0,
-                );
-            } else if !self.attach(texture, None) {
-                self.leave();
-                self.read_bytes = pixels;
-                return false;
+            if scale > 1 {
+                if !self.read_scaled((texture, scale), surface, rows, &mut pixels) {
+                    self.leave();
+                    self.read_bytes = pixels;
+                    return false;
+                }
+            } else if depth_format && self.caps.es {
+                let read = self.read_depth(texture, surface.format, (w, rows), &mut pixels);
+                if !read {
+                    self.leave();
+                    self.read_bytes = pixels;
+                    return false;
+                }
             } else {
-                self.gl.read_buffer(glow::COLOR_ATTACHMENT0);
+                if depth_format {
+                    self.attach_depth(texture, surface.format);
+                } else if !self.attach(texture, None) {
+                    self.leave();
+                    self.read_bytes = pixels;
+                    return false;
+                } else {
+                    self.gl.read_buffer(glow::COLOR_ATTACHMENT0);
+                }
+                let rect = (0, rows.0 as i32, w, h);
+                readback::read_rows(&self.gl, rect, format, kind, &mut pixels);
             }
-            let rect = (0, rows.0 as i32, w, h);
-            readback::read_rows(&self.gl, rect, format, kind, &mut pixels);
             self.leave();
         }
         // The read waited for every command before it.
         self.queued.set(false);
+        if self.caps.es && !depth_format {
+            es::swap(&mut pixels);
+        }
         if wide {
             pack_565(&pixels, &mut self.packed_bytes);
             std::mem::swap(&mut pixels, &mut self.packed_bytes);
@@ -1212,21 +1258,51 @@ impl ToadForceGl {
         true
     }
 
+    /// Make `texture`, a depth buffer of `format`, what `depth_only`
+    /// draws into and is read from.
+    ///
+    /// # Safety
+    ///
+    /// The context is current.
+    unsafe fn attach_depth(&self, texture: glow::Texture, format: Format) {
+        let gl = &*self.gl;
+        let (point, other) = if format == Format::D16 {
+            (glow::DEPTH_ATTACHMENT, glow::DEPTH_STENCIL_ATTACHMENT)
+        } else {
+            (glow::DEPTH_STENCIL_ATTACHMENT, glow::DEPTH_ATTACHMENT)
+        };
+        // SAFETY: the caller's.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.depth_only));
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, other, glow::TEXTURE_2D, None, 0);
+            let kind = glow::TEXTURE_2D;
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, point, kind, Some(texture), 0);
+        }
+    }
+
     /// The pixels of `rect` of `surface` in `memory`, as the host's
     /// texture of the surface takes them.
     fn texture_rows(&self, surface: &Surface, rect: &Rect, memory: &[u8]) -> Vec<u8> {
-        let pixels = rect_rows(surface, rect, memory);
-        if self.colour(surface.format) != Colour::Wide
-            || surface.format.in_mask(super::caps::DEPTH_FORMATS)
-        {
+        self.texture_pixels(surface.format, rect_rows(surface, rect, memory))
+    }
+
+    /// `pixels` of `format`, as card memory has them, as the host's
+    /// texture of such a surface takes them.
+    fn texture_pixels(&self, format: Format, mut pixels: Vec<u8>) -> Vec<u8> {
+        if format.in_mask(super::caps::DEPTH_FORMATS) {
             return pixels;
         }
+        if self.colour(format) != Colour::Wide {
+            if self.caps.es {
+                es::swap(&mut pixels);
+            }
+            return pixels;
+        }
+        let mut pixels = widen_565(&pixels);
+        if self.caps.es {
+            es::swap(&mut pixels);
+        }
         pixels
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|p| texel::decode(Format::R5G6B5, u16::from_le_bytes(*p) as u32))
-            .collect()
     }
 
     /// Fill the copy `at` from `memory`, which it then holds.
@@ -1236,15 +1312,19 @@ impl ToadForceGl {
     /// The context is current, in the state `enter` leaves.
     unsafe fn upload(&mut self, at: usize, memory: &[u8], pages: &Pages) {
         let surface = self.copies[at].surface;
-        let (_, format, kind) = self.formats(surface.format);
-        let pixels = self.texture_rows(&surface, &all_of(&surface), memory);
-        let (w, h) = (surface.width as i32, surface.height as i32);
-        let gl = &*self.gl;
-        // SAFETY: the caller's.
-        unsafe {
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.copies[at].texture));
-            let data = glow::PixelUnpackData::Slice(Some(&pixels));
-            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, w, h, format, kind, data);
+        if self.copies[at].scale > 1 {
+            // SAFETY: the caller's.
+            unsafe { self.put_changed(at, &all_of(&surface), memory, u64::MAX) };
+            self.hold_all(at);
+        } else {
+            let pixels = self.texture_rows(&surface, &all_of(&surface), memory);
+            let whole = (0, 0, surface.width, surface.height);
+            let texture = self.copies[at].texture;
+            // SAFETY: the caller's.
+            unsafe {
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                self.write_part(texture, surface.format, whole, &pixels);
+            }
         }
         self.uploads += 1;
         self.changes += 1;
@@ -1254,21 +1334,26 @@ impl ToadForceGl {
         copy.version = self.changes;
     }
 
-    /// Copy a rectangle of `size` between two of the host's textures
-    /// of `format`, from `src` of one to `dst` of the other. Where
-    /// they are one texture the rectangles share no pixel.
+    /// Copy rectangles between two of the host's textures of `format`:
+    /// for each its place in the one, its place in the other and its
+    /// size, in the card's pixels. `scales` are the textures' scales,
+    /// equal or 1 for the first. Where they are one texture the
+    /// rectangles share no pixel.
     ///
     /// # Safety
     ///
     /// The context is current.
     unsafe fn blit(
-        &self,
+        &mut self,
         format: Format,
         textures: (glow::Texture, glow::Texture),
-        src: (u32, u32),
-        dst: (u32, u32),
-        size: (u32, u32),
+        rects: &[[(u32, u32); 3]],
+        scales: (u32, u32),
     ) {
+        // SAFETY: the caller's.
+        if !self.caps.parts && unsafe { self.blit_parts(format, textures, rects, scales) } {
+            return;
+        }
         let gl = &*self.gl;
         let (from, to) = textures;
         let depth = format.in_mask(super::caps::DEPTH_FORMATS);
@@ -1306,21 +1391,16 @@ impl ToadForceGl {
             gl.color_mask(true, true, true, true);
             gl.depth_mask(true);
             gl.stencil_mask(0xFF);
-            let [sx, sy, dx, dy] = [src.0, src.1, dst.0, dst.1].map(|v| v as i32);
-            let (w, h) = (size.0 as i32, size.1 as i32);
-            let (to_x, to_y) = (dx + w, dy + h);
-            gl.blit_framebuffer(
-                sx,
-                sy,
-                sx + w,
-                sy + h,
-                dx,
-                dy,
-                to_x,
-                to_y,
-                bits,
-                glow::NEAREST,
-            );
+            for &[src, dst, (w, h)] in rects {
+                let [x0, y0, x1, y1] =
+                    [src.0, src.1, src.0 + w, src.1 + h].map(|v| (v * scales.0) as i32);
+                let [to_x0, to_y0, to_x1, to_y1] =
+                    [dst.0, dst.1, dst.0 + w, dst.1 + h].map(|v| (v * scales.1) as i32);
+                let filter = glow::NEAREST;
+                gl.blit_framebuffer(
+                    x0, y0, x1, y1, to_x0, to_y0, to_x1, to_y1, bits, filter,
+                );
+            }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
     }
@@ -1328,7 +1408,8 @@ impl ToadForceGl {
     /// The host's copy of `surface`: where it is in `copies`. It is the
     /// copy of the largest surface `surface` is a view of, made larger
     /// if the host's is of a view of `surface`. One that isn't ahead is
-    /// filled from `memory` if the host has none or a stale one. With
+    /// filled from `memory` if the host has none or a stale one. It has
+    /// `scale` at least, where the host has room for that. With
     /// `fresh` the caller writes every pixel of `surface` next, and a
     /// copy of just that size isn't filled.
     ///
@@ -1341,12 +1422,17 @@ impl ToadForceGl {
         memory: &[u8],
         pages: &Pages,
         fresh: bool,
+        scale: u32,
     ) -> usize {
         let found = self
             .copies
             .iter()
             .position(|c| gpu::within(surface, &c.surface));
         if let Some(at) = found {
+            if scale > self.copies[at].scale {
+                // SAFETY: the caller's.
+                unsafe { self.bring(at, scale) };
+            }
             let copy = &mut self.copies[at];
             let whole =
                 (copy.surface.width, copy.surface.height) == (surface.width, surface.height);
@@ -1359,22 +1445,15 @@ impl ToadForceGl {
             }
             return at;
         }
-        let (internal, format, kind) = self.formats(surface.format);
-        let (w, h) = (surface.width as i32, surface.height as i32);
+        // The copy of a view of it, whose pixels it takes.
+        let view = self
+            .copies
+            .iter()
+            .find(|c| gpu::within(&c.surface, surface));
+        let scale = view.map_or(scale, |c| c.scale.max(scale));
+        let scale = if self.fits(surface, scale) { scale } else { 1 };
         // SAFETY: the caller's.
-        let texture = unsafe {
-            let gl = &*self.gl;
-            let texture = gl.create_texture().expect("an OpenGL texture");
-            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            let none = glow::PixelUnpackData::Slice(None);
-            let internal = internal as i32;
-            gl.tex_image_2d(glow::TEXTURE_2D, 0, internal, w, h, 0, format, kind, none);
-            for filter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
-                gl.tex_parameter_i32(glow::TEXTURE_2D, filter, glow::NEAREST as i32);
-            }
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, 0);
-            texture
-        };
+        let (texture, scale) = unsafe { self.allocate(surface, scale) };
         self.changes += 1;
         self.copies.push(Copy {
             surface: *surface,
@@ -1382,6 +1461,8 @@ impl ToadForceGl {
             stamp: Stamp::default(),
             ahead: false,
             version: self.changes,
+            scale,
+            held: Held::default(),
         });
         let mut at = self.copies.len() - 1;
         if !fresh {
@@ -1401,13 +1482,8 @@ impl ToadForceGl {
             unsafe {
                 if view.ahead && !fresh {
                     let size = (view.surface.width, view.surface.height);
-                    self.blit(
-                        surface.format,
-                        (view.texture, texture),
-                        (0, 0),
-                        (0, 0),
-                        size,
-                    );
+                    let from = (view.texture, view.scale);
+                    self.transfer(view.surface, from, (texture, scale), (0, 0), (0, 0), size);
                     self.change(at);
                 }
                 self.delete_copies(&[view.texture]);
@@ -1432,6 +1508,10 @@ impl ToadForceGl {
         }
         let gl = &*self.gl;
         let key = (colour, depth.map(|(texture, _)| texture));
+        if self.attached != Some(key) {
+            self.attached = Some(key);
+            self.target_changes += 1;
+        }
         // A framebuffer made for these textures before was complete, and
         // stays so: a copy's texture keeps its size and format. Asking
         // the driver again would have the program wait for it to run
@@ -1484,14 +1564,22 @@ impl ToadForceGl {
         !self.broken
     }
 
+    /// Which samples the host's own filter can take.
+    fn filters(&self) -> shader::Filters {
+        shader::Filters {
+            anisotropic: self.anisotropy > 0.0,
+            border: self.caps.border,
+        }
+    }
+
     /// The number in `keys` of the key `state` has for vertices inside
     /// the depth range, looked up once for the state.
     fn program(&self, state: &DrawState) -> usize {
         if let Some(number) = state.program.get(self.id) {
             return number as usize;
         }
-        let anisotropic = self.anisotropy > 0.0;
-        let number = self.keys.borrow_mut().find(state, anisotropic, false);
+        let (filters, special) = (self.filters(), shader::Special::default());
+        let number = self.keys.borrow_mut().find(state, filters, special);
         state.program.set(self.id, number as u32);
         number
     }
@@ -1505,19 +1593,20 @@ impl ToadForceGl {
     ///
     /// The context is current.
     unsafe fn compiled(&self, number: usize) -> bool {
-        let fragment = {
+        let (vertex, fragment) = {
             let keys = self.keys.borrow();
             let programs = &keys.list[number];
             if let Some(made) = &programs.screen {
                 return made.is_some();
             }
-            shader::fragment(&programs.key)
+            let (key, caps) = (&programs.key, self.caps);
+            (shader::vertex(key, caps), shader::fragment(key, caps))
         };
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
             "ToadForce",
-            shader::VERTEX,
+            &vertex,
             &fragment,
             &shader::ATTRIBUTES,
         );
@@ -1545,19 +1634,21 @@ impl ToadForceGl {
     ///
     /// The context is current.
     unsafe fn compiled_tnl(&self, number: usize) -> bool {
-        let fragment = {
+        let (vertex, fragment) = {
             let keys = self.keys.borrow();
             let programs = &keys.list[number];
             if let Some(made) = &programs.tnl {
                 return made.is_some();
             }
-            shader::fragment_tnl(&programs.key)
+            let (key, caps) = (&programs.key, self.caps);
+            (shader::vertex_tnl(key, caps), shader::fragment_tnl(key, caps))
         };
-        let made = compile::<Uniforms>(
+        let made = compile_with::<Uniforms>(
             &self.gl,
             self.glsl,
+            (self.caps.extensions(), ""),
             "ToadForce",
-            shader::VERTEX_TNL,
+            &vertex,
             &fragment,
             &shader::ATTRIBUTES_TNL,
         );
@@ -1735,7 +1826,14 @@ impl ToadForceGl {
     /// # Safety
     ///
     /// The context is current, in the state `fixed` leaves.
-    unsafe fn draw_geometry(&self, u: &Uniforms, shape: &Shape, geometry: &gpu::Geometry) {
+    unsafe fn draw_geometry(
+        &self,
+        u: &Uniforms,
+        shape: &Shape,
+        scale: u32,
+        geometry: &gpu::Geometry,
+        indices: Range<usize>,
+    ) {
         let gl = &*self.gl;
         let t = &geometry.transform;
         // SAFETY: the caller's.
@@ -1744,9 +1842,7 @@ impl ToadForceGl {
             gl.uniform_2_f32(u.x.as_ref(), t.x[0], t.x[1]);
             gl.uniform_2_f32(u.y.as_ref(), t.y[0], t.y[1]);
             gl.uniform_3_f32(u.z.as_ref(), t.z[0], t.z[1], t.far as u8 as f32);
-            // The host's pixel centres are at half coordinates.
-            let shift = if shape.half_centre { 0.0 } else { 0.5 };
-            gl.uniform_1_f32(u.shift.as_ref(), shift);
+            gl.uniform_1_f32(u.shift.as_ref(), shift(shape.half_centre, scale));
             match &t.fog {
                 Some(fog) => {
                     let mode = fog.mode as f32 + if fog.range { 4.0 } else { 0.0 };
@@ -1773,16 +1869,20 @@ impl ToadForceGl {
             if matches!(shape.cull, 2 | 3) {
                 gl.enable(glow::CULL_FACE);
             }
-            gl.enable(glow::CLIP_DISTANCE0);
-            gl.enable(glow::CLIP_DISTANCE0 + 1);
+            if self.caps.clamp {
+                gl.enable(glow::CLIP_DISTANCE0);
+                gl.enable(glow::CLIP_DISTANCE0 + 1);
+            }
             gl.draw_elements(
                 glow::TRIANGLES,
-                geometry.indices.len() as i32,
+                indices.len() as i32,
                 glow::UNSIGNED_INT,
-                4 * geometry.indices.start as i32,
+                4 * indices.start as i32,
             );
-            gl.disable(glow::CLIP_DISTANCE0);
-            gl.disable(glow::CLIP_DISTANCE0 + 1);
+            if self.caps.clamp {
+                gl.disable(glow::CLIP_DISTANCE0);
+                gl.disable(glow::CLIP_DISTANCE0 + 1);
+            }
             gl.disable(glow::CULL_FACE);
             gl.bind_vertex_array(Some(self.array));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
@@ -1863,14 +1963,12 @@ impl ToadForceGl {
             }
         };
         // The host's copies of the surfaces the images are: the copy's
-        // version, its texture where it is ahead, and how it is kept.
+        // version, and its texture where it is ahead.
         let mut copies = vec![None; images];
         for copy in &self.copies {
             if let Some((level, face)) = gpu::image_of(texture, &copy.surface) {
-                let ahead = copy.ahead.then_some(copy.texture);
-                let kept = self.colour(copy.surface.format);
-                copies[(level * texture.faces() + face) as usize] =
-                    Some((copy.version, ahead, kept));
+                let ahead = copy.ahead.then_some((copy.texture, copy.scale));
+                copies[(level * texture.faces() + face) as usize] = Some((copy.version, ahead));
             }
         }
         let gl = &*self.gl;
@@ -1894,7 +1992,7 @@ impl ToadForceGl {
             for level in 0..texture.levels {
                 for face in 0..texture.faces() {
                     let image = (level * texture.faces() + face) as usize;
-                    let version = copies[image].map(|(version, _, _)| version);
+                    let version = copies[image].map(|(version, _)| version);
                     if !all && !stale[image] && version == t.sources[image] {
                         continue;
                     }
@@ -1902,22 +2000,26 @@ impl ToadForceGl {
                     let (w, h) = texture.level_size(level);
                     let (w, h) = (w as i32, h as i32);
                     let (to, level) = (face_of(face), level as i32);
-                    let (format, bytes) = (glow::BGRA, glow::UNSIGNED_BYTE);
+                    let order = if self.caps.es { glow::RGBA } else { glow::BGRA };
+                    let (format, bytes) = (order, glow::UNSIGNED_BYTE);
                     let rgba = glow::RGBA8 as i32;
                     gl.bind_texture(kind, Some(t.gl));
-                    if let Some((_, Some(copy), kept)) = copies[image] {
+                    if let Some((_, Some(copy))) = copies[image] {
                         // The copy's pixels, by a draw once every image
                         // is there.
                         if all {
                             let none = glow::PixelUnpackData::Slice(None);
                             gl.tex_image_2d(to, level, rgba, w, h, 0, format, bytes, none);
                         }
-                        converts.push((to, level, (w, h), copy, kept));
+                        converts.push((to, level, (w, h), copy));
                         continue;
                     }
                     decoded = true;
                     self.images_decoded += 1;
-                    let image = texture::decode(texture, level as u32, face, memory);
+                    let mut image = texture::decode(texture, level as u32, face, memory);
+                    if self.caps.es {
+                        es::swap(&mut image.texels);
+                    }
                     let (w, h) = (image.width as i32, image.height as i32);
                     let data = glow::PixelUnpackData::Slice(Some(&image.texels));
                     gl.tex_image_2d(to, level, rgba, w, h, 0, format, bytes, data);
@@ -1951,20 +2053,37 @@ impl ToadForceGl {
                 gl.color_mask(true, true, true, true);
                 gl.use_program(Some(self.convert.program));
                 gl.bind_vertex_array(Some(self.plain));
+                // OpenGL ES has no complete framebuffer for a level before
+                // the base one (4.4.4.1), which the host's filter may have
+                // moved (`bind`).
+                if self.caps.es && last > 0 && matches!(t.sampling, Some(Set::Native(_))) {
+                    gl.bind_texture(kind, Some(t.gl));
+                    gl.tex_parameter_i32(kind, glow::TEXTURE_BASE_LEVEL, 0);
+                    t.sampling = None;
+                }
             }
-            for &(to, level, (w, h), copy, kept) in &converts {
+            for &(to, level, (w, h), (copy, scale)) in &converts {
                 let colour = glow::COLOR_ATTACHMENT0;
                 gl.framebuffer_texture_2d(glow::FRAMEBUFFER, colour, to, Some(t.gl), level);
                 gl.viewport(0, 0, w, h);
-                let mode = match (texture.format, kept) {
-                    (Format::R5G6B5, Colour::Packed) => 3,
-                    (Format::R5G6B5, _) => 2,
-                    (Format::X8R8G8B8, _) => 1,
+                let mode = match texture.format {
+                    Format::R5G6B5 => 2,
+                    Format::X8R8G8B8 => 1,
                     _ => 0,
                 };
-                gl.uniform_1_i32(self.convert.uniforms.mode.as_ref(), mode);
+                if scale > 1 {
+                    let Some(uniforms) = self.scaling.use_with(gl, (1, scale, 0)) else {
+                        continue;
+                    };
+                    gl.uniform_1_i32(uniforms.mode.as_ref(), mode);
+                } else {
+                    gl.uniform_1_i32(self.convert.uniforms.mode.as_ref(), mode);
+                }
                 gl.bind_texture(glow::TEXTURE_2D, Some(copy));
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                if scale > 1 {
+                    gl.use_program(Some(self.convert.program));
+                }
             }
             if !converts.is_empty() {
                 // The image is no attachment once it is sampled.
@@ -1996,7 +2115,7 @@ impl ToadForceGl {
     /// The context is current.
     unsafe fn bind(&mut self, stage: usize, slot: usize, tex: &Tex, native: bool) {
         let gl = &*self.gl;
-        let anisotropy = self.anisotropy;
+        let (anisotropy, caps) = (self.anisotropy, self.caps);
         let t = self.textures.at(slot);
         let kind = if tex.texture.cube {
             glow::TEXTURE_CUBE_MAP
@@ -2022,7 +2141,9 @@ impl ToadForceGl {
                         gl.tex_parameter_i32(kind, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
                         gl.tex_parameter_i32(kind, glow::TEXTURE_BASE_LEVEL, 0);
                         gl.tex_parameter_f32(kind, glow::TEXTURE_MIN_LOD, -1000.0);
-                        gl.tex_parameter_f32(kind, glow::TEXTURE_LOD_BIAS, 0.0);
+                        if !caps.es {
+                            gl.tex_parameter_f32(kind, glow::TEXTURE_LOD_BIAS, 0.0);
+                        }
                         if anisotropy > 0.0 {
                             gl.tex_parameter_f32(kind, TEXTURE_MAX_ANISOTROPY, 1.0);
                         }
@@ -2048,6 +2169,14 @@ impl ToadForceGl {
             Address::Mirror => glow::MIRRORED_REPEAT,
             Address::Clamp => glow::CLAMP_TO_EDGE,
             Address::Border => glow::CLAMP_TO_BORDER,
+        };
+        let border_colour = |colour: &[f32; 4]| {
+            // SAFETY: the caller's, with the texture bound.
+            unsafe {
+                if caps.border {
+                    gl.tex_parameter_f32_slice(kind, glow::TEXTURE_BORDER_COLOR, colour);
+                }
+            }
         };
         let last = tex.texture.levels - 1;
         let first = tex.first_level.min(last);
@@ -2077,7 +2206,10 @@ impl ToadForceGl {
                 let (base, least) = if mipped { (0, first) } else { (first, 0) };
                 gl.tex_parameter_i32(kind, glow::TEXTURE_BASE_LEVEL, base as i32);
                 gl.tex_parameter_f32(kind, glow::TEXTURE_MIN_LOD, least as f32);
-                gl.tex_parameter_f32(kind, glow::TEXTURE_LOD_BIAS, tex.lod_bias);
+                // The shader adds it on OpenGL ES.
+                if !caps.es {
+                    gl.tex_parameter_f32(kind, glow::TEXTURE_LOD_BIAS, tex.lod_bias);
+                }
             }
         };
         // SAFETY: the caller's.
@@ -2093,7 +2225,7 @@ impl ToadForceGl {
                     border[texel::B],
                     border[texel::A],
                 ];
-                gl.tex_parameter_f32_slice(kind, glow::TEXTURE_BORDER_COLOR, &border);
+                border_colour(&border);
                 if anisotropy > 0.0 {
                     let most = (tex.anisotropy as f32).clamp(1.0, anisotropy);
                     gl.tex_parameter_f32(kind, TEXTURE_MAX_ANISOTROPY, most);
@@ -2106,11 +2238,20 @@ impl ToadForceGl {
                 if t.key_sampling != Some(now) {
                     // The nearest texel, and no key outside a border.
                     common(true);
-                    gl.tex_parameter_f32_slice(kind, glow::TEXTURE_BORDER_COLOR, &[0.0; 4]);
+                    border_colour(&[0.0; 4]);
                     t.key_sampling = Some(now);
                 }
             }
         }
+    }
+
+    /// A number for the pixels the host's copy of `surface` has now: it
+    /// is new whenever any of them may have changed, and no two states of
+    /// any copy share one. None without a copy of the surface.
+    pub fn version(&self, surface: &Surface) -> Option<u64> {
+        let mut copies = self.copies.iter();
+        let copy = copies.find(|c| gpu::within(surface, &c.surface))?;
+        Some(copy.version)
     }
 
     /// The picture of `surface`, which the screen shows, from the
@@ -2119,8 +2260,9 @@ impl ToadForceGl {
     /// channel with the picture's first row first, and its size. The
     /// picture goes through the card's gamma `ramp`, if it has one,
     /// and what is drawn over it doesn't. Only the rows in `candidates`
-    /// are compared (`overlay::band`). None without a copy of the
-    /// surface.
+    /// are compared (`overlay::band`). Gives the picture's scale last:
+    /// its size is that many times the surface's. None without a copy
+    /// of the surface.
     pub fn composite(
         &mut self,
         surface: &Surface,
@@ -2128,15 +2270,14 @@ impl ToadForceGl {
         screen: &Frame,
         base: &Frame,
         candidates: std::ops::Range<usize>,
-    ) -> Option<(glow::Texture, (u32, u32))> {
+    ) -> Option<(glow::Texture, (u32, u32), u32)> {
         let copy = self
             .copies
             .iter()
             .find(|c| gpu::within(surface, &c.surface))?;
-        let source = copy.texture;
-        let mode = match (surface.format, self.colour(copy.surface.format)) {
-            (Format::R5G6B5, Colour::Packed) => 3,
-            (Format::R5G6B5, _) => 2,
+        let (source, scale) = (copy.texture, copy.scale);
+        let mode = match surface.format {
+            Format::R5G6B5 => 2,
             _ => 1,
         };
         let size = (surface.width, surface.height);
@@ -2156,7 +2297,7 @@ impl ToadForceGl {
         // every object used is this host's.
         unsafe {
             self.enter();
-            if self.picture.is_none_or(|(.., s)| s != size) {
+            if self.picture.is_none_or(|(.., s)| s != (size, scale)) {
                 if let Some((buffer, picture, staging, _)) = self.picture.take() {
                     gl.delete_framebuffer(buffer);
                     gl.delete_texture(picture);
@@ -2167,7 +2308,8 @@ impl ToadForceGl {
                     self.queued.set(queued);
                     return None;
                 };
-                let make = || {
+                let make = |scale: i32| {
+                    let (w, h) = (w * scale, h * scale);
                     let texture = gl.create_texture().expect("an OpenGL texture");
                     gl.bind_texture(glow::TEXTURE_2D, Some(texture));
                     let none = glow::PixelUnpackData::Slice(None);
@@ -2182,7 +2324,7 @@ impl ToadForceGl {
                     }
                     texture
                 };
-                let (picture, staging) = (make(), make());
+                let (picture, staging) = (make(scale as i32), make(1));
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
                 gl.framebuffer_texture_2d(
                     glow::FRAMEBUFFER,
@@ -2191,11 +2333,12 @@ impl ToadForceGl {
                     Some(picture),
                     0,
                 );
-                self.picture = Some((buffer, picture, staging, size));
+                self.picture = Some((buffer, picture, staging, (size, scale)));
             }
             let (buffer, picture, staging, _) = self.picture?;
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
-            gl.viewport(0, 0, w, h);
+            let host = scale as i32;
+            gl.viewport(0, 0, w * host, h * host);
             for state in [
                 glow::SCISSOR_TEST,
                 glow::DEPTH_TEST,
@@ -2230,28 +2373,35 @@ impl ToadForceGl {
                 // Over the picture where they are opaque, and the
                 // picture stays opaque.
                 gl.enable(glow::SCISSOR_TEST);
-                gl.scissor(0, first, w, rows);
+                gl.scissor(0, first * host, w * host, rows * host);
                 gl.enable(glow::BLEND);
                 gl.blend_equation(glow::FUNC_ADD);
                 let (src, dst) = (glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
                 gl.blend_func_separate(src, dst, glow::ZERO, glow::ONE);
-                gl.uniform_1_i32(self.convert.uniforms.mode.as_ref(), 0);
-                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                // Each pixel over the picture as a block of the host's.
+                let over = match scale {
+                    1 => Some(&self.convert.uniforms),
+                    _ => self.scaling.use_with(&gl, (scale, 1, 0)),
+                };
+                if let Some(over) = over {
+                    gl.uniform_1_i32(over.mode.as_ref(), 0);
+                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                }
             }
             self.leave();
             self.queued.set(queued);
-            Some((picture, size))
+            Some((picture, (size.0 * scale, size.1 * scale), scale))
         }
     }
 
     /// The host's fixed state for a run with `state`: the tests, the
-    /// blend, the masks and the clip rectangle. False
-    /// for a run that has no pixels.
+    /// blend, the masks and the clip rectangle, on a target at `scale`.
+    /// False for a run that has no pixels.
     ///
     /// # Safety
     ///
     /// The context is current.
-    unsafe fn fixed(&self, state: &DrawState) -> bool {
+    unsafe fn fixed(&self, state: &DrawState, scale: u32) -> bool {
         let gl = &*self.gl;
         let surface = &state.target.colour;
         let left = state.clip[0].max(0);
@@ -2279,7 +2429,8 @@ impl ToadForceGl {
         // SAFETY: the caller's.
         unsafe {
             gl.enable(glow::SCISSOR_TEST);
-            gl.scissor(left, top, right - left, bottom - top);
+            let [x, y, w, h] = [left, top, right - left, bottom - top].map(|v| v * scale as i32);
+            gl.scissor(x, y, w, h);
             match depth {
                 Some((func, write, stencil)) => {
                     gl.enable(glow::DEPTH_TEST);
@@ -2316,7 +2467,7 @@ impl ToadForceGl {
             let alpha = match colour {
                 Colour::Argb => on(3),
                 Colour::Xrgb => true,
-                Colour::Packed | Colour::Wide => false,
+                Colour::Wide => false,
             };
             gl.color_mask(on(0), on(1), on(2), alpha);
             let has_alpha = colour == Colour::Argb;
@@ -2358,12 +2509,7 @@ impl ToadForceGl {
             let scale = [2.0 / surface.width as f32, 2.0 / surface.height as f32];
             gl.uniform_2_f32(u.scale.as_ref(), scale[0], scale[1]);
             gl.uniform_1_i32(u.pack.as_ref(), pack as i32);
-            // The bias in steps of the depth buffer, of its range.
-            let (bias, steps) = match state.target.depth.map(|d| d.format) {
-                Some(Format::D16) => (v.z_bias, 0xFFFF),
-                _ => (v.z_bias >> 8, 0xFF_FFFF),
-            };
-            gl.uniform_1_f32(u.bias.as_ref(), bias as f32 / steps as f32);
+            gl.uniform_1_f32(u.bias.as_ref(), depth_bias(state));
             if u.factor.is_some() {
                 let [r, g, b, a] = rgba(v.factor);
                 gl.uniform_4_i32(u.factor.as_ref(), r, g, b, a);
@@ -2381,6 +2527,11 @@ impl ToadForceGl {
             for (stage, tex) in state.tex.iter().enumerate() {
                 let [ts, tm, ta, tl, tb] = &u.sampling[stage];
                 let (Some(tex), true) = (tex, ts.is_some()) else {
+                    // The bias of a sample the host's filter takes on
+                    // OpenGL ES.
+                    if let (Some(tex), Some(tl)) = (tex, tl) {
+                        gl.uniform_2_f32(Some(tl), tex.lod_bias, 0.0);
+                    }
                     continue;
                 };
                 let t = &tex.texture;
@@ -2471,8 +2622,8 @@ impl Host for ToadForceGl {
                     let Some(tex) = &state.tex[stage as usize] else {
                         return Some(Decline::NoTexture);
                     };
-                    let anisotropic = self.anisotropy > 0.0;
-                    let native = shader::native(tex, anisotropic);
+                    let filters = self.filters();
+                    let native = shader::native(tex, filters);
                     // The bump offsets move a cube map's coordinates on
                     // the face they picked, which the host's cube
                     // sampler has no way to say.
@@ -2490,7 +2641,7 @@ impl Host for ToadForceGl {
                     // stage and the host's filter samples on another
                     // has one set of the host's parameters for both.
                     let mixed = state.tex.iter().flatten().any(|other| {
-                        other.texture == tex.texture && shader::native(other, anisotropic) != native
+                        other.texture == tex.texture && shader::native(other, filters) != native
                     });
                     if mixed {
                         return Some(Decline::SampledBothWays);
@@ -2500,6 +2651,13 @@ impl Host for ToadForceGl {
                     // the texels (`shader::SAMPLING`) go the card's.
                     if !native {
                         continue;
+                    }
+                    // OpenGL ES samples a cube map across the edges of its
+                    // faces whatever the address modes are, so no sample
+                    // gets the border colour (3.8.9.1 in version 3.0.6 of
+                    // its specification), with the border's extension too.
+                    if cube && self.caps.es && shader::bordered(tex) {
+                        return Some(Decline::CubeBorder);
                     }
                     // With `MAXMIPLEVEL` the software renderer still
                     // magnifies by the pixel's size in texels of level
@@ -2554,8 +2712,7 @@ impl Host for ToadForceGl {
     }
 
     fn transforms(&self, state: &DrawState) -> bool {
-        // OpenGL ES has no clip distances.
-        if self.broken || self.glsl == Glsl::Es300 {
+        if self.broken {
             return false;
         }
         // SAFETY: the context is current (see the module comment).
@@ -2596,7 +2753,10 @@ impl Host for ToadForceGl {
             "framebuffers_made": self.framebuffers_made,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),
-            "packed_565": self.packed,
+            "target_changes": self.target_changes,
+            "reads": self.reads,
+            "gles": self.es_status(),
+            "scaling": self.scaling_status(),
         })
     }
 
@@ -2611,12 +2771,23 @@ impl Host for ToadForceGl {
         unsafe {
             self.enter();
             self.drop_copies(&surfaces);
-            let target = self.copy(&colour, memory, pages, false);
-            let target = self.copies[target].texture;
-            let depth = depth.map(|d| {
-                let at = self.copy(&d, memory, pages, false);
+            let mut scale = self.draw_scale(&colour, depth.as_ref());
+            let target = self.copy(&colour, memory, pages, false, scale);
+            let mut target = self.copies[target].texture;
+            let mut depth = depth.map(|d| {
+                let at = self.copy(&d, memory, pages, false, scale);
                 (self.copies[at].texture, d.format)
             });
+            if self.scaling.wanted > 1 {
+                let surface = batch.target.depth_surface();
+                scale = self.level(&colour, surface.as_ref(), scale);
+                let texture = |s: &Surface| {
+                    let mut copies = self.copies.iter();
+                    copies.find(|c| gpu::within(s, &c.surface)).map(|c| c.texture)
+                };
+                target = texture(&colour).unwrap_or(target);
+                depth = surface.and_then(|s| Some((texture(&s)?, s.format)));
+            }
             // The copies drawn into, which may be of larger surfaces.
             let mut drawn = Vec::with_capacity(2);
             for at in 0..self.copies.len() {
@@ -2636,21 +2807,35 @@ impl Host for ToadForceGl {
                     slots.push(self.texels(&tex.texture, memory, pages));
                 }
             }
+            // The textures were picked where the draws before this one
+            // sampled. From here on the picks go by this one's.
+            if scale > 1
+                && let Some(run) = batch.runs.last()
+            {
+                self.scaling.half_centre = run.state.shape.half_centre;
+            }
+            let mut stood = None;
+            if !self.caps.mixed
+                && let Some(own) = depth
+            {
+                stood = self.stand_in(target, own, (colour.width * scale, colour.height * scale));
+                depth = Some((stood.as_ref().map_or(own.0, |s| s.by), own.1));
+            }
             if !self.attach(target, depth) {
                 self.slots = slots;
                 self.leave();
                 return drawn;
             }
             let gl = Rc::clone(&self.gl);
-            gl.viewport(0, 0, colour.width as i32, colour.height as i32);
+            let host = scale as i32;
+            gl.viewport(0, 0, colour.width as i32 * host, colour.height as i32 * host);
             // Every run's vertices in one buffer.
             let mut bytes = std::mem::take(&mut self.vertex_bytes);
             bytes.clear();
-            let mut firsts = Vec::with_capacity(batch.runs.len());
+            // The triangles that one program draws, in the runs' order.
+            let mut pieces = Vec::with_capacity(batch.runs.len());
             let mut first = 0;
-            for run in batch.runs {
-                let from = &batch.vertices[run.vertices.clone()];
-                let count = vertices(&run.state.shape, from, &mut bytes);
+            for (number, run) in batch.runs.iter().enumerate() {
                 // Whether the shader leaves out a depth outside 0 to 1
                 // (`shader::set_key`): only a vertex outside it makes one.
                 // A pixel's depth goes linearly between those of the
@@ -2660,10 +2845,32 @@ impl Host for ToadForceGl {
                     .steps
                     .iter()
                     .any(|step| matches!(step, Step::Depth { ranged: true, .. }));
-                let outside =
-                    ranged && from.iter().any(|v| v.place[2] < 0.0 || v.place[2] > 1.0);
-                firsts.push((first as i32, count as i32, outside));
-                first += count;
+                let mut piece = |triangles: Triangles, edge| {
+                    let from = &batch.vertices[triangles.vertices];
+                    let size = [colour.width, colour.height];
+                    let count = vertices(&run.state.shape, scale, size, from, &mut bytes);
+                    let outside =
+                        ranged && from.iter().any(|v| v.place[2] < 0.0 || v.place[2] > 1.0);
+                    pieces.push(Piece {
+                        run: number,
+                        first: first as i32,
+                        count: count as i32,
+                        indices: triangles.indices,
+                        outside,
+                        edge,
+                    });
+                    first += count;
+                };
+                let whole = Triangles {
+                    vertices: run.vertices.clone(),
+                    indices: run.geometry.as_ref().map_or(0..0, |g| g.indices.clone()),
+                };
+                // A host without `Caps::clamp` has the shader do it for
+                // the triangles with pixels it would clamp or cut.
+                match self.caps.clamp {
+                    true => piece(whole, false),
+                    false => self.at_the_edge(run, batch, whole, piece),
+                }
             }
             gl.bind_vertex_array(Some(self.array));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
@@ -2682,66 +2889,94 @@ impl Host for ToadForceGl {
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
             }
             let mut rest = &slots[..];
-            for (run, (first, count, outside)) in batch.runs.iter().zip(firsts) {
+            let mut left = &pieces[..];
+            for (number, run) in batch.runs.iter().enumerate() {
+                let mine = left.iter().take_while(|p| p.run == number).count();
+                let (pieces, later) = left.split_at(mine);
+                left = later;
                 let state = &*run.state;
                 let textures = state.tex.iter().flatten().count();
                 let (mine, others) = rest.split_at(textures);
                 rest = others;
                 let geometry = run.geometry.as_ref().filter(|g| !g.indices.is_empty());
-                if (count == 0 && geometry.is_none()) || !self.fixed(state) {
+                let none = pieces.iter().all(|piece| piece.count == 0);
+                if (none && geometry.is_none()) || !self.fixed(state, scale) {
                     continue;
                 }
-                // `declines` compiled the program without the range's
-                // `discard`. The one with it is compiled when a run
-                // first needs it; were it to fail, the run is drawn
-                // without, with its pixels outside the range.
-                let mut number = self.program(state);
-                if outside {
-                    let anisotropic = self.anisotropy > 0.0;
-                    // `compiled` borrows the keys too.
-                    let ranged = self.keys.borrow_mut().find(state, anisotropic, true);
-                    if self.compiled(ranged) {
-                        number = ranged;
-                    }
-                }
-                // The same for both keys.
-                let native = self.keys.borrow().list[number].key.native;
+                let ordinary = self.program(state);
+                // The same for the one whose dither has a cell for each
+                // block of a scaled target.
+                let dithered =
+                    scale > 1 && state.steps.iter().any(|s| matches!(s, Step::Dither));
+                // The same for every key of the state.
+                let native = self.keys.borrow().list[ordinary].key.native;
                 let sampled = state.tex.iter().enumerate();
                 let sampled = sampled.filter_map(|(stage, tex)| Some((stage, tex.as_ref()?)));
                 for ((stage, tex), &slot) in sampled.zip(mine) {
                     self.bind(stage, slot, tex, native.has(stage));
                 }
-                let made = match geometry {
-                    Some(_) => self.compiled_tnl(number),
-                    None => self.compiled(number),
-                };
-                if !made {
-                    continue;
-                }
-                let keys = self.keys.borrow();
-                let programs = &keys.list[number];
-                let program = match geometry {
-                    Some(_) => &programs.tnl,
-                    None => &programs.screen,
-                };
-                let Some(Some(program)) = program else {
-                    continue;
-                };
-                gl.use_program(Some(program.program));
-                // A write without a blend into a 5-6-5 target.
-                let plain = state
-                    .steps
-                    .iter()
-                    .any(|step| matches!(step, Step::Write { blend: None, .. }));
-                let pack = plain && colour.format == Format::R5G6B5;
-                Self::uniforms(&gl, &program.uniforms, state, pack);
-                match geometry {
-                    Some(geometry) => {
-                        self.transformed += 1;
-                        self.draw_geometry(&program.uniforms, &state.shape, geometry);
+                self.transformed += geometry.is_some() as u64;
+                for piece in pieces {
+                    // `declines` compiled the program without the range's
+                    // `discard`. The one with it is compiled when a run
+                    // first needs it; were it to fail, the run is drawn
+                    // without, with its pixels outside the range.
+                    let mut number = ordinary;
+                    if piece.outside || dithered || piece.edge {
+                        let filters = self.filters();
+                        let special = shader::Special {
+                            outside: piece.outside,
+                            edge: piece.edge,
+                            cell: if dithered { scale } else { 1 },
+                        };
+                        // `compiled` borrows the keys too.
+                        let mut keys = self.keys.borrow_mut();
+                        let special = keys.find(state, filters, special);
+                        drop(keys);
+                        let made = match geometry {
+                            Some(_) => self.compiled_tnl(special),
+                            None => self.compiled(special),
+                        };
+                        if made {
+                            number = special;
+                        }
                     }
-                    None => gl.draw_arrays(glow::TRIANGLES, first, count),
+                    let made = match geometry {
+                        Some(_) => self.compiled_tnl(number),
+                        None => self.compiled(number),
+                    };
+                    if !made {
+                        continue;
+                    }
+                    let keys = self.keys.borrow();
+                    let programs = &keys.list[number];
+                    let program = match geometry {
+                        Some(_) => &programs.tnl,
+                        None => &programs.screen,
+                    };
+                    let Some(Some(program)) = program else {
+                        continue;
+                    };
+                    gl.use_program(Some(program.program));
+                    // A write without a blend into a 5-6-5 target.
+                    let plain = state
+                        .steps
+                        .iter()
+                        .any(|step| matches!(step, Step::Write { blend: None, .. }));
+                    let pack = plain && colour.format == Format::R5G6B5;
+                    let (uniforms, shape) = (&program.uniforms, &state.shape);
+                    Self::uniforms(&gl, uniforms, state, pack);
+                    match geometry {
+                        Some(geometry) => {
+                            let indices = piece.indices.clone();
+                            self.draw_geometry(uniforms, shape, scale, geometry, indices);
+                        }
+                        None => gl.draw_arrays(glow::TRIANGLES, piece.first, piece.count),
+                    }
                 }
+            }
+            if let Some(stood) = &stood {
+                self.put_back(stood);
             }
             self.slots = slots;
             self.prune();
@@ -2789,16 +3024,16 @@ impl Host for ToadForceGl {
             return None;
         }
         let colour = self.colour(surface.format);
-        let (_, format, kind) = self.formats(surface.format);
         self.clears += 1;
         // SAFETY: the context is current (see the module comment), and
         // every object used is this host's.
         unsafe {
             self.enter();
             self.drop_copies(&[surface]);
-            let at = self.copy(&surface, memory, pages, fresh);
+            let scale = self.scale_of(&surface);
+            let at = self.copy(&surface, memory, pages, fresh, scale);
             self.change(at);
-            let texture = self.copies[at].texture;
+            let Copy { texture, scale, .. } = self.copies[at];
             let written = self.copies[at].surface;
             self.drop_textures(&[written]);
             let gl = Rc::clone(&self.gl);
@@ -2807,38 +3042,24 @@ impl Host for ToadForceGl {
                 gl.bind_texture(glow::TEXTURE_2D, Some(texture));
                 for rect in clear.rects {
                     let bytes = &clear.value.to_le_bytes()[..surface.format.bytes() as usize];
-                    let pixels = bytes.repeat((rect.width * rect.height) as usize);
-                    let data = glow::PixelUnpackData::Slice(Some(&pixels));
-                    let (x, y) = (rect.left as i32, rect.top as i32);
-                    let (w, h) = (rect.width as i32, rect.height as i32);
-                    gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, format, kind, data);
+                    let pixels =
+                        bytes.repeat((rect.width * rect.height * scale * scale) as usize);
+                    let [x, y, w, h] =
+                        [rect.left, rect.top, rect.width, rect.height].map(|v| v * scale);
+                    self.write_part(texture, surface.format, (x, y, w, h), &pixels);
                 }
                 self.leave();
                 return Some(written);
             }
             let bits = if depth_format {
-                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.depth_only));
-                let point = if d16 {
-                    glow::DEPTH_ATTACHMENT
-                } else {
-                    glow::DEPTH_STENCIL_ATTACHMENT
-                };
-                let other = if d16 {
-                    glow::DEPTH_STENCIL_ATTACHMENT
-                } else {
-                    glow::DEPTH_ATTACHMENT
-                };
-                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, other, glow::TEXTURE_2D, None, 0);
-                gl.framebuffer_texture_2d(
-                    glow::FRAMEBUFFER,
-                    point,
-                    glow::TEXTURE_2D,
-                    Some(texture),
-                    0,
-                );
+                self.attach_depth(texture, surface.format);
                 gl.depth_mask(true);
                 gl.stencil_mask(0xFF);
-                gl.clear_depth_f64(if depth == 0 { 0.0 } else { 1.0 });
+                if self.caps.es {
+                    gl.clear_depth_f32(if depth == 0 { 0.0 } else { 1.0 });
+                } else {
+                    gl.clear_depth_f64(if depth == 0 { 0.0 } else { 1.0 });
+                }
                 gl.clear_stencil((clear.value & 0xFF) as i32);
                 let depth = if writes_depth {
                     glow::DEPTH_BUFFER_BIT
@@ -2859,12 +3080,6 @@ impl Host for ToadForceGl {
                 // The pixel value's fields, each of its own range.
                 let v = clear.value;
                 let rgba = match colour {
-                    Colour::Packed => [
-                        (v >> 11 & 31) as f32 / 31.0,
-                        (v >> 5 & 63) as f32 / 63.0,
-                        (v & 31) as f32 / 31.0,
-                        1.0,
-                    ],
                     Colour::Wide => {
                         let c = texel::decode(Format::R5G6B5, v);
                         [texel::R, texel::G, texel::B, texel::A].map(|ch| c[ch] as f32 / 255.0)
@@ -2879,8 +3094,9 @@ impl Host for ToadForceGl {
             };
             gl.enable(glow::SCISSOR_TEST);
             for rect in clear.rects {
-                let (x, y) = (rect.left as i32, rect.top as i32);
-                gl.scissor(x, y, rect.width as i32, rect.height as i32);
+                let [x, y, w, h] = [rect.left, rect.top, rect.width, rect.height]
+                    .map(|v| (v * scale) as i32);
+                gl.scissor(x, y, w, h);
                 gl.clear(bits);
             }
             self.leave();
@@ -2955,6 +3171,7 @@ impl Host for ToadForceGl {
             return None;
         }
         let from = ahead.map(|c| c.texture);
+        let ahead_scale = ahead.map_or(1, |c| c.scale);
         let (dst, src) = (&Surface { format, ..*dst }, &Surface { format, ..*src });
         // Through a colour key the host writes the runs of pixels the
         // key lets through, from card memory, which has to hold the
@@ -2992,10 +3209,16 @@ impl Host for ToadForceGl {
         unsafe {
             self.enter();
             self.drop_copies(&[*dst]);
-            let at = self.copy(dst, memory, pages, fresh);
+            // A scaled source's detail goes along, as in a scene kept to
+            // be put back every frame.
+            let scale = self.scale_of(dst).max(ahead_scale);
+            let at = self.copy(dst, memory, pages, fresh, scale);
             self.change(at);
             let Copy {
-                surface, texture, ..
+                surface,
+                texture,
+                scale,
+                ..
             } = self.copies[at];
             self.drop_textures(&[surface]);
             // A depth buffer in card memory gets a copy of its own,
@@ -3008,10 +3231,11 @@ impl Host for ToadForceGl {
             // pixels. The destination's copy stays as it was: the
             // source's isn't a view of it.
             let from = if depth && from.is_none() && !one {
-                let at = self.copy(src, memory, pages, false);
-                Some(self.copies[at].texture)
+                let own = self.scale_of(src);
+                let at = self.copy(src, memory, pages, false, own);
+                Some((self.copies[at].texture, self.copies[at].scale))
             } else if from.is_some() || depth {
-                alias_of(&self.copies, src).map(|c| c.texture)
+                alias_of(&self.copies, src).map(|c| (c.texture, c.scale))
             } else {
                 None
             };
@@ -3019,7 +3243,11 @@ impl Host for ToadForceGl {
             match from {
                 Some(from) => {
                     let source = (src_rect.left, src_rect.top);
-                    self.blit(surface.format, (from, texture), source, place, size);
+                    let read = Surface {
+                        format: surface.format,
+                        ..*src
+                    };
+                    self.transfer(read, from, (texture, scale), source, place, size);
                 }
                 None => {
                     let named = Surface {
@@ -3027,9 +3255,6 @@ impl Host for ToadForceGl {
                         ..*src
                     };
                     let pixels = self.texture_rows(&named, src_rect, memory);
-                    let (_, format, kind) = self.formats(surface.format);
-                    let gl = &*self.gl;
-                    gl.bind_texture(glow::TEXTURE_2D, Some(texture));
                     // The whole rectangle, or each run of pixels the key
                     // lets through: its left, top, width and height in
                     // the rectangle, and its rows, which follow each
@@ -3038,16 +3263,7 @@ impl Host for ToadForceGl {
                         None => vec![(0, 0, size.0, size.1)],
                         Some(runs) => runs.iter().map(|&(l, t, len)| (l, t, len, 1)).collect(),
                     };
-                    // The bytes of a pixel as the texture takes it.
-                    let bytes = pixels.len() / (size.0 * size.1).max(1) as usize;
-                    for (left, top, w, h) in parts {
-                        let at = (top * size.0 + left) as usize * bytes;
-                        let part = &pixels[at..at + (w * h) as usize * bytes];
-                        let data = glow::PixelUnpackData::Slice(Some(part));
-                        let (x, y) = ((place.0 + left) as i32, (place.1 + top) as i32);
-                        let (w, h) = (w as i32, h as i32);
-                        gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, format, kind, data);
-                    }
+                    self.put(surface.format, (texture, scale), place, size, &parts, &pixels);
                 }
             }
             self.leave();
@@ -3064,10 +3280,26 @@ impl Host for ToadForceGl {
             return false;
         };
         let Copy {
-            surface, texture, ..
+            surface,
+            texture,
+            scale,
+            ..
         } = self.copies[at];
-        let (_, format, kind) = self.formats(surface.format);
         self.writes += 1;
+        if scale > 1 {
+            // SAFETY: the context is current (see the module comment).
+            unsafe {
+                self.enter();
+                for rect in rects {
+                    self.put_changed(at, rect, memory, u64::MAX);
+                }
+                self.leave();
+            }
+            let held = std::mem::take(&mut self.copies[at].held);
+            self.change(at);
+            self.copies[at].held = held;
+            return true;
+        }
         // SAFETY: the context is current (see the module comment), and
         // the texture is this host's.
         unsafe {
@@ -3075,11 +3307,8 @@ impl Host for ToadForceGl {
             self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             for rect in rects {
                 let pixels = self.texture_rows(&surface, rect, memory);
-                let data = glow::PixelUnpackData::Slice(Some(&pixels));
-                let (x, y) = (rect.left as i32, rect.top as i32);
-                let (w, h) = (rect.width as i32, rect.height as i32);
-                let gl = &*self.gl;
-                gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, format, kind, data);
+                let part = (rect.left, rect.top, rect.width, rect.height);
+                self.write_part(texture, surface.format, part, &pixels);
             }
             self.leave();
         }
@@ -3090,25 +3319,35 @@ impl Host for ToadForceGl {
         true
     }
 
-    fn shows(&mut self, surface: &Surface, pages: &Pages) -> bool {
+    fn screen(&mut self, size: Option<(u32, u32)>) {
+        self.set_screen(size);
+    }
+
+    fn shows(&mut self, surface: &Surface, memory: &[u8], pages: &Pages) -> bool {
         let found = self
             .copies
-            .iter_mut()
-            .find(|c| gpu::within(surface, &c.surface));
-        let colour = !surface.format.in_mask(super::caps::DEPTH_FORMATS);
-        found.is_some_and(|c| {
-            colour && (c.ahead || !pages.changed(gpu::range(&c.surface), &mut c.stamp))
-        })
+            .iter()
+            .position(|c| gpu::within(surface, &c.surface));
+        let Some(at) = found.filter(|_| !surface.format.in_mask(super::caps::DEPTH_FORMATS)) else {
+            return false;
+        };
+        let c = &mut self.copies[at];
+        if c.ahead || !pages.changed(gpu::range(&c.surface), &mut c.stamp) {
+            return true;
+        }
+        // The scaled scene with what was written over it since.
+        c.scale > 1 && !self.broken && self.refresh(at, memory, pages)
     }
 
     fn read_back(&mut self, surface: &Surface, memory: &mut [u8], pages: Option<&Pages>) -> bool {
         let found = self
             .copies
-            .iter_mut()
-            .find(|c| gpu::within(surface, &c.surface));
-        let Some(copy) = found else {
+            .iter()
+            .position(|c| gpu::within(surface, &c.surface));
+        let Some(at) = found else {
             return false;
         };
+        let copy = &mut self.copies[at];
         if let Some(pages) = pages
             && (copy.surface.width, copy.surface.height) == (surface.width, surface.height)
         {
@@ -3116,10 +3355,11 @@ impl Host for ToadForceGl {
             copy.ahead = false;
             copy.stamp = pages.stamp(gpu::range(&copy.surface));
         }
-        let texture = copy.texture;
-        if !self.read_rows(texture, surface, (0, surface.height)) {
+        let (texture, scale) = (copy.texture, copy.scale);
+        if !self.read_rows(texture, scale, surface, (0, surface.height)) {
             return false;
         }
+        self.hold_read(at, surface, (0, surface.height));
         put_rows(surface, 0, &self.read_bytes, memory);
         true
     }
@@ -3128,17 +3368,19 @@ impl Host for ToadForceGl {
         let found = self
             .copies
             .iter()
-            .find(|c| gpu::within(surface, &c.surface));
-        let Some(texture) = found.map(|c| c.texture) else {
+            .position(|c| gpu::within(surface, &c.surface));
+        let Some(at) = found else {
             return false;
         };
+        let Copy { texture, scale, .. } = self.copies[at];
         let rows = (rows.0, rows.1.min(surface.height));
         if rows.0 >= rows.1 {
             return true;
         }
-        if !self.read_rows(texture, surface, rows) {
+        if !self.read_rows(texture, scale, surface, rows) {
             return false;
         }
+        self.hold_read(at, surface, rows);
         put_rows(surface, rows.0, &self.read_bytes, memory);
         true
     }
@@ -3176,6 +3418,11 @@ impl Host for ToadForceGl {
 impl Drop for ToadForceGl {
     fn drop(&mut self) {
         self.forget();
+        // SAFETY: the context is current (see the module comment).
+        unsafe {
+            self.delete_scaling();
+            self.es.delete(&self.gl);
+        }
         let gl = &*self.gl;
         // SAFETY: the context is current (see the module comment), and
         // the objects are this host's.

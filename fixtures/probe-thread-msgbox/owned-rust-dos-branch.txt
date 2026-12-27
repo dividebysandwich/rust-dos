@@ -189,49 +189,49 @@ box up fg=box active=box focus=other
 after fg=main active=none focus=none
 -- cover in front, owned by main: given the focus
 before fg=cover active=none focus=none
-shown inactive fg=cover active=none focus=none
+shown inactive fg=cover active=cover focus=cover
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
 after fg=main active=none focus=none
 -- cover in front and disabled, owned by main: given the focus
 before fg=cover active=none focus=none
-shown inactive fg=cover active=none focus=none
+shown inactive fg=cover active=cover focus=none
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
 after fg=main active=none focus=none
 -- main in front, owned by cover: given the focus
 before fg=main active=none focus=none
-shown inactive fg=main active=none focus=none
+shown inactive fg=main active=main focus=main
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
 after fg=main active=none focus=none
 -- peer in front, owned by main: given the focus
 before fg=peer active=none focus=none
-shown inactive fg=peer active=none focus=none
+shown inactive fg=peer active=peer focus=peer
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
 after fg=main active=none focus=none
 -- peer in front, owned by main, which is disabled: given the focus
 before fg=peer active=none focus=none
-shown inactive fg=peer active=none focus=none
+shown inactive fg=peer active=peer focus=peer
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
 after fg=peer active=none focus=none
 -- main in front, owned by peer: given the focus
 before fg=main active=none focus=none
-shown inactive fg=main active=none focus=none
+shown inactive fg=main active=main focus=main
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
 after fg=peer active=none focus=none
 -- main in front, owned by the thread's own window: given the focus
 before fg=main active=none focus=none
-shown inactive fg=main active=none focus=none
+shown inactive fg=main active=main focus=main
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter
@@ -239,7 +239,7 @@ after fg=main active=none focus=none
 -- cover in front, owned by main, after a box: given the focus
 box up fg=box active=box focus=other
 before fg=cover active=none focus=none
-shown inactive fg=cover active=none focus=none
+shown inactive fg=cover active=cover focus=cover
 own fg=own active=own focus=own
 cover hidden fg=own active=own focus=own
 own took enter

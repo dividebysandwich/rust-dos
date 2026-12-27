@@ -255,8 +255,9 @@ the built-in Windows still does otherwise:
 - After a flip made during the retrace, `Lock` on the ToadForce waits only
   until that retrace ends. The Voodoo3 waits for the next one, as the real
   one does.
-- While another thread has the buffer locked, `Flip` returns
-  `DDERR_SURFACEBUSY`. The real cards wait for `Unlock`.
+- A `Flip` waits for another thread's `Unlock` as on the real cards
+  (`fixtures/probe-ddraw-system-lock`). The results for rust-dos are from
+  before that: there it returns `DDERR_SURFACEBUSY` (`887601AE`).
 - After a flip with `DDFLIP_NOVSYNC` no surface is held, where the
   Voodoo3's driver holds them for up to 1 ms, or until the flip at the
   retrace before it has shown.

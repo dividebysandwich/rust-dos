@@ -149,7 +149,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -157,7 +157,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -165,7 +165,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -173,7 +173,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -181,7 +181,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -189,7 +189,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -197,7 +197,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -205,7 +205,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -213,7 +213,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -221,7 +221,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -229,7 +229,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -237,7 +237,7 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
     },
     {
      "type": "key",
@@ -245,7 +245,163 @@
     },
     {
      "type": "wait",
-     "ms": 500
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "wait",
+     "ms": 300
     },
     {
      "type": "key",

@@ -1040,6 +1040,8 @@ mod tests {
     struct ClearsOnly(Rc<Cell<u32>>);
 
     impl Host for ClearsOnly {
+        fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
         fn name(&self) -> &str {
             "clears only"
         }

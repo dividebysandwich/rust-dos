@@ -530,7 +530,7 @@ enum Backing {
     Memory { data: RefCell<MemoryImage>, written: RefCell<Vec<bool>> },
     /// A file left as it is, with the changes in a delta file of their
     /// own.
-    Delta(Delta),
+    Delta(Box<Delta>),
 }
 
 /// A disk image: a file, or held in memory.
@@ -638,7 +638,7 @@ impl DiskImage {
     pub fn open_delta(path: &Path, delta: &Path, floppy: bool, geometry: Option<Chs>, read_only: bool) -> Result<Self, String> {
         let delta = Delta::open(path, delta, read_only)?;
         let (len, writable) = (delta.len(), delta.writable());
-        Self::new(path, Backing::Delta(delta), len, floppy, geometry, writable)
+        Self::new(path, Backing::Delta(Box::new(delta)), len, floppy, geometry, writable)
     }
 
     /// The delta file the disk's changes go to, if they go to one.
@@ -1021,11 +1021,15 @@ impl DiskImage {
         }
     }
 
-    /// Whether the disk has the contents of a state's whole copy already.
-    /// Changes aren't compared.
+    /// Whether the disk has the contents already that a state has of it:
+    /// a whole copy, or for a delta file that can't be written the changes.
     pub fn is_as_saved(&self, saved: &SavedDisk) -> bool {
-        let SavedDisk::Whole(copy) = saved else {
-            return false;
+        let copy = match (saved, &self.backing) {
+            (SavedDisk::Whole(copy), _) => copy,
+            (SavedDisk::Changes(changes), Backing::Delta(delta)) => {
+                return delta.has_contents_of(changes);
+            }
+            (SavedDisk::Changes(_), _) => return false,
         };
         let same = || -> std::io::Result<bool> {
             let mut source = File::open(copy)?;
@@ -1052,7 +1056,7 @@ impl DiskImage {
     /// Whether `saved` can go back into this disk (`revert_to`), and if it
     /// can't, why: a whole copy must be the disk's size, and changes must
     /// be over this disk's image, which must have its changes in a delta
-    /// file too, one that can be written.
+    /// file too, one that can be written or has the same.
     pub fn check_saved(&self, saved: &SavedDisk) -> Result<(), String> {
         match (saved, &self.backing) {
             (SavedDisk::Whole(copy), _) => {
@@ -1070,7 +1074,7 @@ impl DiskImage {
             }
             (SavedDisk::Changes(changes), Backing::Delta(delta)) => {
                 delta.check_snapshot(changes)?;
-                match delta.writable() {
+                match delta.writable() || delta.has_contents_of(changes) {
                     true => Ok(()),
                     false => Err(format!(
                         "the state's changes of the disk ({}) can't go into {}, which can't be \

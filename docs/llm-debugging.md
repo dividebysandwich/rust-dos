@@ -61,7 +61,17 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   `RUST_DOS_GL_NO_PER_SAMPLE=1` leaves out the program that blends each
   sample on its own, as on a driver without `GL_ARB_sample_shading`:
   blended triangles blend with each pixel's samples averaged, and
-  stderr says `blending pixels, not samples`.
+  stderr says `blending pixels, not samples`. On OpenGL ES,
+  `RUST_DOS_GL_NO_READS=1` leaves out the reads of what OpenGL drew, as
+  if the driver got them wrong: the CPU draws everything too, and the log
+  says `The CPU draws everything too`. `RUST_DOS_GL_NO_FETCH=1` leaves out
+  the program that the driver gives the pixel under it, as on a driver
+  without `GL_EXT_shader_framebuffer_fetch` and
+  `GL_ARM_shader_framebuffer_fetch`: dithered triangles that blend read a
+  copy of the pixels, or the buffer itself where the driver has a texture
+  barrier. `RUST_DOS_GL_VARIANTS=0` leaves out the shaders with a mode's
+  registers compiled in, so that one draws everything, and
+  `RUST_DOS_GL_VARIANTS=now` compiles each at its first draw.
 - **C: drive:** `-d` sets it. `AUTOEXEC.BAT` in that directory runs at
   startup.
 - **`--no-config`:** without it, rust-dos reads `rust-dos.conf` from the
@@ -469,7 +479,7 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
 | Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
-| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive |
+| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive; `{"type":"next_disc"}` for a player's Ctrl+F4 |
 
 - **A click or a press that moves the pointer** (`x` and `y`, or `dx`
   and `dy`, with `"action":"click"` or `"down"`) leaves it there for
@@ -484,9 +494,11 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `"dx"` and `"dy"` instead move by that much, as a captured mouse does:
   programs that read the PS/2 mouse themselves, such as Windows, only
   follow motion, so steer their pointer with these.
-  `/api/status` → `mouse` shows the driver's position, whether it is
-  installed, and the cursor's `range` as min x, min y, max x, max y
-  (INT 33h AX=0007h and 0008h, or what the last reset or mode set gave).
+  `/api/status` → `mouse` shows the driver's position and `buttons`,
+  whether it is installed and its cursor is `visible`, the cursor's
+  `range` as min x, min y, max x, max y (INT 33h AX=0007h and 0008h, or
+  what the last reset or mode set gave), the program's `event_handler`
+  with its mask (AX=000Ch), and the PS/2 mouse's state as `ps2`.
 - **A held key repeats** as a PC keyboard's does, in emulated time: its
   make code (and keystroke) comes again 500 ms after it went down, then
   10.9 times a second, or at the rate a program set (command F3h, INT 16h
@@ -1412,10 +1424,11 @@ A path to a disk or CD image (`.img`, `.ima`, `.vfd`, `.flp`, `.dsk`, `.cue`,
 what it holds unless `"type"` says; `GET /api/drive` then shows
 `"image":true` and the image's path. `"images":["/abs/disk2.img"]` adds
 more images to the drive, and `POST /api/drive/swap` puts the next one in
-every drive with a list, as Ctrl+F4 does (`images` and `image_index` in
-`GET /api/drive` show which). A: and B: are always floppies, whatever
-`"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
-them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
+every drive that has several, as Ctrl+F4 does for lists (`images` and
+`image_index` in `GET /api/drive` show which). A: and B: are always
+floppies, whatever `"type"` says, and refuse CD images.
+`DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists them.
+At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
 
 `/api/drive/swap` runs when the request comes, which in deterministic
 mode is the pause the client sent it in. To change discs at a point of
@@ -1428,6 +1441,13 @@ the swap's `messages` and its `drive` (null for every drive), whose
 `cause` is the batch's request. A drive with no list changes nothing,
 and a `drive` that isn't a drive letter or number refuses the whole
 batch with 400.
+
+A `swap` changes only drives that have several images: those of a list,
+and those that `next_disc` or the player added. `{"type":"next_disc"}`
+does what a player's Ctrl+F4 does ("Changing discs" in CONFIGURATION.md):
+it finds the other discs of a set, or opens the window that asks for one,
+which then takes keys and clicks as the settings window does. The front
+end does it at its next look, so it isn't for deterministic runs.
 
 ### Save states
 
@@ -2100,8 +2120,9 @@ since the GPU cuts and culls them. So one scene counts more
 
 `renderer` is what draws the card's triangles: `software`, or `OpenGL`
 with the setting `renderer` `auto` or `opengl` in a window that has
-OpenGL 3.2 (`--hidden` has it, `SDL_VIDEO_DRIVER=dummy` hasn't). `host`
-counts what the OpenGL renderer costs and misses:
+OpenGL 3.2 or OpenGL ES 3.0 (`--hidden` has one, and
+`SDL_VIDEO_DRIVER=dummy` hasn't). `host` counts what the OpenGL renderer
+costs and misses:
 
 - `read_backs`: surfaces copied from the GPU to card memory because
   the program, a driver, the screen or a command on the processor
@@ -2132,7 +2153,8 @@ counts what the OpenGL renderer costs and misses:
     `bumped cube map`, `key on a block format`,
     `texture sampled both ways`, `first level with two filters`,
     `linear magnify, point minify, mipped`, `key with linear mip`,
-    `texture with two samplings` and `SRCALPHASAT destination`.
+    `texture with two samplings`, `SRCALPHASAT destination` and, on
+    OpenGL ES, `cube map with a border`.
 - `writes`: the times pixels the processor wrote into a surface the
   GPU had newer pixels of went to the GPU's copy as rectangles, with
   nothing read back. A surface written in parts of pixels or in too
@@ -2149,9 +2171,10 @@ counts what the OpenGL renderer costs and misses:
   images, levels and cube faces, decoded for those),
   `texture_converts` (images of textures filled from a surface the
   GPU has, with nothing read back), `clears` and `blits` done on the
-  GPU, `presents` (frames the window showed from the GPU's surface),
-  `overlay_rows` (the rows of those frames given to compare with the
-  machine's picture for what is drawn over it, of which the
+  GPU, `presents` (frames the window drew from the GPU's surface; one
+  that shows the picture and what is over it as they were isn't
+  drawn), `overlay_rows` (the rows of those frames given to compare
+  with the machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
   `programs` compiled and `failed_programs`,
   `program_lookups` (program keys made and looked up: one for each
@@ -2162,8 +2185,25 @@ counts what the OpenGL renderer costs and misses:
   `surfaces` and `textures` it holds, the `framebuffers` it keeps for
   its draws, clears and read-backs, `framebuffers_made` (each asked
   once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end), and
-  `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
+  commands whose work went to the GPU at the run's end),
+  `target_changes` (a GPU that draws in tiles stores and loads the
+  whole picture at each) and `reads` (of the GPU's pixels).
+- `counts`' `gles`: null on desktop OpenGL. On OpenGL ES, whether the
+  driver has depth clamp and clip distances (`clamp_and_clip`), border
+  colours (`border`) and anisotropic filtering (`anisotropic`), and what
+  their absence and OpenGL ES's cost: `depth_reads` (depth buffers drawn
+  into a colour buffer to be read), `copies_within` (copies in one
+  surface, which go through a second texture), `checked_runs` (runs
+  whose vertices the processor compared with the ends of the depth
+  range) and `edge_runs` (runs with triangles whose shader writes the
+  clamped depth, which turns the GPU's early depth test off for them), and
+  whether it draws into a colour and a depth buffer of two sizes
+  (`mixed_sizes`), with the batches whose depth buffer was copied to one
+  of the colour buffer's size and back where it doesn't
+  (`stand_in_depths`), whether a depth buffer takes what is uploaded to
+  it (`depth_uploads`), and whether parts of one do and copies of a part or
+  into a larger one are right (`depth_parts`), with the writes that were
+  drawn where they aren't (`drawn_depths`).
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The
@@ -2222,13 +2262,11 @@ tells what on the screen the program draws that way.
 `TOADFORCE_REPLAY_SET=rs27=0,ts21=1` sets render states (`rs`) and
 stage states (`ts`, on every stage) by number on both sides before
 each draw, here the blend off and the anisotropy 1: what stops
-differing hangs on that state. `TOADFORCE_CAPTURE_WIDE=1` keeps the
-host's 16-bit targets in 8 bits a channel, as a host whose 5-6-5
-format fails the test does. `TOADFORCE_REPLAY_PIXEL='350,25;100,300'`
-follows those pixels through the whole recording on the software
-side: each draw that changes one is printed with the pixel before and
-after it and the draw's steps, which gives the layers a pixel is made
-of and what each adds.
+differing hangs on that state.
+`TOADFORCE_REPLAY_PIXEL='350,25;100,300'` follows those pixels through
+the whole recording on the software side: each draw that changes one is
+printed with the pixel before and after it and the draw's steps, which
+gives the layers a pixel is made of and what each adds.
 
 ### 3dfx (Glide) games
 
@@ -2276,10 +2314,56 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   last read of that buffer) and `gpu_read_rows_undrawn` (not drawn
   since, which a cache of the rows read would have had). A game with many
   undrawn rows would gain from such a cache; one with few wouldn't.
+  `gpu_batches` counts the batches of triangles OpenGL got ahead of the
+  read, for a game that reads its frames whole.
   `gpu_alpha` turns true once a triangle read alpha planes OpenGL doesn't
   have: alpha written with another colour buffer, by the CPU or by the
   blitter, or a depth test against them. From then on every job is drawn
   in software too, and `released_jobs` grows with `triangles`.
+  `gpu_read_ms` is the host time the reads took, the drawing they waited
+  for included.
+  `gpu_programs` is null where one shader draws every mode, and where
+  OpenGL can't give back what it drew (`no_link` below). Elsewhere it
+  counts the shaders with a mode's registers compiled in: `there` is how
+  many there are, `compiling` how many another thread has yet to finish,
+  `compiled` how many it has tried since the renderer was set up, those
+  the driver refused included, and `loaded` how many came finished from
+  an earlier run (`src/render/saved.rs`). `waited_ms` is the time the
+  drawing waited for them in the libretro core, which has no other thread
+  for it.
+- **A few pixels read in a frame:** `pixel_reads` counts the reads of a
+  few pixels that didn't wait for OpenGL (`served`), as software drew just
+  those pixels from the frame's triangles (`src/voodoo/replay.rs`), and
+  the reads it couldn't serve, by why (`read_back`): `many` reads in one
+  frame, no `list` since a frame's first fill, one too `long`, drawing
+  into other `buffers`, or done by the `software` rasterizer, something
+  `other` than triangles and fills drew into the buffers, a
+  `texture` was written since a triangle drew with it, the read is of
+  another `place` than pixels in one row of a colour buffer, or the
+  `depth` or `colour` from before the frame matters. A screenshot or a
+  saved state in the middle of a frame reads the picture back, so the next
+  such read gets OpenGL's pixels, a step or two apart. With
+  `RUST_DOS_CHECK_PIXEL_READS=1` each such read asks OpenGL as well, and
+  `checked` has the `reads`, how many of them `differ`, and by how much at
+  most (`most`, in steps of a colour channel). It also has the reads of
+  the same pixels `again` in one frame, and for how many of those only one
+  of the two says that they changed (`answers_differ`). With
+  `RUST_DOS_CHECK_PIXEL_READS=log` the log has each read's values.
+  `RUST_DOS_PIXEL_READS=0` reads all of them back.
+- **Drawn twice:** `software_jobs` counts the triangles and fills given
+  to the software rasterizer though OpenGL draws them too, by why:
+  `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`
+  says why, or it isn't set up yet), `exact` (`voodoo_readback=exact`),
+  `alpha` (`gpu_alpha`), `picture` (on a Banshee or Voodoo3, a
+  screenshot, a recording or the settings window wants the software
+  picture), `counters` (the program read the card's pixel counters, as
+  `counters_read` says, which only the software rasterizer keeps), `read`
+  (the program reads that buffer often, so it stays with software for a
+  while) and `place` (the job may draw outside the buffers OpenGL draws,
+  or uses the rotating stipple pattern). `pruned_jobs` counts the jobs it
+  then left out, as nothing could see them any more. A game that should
+  be OpenGL's alone and still keeps the `3dfx` threads busy shows its
+  reason here.
 - **Held pictures:** on a Banshee or Voodoo3, a program that draws into
   the buffer shown while a swap waits for its retrace holds the picture
   until the swap shows. With the software picture, `held_keeps` counts
@@ -2547,15 +2631,16 @@ it:
   its idle loop when no thread can run, is in the processor).
 - Each process's `modules`: `name`, `base`, `size`, `entry` (DllMain, or
   null) and `builtin` (a built-in DLL; otherwise loaded from a file).
-- Its `threads`: `id`, `state` (`running`, `ready`, `waiting`,
-  `suspended` or `ended`), `cs`, `eip` and `esp`, `tib` and its selector
-  `fs`, `stack`, `last_error`, `priority`, `suspend_count`, `exit_code`
-  and `wait`: the `objects` waited for (with the process's handle of
-  each), whether it waits for `all`, `timeout_ms` left (null for
-  INFINITE) and the `critical_section` it waits to enter. `registers`
-  says where CS:EIP and ESP come from: `cpu` for the running thread,
-  `interrupted` while a hardware interrupt's real-mode handler runs in
-  its place, `saved` for the context kept while another thread runs.
+- Its `threads`: `id`, `state` (`running`, `ready`, `waiting`, `suspended`
+  or `ended`), `cs`, `eip` and `esp`, `tib` and its selector `fs`, `stack`,
+  `last_error`, `priority`, `suspend_count`, `exit_code` and `wait`: the
+  `objects` waited for (with the process's handle of each), whether it waits
+  for `all`, `timeout_ms` left (null for INFINITE), the `critical_section` it
+  waits to enter and the `system_lock_holder`, the thread that has the
+  DirectDraw surface locked that it waits for. `registers` says where CS:EIP
+  and ESP come from: `cpu` for the running thread, `interrupted` while a
+  hardware interrupt's real-mode handler runs in its place, `saved` for the
+  context kept while another thread runs.
 - Its `handles`: `handle`, `object` (its number in the system's table,
   the same in every process), `kind` (`dos`, `event`, `mutex`,
   `semaphore`, `thread`, `process`), `state` (an event's `signaled`, a
@@ -2574,7 +2659,9 @@ it:
   searches of the views for pages to give back (`view_sweeps`), counted
   whether they found any or not; each gives back at most a batch, so
   many more searches than pages given back means the views have little
-  left to give. Null until the built-in Windows has its memory.
+  left to give; and those written to their files when a view went or was
+  flushed (`view_written_back`). Null until the built-in Windows has its
+  memory.
 - `thread_times`: for each thread that has run (`id`, and `00000000`
   for the idle loop, when no thread could run), the emulated
   microseconds (`us`) and the instructions (`instructions`) it has had

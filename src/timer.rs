@@ -10,9 +10,11 @@
 //!
 //! Time is measured in PIT input clock ticks (1.193182 MHz).
 
-use crate::autospeed::{AutoSpeed, Backlog};
+use crate::autospeed::{AutoSpeed, Backlog, REAL_HOST_MOST};
 use crate::bus::Bus;
+use crate::cpu::CoreMode;
 use crate::soundguard::SoundGuard;
+use crate::speedrange::SpeedRange;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -716,6 +718,9 @@ pub enum CpuSpeed {
     /// draws and its waiting (see autospeed.rs); at least this, the speed
     /// real-mode programs run at when they show nothing to go by.
     Auto(u32),
+    /// `Auto` between two speeds the game was played at: the ideal, or the
+    /// most the host holds under it (see speedrange.rs).
+    Range(SpeedRange),
 }
 
 impl Default for CpuSpeed {
@@ -732,19 +737,30 @@ impl std::fmt::Display for CpuSpeed {
             CpuSpeed::Fixed(n) => write!(f, "{}", n),
             CpuSpeed::Auto(AUTO_REAL_MODE_CYCLES) => write!(f, "auto"),
             CpuSpeed::Auto(n) => write!(f, "auto {}", n),
+            CpuSpeed::Range(range) => write!(f, "auto {}", range),
         }
     }
 }
 
 impl CpuSpeed {
-    /// Parse `max`, `auto`, `auto` with its least speed (`auto 5000`), or
-    /// an instruction count per millisecond.
+    /// Whether the emulator picks the speed for the program that runs.
+    pub fn is_auto(self) -> bool {
+        matches!(self, CpuSpeed::Auto(_) | CpuSpeed::Range(_))
+    }
+
+    /// Parse `max`, `auto`, `auto` with its least speed (`auto 5000`) or
+    /// with its least and most (`auto 5000-20000`), or an instruction count
+    /// per millisecond.
     pub fn parse(s: &str) -> Result<Self, String> {
         let s = s.trim();
         let count = |n: &str| match n.parse::<u32>() {
             Ok(n) if (MIN_CYCLES..=MAX_CYCLES).contains(&n) => Some(n),
             _ => None,
         };
+        let after_auto = s.get(..5).filter(|w| w.eq_ignore_ascii_case("auto ")).map(|_| &s[5..]);
+        if let Some(range) = after_auto.and_then(SpeedRange::parse) {
+            return Ok(CpuSpeed::Range(range));
+        }
         let mut words = s.split_whitespace();
         let speed = match (words.next(), words.next(), words.next()) {
             (Some(w), None, _) if w.eq_ignore_ascii_case("max") => Some(CpuSpeed::Max),
@@ -755,7 +771,8 @@ impl CpuSpeed {
         };
         speed.ok_or_else(|| {
             format!(
-                "invalid cycles '{}': expected auto, max or {}-{}",
+                "invalid cycles '{}': expected auto, max, {}-{}, or auto with a least speed or \
+                 a range (auto 10000-60000)",
                 s, MIN_CYCLES, MAX_CYCLES
             )
         })
@@ -765,6 +782,22 @@ impl CpuSpeed {
         match self {
             CpuSpeed::Max => MAX_INITIAL_CYCLES,
             CpuSpeed::Fixed(n) | CpuSpeed::Auto(n) => n,
+            CpuSpeed::Range(range) => range.minimum(),
+        }
+    }
+
+    /// The rate the clock goes to when the setting becomes this speed on
+    /// a machine that runs at `current`, if it changes at once. At max,
+    /// the pacer tunes the speed from the current one, but from no less
+    /// than max starts a machine at: a game's profile with `max` starts
+    /// from the prompt's 3000 at `auto`, and the faster the host, the
+    /// more frames each step up from there takes (`HOST_SAMPLE`). At
+    /// auto, the pacer picks the speed at the end of the frame.
+    pub fn switched_from(self, current: u32) -> Option<u32> {
+        match self {
+            CpuSpeed::Fixed(n) => Some(n),
+            CpuSpeed::Max => (current < MAX_INITIAL_CYCLES).then_some(MAX_INITIAL_CYCLES),
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => None,
         }
     }
 
@@ -902,6 +935,10 @@ pub struct Pacer {
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
     real_most_hinted: bool,
+    /// The most `max` gives the running program: `REAL_HOST_MOST` for an
+    /// old one (`Cpu::old_program`) that `core=auto` runs on the
+    /// recompiler.
+    max_most: u32,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -985,9 +1022,13 @@ impl HostCost {
 
 impl Pacer {
     pub fn new(speed: CpuSpeed, auto_fps: Option<u32>, now: Instant) -> Self {
+        let mut auto = AutoSpeed::new(speed.initial_cycles(), auto_fps);
+        if let CpuSpeed::Range(range) = speed {
+            auto.set_range(range);
+        }
         Self {
             speed,
-            auto: AutoSpeed::new(speed.initial_cycles(), auto_fps),
+            auto,
             protected: false,
             host: HostEstimate::default(),
             boost_short: false,
@@ -1025,6 +1066,7 @@ impl Pacer {
             dropped: None,
             more: false,
             real_most_hinted: false,
+            max_most: MAX_CYCLES,
         }
     }
 
@@ -1155,10 +1197,14 @@ impl Pacer {
     }
 
     /// Change the speed, as from the settings window. The caller sets the
-    /// clock's rate (`CpuSpeed::initial_cycles`).
+    /// clock's rate (`CpuSpeed::switched_from`).
     pub fn set_speed(&mut self, speed: CpuSpeed) {
-        if let CpuSpeed::Auto(base) = speed {
+        if speed.is_auto() {
+            let base = speed.initial_cycles();
             self.auto = self.auto.with(base, self.auto.target_fps());
+        }
+        if let CpuSpeed::Range(range) = speed {
+            self.auto.set_range(range);
         }
         self.speed = speed;
         self.real_most_hinted = false;
@@ -1172,6 +1218,42 @@ impl Pacer {
     /// display's refresh rate; the search starts over.
     pub fn set_auto_fps(&mut self, fps: Option<u32>) {
         self.auto = self.auto.with(self.auto.base(), fps);
+        if let CpuSpeed::Range(range) = self.speed {
+            self.auto.set_range(range);
+        }
+    }
+
+    /// A game starts in a range, or goes on with another renderer or card:
+    /// find afresh what the host holds, with nothing left of the limits of
+    /// what ran before, and start from `held`, what it held for the game
+    /// the last time. The caller sets the clock's rate to what this
+    /// returns.
+    pub fn start_from(&mut self, held: Option<u32>) -> Option<u32> {
+        let CpuSpeed::Range(range) = self.speed else {
+            return None;
+        };
+        self.auto = self.auto.with(range.minimum(), self.auto.target_fps());
+        self.auto.set_range(range);
+        let speed = range.clamp(held?);
+        self.auto.start_from(speed);
+        Some(speed)
+    }
+
+    /// In a range, the speed this host has held for the game so far, once
+    /// it has played for long enough to tell.
+    pub fn held_speed(&self) -> Option<u32> {
+        self.auto.played.held()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn played(&mut self) -> &mut crate::speedrange::Played {
+        &mut self.auto.played
+    }
+
+    /// In a range whose minimum the host doesn't hold: the speed it held,
+    /// and the minimum. Once for each range set and each `start_from`.
+    pub fn take_too_slow(&mut self) -> Option<(u32, u32)> {
+        self.auto.too_slow.take()
     }
 
     /// A pacer for `settings`' speed, `auto_fps` and `auto_busy_os`.
@@ -1195,7 +1277,7 @@ impl Pacer {
     /// one is interrupted by the next until its stack is full.
     pub fn guards_sound(&self, cpu: &crate::cpu::Cpu) -> bool {
         let bus = &cpu.bus;
-        matches!(self.speed, CpuSpeed::Auto(_))
+        self.speed.is_auto()
             && !(self.fast_forward || self.unpaced.is_some() || bus.mixer.unpaced)
             && cpu.pm_latched
             && bus.audio_device.as_ref().is_some_and(|device| device.name() != "null")
@@ -1272,6 +1354,11 @@ impl Pacer {
     ) -> Option<u32> {
         self.auto.set_protected_least(cpu.model.auto_least());
         self.auto.set_real_most(cpu.model.auto_real_most());
+        let old_most = (cpu.dynamic_active() && cpu.old_program()).then_some(REAL_HOST_MOST);
+        self.auto.set_old_most(old_most);
+        // With `core=dynamic`, `max` is the speed the user asked for.
+        let most = old_most.filter(|_| cpu.core == CoreMode::Auto);
+        self.max_most = most.unwrap_or(MAX_CYCLES);
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
@@ -1386,7 +1473,7 @@ impl Pacer {
         // What a device may go back to in the middle of the next frame
         // (`Bus::end_work_boost`): only a speed `Auto` set.
         cpu.bus.activity.work_return = match self.speed {
-            CpuSpeed::Auto(_) => self.auto.work_return(),
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => self.auto.work_return(),
             _ => None,
         };
         cpu.bus.activity.fresh_lags = self.auto.fresh_lags();
@@ -1419,7 +1506,7 @@ impl Pacer {
     /// are counted in `Bus::host_blocked`.
     fn leave_out_blocked(&mut self, cpu: &mut crate::cpu::Cpu, exec: Duration) -> Duration {
         let blocked = crate::hostio::take();
-        if !matches!(self.speed, CpuSpeed::Auto(_)) || blocked < HOST_BLOCKED_LEAST {
+        if !self.speed.is_auto() || blocked < HOST_BLOCKED_LEAST {
             return exec;
         }
         let kept = blocked.min(exec);
@@ -1439,7 +1526,7 @@ impl Pacer {
     /// (Ultimate Domain divides by the count, #1813). A fixed speed and
     /// `max` are the user's choice and stay as they are.
     fn hint_real_most(&mut self, cpu: &mut crate::cpu::Cpu, next: Option<u32>) {
-        if self.real_most_hinted || cpu.pm_latched || matches!(self.speed, CpuSpeed::Auto(_)) {
+        if self.real_most_hinted || cpu.pm_latched || self.speed.is_auto() {
             return;
         }
         let Some(most) = cpu.model.auto_real_most() else {
@@ -1615,7 +1702,7 @@ impl Pacer {
                 counts_per_run(executed, waited),
             )
         });
-        let outlier = matches!(self.speed, CpuSpeed::Auto(_))
+        let outlier = self.speed.is_auto()
             && frame_ideal.is_some_and(|ideal| self.host.outlier(ideal));
         let ideal = if outlier {
             None
@@ -1643,12 +1730,13 @@ impl Pacer {
                     {
                         current as f64 * 1.1
                     }
+                    None if current > self.max_most => current as f64,
                     None => return None,
                 };
-                let next = (next as u32).clamp(MIN_CYCLES, MAX_CYCLES);
+                let next = (next as u32).clamp(MIN_CYCLES, self.max_most);
                 (next != current).then_some(next)
             }
-            CpuSpeed::Auto(_) => {
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => {
                 if let Some(ideal) = ideal {
                     self.host.add(ideal, current);
                 }
@@ -1667,7 +1755,12 @@ impl Pacer {
                     // starts over. The protected-mode program ended (or
                     // the machine rebooted): whatever runs next starts
                     // from the real-mode speed, with no idle loop seen.
-                    if protected {
+                    // A range is the game's in both modes, and the host
+                    // the same: it measures afresh and keeps its speed,
+                    // but for a load's (`AutoSpeed::update`).
+                    if matches!(self.speed, CpuSpeed::Range(_)) {
+                        self.auto.start_over();
+                    } else if protected {
                         self.auto.reset();
                     } else {
                         self.auto.left_protected_mode();
@@ -1709,6 +1802,10 @@ impl Pacer {
                 // Nothing tells that the host fell behind, but for its
                 // estimate: a heavier scene than it keeps up with at this
                 // speed.
+                let host_max = match self.speed {
+                    CpuSpeed::Range(range) => host_max.max(range.minimum()),
+                    _ => host_max,
+                };
                 match next.unwrap_or(current) {
                     speed if speed > host_max && current > host_max => Some(host_max),
                     speed => (speed != current).then_some(speed),
@@ -3483,6 +3580,62 @@ mod tests {
         cpu.bus.clock.cycles_per_ms()
     }
 
+    /// `max` with `core=auto` runs a real-mode program no faster than the
+    /// interpreter did: Turbo Pascal's CRT unit fails from about 330,000
+    /// on. Protected mode, big real mode and `core=dynamic` get what the
+    /// host has.
+    #[test]
+    fn max_keeps_old_programs_to_what_the_interpreter_ran() {
+        let settled = |core, protected, code386, big: bool| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            (cpu.core, cpu.pm_latched, cpu.code386) = (core, protected, code386);
+            if big {
+                let mut ds = *cpu.seg_cache(crate::cpu::Seg::DS);
+                ds.limit = u32::MAX;
+                cpu.set_seg_cache(crate::cpu::Seg::DS, ds);
+            }
+            let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
+            cpu.bus.clock.set_cycles_per_ms(20_000);
+            for _ in 0..1000 {
+                let executed = u64::from(cpu.bus.clock.cycles_per_ms()) * 16;
+                cpu.bus.clock.icount += executed;
+                // 1,000,000 instructions a ms.
+                let exec = Duration::from_nanos(executed);
+                if let Some(next) = pacer.end_cpu_frame(&mut cpu, executed, exec, Duration::ZERO) {
+                    cpu.bus.clock.set_cycles_per_ms(next);
+                }
+            }
+            cpu.bus.clock.cycles_per_ms()
+        };
+        if crate::dynrec::usable() {
+            assert_eq!(settled(CoreMode::Auto, false, 0, false), REAL_HOST_MOST);
+            // One with 386 code, and one started after a program in big
+            // real mode.
+            assert_eq!(settled(CoreMode::Auto, false, 10_000, false), REAL_HOST_MOST);
+            assert_eq!(settled(CoreMode::Auto, false, 0, true), REAL_HOST_MOST);
+        }
+        assert!(settled(CoreMode::Auto, true, 0, false) > 800_000);
+        assert!(settled(CoreMode::Auto, false, 10_000, true) > 800_000);
+        assert!(settled(CoreMode::Dynamic, false, 0, false) > 800_000);
+        assert!(settled(CoreMode::Normal, false, 0, false) > 800_000);
+    }
+
+    /// `auto` hears of an old program each frame.
+    #[test]
+    fn auto_is_told_whether_an_old_program_runs() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(600_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let ms = Duration::from_millis(1);
+        for (core, most) in [(CoreMode::Normal, None), (CoreMode::Auto, Some(REAL_HOST_MOST))] {
+            cpu.core = core;
+            let next = pacer.end_cpu_frame(&mut cpu, 600_000, ms, Duration::ZERO);
+            if core == CoreMode::Normal || crate::dynrec::usable() {
+                assert_eq!(next, most, "{core:?}");
+            }
+        }
+    }
+
     /// A program that waits for most of each frame and spends the time it
     /// runs in services (Omikron's movies: the decoder and the blits to
     /// the 3dfx card) calls them as often at any speed. Their time is the
@@ -4054,11 +4207,34 @@ mod tests {
         assert_eq!(CpuSpeed::Max.stepped(123_456, false), CpuSpeed::Fixed(111_200));
         assert_eq!(CpuSpeed::Max.stepped(50_000, true), CpuSpeed::Max);
         // Auto goes either way from where it got to.
+        let range = CpuSpeed::parse("AUTO 10000-60000").unwrap();
+        assert_eq!(range, CpuSpeed::Range(SpeedRange::new(10_000, 60_000).unwrap()));
+        assert_eq!((range.to_string().as_str(), range.initial_cycles()), ("auto 10000-60000", 10_000));
+        assert_eq!(range.stepped(40_000, true), CpuSpeed::Fixed(44_000));
+        for bad in ["auto 60000-10000", "10000-60000", "auto 10000-", "max 10000-60000"] {
+            assert!(CpuSpeed::parse(bad).is_err(), "{bad}");
+        }
         assert_eq!(CpuSpeed::Auto(3000).stepped(40_000, true), CpuSpeed::Fixed(44_000));
         assert_eq!(CpuSpeed::Auto(3000).stepped(40_000, false), CpuSpeed::Fixed(36_000));
         // No slower than the slowest.
         assert_eq!(CpuSpeed::Fixed(150).stepped(150, false), CpuSpeed::Fixed(MIN_CYCLES));
         assert_eq!(CpuSpeed::Fixed(MIN_CYCLES).stepped(MIN_CYCLES, false), CpuSpeed::Fixed(MIN_CYCLES));
+    }
+
+    /// A game whose profile says `max` starts from the prompt, which runs
+    /// at `auto`'s 3000. Going up from there took a fast host 25 seconds.
+    #[test]
+    fn a_switch_to_max_starts_no_slower_than_a_machine_at_max() {
+        let start = CpuSpeed::Max.initial_cycles();
+        assert_eq!(
+            CpuSpeed::Max.switched_from(AUTO_REAL_MODE_CYCLES),
+            Some(start)
+        );
+        // One that runs faster already goes on from there.
+        assert_eq!(CpuSpeed::Max.switched_from(start), None);
+        assert_eq!(CpuSpeed::Max.switched_from(180_000), None);
+        assert_eq!(CpuSpeed::Fixed(9000).switched_from(180_000), Some(9000));
+        assert_eq!(CpuSpeed::Auto(3000).switched_from(180_000), None);
     }
 
     #[test]

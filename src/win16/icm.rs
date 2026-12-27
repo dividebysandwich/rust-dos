@@ -119,8 +119,10 @@ const OPEN: u32 = 3;
 const CLOSE: u32 = 4;
 const SEND: u32 = 5;
 const ENUMERATE: u32 = 6;
+/// A state saved while an older build closed the codecs has this one.
 const UNLOAD: u32 = 7;
 const QUERY: u32 = 8;
+const FREED: u32 = 9;
 
 struct Call {
     proc: u32,
@@ -390,33 +392,37 @@ fn try_codec(cpu: &mut Cpu, ctx: Context, handler: u32, search: &[u32]) -> Optio
     next_codec(cpu, ctx, search)
 }
 
-pub fn closes_on_release(cpu: &Cpu, handle: u16) -> bool {
+/// Whether the module `handle` is MSVIDEO with codecs open, which go with
+/// it.
+pub fn closes_with(cpu: &Cpu, handle: u16) -> bool {
     !cpu.bus.win32.win16.icm.open.is_empty()
-        && super::module::going(cpu, handle).iter().any(|&h| {
-            super::module_index(cpu, h).is_some_and(|index| {
-                let m = &cpu.bus.win32.win16.modules[index];
-                m.builtin.is_some() && m.name == "MSVIDEO"
-            })
+        && super::module_index(cpu, handle).is_some_and(|index| {
+            let m = &cpu.bus.win32.win16.modules[index];
+            m.builtin.is_some() && m.name == "MSVIDEO"
         })
 }
 
-pub fn free_library(cpu: &mut Cpu, module: u16, ctx: Context) -> Option<u32> {
-    // The last FreeLibrary closes outstanding instances in open order.
+/// The last FreeLibrary closes outstanding instances in open order: the
+/// next one is, then the modules `going` go on (`freed::next_module`).
+/// Some once none is left.
+pub fn close_next(cpu: &mut Cpu, going: &[u16], ctx: Context) -> Option<()> {
     let entries = &mut cpu.bus.win32.win16.icm.open;
-    if !entries.is_empty() {
-        let [handle, proc, id] = entries.remove(0);
-        let stack = thunk::stack16_for(cpu, &ctx);
-        return Call {
-            proc,
-            id,
-            message: DRV_CLOSE,
-            first: 0,
-            second: 0,
-        }
-        .start(cpu, ctx, vec![UNLOAD, module as u32, handle], stack);
+    if entries.is_empty() {
+        return Some(());
     }
-    super::module::release(cpu, module);
-    Some(1)
+    let [handle, proc, id] = entries.remove(0);
+    let stack = thunk::stack16_for(cpu, &ctx);
+    let mut data = vec![FREED, handle];
+    data.extend(going.iter().map(|&module| module as u32));
+    Call {
+        proc,
+        id,
+        message: DRV_CLOSE,
+        first: 0,
+        second: 0,
+    }
+    .start(cpu, ctx, data, stack);
+    None
 }
 
 pub fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -522,7 +528,13 @@ pub fn then(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
         }
         [UNLOAD, module, handle] => {
             msvfw32::ic_close_handle(cpu, handle);
-            free_library(cpu, module as u16, *ctx)?
+            super::module::release(cpu, module as u16);
+            1
+        }
+        [FREED, handle, ref going @ ..] => {
+            msvfw32::ic_close_handle(cpu, handle);
+            let going: Vec<u16> = going.iter().map(|&module| module as u16).collect();
+            super::freed::next_module(cpu, &going, *ctx)?
         }
         [BEFORE_OPEN, proc, kind, handler, mode, ref search @ ..] => {
             let (second, stack) = scratch(cpu, ctx, OPEN_SIZE);

@@ -256,3 +256,53 @@ fn lego_island_s_reader_leaves_a_read_it_no_longer_has() {
     assert_eq!(lego_island_deletes_the_read(false), 1);
     assert_eq!(lego_island_deletes_the_read(true), 0);
 }
+
+/// Hugo: Wild River's code that starts a streamed sound, with a slot whose
+/// last sound looped: its two flags after it, the loop flag in the low
+/// four bits and the streaming flag in the high ones. 80h more when ECX
+/// doesn't point to the slots, as the game's code after it needs.
+fn hugo_starts_a_stream(fixes: bool) -> u8 {
+    const NAME: &str = "hugo-stream-loop";
+    let (name, ..) = fix(NAME);
+    let start = |a: &mut CodeAssembler| {
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.sub(esp, 0x500)?;
+        // The slots are at ESP+400h, and the second one is taken.
+        a.mov(esi, esp)?;
+        a.lea(ebx, dword_ptr(esp + 0x400))?;
+        a.mov(dword_ptr(esi + 0x478), ebx)?;
+        a.mov(edi, 0x50)?;
+        a.mov(byte_ptr(ebx + 0x50 + 0x19), 1)?;
+        a.mov(byte_ptr(ebx + 0x50 + 0x1A), 0)?;
+        a.jmp(u64::from(LIBRARY) + 0x1B31)
+    };
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut end = || {
+        a.xor(edx, edx)?;
+        a.cmp(ecx, ebx)?;
+        a.setne(dl)?;
+        a.shl(edx, 7)?;
+        a.movzx(eax, byte_ptr(ebx + 0x50 + 0x1A))?;
+        a.shl(eax, 4)?;
+        a.or(al, byte_ptr(ebx + 0x50 + 0x19))?;
+        a.or(eax, edx)?;
+        a.add(esp, 0x500)?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    };
+    end().unwrap();
+    let end = a.assemble(u64::from(LIBRARY) + 0x1B42).unwrap();
+    let test = format!("hugo_stream_loop_{fixes}");
+    let file = library(NAME, start, &[(0x1B42, &end)]);
+    run(&test, name, file, fixes).0
+}
+
+#[test]
+fn a_sound_hugo_streams_starts_without_the_last_ones_loop_flag() {
+    assert_eq!(hugo_starts_a_stream(false), 0x11);
+    assert_eq!(hugo_starts_a_stream(true), 0x10);
+}

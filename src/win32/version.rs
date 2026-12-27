@@ -97,8 +97,10 @@ impl crate::savestate::State for OwnSize {
 pub const OWN_DEPTH_SAVED: u16 = 149;
 
 /// A W32 section of `version` was loaded: one older than
-/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has.
+/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has. What
+/// programs wrote to DR0 to DR3 is in no state, and is 0 after each load.
 pub fn loaded(win32: &mut super::Win32, version: u16) {
+    win32.written_dr = Default::default();
     if version < OWN_DEPTH_SAVED {
         *win32.own_depth = win32.desktop_depth;
     }
@@ -537,10 +539,12 @@ mod tests {
         use crate::config::DesktopDepth;
         let mut win32 = super::super::Win32 {
             desktop_depth: DesktopDepth::HighColor,
+            written_dr: [1; 4],
             ..Default::default()
         };
         loaded(&mut win32, OWN_DEPTH_SAVED - 1);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
+        assert_eq!(win32.written_dr, [0; 4]);
         win32.desktop_depth = DesktopDepth::Palette;
         loaded(&mut win32, OWN_DEPTH_SAVED);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);

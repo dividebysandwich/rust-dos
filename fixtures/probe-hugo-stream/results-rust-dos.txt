@@ -1,0 +1,14 @@
+   46.8 s  slot 1: in memory, length 0, position 0, flag before 0
+   47.7 s  slot 0: streamed, loops, length 193280, position 44100, flag before 1
+   49.7 s  slot 1: streamed, length 43455, position 22050, flag before 0
+   51.5 s  slot 2: streamed, length 58726, position 44100, flag before 0
+   52.6 s  slot 0: streamed, length 372639, position 22050, flag before 1
+   52.7 s  slot 1: streamed, loops, length 192520, position 44100, flag before 0
+   59.4 s  slot 2: streamed, length 30399, position 22050, flag before 0
+   61.4 s  slot 2: streamed, length 46399, position 22050, flag before 0
+   61.5 s  slot 3: streamed, length 30272, position 22050, flag before 0
+   62.7 s  slot 1: streamed, length 66175, position 22050, flag before 1
+   66.5 s  slot 1: streamed, loops, length 192520, position 44100, flag before 0
+   73.2 s  slot 0: streamed, length 30399, position 22050, flag before 0
+   75.3 s  slot 0: streamed, length 46399, position 22050, flag before 0
+   75.4 s  slot 2: streamed, length 30272, position 22050, flag before 0

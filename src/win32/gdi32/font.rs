@@ -55,9 +55,10 @@ use super::dc::{self, Dc, OPAQUE};
 use super::fnt::{AddedFile, Fnt};
 use super::japanese;
 use super::outlines::{self, Outline};
+use super::raster_charsets::RASTER_CHARSETS;
 use super::sans;
 use super::ttf::{self, Ttf};
-use super::draw::{Canvas, Fill, value_for};
+use super::draw::{Canvas, Fill, value_drawn};
 use super::sans8;
 use super::small;
 use super::system16;
@@ -236,8 +237,11 @@ impl System {
     /// Whether `fi` is one of the raster faces that the Japanese Windows
     /// 98 SE has in ANSI_CHARSET alone (fixtures/probe-japanese-faces).
     /// Small Fonts, System and Fixedsys have SHIFTJIS_CHARSET there too.
+    /// Courier is Western in the Baltic one as well
+    /// (fixtures/probe-raster-charsets).
     fn western_raster(&self, fi: usize) -> bool {
         self.japanese() && (SANS_FACE..=COURIER_FACE).contains(&fi)
+            || self.charset == nls::BALTIC_CHARSET && fi == COURIER_FACE
     }
 
     /// Whether this Windows has the face `fi` at all: another than the
@@ -364,13 +368,13 @@ const fn japanese_face(i: usize) -> Face {
     }
 }
 
-const SYSTEM_FACE: usize = 0;
-const FIXEDSYS_FACE: usize = 1;
+pub(super) const SYSTEM_FACE: usize = 0;
+pub(super) const FIXEDSYS_FACE: usize = 1;
 const TERMINAL_FACE: usize = 2;
-const SANS_FACE: usize = 3;
-const SERIF_FACE: usize = 4;
-const COURIER_FACE: usize = 5;
-const SMALL_FACE: usize = 6;
+pub(super) const SANS_FACE: usize = 3;
+pub(super) const SERIF_FACE: usize = 4;
+pub(super) const COURIER_FACE: usize = 5;
+pub(super) const SMALL_FACE: usize = 6;
 const ARIAL_FACE: usize = 7;
 const TIMES_FACE: usize = 8;
 const COURIER_NEW_FACE: usize = 9;
@@ -386,18 +390,21 @@ const JAPANESE_FACE: usize = 10;
 /// VGASYS.FON, SSERIFE.FON, SERIFE.FON and SMALLE.FON have them at 96 dots
 /// an inch (fixtures/probe-raster-widths has the last two's), and those of
 /// Fixedsys and Courier (fixtures/probe-japanese-faces).
-struct Raster {
-    face: usize,
-    height: i32,
-    ascent: i32,
-    internal: i32,
+/// Those of the other code pages are in `raster_charsets`.
+pub(super) struct Raster {
+    /// The code page of its characters.
+    pub(super) page: u32,
+    pub(super) face: usize,
+    pub(super) height: i32,
+    pub(super) ascent: i32,
+    pub(super) internal: i32,
     /// tmAveCharWidth.
-    average: i32,
+    pub(super) average: i32,
     /// tmMaxCharWidth, where it was logged; else the widest character's.
-    max: Option<i32>,
+    pub(super) max: Option<i32>,
     /// The character drawn for a byte the font doesn't have.
-    default: u8,
-    widths: [u8; 224],
+    pub(super) default: u8,
+    pub(super) widths: [u8; 224],
 }
 
 /// The height of the Japanese Windows' Fixedsys in SHIFTJIS_CHARSET.
@@ -407,6 +414,7 @@ const FIXEDSYS_JAPANESE: i32 = 18;
 const RASTERS: &[Raster] = &[
     // System 10 (16 pixels).
     Raster {
+        page: 1252,
         face: SYSTEM_FACE,
         height: 16,
         ascent: 13,
@@ -433,6 +441,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Sans Serif 8 (13 pixels).
     Raster {
+        page: 1252,
         face: SANS_FACE,
         height: 13,
         ascent: 11,
@@ -459,6 +468,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Sans Serif 10 (16 pixels).
     Raster {
+        page: 1252,
         face: SANS_FACE,
         height: 16,
         ascent: 13,
@@ -485,6 +495,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Sans Serif 12 (20 pixels).
     Raster {
+        page: 1252,
         face: SANS_FACE,
         height: 20,
         ascent: 16,
@@ -511,6 +522,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Sans Serif 14 (24 pixels).
     Raster {
+        page: 1252,
         face: SANS_FACE,
         height: 24,
         ascent: 19,
@@ -537,6 +549,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Sans Serif 18 (29 pixels).
     Raster {
+        page: 1252,
         face: SANS_FACE,
         height: 29,
         ascent: 23,
@@ -563,6 +576,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Sans Serif 24 (37 pixels).
     Raster {
+        page: 1252,
         face: SANS_FACE,
         height: 37,
         ascent: 29,
@@ -589,6 +603,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 6 (10 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 10,
         ascent: 8,
@@ -615,6 +630,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 7 (11 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 11,
         ascent: 9,
@@ -641,6 +657,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 8 (13 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 13,
         ascent: 11,
@@ -667,6 +684,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 10 (16 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 16,
         ascent: 13,
@@ -693,6 +711,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 12 (19 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 19,
         ascent: 15,
@@ -719,6 +738,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 14 (21 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 21,
         ascent: 16,
@@ -745,6 +765,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 18 (27 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 27,
         ascent: 21,
@@ -771,6 +792,7 @@ const RASTERS: &[Raster] = &[
     },
     // MS Serif 24 (35 pixels).
     Raster {
+        page: 1252,
         face: SERIF_FACE,
         height: 35,
         ascent: 27,
@@ -797,6 +819,7 @@ const RASTERS: &[Raster] = &[
     },
     // Small Fonts 2 (3 pixels).
     Raster {
+        page: 1252,
         face: SMALL_FACE,
         height: 3,
         ascent: 2,
@@ -823,6 +846,7 @@ const RASTERS: &[Raster] = &[
     },
     // Small Fonts 3 (5 pixels).
     Raster {
+        page: 1252,
         face: SMALL_FACE,
         height: 5,
         ascent: 4,
@@ -849,6 +873,7 @@ const RASTERS: &[Raster] = &[
     },
     // Small Fonts 4 (6 pixels).
     Raster {
+        page: 1252,
         face: SMALL_FACE,
         height: 6,
         ascent: 5,
@@ -875,6 +900,7 @@ const RASTERS: &[Raster] = &[
     },
     // Small Fonts 5 (8 pixels).
     Raster {
+        page: 1252,
         face: SMALL_FACE,
         height: 8,
         ascent: 7,
@@ -901,6 +927,7 @@ const RASTERS: &[Raster] = &[
     },
     // Small Fonts 6 (10 pixels).
     Raster {
+        page: 1252,
         face: SMALL_FACE,
         height: 10,
         ascent: 8,
@@ -927,6 +954,7 @@ const RASTERS: &[Raster] = &[
     },
     // Small Fonts 7 (11 pixels).
     Raster {
+        page: 1252,
         face: SMALL_FACE,
         height: 11,
         ascent: 9,
@@ -953,6 +981,7 @@ const RASTERS: &[Raster] = &[
     },
     // Fixedsys, 15 pixels.
     Raster {
+        page: 1252,
         face: FIXEDSYS_FACE,
         height: 15,
         ascent: 12,
@@ -964,6 +993,7 @@ const RASTERS: &[Raster] = &[
     },
     // Terminal, 6 pixels.
     Raster {
+        page: 1252,
         face: TERMINAL_FACE,
         height: 6,
         ascent: 5,
@@ -975,6 +1005,7 @@ const RASTERS: &[Raster] = &[
     },
     // Terminal, 8 pixels.
     Raster {
+        page: 1252,
         face: TERMINAL_FACE,
         height: 8,
         ascent: 7,
@@ -986,6 +1017,7 @@ const RASTERS: &[Raster] = &[
     },
     // Terminal, 12 pixels.
     Raster {
+        page: 1252,
         face: TERMINAL_FACE,
         height: 12,
         ascent: 10,
@@ -997,6 +1029,7 @@ const RASTERS: &[Raster] = &[
     },
     // Terminal, 16 pixels.
     Raster {
+        page: 1252,
         face: TERMINAL_FACE,
         height: 16,
         ascent: 14,
@@ -1008,6 +1041,7 @@ const RASTERS: &[Raster] = &[
     },
     // Terminal, 18 pixels.
     Raster {
+        page: 1252,
         face: TERMINAL_FACE,
         height: 18,
         ascent: 16,
@@ -1019,6 +1053,7 @@ const RASTERS: &[Raster] = &[
     },
     // Fixedsys in SHIFTJIS_CHARSET, 18 pixels.
     Raster {
+        page: 1252,
         face: FIXEDSYS_FACE,
         height: FIXEDSYS_JAPANESE,
         ascent: 16,
@@ -1030,6 +1065,7 @@ const RASTERS: &[Raster] = &[
     },
     // Courier, 13 pixels.
     Raster {
+        page: 1252,
         face: COURIER_FACE,
         height: 13,
         ascent: 11,
@@ -1041,6 +1077,7 @@ const RASTERS: &[Raster] = &[
     },
     // Courier, 16 pixels.
     Raster {
+        page: 1252,
         face: COURIER_FACE,
         height: 16,
         ascent: 13,
@@ -1052,6 +1089,7 @@ const RASTERS: &[Raster] = &[
     },
     // Courier, 20 pixels.
     Raster {
+        page: 1252,
         face: COURIER_FACE,
         height: 20,
         ascent: 16,
@@ -1063,6 +1101,22 @@ const RASTERS: &[Raster] = &[
     },
 ];
 
+/// The raster sizes (in RASTERS) that the face `fi` has in the character
+/// set `charset`: those of the code page `page`'s own font where there is
+/// one (`raster`). Fixedsys has a size of its own in SHIFTJIS_CHARSET.
+fn raster_sizes(fi: usize, charset: u8, page: CodePage) -> Vec<usize> {
+    let japanese = charset == nls::SHIFTJIS_CHARSET;
+    let of = |r: &Raster| {
+        r.face == fi && (fi != FIXEDSYS_FACE || japanese == (r.height == FIXEDSYS_JAPANESE))
+    };
+    let mut sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| of(&RASTERS[i])).collect();
+    let own = |&i: &usize| raster(i, page).page == page.number();
+    if sizes.iter().any(own) {
+        sizes.retain(own);
+    }
+    sizes
+}
+
 /// The raster size of the face `fi` a font gets, if the face has any, and
 /// how many times higher it is drawn. As on Windows, a raster font is
 /// never drawn at a height in between: the size is the highest one no
@@ -1070,18 +1124,18 @@ const RASTERS: &[Raster] = &[
 /// else the lowest, and it is drawn a whole number of times higher when
 /// the height asked for is near enough to a multiple of it. MS Serif, Small
 /// Fonts, Courier and Fixedsys follow `nearest_size`, which their sizes
-/// showed (fixtures/probe-raster-widths). Fixedsys has a size of its own in
-/// SHIFTJIS_CHARSET.
-fn raster_of(fi: usize, charset: u8, device_height: i32) -> Option<(usize, i32)> {
-    let japanese = charset == nls::SHIFTJIS_CHARSET;
-    let of = |r: &Raster| {
-        r.face == fi && (fi != FIXEDSYS_FACE || japanese == (r.height == FIXEDSYS_JAPANESE))
-    };
-    let sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| of(&RASTERS[i])).collect();
+/// showed (fixtures/probe-raster-widths). The sizes are `raster_sizes`'.
+fn raster_of(
+    fi: usize,
+    charset: u8,
+    page: CodePage,
+    device_height: i32,
+) -> Option<(usize, i32)> {
+    let sizes = raster_sizes(fi, charset, page);
     if fi != SANS_FACE && fi != SYSTEM_FACE {
         let heights = sizes
             .iter()
-            .map(|&i| (RASTERS[i].height, RASTERS[i].internal));
+            .map(|&i| (raster(i, page).height, raster(i, page).internal));
         // No height is these cells' height: 16 pixels to the em, where a
         // face has more than one size.
         let height = match device_height {
@@ -1101,9 +1155,22 @@ fn raster_of(fi: usize, charset: u8, device_height: i32) -> Option<(usize, i32)>
     }
     let heights: Vec<(i32, i32)> = sizes
         .iter()
-        .map(|&i| (RASTERS[i].height, RASTERS[i].internal))
+        .map(|&i| (raster(i, page).height, raster(i, page).internal))
         .collect();
     size_of(&heights, device_height).map(|(k, scale)| (sizes[k], scale))
+}
+
+/// The raster size `i` (in RASTERS) in the code page `page`: Windows' own
+/// font for it where there is one (`raster_charsets`), else code page
+/// 1252's. The Cyrillic Fixedsys is a pixel higher than that one.
+fn raster(i: usize, page: CodePage) -> &'static Raster {
+    let western = &RASTERS[i];
+    let same = |r: &&Raster| {
+        r.page == page.number()
+            && r.face == western.face
+            && (r.height == western.height || r.face == FIXEDSYS_FACE)
+    };
+    RASTER_CHARSETS.iter().find(same).unwrap_or(western)
 }
 
 /// Which of a raster face's sizes, each its height and internal leading
@@ -1165,14 +1232,18 @@ fn size_of(sizes: &[(i32, i32)], device_height: i32) -> Option<(usize, i32)> {
 }
 
 /// How far the byte `b` of the code page `page` moves on in the raster
-/// size `r` drawn `x_scale` times wider. The widths are those of code
-/// page 1252's characters; a character it lacks takes the width of the
-/// ASCII character it is drawn like, or else one of ASCII's letters of
-/// as many lit columns (`derived_width`).
+/// size `r` drawn `x_scale` times wider. In another code page than the
+/// size's, as a double-byte one, a character takes the width it has in the
+/// size's; one that lacks it takes the width of the ASCII character it is
+/// drawn like, or else one of ASCII's letters of as many lit columns
+/// (`derived_width`).
 fn raster_width(r: &Raster, page: CodePage, b: u8, x_scale: i32) -> i32 {
     let w = |byte: u8| r.widths[(byte - 0x20) as usize] as i32 * x_scale;
     if b < 0x20 {
         return w(r.default);
+    }
+    if page.number() == r.page {
+        return w(b);
     }
     let c = page.char(b);
     // The US System and MS Sans Serif give every character from 81h to
@@ -1232,6 +1303,21 @@ fn derived_width(r: &Raster, c: u16) -> i32 {
         Some(w) if counts[w] > 0 => w as i32,
         _ => r.average,
     }
+}
+
+/// The Latin letter that the Greek or Cyrillic letter `c` looks like.
+pub(super) fn look_alike(c: u16) -> Option<u16> {
+    const TWINS: [(&str, &str); 5] = [
+        ("АВЕЅІЈКМНОРСТХ", "ABESIJKMHOPCTX"),
+        ("аеорсухѕіј", "aeopcyxsij"),
+        ("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABEZHIKMNOPTYX"),
+        ("οϊΪΫ", "oïÏŸ"),
+        ("Ёё", "Ëë"),
+    ];
+    TWINS.iter().find_map(|(own, latin)| {
+        let at = own.chars().position(|o| o as u32 == c as u32)?;
+        latin.chars().nth(at).map(|l| l as u16)
+    })
 }
 
 /// A LOGFONTA, 60 bytes.
@@ -1454,7 +1540,8 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
         return (size && any && !fixed).then_some((SYSTEM_FACE, ANSI_CHARSET));
     }
     let own_width = |&(fi, charset): &(usize, u8)| {
-        let own = raster_of(fi, charset, log.height).map(|(i, _)| RASTERS[i].average);
+        let own = raster_of(fi, charset, CodePage::WESTERN, log.height)
+            .map(|(i, _)| RASTERS[i].average);
         log.width == 0 || own == Some(log.width)
     };
     let terminal = || {
@@ -1871,16 +1958,23 @@ fn system16_lacks(r: &Raster, c: u16) -> bool {
             .is_some_and(|w| system16::glyph(c, w) == system16::glyph(default, w))
 }
 
-/// The glyph drawn for the byte `b` of the code page `page` in the
-/// raster size `r`, `w` wide, if the size has drawn glyphs and the
-/// character has one: `sans8`'s for MS Sans Serif's 8-point size, and
-/// for System's 16-pixel size `system16`'s where it moves on as far as
-/// `w`, unless it is the bar for a character VGASYS.FON lacks and the
-/// code page isn't 1252. Its rows are stretched to the key's cell and
-/// width by whole numbers, and made bold as `raster_glyphs` does. A
-/// character stretched past the 60 columns `raster_glyphs` gives a
-/// glyph has none: its ROM glyph squeezed into them keeps all its
-/// strokes, where the drawn one would lose its right side.
+/// `sans8`'s glyph for the character `c`, in at most `body` columns: its
+/// own, or that of the Latin letter that a Greek or Cyrillic one looks
+/// like.
+fn sans8_rows(c: u16, body: i32) -> Option<[u64; sans8::HEIGHT]> {
+    sans8::glyph(c, body).or_else(|| sans8::glyph(look_alike(c)?, body))
+}
+
+/// The glyph drawn for the byte `b` of the code page `page` in the raster
+/// size `r`, `w` wide, if the size has drawn glyphs and the character has
+/// one: `sans8`'s for MS Sans Serif's 8-point size, and for System's
+/// 16-pixel size `system16`'s where it moves on as far as `w`. The bar for
+/// a character VGASYS.FON lacks is another code page's too where that font
+/// gives the character the bar's width. Its rows are stretched to the key's
+/// cell and width by whole numbers, and made bold as `raster_glyphs` does.
+/// A character stretched past the 60 columns `raster_glyphs` gives a glyph
+/// has none: its ROM glyph squeezed into them keeps all its strokes, where
+/// the drawn one would lose its right side.
 fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Vec<u64>> {
     if b < 0x20 || w - 1 > 60 {
         return None;
@@ -1889,16 +1983,22 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
     let y_scale = (key.cell / r.height).max(1) as usize;
     let made_bold = key.bold && FACES[r.face].weight < 600;
     let rows: &[u64] = if is_sans8(r) {
-        &sans8::glyph(page.char(b), w / x_scale - 1)?
+        &sans8_rows(page.char(b), w / x_scale - 1)?
     } else if is_system16(r) {
         let c = page.char(b);
-        if page.number() != CodePage::WESTERN.number() && system16_lacks(r, c) {
+        let w = w / x_scale;
+        let bar = CodePage::WESTERN.char(r.default);
+        let as_bar = r.page == page.number() && system16::advance(bar) == Some(w);
+        if system16_lacks(r, c) && !as_bar {
             return None;
         }
-        &system16::glyph(c, w / x_scale)?
+        // Another code page's font is within a few columns of these
+        // glyphs.
+        let other = || (r.page != CodePage::WESTERN.number()).then_some(());
+        &system16::glyph(c, w).or_else(|| other().and_then(|_| system16::placed(c, w)))?
     } else if matches!(r.face, SERIF_FACE | SMALL_FACE) {
         let set = small::set_of(r.face == SERIF_FACE, r.height)?;
-        &set.glyph(page.char(b), w / x_scale - 1, r.height, r.ascent)?
+        &set.fitting(page.char(b), w / x_scale, r.height, r.ascent)?
     } else {
         return None;
     };
@@ -1923,13 +2023,15 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
 /// The rows of each byte's glyph in the raster size `r`, unstretched, where
 /// the size is drawn from outlines (`sans`) and they have the byte's
 /// character; empty for the other sizes. A control character is the "?"
-/// that `byte_source` draws for it.
+/// that `byte_source` draws for it. MS Sans Serif's 8-point size has only
+/// the characters of the other code pages from there that `sans8` has no
+/// glyph for, or a wider one than Windows' font.
 fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
     // The regular fonts among the bundled ones, always these: the sizes
     // look the same on every machine.
     let serif = r.face == SERIF_FACE;
     let style = match r.face {
-        SANS_FACE if !is_sans8(r) => 0,
+        SANS_FACE => 0,
         SERIF_FACE => 4,
         _ => return Vec::new(),
     };
@@ -1939,7 +2041,11 @@ fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
     let chars: Vec<(u16, i32)> = (0..=255u8)
         .map(|b| {
             let c = if b < 0x20 { b'?' as u16 } else { page.char(b) };
-            (c, raster_width(r, page, b, 1))
+            let w = raster_width(r, page, b, 1);
+            let other = || CodePage::WESTERN.byte(c).is_none() || r.page != 1252;
+            let drawn = !is_sans8(r) || other() && sans8_rows(c, w - 1).is_none();
+            // No outline is a zero's.
+            (if drawn { c } else { 0 }, w)
         })
         .collect();
     sans::glyphs(&o.ttf, serif, r.height, r.ascent, &chars)
@@ -1971,16 +2077,17 @@ fn stretched(
     (out, stride)
 }
 
-/// The glyphs of a raster size: each byte's ROM glyph, its lit columns
-/// squeezed or stretched to the character's width less the column
-/// between characters, or the glyph `outline_rows` or `drawn_rows` gives.
-/// A bold face's widths have its extra column in them; a font made bold
-/// moves on a column more.
-fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
+/// The glyphs of a raster size (in RASTERS): each byte's ROM glyph, its lit
+/// columns squeezed or stretched to the character's width less the column
+/// between characters, or the glyph `outline_rows` or `drawn_rows` gives. A
+/// bold face's widths have its extra column in them; a font made bold moves
+/// on a column more.
+fn raster_glyphs(key: Key, i: usize) -> Glyphs {
+    let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
+    let r = raster(i, page);
     let native_bold = FACES[r.face].weight >= 600;
     let made_bold = key.bold && !native_bold;
     let fixed = FACES[r.face].pitch_family & 3 == FIXED_PITCH;
-    let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
     let mut outlined = outline_rows(r, page);
     let glyphs = (0..256usize)
         .map(|b| {
@@ -2237,7 +2344,7 @@ fn outline_glyphs(t: &Ttf, s: &truetype::Size, page: CodePage) -> Option<Vec<ttf
 /// The glyphs of the key `key`, a TrueType font's drawn from `outline`.
 fn make_glyphs(key: Key, outline: Option<&Ttf>) -> Glyphs {
     match key.widths {
-        Widths::Raster(i) => return raster_glyphs(key, &RASTERS[i]),
+        Widths::Raster(i) => return raster_glyphs(key, i),
         Widths::TrueType(style, ppem, x_ppem, _) => {
             return truetype_glyphs(key, &truetype::at(style, ppem, x_ppem), outline);
         }
@@ -2538,17 +2645,18 @@ fn realize_with(
         h if fi == FIXEDSYS_FACE && device_width > 0 && h > 0 => {
             let one = match charset {
                 nls::SHIFTJIS_CHARSET => FIXEDSYS_JAPANESE,
+                nls::RUSSIAN_CHARSET => 16,
                 _ => 15,
             };
             (h / one).max(1) * one
         }
         h => h,
     };
-    let raster = raster_of(fi, charset, raster_height);
+    let size = raster_of(fi, charset, page, raster_height);
     let mut ascent = None;
     let mut x_scale = 1;
-    if let Some((i, y_scale)) = raster {
-        let r = &RASTERS[i];
+    if let Some((i, y_scale)) = size {
+        let r = raster(i, page);
         (cell, internal) = (r.height * y_scale, r.internal * y_scale);
         ascent = Some(r.ascent * y_scale);
         let logged = matches!(fi, SERIF_FACE | SMALL_FACE | COURIER_FACE | FIXEDSYS_FACE);
@@ -2602,15 +2710,15 @@ fn realize_with(
         base,
         cell,
         // For the raster faces, how many times wider they are drawn.
-        glyph_width: if raster.is_some() { x_scale } else { glyph_width },
+        glyph_width: if size.is_some() { x_scale } else { glyph_width },
         bold: weight >= 600,
         fixed,
-        widths: raster.map_or(Widths::Rom, |(i, _)| Widths::Raster(i)),
+        widths: size.map_or(Widths::Rom, |(i, _)| Widths::Raster(i)),
     };
     let glyphs = glyphs_of(key, None);
-    let (average, max) = match raster {
+    let (average, max) = match size {
         Some((i, _)) => {
-            let r = &RASTERS[i];
+            let r = raster(i, page);
             let wider = i32::from(key.bold && face.weight < 600);
             let max = r.max.map(|m| m * x_scale + wider);
             (
@@ -2624,10 +2732,14 @@ fn realize_with(
         Some(a) => cell - a,
         None => ((cell * 4 + 8) / 16).max(1),
     };
+    let own = size
+        .map(|(i, _)| raster(i, page))
+        .filter(|r| r.page != CodePage::WESTERN.number());
+    let default = own.map_or(0x80, |r| r.default);
     let chars = if charset == OEM_CHARSET {
         [1, 0xFF, 0xFE, 0x20]
     } else {
-        [0x20, 0xFF, 0x80, 0x20]
+        [0x20, 0xFF, default, 0x20]
     };
     Realized {
         face: Cow::Borrowed(face.name),
@@ -2878,12 +2990,6 @@ fn realize_file(
     let glyphs = file_glyphs(f, x_scale, y_scale, made_bold);
     let height = f.height * y_scale;
     let ascent = f.ascent * y_scale;
-    // dfPitchAndFamily's bit 0 says the pitch is variable.
-    let pitch = if f.pitch_family & 1 != 0 {
-        VARIABLE_PITCH
-    } else {
-        FIXED_PITCH
-    };
     Some(Realized {
         face: Cow::Owned(f.face.clone()),
         height,
@@ -2900,7 +3006,7 @@ fn realize_file(
         underline: log.underline || f.underline,
         strike: log.strike || f.strike,
         charset: f.charset,
-        pitch_family: f.pitch_family & FF_FAMILY | pitch,
+        pitch_family: file_pitch(f),
         page: sys.code_page(f.charset),
         csb: nls::charset(f.charset).map_or(0, |c| c.csb),
         average: f.average * x_scale + made_bold as i32,
@@ -2909,6 +3015,17 @@ fn realize_file(
         glyphs,
         kern: None,
     })
+}
+
+/// lfPitchAndFamily of the file's font `f`: bit 0 of its dfPitchAndFamily
+/// says that the pitch is variable, where a LOGFONT has FIXED_PITCH.
+fn file_pitch(f: &Fnt) -> u8 {
+    let pitch = if f.pitch_family & 1 != 0 {
+        VARIABLE_PITCH
+    } else {
+        FIXED_PITCH
+    };
+    f.pitch_family & FF_FAMILY | pitch
 }
 
 /// The glyphs of the file's font `f` drawn `x_scale` times wider and
@@ -3957,8 +4074,8 @@ pub fn draw_text(
         Some(cr) => r.intersect(&cr),
         None => r,
     };
-    let bk = value_for(cpu, &dc, &c.surface, dc.attrs.bk_color);
-    let fg = value_for(cpu, &dc, &c.surface, dc.attrs.text_color);
+    let bk = value_drawn(cpu, &dc, &c.surface, dc.attrs.bk_color);
+    let fg = value_drawn(cpu, &dc, &c.surface, dc.attrs.text_color);
     if let Some(r) = rect
         && options & ETO_OPAQUE != 0
     {
@@ -4992,10 +5109,11 @@ pub fn get_rasterizer_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 
 /// AddFontResourceA(file): how many fonts it added, 0 if the file can't
-/// be read. The raster fonts of a .FON or .FNT file are drawn, listed
-/// with the system's faces and chosen by their face's name, and so are
-/// the TrueType fonts of a .TTF or .TTC file (`ttf`), by their family's
-/// name, and those of the TrueType file a .FOT names (`fot`,
+/// be read, and 1 for a file added already, however many fonts it has
+/// (fixtures/probe-font-module). The raster fonts of a .FON or .FNT file
+/// are drawn, listed with the system's faces and chosen by their face's
+/// name, and so are the TrueType fonts of a .TTF or .TTC file (`ttf`), by
+/// their family's name, and those of the TrueType file a .FOT names (`fot`,
 /// `scalable_file`). A file of other fonts counts as one font none of
 /// whose faces is drawn: a font that asks for its face gets one GDI has.
 /// So does a .FOT whose TrueType file isn't found, which Windows 98 SE
@@ -5029,9 +5147,17 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(1);
     }
     let file = added_file(name, &bytes);
+    Some(keep_file(cpu, file))
+}
+
+/// Add `file` to those added: how many fonts that is for
+/// AddFontResource, 1 for a file added already or one of other fonts.
+fn keep_file(cpu: &mut Cpu, file: AddedFile) -> u32 {
+    let files = &mut gdi(cpu).font_files;
+    let again = files.iter().any(|f| f.name.eq_ignore_ascii_case(&file.name));
     let count = (file.fonts.len() + file.truetype.len()).max(1) as u32;
-    gdi(cpu).font_files.push(file);
-    Some(count)
+    files.push(file);
+    if again { 1 } else { count }
 }
 
 /// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
@@ -5115,6 +5241,7 @@ fn added_file(name: String, bytes: &[u8]) -> AddedFile {
         name,
         fonts,
         truetype,
+        module: 0,
     }
 }
 
@@ -5312,14 +5439,7 @@ pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if name.is_empty() {
         return Some(FALSE);
     }
-    let remove_at = |cpu: &mut Cpu, path: &str| {
-        let files = &mut gdi(cpu).font_files;
-        if let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) {
-            files.remove(i);
-            return true;
-        }
-        false
-    };
+    let remove_at = remove_font_file;
     let direct = full_path(cpu, &name);
     if name.contains(['\\', '/', ':']) {
         if remove_at(cpu, &direct) || shown_font(cpu, &direct) {
@@ -5344,6 +5464,88 @@ pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let shown = format!("{fonts}\\{name}");
     Some(if shown_font(cpu, &shown) { TRUE } else { FALSE })
+}
+
+/// Take the file at `path` from those added once, with what it holds of
+/// its 16-bit module: whether it was there.
+fn remove_font_file(cpu: &mut Cpu, path: &str) -> bool {
+    let files = &mut gdi(cpu).font_files;
+    let Some(i) = files.iter().position(|f| f.name.eq_ignore_ascii_case(path)) else {
+        return false;
+    };
+    let file = files.remove(i);
+    // The handle can be another module's by now, if a program freed this
+    // one more often than it loaded it.
+    let held = crate::win16::module_index(cpu, file.module)
+        .is_some_and(|m| crate::win16::module_path(cpu, m).eq_ignore_ascii_case(path));
+    if held {
+        crate::win16::module::release(cpu, file.module);
+    }
+    true
+}
+
+/// AddFontResource of a 16-bit program with a module's handle in place of
+/// a file's name, for the module's file at `path`: how many fonts it
+/// added, 1 if the file was added already, and 0 for a module without
+/// fonts, as on Windows 98 SE (fixtures/probe-font-module). A .FOT's module
+/// gives 1, and so does one of Windows' own fonts.
+pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
+    use crate::win32::winmm::mci::media::read_file;
+    let Some(bytes) = read_file(cpu, path) else {
+        return 0;
+    };
+    let (data_path, bytes) = font_data(cpu, path, bytes, read_file);
+    init(cpu);
+    if shown_font(cpu, &data_path) {
+        // Counted, to hold the module until it is taken away again, though
+        // GDI has the fonts already.
+        if data_path.eq_ignore_ascii_case(path) {
+            keep_file(cpu, added_file(path.to_string(), &[]));
+        }
+        return 1;
+    }
+    let file = added_file(path.to_string(), &bytes);
+    if file.fonts.is_empty() && file.truetype.is_empty() {
+        return 0;
+    }
+    keep_file(cpu, file)
+}
+
+/// RemoveFontResource of a 16-bit program for the file at `path`, a
+/// module's whose handle it gave. A .FOT's module doesn't take its font
+/// away on Windows 98 SE (fixtures/probe-font-module). The module of one of
+/// Windows' own files gives 0 once it was taken away as often as it was
+/// added, so that a program can call this until it fails. Windows 98 SE
+/// succeeds once more, and has lost its own font then. Here that stays.
+pub fn remove_module_fonts(cpu: &mut Cpu, path: &str) -> bool {
+    let mut files = gdi(cpu).font_files.iter();
+    if files.any(|f| f.name.eq_ignore_ascii_case(path) && !f.truetype.is_empty()) {
+        return false;
+    }
+    remove_font_file(cpu, path)
+}
+
+/// How many times a file was added, and not taken away since.
+pub fn files_added(cpu: &mut Cpu) -> usize {
+    gdi(cpu).font_files.len()
+}
+
+/// The file added last holds its 16-bit module, if that is loaded, until
+/// RemoveFontResource takes the file away. A .FOT doesn't hold its module.
+pub fn hold_module(cpu: &mut Cpu) {
+    let last = gdi(cpu).font_files.last().filter(|f| f.truetype.is_empty());
+    let Some(name) = last.map(|f| f.name.clone()) else {
+        return;
+    };
+    let modules = &cpu.bus.win32.win16.modules;
+    let loaded = modules.iter().find(|m| m.path.eq_ignore_ascii_case(&name));
+    let Some(module) = loaded.map(|m| m.handle) else {
+        return;
+    };
+    crate::win16::module::add_user(cpu, module);
+    if let Some(file) = gdi(cpu).font_files.last_mut() {
+        file.module = module;
+    }
 }
 
 /// An enumeration's item for the font `i` of those files added, counting
@@ -5463,6 +5665,166 @@ fn added_face_has(files: &[AddedFile], name: &str, charset: Option<u8>) -> bool 
                 .iter()
                 .any(|f| named(&f.face) && charset.is_none_or(|c| c == f.charset))
     })
+}
+
+/// A font GDI has, as a list of them to choose from needs it
+/// (`listed_fonts`).
+#[derive(Clone, Debug)]
+pub struct ListedFont {
+    /// The name a LOGFONT has for it, a char for each of its bytes
+    /// (`dosstr`).
+    pub name: String,
+    pub truetype: bool,
+    /// As a LOGFONT has them.
+    pub pitch_family: u8,
+    /// Its styles that are fonts of their own.
+    pub styles: Vec<ListedStyle>,
+    pub charsets: Vec<u8>,
+    /// A raster font's sizes in points, lowest first; none for a TrueType
+    /// font, which has every size.
+    pub points: Vec<i32>,
+}
+
+/// A style of a `ListedFont`.
+#[derive(Clone, Debug)]
+pub struct ListedStyle {
+    /// A char for each byte, as `ListedFont::name`.
+    pub name: String,
+    pub weight: i32,
+    /// Whether it is a bold font. A TrueType font says so itself, not by
+    /// its weight: Arial Black's one style, of the weight 900, is a
+    /// Regular that a Bold is made of (fixtures/probe-font-dialog).
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// The name of the face `face` as a LOGFONT has it: the bytes a program
+/// gets (`face_bytes`), as many as fit, a char for each (`dosstr`).
+fn listed_name(face: &str) -> String {
+    let name = face_bytes(face);
+    crate::dosstr::from_bytes(&name[..name.len().min(31)])
+}
+
+/// The name of a style that has none of its own.
+fn style_name(bold: bool, italic: bool) -> &'static str {
+    match (bold, italic) {
+        (false, false) => "Regular",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (true, true) => "Bold Italic",
+    }
+}
+
+/// The fonts GDI has, those of the files added included, each face once,
+/// in no particular order. A face that a file added has is that file's
+/// (`added_face_has`).
+pub fn listed_fonts(cpu: &mut Cpu) -> Vec<ListedFont> {
+    let sys = System::of(cpu);
+    listed(&sys, &gdi(cpu).font_files)
+}
+
+/// `listed_fonts` of the system `sys` with the files `files` added.
+fn listed(sys: &System, files: &[AddedFile]) -> Vec<ListedFont> {
+    // A raster font's size: its characters' height at 96 pixels an inch.
+    let points = |height: i32, internal: i32| ((height - internal) * 72 + 48) / 96;
+    let mut list: Vec<ListedFont> = Vec::new();
+    for i in faces_named(sys, None) {
+        let face = &FACES[i];
+        if added_face_has(files, face.name, None) {
+            continue;
+        }
+        let charsets = sys.sets(i);
+        let truetype = face.truetype.is_some() || matches!(face.charset, Sets::Japanese(_));
+        let mut sizes: Vec<i32> = Vec::new();
+        if !truetype {
+            for &charset in &charsets {
+                let page = sys.code_page(charset);
+                for r in raster_sizes(i, charset, page) {
+                    let r = raster(r, page);
+                    sizes.push(points(r.height, r.internal));
+                }
+            }
+        }
+        let style = |&s: &usize| {
+            let (bold, italic) = (s & 1 != 0 || face.weight >= 600, s & 2 != 0);
+            ListedStyle {
+                name: style_name(bold, italic).into(),
+                weight: if s & 1 != 0 { 700 } else { face.weight },
+                bold,
+                italic,
+            }
+        };
+        list.push(ListedFont {
+            name: listed_name(face.name),
+            truetype,
+            pitch_family: face.pitch_family,
+            styles: enum_styles(i, true).iter().map(style).collect(),
+            charsets,
+            points: sizes,
+        });
+    }
+    for t in added_fonts_truetype(files) {
+        let name = listed_name(&t.face);
+        let style = ListedStyle {
+            name: crate::dosstr::from_bytes(t.style.as_bytes()),
+            weight: t.weight,
+            bold: t.bold,
+            italic: t.italic,
+        };
+        match list.iter_mut().find(|l| l.name.eq_ignore_ascii_case(&name)) {
+            Some(l) => l.styles.push(style),
+            None => list.push(ListedFont {
+                name,
+                truetype: true,
+                pitch_family: t.pitch_family,
+                styles: vec![style],
+                charsets: truetype_charsets(t),
+                points: Vec::new(),
+            }),
+        }
+    }
+    for f in added_fonts(files) {
+        let name = listed_name(&f.face);
+        let found = list.iter().position(|l| l.name.eq_ignore_ascii_case(&name));
+        let at = found.unwrap_or_else(|| {
+            list.push(ListedFont {
+                name,
+                truetype: false,
+                pitch_family: file_pitch(f),
+                styles: Vec::new(),
+                charsets: Vec::new(),
+                points: Vec::new(),
+            });
+            list.len() - 1
+        });
+        let l = &mut list[at];
+        // A TrueType font of the same name is the one used.
+        if l.truetype {
+            continue;
+        }
+        l.points.push(points(f.height, f.internal));
+        if !l.charsets.contains(&f.charset) {
+            l.charsets.push(f.charset);
+        }
+        let (bold, italic) = (f.weight >= 600, f.italic);
+        if !l
+            .styles
+            .iter()
+            .any(|s| (s.bold, s.italic) == (bold, italic))
+        {
+            l.styles.push(ListedStyle {
+                name: style_name(bold, italic).into(),
+                weight: f.weight,
+                bold,
+                italic,
+            });
+        }
+    }
+    for l in &mut list {
+        l.points.sort_unstable();
+        l.points.dedup();
+    }
+    list
 }
 
 /// The faces in the order Windows 98 SE lists them in
@@ -6831,6 +7193,147 @@ mod tests {
         }
     }
 
+    /// The lit rows of the byte `b`'s glyph, from its first lit column to
+    /// its last.
+    fn picture(f: &Realized, b: u8) -> Vec<String> {
+        let g = f.glyph(b);
+        let lit: Vec<u64> = g.rows.iter().copied().filter(|&r| r != 0).collect();
+        let left = lit.iter().map(|r| r.trailing_zeros()).min().unwrap_or(0);
+        let width = 64 - lit.iter().fold(0, |a, r| a | r).leading_zeros() - left;
+        let on = |r: u64, x: u32| if r >> (x + left) & 1 != 0 { '#' } else { '.' };
+        lit.iter()
+            .map(|&r| (0..width).map(|x| on(r, x)).collect())
+            .collect()
+    }
+
+    /// The Cyrillic letters of MS Sans Serif's sizes keep their strokes: te
+    /// was a stump three columns wide at 10 and 12 points, and the letters
+    /// of the 8-point size had stems of two pixels beside Latin ones of one.
+    #[test]
+    fn cyrillic_in_ms_sans_serif_can_be_read() {
+        for height in [-11, -13] {
+            let log = Log::of(&logfont(height, 0, 400, 204, 0, "MS Sans Serif"));
+            let f = super::realize(&log, &RUSSIAN, height, 0);
+            let rows = |b: u8| picture(&f, b);
+            // Te is a bar over one stem that isn't at its end.
+            let te = rows(0xF2);
+            assert!(te[0].len() >= 4 && !te[0].contains('.'), "{height} {te:?}");
+            let one = |r: &String| r == &te[1] && r.matches('#').count() == 1;
+            assert!(te[1..].iter().all(one), "{height} {te:?}");
+            assert!(te[1].starts_with('.') && te[1].ends_with('.'), "{te:?}");
+            // Pe has two stems of one pixel, and the small a is Latin's.
+            assert!(rows(0xEF)[1..].iter().all(|r| r.matches('#').count() == 2));
+            assert_eq!(rows(0xE0), rows(b'a'), "{height}");
+        }
+        // At 8 points ef has one stem in the middle, and io two dots.
+        let log = Log::of(&logfont(-11, 0, 400, 204, 0, "MS Sans Serif"));
+        let f = super::realize(&log, &RUSSIAN, -11, 0);
+        let (ef, io) = (picture(&f, 0xF4), picture(&f, 0xB8));
+        assert_eq!((ef[0].as_str(), ef.len()), ("...#...", 10));
+        assert!(io[0].matches('#').count() == 2, "{io:?}");
+    }
+
+    /// MS Serif's sizes of 10, 11 and 13 pixels and Small Fonts' have the
+    /// letters of the other code pages drawn for them, in their widths. They
+    /// were VGA glyphs squeezed into 3 to 5 columns.
+    #[test]
+    fn small_letters_of_the_other_code_pages_are_drawn() {
+        let on = |charset| System {
+            charset,
+            oem: CodePage::US_OEM,
+        };
+        let faces = [
+            ("MS Serif", &[10, 11, 13][..]),
+            ("Small Fonts", &[8, 10, 11]),
+        ];
+        // The letters that have too few columns for their strokes there.
+        let lacks = |c: char, w: i32| match w {
+            2 => "їÆøĪīŁō".contains(c),
+            3 => "ØøĶ".contains(c),
+            4 => "юψĐØæ".contains(c),
+            _ => false,
+        };
+        for charset in [
+            nls::RUSSIAN_CHARSET,
+            nls::GREEK_CHARSET,
+            nls::EASTEUROPE_CHARSET,
+            nls::BALTIC_CHARSET,
+        ] {
+            for (face, height) in faces.iter().flat_map(|f| f.1.iter().map(|&h| (f.0, h))) {
+                let log = Log::of(&logfont(height, 0, 400, charset, 0, face));
+                let f = super::realize(&log, &on(charset), height, 0);
+                assert_eq!((f.face.as_ref(), f.height), (face, height));
+                let set = small::set_of(face == "MS Serif", height).unwrap();
+                for b in 0x80..=0xFF {
+                    let c = f.page.char(b);
+                    let (letter, w) = (char::from_u32(c.into()).unwrap(), f.advance(b));
+                    if !letter.is_alphabetic() || c == 0x02C7 || lacks(letter, w) {
+                        continue;
+                    }
+                    let drawn = set.fitting(c, w, height, f.ascent);
+                    assert!(drawn.is_some(), "{face} {height} {letter} {w}");
+                    assert_eq!(drawn, Some(f.glyph(b).rows.clone()), "{letter}");
+                    let all = f.glyph(b).rows.iter().fold(0, |a, r| a | r);
+                    assert!(all != 0 && all >> w == 0, "{face} {height} {letter}");
+                }
+            }
+            if charset != nls::RUSSIAN_CHARSET {
+                continue;
+            }
+            for (height, bar) in [(10, "###"), (11, "###"), (13, "#####")] {
+                let log = Log::of(&logfont(height, 0, 400, charset, 0, "MS Serif"));
+                let f = super::realize(&log, &on(charset), height, 0);
+                // Te has its bar, pe two stems, and the small a is Latin's.
+                assert_eq!(picture(&f, 0xF2)[0], bar, "{height}");
+                let pe = picture(&f, 0xEF);
+                let stems = |r: &String| r.starts_with('#') && r.ends_with('#');
+                assert!(pe[1..].iter().all(|r| stems(r) && r.contains('.')), "{pe:?}");
+                assert_eq!(picture(&f, 0xE0), picture(&f, b'a'), "{height}");
+            }
+        }
+    }
+
+    /// The raster fonts of the other code pages have the metrics and the
+    /// widths that Windows 98 SE's have (fixtures/probe-raster-charsets).
+    #[test]
+    fn the_other_code_pages_raster_fonts_are_windows_98s() {
+        let log = include_str!("../../../fixtures/probe-raster-charsets/results-win98se-86box.txt");
+        let lines: Vec<&str> = log.lines().collect();
+        let number = |s: &str| s.parse::<i32>().unwrap();
+        let mut sizes = 0;
+        for (i, line) in lines.iter().enumerate() {
+            let Some((face, rest)) = line.split_once(" set ") else {
+                continue;
+            };
+            let words: Vec<&str> = rest.split_whitespace().collect();
+            // The line before a face's sizes only counts them.
+            if !words.contains(&"height") {
+                continue;
+            }
+            let of = |name: &str| number(words[words.iter().position(|w| *w == name).unwrap() + 1]);
+            let charset = number(words[0]) as u8;
+            let sys = System {
+                charset,
+                oem: CodePage::US_OEM,
+            };
+            let asked = Log::of(&logfont(of("height"), 0, 0, charset, 0, face));
+            let f = super::realize(&asked, &sys, of("height"), 0);
+            assert_eq!((f.face.as_ref(), f.charset), (face, charset), "{line}");
+            let has = [f.height, f.ascent, f.internal_leading, f.average, f.max];
+            let logged = ["height", "ascent", "internal", "average", "max"].map(of);
+            assert_eq!(has, logged, "{line}");
+            if charset != ANSI_CHARSET {
+                assert_eq!(f.chars[2], of("default") as u8, "{line}");
+            }
+            let widths = lines[i + 1..i + 9].iter().flat_map(|l| l.split_whitespace());
+            for (b, w) in widths.enumerate().skip(0x20) {
+                assert_eq!(f.glyph(b as u8).advance, number(w), "{line}: {b:02X}");
+            }
+            sizes += 1;
+        }
+        assert!(sizes > 100, "{sizes}");
+    }
+
     #[test]
     fn system_font_is_16_high() {
         let log = Log::of(&logfont(0, 0, 0, 0, 0, "System"));
@@ -6858,10 +7361,10 @@ mod tests {
     }
 
     #[test]
-    fn system_bar_stands_for_a_missing_character_in_1252_only() {
+    fn system_bar_stands_for_a_missing_character() {
         // Wine's System font draws Œ, Ÿ, € and the like with the bar of
         // VGASYS.FON's default character. Code page 1252's font lacks
-        // them; code page 1254's has them as letters.
+        // them, and code page 1254's gives its Ÿ and Œ the bar's width.
         let r = &RASTERS[0];
         let key = |page: u32| Key {
             page: page as u16,
@@ -6876,13 +7379,14 @@ mod tests {
         let w = raster_width(r, western, 0x9F, 1);
         assert_eq!(w, 4);
         let bar = drawn_rows(&key(1252), r, western, 0x80, 4).unwrap();
-        assert_eq!(drawn_rows(&key(1252), r, western, 0x9F, w), Some(bar));
-        // Ÿ in Turkish: as wide as Y, and not the bar.
+        assert_eq!(drawn_rows(&key(1252), r, western, 0x9F, w), Some(bar.clone()));
         let turkish = CodePage::by_number(1254).unwrap();
+        let r = raster(0, turkish);
         let w = raster_width(r, turkish, 0x9F, 1);
-        assert_eq!(w, raster_width(r, western, b'Y', 1));
-        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x9F, w), None);
-        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x8C, 4), None);
+        assert_eq!((w, raster_width(r, turkish, 0x8C, 1)), (4, 4));
+        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x9F, w), Some(bar));
+        // In a width of another character's it isn't the bar.
+        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x9F, 10), None);
     }
 
     #[test]
@@ -6970,6 +7474,7 @@ mod tests {
         for (height, stem) in [(16, 1), (20, 1), (24, 2), (29, 2), (37, 3)] {
             let sizes = RASTERS.iter().filter(|r| r.face == SANS_FACE);
             let r = sizes.clone().find(|r| r.height == height).unwrap();
+            let i = RASTERS.iter().position(|s| std::ptr::eq(s, r)).unwrap();
             for page in [1250, 1251, 1252, 1253, 1254, 1257] {
                 let key = |bold| Key {
                     page,
@@ -6980,8 +7485,9 @@ mod tests {
                     fixed: false,
                     widths: Widths::Raster(0),
                 };
-                let (regular, bold) = (raster_glyphs(key(false), r), raster_glyphs(key(true), r));
+                let (regular, bold) = (raster_glyphs(key(false), i), raster_glyphs(key(true), i));
                 let page = CodePage::by_number(page as u32).unwrap();
+                let r = raster(i, page);
                 for b in 0x20..=0xFFu8 {
                     let (g, h) = (&regular.glyphs[b as usize], &bold.glyphs[b as usize]);
                     let c = page.char(b);
@@ -7418,6 +7924,7 @@ mod tests {
                 .into_iter()
                 .map(Rc::new)
                 .collect(),
+            ..Default::default()
         }];
         let log = Log::of(&logfont(-20, 0, 0, 0, 0, "Outlined"));
         let f = realize_added_truetype(&files, &log, &System::WESTERN, -20, 0).unwrap();
@@ -7457,6 +7964,7 @@ mod tests {
             name: name.into(),
             fonts: Vec::new(),
             truetype,
+            ..Default::default()
         };
         let files = [
             file("A.TTF", fonts("Listed", false)),
@@ -7498,6 +8006,7 @@ mod tests {
                 .into_iter()
                 .map(Rc::new)
                 .collect(),
+            ..Default::default()
         }];
         let log = Log::of(&logfont(-20, 0, 0, ANSI_CHARSET, 0, "Symbols"));
         let f = realize_added_truetype(&files, &log, &System::WESTERN, -20, 0).unwrap();
@@ -7513,8 +8022,75 @@ mod tests {
             name: name.into(),
             fonts: vec![added("Twice", 400)],
             truetype: Vec::new(),
+            ..Default::default()
         };
         let files = [file("A.FON"), file("a.fon"), file("B.FON")];
         assert_eq!(added_fonts(&files).count(), 2);
+    }
+
+    /// The Font dialog offers a raster face the sizes it has: the Japanese
+    /// Windows' Fixedsys, of 14 points, isn't another Windows'.
+    #[test]
+    fn a_raster_face_lists_its_own_sizes() {
+        let points = |sys: &System, name: &str| {
+            let list = listed(sys, &[]);
+            list.iter().find(|f| f.name == name).unwrap().points.clone()
+        };
+        assert_eq!(points(&System::WESTERN, "Fixedsys"), [9]);
+        assert_eq!(points(&japanese(), "Fixedsys"), [9, 14]);
+        // As Windows 98 SE lists them (fixtures/probe-font-dialog).
+        let sans = points(&System::WESTERN, "MS Sans Serif");
+        assert_eq!(sans, [8, 10, 12, 14, 18, 24]);
+        assert_eq!(points(&System::WESTERN, "System"), [10]);
+    }
+
+    /// A Japanese face is listed by its Shift-JIS name, the one a LOGFONT
+    /// has, so each is told from the others and found again.
+    #[test]
+    fn japanese_faces_are_listed_by_the_bytes_of_their_names() {
+        let list = listed(&japanese(), &[]);
+        for face in &japanese::FACES {
+            let name = crate::dosstr::from_bytes(face.shift_jis);
+            let listed = list.iter().filter(|f| f.name == name).count();
+            assert_eq!(listed, 1, "{}", face.name);
+        }
+    }
+
+    /// A raster font of a file has the pitch a LOGFONT gives it, and not
+    /// its header's bit, which is set where the pitch varies; and a long
+    /// name is cut to what a LOGFONT holds.
+    #[test]
+    fn an_added_raster_face_is_listed_as_a_logfont_has_it() {
+        let long = "A face whose name is longer than a LOGFONT's";
+        let files = [AddedFile {
+            name: "A.FON".into(),
+            fonts: vec![added("Varied", 400), added("Varied", 700), added(long, 400)],
+            truetype: Vec::new(),
+            ..Default::default()
+        }];
+        let list = listed(&System::WESTERN, &files);
+        let varied = list.iter().find(|f| f.name == "Varied").unwrap();
+        assert_eq!(varied.pitch_family, FF_SWISS | VARIABLE_PITCH);
+        let styles: Vec<_> = varied.styles.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(styles, ["Regular", "Bold"]);
+        assert!(list.iter().any(|f| f.name == long[..31]));
+    }
+
+    /// A TrueType font is bold where its file says so: a Regular of the
+    /// weight 900, as Arial Black is, isn't.
+    #[test]
+    fn an_added_truetype_font_says_itself_that_it_is_bold() {
+        let bytes = super::super::ttf::tests::ttf("Heavy", false);
+        let mut heavy = Ttf::fonts_of_file(&bytes).remove(0);
+        heavy.weight = 900;
+        let files = [AddedFile {
+            name: "HEAVY.TTF".into(),
+            fonts: Vec::new(),
+            truetype: vec![Rc::new(heavy)],
+            ..Default::default()
+        }];
+        let list = listed(&System::WESTERN, &files);
+        let style = &list.iter().find(|f| f.name == "Heavy").unwrap().styles[0];
+        assert_eq!((style.weight, style.bold), (900, false));
     }
 }

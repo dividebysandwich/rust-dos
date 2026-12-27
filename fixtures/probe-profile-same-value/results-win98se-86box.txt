@@ -1,0 +1,661 @@
+-- a file as it is
+tidy
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=3\r\nl=2\r\n
+tidy
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=1\r\nl=2\r\nnew=1\r\n
+tidy
+  string [s] gone -: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [gone] - -: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  section [s]  k=1|l=2|: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    10 bytes: [s]\r\nk=3\r\n
+spaces around the value
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=3\r\nl=2\r\n
+spaces around the value
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+    23 bytes: [s]\r\nk=1 \r\nl=2\r\nnew=1\r\n
+spaces around the value
+  string [s] gone -: 1, error 777
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  string [gone] - -: 1, error 777
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  section [s]  k=1|l=2|: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    10 bytes: [s]\r\nk=3\r\n
+spaces around the =
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\nk = 1\r\nl=2\r\n
+a space before the =
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\nk =1\r\nl=2\r\n
+a space before the key
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\n k=1\r\nl=2\r\n
+a space behind the value
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+the key in upper case
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nK=1\r\nl=2\r\n
+spaces around the section's name
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    29 bytes: [ s ]\r\nk=1\r\nl=2\r\n\r\n[s]\r\nk=1\r\n
+quotes
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+a structure
+  structure [s] t : 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\nt=01020306\r\n
+a structure with spaces
+  structure [s] t : 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\nt=01020306\r\n
+another line has spaces
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+another line has spaces
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    29 bytes: [s]\r\nk=3\r\nx=2 \r\n[ b ]\r\ny=3 \r\n
+another line has spaces
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+    36 bytes: [s]\r\nk=1\r\nx=2 \r\nnew=1\r\n[ b ]\r\ny=3 \r\n
+another line has spaces
+  string [s] gone -: 1, error 777
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+another line has spaces
+  string [gone] - -: 1, error 777
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+the value has a space
+  string [s] k 1 : 1, error 777
+    flush: 0, error 777
+    20 bytes: [s]\r\nk=1 \r\n x = 2 \r\n
+the section's lines are the same
+  section [s]  k=1|x=2 |: 1, error 777
+    flush: 0, error 777
+    31 bytes: [s]\r\nk=1\r\nx=2 \r\n\r\n[ b ]\r\ny=3 \r\n
+the section is empty
+  section [s]  : 1, error 777
+    flush: 0, error 777
+    20 bytes: [s]\r\n[ [ b ]\r\ny=3 \r\n
+another section behind it
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=3\r\n\r\n[b]\r\ny=3\r\n
+another section behind an empty line
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=3\r\n\r\n[b]\r\ny=3\r\n
+another section behind two empty lines
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=3\r\n\r\n[b]\r\ny=3\r\n
+another section behind three empty lines
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=3\r\n\r\n[b]\r\ny=3\r\n
+an empty section and one empty line
+  section [s]  : 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\n\r\n[b]\r\ny=3\r\n
+two empty lines behind the section's lines
+  section [s]  : 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\n\r\n[b]\r\ny=3\r\n
+no empty line behind the section's lines
+  section [s]  : 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\n\r\n[b]\r\ny=3\r\n
+a zero byte, and a new key
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+    19 bytes: [s]\r\nk=1\r\nnew=1\r\n\00x
+a zero byte, and a new section
+  string [new] k 1: 1, error 777
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=1\r\n\00x\r\n\r\n[new]\r\nk=1
+a zero byte, and a new section's lines
+  section [new]  k=1|: 1, error 777
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=1\r\n\00x\r\n\r\n[new]\r\nk=1
+1A at the end, and a new key
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+    17 bytes: [s]\r\nk=1\r\nnew=1\r\n
+1A at the end, and a new section
+  string [new] k 1: 1, error 777
+    flush: 0, error 777
+    24 bytes: [s]\r\nk=1\r\n\r\n[new]\r\nk=1\r\n
+1A within a line
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=3\r\nl=2\1A3\r\nm=4\r\n
+\n line ends
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    7 bytes: [s]\nk=1
+\n line ends
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    7 bytes: [s]\nk=3
+\n line ends and spaces
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    7 bytes: [s]\nk=1
+\n line ends and spaces
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    7 bytes: [s]\nk=3
+\n behind the key's line only
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    10 bytes: [s]\r\nk=1\r\n
+\n behind the key's line only
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    10 bytes: [s]\r\nk=3\r\n
+a zero byte at the end
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\00
+a zero byte at the end
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=3\r\nl=2\r\n\00
+a zero byte and text behind it
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=1\r\nl=2\r\n\00[b]\r\nm=3\r\n
+a zero byte and text behind it
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=3\r\nl=2\r\n\00[b]\r\nm=3\r\n
+a zero byte behind untidy lines
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\00
+a zero byte behind untidy lines
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=3\r\nl=2\r\n\00
+a zero byte within a line
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=1\r\nl=2\003\r\nm=4\r\n
+a zero byte within a line
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=3\r\nl=2\003\r\nm=4\r\n
+1A at the end
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\1A
+1A at the end
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=3\r\nl=2\r\n
+-- a read-only file
+tidy
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] new 1: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] gone -: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [gone] - -: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  section [s]  k=1|l=2|: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  section [s]  k=3|: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  string [s] new 1: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  string [s] gone -: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  string [gone] - -: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  section [s]  k=1|l=2|: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the value
+  section [s]  k=3|: 0, error 5
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+spaces around the =
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    17 bytes: [s]\r\nk = 1\r\nl=2\r\n
+a space before the =
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\nk =1\r\nl=2\r\n
+a space before the key
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\n k=1\r\nl=2\r\n
+a space behind the value
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1 \r\nl=2\r\n
+the key in upper case
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\r\nK=1\r\nl=2\r\n
+spaces around the section's name
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    17 bytes: [ s ]\r\nk=1\r\nl=2\r\n
+quotes
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    17 bytes: [s]\r\nk="1"\r\nl=2\r\n
+a structure
+  structure [s] t : 0, error 5
+    flush: 0, error 777
+    17 bytes: [s]\r\nt=01020306\r\n
+a structure with spaces
+  structure [s] t : 0, error 5
+    flush: 0, error 777
+    20 bytes: [s]\r\nt = 01020306 \r\n
+another line has spaces
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+another line has spaces
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+another line has spaces
+  string [s] new 1: 0, error 5
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+another line has spaces
+  string [s] gone -: 0, error 5
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+another line has spaces
+  string [gone] - -: 0, error 5
+    flush: 0, error 777
+    35 bytes: [s]\r\nk=1\r\n x = 2 \r\n[ b ]\r\n y = 3 \r\n
+the value has a space
+  string [s] k 1 : 0, error 5
+    flush: 0, error 777
+    20 bytes: [s]\r\nk=1 \r\n x = 2 \r\n
+the section's lines are the same
+  section [s]  k=1|x=2 |: 0, error 5
+    flush: 0, error 777
+    32 bytes: [s]\r\nk=1\r\nx=2 \r\n[ b ]\r\n y = 3 \r\n
+the section is empty
+  section [s]  : 0, error 5
+    flush: 0, error 777
+    21 bytes: [s]\r\n[ b ]\r\n y = 3 \r\n
+another section behind it
+  section [s]  k=3|: 0, error 5
+    flush: 0, error 777
+    20 bytes: [s]\r\nk=1\r\n[b]\r\ny=3\r\n
+another section behind an empty line
+  section [s]  k=3|: 0, error 5
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=1\r\n\r\n[b]\r\ny=3\r\n
+another section behind two empty lines
+  section [s]  k=3|: 0, error 5
+    flush: 0, error 777
+    24 bytes: [s]\r\nk=1\r\n\r\n\r\n[b]\r\ny=3\r\n
+another section behind three empty lines
+  section [s]  k=3|: 0, error 5
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=1\r\n\r\n\r\n\r\n[b]\r\ny=3\r\n
+an empty section and one empty line
+  section [s]  : 0, error 5
+    flush: 0, error 777
+    17 bytes: [s]\r\n\r\n[b]\r\ny=3\r\n
+two empty lines behind the section's lines
+  section [s]  : 0, error 5
+    flush: 0, error 777
+    24 bytes: [s]\r\nk=1\r\n\r\n\r\n[b]\r\ny=3\r\n
+no empty line behind the section's lines
+  section [s]  : 0, error 5
+    flush: 0, error 777
+    20 bytes: [s]\r\nk=1\r\n[b]\r\ny=3\r\n
+a zero byte, and a new key
+  string [s] new 1: 0, error 5
+    flush: 0, error 777
+    12 bytes: [s]\r\nk=1\r\n\00x
+a zero byte, and a new section
+  string [new] k 1: 0, error 5
+    flush: 0, error 777
+    12 bytes: [s]\r\nk=1\r\n\00x
+a zero byte, and a new section's lines
+  section [new]  k=1|: 0, error 5
+    flush: 0, error 777
+    12 bytes: [s]\r\nk=1\r\n\00x
+1A at the end, and a new key
+  string [s] new 1: 0, error 5
+    flush: 0, error 777
+    11 bytes: [s]\r\nk=1\r\n\1A
+1A at the end, and a new section
+  string [new] k 1: 0, error 5
+    flush: 0, error 777
+    11 bytes: [s]\r\nk=1\r\n\1A
+1A within a line
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=1\r\nl=2\1A3\r\nm=4\r\n
+\n line ends
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    12 bytes: [s]\nk=1\nl=2\n
+\n line ends
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    12 bytes: [s]\nk=1\nl=2\n
+\n line ends and spaces
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\nk = 1 \nl=2\n
+\n line ends and spaces
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    15 bytes: [s]\nk = 1 \nl=2\n
+\n behind the key's line only
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    14 bytes: [s]\r\nk=1\nl=2\r\n
+\n behind the key's line only
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    14 bytes: [s]\r\nk=1\nl=2\r\n
+a zero byte at the end
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\00
+a zero byte at the end
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\00
+a zero byte and text behind it
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=1\r\nl=2\r\n\00[b]\r\nm=3\r\n
+a zero byte and text behind it
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    26 bytes: [s]\r\nk=1\r\nl=2\r\n\00[b]\r\nm=3\r\n
+a zero byte behind untidy lines
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    19 bytes: [s]\r\nk = 1 \r\nl=2\r\n\00
+a zero byte behind untidy lines
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    19 bytes: [s]\r\nk = 1 \r\nl=2\r\n\00
+a zero byte within a line
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=1\r\nl=2\003\r\nm=4\r\n
+a zero byte within a line
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    22 bytes: [s]\r\nk=1\r\nl=2\003\r\nm=4\r\n
+1A at the end
+  string [s] k 1: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\1A
+1A at the end
+  string [s] k 3: 0, error 5
+    flush: 0, error 777
+    16 bytes: [s]\r\nk=1\r\nl=2\r\n\1A
+-- the file is open to read and write, shared for both
+tidy
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] gone -: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+-- the file is open to read, shared for both
+tidy
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=3\r\nl=2\r\n
+tidy
+  string [s] gone -: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+-- the file is open to write, shared for both
+tidy
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] gone -: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+-- the file is open to read, shared for reading
+tidy
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] gone -: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+-- the file is open to read, shared for writing
+tidy
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] gone -: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+-- the file is open to read, not shared
+tidy
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] k 3: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+tidy
+  string [s] gone -: 0, error 32
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+spaces around the value
+  string [s] k 1: 0, error 32
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+-- on a CD
+D:\TIDY.INI
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+D:\TIDY.INI
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+D:\TIDY.INI
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+D:\TIDY.INI
+  string [s] gone -: 1, error 777
+    flush: 0, error 777
+D:\TIDY.INI
+  string [gone] - -: 1, error 777
+    flush: 0, error 777
+D:\TIDY.INI
+  section [s]  k=1|l=2|: 1, error 777
+    flush: 0, error 777
+D:\TIDY.INI
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+D:\SPACES.INI
+  string [s] k 1: 1, error 777
+    flush: 0, error 777
+D:\SPACES.INI
+  string [s] k 3: 1, error 777
+    flush: 0, error 777
+D:\SPACES.INI
+  string [s] new 1: 1, error 777
+    flush: 0, error 777
+D:\SPACES.INI
+  string [s] gone -: 1, error 777
+    flush: 0, error 777
+D:\SPACES.INI
+  string [gone] - -: 1, error 777
+    flush: 0, error 777
+D:\SPACES.INI
+  section [s]  k=1|l=2|: 1, error 777
+    flush: 0, error 777
+D:\SPACES.INI
+  section [s]  k=3|: 1, error 777
+    flush: 0, error 777
+    18 bytes: [s]\r\nk = 1 \r\nl=2\r\n
+  string [s] k 1: 0, error 5
+  string [s] gone -: 0, error 5
+-- WIN.INI
+WriteProfileStringA [prfsame] k 1: 1, error 777
+    flush: 0, error 777
+    18 bytes: \r\n[prfsame]\r\nk=1\r\n
+WriteProfileStringA [prfsame] k 1: 1, error 777
+    flush: 0, error 777
+    23 bytes: \r\n[prfsame]\r\nk=1\r\nx=2\r\n
+WriteProfileStringA [prfsame] k 3: 1, error 777
+    flush: 0, error 777
+    23 bytes: \r\n[prfsame]\r\nk=3\r\nx=2\r\n
+done
+==== 16-bit calls 
+WritePrivateProfileString [s] k 1: 1, flush 0
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+WritePrivateProfileString [s] k 1: 1, flush 0
+    15 bytes: [s]\r\nk=1\r\nx=2\r\n
+WritePrivateProfileString [s] k 3: 1, flush 0
+    15 bytes: [s]\r\nk=3\r\nx=2\r\n
+WritePrivateProfileString [s] k 1, read-only: 0, flush 0
+    15 bytes: [s]\r\nk=1\r\nl=2\r\n
+WritePrivateProfileString [s] k 1, read-only: 0, flush 0
+    20 bytes: [s]\r\nk = 1 \r\nx = 2\r\n
+WritePrivateProfileString [s] k 3, read-only: 0, flush 0
+    20 bytes: [s]\r\nk = 1 \r\nx = 2\r\n
+WriteProfileString [prfsame] k 1: 1, flush 0
+    18 bytes: \r\n[prfsame]\r\nk=1\r\n
+WriteProfileString [prfsame] k 1: 1, flush 0
+    23 bytes: \r\n[prfsame]\r\nk=1\r\nx=2\r\n
+done
+all done

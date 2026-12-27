@@ -35,28 +35,34 @@ use rust_dos_hostdirs::profile_dir;
 #[cfg(test)]
 use rust_dos_hostdirs::user_dir_for;
 
+mod chosen;
 mod confine;
 mod edit;
 mod own;
 mod parse;
 mod portable;
-pub use portable::{install_key, output_text};
+pub use portable::{guest_may_set, install_key, output_text};
 mod rename;
 pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
+pub use chosen::{Chosen, DEFAULT, chosen_values};
 pub(crate) use confine::{
-    confine_but, game_values, resolved, with_whole_paths, without_game_keys,
+    confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
+    without_game_keys, without_mounts,
 };
 pub use confine::{
-    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
-    is_drive_c, is_inside,
+    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, drives_outside, is_inside, needed_drive,
 };
+pub(crate) use edit::keep_package_almanac;
 pub use edit::{
-    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
-    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
-    with_autoexec, with_entries, with_gamepad, with_keys_of,
+    DriveChange, Saving, SettingKey, autoexec_lines, change_text, changed_keys, changed_values,
+    complete_text,
+    load_autoexec, name_defaults, on_its_line, replace_file, save, save_autoexec, save_gamepad,
+    set_keys, update_profile,
+    update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
+    with_named_defaults,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
@@ -79,7 +85,7 @@ pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
-    Win32Trace, WindowsVersion,
+    Win32Trace, WindowTimers, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -198,10 +204,15 @@ pub struct Config {
     /// The lines of a file that isn't the user's own that aren't used, a
     /// message for each (`confine`). They are among `warnings` too.
     pub left_out: Vec<String>,
+    /// `guest_mounts=anywhere`, which counts in the user's own file.
+    pub guest_mounts_anywhere: bool,
     /// The folder that this file, found in the current folder and not the
     /// user's own, has to keep to, and with it the game profiles beside it
     /// (`games::keep_profiles_to`).
     pub kept_to: Option<PathBuf>,
+    /// `source` isn't the user's own file (`own_file`): one that `--config`
+    /// names, or that was found in the current folder.
+    pub foreign: bool,
     /// True if `source` was just created from the template.
     pub created: bool,
     /// The registry keys in the `.reg` file beside `source`, with the
@@ -302,6 +313,9 @@ pub struct Config {
     pub verite_irq: Option<u8>,
     /// The megabytes of memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: Option<u32>,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at (`toadforce_scale`).
+    pub toadforce_scale: Option<u32>,
     /// The gamma a ToadForce's picture is shown with (`toadforce_gamma`):
     /// Some(None) for off.
     pub toadforce_gamma: Option<Option<f32>>,
@@ -361,6 +375,8 @@ pub struct Config {
     pub win32_trace: Option<Win32Trace>,
     /// The compatibility shims every program gets (`windows_shims`).
     pub win32_shims: Option<crate::win32::shims::Shims>,
+    /// When its window timers come (`window_timers`).
+    pub window_timers: Option<WindowTimers>,
     /// DOS's tables packed low, as DOS=HIGH has them (`dos_high`).
     pub dos_high: Option<bool>,
     /// The DOS version programs are told (`dos_version`).
@@ -401,8 +417,12 @@ pub struct Config {
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
     pub run_lock: Option<RunLockSetting>,
-    /// Programs started from the prompt with the almanac's settings
-    /// (`almanac_auto`, almanac.rs).
+    /// Whether a start looks the game up in the almanac (`almanac`,
+    /// almanac_note.rs).
+    pub almanac: Option<crate::almanac_note::Setting>,
+    /// The setting it replaces, `almanac_auto`: the settings window wrote
+    /// its `false` into every file it saved, so only `true` counts, but in
+    /// a package (`keep_package_almanac`).
     pub almanac_auto: Option<bool>,
     /// Rewind (`rewind`), the memory its states may take in MB
     /// (`rewind_memory`), and the emulated time between its states in
@@ -457,6 +477,9 @@ pub struct Config {
     pub hotkeys: crate::hotkeys::HotkeySettings,
     /// `[drives]` entries in file order, at most one per drive.
     pub drives: Vec<MountSpec>,
+    /// `[drives]` has `C=` with nothing after it: C: starts empty, where
+    /// it is the current folder without a line.
+    pub empty_c: bool,
     /// `[autoexec]` command lines in file order.
     pub autoexec: Vec<String>,
     /// A game profile's name (`[game]`, see games.rs).
@@ -490,8 +513,14 @@ pub struct Config {
     /// (`[game]`'s `checked`). One made from a package by an older version
     /// is without it, and is looked at each time it starts
     /// (`games::prepare`). A package can't give it for its profile, as it
-    /// can't know its own fingerprint.
+    /// can't know its own fingerprint. One made from a DOSBox
+    /// configuration or another profile, which has no `source`, has
+    /// `checked=true`.
     pub game_checked: Option<String>,
+    /// The images in other folders that the drives' images were over then
+    /// (`[game]`'s `parents`): a drive over any other is left out
+    /// (`games::far_files`).
+    pub game_parents: Vec<PathBuf>,
     /// The keys a game's profile presses as it starts (`[game]`'s `input`,
     /// autoinput.rs).
     pub game_input: Option<String>,
@@ -515,6 +544,14 @@ pub struct Config {
     pub launch: Option<crate::launch::Launch>,
     /// Problems worth telling the user about; none of them are fatal.
     pub warnings: Vec<String>,
+    /// The settings that lines set to a value, and those that a line says
+    /// are at their default (chosen.rs).
+    pub(crate) named: std::collections::BTreeSet<SettingKey>,
+    pub(crate) defaults: std::collections::BTreeSet<SettingKey>,
+    /// The cards that the lines ask for and another one leaves no room for
+    /// (`SoundConfig::check`): the settings have them off, which is an
+    /// AdLib Gold's default.
+    pub(crate) no_room: std::collections::BTreeSet<SettingKey>,
     /// Problems that keep the configuration from being used: rust-dos
     /// doesn't start with a configuration file that has one, nor launch a
     /// game whose profile has one.
@@ -566,7 +603,17 @@ impl Config {
     /// renderer is `below`: its own value (`renderer`), or `below` when it
     /// has no line for it.
     pub fn renderer_over(&self, below: Renderer) -> Renderer {
+        let below = if self.says_default("emulator", "renderer") {
+            Renderer::default()
+        } else {
+            below
+        };
         self.renderer().unwrap_or(below)
+    }
+
+    /// Whether a line says that `key` of `section` is at its default.
+    pub fn says_default(&self, section: &str, key: &str) -> bool {
+        self.defaults.iter().any(|&(s, k)| s == section && k == key)
     }
 
     /// The error for lines that ask for two renderers, the 3dfx cards on
@@ -712,6 +759,9 @@ enum Section {
     Install,
     /// The game's program and installer (launch.rs).
     Launch,
+    /// What a game profile keeps of the almanac's answers
+    /// (almanac_note.rs), which no setting comes from.
+    Almanac,
     Unknown,
 }
 
@@ -737,6 +787,7 @@ impl Section {
             "gamepad" => Section::Gamepad,
             "install" => Section::Install,
             "launch" => Section::Launch,
+            "almanac" => Section::Almanac,
             _ => Section::Unknown,
         }
     }
@@ -762,6 +813,7 @@ impl Section {
             Section::Gamepad => "gamepad",
             Section::Install => "install",
             Section::Launch => "launch",
+            Section::Almanac => "almanac",
             Section::None | Section::Unknown => "",
         }
     }
@@ -861,7 +913,7 @@ pub fn load(
         left_out.extend(confined.notes.into_iter().map(|note| format!("{note} {allow}")));
         kept_to = Some(base_dir.to_path_buf());
     }
-    let mut config = parse(&text, base_dir, home);
+    let mut config = parse(&text, base_dir, home).as_main("");
     if !config.errors.is_empty() {
         let errors: Vec<String> =
             config.errors.iter().map(|e| format!("{}: {}", path.display(), e)).collect();
@@ -875,6 +927,7 @@ pub fn load(
     config.warnings.extend(left_out.iter().map(|note| format!("{}: {note}", path.display())));
     config.left_out = left_out;
     config.kept_to = kept_to;
+    config.foreign = foreign;
     if foreign && own::given_host_access(&text) == Some(true) {
         let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
         config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));

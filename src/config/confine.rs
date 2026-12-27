@@ -6,10 +6,12 @@
 //! (`config::own_file`), and some settings are read from there only
 //! (own.rs). Of every other one, the host paths of a package, an import or
 //! a `rust-dos.conf` found in the current folder have to lie in its own
-//! folder (`confine`).
+//! folder (`confine`), except for a few files that are only read, which can
+//! also be in a folder of the libretro core's frontend (`from_frontend`).
 
 use super::Section;
 use crate::disk::DriveKind;
+use crate::frontend_dirs;
 use crate::hostfs;
 use crate::mount::{self, MountSpec};
 use std::path::{Component, Path, PathBuf};
@@ -67,11 +69,6 @@ pub(crate) fn confine_but(
     check(text, base, root, also, allowed, home, kept_apart)
 }
 
-/// `confine` for the text of a profile in `dir`, the folder it came with.
-pub fn confine_profile(text: &str, dir: &Path, home: Option<&Path>) -> Confined {
-    confine_but(text, dir, dir, &[], &[], home)
-}
-
 fn check(
     text: &str,
     base: &Path,
@@ -114,7 +111,7 @@ fn check(
             .any(|home| !within(&mount::expand_host_path(path, base, home), &roots))
     };
     // Why `spec`, a drive as it would be mounted, isn't one to use.
-    let spec_outside = |spec: &MountSpec| {
+    let spec_outside = |spec: &MountSpec, kept_apart: bool| {
         let opts = &spec.opts;
         let kept = opts.read_only || opts.overlay.is_some() || opts.kind == DriveKind::CdRom;
         let changes =
@@ -132,26 +129,20 @@ fn check(
             if !within(image, &roots) {
                 return refused(image);
             }
-            // An image can have its data in another, which is only read.
-            for parent in crate::vhd::parent_paths(image) {
-                if !within(&parent, &roots) && !within(&parent, &systems) {
-                    let name = mount::display_host_path(image);
-                    let parent = mount::display_host_path(&parent);
-                    let what = format!("{name}, whose data is in {parent}");
-                    return Some((what, elsewhere.clone()));
-                }
-            }
-            // An archive's files can go over those of another beside it. A
-            // `.dosz` is a game's.
-            let is_game = |path: &Path| {
-                path.extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("dosz"))
+            // An image can have its data in others: the disk that it is
+            // over, the tracks that a sheet names.
+            // A disc beside a package has its tracks beside it.
+            let folder = image.parent().and_then(resolved);
+            let is_track = |file: &Path| {
+                let ext = file.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+                ext.is_some_and(|ext| TRACK_EXTENSIONS.contains(&ext.as_str()))
+                    && resolved(file).is_some_and(|file| file.parent() == folder.as_deref())
             };
-            for parent in crate::archive::parent_paths(image) {
-                if !within(&parent, &roots) && !is_game(&parent) {
+            for file in crate::host_guard::files_of(image, opts.kind) {
+                if !within(&file, &roots) && !within(&file, &systems) && !is_track(&file) {
                     let name = mount::display_host_path(image);
-                    let parent = mount::display_host_path(&parent);
-                    let what = format!("{name}, over the files of {parent}");
+                    let file = mount::display_host_path(&file);
+                    let what = format!("{name}, which uses {file}");
                     return Some((what, elsewhere.clone()));
                 }
             }
@@ -173,6 +164,9 @@ fn check(
         };
         homes.into_iter().find_map(|home| {
             let config = super::parse(&format!("[drives]\n{line}\n"), base, home);
+            if config.empty_c {
+                return None;
+            }
             let Some(spec) = config.drives.first() else {
                 let value = line.split_once('=').map_or("", |(_, value)| value.trim());
                 let why = config
@@ -181,7 +175,7 @@ fn check(
                     .map_or("", |w| w.trim_start_matches("line 2: "));
                 return Some((value.to_string(), format!("which can't be mounted: {why}")));
             };
-            spec_outside(spec).filter(|_| !allowed.contains(spec))
+            spec_outside(spec, kept_apart).filter(|_| !allowed.contains(spec))
         })
     };
     // The setting's line as it would be used, which the parser reads.
@@ -198,12 +192,28 @@ fn check(
                 .any(|path| !within(path, &roots))
         };
         let (_, value) = key_value(raw.trim()).filter(|_| is_path(section, key))?;
+        // Whether the folder is there now or not: the line is kept as it is,
+        // and isn't looked at again.
+        if frontend_dirs::named(value) {
+            return (!from_frontend(section, key, value)).then(|| value.to_string());
+        }
         homes.iter().any(leads_out).then(|| value.to_string())
+    };
+    // BOOT mounts the images it names.
+    // It takes a file on a drive first, if that drive isn't left out.
+    let mut drives = super::parse(text, base, home).drives;
+    drives.retain(|spec| allowed.contains(spec) || spec_outside(spec, kept_apart).is_none());
+    let boot_outside = |line: &str| {
+        let specs = crate::boot_command::images_named([line], &drives);
+        let spec = specs.first().filter(|spec| !allowed.contains(spec))?;
+        let (path, why) = spec_outside(spec, false)?;
+        Some(("the image of BOOT".to_string(), path, why))
     };
     let mut confined = Confined::default();
     for (section, raw) in lines(text) {
         let line = raw.trim();
-        let refused = key_value(line).and_then(|(key, value)| {
+        let boot = (section == Section::Autoexec).then(|| boot_outside(line));
+        let refused = boot.unwrap_or_else(|| key_value(line).and_then(|(key, value)| {
             let key = key.to_ascii_lowercase();
             let key = super::current_name(section, &key);
             let (path, why) = match section {
@@ -224,7 +234,7 @@ fn check(
                 }
             };
             Some((key.to_string(), path, why))
-        });
+        }));
         let Some((key, path, why)) = refused else {
             match whole_path(section, raw, base) {
                 Some(line) => confined.text.push_str(&line),
@@ -247,19 +257,33 @@ fn check(
     confined
 }
 
+/// The files with the data of a disc whose sheet or descriptor is another.
+const TRACK_EXTENSIONS: &[&str] = &[
+    "bin", "img", "iso", "mdf", "b5i", "b6i", "sub", "bwa", "bwi", "wav", "ogg", "mp3", "flac",
+    "opus", "aiff", "aif",
+];
+
 /// Whether what a drive writes goes into `path` itself without a folder for
 /// its changes: a hard disk image has a file beside it (`diskdelta`).
 fn written_directly(path: &Path) -> bool {
     use crate::diskimage::{ImageKind, detect};
+    let _opening = crate::beside::Opening::as_around();
     let floppy = || matches!(detect(path, DriveKind::HardDisk), Ok(ImageKind::Floppy));
     hostfs::is_dir(path) || floppy()
 }
 
+/// Whether a line of `section` can mount something: a drive, or the image
+/// that a BOOT in `[autoexec]` names.
+fn mounts(section: Section) -> bool {
+    matches!(section, Section::Drives | Section::Autoexec)
+}
+
 /// The drives that `confine` left out of a profile and that still are:
-/// the lines of `[drives]` under `OUTSIDE`, without it.
+/// the lines of `[drives]` under `OUTSIDE`, without it, and those of BOOT
+/// in `[autoexec]`.
 pub fn drives_outside(text: &str) -> Vec<String> {
     lines(text)
-        .filter(|(section, _)| *section == Section::Drives)
+        .filter(|(section, _)| mounts(*section))
         .filter_map(|(_, raw)| {
             raw.strip_prefix(OUTSIDE)
                 .map(|line| line.trim().to_string())
@@ -267,20 +291,47 @@ pub fn drives_outside(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `text` with those of the lines under `OUTSIDE` in its `[drives]` that
+/// `text` with those of its lines that mount something and that `leave_out`
+/// says so of under `OUTSIDE`.
+pub(crate) fn without_mounts(text: &str, leave_out: &dyn Fn(&str) -> bool) -> String {
+    lines(text)
+        .map(|(section, raw)| match mounts(section) && leave_out(raw.trim()) {
+            true => format!("{OUTSIDE}{raw}"),
+            false => raw.to_string(),
+        })
+        .collect()
+}
+
+/// The drive that `line` of `[drives]` is for.
+pub(crate) fn drive_of_line(line: &str) -> Option<u8> {
+    key_value(line).and_then(|(key, _)| mount::parse_drive_name(key))
+}
+
+/// `text` with those of the lines under `OUTSIDE` that mount something and
 /// are in `allowed` (as `drives_outside` gives them) in use again.
 pub fn allow_drives(text: &str, allowed: &[&str]) -> String {
     lines(text)
         .map(|(section, raw)| match raw.strip_prefix(OUTSIDE) {
-            Some(line) if section == Section::Drives && allowed.contains(&line.trim()) => line,
+            Some(line) if mounts(section) && allowed.contains(&line.trim()) => line,
             _ => raw,
         })
         .collect()
 }
 
-/// Whether `line`, one of `drives_outside`, is C:.
-pub fn is_drive_c(line: &str) -> bool {
-    key_value(line).and_then(|(key, _)| mount::parse_drive_name(key)) == Some(crate::disk::DRIVE_C)
+/// What a game can't start without, if `line`, one of `drives_outside`, is
+/// that: its C:, or the disk it boots.
+pub fn needed_drive(line: &str) -> Option<&'static str> {
+    if is_boot(line) {
+        return Some("the disk it boots");
+    }
+    (drive_of_line(line) == Some(crate::disk::DRIVE_C)).then_some("its drive C:")
+}
+
+/// Whether `line` is a BOOT command.
+pub(crate) fn is_boot(line: &str) -> bool {
+    let command = line.trim_start().trim_start_matches('@');
+    let verb = command.split_whitespace().next();
+    verb.is_some_and(|verb| verb.eq_ignore_ascii_case("BOOT"))
 }
 
 /// `text` with the relative paths in it that `parse` leaves to the current
@@ -310,6 +361,7 @@ fn whole_path(section: Section, raw: &str, base: &Path) -> Option<String> {
     let whole = Path::new(value).is_absolute() || hostfs::has_scheme(Path::new(value));
     // `~name` is a name in the current folder; only these are the user's.
     let in_home = value == "~" || value.starts_with("~/") || value.starts_with("~\\");
+    let in_home = in_home || frontend_dirs::split(value).is_some();
     if !from_current || value.is_empty() || in_home || whole {
         return None;
     }
@@ -384,7 +436,27 @@ fn outside_path(key: &str, value: &str, outside: &dyn Fn(&str) -> bool) -> Optio
         _ => value,
     };
     let path = path.trim().trim_matches('"');
-    (!path.is_empty() && outside(path)).then(|| path.to_string())
+    let refused = match frontend_dirs::named(path) {
+        true => !from_frontend(Section::Game, key, path),
+        false => !path.is_empty() && outside(path),
+    };
+    refused.then(|| path.to_string())
+}
+
+/// Whether `path`, of the setting `key`, is one that a game's configuration
+/// may have though it is outside the game's folder: a SoundFont, a synth's
+/// ROMs or a manual in a folder of the frontend's (`frontend_dirs`), written
+/// with that folder's name. Those are only read. `mt32lib` isn't among them,
+/// as a library runs.
+fn from_frontend(section: Section, key: &str, path: &str) -> bool {
+    let read = matches!(
+        (section, key),
+        (
+            Section::Sound,
+            "awe32rom" | "soundfont" | "mt32roms" | "sc55roms"
+        ) | (Section::Game, "manual")
+    );
+    read && frontend_dirs::holds(path)
 }
 
 /// Whether the setting `key`, outside `[drives]` and `[game]`, names a file
@@ -438,7 +510,7 @@ pub fn is_inside(root: &Path, path: &Path) -> bool {
 
 /// The host's own name of `path`: the part of it that exists as the host
 /// resolves it, and the rest as it is. None where that rest goes up
-/// again, or it depends on a drive's current folder.
+/// again, a link leads nowhere, or it depends on a drive's current folder.
 pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
     if hostfs::has_scheme(path) {
         // The front end's paths have no links to follow.
@@ -457,6 +529,10 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
         if let Ok(mut found) = std::fs::canonicalize(there) {
             found.extend(rest.iter().rev());
             return Some(found);
+        }
+        // A link to nowhere: writing to it would make what it names.
+        if std::fs::symlink_metadata(there).is_ok_and(|m| m.file_type().is_symlink()) {
+            return None;
         }
         // A `..` here comes after a name that isn't there.
         let Some(parent) = there.parent() else {
@@ -543,6 +619,55 @@ mod tests {
         };
         let kept = "D=../game/CD/disc.iso iso -label other -t cdrom -ide 2m";
         assert_eq!((notes(kept), notes("D=iso -t cdrom")), (0, 1));
+    }
+
+    /// A game's own configuration may name a SoundFont, ROMs and a manual in
+    /// a folder of the frontend's, by that folder's name, and nothing else
+    /// there, nor anything above it.
+    #[test]
+    fn a_frontend_s_folder_is_for_files_that_are_read() {
+        let dir = scratch("frontend");
+        let game = dir.join("game");
+        let system = dir.join("system");
+        fs::create_dir_all(&system).unwrap();
+        let confined = |section: &str, line: &str| {
+            let text = format!("[{section}]\n{line}\n");
+            confine(&text, &game, &game, &[], None)
+        };
+        let kept = [
+            ("sound", "soundfont=${RETROARCH_TEST_CONFINE}/sf/General.sf2"),
+            ("sound", "awe32rom=${RETROARCH_TEST_CONFINE}/awe32.raw"),
+            ("sound", "mt32roms=${RETROARCH_TEST_CONFINE}"),
+            ("sound", "sc55roms=${RETROARCH_TEST_CONFINE}/sc55"),
+            ("game", "manual=${RETROARCH_TEST_CONFINE}/Manuals/game.pdf|Rules"),
+        ];
+        let whole = format!("soundfont={}", system.join("a.sf2").display());
+        let refused = [
+            ("sound", "soundfont=${RETROARCH_TEST_CONFINE}/../other/a.sf2"),
+            ("sound", "soundfont=${RETROARCH_TEST_CONFINE}/x/../../other/a.sf2"),
+            ("sound", "mt32lib=${RETROARCH_TEST_CONFINE}/libmt32emu.so"),
+            ("sound", &whole),
+            ("game", "manual=${RETROARCH_TEST_CONFINE}/../other/game.pdf"),
+            ("game", "launcher=${RETROARCH_TEST_CONFINE}/other.conf"),
+            ("drives", "E=${RETROARCH_TEST_CONFINE}"),
+            ("emulator", "capture_dir=${RETROARCH_TEST_CONFINE}"),
+            ("emulator", "windows_fonts=${RETROARCH_TEST_CONFINE}"),
+            ("printer", "docpath=${RETROARCH_TEST_CONFINE}"),
+        ];
+        // Before RetroArch has the folder, and after: a profile is looked at
+        // once, and can be used with a folder that is set later.
+        for there in [None, Some(system)] {
+            frontend_dirs::set("RETROARCH_TEST_CONFINE", there);
+            for (section, line) in kept {
+                let confined = confined(section, line);
+                assert!(confined.notes.is_empty(), "{:?}", confined.notes);
+                // The name stays, for the same file on another computer.
+                assert_eq!(confined.text, format!("[{section}]\n{line}\n"));
+            }
+            for (section, line) in refused {
+                assert_eq!(confined(section, line).notes.len(), 1, "{line}");
+            }
+        }
     }
 
     /// The settings that name host files and folders are held to the
@@ -717,6 +842,14 @@ mod tests {
         // For a drive only: a setting's path stays in the folder.
         let font = "[sound]\nsoundfont=../os/confine-own.img\n";
         assert_eq!(confine(font, &game, &game, &[], None).notes.len(), 1);
+    }
+
+    /// An empty C: names nothing outside the folder.
+    #[test]
+    fn an_empty_c_stays() {
+        let game = scratch("empty-c");
+        let confined = confine("[drives]\nC=\n", &game, &game, &[], None);
+        assert_eq!((confined.notes, confined.text.as_str()), (vec![], "[drives]\nC=\n"));
     }
 
     /// A drive that was allowed is the one with its options: the same

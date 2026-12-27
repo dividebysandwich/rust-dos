@@ -23,9 +23,10 @@ disc image.
 - **Setup:** `svga.conf`, a Pentium with 32 MB, a Sound Blaster 16 and
   no Gravis UltraSound. 100000 cycles, from 1999-06-01 12:00:00.
 - **What it reaches:** the software renderer's x87 code, on the
-  recompiler: sums of the FPU stack under a control word whose
-  precision is neither 24 nor 53 bits, which the recompiler hands to
-  its routine.
+  recompiler. From 8 to 10 s the control word was 0C7Fh in 123 of 154
+  looks 13 ms apart: sums chopped to 24 bits, which the recompiler has
+  inline on x86-64. It was 037Fh in most of the others: sums at 64 bits,
+  which it hands to its routine.
 - **Limits:** the stops are at fixed emulated times, with no waits.
   `-nocdaudio` keeps the game from stopping at a "Press a key" notice
   without a CD.

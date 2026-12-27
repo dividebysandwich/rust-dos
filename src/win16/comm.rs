@@ -611,11 +611,13 @@ pub fn open_comm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return ret(IE_DEFAULT);
     };
     let task = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
+    // The port's, which `close` frees, and not the task's: GlobalFreeAll
+    // mustn't take it from an open port.
     let block = global::alloc(
         cpu,
         global::GMEM_FIXED | global::GMEM_ZEROINIT,
         EVENT_BLOCK,
-        task,
+        0,
         false,
     );
     if block == 0 {

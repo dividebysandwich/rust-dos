@@ -45,8 +45,8 @@ impl ConfigUi {
 
     /// Ask before starting the game `id`, if it can't start without a
     /// drive that was left out: whether it does.
-    pub(super) fn asks_for_drive_c(&mut self, id: &str, host: &dyn Host) -> bool {
-        let Some(asked) = host.outside_drives(id).filter(OutsideDrives::has_c) else {
+    pub(super) fn asks_for_needed_drive(&mut self, id: &str, host: &dyn Host) -> bool {
+        let Some(asked) = host.outside_drives(id).filter(|a| a.needed().is_some()) else {
             return false;
         };
         self.show_outside_drives(asked, true);
@@ -84,9 +84,9 @@ impl ConfigUi {
         if allow && let Err(e) = host.allow_drives(&asked) {
             return self.error(e);
         }
-        if !allow && asked.has_c() {
+        if !allow && let Some(needed) = asked.needed() {
             return self.error(format!(
-                "{} doesn't start without its drive C: starting it asks again",
+                "{} doesn't start without {needed} (starting it asks again)",
                 asked.name
             ));
         }

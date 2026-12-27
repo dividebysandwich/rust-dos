@@ -21,7 +21,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::Rect;
 use crate::win32::user32::message::{
     WM_CREATE, WM_DESTROY, WM_ENABLE, WM_HSCROLL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_TIMER, WM_VSCROLL,
+    WM_MOUSEMOVE, WM_NOTIFY, WM_PAINT, WM_TIMER, WM_VSCROLL,
 };
 use crate::win32::user32::window::{
     SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOZORDER, WS_BORDER,
@@ -166,7 +166,8 @@ crate::state_fields!(UpDown {
     got
 });
 
-/// A buddy the control subclassed: its control and its own procedure.
+/// A buddy the control subclassed: its control (0 for none any more, `GONE`
+/// for one that was destroyed) and the procedure after ours.
 #[derive(Clone, Debug, Default)]
 pub struct Buddy {
     pub updown: u32,
@@ -174,6 +175,10 @@ pub struct Buddy {
 }
 
 crate::state_fields!(Buddy { updown, proc });
+
+/// `Buddy::updown` once the control was destroyed. It still takes the
+/// arrow keys from its buddy, as on Windows 98 SE.
+const GONE: u32 = u32::MAX;
 
 fn get(cpu: &mut Cpu, hwnd: u32) -> Option<UpDown> {
     state(cpu).updown.get(&hwnd).cloned()
@@ -741,32 +746,45 @@ fn set_buddy(cpu: &mut Cpu, hwnd: u32, u: &mut UpDown, bud: u32, s: &mut Script)
     old
 }
 
-/// Subclass the buddy for the arrow keys.
+/// Subclass the buddy for the arrow keys, once: the program can have put a
+/// procedure of its own over it since, which calls this one, as on Windows
+/// 98 SE (fixtures/probe-comctl32-subclass). With two controls the last one
+/// gets the keys.
 fn subclass(cpu: &mut Cpu, bud: u32, updown: u32) {
     let ours = super::address_of("UpDownBuddyProc");
-    let Some(w) = user32::user(cpu).window_mut(bud) else {
-        return;
-    };
-    if w.proc == ours {
-        if let Some(b) = state(cpu).buddies.get_mut(&bud) {
-            b.updown = updown;
-        }
+    if let Some(b) = state(cpu).buddies.get_mut(&bud) {
+        b.updown = updown;
         return;
     }
-    let proc = std::mem::replace(&mut w.proc, ours);
-    state(cpu).buddies.insert(bud, Buddy { updown, proc });
+    if let Some(proc) = super::join_chain(cpu, bud, ours) {
+        state(cpu).buddies.insert(bud, Buddy { updown, proc });
+    }
 }
 
-/// Give the buddy its own procedure back.
+/// A control takes another buddy, and `bud` gets its own procedure back,
+/// also when another control has it: there is one place in the chain for
+/// them all. With the program's procedure over it, it stays in the chain
+/// and passes the messages on.
 fn unsubclass(cpu: &mut Cpu, bud: u32) {
-    let Some(b) = state(cpu).buddies.remove(&bud) else {
+    let Some(b) = state(cpu).buddies.get_mut(&bud) else {
         return;
     };
+    b.updown = 0;
+    let next = b.proc;
     let ours = super::address_of("UpDownBuddyProc");
-    if let Some(w) = user32::user(cpu).window_mut(bud)
-        && w.proc == ours
-    {
-        w.proc = b.proc;
+    if super::leave_chain(cpu, bud, ours, next) {
+        state(cpu).buddies.remove(&bud);
+    }
+}
+
+/// The window `hwnd` is gone (`super::window_gone`). A control that goes
+/// stays in its buddy's chain.
+pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
+    let state = state(cpu);
+    state.updown.remove(&hwnd);
+    state.buddies.remove(&hwnd);
+    for b in state.buddies.values_mut().filter(|b| b.updown == hwnd) {
+        b.updown = GONE;
     }
 }
 
@@ -777,20 +795,21 @@ pub fn buddy_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let Some(b) = state(cpu).buddies.get(&hwnd).cloned() else {
-        return defwnd::def_window_proc(cpu, args);
+        let ours = super::address_of("UpDownBuddyProc");
+        return super::left_chain(cpu, args, ours);
     };
-    let mut s = Script::new(b.updown);
+    if b.updown == 0 {
+        // The control left while the program's procedure was over this one.
+        // Once that is gone, so is this one, with this message.
+        unsubclass(cpu, hwnd);
+    }
+    let there = state(cpu).updown.contains_key(&b.updown);
+    let mut s = Script::new(if there { b.updown } else { hwnd });
     s.alloc(S_SIZE);
     let mut swallow = false;
-    if msg == WM_KEYDOWN {
+    if msg == WM_KEYDOWN && b.updown != 0 {
         key_pressed(cpu, b.updown, wp, &mut s);
         swallow = wp == VK_UP || wp == VK_DOWN;
-    }
-    if msg == WM_NCDESTROY {
-        state(cpu).buddies.remove(&hwnd);
-        if let Some(w) = user32::user(cpu).window_mut(hwnd) {
-            w.proc = b.proc;
-        }
     }
     if swallow {
         s.ret(0);
@@ -826,9 +845,6 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     s.alloc(S_SIZE);
     let result = match msg {
         WM_DESTROY => {
-            if u.buddy != 0 {
-                unsubclass(cpu, u.buddy);
-            }
             state(cpu).updown.remove(&hwnd);
             0
         }
@@ -1187,4 +1203,64 @@ pub fn create_up_down_control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let range = (args[9] & 0xFFFF) | (args[10] & 0xFFFF) << 16;
     s.then(T_CREATED, &[args[8], range, args[11] & 0xFFFF]);
     script::run(cpu, UPDOWN, s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::user32::window::Window;
+
+    /// A program can put COMCTL32's procedure back into a window that it
+    /// has left. A control with that window as its buddy doesn't take the
+    /// procedure as the one to call next: it called itself until the stack
+    /// was gone.
+    #[test]
+    fn the_buddys_procedure_is_never_its_own_next_one() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let user = user32::user(&mut cpu);
+        user.new_window(Window::default()).expect("the desktop");
+        let w = Window {
+            proc: super::super::address_of("UpDownBuddyProc"),
+            ..Window::default()
+        };
+        let bud = user.new_window(w).expect("a buddy");
+        subclass(&mut cpu, bud, 0x1234);
+        let next = user32::address_of(&cpu, "DefWindowProcA");
+        let buddy = state(&mut cpu).buddies.get(&bud).cloned();
+        assert_eq!(buddy.map(|b| (b.updown, b.proc)), Some((0x1234, next)));
+    }
+
+    /// A control's buddy that has a tooltip's tool too, below a procedure
+    /// of the program's: COMCTL32 has one place in the chain for both, and
+    /// the program's stays on top (fixtures/probe-comctl32-subclass). Any
+    /// control that leaves the buddy takes it from the other one.
+    #[test]
+    fn a_buddy_joins_below_the_programs_procedure() {
+        use crate::win32::comctl32::tooltips::Subclass;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let user = user32::user(&mut cpu);
+        user.new_window(Window::default()).expect("the desktop");
+        let w = Window {
+            proc: 0x2000,
+            ..Window::default()
+        };
+        let bud = user.new_window(w).expect("a buddy");
+        let sc = Subclass {
+            tooltip: 0,
+            proc: 0x1000,
+        };
+        state(&mut cpu).tooltips.subclassed.insert(bud, sc);
+        subclass(&mut cpu, bud, 0x1234);
+        subclass(&mut cpu, bud, 0x5678);
+        let chain = |cpu: &mut Cpu| {
+            let proc = user32::user(cpu).window(bud).map(|w| w.proc);
+            let st = state(cpu);
+            let buddy = st.buddies.get(&bud).map(|b| b.proc);
+            (proc, st.tooltips.subclassed[&bud].proc, buddy)
+        };
+        let ours = super::super::address_of("UpDownBuddyProc");
+        assert_eq!(chain(&mut cpu), (Some(0x2000), ours, Some(0x1000)));
+        unsubclass(&mut cpu, bud);
+        assert_eq!(chain(&mut cpu), (Some(0x2000), 0x1000, None));
+    }
 }

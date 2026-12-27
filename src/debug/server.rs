@@ -2998,6 +2998,9 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"swap","drive":"D"}: the next image in that drive's
                          list (every drive's without "drive"), as /api/drive/swap,
                          at its place in the batch
+                         {"type":"next_disc"}: Ctrl+F4 as a player presses it,
+                         which finds the other discs of a set or opens a
+                         window to pick one (not in deterministic mode)
                          Waits for the machine, each with "timeout_ms" (60000) and "label":
                          {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
                          {"type":"wait_text","text":"Press any key","row":24}

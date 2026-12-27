@@ -24,19 +24,18 @@ CUE sheet and its one track.
         --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=FILE
 
-- **What it runs:** `FF8` from `[autoexec]`. The Square logos, the
-  opening credits and the title film play. At about 197 s the film ends
-  on the game's logo, which stays for about a minute; the plan waits
-  for that picture (`title`, the same on both builds below). 2 s later
-  x skips to the title menu, and the plan waits for the code that the
-  menu runs each frame (`menu`, at 004A1AA2 in `FF8.exe`, which the
-  logos, the films and the credits don't run). A picture can't mark
-  the menu: its art and glyphs are textures, which #4141 draws with
-  other shades. At `menu`+2 s Up moves the hand from Continue to New
-  Game, and at `menu`+3 s x starts a new game. The opening film plays,
-  and the first field, the infirmary, is up at `menu`+207 s. Dr.
-  Kadowaki's question, with the hand at its first answer, is on the
-  screen from `menu`+222 s to the last stop at `menu`+282 s.
+- **What it runs:** `FF8` from `[autoexec]`. The Square logos, the opening
+  credits and the title film play. At about 197 s the film ends on the
+  game's logo, which stays for about a minute; the plan waits for that
+  picture (`title`). 2 s later x skips to the title menu, and the plan
+  waits for the code that the menu runs each frame (`menu`, at 004A1AA2 in
+  `FF8.exe`, which the logos, the films and the credits don't run). A
+  picture can't mark the menu: its art and glyphs are textures, which #4141
+  draws with other shades. At `menu`+2 s Up moves the hand from Continue to
+  New Game, and at `menu`+3 s x starts a new game. The opening film plays,
+  and the first field, the infirmary, is up at `menu`+207 s. Dr. Kadowaki's
+  question, with the hand at its first answer, is on the screen from
+  `menu`+222 s to the last stop at `menu`+282 s.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
   drawn in software (checked at every stop), `pentium_ii`, 128 MB, the
   installed drive as C: with an overlay, and disc 1 as D:. 150000
@@ -54,28 +53,24 @@ CUE sheet and its one track.
 
 ### Results
 
-Builds: main at fb87b4594 and the branch of #4141 at 5a26976b8, release
-builds. Their instruction counts, named answers and wait times are the
-same at every stop, and so are their pictures at `title`+2 s (the
-logo) and `menu`+102 s (the opening film). The other pictures differ in
-the textured parts, as #4141 says. The branch's:
+Build: the branch of #5439 at 9aadc8376, whose dither these pictures show.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 2000 | 2000000003 | 280501743 | none | `db1ddbd0a23a45c19c47ac66899f753a` |
-| title+2000 | 199410000010 | 2317254994 | `c9b22e33ed6e17562ef15733601e4e91` | `f2c54b08a66673db434410b4f24d2014` |
-| menu+2000 | 208010000003 | 2996393724 | `0eda944e9a6ab55edcea7e2cab8fe8fb` | `cb865cdd1ba51b7a2a6e81bd5f6e85eb` |
-| menu+3000 | 209010000003 | 3146389106 | `8874043cb02d3824ac2c3a923f0831d9` | `e50562f08a9135ce99a1ddbf89d33c47` |
-| menu+102000 | 308010000003 | 17431863894 | `432ac5e5427f2bd228c8b56c6d57e5c3` | `5222f5a785a53e2e734f7ba385d736fa` |
-| menu+207000 | 413010000010 | 32074898495 | `4eaee4c6b2ba72e189e0a0c7e0d41fa7` | `e9ee88f41533b919bdc440cdc86ff936` |
-| menu+222000 | 428010000003 | 33286351624 | `e6b83ad824003ffe03b8811c2cbca00a` | `62bb31a5b5076e63ea22f96f2f0b0de1` |
-| menu+252000 | 458010000003 | 35717782768 | `59b97f54a2e7050a91b5fee67a9cbb56` | `264b6603406179a46f56a54d02d5447f` |
-| menu+282000 | 488010000003 | 38148971157 | `b94230ce4150eb841a8f1872781fae76` | `0e6b35a81a57efc34cdaaf03e9666cb6` |
+| 2000 | 2000000003 | 280501690 | none | `ef0268560727bcd812e0d83f5e67337b` |
+| title+2000 | 199410000010 | 2317252046 | `6d809b9177af5b6a71606976e912ee6f` | `2b077e700c838c3bd8042d6eba711716` |
+| menu+2000 | 208010000003 | 2996390019 | `c9090da3131f2a58ac6e069b3c44b421` | `6b97516d2770523acaa8fa9b89b9a4dd` |
+| menu+3000 | 209010000003 | 3146385401 | `e18b0e81543f745f299084a452282d93` | `32d75f6585f38880c2d813f896f746ce` |
+| menu+102000 | 308010000003 | 17431576877 | `432ac5e5427f2bd228c8b56c6d57e5c3` | `5231f26b61bff25b8064342d378d196e` |
+| menu+207000 | 413010000010 | 32074592580 | `79ffa5fb5caca50b336089dee3f1a430` | `6cf1e904bb7d48433c8ffb7f5544731d` |
+| menu+222000 | 428010000003 | 33286177689 | `3ab37648da8dde71794452d1b2bb239c` | `e60c7a43cccb31438271ec799f0c4ac7` |
+| menu+252000 | 458010000003 | 35717608460 | `5458f17dc33da9754a9987edcf5ac06c` | `2e87c4f39ba1c58581929068d875ddd0` |
+| menu+282000 | 488010000003 | 38148797211 | `39ff56a33b52810d67b9c96c3485e423` | `681450fb2c22048f84fffebf60f62179` |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| title | wait_frame | 197410000010 | 2310346562 | 195400 |
-| menu | wait_address | 206010000003 | 2696400981 | 6519 |
+| title | wait_frame | 197410000010 | 2310343610 | 195400 |
+| menu | wait_address | 206010000003 | 2696397276 | 6519 |
 
 ## Scene: infirmary on the ToadForce
 

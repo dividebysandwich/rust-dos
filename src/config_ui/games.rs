@@ -201,13 +201,19 @@ impl ConfigUi {
             self.open_browser(super::Pick::DiscFolder);
             return;
         }
+        if key == UiKey::Enter && self.disc_games && self.row == self.games.len() + 3 {
+            self.open_browser(super::Pick::InstallerFile);
+            return;
+        }
         match (key, selected) {
             (UiKey::Insert, _) | (UiKey::Enter, None) => {
                 self.status = None;
                 self.game_dialog = Some(GameDialog::new(&host.current_directory()));
             }
             (UiKey::Enter, Some(game)) => {
-                if !self.asks_for_drive_c(&game.id, host) {
+                if !self.asks_for_needed_drive(&game.id, host)
+                    && !self.show_unfinished(&game.id, host)
+                {
                     self.launch_selected(&game.id, host);
                 }
             }
@@ -345,7 +351,8 @@ impl ConfigUi {
                 let text = match i - self.games.len() {
                     0 => "+ New game from the current settings...",
                     1 => "+ Import a game's package, a GOG game or DOSBox .conf...",
-                    _ => "+ Install a game from its CD images, with the almanac's settings...",
+                    2 => "+ Install a game from its CD images, with the almanac's settings...",
+                    _ => "+ Install a game from an installer file, such as SETUP.EXE...",
                 };
                 g.text(2, row, text, draw::KEY);
                 continue;

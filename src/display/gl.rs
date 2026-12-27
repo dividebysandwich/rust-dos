@@ -6,6 +6,7 @@ mod present_tests;
 mod upscaler;
 
 use rust_dos::render::cards::CardsGl;
+use rust_dos::render::compiler::Shared;
 use rust_dos::render::context::{GlApi, GlContext, WindowGl};
 use rust_dos::render::host::ToadForcePicture;
 use rust_dos::voodoo::gl::TextureBarrier;
@@ -18,6 +19,7 @@ use crate::video::shader::{self, CrtSettings, Glsl, Shader, Upscaler};
 use glow::HasContext;
 use super::PresentRows;
 use sdl3::VideoSubsystem;
+use sdl3::video::gl_attr::GLAttr;
 use sdl3::video::{GLContext, GLProfile, SwapInterval, Window};
 use std::collections::HashMap;
 
@@ -28,6 +30,52 @@ pub(crate) fn proc_address(name: &str) -> *const std::ffi::c_void {
     // SAFETY: SDL only reads the name.
     unsafe { sdl3::sys::video::SDL_GL_GetProcAddress(name.as_ptr()) }
         .map_or(std::ptr::null(), |f| f as *const _)
+}
+
+/// Ask SDL for `context` with the next one it makes.
+fn ask_for(attr: &GLAttr, context: GlContext) {
+    let (major, minor) = context.version();
+    attr.set_context_profile(match context {
+        GlContext::Core32 => GLProfile::Core,
+        GlContext::Compatibility30 => GLProfile::Compatibility,
+        GlContext::Es30 => GLProfile::GLES,
+    });
+    attr.set_context_version(major as u8, minor as u8);
+    if context == GlContext::Core32 && cfg!(target_os = "macos") {
+        attr.set_context_flags().forward_compatible().set();
+    } else {
+        attr.set_context_flags().set();
+    }
+}
+
+/// A context and the window it draws with, or null, for the thread
+/// that makes it current.
+struct ForThread {
+    window: *mut sdl3::sys::video::SDL_Window,
+    context: sdl3::sys::video::SDL_GLContext,
+}
+
+// SAFETY: SDL makes a context current on any one thread at a time, and
+// both outlive the thread (`compiler::Shared::keep`).
+unsafe impl Send for ForThread {}
+
+impl ForThread {
+    /// Make the context current on this thread, or say why not.
+    fn enter(&self) -> Result<(), String> {
+        // SAFETY: both are alive (above), and the context is current on
+        // no other thread.
+        if unsafe { sdl3::sys::video::SDL_GL_MakeCurrent(self.window, self.context) } {
+            Ok(())
+        } else {
+            Err(sdl3::get_error().to_string())
+        }
+    }
+
+    fn leave(&self) {
+        // SAFETY: as in `enter`. Without a context, SDL lets go of the
+        // thread's.
+        unsafe { sdl3::sys::video::SDL_GL_MakeCurrent(self.window, std::ptr::null_mut()) };
+    }
 }
 
 /// Why there is no OpenGL 3 to draw with, and the window if one was made
@@ -166,20 +214,6 @@ impl GlScreen {
             return Err(no_gl(None, "the dummy video driver".to_string()));
         }
         let attr = video.gl_attr();
-        let ask = |context: GlContext| {
-            let (major, minor) = context.version();
-            attr.set_context_profile(match context {
-                GlContext::Core32 => GLProfile::Core,
-                GlContext::Compatibility30 => GLProfile::Compatibility,
-                GlContext::Es30 => GLProfile::GLES,
-            });
-            attr.set_context_version(major as u8, minor as u8);
-            if context == GlContext::Core32 && cfg!(target_os = "macos") {
-                attr.set_context_flags().forward_compatible().set();
-            } else {
-                attr.set_context_flags().set();
-            }
-        };
         attr.set_double_buffer(true);
         attr.set_depth_size(0);
         // SDL3 asks for an alpha channel unless told not to: the shaders'
@@ -202,7 +236,7 @@ impl GlScreen {
         let mut failed = Vec::new();
         let mut made = None;
         for &asked in api.attempts() {
-            ask(asked);
+            ask_for(&attr, asked);
             if window.as_ref().is_none_or(|&(_, es)| es != asked.is_es()) {
                 window = None;
                 match builder.build() {
@@ -736,6 +770,87 @@ impl GlScreen {
         scale
     }
 
+    /// A context for a thread that compiles shaders, whose objects are
+    /// the window's context's too. The window's is current after it.
+    pub fn share(&self) -> Result<Shared, String> {
+        let video = self.window.subsystem();
+        let attr = video.gl_attr();
+        let window_current = || {
+            let current = self.window.gl_make_current(&self._context);
+            current.map_err(|e| e.to_string())
+        };
+        let make = |window: &Window| {
+            window_current()?;
+            ask_for(&attr, self.got.context);
+            attr.set_share_with_current_context(true);
+            let context = window.gl_create_context().map_err(|e| e.to_string());
+            attr.set_share_with_current_context(false);
+            context
+        };
+        let driver = video.current_video_driver();
+        let made = (|| -> Result<_, String> {
+            // EGL draws without a window. WGL and GLX take a hidden one
+            // with the window's pixel format, and so does EGL under
+            // Wayland: there SDL makes no context current without a
+            // window, and still says that it did.
+            if !driver.eq_ignore_ascii_case("wayland") {
+                let context = make(&self.window)?;
+                let alone = ForThread {
+                    window: std::ptr::null_mut(),
+                    // SAFETY: the context is alive while `ForThread` is
+                    // used.
+                    context: unsafe { context.raw() },
+                };
+                if alone.enter().is_ok() {
+                    return Ok((alone, context, None));
+                }
+            }
+            // Without a desktop, SDL shows every window: a second one
+            // would take the display's mode and the keyboard.
+            if driver.eq_ignore_ascii_case("kmsdrm") {
+                return Err("the driver needs a second window".to_string());
+            }
+            let mut builder = video.window("Rust-DOS shaders", 64, 64);
+            let hidden = builder.opengl().hidden().build();
+            let hidden = hidden.map_err(|e| e.to_string())?;
+            let context = make(&hidden)?;
+            let both = ForThread {
+                window: hidden.raw(),
+                // SAFETY: as above.
+                context: unsafe { context.raw() },
+            };
+            Ok((both, context, Some(hidden)))
+        })();
+        if made.is_err() {
+            // WGL makes a context of its own current on the way to a new
+            // one, and leaves none where that fails. SDL doesn't know, and
+            // wouldn't make the window's current again unless it is told
+            // to let go first.
+            // SAFETY: the window is alive.
+            unsafe {
+                sdl3::sys::video::SDL_GL_MakeCurrent(self.window.raw(), std::ptr::null_mut());
+            }
+        }
+        window_current()?;
+        let (raw, context, window) = made?;
+        let raw = std::sync::Arc::new(std::sync::Mutex::new(raw));
+        let left = std::sync::Arc::clone(&raw);
+        Ok(Shared {
+            enter: Box::new(move || {
+                raw.lock().map_err(|e| e.to_string())?.enter()?;
+                // SAFETY: the context just made current on this thread.
+                Ok(unsafe { glow::Context::from_loader_function(proc_address) })
+            }),
+            leave: Box::new(move || {
+                if let Ok(raw) = left.lock() {
+                    raw.leave();
+                }
+            }),
+            // The context goes before its window.
+            keep: Box::new((context, window)),
+        })
+    }
+
     /// The 3D cards on the window's context (`rust_dos::render::cards`).
     pub fn cards(&mut self) -> &mut CardsGl {
         &mut self.cards
@@ -1069,11 +1184,13 @@ impl GlScreen {
     /// `plain` asks for the picture scaled as the window scales it
     /// (`filter`), or if OpenGL can't draw it away from the window. It
     /// costs drawing the picture again and reading it back, so only
-    /// captures ask for it.
+    /// captures ask for it. With `toadforce` the picture is the one
+    /// `present_card` shows of it, at the renderer's scale.
     pub fn capture(
         &mut self,
         frame: &Frame,
         base: &Frame,
+        toadforce: Option<&ToadForcePicture>,
         mono: Monochrome,
         display: (u32, u32),
         plain: bool,
@@ -1086,7 +1203,14 @@ impl GlScreen {
             }
         }
         self.capture.as_ref()?;
-        let native = self.upscales(native_size(base));
+        let card = match toadforce {
+            Some(_) => {
+                let rows = 0..frame.height as usize;
+                Some(self.cards.composite(frame, base, toadforce, rows)?)
+            }
+            None => None,
+        };
+        let native = card.is_none() && self.upscales(native_size(base));
         if native {
             let prepared =
                 self.prepare_upscaler(frame, Some(base), (0..frame.height as usize).into(), mono);
@@ -1100,7 +1224,13 @@ impl GlScreen {
         // SAFETY: see `GlScreen`.
         let complete = unsafe {
             let rgba8 = glow::RGBA8 as i32;
-            if !native {
+            if let Some((texture, ..)) = card {
+                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                self.set_filter();
+                if shader::needs_mipmaps(self.active) {
+                    gl.generate_mipmap(glow::TEXTURE_2D);
+                }
+            } else if !native {
                 gl.bind_texture(glow::TEXTURE_2D, Some(capture.source));
                 let pixels = glow::PixelUnpackData::Slice(Some(&frame.rgba));
                 let (fw, fh) = (frame.width as i32, frame.height as i32);
@@ -1132,12 +1262,13 @@ impl GlScreen {
             }
             let complete = gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
             if complete {
-                let (texture, size) = if native {
-                    (self.texture, self.texture_size)
-                } else {
-                    (capture.source, (frame.width, frame.height))
+                let (texture, size, scale) = match card {
+                    Some(card) => card,
+                    None if native => (self.texture, self.texture_size, 1),
+                    None => (capture.source, (frame.width, frame.height), 1),
                 };
-                self.draw_look(texture, size, (0, 0, w, h), 1.0);
+                let line = shader::line_scale(self.scale_lines.then_some(scale));
+                self.draw_look(texture, size, (0, 0, w, h), line);
                 self.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
                 let pixels = glow::PixelPackData::Slice(Some(&mut capture.rgba));
                 self.gl.read_pixels(
@@ -1152,7 +1283,7 @@ impl GlScreen {
             // As in `present`: the upscaler's textures failed under a CRT
             // look, which drew the native pixels without what is over them.
             self.capture = Some(capture);
-            return self.capture(frame, base, mono, display, plain);
+            return self.capture(frame, base, None, mono, display, plain);
         }
         // Rows from the top, four bytes a pixel.
         let shaded = complete.then(|| {

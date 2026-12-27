@@ -123,6 +123,16 @@ Relative paths are relative to the `games` folder, and `~` is your home
 directory. A path can point into a zip or 7z archive, such as
 `pool.zip/EXTRAS/Rules.pdf`, and the file is read from the archive.
 
+In the libretro core, a manual can also be in one of RetroArch's folders,
+for a configuration that works on Windows and Android alike:
+
+```ini
+manual=${RETROARCH_ROMS}/Manuals/Pool of Radiance.pdf|Rule book
+```
+
+The core's guide [has a full
+example](libretro/README.md#the-same-configuration-on-windows-and-android).
+
 You can also add a file without editing the profile: open the game's
 manuals (M on the Games page), choose *+ Add a PDF or picture...* or press
 Ins, and pick the file. Rust-DOS adds a `manual=` line for it to the
@@ -174,6 +184,11 @@ archive with a `.conf` or `.dosc` of its name beside it, keeps its root
 as C:, so the commands written for it find their folders.
 
 ### The package's `rust-dos.conf`
+
+To sell or give away a game with Rust-DOS itself, put `version_check=never`
+and `almanac=never` in the configuration that Rust-DOS starts with, so that
+your players see no question from Rust-DOS and nothing is sent. See [Shipping
+Rust-DOS with a game](CONFIGURATION.md#shipping-rust-dos-with-a-game).
 
 `rust-dos.conf` at the package's root is an ordinary [game
 profile](CONFIGURATION.md#game-profiles). All its sections are optional,
@@ -494,6 +509,8 @@ back to how the package has it.
 
 A disk image in the package isn't copied out when the game writes to it:
 its changes go to `<image name>.rdelta` in that folder, a block at a time.
+A second image with the same file name, in another folder, has its changes
+in `<image name>.2.rdelta`.
 
 For a folder package, `overlay=false` in `[game]` lets the game write into
 the folder itself. An archive can't be written to, so its changes always go

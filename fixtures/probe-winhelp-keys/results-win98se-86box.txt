@@ -1,0 +1,6 @@
+F5 in the program: keys for the program 2, for other windows 0, accelerators 1, WM_COMMAND 1, viewer open 0
+WinHelp 1
+window in front: class MS_WINHELP, the program's own 0, of its thread 0, of its process 0
+F5 in the help: keys for the program 0, for other windows 0, accelerators 0, WM_COMMAND 0, viewer open 1
+Alt+F4 in the help: keys for the program 1, for other windows 0, accelerators 0, WM_COMMAND 0, viewer open 0
+done

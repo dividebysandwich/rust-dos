@@ -74,7 +74,7 @@ pub fn run(options: RunOptions) -> i32 {
     // The command as a batch file of its own, without ECHO, ending the
     // session after it.
     let line = options.command.join(" ");
-    cpu.queue_batch_lines(["@ECHO OFF", line.as_str(), "EXIT"]);
+    cpu.queue_host_lines(["@ECHO OFF", line.as_str(), "EXIT"]);
 
     let input = stdin_reader();
     let mut pending: VecDeque<u16> = VecDeque::new();

@@ -75,7 +75,7 @@ pub const PAGED: u32 = 0x080;
 /// Page table entry bits the processor sets when it uses the page, and
 /// when it writes it.
 const ACCESSED: u32 = 0x020;
-const DIRTY: u32 = 0x040;
+pub(crate) const DIRTY: u32 = 0x040;
 
 /// Whether the page table entry `entry` is of a committed page in the
 /// page file (`PAGED`).
@@ -220,8 +220,9 @@ pub struct PageFile {
 /// the pages of zeros that got a physical page (on their first touch, or
 /// sent out holding zeros), the pages read back from it, and the pages
 /// written out to it. And the pages of views of files read from their
-/// files, those given back to the pool (`mapping::evict`), and the
-/// searches for those (its calls).
+/// files, those given back to the pool (`mapping::evict`), the searches
+/// for those (its calls), and those written to their files when a view
+/// went or was flushed (`mapping::write_back`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PagingCounts {
     pub zero_ins: u64,
@@ -230,6 +231,7 @@ pub struct PagingCounts {
     pub reads: u64,
     pub evicted: u64,
     pub sweeps: u64,
+    pub written_back: u64,
 }
 
 /// The page file now, for the debugger's status.
@@ -792,6 +794,18 @@ impl Memory {
     /// (present added), making its page table if there is none yet.
     pub fn map(&mut self, bus: &mut Bus, lin: u32, phys: u32, flags: u32) -> Option<()> {
         self.set_entry(bus, lin, phys & !0xFFF | flags | PRESENT)
+    }
+
+    /// The page at `lin`, if it is in the physical page `phys`, was written
+    /// by another way than its entry: set the entry's bits as a write
+    /// through it does. A PAGE_NOACCESS page keeps its physical page.
+    pub fn note_written(&self, bus: &mut Bus, lin: u32, phys: u32) {
+        if let Some(at) = self.entry_at(bus, lin) {
+            let entry = bus.read_32(at);
+            if entry != 0 && !is_paged(entry) && entry & !0xFFF == phys {
+                written(bus, at);
+            }
+        }
     }
 
     /// The physical address `lin` is mapped to, if it is.

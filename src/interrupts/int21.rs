@@ -153,6 +153,13 @@ pub(crate) fn write_handle(cpu: &mut Cpu, handle: u16, data: &[u8]) -> Result<u1
     write_open_file(cpu, handle, sft, data)
 }
 
+/// Whether what goes to `handle` shows on the machine's screen: its file
+/// is CON, and no redirection of the shell's takes the output.
+pub(crate) fn on_screen(cpu: &mut Cpu, handle: u16) -> bool {
+    let device = file_of(cpu, handle).and_then(|sft| cpu.bus.disk.handle_device(sft));
+    device == Some(CharDevice::Con) && cpu.stdout_capture.is_none()
+}
+
 /// Read up to `count` bytes of the open file `sft` (AH=3Fh on a file),
 /// charging the drive for them. Kernel32's ReadFile and the C runtime's
 /// reads go so to the files they opened, so that `cycles=auto` sees a
@@ -1409,6 +1416,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     // The command tail, as the parent has it: DOS puts no CR
                     // behind it (fixtures/probe-dos-load-memory).
                     cpu.bus.guest_write_bytes(psp_phys + 0x80, &tail);
+                    crate::win32::started_by_exec(cpu, &target_filename);
 
                     if mode == 0x01 {
                         // Hand the child's entry point and stack, with the

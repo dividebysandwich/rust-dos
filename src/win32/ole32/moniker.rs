@@ -129,7 +129,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
 
 /// UTF-16 units of the 0-terminated string at `at`, without the 0; None
 /// if it can't be read.
-fn units_at(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
+pub(super) fn units_at(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
     let mut units = Vec::new();
     loop {
         let p = at.checked_add(2 * units.len() as u32)?;

@@ -11,11 +11,14 @@ use crate::known_good::Check;
 
 impl ConfigUi {
     /// The row's place on the Games page, while there is something to
-    /// restore: after *+ New game*, the import row and the CD images' row.
+    /// restore: after *+ New game* and the rows that import and install.
     pub(super) fn restore_row(&self) -> Option<usize> {
         matches!(self.known_good, Some((_, Check::Differs(_))))
             .then(|| {
-                self.games.len() + 1 + self.frontend.host_files as usize + self.disc_games as usize
+                self.games.len()
+                    + 1
+                    + self.frontend.host_files as usize
+                    + 2 * self.disc_games as usize
             })
     }
 

@@ -87,10 +87,19 @@ pub fn screen(cpu: &Cpu) -> (i32, i32, u32, usize) {
     (w, h, bytes * 8, w as usize * bytes as usize)
 }
 
-/// The mode of the screen GDI draws on: the desktop's while Glide has
-/// the display, where nothing GDI draws shows.
+/// The mode of the screen GDI draws on. While Glide has the display it is
+/// Glide's, where nothing GDI draws shows.
 pub fn screen_mode(cpu: &Cpu) -> crate::win32::screen::Mode {
-    crate::win32::screen::gdi_mode(cpu).unwrap_or_else(|| crate::win32::screen::desktop(cpu))
+    use crate::win32::{ddraw::display, screen};
+    screen::gdi_mode(cpu).unwrap_or_else(|| match display::screen_mode(cpu) {
+        Some((width, height, bpp)) => screen::Mode {
+            width,
+            height,
+            bpp,
+            pitch: width * bpp.div_ceil(8),
+        },
+        None => screen::desktop(cpu),
+    })
 }
 
 /// The size and depth of what `target` is, if it is there.

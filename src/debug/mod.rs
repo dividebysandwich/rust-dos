@@ -685,6 +685,10 @@ pub enum InputEvent {
     Swap {
         drive: Option<String>,
     },
+    /// What a player's Ctrl+F4 does: the next disc of a list or a set, or
+    /// the small window that asks for one. The front end does it, at its
+    /// next look: not at an input point.
+    NextDisc,
     /// Wait until an instruction at linear address `lin` (CS base plus
     /// EIP) is about to run, with `code`'s bytes there if given.
     WaitAddress {
@@ -777,6 +781,8 @@ pub(crate) enum LowInput {
     /// The next image in every drive with a list of images, or in this
     /// drive's alone (`InputEvent::Swap`).
     Swap { drive: Option<u8> },
+    /// The front end's Ctrl+F4 (`InputEvent::NextDisc`).
+    NextDisc,
     Wait(Duration),
     /// A wait for an event in the machine (`wait::Until`).
     Until(Box<wait::Until>),
@@ -1029,6 +1035,8 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
+    /// `next_disc` came in: do what Ctrl+F4 does.
+    next_disc: bool,
     /// Changes to the virtual host gamepad, for the front end.
     host_pad_requests: Vec<HostPadRequest>,
     /// Keys for the host's keyboard to hold, for the front end.
@@ -1174,6 +1182,7 @@ impl DebugHub {
             host_pad_requests: Vec::new(),
             host_keys_requests: Vec::new(),
             sound_viz_key: false,
+            next_disc: false,
             closed_program: false,
             state_requests: Vec::new(),
             speed_requests: Vec::new(),

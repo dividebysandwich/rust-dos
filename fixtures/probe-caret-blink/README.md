@@ -48,10 +48,11 @@ machine of `docs/guest-probes.md`.
 `results-rust-dos.txt` is from the branch that fixes #5099. The caret goes
 and comes in the same cases as on Windows 98 SE. Still different:
 
-- The messages come 500 ms apart, and 10 ms apart for a time of 0 or 1,
-  since rust-dos's timers don't wait for the PC's ticks.
-- So there are more messages in the same time, of the probe's own timer
-  (113h) too. The mouse's messages (200h) and 1Dh came on Windows alone.
+- In that log the messages come 500 ms apart, and 10 ms apart for a time
+  of 0 or 1, so there are more of them in the same time, of the probe's
+  own timer (113h) too. With `window_timers=win98` rust-dos's timers come
+  at ticks 55 ms apart, as Windows 98's do (`../probe-window-timers`).
+- The mouse's messages (200h) and 1Dh came on Windows alone.
 
 On main the caret never blinks, GetCaretBlinkTime gives 530, and CreateCaret
 puts the caret at (0, 0).

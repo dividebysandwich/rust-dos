@@ -46,8 +46,8 @@ and Disc 1's `.cue`/`.bin`.
 - **What it reaches:** SafeDisc startup (`MW4MERCS.ICD`), Direct3D 7 on
   Voodoo 3 HAL, GameOS audio/input/UI, TrueType HUD rendering, desert
   terrain, fog, skybox, mech movement and weapon firing. Up to the final
-  stop (`combat`, `ia+42000`, 90.57 s emulated time): 11,192,173,624
-  instructions, 4,065 flips, 4,539,371 triangles, and audio peak 32767.
+  stop (`combat`, `ia+42000`, 90.57 s emulated time): 11,198,307,004
+  instructions, 4,051 flips, 4,513,850 triangles, and audio peak 32768.
 - **Limits:** software Voodoo 3 only; Campaign mode, MechLab, Training,
   multiplayer and ToadForce are not covered by this plan. The Roster
   emblem animation after selecting Wolf's Dragoons (between `roster-new`
@@ -58,37 +58,41 @@ and Disc 1's `.cue`/`.bin`.
 
 ### Results
 
-Build: `origin/main` release build `fa02a7e75`
-(`fa02a7e756a7a97d2b935b6bdcee453fc96c77a9`), built with
-`cargo build --release --bin rust-dos` (XXH3-128
-`19b91f1dfe37a18b8840da610bddb362`), setup `voodoo3`, run from power-on
-with `--no-state-cache`. Picture and Named answers are XXH3-128 hashes
-from `fixtures/compare.py --table`.
+Build: main at 0dd64c1e0 (XXH3-128 of the program
+`828372f07916b2bbdb6fc91af39f7d9e`), setup `voodoo3`, one run from
+power-on with `--no-state-cache`. Picture and Named answers are XXH3-128
+hashes from `fixtures/compare.py --table`.
+
+Two changes of the built-in Windows, each as on Windows 98 SE, show in the
+pictures that are waited for, and builds before them stop there: in
+`config` the focused Reset Defaults has the border of a default button
+(#5177), and in `eula` the text asks for Arial Narrow and gets Arial
+(#5194).
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 5000 | 5000000000 | 446153706 | none | `83bebc94f100df48946e2f4d1066936b` | 0 |
-| config+1000 | 11230000000 | 1567915372 | `26a8689538abeaf04dccdfb0ce33095e` | `f5d930e29d3c3dd79913afc4a1b2a083` | 0 |
-| eula+1000 | 12590000005 | 1638454584 | `17a4b18affa84da9500d9506c60cc905` | `cbb5bedb78bc504a7c65098e806f0fa2` | 0 |
-| eula+10000 | 21600120095 | 1792498278 | `432b0bf2308c489d321ced4e3e6f9922` | `f1a5a2ed3380da1f74b87b4244a53277` | 22128 |
-| roster+1000 | 23540000005 | 1993295831 | `3800dc629c4d239d4cb436a53af9ff92` | `6adda4fa7dcf424a8022db2d7cb1da05` | 20079 |
-| roster-new+1000 | 25140000005 | 2037100364 | none | `14794cd4859ba7d25c66dec67ddabe65` | 27818 |
-| roster-new+4000 | 28140000005 | 2289130521 | none | `1ab5d26fa41bebd925dc5bdfdd12745c` | 18685 |
-| join+1000 | 32120000005 | 2572621347 | `405fbb9b5b222993e9efcd869183f258` | `18e945be25f83e9fb8ea849ff4dfaa77` | 0 |
-| profile+1000 | 40080000005 | 3059396941 | `ed1f872bfc14e9f26501179c2cbce212` | `be6ffc5d70291cfd3e4c3836649a9070` | 26815 |
-| profile+8000 | 47080000005 | 3331007199 | `b027163b7a27b429b7fae6c60d862497` | `2de612ec03cab45f968cec8b19952dff` | 24097 |
-| ia+1000 | 49570000005 | 3632187031 | `18c0b343f24be466ed9303d126768d57` | `a1292bc240dfb78a47406820549c4e2c` | 16961 |
-| ia+18000 | 66570000000 | 6722944973 | `a8ac235fc88f99401a9877fed464b121` | `235739a3ce9a6a719620b8620baba37c` | 32768 |
-| ia+33000 | 81570000000 | 9463370509 | `1d0b8a3dd7c76061e01899ab0703ec33` | `534042f6430263ce9d256504629f2096` | 32767 |
-| ia+40000 | 88570000000 | 10808779917 | `f649dd985c44f05450415166f16315fe` | `13de6a9b0a54a06915d9061d4f456dca` | 32767 |
-| ia+42000 | 90570000000 | 11192173624 | `a8ae5b07237e2b69ce8740e7251189eb` | `19f1baa0c5bfe6258dd4bd63b1176df9` | 32767 |
+| 5000 | 5000000000 | 444773374 | none | `a84702da539d5dd73d6d5021342199e0` | 0 |
+| config+1000 | 11260000000 | 1572650397 | `816ab596ab939f81181302c8d4eb2239` | `6dc34ef25992a5b57a9c289128a87594` | 0 |
+| eula+1000 | 12600000005 | 1639383381 | `b65fe13b05e7365c21ac380424159549` | `fe66e02c8865e37eab8a4c0e6d37c541` | 0 |
+| eula+10000 | 21600119205 | 1793373176 | `d61524ae0fc2b5ec895863f568fb0489` | `ab7d35e6dcb5254d94d05782ab5186a2` | 22128 |
+| roster+1000 | 23540000005 | 1994223776 | `3800dc629c4d239d4cb436a53af9ff92` | `8945cf777d5e3f42d95513c8f80ab7bd` | 3800 |
+| roster-new+1000 | 25140000005 | 2038141941 | none | `f20d92c8dbb57be33fb7412918f53a2e` | 22071 |
+| roster-new+4000 | 28140000005 | 2290262175 | none | `10774e640675d1ddc7b34473a15b65bb` | 19710 |
+| join+1000 | 32120000005 | 2573911861 | `405fbb9b5b222993e9efcd869183f258` | `bb9ef83c1040bd91434f4b340453908f` | 0 |
+| profile+1000 | 40080000005 | 3061049230 | `ed1f872bfc14e9f26501179c2cbce212` | `48e3b5a52ea41a278e9ceecda3cdf817` | 27358 |
+| profile+8000 | 47080000005 | 3332682119 | `b027163b7a27b429b7fae6c60d862497` | `4afc048e83016ac14650355b6ed12080` | 24578 |
+| ia+1000 | 49570000005 | 3633881451 | `18c0b343f24be466ed9303d126768d57` | `51d7f7c57cb501d85171f43bbd06858e` | 24384 |
+| ia+18000 | 66570000000 | 6724130197 | `7b79d3891e3a93df9c585ab06da169d7` | `2f3f67ba30d8537a41d03449592a1f7e` | 32768 |
+| ia+33000 | 81570000000 | 9464767653 | `15a04112540ddea2bd5d5f3ba4925d73` | `8cf2456c9aee1ad7dad9e0ffde583368` | 32767 |
+| ia+40000 | 88570000000 | 10813440391 | `eba119dee49ffab8ed850359ca51e25b` | `b146efbab43f594e7e5892561b6ab8ea` | 32768 |
+| ia+42000 | 90570000000 | 11198307004 | `0fca60347f8ee37badaa3f68e3d1f645` | `4d43073840db66d3d2726a756ca4cd43` | 30726 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| config | wait_frame | 10230000000 | 1367918072 | 5220 |
-| eula | wait_frame | 11590000005 | 1638410318 | 150 |
-| roster | wait_frame | 22540000005 | 1967383357 | 760 |
-| roster-new | wait_frame | 24140000000 | 2010248236 | 339 |
-| join | wait_frame | 31120000000 | 2501039146 | 2719 |
-| profile | wait_frame | 39080000005 | 2997509434 | 5280 |
-| ia | wait_frame | 48570000000 | 3558135093 | 1170 |
+| config | wait_frame | 10260000000 | 1372653247 | 5250 |
+| eula | wait_frame | 11600000005 | 1639339117 | 130 |
+| roster | wait_frame | 22540000005 | 1968244711 | 760 |
+| roster-new | wait_frame | 24140000000 | 2011221187 | 339 |
+| join | wait_frame | 31120000000 | 2502247902 | 2719 |
+| profile | wait_frame | 39080000005 | 2999159126 | 5280 |
+| ia | wait_frame | 48570000000 | 3559806601 | 1170 |

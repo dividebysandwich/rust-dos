@@ -249,6 +249,10 @@ impl DiskController {
         let reused = existing
             .as_ref()
             .and_then(|meta| self.host_dirs.closed.take(&path, read, write, meta));
+        if write && !(missing && !create) {
+            let now = existing.as_ref().map(Size::of);
+            self.host_dirs.before_change(&path, || now);
+        }
         let opened = match reused {
             Some(file) => Ok(file),
             None if missing && !create => Err(std::io::ErrorKind::NotFound.into()),
@@ -471,6 +475,11 @@ impl DiskController {
         self.make_system_dirs(dos_path);
         if let Some((drive, volume, parts)) = self.locate_fat(dos_path) {
             self.check_writable(drive)?;
+            // The volume would make the folders on the way too.
+            let folder = parts.split_last().map_or(&[][..], |(_, folder)| folder);
+            if !folder.is_empty() && !self.fat_find(&volume, folder).is_ok_and(|e| e.is_dir()) {
+                return Err(0x03);
+            }
             let (time, date) = stamp.unwrap_or_else(fat::dos_now);
             return if self.long_call {
                 volume.put_file_long(&refs(&parts), data, time, date)
@@ -501,6 +510,8 @@ impl DiskController {
         // (#3206). A file that wasn't there was made then too.
         let now: std::time::SystemTime = crate::hosttime::now().into();
         let when = stamp.map_or(Some(now), |(time, date)| dos_to_system_time(time, date));
+        let was = existing.as_ref().map(Size::of);
+        self.host_dirs.before_change(&path, || was);
         let written = hostfs::File::create(&path).and_then(|mut file| {
             file.write_all(data)?;
             file.flush()?;
@@ -565,9 +576,13 @@ impl DiskController {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&path);
+        self.host_dirs.before_change(&path, || Size::at(&path));
         let removed = hostfs::remove_file(&path);
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
+        if removed.is_ok() {
+            self.host_dirs.removed(&path);
+        }
         self.host_aliases.touched(&path);
         removed.map_err(|_| 0x05)
     }
@@ -715,6 +730,7 @@ impl DiskController {
         if host_short && hostfs::exists(&aside) {
             return Err(0x05);
         }
+        self.host_dirs.before_change(&source, || Size::at(&source));
         let renamed = if host_short {
             hostfs::rename(&source, &aside).and_then(|()| {
                 hostfs::rename(&aside, &target).inspect_err(|_| {
