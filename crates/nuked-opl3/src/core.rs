@@ -334,6 +334,8 @@ pub(crate) struct Chip {
     tremolo: u8,
     tremolopos: u8,
     tremoloshift: u8,
+    /// rust-dos: the tremolo's position or depth changed.
+    tremolo_moved: bool,
     noise: u32,
     noise_hh: u8,
     noise_sd: u8,
@@ -400,6 +402,7 @@ impl Default for Chip {
             tremolo: 0,
             tremolopos: 0,
             tremoloshift: 0,
+            tremolo_moved: false,
             noise: 0,
             noise_hh: 0,
             noise_sd: 0,
@@ -483,10 +486,7 @@ impl Chip {
     }
 
     pub(crate) fn generate_resampled(&mut self, buf: &mut [i16]) {
-        let mut samples = [0; 4];
-        self.generate_4ch_resampled(&mut samples);
-        buf[0] = samples[0];
-        buf[1] = samples[1];
+        self.resample(&mut buf[..2]);
     }
 
     pub(crate) fn generate_stream(&mut self, buf: &mut [i16], numsamples: usize) {
@@ -570,6 +570,13 @@ impl Chip {
     }
 
     pub(crate) fn generate_4ch_resampled(&mut self, buf4: &mut [i16]) {
+        self.resample(&mut buf4[..4]);
+    }
+
+    /// The next frame at the output rate, for as many of the four channels
+    /// as `buf` has: rust-dos plays two.
+    #[inline(always)]
+    fn resample(&mut self, buf: &mut [i16]) {
         while self.samplecnt >= self.rateratio {
             self.oldsamples = self.samples;
             let mut samples = [0; 4];
@@ -578,7 +585,7 @@ impl Chip {
             self.samplecnt -= self.rateratio;
         }
 
-        for (ii, out) in buf4.iter_mut().enumerate() {
+        for (ii, out) in buf.iter_mut().enumerate() {
             *out = ((self.oldsamples[ii] as i32 * (self.rateratio - self.samplecnt)
                 + self.samples[ii] as i32 * self.samplecnt)
                 / self.rateratio) as i16;
@@ -779,6 +786,7 @@ impl Chip {
             0xb0 => {
                 if regm == 0xbd && high == 0 {
                     self.tremoloshift = (((value >> 7) ^ 1) << 1) + 2;
+                    self.tremolo_moved = true;
                     let vibshift = ((value >> 6) & 0x01) ^ 1;
                     if self.vibshift != vibshift {
                         self.vibshift = vibshift;
@@ -997,17 +1005,22 @@ impl Chip {
     }
 
     fn update_timers_and_lfo(&mut self) {
+        // rust-dos: the tremolo is worked out when its position or its
+        // depth changes.
         if (self.timer & 0x3f) == 0x3f {
             self.tremolopos = (self.tremolopos + 1) % 210;
+            if (self.timer & 0x3ff) == 0x3ff {
+                self.vibpos = (self.vibpos + 1) & 7;
+            }
+            self.tremolo_moved = true;
         }
-        self.tremolo = if self.tremolopos < 105 {
-            self.tremolopos >> self.tremoloshift
-        } else {
-            (210 - self.tremolopos) >> self.tremoloshift
-        };
-
-        if (self.timer & 0x3ff) == 0x3ff {
-            self.vibpos = (self.vibpos + 1) & 7;
+        if self.tremolo_moved {
+            self.tremolo_moved = false;
+            self.tremolo = if self.tremolopos < 105 {
+                self.tremolopos >> self.tremoloshift
+            } else {
+                (210 - self.tremolopos) >> self.tremoloshift
+            };
         }
 
         self.timer = self.timer.wrapping_add(1);
