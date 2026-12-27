@@ -12,9 +12,11 @@
 
 use crate::autospeed::{AutoSpeed, Backlog};
 use crate::bus::Bus;
+use crate::savestate::{Reader, Result, State, Writer};
 use crate::soundguard::SoundGuard;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
+use std::num::NonZeroU64;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -171,8 +173,8 @@ pub struct Clock {
     /// state leaves it out.
     pub handed_over: u64,
     /// The deadline, while `deadline` stops translated code earlier
-    /// (`stop_after`).
-    held: Option<u64>,
+    /// (`stop_after`). Never 0, as a stop comes before it.
+    held: Option<NonZeroU64>,
     batch_end: u64,
     cycles_per_ms: u32,
     /// The fraction of an instruction count, in 1/65536ths, that the
@@ -199,7 +201,24 @@ pub struct Tsc {
     pub base: u64,
     pub icount: u64,
     /// Counts a second, or None for one an instruction.
-    pub hz: Option<u64>,
+    pub hz: Option<NonZeroU64>,
+}
+
+impl State for Tsc {
+    fn save(&self, w: &mut Writer) {
+        self.base.save(w);
+        self.icount.save(w);
+        self.hz.map(NonZeroU64::get).save(w);
+    }
+
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        self.base.load(r)?;
+        self.icount.load(r)?;
+        let mut hz: Option<u64> = None;
+        hz.load(r)?;
+        self.hz = hz.and_then(NonZeroU64::new);
+        Ok(())
+    }
 }
 
 /// Of the `idle` counts skipped while `ran` counts passed, those the
@@ -338,7 +357,7 @@ impl Clock {
         let delta = self.icount.saturating_sub(self.tsc.icount);
         let counts = match self.tsc.hz {
             None => delta,
-            Some(hz) => mul_div(delta, hz, self.instructions_per_second()),
+            Some(hz) => mul_div(delta, hz.get(), self.instructions_per_second()),
         };
         self.tsc.base.wrapping_add(counts)
     }
@@ -346,6 +365,7 @@ impl Clock {
     /// Make the time stamp counter count `hz` a second of emulated time
     /// from now on, or the instructions (None), going on from where it is.
     pub fn set_tsc_hz(&mut self, hz: Option<u64>) {
+        let hz = hz.and_then(NonZeroU64::new);
         if hz != self.tsc.hz {
             self.rebase_tsc();
             self.tsc.hz = hz;
@@ -378,7 +398,8 @@ impl Clock {
     pub fn stop_after(&mut self, n: u64) {
         let stop = self.icount + n;
         if stop < self.deadline {
-            self.held = Some(std::mem::replace(&mut self.deadline, stop));
+            self.held = NonZeroU64::new(self.deadline);
+            self.deadline = stop;
         }
     }
 
@@ -386,7 +407,7 @@ impl Clock {
     /// meanwhile, the deadline is theirs.
     pub fn release_stop(&mut self) {
         if let Some(deadline) = self.held.take() {
-            self.deadline = deadline;
+            self.deadline = deadline.get();
         }
     }
 
@@ -394,14 +415,12 @@ impl Clock {
     /// later: for a service or a device with something to do then.
     pub fn due_by(&mut self, at: u64) {
         self.deadline = self.deadline.min(at);
-        if let Some(due) = &mut self.held {
-            *due = at.min(*due);
-        }
+        self.held = self.held.and_then(|due| NonZeroU64::new(due.get().min(at)));
     }
 
     /// The deadline, whether or not `stop_after` put a stop before it.
     pub fn due(&self) -> u64 {
-        self.held.unwrap_or(self.deadline)
+        self.held.map_or(self.deadline, NonZeroU64::get)
     }
 
     /// Let `ns` nanoseconds of emulated time pass without executing
@@ -2604,7 +2623,6 @@ crate::state_fields!(PitPort {
     status
 });
 crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, held, video_frac });
-crate::state_fields!(Tsc { base, icount, hz });
 
 #[cfg(test)]
 mod tests {
