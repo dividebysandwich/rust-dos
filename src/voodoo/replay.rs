@@ -111,7 +111,8 @@ struct Check {
     /// source says the pixels are unchanged and the other doesn't.
     again: u64,
     answers: u64,
-    last: Option<(u32, Vec<u16>, Vec<u16>)>,
+    /// The frame's reads so far: the last values at each address.
+    last: BTreeMap<u32, (Vec<u16>, Vec<u16>)>,
 }
 
 impl Check {
@@ -129,14 +130,14 @@ impl Check {
                 self.most = self.most.max(a.abs_diff(b) as u32);
             }
         }
-        if let Some((_, h, g)) = self.last.as_ref().filter(|l| l.0 == start) {
+        if let Some((h, g)) = self.last.get(&start) {
             self.again += 1;
             self.answers += ((*h == here) != (*g == gpu)) as u64;
         }
         if std::env::var_os("RUST_DOS_CHECK_PIXEL_READS").is_some_and(|v| v == "log") {
             eprintln!("[3DFX] pixels at {start:06X}: {here:04X?}, OpenGL {gpu:04X?}");
         }
-        self.last = Some((start, here, gpu));
+        self.last.insert(start, (here, gpu));
     }
 }
 
@@ -163,7 +164,7 @@ impl Replay {
         }
         (self.reads, self.here) = (0, 0);
         self.ended = true;
-        self.check.last = None;
+        self.check.last.clear();
         self.rest = self.rest.saturating_sub(1);
         if self.frames > 0 {
             self.frames -= 1;
@@ -542,6 +543,10 @@ impl Voodoo {
                 .borrow_mut()
                 .check
                 .compare(start, drawn.clone(), gpu);
+            // Behind the renderer again, as without the check: the frame's
+            // next read of them is compared too.
+            self.gpu.borrow_mut().tracker.drawn_in_buffer(start, end);
+            self.gpu_behind.set(true);
         }
         for (at, value) in (first..).zip(drawn) {
             self.fbi.ram.set(at, value);
