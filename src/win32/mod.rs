@@ -2952,6 +2952,11 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if process.id == cpu.bus.win32.win16.pid {
         crate::win16::dos::release(cpu);
         cpu.bus.win32.win16 = crate::win16::State::default();
+        // The font files the programs added stay, without their modules:
+        // the next Win16 process can load one of them at the same handle.
+        for file in &mut cpu.bus.win32.gdi.font_files {
+            file.module = 0;
+        }
     }
     true
 }

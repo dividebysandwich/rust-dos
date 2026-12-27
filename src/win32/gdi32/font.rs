@@ -5147,11 +5147,17 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(1);
     }
     let file = added_file(name, &bytes);
+    Some(keep_file(cpu, file))
+}
+
+/// Add `file` to those added: how many fonts that is for
+/// AddFontResource, 1 for a file added already or one of other fonts.
+fn keep_file(cpu: &mut Cpu, file: AddedFile) -> u32 {
     let files = &mut gdi(cpu).font_files;
     let again = files.iter().any(|f| f.name.eq_ignore_ascii_case(&file.name));
     let count = (file.fonts.len() + file.truetype.len()).max(1) as u32;
     files.push(file);
-    Some(if again { 1 } else { count })
+    if again { 1 } else { count }
 }
 
 /// Minimal NE resource files for Windows 98 SE's standard 96-DPI raster
@@ -5468,8 +5474,8 @@ fn remove_font_file(cpu: &mut Cpu, path: &str) -> bool {
         return false;
     };
     let file = files.remove(i);
-    // The handle can be another module's by now, if the one it was went
-    // with the 16-bit programs.
+    // The handle can be another module's by now, if a program freed this
+    // one more often than it loaded it.
     let held = crate::win16::module_index(cpu, file.module)
         .is_some_and(|m| crate::win16::module_path(cpu, m).eq_ignore_ascii_case(path));
     if held {
@@ -5481,28 +5487,30 @@ fn remove_font_file(cpu: &mut Cpu, path: &str) -> bool {
 /// AddFontResource of a 16-bit program with a module's handle in place of
 /// a file's name, for the module's file at `path`: how many fonts it
 /// added, 1 if the file was added already, and 0 for a module without
-/// raster fonts, as on Windows 98 SE (fixtures/probe-font-module).
+/// fonts, as on Windows 98 SE (fixtures/probe-font-module). A .FOT's module
+/// and one of Windows' own fonts give what their file's name does
+/// (`add_font_resource`), which that probe doesn't have.
 pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
     use crate::win32::winmm::mci::media::read_file;
     let Some(bytes) = read_file(cpu, path) else {
         return 0;
     };
+    let (data_path, bytes) = font_data(cpu, path, bytes, read_file);
+    init(cpu);
+    if shown_font(cpu, &data_path) {
+        return 1;
+    }
     let file = added_file(path.to_string(), &bytes);
-    if file.fonts.is_empty() {
+    if file.fonts.is_empty() && file.truetype.is_empty() {
         return 0;
     }
-    init(cpu);
-    let files = &mut gdi(cpu).font_files;
-    let again = files.iter().any(|f| f.name.eq_ignore_ascii_case(path));
-    let count = file.fonts.len() as u32;
-    files.push(file);
-    if again { 1 } else { count }
+    keep_file(cpu, file)
 }
 
 /// RemoveFontResource of a 16-bit program for the file at `path`, a
 /// module's whose handle it gave.
 pub fn remove_module_fonts(cpu: &mut Cpu, path: &str) -> bool {
-    remove_font_file(cpu, path)
+    remove_font_file(cpu, path) || shown_font(cpu, path)
 }
 
 /// How many times a file was added, and not taken away since.
