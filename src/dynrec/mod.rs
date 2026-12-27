@@ -69,6 +69,10 @@ pub fn usable() -> bool {
 /// Most instructions in a block.
 #[cfg(dynrec)]
 pub(crate) const MAX_BLOCK: usize = 64;
+/// The FPU instructions a block has at least to be translated for one
+/// stack top (`block::BlockData::fpu_top`), which it checks as it starts.
+#[cfg(dynrec)]
+const KNOWN_TOP_USES: usize = 3;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
@@ -149,7 +153,7 @@ pub struct DynStats {
     /// Exits of translated code, by their code (`helpers::EXIT_*`), and
     /// the returns among them that went to a place none of their links
     /// had (`RETURN_MISS`).
-    pub exits: [u64; 16],
+    pub exits: [u64; 17],
     pub return_misses: u64,
 }
 
@@ -599,6 +603,9 @@ mod engine {
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
+        /// The keys of blocks that ran with several stack tops of the FPU
+        /// (`EXIT_TOP`): they aren't translated for one.
+        any_top: std::collections::HashSet<Key, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
         starts: HashMap<u32, Starts>,
@@ -643,6 +650,7 @@ mod engine {
                 front: vec![Front::EMPTY; 1 << FRONT_BITS].into_boxed_slice(),
                 returns,
                 pokes: HashMap::new(),
+                any_top: Default::default(),
                 starts: HashMap::new(),
                 stepping_to: None,
                 model,
@@ -662,6 +670,7 @@ mod engine {
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
             self.pokes.clear();
+            self.any_top.clear();
             self.mem.clear();
             stats.flushes += 1;
             stats.live_blocks = 0;
@@ -820,6 +829,19 @@ mod engine {
                     .collect();
                 if live.contains(&true) {
                     data.live_imms = live.into_boxed_slice();
+                }
+            }
+            // A block with several FPU instructions is translated for the
+            // stack top as it is now, unless it ran with others before: a
+            // check as it starts, instead of a load of the stack top and
+            // the registers' numbers worked out for each.
+            // (Not 16-bit code, which another translation would count again
+            // in `Cpu::code386`.)
+            if backend::KNOWN_TOP && at.code32 && !self.any_top.contains(&key) {
+                let fpu =
+                    |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
+                if items.iter().flatten().filter(fpu).count() >= KNOWN_TOP_USES {
+                    data.fpu_top = Some(cpu.fpu_top as u8 & 7);
                 }
             }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
@@ -1207,7 +1229,7 @@ mod engine {
                 // (A far transfer may have gone on in blocks of another
                 // mode: the context has theirs.)
                 mode = self.ctx.mode | mode & 2;
-                stats.exits[kind as usize & 15] += 1;
+                stats.exits[kind as usize] += 1;
                 stats.return_misses += (kind == EXIT_UNLINKED && ix == RETURN_MISS) as u64;
                 // SAFETY: the block the code returned from (the one entered,
                 // or one linked from it) is still alive: nothing retires
@@ -1292,11 +1314,17 @@ mod engine {
                         // TLB (or paging off) just now.
                         if none_ran { Run::Interpret } else { Run::Ran { page } }
                     }
-                    EXIT_STALE => {
+                    EXIT_STALE | EXIT_TOP => {
                         cpu.set_eip(data.eip);
-                        stats.stale += 1;
-                        if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
-                            page.stale += 1;
+                        if kind == EXIT_TOP {
+                            let block = self.blocks[exited as usize].as_ref().unwrap();
+                            self.any_top.insert(block.key);
+                        } else {
+                            stats.stale += 1;
+                            let profile = cpu.bus.profile.as_mut();
+                            if let Some(page) = profile.and_then(|p| p.code_page(data.phys)) {
+                                page.stale += 1;
+                            }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
                         self.retire(exited, stats);

@@ -231,7 +231,9 @@ Each block's prologue checks three things:
    that keeps writing beside its code doesn't make the host fetch changed
    code each time.
 
-If any check fails, the block stops before its first instruction.
+A block translated for one stack top of the FPU checks that as well (see
+[The FPU](#the-fpu)). If any check fails, the block stops before
+its first instruction.
 
 Other exactness rules:
 
@@ -443,6 +445,15 @@ compiler made the destination in the handler; nothing else differs.
 
 The lockstep tests compare the FPU's registers (their 80 bits), tags,
 stack top, status and control words after every batch.
+
+A block of 32-bit code with several FPU instructions is translated for the
+stack top it runs with then (`BlockData::fpu_top`), on ARM64 hosts. The
+code checks it as the block starts, and has each register at a fixed place
+in the `Cpu`. It still stores every new stack top, so what doesn't know it
+reads it there: helpers, code after a handler ran an instruction, and code
+that two ways reach with different ones. A block that starts with another
+stack top leaves before it runs anything (`EXIT_TOP`), and the engine
+translates it again for any (`Engine::any_top`).
 
 #### Sums and the control word
 
