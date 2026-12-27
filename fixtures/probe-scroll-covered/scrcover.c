@@ -45,8 +45,9 @@ static char line[600];
 static HWND top, target, cover;
 static HRGN update, given;
 static HWND child;
-static int erases, logging;
-static char got[200];
+static int erases, logging, wide;
+static char got[400];
+static HWND second, hidden, grand;
 
 static void put(LPCSTR s)
 {
@@ -77,7 +78,15 @@ PROC proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_ERASEBKGND && w == target)
         erases++;
-    if (logging && w == child) {
+    if (logging && wide) {
+        int n = w == target ? 'T' : w == child ? 'C' : w == second ? 'S' : w == hidden ? 'H' : w == grand ? 'G' : 0;
+        if (n && lstrlen(got) < 370) {
+            if (m == WM_MOVE)
+                wsprintf(got + lstrlen(got), " %c3:%d,%d", n, (int)(short)LOWORD(lp), (int)(short)HIWORD(lp));
+            else
+                wsprintf(got + lstrlen(got), " %c%X", n, m);
+        }
+    } else if (logging && w == child) {
         if (m == WM_WINDOWPOSCHANGING || m == WM_WINDOWPOSCHANGED)
             wsprintf(got + lstrlen(got), " %X:%X", m, ((WINDOWPOS FAR *)lp)->flags);
         else
@@ -481,6 +490,249 @@ static void edge(int kind, int n, int dx, int dy)
     settle();
 }
 
+static HWND maker(LPCSTR name, DWORD style, int x, int y, int w, int h, HWND parent)
+{
+    return CreateWindow(name, "", style, x, y, w, h, parent, 0, inst, NULL);
+}
+
+static void said(LPCSTR what, int answer, int map, int dx, int dy)
+{
+    RECT b, at;
+    int r = GetUpdateRgn(target, update, FALSE);
+    GetRgnBox(update, &b);
+    wsprintf(line, "== %s", what);
+    put(line);
+    wsprintf(line, "answer %d, update region %d", answer, r);
+    box(line + lstrlen(line), "its box", &b);
+    put(line);
+    if (child) {
+        GetWindowRect(child, &at);
+        OffsetRect(&at, -100, -100);
+        lstrcpy(line, "the child");
+        box(line + lstrlen(line), "at", &at);
+        r = GetUpdateRgn(child, update, FALSE);
+        GetRgnBox(update, &b);
+        wsprintf(line + lstrlen(line), ", its update region %d", r);
+        box(line + lstrlen(line), "its box", &b);
+        put(line);
+        GetUpdateRgn(target, update, FALSE);
+    }
+    wsprintf(line, "messages%s", got[0] ? (LPSTR)got : (LPSTR)" none");
+    put(line);
+    if (map)
+        show(dx, dy, 0);
+}
+
+static void end(void)
+{
+    logging = wide = 0;
+    DestroyWindow(top);
+    settle();
+}
+
+#ifdef _WIN32
+#define SCROLL(a, b, c, d, e) ScrollWindow(a, b, c, d, e)
+#else
+#define SCROLL(a, b, c, d, e) (ScrollWindow(a, b, c, d, e), 0)
+#endif
+#define EX(dx, dy, r, c, f) ScrollWindowEx(target, dx, dy, r, c, NULL, NULL, f)
+
+static void caret(int n)
+{
+    static const char *const names[8] = { "caret: ScrollWindow", "caret: ScrollWindow, rectangle and clip",
+        "caret: ScrollWindowEx SW_INVALIDATE", "caret: ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN",
+        "caret: ScrollWindow, rectangle 100 0 160 120",
+        "caret: ScrollWindowEx with children, rectangle 20 20 130 100", "caret in a child: ScrollWindow",
+        "hidden caret: ScrollWindow" };
+    RECT part, clip;
+    POINT p;
+    HDC dc;
+    int a = 0;
+    build(n == 6 ? CHILD_NC : NONE);
+    got[0] = 0;
+    SetRect(&part, 20, 20, 130, 100);
+    SetRect(&clip, 30, 10, 140, 90);
+    SetFocus(n == 6 ? child : target);
+    settle();
+    CreateCaret(n == 6 ? child : target, 0, 2, 10);
+    SetCaretPos(n == 6 ? 10 : 60, n == 6 ? 10 : 50);
+    if (n != 7)
+        ShowCaret(n == 6 ? child : target);
+    ValidateRect(target, NULL);
+    if (n == 4)
+        SetRect(&part, 100, 0, 160, 120);
+    if (n == 0) a = SCROLL(target, 20, 0, NULL, NULL);
+    if (n == 1) a = SCROLL(target, 20, 0, &part, &clip);
+    if (n == 2) a = EX(20, 0, NULL, NULL, SW_INVALIDATE);
+    if (n == 3) a = EX(20, 0, NULL, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 4) a = SCROLL(target, 20, 0, &part, NULL);
+    if (n == 5) a = EX(20, 0, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 6 || n == 7) a = SCROLL(target, 20, 0, NULL, NULL);
+    GetCaretPos(&p);
+    DestroyCaret();
+    said(names[n], a, 0, 0, 0);
+    dc = GetDC(target);
+    wsprintf(line, "the caret at %d %d; its old place clean %d, its new one %d", (int)p.x, (int)p.y,
+        GetPixel(dc, 61, 55) == GetPixel(dc, 65, 55), GetPixel(dc, 81, 55) == GetPixel(dc, 85, 55));
+    put(line);
+    ReleaseDC(target, dc);
+    end();
+}
+
+static void own(int n)
+{
+    static const char *const names[12] = { "own DC, 3 pixels to 2 units: ScrollWindow by 20, 0",
+        "own DC, 3 to 2: ScrollWindow by 20, 0, rectangle 20 20 60 60",
+        "own DC, 3 to 2: ScrollWindowEx by 20, 0", "own DC, 3 to 2: ScrollWindowEx, rectangle 20 20 60 60",
+        "own DC, origin 10 5: ScrollWindow by 20, 0, rectangle 20 20 60 60",
+        "own DC, clip region 0 0 80 60: ScrollWindow by 20, 0",
+        "own DC, origin 10 5: ScrollWindowEx by 20, 0, rectangle 20 20 60 60",
+        "own DC, clip region 0 0 80 60: ScrollWindowEx by 20, 0",
+        "own DC, 3 to 2: ScrollWindow, rectangle 20 20 60 60, clip 30 10 90 50",
+        "own DC, 3 to 2: ScrollWindow by 20, 0 with a child", "class DC, 3 to 2: ScrollWindow, rectangle 20 20 60 60",
+        "own DC, 3 to 2, 60 50 120 100 invalid: ScrollWindow by 20, 0" };
+    RECT part, c;
+    HDC dc;
+    int a = 0;
+    cover = child = 0;
+    top = target = maker(n == 10 ? "SCRCLASS" : "SCROWN", WS_POPUP | WS_VISIBLE, 100, 100, WIDE, HIGH, 0);
+    settle();
+    pattern(target);
+    if (n == 9) {
+        child = make(WS_CHILD, 50, 40, 40, 40, target, 1);
+        settle();
+        ValidateRect(child, NULL);
+    }
+    ValidateRect(target, NULL);
+    SetRect(&c, 60, 50, 120, 100);
+    if (n == 11)
+        InvalidateRect(target, &c, FALSE);
+    dc = GetDC(target);
+    if (n < 4 || n >= 8) {
+        SetMapMode(dc, MM_ANISOTROPIC);
+        SetWindowExt(dc, 2, 2);
+        SetViewportExt(dc, 3, 3);
+    } else if (n == 4 || n == 6)
+        SetViewportOrg(dc, 10, 5);
+    else
+        IntersectClipRect(dc, 0, 0, 80, 60);
+    got[0] = 0;
+    SetRect(&part, 20, 20, 60, 60);
+    SetRect(&c, 30, 10, 90, 50);
+    if (n == 8) a = SCROLL(target, 20, 0, &part, &c);
+    if (n == 7) a = EX(20, 0, NULL, NULL, SW_INVALIDATE);
+    if (n == 6) a = EX(20, 0, &part, NULL, SW_INVALIDATE);
+    logging = wide = 1;
+    if (n == 0 || n == 5 || n == 9 || n == 11) a = SCROLL(target, 20, 0, NULL, NULL);
+    logging = 0;
+    if (n == 1 || n == 4 || n == 10) a = SCROLL(target, 20, 0, &part, NULL);
+    if (n == 2) a = EX(20, 0, NULL, NULL, SW_INVALIDATE);
+    if (n == 3) a = EX(20, 0, &part, NULL, SW_INVALIDATE);
+    SetMapMode(dc, MM_TEXT);
+    SetViewportOrg(dc, 0, 0);
+    SelectClipRgn(dc, 0);
+    said(names[n], a, 1, n == 0 || n == 1 || n >= 8 ? 30 : 20, 0);
+    end();
+}
+
+static void children(int kind, int n)
+{
+    static const char *const names[21] = { "rectangle 0 0 40 120 that misses the child, SW_SCROLLCHILDREN",
+        "rectangle -60 0 -10 120, a child at -50, SW_SCROLLCHILDREN",
+        "ScrollWindow, the child's 10 10 30 30 invalid", "ScrollWindowEx with children, the child's 10 10 30 30 invalid",
+        "ScrollWindowEx, the child's 10 10 30 30 invalid", "SW_ERASE alone", "SW_ERASE | SW_SCROLLCHILDREN",
+        "ScrollWindow, 60 50 120 100 invalid, clip 10 10 10 10", "ScrollWindow of a hidden window, 60 50 120 100 invalid",
+        "more children: ScrollWindow", "the pointer leaves the child", "the pointer gets the child",
+        "the pointer over a child that a rectangle moves", "ScrollWindow by 20, 10", "flags 0, no region or rectangle, by 20, 10",
+        "flags 0, no region or rectangle, by 0, 0", "ScrollWindowEx, rectangle -30 0 60 120",
+        "flags 0, no region or rectangle, by 20, 10, clip 10 10 100 100",
+        "flags 0, no region or rectangle, by 20, 10, 60 50 120 100 invalid", "flags 0, a rectangle, by 20, 10",
+        "ScrollWindowEx, rectangle -30 0 60 120, clip 10 10 150 110" };
+    RECT part, c;
+    int a = 0, dx = 20, dy = 0;
+    build(kind);
+    second = hidden = grand = 0;
+    if (n == 1)
+        SetWindowPos(child, 0, -50, 40, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+    if (n == 9) {
+        second = make(WS_CHILD, 100, 10, 20, 20, target, 1);
+        hidden = maker("SCRCOVER", WS_CHILD, 10, 90, 20, 20, target);
+        grand = make(WS_CHILD, 5, 5, 10, 10, child, 0);
+    }
+    if (n == 10) SetCursorPos(155, 160);
+    if (n == 11) SetCursorPos(195, 160);
+    if (n == 12) SetCursorPos(175, 160);
+    settle();
+    pattern(target);
+    if (child) {
+        InvalidateRect(child, NULL, TRUE);
+        UpdateWindow(child);
+    }
+    ValidateRect(target, NULL);
+    if (child) ValidateRect(child, NULL);
+    SetRect(&c, 10, 10, 30, 30);
+    if (n >= 2 && n <= 4 && child)
+        InvalidateRect(child, &c, FALSE);
+    SetRect(&c, 60, 50, 120, 100);
+    if (n == 8)
+        ShowWindow(target, SW_HIDE);
+    if (n == 7 || n == 8 || n == 18)
+        InvalidateRect(target, &c, FALSE);
+    got[0] = 0;
+    logging = wide = 1;
+    SetRect(&part, 0, 0, 40, 120);
+    if (n == 1) SetRect(&part, -60, 0, -10, 120);
+    if (n == 12) SetRect(&part, 40, 0, 120, 120);
+    SetRect(&c, 10, 10, 10, 10);
+    if (n == 0 || n == 1 || n == 12) a = EX(dx, dy, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 2 || (n >= 8 && n <= 11)) a = SCROLL(target, dx, dy, NULL, NULL);
+    if (n == 3) a = EX(dx, dy, NULL, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 4) a = EX(dx, dy, NULL, NULL, SW_INVALIDATE);
+    if (n == 5) a = EX(dx, dy, NULL, NULL, SW_ERASE);
+    if (n == 6) a = EX(dx, dy, NULL, NULL, SW_ERASE | SW_SCROLLCHILDREN);
+    if (n == 7) a = SCROLL(target, dx, dy, NULL, &c);
+    if (n == 13) a = SCROLL(target, dx, dy = 10, NULL, NULL);
+    if (n == 14) a = EX(dx, dy = 10, NULL, NULL, 0);
+    if (n == 15) a = EX(dx = 0, 0, NULL, NULL, 0);
+    if (n == 16 || n == 20) SetRect(&part, -30, 0, 60, 120);
+    if (n == 16) a = EX(dx, dy, &part, NULL, SW_INVALIDATE);
+    if (n == 17) SetRect(&c, 10, 10, 100, 100);
+    if (n == 17) a = EX(dx, dy = 10, NULL, &c, 0);
+    if (n == 18) a = EX(dx, dy = 10, NULL, NULL, 0);
+    if (n == 19) a = ScrollWindowEx(target, dx, dy = 10, NULL, NULL, NULL, &c, 0);
+    if (n == 20) SetRect(&c, 10, 10, 150, 110);
+    if (n == 20) a = EX(dx, dy, &part, &c, SW_INVALIDATE);
+    if (n >= 10 && n <= 12)
+        settle();
+    logging = 0;
+    said(names[n], a, n != 8 && (n < 10 || n > 12), dx, dy);
+    SetCursorPos(600, 440);
+    end();
+}
+
+static void units(int n)
+{
+    static const char *const names[5] = { "ScrollDC, 3 to 1, no rectangle, by 1", "ScrollDC, 3 to 1, no rectangle, by -1",
+        "ScrollDC, 3 to 2, no rectangle, by 1", "ScrollDC, 3 to 2, no rectangle, by -1",
+        "ScrollDC, 3 to 2, no rectangle, by 2, off the screen" };
+    RECT gave, b;
+    HDC dc;
+    int a;
+    build(n == 4 ? OFF_SCREEN : NONE);
+    dc = GetDC(target);
+    SetMapMode(dc, MM_ANISOTROPIC);
+    SetWindowExt(dc, n < 2 ? 1 : 2, n < 2 ? 1 : 2);
+    SetViewportExt(dc, 3, 3);
+    a = ScrollDC(dc, n == 4 ? 2 : n & 1 ? -1 : 1, 0, NULL, NULL, given, &gave) != 0;
+    ReleaseDC(target, dc);
+    GetRgnBox(given, &b);
+    wsprintf(line, "== %s: %d", names[n], a);
+    box(line + lstrlen(line), "given", &b);
+    box(line + lstrlen(line), "rectangle", &gave);
+    put(line);
+    end();
+}
+
 static void all(void)
 {
     int n;
@@ -490,6 +742,26 @@ static void all(void)
         if (n < 13)
             edge(CHILD_NC, n, 0, -20);
     }
+    for (n = 0; n < 8; n++) caret(n);
+    for (n = 0; n < 12; n++) own(n);
+    for (n = 0; n < 21; n++) {
+        children(CHILD_NC, n);
+        if (n < 7)
+            children(CHILD, n);
+    }
+    children(POPUP, 13);
+    children(POPUP, 14);
+    for (n = 0; n < 5; n++) units(n);
+#ifdef _WIN32
+    SetLastError(0x1234);
+    n = ScrollWindow((HWND)0x7770, 20, 0, NULL, NULL);
+    wsprintf(line, "== no window: ScrollWindow %d, error %lu", n, GetLastError());
+    put(line);
+    SetLastError(0x1234);
+    n = ScrollWindowEx((HWND)0x7770, 20, 0, NULL, NULL, NULL, NULL, 0);
+    wsprintf(line, "== no window: ScrollWindowEx %d, error %lu", n, GetLastError());
+    put(line);
+#endif
     put("done");
 }
 #endif
@@ -523,6 +795,16 @@ static void probe(void)
     put("u: in the update region, g: in the region the call gave");
     classes("SCRUNDER", UNDER_COLOR);
     classes("SCRCOVER", COVER_COLOR);
+    {
+        WNDCLASS w;
+        GetClassInfo(inst, "SCRUNDER", &w);
+        w.style = CS_OWNDC;
+        w.lpszClassName = "SCROWN";
+        RegisterClass(&w);
+        w.style = CS_CLASSDC;
+        w.lpszClassName = "SCRCLASS";
+        RegisterClass(&w);
+    }
     update = CreateRectRgn(0, 0, 0, 0);
     given = CreateRectRgn(0, 0, 0, 0);
     SetCursorPos(600, 440);

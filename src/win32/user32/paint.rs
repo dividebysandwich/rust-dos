@@ -2501,6 +2501,8 @@ fn scroll_bits(
     let src = rect.unwrap_or(whole).intersect(&clip);
     let dst = src.offset(dx, dy).intersect(&clip);
     let from = dst.offset(-dx, -dy);
+    // Where the rectangle gets to, also from places the clip leaves out.
+    let reached = rect.unwrap_or(whole).offset(dx, dy).intersect(&clip);
     // The same in device coordinates.
     let on = |r: &Rect| dc.rect_to_device(r);
     let by = (
@@ -2540,7 +2542,7 @@ fn scroll_bits(
             vis.and_rect(&on(r))
         }
     };
-    touched(&src).or(&touched(&dst)).diff(&copied)
+    touched(&src).or(&touched(&reached)).diff(&copied)
 }
 
 /// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect): the
@@ -2589,9 +2591,34 @@ pub fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     scroll(cpu, args, false)
 }
 
+/// The DC that the window or its class has for good, and GetDCEx's flags
+/// that it has if this window had it last: (0, 0) if it isn't made yet.
+/// None for a window that gets one of the cache.
+fn held_dc(cpu: &mut Cpu, hwnd: u32) -> Option<(u32, u32)> {
+    let state = user(cpu);
+    let w = state.window(hwnd)?;
+    let class = state.classes.get(w.class as usize)?.as_ref()?;
+    let hdc = if class.style & super::class::CS_OWNDC != 0 {
+        w.dc
+    } else if class.style & super::class::CS_CLASSDC != 0 {
+        class.dc
+    } else {
+        return None;
+    };
+    match gdi32::gdi(cpu).dc(hdc) {
+        Some(dc) if dc.hwnd == hwnd => Some((hdc, dc.flags)),
+        _ => Some((0, 0)),
+    }
+}
+
 /// The children of a window that is hidden, or whose clip or client area
 /// is empty, move too, though there is nothing to copy or to paint
 /// (fixtures/probe-scroll-covered on Windows 98 SE).
+///
+/// ScrollWindow (`plain`) of a window with a DC of its own or its class's
+/// scrolls in that DC: its units, origin and clip region count, and the
+/// children move by the pixels that makes. ScrollWindowEx doesn't use it.
+/// The caret is out of the picture that is copied.
 fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
     let &[hwnd, dx, dy, rect, clip, rgn, prc, flags] = args else {
         unreachable!()
@@ -2606,16 +2633,22 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
     let whole = Rect::new(0, 0, client.width(), client.height());
     let mut rc = whole;
     let mut cliprc = whole;
-    if clip != 0 {
-        cliprc = cliprc.intersect(&Rect::read(cpu, clip));
-    }
-    if rect != 0 {
-        rc = rc.intersect(&Rect::read(cpu, rect));
-    }
     let mut uncovered = Region::new();
+    let mut simple = false;
     let mut moves = Vec::new();
     let scrolls = dx != 0 || dy != 0;
-    if scrolls && visible && !cliprc.is_empty() {
+    // The pixels it scrolls by, and the rectangles in pixels.
+    let mut by = (dx, dy);
+    let (mut rc_on, mut clip_on) = (whole, whole);
+    let caret = user(cpu).caret.hwnd;
+    let caret = scrolls && caret != 0 && {
+        let state = user(cpu);
+        caret == hwnd || state.is_descendant(hwnd, caret)
+    };
+    if caret {
+        super::input::hide_caret(cpu, &[0]);
+    }
+    if scrolls {
         // ScrollWindow of a program for a Windows before 3.10 copies what
         // waits to be painted, and what was to paint moves with it.
         let copies_waiting = plain && before_310(cpu, hwnd);
@@ -2624,29 +2657,58 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
         let waiting = client_update(state, hwnd).offset_by(-client.left, -client.top);
         // Children that move take their pictures along, also with
         // WS_CLIPCHILDREN.
-        let dcx = if flags & SW_SCROLLCHILDREN == 0 {
-            DCX_CACHE | DCX_USESTYLE
+        let mut dcx = if flags & SW_SCROLLCHILDREN == 0 {
+            DCX_USESTYLE
         } else if style & WS_CLIPSIBLINGS != 0 {
-            DCX_CACHE | DCX_CLIPSIBLINGS
+            DCX_CLIPSIBLINGS
         } else {
-            DCX_CACHE
+            0
         };
+        let held = if plain { held_dc(cpu, hwnd) } else { None };
+        if held.is_none() {
+            dcx |= DCX_CACHE;
+        }
         let hdc = window_dc(cpu, hwnd, dcx, None);
+        if let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() {
+            let (left, top) = dc.to_logical(0, 0);
+            let (right, bottom) = dc.to_logical(whole.right, whole.bottom);
+            rc = Rect::new(left, top, right, bottom).ordered();
+            cliprc = rc;
+            if clip != 0 {
+                cliprc = cliprc.intersect(&Rect::read(cpu, clip));
+            }
+            if rect != 0 {
+                rc = Rect::read(cpu, rect);
+            }
+            let (zero, there) = (dc.to_device(0, 0), dc.to_device(dx, dy));
+            by = (there.0 - zero.0, there.1 - zero.1);
+            rc_on = dc.rect_to_device(&rc);
+            clip_on = dc.rect_to_device(&cliprc).intersect(&whole);
+            simple = gdi32::dc::effective_clip(cpu, &dc).0.kind() == gdi32::region::SIMPLEREGION;
+        }
         let none = Region::new();
         let excluded = if copies_waiting { &none } else { &waiting };
-        uncovered = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc), excluded);
+        if visible && !cliprc.is_empty() {
+            uncovered = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc), excluded);
+        }
         release_dc(cpu, &[hwnd, hdc]);
-        if copies_waiting {
-            // It reaches the children too, where they are before they move.
-            let along = waiting.and_rect(&rc).offset_by(dx, dy);
+        if let Some((own, flags)) = held.filter(|h| h.0 != 0) {
+            // The program goes on with it as it was.
+            gdi32::dc::with(cpu, own, |d| d.flags = flags);
+        }
+        if copies_waiting && visible {
+            // It reaches the children too, where they are before they
+            // move, and moves also where the clip lets nothing be copied.
+            let along = waiting.and_rect(&rc_on).offset_by(by.0, by.1);
             let area = along.offset_by(client.left, client.top);
             let rdw = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
             redraw_tree(user(cpu), hwnd, &area, rdw);
         }
         // What it scrolled under a window above it doesn't show there.
-        let state = user(cpu);
-        let scrolled = cliprc.offset(client.left, client.top);
-        stale_bits_under(state, hwnd, &Region::from_rect(scrolled));
+        if visible && !clip_on.is_empty() {
+            let scrolled = clip_on.offset(client.left, client.top);
+            stale_bits_under(user(cpu), hwnd, &Region::from_rect(scrolled));
+        }
     }
     if scrolls {
         // The pictures of the children have moved with the rest: only
@@ -2664,9 +2726,9 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
                 let Some(c) = state.window_mut(child) else {
                     continue;
                 };
-                if rect == 0 || c.rect.intersect(&rc).width() > 0 {
-                    c.rect = c.rect.offset(dx, dy);
-                    c.client = c.client.offset(dx, dy);
+                if rect == 0 || !c.rect.intersect(&rc_on).is_empty() {
+                    c.rect = c.rect.offset(by.0, by.1);
+                    c.client = c.client.offset(by.0, by.1);
                     if c.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
                         c.normal = c.rect;
                     }
@@ -2676,6 +2738,16 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
         }
         if rect == 0 {
             moves.clone_from(&changed);
+        }
+        if caret {
+            // It goes along where the children do.
+            let c = &mut user(cpu).caret;
+            let at = Rect::new(c.pos.0, c.pos.1, c.pos.0 + c.width, c.pos.1 + c.height);
+            let touched = rect == 0 || !at.intersect(&rc_on).is_empty();
+            if c.hwnd == hwnd && flags & SW_SCROLLCHILDREN != 0 && touched {
+                c.pos = (c.pos.0 + by.0, c.pos.1 + by.1);
+            }
+            super::input::show_caret(cpu, &[0]);
         }
         // The window that is under the cursor now hears of the mouse.
         let state = user(cpu);
@@ -2700,7 +2772,11 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
         redraw_tree(state, hwnd, &area, rdw);
         thread::wake(cpu);
     }
-    let kind = uncovered.kind();
+    let mut kind = uncovered.kind();
+    if simple && rgn == 0 && prc == 0 && flags & SW_INVALIDATE == 0 {
+        // Nobody wants the region, and Windows doesn't work out its shape.
+        kind = kind.min(gdi32::region::SIMPLEREGION);
+    }
     if rgn != 0 {
         gdi32::set_region(cpu, rgn, uncovered.clone());
     }

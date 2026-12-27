@@ -174,9 +174,9 @@ ScrollWindowEx 0, 0: 1
   update 0 0 0 0
 ScrollWindowEx of no window: 0
   update 1 2 3 4
-ScrollWindowEx, flags 0: 3, the child at 50 60
+ScrollWindowEx, flags 0: 2, the child at 50 60
   invalidated 0
-ScrollWindowEx, flags 1: 3, the child at 60 80
+ScrollWindowEx, flags 1: 2, the child at 60 80
   invalidated 0
 ScrollWindowEx, flags 7: 3, the child at 60 80
   invalidated 1

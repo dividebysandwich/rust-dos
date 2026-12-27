@@ -2,10 +2,10 @@
 //! what still waits to be painted, isn't copied but left to paint, and
 //! the children move with their pictures and paint nothing. Windows 98 SE
 //! does so (fixtures/probe-scroll-covered). The map of Battleground:
-//! Ardennes kept copies of its floating toolbar as it scrolled, and so did
-//! the scenes of Das Geheimnis der Ringe (#4196). The programs are PE
-//! files made with rust-dos-pe's builder, their code assembled with iced.
-//! The exit code has a bit for each check that passes.
+//! Ardennes kept copies of its floating toolbar as it scrolled. The
+//! programs are PE files made with rust-dos-pe's builder, their code
+//! assembled with iced. The exit code has a bit for each check that
+//! passes.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -28,7 +28,13 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "InvalidateRect",
             "GetDC",
             "ScrollWindow",
+            "ScrollWindowEx",
             "ScrollDC",
+            "CreateCaret",
+            "SetCaretPos",
+            "ShowCaret",
+            "GetCaretPos",
+            "DestroyCaret",
             "ShowWindow",
             "SetWindowPos",
             "GetUpdateRgn",
@@ -46,6 +52,9 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "PtInRegion",
             "GetRgnBox",
             "SetViewportOrgEx",
+            "SetMapMode",
+            "SetViewportExtEx",
+            "SetWindowExtEx",
         ],
     ),
 ];
@@ -58,6 +67,8 @@ const BLACKNESS: u32 = 0x0000_0042;
 const WHITE: u32 = 0x00FF_FFFF;
 const BLACK: u32 = 0;
 const RED: u32 = 0xFF;
+const SW_SCROLLCHILDREN: i32 = 1;
+const SW_INVALIDATE: i32 = 2;
 
 /// The data: the class and its name, a rectangle, the handles, and how
 /// often a window got WM_MOVE and WM_WINDOWPOSCHANGING.
@@ -162,6 +173,21 @@ impl Guest {
         self.call("PatBlt", &[Var(to[1]), none, none, N(w), N(h), fill]);
     }
 
+    /// Set the four numbers at RECT.
+    fn rect(&mut self, sides: [i32; 4]) {
+        for (at, v) in (RECT..).step_by(4).zip(sides) {
+            self.a.mov(self.var(at), v).unwrap();
+        }
+    }
+
+    /// ScrollWindowEx by `by` with the rectangle at RECT, or without one.
+    fn scroll_ex(&mut self, by: [i32; 2], rect: Arg, flags: i32) {
+        let [dx, dy] = by.map(N);
+        let (top, none) = (Var(TOP), N(0));
+        let args = [top, dx, dy, rect, none, none, none, N(flags)];
+        self.call("ScrollWindowEx", &args);
+    }
+
     fn scroll(&mut self, by: i32) {
         self.call("ScrollWindow", &[Var(TOP), N(by), N(0), N(0), N(0)]);
         self.call("CreateRectRgn", &[N(0), N(0), N(0), N(0)]);
@@ -173,7 +199,13 @@ impl Guest {
 /// The errorlevel of a program with a white popup of 200 by 100 pixels at
 /// the desktop's corner, and then `body`.
 fn run(name: &str, body: impl Fn(&mut Guest)) -> u8 {
+    run_class(name, 0, body)
+}
+
+/// `run` with a class of the style `style`.
+fn run_class(name: &str, style: u32, body: impl Fn(&mut Guest)) -> u8 {
     let mut data = vec![0u8; 0x100];
+    data[CLASS as usize..][..4].copy_from_slice(&style.to_le_bytes());
     data[NAME as usize..][..7].copy_from_slice(b"SCROLL\0");
     let mut b = Builder::exe(BASE);
     let lists: Vec<(&str, Vec<Imp>)> = IMPORTS
@@ -296,9 +328,7 @@ fn a_child_moves_where_nothing_is_copied() {
             g.a.mov(eax, g.var(RECT)).unwrap();
             g.check(bit, x);
         };
-        for side in 0..4 {
-            g.a.mov(g.var(RECT + 4 * side), 0).unwrap();
-        }
+        g.rect([0; 4]);
         g.call("ScrollWindow", &[Var(TOP), N(20), N(0), N(0), At(RECT)]);
         left(g, 0, 70);
         let size = [N(0), N(0), N(200), N(0), N(0x16)];
@@ -335,6 +365,93 @@ fn scroll_dc_gives_pixels_and_units() {
     assert_eq!(bits, 0b1111, "{bits:#06b}");
 }
 
+/// The caret isn't part of the picture that is copied, and it goes along
+/// where the children do: with ScrollWindow of the whole client area, and
+/// with SW_SCROLLCHILDREN, but not with ScrollWindowEx alone.
+#[test]
+fn the_caret_moves_with_the_children_and_is_not_copied() {
+    let bits = run("caret", |g| {
+        g.call("CreateCaret", &[Var(TOP), N(0), N(2), N(10)]);
+        g.call("SetCaretPos", &[N(60), N(50)]);
+        g.call("ShowCaret", &[Var(TOP)]);
+        let at = |g: &mut Guest, bit, x| {
+            g.call("GetCaretPos", &[At(RECT)]);
+            g.a.mov(eax, g.var(RECT)).unwrap();
+            g.check(bit, x);
+        };
+        g.scroll(20);
+        at(g, 0, 80);
+        g.scroll_ex([20, 0], N(0), SW_SCROLLCHILDREN);
+        at(g, 1, 100);
+        g.scroll_ex([20, 0], N(0), 0);
+        at(g, 2, 100);
+        g.call("DestroyCaret", &[]);
+        for (bit, x) in (3..).zip([61, 81, 101, 121]) {
+            g.pixel(bit, x, 55, WHITE);
+        }
+    });
+    assert_eq!(bits, 0x7F, "{bits:#09b}");
+}
+
+/// ScrollWindow of a window with a DC of its own scrolls in that DC's
+/// units: by 20 at 3 pixels to 2 units is 30 pixels, for the child too.
+/// ScrollWindowEx scrolls it by pixels.
+#[test]
+fn scroll_window_uses_the_windows_own_dc() {
+    const CS_OWNDC: u32 = 0x20;
+    let bits = run_class("own_dc", CS_OWNDC, |g| {
+        let place = [50, 20, 40, 40];
+        g.window(WS_CHILD, place, Var(TOP), [OTHER, OTHER_DC], BLACKNESS);
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
+        g.call("SetMapMode", &[Var(TOP_DC), N(8)]);
+        g.call("SetWindowExtEx", &[Var(TOP_DC), N(2), N(2), N(0)]);
+        g.call("SetViewportExtEx", &[Var(TOP_DC), N(3), N(3), N(0)]);
+        g.scroll(20);
+        g.to_paint(0, 25, 50, true);
+        g.to_paint(1, 35, 50, false);
+        let left = |g: &mut Guest, bit, x| {
+            g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
+            g.a.mov(eax, g.var(RECT)).unwrap();
+            g.check(bit, x);
+        };
+        left(g, 2, 80);
+        g.scroll_ex([20, 0], N(0), SW_SCROLLCHILDREN);
+        left(g, 3, 100);
+        // Its units are still those the program gave it.
+        g.call("SetPixel", &[Var(TOP_DC), N(10), N(10), N(RED as i32)]);
+        g.call("SetMapMode", &[Var(TOP_DC), N(1)]);
+        g.pixel(4, 15, 15, RED);
+    });
+    assert_eq!(bits, 0b1_1111, "{bits:#07b}");
+}
+
+/// A rectangle that starts outside the client area moves the child there
+/// and uncovers where it gets to. Without a region or a rectangle to give,
+/// ScrollWindowEx answers with SIMPLEREGION for the two strips of a
+/// diagonal scroll.
+#[test]
+fn a_rectangle_outside_the_client_area_scrolls_into_it() {
+    let bits = run("outside", |g| {
+        let place = [-50, 20, 40, 40];
+        g.window(WS_CHILD, place, Var(TOP), [OTHER, OTHER_DC], BLACKNESS);
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
+        g.rect([-60, 0, -10, 100]);
+        g.scroll_ex([20, 0], At(RECT), SW_SCROLLCHILDREN | SW_INVALIDATE);
+        g.check(0, 2);
+        g.call("GetUpdateRect", &[Var(TOP), At(RECT), N(0)]);
+        g.a.mov(eax, g.var(RECT + 8)).unwrap();
+        g.check(1, 10);
+        g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
+        g.a.mov(eax, g.var(RECT)).unwrap();
+        g.check(2, -30_i32 as u32);
+        g.scroll_ex([20, 10], N(0), 0);
+        g.check(3, 2);
+        g.scroll_ex([20, 10], N(0), SW_INVALIDATE);
+        g.check(4, 3);
+    });
+    assert_eq!(bits, 0b1_1111, "{bits:#07b}");
+}
+
 /// What waits to be painted, 50 to 100 across, isn't copied, and where it
 /// would go waits too.
 #[test]
@@ -343,9 +460,7 @@ fn what_waits_to_be_painted_is_not_copied() {
         for x in [60, 110] {
             g.call("SetPixel", &[Var(TOP_DC), N(x), N(50), N(RED as i32)]);
         }
-        for (i, v) in [50, 40, 100, 80].into_iter().enumerate() {
-            g.a.mov(g.var(RECT + 4 * i as u32), v).unwrap();
-        }
+        g.rect([50, 40, 100, 80]);
         g.call("InvalidateRect", &[Var(TOP), At(RECT), N(0)]);
         g.scroll(20);
         g.pixel(0, 80, 50, WHITE);
