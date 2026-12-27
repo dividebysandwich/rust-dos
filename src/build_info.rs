@@ -72,6 +72,15 @@ mod tests {
         if DIRTY.is_none() {
             return;
         }
+        // A repository made from a source archive has the archive's hash in
+        // the file, and its own archives keep it. On GitHub the test goes
+        // on: a hash committed to Rust-DOS's repository by mistake would
+        // give all its later archives that one commit.
+        let text = include_str!("source_commit.txt").trim();
+        let is_hash = matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit());
+        if is_hash && std::env::var_os("GITHUB_ACTIONS").is_none() {
+            return;
+        }
         let git = |args: &[&str]| {
             let dir = env!("CARGO_MANIFEST_DIR");
             std::process::Command::new("git")
@@ -111,6 +120,10 @@ mod tests {
             .unwrap();
         let content = &archive.stdout[(header + 1) * 512..];
         let line = content.split(|&b| b == b'\n').next().unwrap();
-        assert_eq!(String::from_utf8_lossy(line).trim(), head.trim());
+        assert_eq!(
+            String::from_utf8_lossy(line).trim(),
+            head.trim(),
+            "src/source_commit.txt has to hold $Format:%H$, with export-subst in .gitattributes"
+        );
     }
 }

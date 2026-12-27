@@ -109,7 +109,20 @@ as the distribution brings its users the new versions.
 `rust-dos --version` names the commit in a build from a release's source
 archive too: git writes it into `src/source_commit.txt` when it makes an
 archive, as GitHub's downloads and `git archive` do. In a tree copied some
-other way, put the commit's full hash into that file.
+other way, put the commit's full hash into that file. The build reads it
+only when git has no commit for the source itself. In a repository made for
+the package, `--version` names that repository's commit, so build from a
+copy without its `.git` to name Rust-DOS's.
+
+The file differs between a git branch, which has git's placeholder, and an
+archive. So where a Debian package's branch has a release merged in and its
+orig tarball is that release's archive, `dpkg-source` stops with
+`unexpected upstream changes`. This line in `debian/source/options` makes it
+skip the file, and the source package keeps the tarball's, with the commit:
+
+```
+extend-diff-ignore = "^src/source_commit\.txt$"
+```
 
 CI builds this only for a change to the manifests, the downloads, the
 Ultrasound's patches or its own workflow, so other changes can break it
