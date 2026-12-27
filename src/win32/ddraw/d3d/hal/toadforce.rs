@@ -2617,7 +2617,7 @@ fn words_of(
     let whole = match order {
         None => {
             let len = 4 + count * size;
-            let fits = count <= 0x1_0000 && 1 + len <= limit;
+            let fits = count <= 0x1_0000 && len < limit;
             if fits {
                 words.reserve(len);
                 words.extend([header(level1::DRAW, len), kind, fvf, count as u32]);
