@@ -110,8 +110,9 @@ struct Slot {
     channel: usize,
     mod_idx: usize,
     prout: i16,
+    /// rust-dos: its channel's feedback (`Channel::fb`).
+    fb: u8,
     eg_rout: u16,
-    eg_out: u16,
     eg_gen: u8,
     eg_ksl: u8,
     eg_tl_ksl: u16,
@@ -135,12 +136,9 @@ struct Slot {
     reg_rr: u8,
     reg_wf: u8,
     key: u8,
-    pg_reset: u32,
     pg_phase: u32,
     pg_inc: u32,
     pg_inc_vib: [u32; 8],
-    pg_phase_out: u16,
-    slot_num: usize,
 }
 
 impl Default for Slot {
@@ -149,8 +147,8 @@ impl Default for Slot {
             channel: 0,
             mod_idx: 72,
             prout: 0,
+            fb: 0,
             eg_rout: 0,
-            eg_out: 0,
             eg_gen: 0,
             eg_ksl: 0,
             eg_tl_ksl: 0,
@@ -171,13 +169,95 @@ impl Default for Slot {
             reg_rr: 0,
             reg_wf: 0,
             key: 0,
-            pg_reset: 0,
             pg_phase: 0,
             pg_inc: 0,
             pg_inc_vib: [0; 8],
-            pg_phase_out: 0,
-            slot_num: 0,
         }
+    }
+}
+
+/// rust-dos: what the slots need of the chip's clocks for a sample.
+#[derive(Clone, Copy)]
+struct SlotClock {
+    tremolo: u16,
+    vibpos: usize,
+    eg_state: u8,
+    eg_add: u8,
+    eg_timer_lo: u8,
+}
+
+impl Slot {
+    /// How far the envelope moves at this sample at the rate of state
+    /// `state`: 0 to 3, the shift of the C code's envelope generator.
+    #[inline(always)]
+    fn eg_shift(&self, state: u8, clock: SlotClock) -> u8 {
+        let i = (state & 3) as usize;
+        if self.eg_rate_nonzero_mask >> i & 1 == 0 {
+            return 0;
+        }
+        let (rate_hi, rate_lo) = (self.eg_rate_hi[i], self.eg_rate_lo[i]);
+        if rate_hi < 12 {
+            if clock.eg_state == 0 {
+                return 0;
+            }
+            return match rate_hi + clock.eg_add {
+                12 => 1,
+                13 => (rate_lo >> 1) & 1,
+                14 => rate_lo & 1,
+                _ => 0,
+            };
+        }
+        let step = EG_INCSTEP[(rate_lo & 3) as usize][(clock.eg_timer_lo & 3) as usize];
+        match (rate_hi & 3) + step {
+            0 => clock.eg_state,
+            shift => shift.min(3),
+        }
+    }
+
+    /// Move the envelope on by a sample. Returns whether the slot was
+    /// keyed on since the last one, which starts its phase from 0.
+    #[inline(always)]
+    fn step_envelope(&mut self, clock: SlotClock) -> bool {
+        let rout = self.eg_rout;
+        let off = rout & 0x1f8 == 0x1f8;
+        let mut reset = false;
+        match self.eg_gen {
+            ENV_RELEASE if self.key != 0 => {
+                reset = true;
+                if self.eg_rate_hi[0] == 0x0f {
+                    self.eg_rout = 0;
+                }
+                self.eg_gen = ENV_ATTACK;
+            }
+            ENV_ATTACK => {
+                if rout == 0 {
+                    self.eg_gen = ENV_DECAY;
+                } else if self.key != 0 && self.eg_rate_hi[0] != 0x0f {
+                    let shift = self.eg_shift(ENV_ATTACK, clock);
+                    if shift != 0 {
+                        self.eg_rout = (rout as i32 + (!(rout as i32) >> (4 - shift))) as u16 & 0x1ff;
+                    }
+                }
+            }
+            state => {
+                let sustains = state == ENV_DECAY && rout >> 4 == self.reg_sl as u16;
+                if off {
+                    self.eg_rout = 0x1ff;
+                } else if !sustains {
+                    let shift = self.eg_shift(state, clock);
+                    if shift != 0 {
+                        self.eg_rout = rout + (1 << (shift - 1));
+                    }
+                }
+                if sustains {
+                    self.eg_gen = ENV_SUSTAIN;
+                }
+            }
+        }
+        if self.key == 0 {
+            self.eg_gen = ENV_RELEASE;
+        }
+        reset
     }
 }
 
@@ -337,12 +417,10 @@ impl Chip {
     pub(crate) fn reset(&mut self, sample_rate: u32) {
         *self = Self::default();
 
-        for (slotnum, slot) in self.slots.iter_mut().enumerate() {
+        for slot in &mut self.slots {
             *slot = Slot {
                 eg_rout: 0x1ff,
-                eg_out: 0x1ff,
                 eg_gen: ENV_RELEASE,
-                slot_num: slotnum,
                 ..Slot::default()
             };
         }
@@ -712,9 +790,16 @@ impl Chip {
     /// rust-dos: the slots of `range`, in order, without the still ones.
     #[inline(always)]
     fn process_slots(&mut self, range: std::ops::Range<usize>) {
+        let clock = SlotClock {
+            tremolo: self.tremolo as u16,
+            vibpos: (self.vibpos & 7) as usize,
+            eg_state: self.eg_state,
+            eg_add: self.eg_add,
+            eg_timer_lo: self.eg_timer_lo,
+        };
         for slot in range {
             if self.still >> slot & 1 == 0 {
-                self.process_slot(slot);
+                self.process_slot(slot, clock);
             }
         }
     }
@@ -731,264 +816,88 @@ impl Chip {
         if s.pg_inc != 0 || s.reg_vib != 0 && s.pg_inc_vib != [0; 8] || s.prout != out {
             return false;
         }
-        let fb = self.channels[s.channel].fb;
-        let next_fb = if fb != 0 { out.wrapping_add(out) >> (0x09 - fb) } else { 0 };
+        let next_fb = if s.fb != 0 { out.wrapping_add(out) >> (0x09 - s.fb) } else { 0 };
         next_fb == self.outputs[i * 2 + 1]
             && (s.mod_idx == 72
                 || s.mod_idx == i * 2 + 1
                 || self.still >> (s.mod_idx / 2) & 1 != 0)
     }
 
-    fn process_slot(&mut self, slot: usize) {
-        self.slot_calc_fb(slot);
-
-        // Two fast paths skip the full envelope_calc + phase_generate work:
-        //
-        //   * Dead-slot path:     key off and eg_rout already at full attenuation.
-        //   * Sustain-rate-zero:  key on, in sustain phase, with the cached sustain
-        //                         rate equal to zero (the common "hold forever" case).
-        //
-        // Both still need slot_calc_fb above and slot_generate below so the
-        // waveform's sign bit can flip slot.out to -1 even at full attenuation
-        // (used as a modulator). Rhythm slots 13/16/17 are excluded so their
-        // rm_hh_bit*/rm_tc_bit* updates and rhythm-mode phase overrides keep
-        // running.
-        let slot_num = self.slots[slot].slot_num;
-        let is_rhythm = matches!(slot_num, 13 | 16 | 17);
-        if !is_rhythm {
-            let key = self.slots[slot].key;
-            let eg_rout = self.slots[slot].eg_rout;
-            let eg_gen = self.slots[slot].eg_gen;
-            let dead = key == 0 && eg_rout == 0x1ff;
-            let sustain_zero = key != 0
-                && eg_gen == ENV_SUSTAIN
-                && (self.slots[slot].eg_rate_nonzero_mask & (1 << ENV_SUSTAIN)) == 0;
-
-            if dead || sustain_zero {
-                // Mirror envelope_calc's tail: a key-off forces eg_gen back to
-                // RELEASE. Without this the next key-on can't tell that the
-                // slot is fully released and skips the attack-reset branch.
-                if dead {
-                    self.slots[slot].eg_gen = ENV_RELEASE;
-                }
-                // Mirror the eg_off clamp in envelope_calc so eg_rout is held
-                // at 0x1ff once any of bits 3..8 latch high (and we're not in
-                // attack, where the clamp is suppressed).
-                if self.slots[slot].eg_gen != ENV_ATTACK && (eg_rout & 0x1f8) == 0x1f8 {
-                    self.slots[slot].eg_rout = 0x1ff;
-                }
-                let trem = if self.slots[slot].trem_enabled {
-                    self.tremolo
-                } else {
-                    0
-                };
-                self.slots[slot].eg_out =
-                    self.slots[slot].eg_rout + self.slots[slot].eg_tl_ksl + u16::from(trem);
-                self.slots[slot].pg_reset = 0;
-
-                if self.slots[slot].reg_vib == 0 {
-                    let phase = (self.slots[slot].pg_phase >> 9) as u16;
-                    self.slots[slot].pg_phase_out = phase;
-                    self.slots[slot].pg_phase = self.slots[slot]
-                        .pg_phase
-                        .wrapping_add(self.slots[slot].pg_inc);
-                } else {
-                    // Vibrato is rare for held notes; fall through to the
-                    // standard phase generator.
-                    self.phase_generate(slot);
-                }
-
-                // On the dead path, eg_rout was 0x1ff so eg_out is also
-                // >= 0x1ff and the silent-regime shortcut applies. On the
-                // sustain-zero path, eg_rout sits wherever sustain landed,
-                // so the full path is needed.
-                if dead {
-                    self.slot_generate_silent(slot);
-                    if self.slot_still(slot) {
-                        self.still |= 1 << slot;
-                    }
-                } else {
-                    self.slot_generate(slot);
-                }
-                return;
-            }
-        }
-
-        self.envelope_calc(slot);
-        self.phase_generate(slot);
-        self.slot_generate(slot);
-    }
-
+    /// One sample of slot `slot`: its feedback, envelope, phase and
+    /// output, in the C code's order and to the bit. rust-dos: worked out
+    /// on one borrow of the slot, with an envelope that looks up a rate
+    /// only in a state that moves by it, and the rhythm slots' phases
+    /// (`rhythm_phase`) only in rhythm mode.
     #[inline(always)]
-    fn slot_calc_fb(&mut self, slot: usize) {
-        let channel = self.slots[slot].channel;
-        let fb = self.channels[channel].fb;
-        self.outputs[slot * 2 + 1] = if fb != 0 {
-            (self.slots[slot].prout.wrapping_add(self.outputs[slot * 2])) >> (0x09 - fb)
+    fn process_slot(&mut self, slot: usize, clock: SlotClock) {
+        let s = &mut self.slots[slot];
+        let last = self.outputs[slot * 2];
+        self.outputs[slot * 2 + 1] =
+            if s.fb != 0 { s.prout.wrapping_add(last) >> (0x09 - s.fb) } else { 0 };
+        s.prout = last;
+
+        // Keyed off and at full attenuation: the slot stays so until it is
+        // keyed on. Its output is only the waveform's sign bit, which may
+        // still modulate another slot.
+        let dead = s.key == 0 && s.eg_rout == 0x1ff;
+        let mut reset = false;
+        let eg_out = if dead {
+            s.eg_gen = ENV_RELEASE;
+            0x1ff
         } else {
-            0
-        };
-        self.slots[slot].prout = self.outputs[slot * 2];
-    }
-
-    fn envelope_calc(&mut self, slot: usize) {
-        let trem = if self.slots[slot].trem_enabled {
-            self.tremolo
-        } else {
-            0
+            let trem = if s.trem_enabled { clock.tremolo } else { 0 };
+            let eg_out = s.eg_rout + s.eg_tl_ksl + trem;
+            reset = s.step_envelope(clock);
+            eg_out
         };
 
-        self.slots[slot].eg_out =
-            self.slots[slot].eg_rout + self.slots[slot].eg_tl_ksl + trem as u16;
-
-        let mut reset = 0;
-        // Pick the rate cache slot. The key-on/release reset case reuses the
-        // attack rate (index 0), matching the original branch in the C code.
-        let rate_idx = if self.slots[slot].key != 0 && self.slots[slot].eg_gen == ENV_RELEASE {
-            reset = 1;
-            0
-        } else {
-            (self.slots[slot].eg_gen & 0x03) as usize
-        };
-        self.slots[slot].pg_reset = reset;
-
-        let rate_hi = self.slots[slot].eg_rate_hi[rate_idx];
-        let rate_lo = self.slots[slot].eg_rate_lo[rate_idx];
-        let nonzero = ((self.slots[slot].eg_rate_nonzero_mask >> rate_idx) & 1) != 0;
-
-        let eg_shift = rate_hi + self.eg_add;
-        let mut shift = 0;
-        if nonzero {
-            if rate_hi < 12 {
-                if self.eg_state != 0 {
-                    shift = match eg_shift {
-                        12 => 1,
-                        13 => (rate_lo >> 1) & 0x01,
-                        14 => rate_lo & 0x01,
-                        _ => 0,
-                    };
-                }
-            } else {
-                shift = (rate_hi & 0x03) + EG_INCSTEP[rate_lo as usize][self.eg_timer_lo as usize];
-                if (shift & 0x04) != 0 {
-                    shift = 0x03;
-                }
-                if shift == 0 {
-                    shift = self.eg_state;
-                }
-            }
+        let mut phase = (s.pg_phase >> 9) as u16;
+        if reset {
+            s.pg_phase = 0;
+        }
+        let inc = if s.reg_vib != 0 { s.pg_inc_vib[clock.vibpos] } else { s.pg_inc };
+        s.pg_phase = s.pg_phase.wrapping_add(inc);
+        let (wf, mod_idx) = (s.reg_wf, s.mod_idx);
+        let drum = self.rhy & 0x20 != 0 && matches!(slot, 13 | 16 | 17);
+        if drum {
+            phase = self.rhythm_phase(slot, phase);
         }
 
-        let mut eg_rout = self.slots[slot].eg_rout;
-        let mut eg_inc: i32 = 0;
-        let eg_off = (self.slots[slot].eg_rout & 0x1f8) == 0x1f8;
-
-        if reset != 0 && rate_hi == 0x0f {
-            eg_rout = 0;
-        }
-        if self.slots[slot].eg_gen != ENV_ATTACK && reset == 0 && eg_off {
-            eg_rout = 0x1ff;
-        }
-
-        match self.slots[slot].eg_gen {
-            ENV_ATTACK => {
-                if self.slots[slot].eg_rout == 0 {
-                    self.slots[slot].eg_gen = ENV_DECAY;
-                } else if self.slots[slot].key != 0 && shift > 0 && rate_hi != 0x0f {
-                    eg_inc = (!(self.slots[slot].eg_rout as i32)) >> (4 - shift);
-                }
-            }
-            ENV_DECAY => {
-                if (self.slots[slot].eg_rout >> 4) == self.slots[slot].reg_sl as u16 {
-                    self.slots[slot].eg_gen = ENV_SUSTAIN;
-                } else if !eg_off && reset == 0 && shift > 0 {
-                    eg_inc = 1 << (shift - 1);
-                }
-            }
-            ENV_SUSTAIN | ENV_RELEASE if !eg_off && reset == 0 && shift > 0 => {
-                eg_inc = 1 << (shift - 1);
-            }
-            _ => {}
-        }
-
-        self.slots[slot].eg_rout = ((eg_rout as i32 + eg_inc) & 0x1ff) as u16;
-        if reset != 0 {
-            self.slots[slot].eg_gen = ENV_ATTACK;
-        }
-        if self.slots[slot].key == 0 {
-            self.slots[slot].eg_gen = ENV_RELEASE;
+        let phase = phase.wrapping_add(self.outputs[mod_idx] as u16);
+        self.outputs[slot * 2] = envelope_calc_sin(wf, phase, eg_out);
+        if dead && inc == 0 && !drum && self.slot_still(slot) {
+            self.still |= 1 << slot;
         }
     }
 
-    fn phase_generate(&mut self, slot: usize) {
-        let phase_delta = if self.slots[slot].reg_vib != 0 {
-            self.slots[slot].pg_inc_vib[self.vibpos as usize]
-        } else {
-            self.slots[slot].pg_inc
-        };
-
-        let phase = (self.slots[slot].pg_phase >> 9) as u16;
-        if self.slots[slot].pg_reset != 0 {
-            self.slots[slot].pg_phase = 0;
-        }
-        self.slots[slot].pg_phase = self.slots[slot].pg_phase.wrapping_add(phase_delta);
-
-        let rhy_enabled = (self.rhy & 0x20) != 0;
-        self.slots[slot].pg_phase_out = phase;
-        match self.slots[slot].slot_num {
+    /// The phase that the hi-hat (13), the snare drum (16) and the cymbal
+    /// (17) play in rhythm mode, for theirs, `phase`.
+    fn rhythm_phase(&mut self, slot: usize, phase: u16) -> u16 {
+        match slot {
             13 => {
                 self.rm_hh_bit2 = ((phase >> 2) & 1) as u8;
                 self.rm_hh_bit3 = ((phase >> 3) & 1) as u8;
                 self.rm_hh_bit7 = ((phase >> 7) & 1) as u8;
                 self.rm_hh_bit8 = ((phase >> 8) & 1) as u8;
-                if rhy_enabled {
-                    let rm_xor = (self.rm_hh_bit2 ^ self.rm_hh_bit7)
-                        | (self.rm_hh_bit3 ^ self.rm_tc_bit5)
-                        | (self.rm_tc_bit3 ^ self.rm_tc_bit5);
-                    self.slots[slot].pg_phase_out = (rm_xor as u16) << 9;
-                    if (rm_xor ^ self.noise_hh) != 0 {
-                        self.slots[slot].pg_phase_out |= 0xd0;
-                    } else {
-                        self.slots[slot].pg_phase_out |= 0x34;
-                    }
-                }
             }
             16 => {
-                if rhy_enabled {
-                    self.slots[slot].pg_phase_out = ((self.rm_hh_bit8 as u16) << 9)
-                        | (((self.rm_hh_bit8 ^ self.noise_sd) as u16) << 8);
-                }
+                return ((self.rm_hh_bit8 as u16) << 9)
+                    | (((self.rm_hh_bit8 ^ self.noise_sd) as u16) << 8);
             }
-            17 if rhy_enabled => {
+            _ => {
                 self.rm_tc_bit3 = ((phase >> 3) & 1) as u8;
                 self.rm_tc_bit5 = ((phase >> 5) & 1) as u8;
-                let rm_xor = (self.rm_hh_bit2 ^ self.rm_hh_bit7)
-                    | (self.rm_hh_bit3 ^ self.rm_tc_bit5)
-                    | (self.rm_tc_bit3 ^ self.rm_tc_bit5);
-                self.slots[slot].pg_phase_out = ((rm_xor as u16) << 9) | 0x80;
             }
-            _ => {}
         }
-    }
-
-    fn slot_generate(&mut self, slot: usize) {
-        let mod_value = self.outputs[self.slots[slot].mod_idx];
-        let phase = (self.slots[slot].pg_phase_out as i32 + mod_value as i32) as u16;
-        self.outputs[slot * 2] =
-            envelope_calc_sin(self.slots[slot].reg_wf, phase, self.slots[slot].eg_out);
-    }
-
-    /// Silent-regime variant of slot_generate. When the caller has proven
-    /// eg_out >= 0x180, the post-clamp exprom lookup in envelope_calc_exp
-    /// is shifted right by at least 12 bits. The exprom max value is
-    /// 0xff4, so the result is always 0 and the final output reduces to
-    /// just the sign bit of the WF_ROM entry. Verified bit-exact across
-    /// all 8 waveforms and all phases against the full path.
-    fn slot_generate_silent(&mut self, slot: usize) {
-        let mod_value = self.outputs[self.slots[slot].mod_idx];
-        let phase = (self.slots[slot].pg_phase_out as i32 + mod_value as i32) as u16;
-        let idx = (((self.slots[slot].reg_wf & 0x07) as usize) << 10) | ((phase & 0x3ff) as usize);
-        self.outputs[slot * 2] = (WF_ROM[idx] as i16) >> 15;
+        let rm_xor = (self.rm_hh_bit2 ^ self.rm_hh_bit7)
+            | (self.rm_hh_bit3 ^ self.rm_tc_bit5)
+            | (self.rm_tc_bit3 ^ self.rm_tc_bit5);
+        let low = match slot {
+            17 => 0x80,
+            _ if rm_xor ^ self.noise_hh != 0 => 0xd0,
+            _ => 0x34,
+        };
+        (rm_xor as u16) << 9 | low
     }
 
     fn mix(&self, right: bool) -> [i32; 2] {
@@ -1312,6 +1221,9 @@ impl Chip {
     fn channel_write_c0(&mut self, channel: usize, data: u8) {
         self.channels[channel].fb = (data & 0x0e) >> 1;
         self.channels[channel].con = data & 0x01;
+        for slot in self.channels[channel].slotz {
+            self.slots[slot].fb = self.channels[channel].fb;
+        }
         self.channel_update_alg(channel);
 
         if self.newm != 0 {
