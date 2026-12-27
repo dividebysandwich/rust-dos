@@ -382,6 +382,31 @@ fn another_size_keeps_milliseconds() {
     assert_eq!(step, 1, "{log}");
 }
 
+/// The size of Bad Mojo's BADMOJO.EXE (the CD of 1996), which the game fix
+/// `bad-mojo-win31-ticks` matches.
+const BAD_MOJO_SIZE: usize = 511_760;
+
+/// Bad Mojo's films end only when the game's timer of 50 ms and
+/// QuickTime's of 35 ms come at once, which Windows 3.1's ticks bring
+/// about and a timer at its own period may never.
+#[test]
+fn bad_mojo_gets_windows_3_1_s_ticks() {
+    let mut file = program_named("BADMOJO", &step_of(GET_TICK_COUNT), CODE);
+    assert!(file.len() <= BAD_MOJO_SIZE);
+    file.resize(BAD_MOJO_SIZE, 0);
+    let run = |test, fixes| {
+        run_command(test, file.clone(), "BADMOJO.EXE", "", |cpu, base| {
+            cpu.bus.game_fixes = fixes;
+            fs::write(base.join("BADMOJO.EXE"), &file).unwrap();
+        })
+    };
+    let (step, log) = run("ticks_bad_mojo", true);
+    assert!(is_tick(step), "{step}\n{log}");
+    assert!(log.contains("[game fix] bad-mojo-win31-ticks"), "{log}");
+    let (step, log) = run("ticks_bad_mojo_off", false);
+    assert_eq!(step, 1, "{log}");
+}
+
 /// The size of NFL Football's NFL.EXE (the two-floppy release of 1994),
 /// which the game fix `nfl-football-win31-ticks` matches.
 const NFL_SIZE: usize = 295_040;

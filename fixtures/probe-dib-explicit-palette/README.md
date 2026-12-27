@@ -90,7 +90,7 @@ reaches (`results-blits-win98se-86box.txt`, at 8 and at 16 bits):
   the pixels drawn with it on Windows 98 SE, and none on rust-dos.
 - With a palette selected in an 8-bit window, Windows 98 SE looks for a
   section's color only among that palette's colors. rust-dos also takes
-  the 20 static colors.
+  the 20 static colors, but not for a palette in the background.
 - A color on a monochrome bitmap: Windows 98 SE makes green white at 16
   bits, and dithers some colors at 8 bits. rust-dos goes by the sum of the
   three channels. At 8 bits an explicit entry there is the system

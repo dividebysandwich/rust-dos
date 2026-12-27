@@ -496,12 +496,7 @@ impl ToadForceGl {
             };
             let mut got = scale;
             while got > 1 {
-                // Errors of before aren't this one's.
-                for _ in 0..8 {
-                    if gl.get_error() == glow::NO_ERROR {
-                        break;
-                    }
-                }
+                readback::drop_errors(&gl);
                 make(got);
                 if gl.get_error() == glow::NO_ERROR {
                     break;

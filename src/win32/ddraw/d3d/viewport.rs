@@ -81,6 +81,85 @@ pub fn view_map(cpu: &mut Cpu, id: u32) -> Option<ViewMap> {
     })
 }
 
+/// The device that the viewport `id` was added to last, or 0.
+pub fn device(cpu: &mut Cpu, id: u32) -> u32 {
+    get(cpu, id).map_or(0, |v| v.device)
+}
+
+/// Whether the viewport `id` is on the device `device`.
+pub fn is_on(cpu: &mut Cpu, id: u32, device: u32) -> bool {
+    get(cpu, id).is_some_and(|v| v.device == device)
+}
+
+/// A new viewport on the device `device`, for Retained Mode. Its id.
+pub fn add_to(cpu: &mut Cpu, device: u32) -> u32 {
+    let owner = super::super::state(cpu).object(device).map_or(0, |o| o.owner);
+    let made = super::D3dObject {
+        viewport: Some(Viewport {
+            version: 1,
+            device,
+            ..Viewport::default()
+        }),
+        ..super::D3dObject::default()
+    };
+    let object = super::super::Object {
+        owner,
+        d3d: Some(made),
+        ..super::super::Object::default()
+    };
+    let id = super::super::add_object(cpu, object);
+    let iface = super::super::iface(cpu, id, super::super::V_VIEWPORT1);
+    super::super::add_ref(cpu, iface);
+    if let Some(d) = super::device::get(cpu, device) {
+        d.viewports.push((id, iface));
+    }
+    id
+}
+
+/// Give the viewport `id` the part `area` of its target, whose longer side
+/// goes from -1 to 1, and the other from -`most` to `most`. These are the
+/// numbers Windows 98 SE gives Retained Mode's
+/// (fixtures/probe-d3drm-user).
+pub fn set_area(cpu: &mut Cpu, id: u32, area: [u32; 4], most: [f32; 2]) {
+    let [x, y, width, height] = area;
+    let half = (width.max(height) as f32 / 2.0).to_bits();
+    let [most_x, most_y] = most.map(f32::to_bits);
+    if let Some(v) = get(cpu, id) {
+        let (one, zero) = (1.0f32.to_bits(), 0.0f32.to_bits());
+        v.data = [x, y, width, height, half, half, most_x, most_y, zero, one];
+        v.v2 = false;
+        v.set = true;
+    }
+}
+
+/// Take the viewport `id` from the device `device`, which gives its
+/// references up. The viewport can be on another device too.
+pub fn take_from_device(cpu: &mut Cpu, id: u32, device: u32) {
+    if let Some(v) = get(cpu, id)
+        && v.device == device
+    {
+        v.device = 0;
+    }
+    let Some(d) = super::device::get(cpu, device) else {
+        return;
+    };
+    let current = std::mem::take(&mut d.current);
+    let current = match current.0 == id {
+        true => current.1,
+        false => {
+            d.current = current;
+            0
+        }
+    };
+    let on = d.viewports.iter().position(|v| v.0 == id);
+    let held = on.map_or(0, |i| d.viewports.remove(i).1);
+    for held in [current, held] {
+        if held != 0 {
+            super::super::release(cpu, held);
+        }
+    }
+}
+
 /// The viewport `id` goes: it lets go of its lights.
 pub fn destroyed(cpu: &mut Cpu, _id: u32, v: Viewport) {
     for (light, iface) in v.lights {

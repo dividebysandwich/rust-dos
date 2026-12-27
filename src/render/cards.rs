@@ -14,9 +14,9 @@
 //!   renderer composes as the card's video processor does. The card does
 //!   its 2D operations with the renderer too, and with
 //!   `voodoo_readback=gpu` reads of its buffers get the renderer's
-//!   pictures of them (`voodoo::gpu`), on desktop OpenGL: OpenGL ES 3
-//!   can't read the card's buffers back in their formats, so there the
-//!   card keeps its 2D operations and reads.
+//!   pictures of them (`voodoo::gpu`). On OpenGL ES, a driver that
+//!   doesn't give back what was drawn (`VoodooGl::read_problem`) leaves
+//!   both to the card.
 //! - The ToadForce (`toadforce::gl`): the renderer draws the card's
 //!   triangles, and the picture can be shown from its own copy of the
 //!   surface on the screen.
@@ -31,7 +31,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::Renderer;
-use super::host::{ToadForcePicture, VoodooRun, toadforce_on_gl, voodoo_on_gl};
+use super::host::{
+    Card, ToadForcePicture, VoodooRun, draws_in_software, toadforce_on_gl, voodoo_on_gl,
+};
 use crate::bus::Bus;
 use crate::setup_guard::{self, SetupGuard};
 use crate::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
@@ -57,17 +59,14 @@ pub struct CardsGl {
     voodoo: Rc<RefCell<Option<VoodooGl>>>,
     /// Why OpenGL can't draw the 3dfx card, once it couldn't.
     voodoo_failed: Option<String>,
-    /// Whether the log said why OpenGL doesn't draw the 3dfx card.
-    voodoo_said: bool,
-    /// Whether the log said why a Banshee's 2D operations stay on the CPU.
-    gpu_2d_said: bool,
+    /// What the log said last of a 3dfx card's work that stays on the CPU
+    /// beside OpenGL: a Banshee's 2D operations, or all of it.
+    cpu_work_said: Option<String>,
     /// The mark that the 3dfx card's renderer is being set up, kept to
     /// the frame after.
     voodoo_guard: Option<SetupGuard>,
     /// The ToadForce's renderer, made the first time a card asks for one.
     toadforce: HostSlot,
-    /// Whether the log said why OpenGL doesn't draw the ToadForce.
-    toadforce_said: bool,
     /// The mark that the ToadForce's renderer is being set up, kept to
     /// the frame after.
     toadforce_guard: Option<SetupGuard>,
@@ -89,20 +88,11 @@ impl CardsGl {
             texture_barrier,
             voodoo: Rc::new(RefCell::new(None)),
             voodoo_failed: None,
-            voodoo_said: false,
-            gpu_2d_said: false,
+            cpu_work_said: None,
             voodoo_guard: None,
             toadforce: HostSlot::default(),
-            toadforce_said: false,
             toadforce_guard: None,
         }
-    }
-
-    /// Whether the card's 2D operations and reads can go to the GPU
-    /// here: OpenGL ES 3 reads none of the card's buffers back in their
-    /// formats.
-    fn gpu_link_here(&self) -> bool {
-        self.glsl != Glsl::Es300
     }
 
     fn drop_voodoo(&mut self) {
@@ -141,6 +131,9 @@ impl CardsGl {
         };
         if !want || self.voodoo_failed.is_some() {
             card.set_mirror(false);
+            if let Some(problem) = self.voodoo_failed.as_deref().filter(|_| want) {
+                draws_in_software(bus, Card::Voodoo, renderer, problem, true);
+            }
             self.drop_voodoo();
             return VoodooRun::default();
         }
@@ -172,6 +165,13 @@ impl CardsGl {
             match made {
                 Ok(mut voodoo) => {
                     voodoo.set_texture_barrier(self.texture_barrier);
+                    if let Some(took) = voodoo.reads_tried() {
+                        let took = took.as_millis();
+                        bus.log_string(&format!(
+                            "[3DFX] OpenGL ES: tried in {took} ms whether it gives back what \
+                             it drew"
+                        ));
+                    }
                     *self.voodoo.borrow_mut() = Some(voodoo);
                 }
                 Err(e) => return self.voodoo_fails(bus, renderer, e),
@@ -185,21 +185,33 @@ impl CardsGl {
         if let Some(problem) = problem {
             return self.voodoo_fails(bus, renderer, problem);
         }
-        let gpu_link = self.gpu_link_here();
-        // Without the 2D operations' program, or on OpenGL ES, a Banshee
-        // does them in software, which the log says the first time it
-        // draws.
-        if recording.scanout.is_some() && !self.gpu_2d_said {
-            let problem = if gpu_link {
+        // Where the renderer can't give back what it drew, the card draws
+        // all of it too, and does its 2D operations itself.
+        let read_problem = {
+            let voodoo = self.voodoo.borrow();
+            voodoo
+                .as_ref()
+                .and_then(|v| v.read_problem())
+                .map(str::to_string)
+        };
+        // The log says that, or why a Banshee's 2D operations stay in
+        // software for want of their program: once, and again when another
+        // renderer (a new `voodoo_msaa`) has another problem.
+        let line = match &read_problem {
+            Some(problem) => Some(format!(
+                "[3DFX] The CPU draws everything too, as OpenGL's pixels can't be read \
+                 back: {problem}"
+            )),
+            None if recording.scanout.is_some() => {
                 let voodoo = self.voodoo.borrow();
-                voodoo.as_ref().and_then(|v| v.gpu_2d_problem()).map(str::to_string)
-            } else {
-                Some("OpenGL ES can't read the card's buffers back".to_string())
-            };
-            if let Some(problem) = problem {
-                bus.log_string(&format!("[3DFX] 2D operations stay on the CPU: {problem}"));
-                self.gpu_2d_said = true;
+                let problem = voodoo.as_ref().and_then(|v| v.gpu_2d_problem());
+                problem.map(|p| format!("[3DFX] 2D operations stay on the CPU: {p}"))
             }
+            None => None,
+        };
+        if let Some(line) = line.filter(|line| self.cpu_work_said.as_ref() != Some(line)) {
+            bus.log_string(&line);
+            self.cpu_work_said = Some(line);
         }
         changed |= self.voodoo.borrow_mut().as_mut().is_some_and(|voodoo| {
             voodoo.set_dither(settings.dither);
@@ -212,12 +224,13 @@ impl CardsGl {
         // until `set_mirror(false)` or `unlink` takes the link away, and
         // reads of the buffers get the renderer's pictures of them where
         // the settings ask for it.
-        if gpu_link && !card.gpu_linked() {
+        if read_problem.is_none() && !card.gpu_linked() {
             card.set_gpu_link(Some(Box::new(SharedGl {
                 gl: self.gl.clone(),
                 renderer: self.voodoo.clone(),
             })));
         }
+        card.set_gpu_link_problem(read_problem);
         card.set_gpu_reads(settings.gpu_reads && card.gpu_linked());
         VoodooRun { shown, changed }
     }
@@ -230,13 +243,7 @@ impl CardsGl {
             card.set_mirror(false);
         }
         self.drop_voodoo();
-        if !std::mem::replace(&mut self.voodoo_said, true) {
-            bus.log_string(&format!(
-                "[3DFX] renderer={}: {}; the software renderer draws",
-                renderer.name(),
-                problem
-            ));
-        }
+        draws_in_software(bus, Card::Voodoo, renderer, &problem, true);
         self.voodoo_failed = Some(problem);
         VoodooRun { shown: false, changed: true }
     }
@@ -267,6 +274,10 @@ impl CardsGl {
                 bus.log_string(&note);
             }
             let hosted = bus.toadforce_hosted() && self.toadforce.linked();
+            // The renderer is there, but gave up in a draw.
+            if let Some(problem) = self.toadforce.problem().filter(|_| hosted) {
+                draws_in_software(bus, Card::ToadForce, renderer, problem, true);
+            }
             if hosted && self.toadforce.scale().0 == scale {
                 return false;
             }
@@ -281,7 +292,6 @@ impl CardsGl {
                 match setup_guard::begin(dir, SETUP_MARK, &self.setup_key, force) {
                     setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
                     setup_guard::Begin::Crashed => {
-                        bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
                         self.toadforce.refuse(SETUP_CRASHED.to_string());
                     }
                 }
@@ -309,13 +319,8 @@ impl CardsGl {
         } else {
             None
         };
-        // `auto` settles for the software renderer without a word.
-        if let Some(problem) = problem.filter(|_| renderer == Renderer::OpenGl)
-            && !std::mem::replace(&mut self.toadforce_said, true)
-        {
-            bus.log_string(&format!(
-                "[TOADFORCE] renderer=opengl: {problem}; the software renderer draws"
-            ));
+        if let Some(problem) = problem {
+            draws_in_software(bus, Card::ToadForce, renderer, &problem, true);
         }
         // A link to a renderer that doesn't draw, or to a context that is
         // gone, goes.

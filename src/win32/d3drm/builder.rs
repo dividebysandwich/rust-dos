@@ -5,6 +5,8 @@
 //! its points, normals and faces apart; CreateMesh makes groups of them.
 //! See fixtures/probe-d3drm-builder.
 
+pub(super) mod face;
+
 use std::collections::{HashMap, HashSet};
 
 use super::material::Material;
@@ -168,6 +170,15 @@ impl Builder {
         }
     }
 
+    /// The normal of a face that is in no mesh builder: that of its first
+    /// three corners, whatever comes after them (faces-win98se.txt, "rest").
+    fn across_first(&self, face: &Face) -> Vector {
+        match face.corners.len() {
+            0..3 => [0.0; 3],
+            _ => self.turn(face, 1),
+        }
+    }
+
     /// The normal at a corner, which goes by the two beside it.
     fn turn(&self, face: &Face, i: usize) -> Vector {
         let n = face.corners.len();
@@ -328,9 +339,15 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::new_builder(cpu, root) else {
         return Some(E_OUTOFMEMORY);
     };
-    scene::state(cpu, |s| s.builders.insert(base, Builder::default()));
     // Each root gives its own version of the interface.
     let version = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| table);
+    let builder = Builder {
+        // Only the third one's has perspective correction
+        // (faces-win98se.txt).
+        perspective: u32::from(version == 2),
+        ..Builder::default()
+    };
+    scene::state(cpu, |s| s.builders.insert(base, builder));
     com::write_out(cpu, args[1], base + version as u32 * com::HEADER);
     Some(0)
 }
@@ -811,7 +828,7 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     if out != 0 {
-        // The array of the new faces needs faces that are objects.
+        // The array of the new faces isn't written yet.
         let what = "MeshBuilder_AddFaces with an array of the faces";
         return crate::win32::not_written(cpu, super::DLL.name, what, com::E_NOTIMPL);
     }
@@ -1091,6 +1108,7 @@ pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         std::mem::replace(b, new)
     })?;
+    face::leave(cpu, base, &old);
     for held in old.held() {
         visual::drop_ref(cpu, held);
     }
