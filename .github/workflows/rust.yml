@@ -1262,6 +1262,11 @@ jobs:
             container: ubuntu:22.04
             lib: librust_dos_libretro.so
             core: rust_dos_libretro.so
+          - label: linux-aarch64-compat
+            os: ubuntu-24.04-arm
+            container: ubuntu:22.04
+            lib: librust_dos_libretro.so
+            core: rust_dos_libretro.so
           - label: windows-x86_64
             os: windows-latest
             lib: rust_dos_libretro.dll

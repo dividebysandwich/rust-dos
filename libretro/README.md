@@ -17,6 +17,13 @@ copy:
   the frontend's cores folder (in RetroArch, *Settings → Directory → Cores*);
 * `rust_dos_libretro.info` into its info folder (*Core Info*).
 
+On Linux with a glibc from 2.35 to 2.38, such as Ubuntu 22.04, which some
+ARM handhelds run, take the zip whose name ends in `-compat`. The others
+don't load there, and RetroArch's log says
+``version `GLIBC_2.39' not found``. With a glibc older than 2.35, the
+`-compat` one doesn't load either. The zips for Linux need a 64-bit
+RetroArch.
+
 On a Linux distribution with musl instead of glibc (Alpine, postmarketOS),
 take the zip whose name ends in `-musl`: a RetroArch built for musl can't
 load the others.
@@ -305,25 +312,24 @@ leaves out a line with one of the names, and prints a warning.
 
 ## The 3dfx Voodoo with OpenGL
 
-With the core option **3dfx Voodoo** on and **3D renderer** set to Auto
-(the default) or OpenGL, the frontend's OpenGL draws the card's picture, as
-the program's window does: at **3dfx OpenGL scale** times its resolution
+With the core option **3dfx Voodoo** on and **3D renderer** set to Auto (the
+default) or OpenGL, the frontend's OpenGL draws the card's picture, as the
+program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
 OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
 is loaded; without such a driver, or with **3D renderer** set to Software,
-the software renderer draws the card. With OpenGL ES, antialiasing takes the
-pixels' resolved colours where a draw blends, as on a desktop driver without
-`GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
-`svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
-aside: the renderer composes its whole desktop, with the video overlay and
-the hardware cursor, and does the card's 2D operations on the GPU, as in
-the program's window. With OpenGL ES, the 2D operations, and the reads of
-any 3dfx card's buffers, stay on the CPU, as ES can't read the buffers
-back. Save states and the settings window work as with the software
-renderer; while the settings window or the performance overlay is open, the
-card's picture is the software one.
+the software renderer draws the card. A message says so where **3D
+renderer** is OpenGL and there is no such driver. With OpenGL ES,
+antialiasing takes the pixels' resolved colours where a draw blends, as on a
+desktop driver without `GL_ARB_sample_shading`. A Voodoo3 or Banshee
+(`machine=svga_voodoo3` or `svga_banshee`) is drawn the same way, the core
+option **3dfx Voodoo** aside: the renderer composes its whole desktop, with
+the video overlay and the hardware cursor, and does the card's 2D operations
+on the GPU, as in the program's window. Save states and the settings window
+work as with the software renderer; while the settings window or the
+performance overlay is open, the card's picture is the software one.
 
 ## The ToadForce with OpenGL
 
@@ -333,13 +339,13 @@ ToadForce's triangles, as the program's window does, unless `renderer` is
 needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2 or
 OpenGL ES 3.0, as RetroArch has on Android; the core asks for it when
 content with a ToadForce is loaded. Without it the card draws on the
-processor, which a 3D game at a high resolution doesn't keep up with. A
-16- or 32-bit picture is shown from the GPU's copy when that has all of
-it, and is read back into the card's memory while the settings window, the
-performance overlay, the action wheel or a monochrome monitor needs it.
-Other pictures, save states and the program's own reads of card memory are
-read back too, as is everything the GPU has before the frontend takes its
-OpenGL context away.
+processor, which a 3D game at a high resolution doesn't keep up with, and a
+message says so where **3D renderer** is OpenGL. A 16- or 32-bit picture is
+shown from the GPU's copy when that has all of it, and is read back into the
+card's memory while the settings window, the performance overlay, the action
+wheel or a monochrome monitor needs it. Other pictures, save states and the
+program's own reads of card memory are read back too, as is everything the
+GPU has before the frontend takes its OpenGL context away.
 
 The core options **ToadForce memory**, **ToadForce OpenGL scale**,
 **ToadForce gamma** and **ToadForce identity** (*Advanced*) set
@@ -363,6 +369,19 @@ no program runs.
 * **Mouse**: RetroArch's mouse is the DOS mouse (*Mouse speed* scales it).
   With *Right stick moves the mouse*, the gamepad's right stick moves it and
   R2 and L2 are its buttons.
+* **Direct touch** (off by default): tap to left-click instead of using
+  the frontend's relative mouse. Put a second finger down within 100 ms
+  to right-click at the first finger's position. The right button stays
+  down until both fingers lift. Otherwise a long press holds the left
+  button. Moving a finger does not drag. A second tap close to the first
+  and within 300 ms of it clicks in the same place, for a double-click.
+  While Direct touch is on, *Right stick moves the mouse* does nothing.
+  Choose *On, hide pointer* to hide the pointer the core draws, not a
+  game's own pointer. It is for programs that ask the mouse driver or the
+  built-in Windows where the pointer is. Leave it off for a system started
+  from a disk image, such as Windows 98, and for games that steer by the
+  mouse's motion: they only see how far the mouse moved, so their pointer
+  doesn't land under the finger.
 * **Gamepads**: ports 1 and 2 are the game port's joysticks (*Gamepad (game
   port joystick)*): the sticks, the D-pad and four buttons. As *Gamepad as
   keyboard*, a gamepad presses keys instead: the D-pad and the left stick

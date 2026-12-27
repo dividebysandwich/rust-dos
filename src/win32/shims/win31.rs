@@ -102,6 +102,9 @@
 //! (`idle::win31_tick_count`), and its timeGetTime 4390 ms ahead of
 //! them, moving on every millisecond, as on the probe's machine
 //! (`idle::win31_mm_tick_count`).
+//! Its timeSetEvent timers first come as a millisecond starts, as after
+//! timeBeginPeriod(1) there (`winmm::timer::first_due`,
+//! fixtures/probe-timer-phase).
 //!
 //! The times the task gets with its messages follow the same clock, so
 //! that none runs ahead of the GetTickCount it reads, which a program

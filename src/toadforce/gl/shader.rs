@@ -661,6 +661,9 @@ pub struct Caps {
     /// It draws into a colour and a depth buffer of two sizes. OpenGL ES
     /// allows them, and a driver may refuse them all the same.
     pub mixed: bool,
+    /// A whole depth buffer takes the depth and the stencil uploaded to it
+    /// (`ToadForceGl::check_depths`). Without it both are drawn.
+    pub uploads: bool,
     /// It writes and copies a part of a depth buffer, and copies one into
     /// a larger one (`ToadForceGl::check_depths`).
     pub parts: bool,
@@ -676,6 +679,7 @@ impl Caps {
         clamp: true,
         border: true,
         mixed: true,
+        uploads: true,
         parts: true,
         copies: true,
     };
@@ -1155,8 +1159,8 @@ uniform ivec4 u_tb{stage};"
             }
             // A colour that goes to a 5-6-5 target as it is, without a
             // blend, is rounded here to the nearest the target holds
-            // (`span::pack`), so it doesn't hang on how the host
-            // rounds. The host rounds what it blends.
+            // (`span::pack`). What the host blends keeps the 8 bits a
+            // channel of its copy until it is read back.
             Step::Write { .. } => body.push_str(
                 "    if (u_pack != 0) {
         ivec2 five = (cur.rb * 31 + 127) / 255;
@@ -1417,6 +1421,7 @@ mod tests {
             clamp,
             border: false,
             mixed: true,
+            uploads: true,
             parts: true,
             copies: true,
         };

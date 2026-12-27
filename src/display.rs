@@ -22,7 +22,7 @@ use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
-use rust_dos::render::host::{ToadForcePicture, voodoo_on_gl};
+use rust_dos::render::host::{Card, ToadForcePicture, no_opengl};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;
@@ -106,19 +106,13 @@ pub struct Display<'a> {
     /// (`show_toadforce`), `shown` isn't compared, and it isn't kept up.
     /// The next frame without it is drawn whole.
     shown_stale: bool,
-    /// Why SDL's renderer, which has no OpenGL, doesn't draw the 3dfx
-    /// card although the settings ask for it, once said; and whether the
-    /// last picture shown was the card's OpenGL drew, which the texture
-    /// of `shown` isn't.
-    voodoo_said: bool,
+    /// Whether the last picture shown was the one OpenGL drew for the 3dfx
+    /// card, which the texture of `shown` isn't.
     voodoo_shown: bool,
     /// The ToadForce's picture the host renderer shows from its own
     /// copy at the next `present` (`show_toadforce`), with the card's
     /// gamma ramp.
     toadforce_picture: Option<ToadForcePicture>,
-    /// Why SDL's renderer doesn't draw the ToadForce with OpenGL, once
-    /// said.
-    toadforce_said: bool,
     /// The layer over the picture last shown (a manual's page), by its
     /// generation.
     layer_shown: Option<u64>,
@@ -249,10 +243,8 @@ impl<'a> Display<'a> {
             shown_stale: false,
             shown_cursor: Vec::new(),
             redraw: true,
-            voodoo_said: false,
             voodoo_shown: false,
             toadforce_picture: None,
-            toadforce_said: false,
             layer_shown: None,
             refresh_hz: None,
             #[cfg(feature = "vr")]
@@ -446,15 +438,7 @@ impl<'a> Display<'a> {
                 run.shown
             }
             Output::Sdl { .. } => {
-                if voodoo_on_gl(renderer)
-                    && bus.voodoo.is_some()
-                    && !std::mem::replace(&mut self.voodoo_said, true)
-                {
-                    bus.log_string(&format!(
-                        "[3DFX] renderer={}: there is no OpenGL 3 here; the software renderer draws",
-                        renderer.name()
-                    ));
-                }
+                no_opengl(bus, Card::Voodoo, renderer);
                 false
             }
         }
@@ -473,17 +457,7 @@ impl<'a> Display<'a> {
                 let dir = rust_dos::config::user_dir();
                 self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
-            Output::Sdl { .. } => {
-                // `auto` settles for the software renderer without a word.
-                if bus.toadforce()
-                    && renderer == Renderer3d::OpenGl
-                    && !std::mem::replace(&mut self.toadforce_said, true)
-                {
-                    bus.log_string(
-                        "[TOADFORCE] renderer=opengl: there is no OpenGL 3 here; the software renderer draws",
-                    );
-                }
-            }
+            Output::Sdl { .. } => no_opengl(bus, Card::ToadForce, renderer),
         }
     }
 

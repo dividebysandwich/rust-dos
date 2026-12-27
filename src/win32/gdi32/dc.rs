@@ -1275,6 +1275,9 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(statics[index as usize]);
         }
         let map = super::palette::DeviceMap::new(cpu, dc.attrs.palette);
+        if let Some(color) = map.own_color(args[1]) {
+            return Some(color);
+        }
         let index = super::draw::device_value(&map, args[1]);
         return Some(super::palette::system_colors(cpu)[index as usize & 0xFF]);
     }
