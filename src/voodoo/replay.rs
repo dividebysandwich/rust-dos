@@ -826,8 +826,15 @@ mod tests {
                 v.lfb_write(1 << 9 | 1, 0xF800_F800, !0);
                 write(v, LFB_MODE, 1 << 6);
             }
-            for seed in 1..3 {
-                triangle(v, &mut Numbers(seed));
+            write(v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);
+            write(v, FBZ_COLOR_PATH, 0);
+            for (i, (x, y)) in [(0, 0), (64, 0), (0, 64)].into_iter().enumerate() {
+                write(v, VERTEX_AX + 2 * i, x << 4);
+                write(v, VERTEX_AX + 2 * i + 1, y << 4);
+            }
+            for red in 1..3 {
+                write(v, START_R, red << 18);
+                write(v, TRIANGLE_CMD, 0);
                 v.lfb_read(1 << 9 | 1);
             }
         };
