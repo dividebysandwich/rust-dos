@@ -1267,6 +1267,22 @@ mod tests {
         }
     }
 
+    /// Intel's Software Developer's Manual, volume 1, 4.9.1.4, "Numeric
+    /// Overflow Exception": the masked response is infinity to nearest,
+    /// and the largest finite number where the rounding goes toward zero.
+    #[test]
+    fn a_number_above_a_doubles_range_is_stored_as_infinity_or_the_largest() {
+        let (infinity, largest, minus) = (0x7FF0 << 48, 0x7FEF_FFFF_FFFF_FFFF, 1u64 << 63);
+        // 2^2000 and a bit, and a number that rounds up to 2^1024.
+        for st in [0x47CF_8000_0000_0000_0001u128, 0x43FE_FFFF_FFFF_FFFF_FFFF] {
+            let (up, down) = (F80 { st }, F80 { st: st | SIGN_MASK });
+            let want = [infinity, largest, infinity, largest];
+            assert_eq!([0, 1, 2, 3].map(|rc| up.double_bits(rc).unwrap()), want);
+            let want = [infinity, infinity, largest, largest].map(|bits| bits | minus);
+            assert_eq!([0, 1, 2, 3].map(|rc| down.double_bits(rc).unwrap()), want);
+        }
+    }
+
     #[test]
     fn only_a_register_that_is_its_double_is_only_double() {
         let mut regs = FpuRegs::default();
