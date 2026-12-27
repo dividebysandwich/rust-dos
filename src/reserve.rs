@@ -4,12 +4,16 @@
 //! reserve, lets the host catch up after a frame that took longer.
 //!
 //! A host needs that room while it is behind the wall clock: without it,
-//! emulated time is lost and the sound breaks up (#1059). While it isn't,
-//! the room only costs speed, and more than its share where the processor
+//! emulated time is lost and the sound breaks up. While it isn't, the room
+//! only costs speed (#1059), and more than its share where the processor
 //! clocks down while the emulator sleeps: at 97 % of each frame instead of
 //! 85 %, a handheld (RG Vita Pro) drew the same pictures of Quake II's
 //! demo in 24 % less time. So the share goes by how far behind the machine
-//! is.
+//! is. The estimate is of a host that keeps up, and a machine that is
+//! behind runs under it by the rest of the reserve (`Pacer::ease`).
+//!
+//! That needs a frontend whose next frame makes up for one that took too
+//! long. The others leave `LEAST` all the time (`Pacer::makes_up`).
 //!
 //! Nothing here reads a clock or asks the host, so the tests play whole
 //! sessions of simulated hosts.
@@ -17,8 +21,8 @@
 use std::time::Duration;
 
 /// The program's share of a frame while the machine keeps up. At all of
-/// the frame, the handheld above gained 3 to 6 % more, and the frames that
-/// took longer than their time went from half of them to two thirds.
+/// the frame, the handheld above took 5 % less time still, but no frame
+/// had time to spare for the next one.
 pub const MOST: f64 = 0.97;
 /// Its share a frame or more behind.
 pub const LEAST: f64 = 0.85;
@@ -67,6 +71,11 @@ impl Follow {
         let next = ideal.clamp(current * 0.9, up);
         self.from = self.from.filter(|&from| next < from && next > current);
         next
+    }
+
+    /// Whether it came down at once and isn't back yet.
+    pub fn is_down(&self) -> bool {
+        self.from.is_some()
     }
 }
 

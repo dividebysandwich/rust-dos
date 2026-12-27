@@ -479,9 +479,10 @@ page keeps them shown or folded until Rust-DOS quits.
   frames a second the program draws (a retrace after which the picture
   changed, or for a game that flips pages, each flip), beside the
   display's refresh rate, and **CPU**, how much of one host core the
-  emulator takes (yellow from 75%, red from 90%, where it is close to not
-  keeping up). Each has a graph of the last 30 seconds, with their
-  average, least and most. Below them: the emulated CPU's speed in cycles
+  emulator takes (yellow from 75%, red from 98%, where it doesn't keep up
+  or only just; a program that takes all it can get has about 97%). Each
+  has a graph of the last 30 seconds, with their average, least and most.
+  Below them: the emulated CPU's speed in cycles
   and in millions of instructions a second, the share of them the dynamic
   recompiler ran, the share of the time the CPU sat halted waiting for an
   interrupt, how long drawing the picture takes, and the recompiler's

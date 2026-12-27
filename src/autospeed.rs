@@ -595,14 +595,15 @@ const CHARGED: f64 = 0.5;
 /// frames are fewer, it halts less and misses retraces, all of which ask
 /// for more speed, and no lag says that the host can't run even this one.
 /// Chosen: more than the 6 % that a host loses whose frames take
-/// `reserve::share` of its time, as it goes on at
-/// `soundguard::SHARE` of what it runs. It keeps up with the speed, and
-/// its measurements are right to that much. One that the host fell behind
-/// in besides (`KEPT_UP`) counts: its lag says what a slowed batch hides.
-/// And two in a row never decide nothing: a game that stalls the host
-/// again and again has them all along, and would keep whatever speed it
-/// has. A load has up to four in a row (GLQuake), and mostly none or one
-/// (Grom, MechCommander).
+/// `reserve::LEAST` of its time, as it goes on at `soundguard::SHARE` of
+/// what it runs. It keeps up with the speed, and its measurements are
+/// right to that much. One whose frames take `reserve::MOST` loses up to
+/// 18 %, if all its batches are slowed, and then every other measurement
+/// counts. One that the host fell behind in besides (`KEPT_UP`) counts:
+/// its lag says what a slowed batch hides. And two in a row never decide
+/// nothing: a game that stalls the host again and again has them all along,
+/// and would keep whatever speed it has. A load has up to four in a row
+/// (GLQuake), and mostly none or one (Grom, MechCommander).
 const SLOWED: f64 = 0.1;
 /// Bytes a second written to video memory and moved on drives above which
 /// a program without frames is at work; a real-mode program's on drives
@@ -2806,11 +2807,10 @@ impl AutoSpeed {
     }
 
     /// Whether a host that is behind may run under the speed held
-    /// (`Pacer::ease` in `timer.rs`): not where the speed is the host's
-    /// estimate already, nor while a step up is watched, which ends when
-    /// the host falls behind.
+    /// (`Pacer::ease` in `timer.rs`): not while a step up is watched, which
+    /// ends when the host falls behind.
     pub(crate) fn follows_the_host(&self) -> bool {
-        !self.flat_out && self.trying.is_none()
+        self.trying.is_none()
     }
 
     /// After a frame: once a measurement is complete, the speed it asks

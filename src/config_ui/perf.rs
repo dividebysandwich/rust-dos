@@ -14,9 +14,10 @@ use crate::stats::StatsView;
 use crate::video::Frame;
 
 /// The colour the host's CPU use shows in: green, yellow from 75%, red
-/// from 90%, where the emulator is close to not keeping up.
+/// from 98%, more than a program gets that takes all it can of a host that
+/// keeps up (`reserve::MOST`): the emulator doesn't keep up, or only just.
 fn load_color(percent: f32) -> Rgb {
-    if percent >= 90.0 {
+    if percent >= 98.0 {
         draw::ERROR
     } else if percent >= 75.0 {
         draw::KEY
@@ -575,7 +576,8 @@ mod tests {
     fn the_cpu_use_shows_how_close_it_is_to_the_limit() {
         assert_eq!(load_color(40.0), draw::GOOD);
         assert_eq!(load_color(80.0), draw::KEY);
-        assert_eq!(load_color(95.0), draw::ERROR);
+        assert_eq!(load_color(97.0), draw::KEY);
+        assert_eq!(load_color(99.0), draw::ERROR);
     }
 
     #[test]
