@@ -30,7 +30,7 @@ use crate::capture::avi::VideoRecorder;
 use crate::clipboard::Clipboard;
 use crate::capture::wav::WavWriter;
 use crate::recorder::ScreenRecorder;
-use crate::speedrange::{Front, GameSpeed};
+use rust_dos::speedrange::{Front, GameSpeed};
 use crate::timer::CpuSpeed;
 
 mod args;
