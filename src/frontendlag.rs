@@ -131,10 +131,11 @@ impl FrontendLag {
         let before = self.late;
         if since <= self.period {
             self.late = self.late.saturating_sub(self.period - since);
-        } else if worked * 2 >= since {
+        } else if worked * 2 >= self.period {
             self.late += since - self.period;
         }
-        // Else it is the frontend that takes the time, as in slow motion.
+        // Else no speed would make up for it: the machine works in less than
+        // half of the time, and the rest is the frontend's or the display's.
         self.since_hitch = self.since_hitch.saturating_add(1);
         let hitch = before <= MAX_LAG && self.late > MAX_LAG;
         let again = hitch && std::mem::take(&mut self.since_hitch) < AGAIN;
@@ -429,15 +430,21 @@ mod tests {
         assert!(lost > MS * 450 && lost < MS * 700, "{lost:?}");
     }
 
-    /// In slow motion the frontend takes the time, not the machine: no speed
-    /// would change it.
+    /// A display of 50 pictures a second takes the time, not a machine that
+    /// needs a third of it: no speed would change that. One that needs 15 ms
+    /// misses every other picture for a little work of the frontend's own,
+    /// and is late.
     #[test]
-    fn a_frontend_in_slow_motion_is_not_a_late_machine() {
-        let mut lag = FrontendLag::default();
-        for _ in 0..600 {
-            lag.frame(MS * 50, MS * 14, Some(20));
-        }
-        assert!(lag.lost().is_zero());
+    fn a_machine_with_much_time_to_spare_is_not_late() {
+        let lost = |takes: Duration, worked: Duration| {
+            let mut lag = FrontendLag::default();
+            for _ in 0..600 {
+                lag.frame(takes, worked, Some(20));
+            }
+            lag.lost()
+        };
+        assert!(lost(MS * 20, MS * 7).is_zero());
+        assert!(lost(PICTURE * 2, MS * 15) > MS * 9000);
     }
 
     /// The frontend's menu and a pause aren't lateness. A machine that is

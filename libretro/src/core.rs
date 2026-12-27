@@ -558,7 +558,8 @@ impl Core {
         // loaded into: with run-ahead, that is before each frame, and only
         // the estimate holds the speed.
         let jumped = std::mem::take(&mut self.jumped);
-        let runs = !jumped && !self.ui.pauses_machine() && self.autoinput.is_none();
+        let waits = self.ui.pauses_machine() || self.autoinput.is_some();
+        let runs = !jumped && !waits && !crate::slowed_down(cb);
         let fill = crate::sound_fill().filter(|_| runs);
         // Nor does it run any slower while it waits for the host's disk.
         let blocked = self.m.pacer.take_blocked();
