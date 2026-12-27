@@ -668,7 +668,7 @@ impl F80 {
                 2 => sign,
                 _ => true,
             };
-            return Some(sign_bit | infinity - largest as u64);
+            return Some(sign_bit | (infinity - largest as u64));
         }
         Some(sign_bit | bits)
     }
