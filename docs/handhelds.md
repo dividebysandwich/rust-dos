@@ -91,10 +91,13 @@ list, which makes heavy 3D games slower. Each game needs a small start file:
 
 1. In the `ports` folder of your games (`/storage/roms/ports` on the
    device), make the folder `rust-dos`. Copy `rust_dos_libretro.so` and your
-   game's zip into it.
+   game's zip into it. The start file uses this copy of the core, and the
+   one in `/storage/cores` is for games that you load in RetroArch itself.
+   When you update Rust-DOS, replace both.
 2. Save these lines as a text file in `ports`, with the game's name and the
-   ending `.sh`, such as `Doom.sh`. What the steps above say about `game=`
-   and the lines' ends holds here too.
+   ending `.sh`, such as `Doom.sh`. Put the name of your zip after `game=`:
+   one without `$` or quotation marks. The lines must end as on Linux (LF),
+   which Notepad++ and VS Code can set.
 
    ```sh
    #!/bin/bash
@@ -115,8 +118,9 @@ If you set *CPU SCALING GOVERNOR* for a game or a system in the device's
 menu, choose `performance` or leave it unset: `ondemand` and the saving
 modes slow the memory down too, and heavy 3D games with it.
 
-A game started this way uses the settings of the device's RetroArch, which
-put its saves beside the zip.
+A game started this way uses the settings of the device's RetroArch. Its
+saves go into the folder `rust-dos` too, [beside the
+zip](#saving-and-switching-off).
 
 ## Add your games
 
@@ -322,14 +326,15 @@ the core options, then turn it on.
 2. If you hold the device with both hands, set *Direct touch: long press* to
    *Right click*. One thumb then selects with a tap and gives orders with a
    long press. Start your drags without waiting: a finger that rests for
-   half a second clicks right.
+   half a second before it moves clicks right.
 3. In the game, choose 640x480, so that units are large enough to hit.
 4. Select one unit with a tap, and several by dragging a box around them.
 5. Move the view with the D-pad, if the game scrolls with the arrow keys, or
    drag on the small map. In games that scroll at the screen's edge, drag a
    finger over the edge of the picture: the view scrolls until you tap
-   somewhere. Such a drag also draws a selection box, so select your units
-   after it.
+   somewhere. The drag also draws a selection box, and the tap clicks. So
+   select your units after you have scrolled, and if the left button gives
+   orders, start the drag where the box catches none of them.
 6. For a hotkey, open the on-screen keyboard and tap the key, or put it on a
    button with a mapping.
 
@@ -347,9 +352,10 @@ the core options, then turn it on.
 
 The games' saves and profiles are in the folder `rust-dos` in RetroArch's
 saves folder, or in the core's own folder if RetroArch sorts saves by core.
-The RG Vita Pro's own settings put it beside the zip instead. Back up that
-folder and the states. For a game that you load as an `.exe`, back up its
-own folder too.
+The RG Vita Pro's own settings put that folder beside the zip instead. For
+games started from *Ports*, it is the folder that the zip is in: `games` and
+`saves` there hold them. Back up that folder and the states. For a game that
+you load as an `.exe`, back up its own folder too.
 
 ## Without a connection
 
