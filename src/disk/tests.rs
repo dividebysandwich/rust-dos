@@ -79,6 +79,38 @@ fn a_whole_file_isnt_written_by_a_name_ending_in_a_slash() {
     assert_eq!(fs::read(base.join("EXF.TXT")).unwrap(), b"ORIG");
 }
 
+/// `>>` adds to what the file has, in place of the ^Z it ends with.
+#[test]
+fn an_append_goes_after_what_the_file_has() {
+    let base = scratch("append");
+    let mut disk = DiskController::new(base.clone());
+    for (had, has) in [(&b"one\x1A"[..], "onetwo"), (b"one", "onetwo"), (b"", "two")] {
+        fs::write(base.join("A.TXT"), had).unwrap();
+        assert_eq!(disk.append_to_file(r"C:\A.TXT", b"two"), Ok(()));
+        assert_eq!(fs::read_to_string(base.join("A.TXT")).unwrap(), has);
+    }
+    // More than one write call takes.
+    assert_eq!(disk.append_to_file(r"C:\A.TXT", &[b'x'; 100_000]), Ok(()));
+    assert_eq!(fs::read(base.join("A.TXT")).unwrap().len(), 100_003);
+}
+
+/// A file that is replaced (`replace_whole_file`) is whole at any time,
+/// but one that a program has open changes for its handle too.
+#[test]
+fn a_replaced_file_changes_for_an_open_handle() {
+    let base = scratch("replace_open");
+    fs::write(base.join("A.INI"), b"old").unwrap();
+    let mut disk = DiskController::new(base.clone());
+    assert_eq!(disk.replace_whole_file(r"C:\A.INI", b"new"), Ok(()));
+    assert_eq!(fs::read(base.join("A.INI")).unwrap(), b"new");
+    let file = disk.open_file(r"C:\A.INI", 0, PSP).unwrap();
+    assert_eq!(disk.replace_whole_file(r"C:\A.INI", b"newer"), Ok(()));
+    assert_eq!(disk.read_file(file, 10).unwrap(), b"newer");
+    disk.close_file(file);
+    let left: Vec<_> = fs::read_dir(&base).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["A.INI"]);
+}
+
 #[test]
 fn a_device_name_may_end_in_a_colon() {
     assert_eq!(char_device("NUL"), Some(CharDevice::Nul));

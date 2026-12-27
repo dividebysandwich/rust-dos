@@ -133,7 +133,15 @@ pub trait Backend {
     fn folder_time(&self, _path: &Path) -> Option<SystemTime> {
         None
     }
+    /// `replace`; None, with nothing done, where the backend can't, as
+    /// the default says.
+    fn replace(&self, _path: &Path, _write: &mut Fill) -> Option<io::Result<()>> {
+        None
+    }
 }
+
+/// Puts a new file's contents and dates into it (`replace`).
+pub type Fill<'a> = dyn FnMut(&File) -> io::Result<()> + 'a;
 
 thread_local! {
     static BACKEND: RefCell<Option<Arc<dyn Backend>>> = const { RefCell::new(None) };
@@ -770,6 +778,56 @@ pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
     let mut file = File::create(path)?;
     file.write_all(data.as_ref())?;
     file.flush()
+}
+
+/// The name of a file on its way to its own (`replace`). One that a kill
+/// left there is written over by the next.
+pub const PARTIAL: &str = ".rust-dos-partial";
+
+/// Make the file `path`, or replace it, in one step: `write` fills a file
+/// beside it, which then gets its name. A kill or a full disk in between
+/// leaves what was there. None, with nothing done, where that can't be
+/// (`replace_by`): the caller writes the file as it is.
+pub fn replace(path: &Path, write: &mut Fill) -> Option<io::Result<()>> {
+    match backend(path) {
+        Some(backend) => backend.replace(path, write),
+        None => replace_by(path, &path.with_file_name(PARTIAL), write),
+    }
+}
+
+/// `replace` for the host's own file `path`, by way of `partial`. None for
+/// a frontend's files, which can't always be renamed; for a link, which
+/// would go; for a hidden or system file on Windows, which the new one
+/// wouldn't be; and where no file can be made or renamed there.
+pub fn replace_by(path: &Path, partial: &Path, write: &mut Fill) -> Option<io::Result<()>> {
+    if is_foreign(path) || is_foreign(partial) || is_link(path) {
+        return None;
+    }
+    let old = fs::metadata(path).ok();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const HIDDEN_OR_SYSTEM: u32 = 0x06;
+        if old.as_ref().is_some_and(|m| m.file_attributes() & HIDDEN_OR_SYSTEM != 0) {
+            return None;
+        }
+    }
+    clear(partial).ok()?;
+    let file = OpenOptions::new().write(true).create(true).truncate(true).open(partial).ok()?;
+    let filled = write(&file);
+    drop(file);
+    if let Err(e) = filled {
+        let _ = fs::remove_file(partial);
+        return Some(Err(e));
+    }
+    let renamed = old
+        .map_or(Ok(()), |m| fs::set_permissions(partial, m.permissions()))
+        .and_then(|()| fs::rename(partial, path));
+    if renamed.is_err() {
+        let _ = fs::remove_file(partial);
+        return None;
+    }
+    Some(Ok(()))
 }
 
 pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
