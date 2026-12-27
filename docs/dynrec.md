@@ -479,6 +479,16 @@ that two ways reach with different ones. A block that starts with another
 stack top leaves before it runs anything (`EXIT_TOP`), and the engine
 translates it again for any (`Engine::any_top`).
 
+Where one of its operations depends on the control word's precision or
+rounding (`uop::rounds`), such a block is also translated for those, and
+checks them with the stack top (`BlockData::fpu_rounding`). Its sums then
+don't look at the control word, and FST as a single and FIST have only the
+code for rounding to nearest, where that is set. An FLDCW in the block ends
+this, and so does an instruction that its handler runs: the code after it
+reads the control word again. A block that starts with another precision or
+rounding is translated again for any, with its sums inline for the one it
+had first, unless only the other one has inline sums.
+
 #### Sums and the control word
 
 A 387 rounds a sum once to the precision its control word asks for (64,

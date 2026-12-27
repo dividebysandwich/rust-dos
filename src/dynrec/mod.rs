@@ -179,10 +179,11 @@ pub struct Env {
     /// (`profile::Loc`), which its code stores in `profile::WORD` as it is
     /// entered.
     pub profile: Option<u64>,
-    /// The FPU's control word as the block is translated. It picks which
+    /// The FPU's control word as the block is translated, or with the upper
+    /// byte of one it ran with before (`engine::Several`). It picks which
     /// rounding of a sum the code has inline (`x64::Gen::fpu_sum`), and
-    /// isn't part of the block's key: the code checks the control word
-    /// as it runs, and takes the exact routine where it differs.
+    /// isn't part of the block's key: the code checks the control word as
+    /// it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
     /// The code's bytes can be changed later (`CodeMemory::patchable`): the
     /// ARM64 code has the sum of its chunks' generations in itself
@@ -582,6 +583,17 @@ mod engine {
         longest: u32,
     }
 
+    /// What a block ran with several of (`EXIT_TOP`), so that it isn't
+    /// translated for one: stack tops of the FPU, or precisions and ways to
+    /// round. For those, the upper byte of the control word whose sums its
+    /// code has inline then: the one it was translated for before, as the
+    /// other may be rare, unless only the other has inline sums.
+    #[derive(Clone, Copy, Default)]
+    struct Several {
+        tops: bool,
+        rounding: Option<u8>,
+    }
+
     pub struct Engine {
         mem: CodeMemory,
         pending: Option<Pending>,
@@ -606,8 +618,8 @@ mod engine {
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
         /// The keys of blocks that ran with several stack tops of the FPU
-        /// (`EXIT_TOP`): they aren't translated for one.
-        any_top: std::collections::HashSet<Key, std::hash::BuildHasherDefault<KeyHasher>>,
+        /// or several ways to round.
+        any_top: HashMap<Key, Several, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
         starts: HashMap<u32, Starts>,
@@ -836,14 +848,28 @@ mod engine {
             // A block with several FPU instructions is translated for the
             // stack top as it is now, unless it ran with others before: a
             // check as it starts, instead of a load of the stack top and
-            // the registers' numbers worked out for each.
+            // the registers' numbers worked out for each. The same goes
+            // for the control word's precision and rounding, where one of
+            // its operations depends on them before the block changes them
+            // or a handler may.
             // (Not 16-bit code, which another translation would count again
             // in `Cpu::code386`.)
-            if backend::KNOWN_TOP && at.code32 && !self.any_top.contains(&key) {
+            let several = self.any_top.get(&key).copied().unwrap_or_default();
+            if backend::KNOWN_TOP && at.code32 && !several.tops {
                 let fpu =
                     |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
                 if items.iter().flatten().filter(fpu).count() >= KNOWN_TOP_USES {
                     data.fpu_top = Some(cpu.fpu_top as u8 & 7);
+                    let rounding = (cpu.fpu_control >> 8) as u8;
+                    let mut uops = items
+                        .iter()
+                        .map_while(|item| item.as_ref())
+                        .flatten()
+                        .take_while(|uop| !matches!(uop, super::uop::Uop::FSetControl { .. }));
+                    // (`ccmp` has 5 bits for it.)
+                    if several.rounding.is_none() && rounding < 32 && uops.any(super::uop::rounds) {
+                        data.fpu_rounding = Some(rounding);
+                    }
                 }
             }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
@@ -857,7 +883,9 @@ mod engine {
                 ram_len: self.ram_len,
                 bits: key.mode,
                 profile,
-                fpu_control: cpu.fpu_control,
+                fpu_control: several
+                    .rounding
+                    .map_or(cpu.fpu_control, |r| (r as u16) << 8 | cpu.fpu_control & 0xFF),
                 patch: self.mem.patchable(),
             };
             let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
@@ -1320,7 +1348,16 @@ mod engine {
                         cpu.set_eip(data.eip);
                         if kind == EXIT_TOP {
                             let block = self.blocks[exited as usize].as_ref().unwrap();
-                            self.any_top.insert(block.key);
+                            let several = self.any_top.entry(block.key).or_default();
+                            if data.fpu_top != Some(cpu.fpu_top as u8 & 7) {
+                                several.tops = true;
+                            } else {
+                                let now = (cpu.fpu_control >> 8) as u8;
+                                let before = data.fpu_rounding;
+                                several.rounding = before
+                                    .filter(|&r| super::uop::has_inline_sums(r))
+                                    .or(Some(now));
+                            }
                         } else {
                             stats.stale += 1;
                             let profile = cpu.bus.profile.as_mut();
