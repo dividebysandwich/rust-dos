@@ -1817,7 +1817,7 @@ mod tests {
         (253, 0xEA4C_DEEA_2C2B_7062), // Retained Mode's user visuals and loaded textures
         (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
         (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
-        (256, 0xE165_632E_E88D_9CD4), // the palette that waits for an AVI device's next play
+        (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

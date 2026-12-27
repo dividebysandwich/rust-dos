@@ -676,9 +676,11 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // Probed on Windows 98 SE (fixtures/probe-win16-mciwnd):
             // empty MCIWnd returns 0 for device id, start, length, end,
             // close, and Win32 MCI_OPEN; empty string for position/mode.
+            // A play and the palette's messages return 0 too
+            // (fixtures/probe-mciwnd-palette).
             MCIWNDM_GETDEVICEID | MCIWNDM_GETSTART | MCIWNDM_GETLENGTH | MCIWNDM_GETEND
-            | mci::MCI_CLOSE | mci::MCI_OPEN | MCIWNDM_GETPALETTE | MCIWNDM_SETPALETTE
-            | MCIWNDM_REALIZE => 0,
+            | mci::MCI_CLOSE | mci::MCI_OPEN | mci::MCI_PLAY | MCIWNDM_GETPALETTE
+            | MCIWNDM_SETPALETTE | MCIWNDM_REALIZE => 0,
             MCIWNDM_GETPOSITIONA => {
                 give_text(cpu, lparam, wparam, "")?;
                 0
@@ -763,6 +765,10 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             mci::device_command(cpu, i, video::MCI_SETAUDIO, flags, &mut p)
         }
         MCIWNDM_GETVOLUME => status(cpu, hwnd, 0, MCI_DGV_STATUS_VOLUME).unwrap_or(0),
+        // A sound has no palette: MCI_DGV_STATUS_HPAL is the number of one
+        // of its own items (MCI_WAVE_STATUS_AVGBYTESPERSEC).
+        MCIWNDM_GETPALETTE if !is_video(cpu, i) => 0,
+        MCIWNDM_SETPALETTE if !is_video(cpu, i) => mci::MCIERR_UNRECOGNIZED_COMMAND,
         MCIWNDM_GETPALETTE => status(cpu, hwnd, 0, video::MCI_DGV_STATUS_HPAL).unwrap_or(0),
         MCIWNDM_SETPALETTE => {
             p.item = video::MCI_DGV_SETVIDEO_PALHANDLE;

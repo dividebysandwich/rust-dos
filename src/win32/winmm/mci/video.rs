@@ -1472,7 +1472,7 @@ fn to_paint(cpu: &mut Cpu, i: usize) {
     let state = user32::user(cpu);
     if state.is_window(hwnd) {
         let client = state.screen_client(hwnd);
-        let all = Rect::new(0, 0, client.width(), client.height());
+        let all = crate::win32::gdi32::Rect::new(0, 0, client.width(), client.height());
         user32::paint::invalidate_area(cpu, hwnd, all);
     }
 }
@@ -2062,6 +2062,7 @@ crate::state_fields!(Video {
     manual_show,
     drawn,
     palette,
+    given,
     background,
     cover,
     by_two,

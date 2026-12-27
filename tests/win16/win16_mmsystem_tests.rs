@@ -2388,16 +2388,15 @@ const COMMAND: u16 = 0xC0;
 
 #[test]
 fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
-    // The Magic School Bus Explores the Solar System draws its scenes
-    // and its movies through one identity palette: it sends
-    // `setvideo <alias> palette handle to <hpal> wait`, made with
-    // wsprintf, and `setaudio <alias> off wait`. MCIAVI draws the next play
-    // with that palette (fixtures/probe-mciwnd-palette), so `status palette
-    // handle` gives it then, and closing the device leaves it to the
-    // program. The built-in Windows didn't know
-    // the commands (MCIERR_UNRECOGNIZED_COMMAND) and realized a palette
-    // of its own in the program's window, which sent the program's to
-    // the background. Exit code 1, or the check that failed.
+    // The Magic School Bus Explores the Solar System draws its scenes and
+    // its movies through one identity palette: it sends `setvideo <alias>
+    // palette handle to <hpal> wait`, made with wsprintf, and `setaudio
+    // <alias> off wait`. MCIAVI draws the next play with that palette
+    // (fixtures/probe-mciwnd-palette), so `status palette handle` gives it
+    // then, and closing the device leaves it to the program. The built-in
+    // Windows didn't know the commands (MCIERR_UNRECOGNIZED_COMMAND) and
+    // realized a palette of its own in the program's window, which sent the
+    // program's to the background. Exit code 1, or the check that failed.
     let mut code = Code::new();
     let open = mci_string(&mut code, 2);
     code.emit(&[0x0E]); // push cs
