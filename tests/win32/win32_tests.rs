@@ -16353,11 +16353,17 @@ fn a_new_file_isnt_made_over_one_that_is_open() {
                 let args = [at(name), I(access), I(share), I(0), I(disposition), I(0x80), I(0)];
                 call_with(a, f("CreateFileA"), &args)
             };
-            // The open of `name` fails with `error`.
+            // The open of `name` gives no handle, and the error is `error`.
+            // The error alone doesn't show that it failed: OPEN_EXISTING
+            // leaves the one of the call before when it succeeds.
             let fails = |a: &mut CodeAssembler, name, access, disposition, error: i32, bit| {
                 open(a, name, access, 0, disposition)?;
+                a.mov(esi, eax)?;
                 a.call(f("GetLastError"))?;
-                a.cmp(eax, error)?;
+                a.xor(eax, error)?;
+                // 0 for INVALID_HANDLE_VALUE.
+                a.not(esi)?;
+                a.or(eax, esi)?;
                 check(a, false, bit)
             };
             a.xor(ebx, ebx)?;

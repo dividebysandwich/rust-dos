@@ -55,9 +55,10 @@ to the next, and so does the count of calls in one tick.
   that only read it then fail with 32 (ERROR_SHARING_VIOLATION).
 - The file of a running program or a loaded DLL opens for reading when
   the open shares reading, and otherwise fails with 32. `_lopen` and
-  OpenFile open it in compatibility mode.
+  OpenFile open it for reading in compatibility mode, and `_lopen` fails
+  with 32 to write to it.
 - CREATE_NEW and TRUNCATE_EXISTING leave the last error as it was when
   they succeed.
-- GetTempFileNameA with 0 never failed. It gave the number after the one
-  before in 299 of 300 calls, with the files open or closed, and went
-  past all 400 files made ahead of it.
+- GetTempFileNameA with 0 never failed. Each of the 299 calls after the
+  first gave the number after the one before, with the files open or
+  closed, and it went past all 400 files made ahead of it.

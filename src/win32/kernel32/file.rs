@@ -212,9 +212,7 @@ fn open_through_dos(
         return Err(ERROR_FILE_EXISTS);
     }
     if exists && sharing_violation(cpu, &name, access, share) {
-        let writes = access & GENERIC_WRITE != 0
-            || matches!(disposition, CREATE_ALWAYS | TRUNCATE_EXISTING);
-        return Err(if writes && read_only(cpu, &name) {
+        return Err(if write_refused(cpu, &name, access, disposition) {
             ERROR_ACCESS_DENIED
         } else {
             ERROR_SHARING_VIOLATION
@@ -245,10 +243,21 @@ fn open_through_dos(
     result.map(|sft| (sft, exists)).map_err(|e| e as u32)
 }
 
-/// Whether the file `name` has the read-only attribute.
-fn read_only(cpu: &Cpu, name: &str) -> bool {
-    let attributes = cpu.bus.disk.get_file_attribute(name).unwrap_or(0);
-    u32::from(attributes) & FILE_ATTRIBUTE_READONLY != 0
+/// Whether opening the file `name` with `access` and `disposition` fails
+/// with access denied whoever has it open: it would write to a read-only
+/// file or empty one. On a drive that can't be written every file counts
+/// as read-only (`DiskController::get_file_attribute`), but an open to
+/// read and write opens to read alone there (`open_or_create`), so only
+/// the sharing can refuse that one.
+fn write_refused(cpu: &Cpu, name: &str, access: u32, disposition: u32) -> bool {
+    let empties = matches!(disposition, CREATE_ALWAYS | TRUNCATE_EXISTING);
+    if access & GENERIC_WRITE == 0 && !empties {
+        return false;
+    }
+    let disk = &cpu.bus.disk;
+    let attributes = u32::from(disk.get_file_attribute(name).unwrap_or(0));
+    let writable = disk.drive_of(name).is_some_and(|d| disk.is_writable(d));
+    attributes & FILE_ATTRIBUTE_READONLY != 0 && (writable || empties || access & GENERIC_READ == 0)
 }
 
 /// A handle of a new file object for the open file `sft`.
