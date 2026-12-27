@@ -670,7 +670,7 @@ fn clears_of_a_target_are_in_one_pass() {
     let before = host.target_changes;
     both(&mut host, 0xFF40_5060, 0xFFFF_FFFF);
     both(&mut host, 0xFF70_8090, 0xFFFF_FFFF);
-    assert_eq!(host.target_changes, before + 1);
+    assert_eq!(host.target_changes, before);
     assert!(host.read_back(&colour, &mut memory, None));
     assert!(host.read_back(&depth, &mut memory, None));
     let (colours, depths) = memory.as_chunks::<4>().0.split_at((SIZE * SIZE) as usize);
@@ -3657,7 +3657,7 @@ fn the_vertices_the_host_transforms_agree() {
         rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1), (RS_SHADEMODE, 1)]);
         let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
         rig.texture(0, 1, &t);
-        filter(rig, 0, 1, 1, 0);
+        filter(rig, 0, 2, 2, 0);
         perspective(rig, 0.25, 0.3, 4.0);
         for (left, colours) in [(-2.0, [0xFFFF_4020, 0xFF20_FF40]), (0.2, [0xFFC0_A080; 2])] {
             let words: Vec<u32> = (0..6u32)

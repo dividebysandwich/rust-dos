@@ -1625,7 +1625,7 @@ impl ToadForceGl {
             let (key, caps) = (&programs.key, self.caps);
             (shader::vertex(key, caps), shader::fragment(key, caps))
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1669,7 +1669,7 @@ impl ToadForceGl {
             let (key, caps) = (&programs.key, self.caps);
             (shader::vertex_tnl(key, caps), shader::fragment_tnl(key, caps))
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let made = compile_with::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -2483,11 +2483,13 @@ impl ToadForceGl {
             };
             let on = |bit: u8| mask >> bit & 1 != 0;
             // The alpha of a target that has none: the unused byte,
-            // which a draw makes 0, or nothing the card ever sees.
+            // which a draw makes 0, or nothing the card ever sees. That
+            // is written with the colours, as a GPU that draws in tiles
+            // takes twice as long for a pixel of which it keeps a part.
             let alpha = match colour {
                 Colour::Argb => on(3),
                 Colour::Xrgb => true,
-                Colour::Wide => false,
+                Colour::Wide => mask & 7 == 7,
             };
             gl.color_mask(on(0), on(1), on(2), alpha);
             let has_alpha = colour == Colour::Argb;
@@ -3133,7 +3135,7 @@ impl Host for ToadForceGl {
                         [v >> 16, v >> 8, v, v >> 24].map(|c| (c & 0xFF) as f32 / 255.0)
                     }
                 };
-                gl.color_mask(true, true, true, colour != Colour::Wide);
+                gl.color_mask(true, true, true, true);
                 gl.clear_color(rgba[0], rgba[1], rgba[2], rgba[3]);
                 glow::COLOR_BUFFER_BIT
             };
