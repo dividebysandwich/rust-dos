@@ -139,7 +139,7 @@ impl Guest {
         self.check(bit, color);
     }
 
-    fn to_paint(&mut self, bit: u32, x: i32, y: i32, expected: bool) {
+    fn waits(&mut self, bit: u32, x: i32, y: i32, expected: bool) {
         self.call("PtInRegion", &[Var(REGION), N(x), N(y)]);
         self.check(bit, expected as u32);
     }
@@ -278,10 +278,10 @@ fn a_window_above_is_not_copied() {
         g.scroll(-30);
         g.pixel(0, 85, 30, WHITE);
         g.pixel(1, 30, 30, RED);
-        g.to_paint(2, 85, 30, true);
-        g.to_paint(3, 185, 30, true);
-        g.to_paint(4, 60, 30, false);
-        g.to_paint(5, 85, 80, false);
+        g.waits(2, 85, 30, true);
+        g.waits(3, 185, 30, true);
+        g.waits(4, 60, 30, false);
+        g.waits(5, 85, 80, false);
     });
     assert_eq!(bits, 0b11_1111, "{bits:#08b}");
 }
@@ -301,8 +301,8 @@ fn a_child_moves_with_its_picture() {
         g.scroll(20);
         g.pixel(0, 100, 30, BLACK);
         g.pixel(1, 60, 30, WHITE);
-        g.to_paint(2, 100, 30, false);
-        g.to_paint(3, 10, 30, true);
+        g.waits(2, 100, 30, false);
+        g.waits(3, 10, 30, true);
         g.call("GetUpdateRect", &[Var(OTHER), N(0), N(0)]);
         g.check(4, 0);
         g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
@@ -408,8 +408,8 @@ fn scroll_window_uses_the_windows_own_dc() {
         g.call("SetWindowExtEx", &[Var(TOP_DC), N(2), N(2), N(0)]);
         g.call("SetViewportExtEx", &[Var(TOP_DC), N(3), N(3), N(0)]);
         g.scroll(20);
-        g.to_paint(0, 25, 50, true);
-        g.to_paint(1, 35, 50, false);
+        g.waits(0, 25, 50, true);
+        g.waits(1, 35, 50, false);
         let left = |g: &mut Guest, bit, x| {
             g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
             g.a.mov(eax, g.var(RECT)).unwrap();
@@ -485,9 +485,9 @@ fn what_waits_to_be_painted_is_not_copied() {
         g.scroll(20);
         g.pixel(0, 80, 50, WHITE);
         g.pixel(1, 130, 50, RED);
-        g.to_paint(2, 60, 50, true);
-        g.to_paint(3, 110, 50, true);
-        g.to_paint(4, 130, 50, false);
+        g.waits(2, 60, 50, true);
+        g.waits(3, 110, 50, true);
+        g.waits(4, 130, 50, false);
     });
     assert_eq!(bits, 0b1_1111, "{bits:#07b}");
 }

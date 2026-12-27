@@ -4853,17 +4853,21 @@ mod tests {
             }];
             let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
             user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
-            user(&mut cpu).window_mut(child).unwrap().update = Region::new();
+            let c = user(&mut cpu).window_mut(child).unwrap();
+            (c.rect, c.client, c.update) = (place, place, Region::new());
             scroll_window(&mut cpu, &[hwnd, 20, 0, rect, clip]);
             let update = &user(&mut cpu).window(hwnd).unwrap().update;
             let to_paint = |x, y| !update.and_rect(&Rect::sized(x, y, 1, 1)).is_empty();
             assert!(to_paint(135, 60), "{expected_version:#x}");
             assert_eq!(to_paint(135, 95), moved, "{expected_version:#x}");
             assert!(to_paint(100, 95), "{expected_version:#x}");
-            assert!(!to_paint(45, 60), "{expected_version:#x}");
+            assert!(to_paint(45, 60), "{expected_version:#x}");
+            assert!(!to_paint(55, 60), "{expected_version:#x}");
+            // What moves reaches the child at its old place, and what
+            // couldn't be copied at its new one.
             let update = user(&mut cpu).window(child).unwrap().update.bounds();
-            let strip = Rect::new(30, 10, 40, 40);
-            let expected = if moved { strip } else { Rect::default() };
+            let left = if moved { 30 } else { 0 };
+            let expected = Rect::new(left, 10, 40, 40);
             assert_eq!(update, expected, "{expected_version:#x}");
             // An empty clip rectangle keeps nothing from moving either.
             let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
