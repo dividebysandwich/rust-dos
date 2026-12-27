@@ -280,7 +280,7 @@ impl Voodoo {
             });
             self.submit_drawn(job(p), access);
         } else {
-            self.replay_keep(|| job(p));
+            self.replay_keep(false, || job(p));
         }
         if self.raster_changes == changes {
             self.kept_raster = Some(kept);

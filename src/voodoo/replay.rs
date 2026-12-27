@@ -21,6 +21,7 @@
 use super::mem::Vram;
 use super::raster::{self, RasterState, Stats, Stride};
 use super::texture::{PAGE_SHIFT, Tmu};
+use super::tracker::PAGE;
 use super::workers::Job;
 use super::{Voodoo, backlog};
 use std::cell::RefCell;
@@ -80,10 +81,14 @@ pub struct Replay {
     /// A frame ended, and the next one's first fill hasn't come.
     ended: bool,
     /// The list has all that was drawn since a frame's first fill, which
-    /// all went into this colour buffer and this auxiliary one.
+    /// all went into this colour buffer, None until something drew
+    /// colours, and this auxiliary one.
     whole: bool,
-    target: (usize, Option<usize>),
+    dest: Option<usize>,
+    aux: Option<usize>,
     jobs: Vec<Kept>,
+    /// Why the list lost some of the frame, if it did.
+    lost: &'static str,
     /// `Mirror::others` when the list began.
     others: u64,
     /// The row of pixels the list is drawn into: colours, then depths.
@@ -127,6 +132,9 @@ impl Check {
         if let Some((_, h, g)) = self.last.as_ref().filter(|l| l.0 == start) {
             self.again += 1;
             self.answers += ((*h == here) != (*g == gpu)) as u64;
+        }
+        if std::env::var_os("RUST_DOS_CHECK_PIXEL_READS").is_some_and(|v| v == "log") {
+            eprintln!("[3DFX] pixels at {start:06X}: {here:04X?}, OpenGL {gpu:04X?}");
         }
         self.last = Some((start, here, gpu));
     }
@@ -173,32 +181,47 @@ impl Replay {
         self.jobs = Vec::new();
     }
 
-    /// The list doesn't have all of the frame.
-    pub fn lose(&mut self) {
+    /// The list doesn't have all of the frame, by `why`.
+    pub fn lose(&mut self, why: &'static str) {
+        if self.whole {
+            self.lost = why;
+        }
         self.whole = false;
         self.jobs.clear();
     }
 
+    /// Whether a triangle, or a fill if `fill`, goes into the list: the
+    /// first fill after a frame's end starts it.
+    fn takes(&self, fill: bool) -> bool {
+        self.whole || fill && self.ended
+    }
+
     /// `job` was left to the renderer.
     fn keep(&mut self, job: Job, tmus: &[Tmu], others: u64) {
-        let (st, fills) = match &job {
-            Job::Triangle { st, .. } => (st, false),
-            Job::Fastfill { st, .. } => (st, true),
-            _ => return self.lose(),
+        let (st, dest) = match &job {
+            Job::Triangle { st, .. } => (st, Some(st.dest)),
+            Job::Fastfill { st, .. } => {
+                if self.ended {
+                    self.jobs.clear();
+                    (self.ended, self.whole, self.others) = (false, true, others);
+                    (self.dest, self.aux) = (None, st.aux);
+                    self.begun = true;
+                    self.lost = "";
+                }
+                // A fill of the depth alone has no colour buffer
+                // (`fastfill`).
+                (st, (st.fbz_mode & (1 << 9) != 0).then_some(st.dest))
+            }
+            _ => return self.lose("other"),
         };
-        let target = (st.dest, st.aux);
-        if fills && self.ended {
-            self.jobs.clear();
-            (self.ended, self.whole, self.others) = (false, true, others);
-            self.target = target;
-            self.begun = true;
+        let same = dest.is_none() || self.dest.is_none() || dest == self.dest;
+        if !same || st.aux != self.aux {
+            return self.lose("buffers");
         }
-        if !self.whole {
-            return;
+        if self.jobs.len() >= JOBS {
+            return self.lose("long");
         }
-        if target != self.target || self.jobs.len() >= JOBS {
-            return self.lose();
-        }
+        self.dest = self.dest.or(dest);
         let writes = std::array::from_fn(|unit| tmus.get(unit).map_or(0, |t| t.writes));
         self.jobs.push(Kept { job, writes });
     }
@@ -210,8 +233,15 @@ impl Replay {
         tmus: &[Tmu],
         unheard: impl Fn(u32, u32) -> bool,
     ) -> Result<Vec<u16>, &'static str> {
-        if !self.whole || self.target.0 != spot.dest {
-            return Err("list");
+        if !self.whole {
+            return Err(if self.lost.is_empty() {
+                "list"
+            } else {
+                self.lost
+            });
+        }
+        if self.dest != Some(spot.dest) {
+            return Err("buffers");
         }
         let row = self.row.get_or_insert_with(|| Vram::new(WIDTH * 4));
         let over: Vec<&Kept> = self.jobs.iter().filter(|k| meets(&k.job, spot)).collect();
@@ -403,10 +433,11 @@ fn into_row(st: &RasterState, row: &Vram) -> RasterState {
 }
 
 impl Voodoo {
-    /// `job` was left to the renderer: into the list, if one is kept.
+    /// `job`, a fastfill if `fill` and else a triangle, was left to the
+    /// renderer: into the list, if one is kept.
     #[inline]
-    pub(crate) fn replay_keep(&self, job: impl FnOnce() -> Job) {
-        if !self.replaying.get() {
+    pub(crate) fn replay_keep(&self, fill: bool, job: impl FnOnce() -> Job) {
+        if !self.replaying.get() || !self.replay.borrow().takes(fill) {
             return;
         }
         let others = self.mirror.borrow().as_ref().map_or(0, |m| m.others());
@@ -415,9 +446,9 @@ impl Voodoo {
 
     /// Something else than a job of the list drew into the buffers.
     #[inline]
-    pub(crate) fn replay_lose(&self) {
+    pub(crate) fn replay_lose(&self, why: &'static str) {
         if self.replaying.get() {
-            self.replay.borrow_mut().lose();
+            self.replay.borrow_mut().lose(why);
         }
     }
 
@@ -460,7 +491,7 @@ impl Voodoo {
     /// they are few and the list has them. The rows stay behind the
     /// renderer. False if they have to be read back.
     pub(crate) fn replay_read(&self, start: u32, end: u32) -> bool {
-        if start >= end || end - start > SPOT {
+        if start >= end || end - start > SPOT || self.gpu_reads_whole() {
             return false;
         }
         let asked = self.replay.borrow_mut().asked();
@@ -469,6 +500,9 @@ impl Voodoo {
             return false;
         }
         let Some((spot, others)) = self.replay_spot(start, end) else {
+            // Depths, or pixels of two rows.
+            self.replay.borrow_mut().fail("place");
+            self.replaying.set(false);
             return false;
         };
         let mut replay = self.replay.borrow_mut();
@@ -513,8 +547,10 @@ impl Voodoo {
             self.fbi.ram.set(at, value);
         }
         if self.banshee.is_some() {
-            // A triangle of the list may have texels there.
-            self.gpu.borrow_mut().tracker.drawn_in_memory(start, end);
+            // A triangle of the list may have texels there. Whole pages,
+            // as each read may be of other pixels.
+            let (first, last) = (start & !(PAGE - 1), end.next_multiple_of(PAGE));
+            self.gpu.borrow_mut().tracker.drawn_in_memory(first, last);
         }
         true
     }

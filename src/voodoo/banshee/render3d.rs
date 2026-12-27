@@ -2178,8 +2178,16 @@ pub(crate) mod tests {
 
     /// A card whose 3D buffers are read back from the renderer
     /// (`voodoo_readback=gpu`), with `TestRenderer` as the renderer, or
-    /// with None from the software rasterizer.
+    /// with None from the software rasterizer. No list serves reads of a
+    /// few pixels (`replay`).
     fn gpu_card(log: Option<&Rc<RefCell<Vec<String>>>>) -> Voodoo {
+        let mut v = gpu_card_with_a_list(log);
+        v.replay_off();
+        v
+    }
+
+    /// The same, but such reads are served as in play.
+    fn gpu_card_with_a_list(log: Option<&Rc<RefCell<Vec<String>>>>) -> Voodoo {
         let mut v = mirrored();
         v.set_software_picture(false);
         if let Some(log) = log {
@@ -2313,6 +2321,38 @@ pub(crate) mod tests {
         );
         draw_frame(&mut v, B);
         assert_eq!(gpu_only(&v), 8);
+    }
+
+    #[test]
+    fn gpu_reads_of_a_pixel_a_frame_dont_wait_for_the_renderer() {
+        // MechWarrior 4's read once a frame, of a frame whose depth has a
+        // clear of its own and whose colours have none, as its triangles
+        // cover them: the first one waits for the renderer, and the others
+        // get what the software rasterizer draws there.
+        let log = Rc::default();
+        let mut v = gpu_card_with_a_list(Some(&log));
+        let mut sw = gpu_card(None);
+        for buffer in [A, B, A, B] {
+            draw_frame(&mut v, buffer);
+            draw_frame(&mut sw, buffer);
+        }
+        v.banshee_linear_load(B, 2);
+        log.borrow_mut().clear();
+        for buffer in [A, B, A, B] {
+            draw_frame(&mut v, buffer);
+            draw_frame(&mut sw, buffer);
+            for x in [0, 1, 100] {
+                let at = buffer + tiled_row(0, 40) as u32 * 2 + x * 2;
+                assert_eq!(v.banshee_linear_load(at, 2), sw.banshee_linear_load(at, 2));
+            }
+        }
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+        // Pixels the processor writes end the list.
+        draw_picture(&mut v, A);
+        let served = v.describe(Now::default())["pixel_reads"]["served"].clone();
+        assert_eq!(served, 12);
+        v.write_buffer_pixels(&[(A, 0x4321)]);
+        assert_eq!(v.banshee_linear_load(A, 2), 0x1234, "read back");
     }
 
     #[test]

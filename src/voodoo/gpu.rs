@@ -626,7 +626,7 @@ impl Voodoo {
     /// rows read in a buffer that isn't hot itself get their rows only,
     /// as the jobs after them go back to the GPU.
     pub(crate) fn gpu_draws_here(&self, job: &Job) {
-        self.replay_lose();
+        self.replay_lose("software");
         let Some(bytes) = self.gpu_job_bytes(job) else {
             self.gpu_catch_up();
             return;
@@ -743,7 +743,7 @@ impl Voodoo {
                 x1,
                 y0,
                 y1,
-            } => self.replay_keep(|| Job::Fastfill {
+            } => self.replay_keep(true, || Job::Fastfill {
                 st: st.clone(),
                 dither: *dither,
                 x0: *x0,
@@ -751,7 +751,7 @@ impl Voodoo {
                 y0: *y0,
                 y1: *y1,
             }),
-            _ => self.replay_lose(),
+            _ => self.replay_lose("other"),
         }
         self.gpu_left_bytes(&bytes);
     }
@@ -1179,6 +1179,11 @@ impl Voodoo {
             self.gpu_read_backs.set(self.gpu_read_backs.get() + 1);
         }
         self.gpu_behind.set(gpu.tracker.any_in_buffers());
+    }
+
+    /// Whether the program reads its frames whole (`gpu_wait`).
+    pub(crate) fn gpu_reads_whole(&self) -> bool {
+        self.gpu.borrow().waits.whole > 0
     }
 
     /// Whether 2D operations may go to the GPU: the renderer draws the

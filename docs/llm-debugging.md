@@ -2323,15 +2323,20 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   few pixels that didn't wait for OpenGL (`served`), as software drew just
   those pixels from the frame's triangles (`src/voodoo/replay.rs`), and
   the reads it couldn't serve, by why (`read_back`): `many` reads in one
-  frame, no `list` of all that was drawn since the frame's first fill,
-  something `other` than triangles and fills drew into the buffers, a
-  `texture` was written since a triangle drew with it, or the `depth` or
-  `colour` from before the frame matters. With
+  frame, no `list` since a frame's first fill, one too `long`, drawing
+  into other `buffers`, or done by the `software` rasterizer, something
+  `other` than triangles and fills drew into the buffers, a
+  `texture` was written since a triangle drew with it, the read is of
+  another `place` than pixels in one row of a colour buffer, or the
+  `depth` or `colour` from before the frame matters. A screenshot or a
+  saved state in the middle of a frame reads the picture back, so the next
+  such read gets OpenGL's pixels, a step or two apart. With
   `RUST_DOS_CHECK_PIXEL_READS=1` each such read asks OpenGL as well, and
   `checked` has the `reads`, how many of them `differ`, and by how much at
   most (`most`, in steps of a colour channel). It also has the reads of
   the same pixels `again` in one frame, and for how many of those only one
-  of the two says that they changed (`answers_differ`).
+  of the two says that they changed (`answers_differ`). With
+  `RUST_DOS_CHECK_PIXEL_READS=log` the log has each read's values.
 - **Drawn twice:** `software_jobs` counts the triangles and fills given
   to the software rasterizer though OpenGL draws them too, by why:
   `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`
