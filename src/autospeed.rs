@@ -4101,6 +4101,7 @@ impl AutoSpeed {
                 && let Some(next) = min.climbs(current)
             {
                 self.start_ran = self.start_ran.max(next.min(range.minimum()));
+                self.start_to = None;
             }
         }
         if min.kept >= min.wait {
