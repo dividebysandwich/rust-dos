@@ -1,0 +1,50 @@
+devices 1
+== the wave mapper
+W: 0 | at 22, then 2364, 2364, 2364 | flags 12 2 2 | closed 0
+PW: 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PWS: 0 0 0 | at 22, then 2249, 2249, 2249 | flags 12 2 2 | closed 0
+SW: 0 0 | at 50, then 1785, 2120, 2120 | flags 12 2 2 | closed 0
+RW: 0 0 | at 22, then 2221, 2221, 2221 | flags 12 2 2 | closed 0
+PRW: 0 0 0 | at 22, then 2221, 2221, 2233 | flags 12 2 2 | closed 0
+PRWS: 0 0 0 0 | at 22, then 2219, 2219, 2219 | flags 12 2 2 | closed 0
+PRSW: 0 0 0 0 | at 22, then 2221, 2221, 2221 | flags 12 2 2 | closed 0
+RPW: 0 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PPRW: 0 0 0 0 | at 22, then 2264, 2264, 2264 | flags 12 2 2 | closed 0
+PRPW: 0 0 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PR: 0 0 | at 0, then 0, 0, 0 | flags 2 2 2 | closed 0
+PWR: 0 0 0 | at 0, then 0, 0, 0 | flags 1003 2 2 | closed 0
+PWRW: 0 0 0 0 | at 22, then 2264, 2264, 2264 | flags 1003 12 2 | closed 0
+PWRSW: 0 0 0 0 0 | at 22, then 2223, 2223, 2223 | flags 1003 12 2 | closed 0
+W-P: 0 0 | at 599, then 599, 2231, 2231 | flags 12 2 2 | closed 0
+W-PS: 0 0 0 | at 624, then 624, 2231, 2231 | flags 12 2 2 | closed 0
+W-R: 0 0 | at 0, then 0, 0, 0 | flags 1003 2 2 | closed 0
+W-RW: 0 0 0 | at 22, then 2162, 2162, 2162 | flags 1003 12 2 | closed 0
+W-PR: 0 0 0 | at 0, then 0, 0, 0 | flags 1003 2 2 | closed 0
+W-PRW: 0 0 0 0 | at 22, then 2137, 2137, 2137 | flags 1003 12 2 | closed 0
+W-PRPW: 0 0 0 0 0 | at 0, then 0, 0, 0 | flags 1003 12 2 | closed 0
+W-PRPWS: 0 0 0 0 0 0 | at 22, then 2137, 2137, 2137 | flags 1003 12 2 | closed 0
+== device 0
+W: 0 | at 22, then 2224, 2224, 2224 | flags 12 2 2 | closed 0
+PW: 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PWS: 0 0 0 | at 22, then 2266, 2266, 2266 | flags 12 2 2 | closed 0
+SW: 0 0 | at 22, then 2224, 2224, 2224 | flags 12 2 2 | closed 0
+RW: 0 0 | at 22, then 2225, 2225, 2225 | flags 12 2 2 | closed 0
+PRW: 0 0 0 | at 22, then 2224, 2224, 2224 | flags 12 2 2 | closed 0
+PRWS: 0 0 0 0 | at 22, then 2224, 2224, 2224 | flags 12 2 2 | closed 0
+PRSW: 0 0 0 0 | at 22, then 2224, 2224, 2224 | flags 12 2 2 | closed 0
+RPW: 0 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PPRW: 0 0 0 0 | at 22, then 2266, 2266, 2266 | flags 12 2 2 | closed 0
+PRPW: 0 0 0 0 | at 0, then 0, 0, 0 | flags 12 2 2 | closed 0
+PR: 0 0 | at 0, then 0, 0, 0 | flags 2 2 2 | closed 0
+PWR: 0 0 0 | at 0, then 0, 0, 0 | flags 1003 2 2 | closed 0
+PWRW: 0 0 0 0 | at 22, then 2266, 2266, 2266 | flags 1003 12 2 | closed 0
+PWRSW: 0 0 0 0 0 | at 23, then 2334, 2334, 2334 | flags 1003 12 2 | closed 0
+W-P: 0 0 | at 599, then 599, 2232, 2232 | flags 12 2 2 | closed 0
+W-PS: 0 0 0 | at 624, then 624, 2232, 2232 | flags 12 2 2 | closed 0
+W-R: 0 0 | at 0, then 0, 0, 0 | flags 1003 2 2 | closed 0
+W-RW: 0 0 0 | at 22, then 2162, 2162, 2162 | flags 1003 12 2 | closed 0
+W-PR: 0 0 0 | at 0, then 0, 0, 0 | flags 1003 2 2 | closed 0
+W-PRW: 0 0 0 0 | at 22, then 2137, 2137, 2137 | flags 1003 12 2 | closed 0
+W-PRPW: 0 0 0 0 0 | at 0, then 0, 0, 0 | flags 1003 12 2 | closed 0
+W-PRPWS: 0 0 0 0 0 0 | at 22, then 2137, 2137, 2137 | flags 1003 12 2 | closed 0
+done
