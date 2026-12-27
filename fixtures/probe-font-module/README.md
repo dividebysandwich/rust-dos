@@ -25,11 +25,14 @@ build of 2026-10-01).
 
 ## What Windows 98 SE does
 
-- With a module's handle or its instance, AddFontResource adds the fonts of
-  the module's file and gives their number.
+- With a module's handle, AddFontResource adds the fonts of the module's
+  file and gives their number. This module's instance is the same handle.
 - Adding the same file again gives 1, whether by the module or by the file's
   name, and takes one more RemoveFontResource to undo.
 - GDI holds the module while its fonts are added: its usage count is one
   higher, and it stays loaded after FreeLibrary.
 - A handle of a module without fonts, such as USER's or the program's own,
   and one that is no module's give 0.
+
+The probe adds the file by its name only while its module is loaded, so it
+doesn't show whether GDI loads the module otherwise.

@@ -48,4 +48,5 @@ The Win32 program's results have `-32` in their names.
 The branch does the same, apart from a window that keeps WM_NCCALCSIZE for
 itself, which has no room for its bar. There, Windows 98 SE's
 GetMenuItemRect lays the items out at the window's top left corner, and
-rust-dos gives empty rectangles.
+rust-dos gives empty rectangles. That window also gets a WM_NCPAINT as it
+is shown and as it is made wider on Windows 98 SE, and none in rust-dos.

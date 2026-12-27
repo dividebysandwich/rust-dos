@@ -5110,10 +5110,10 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 
 /// AddFontResourceA(file): how many fonts it added, 0 if the file can't
 /// be read, and 1 for a file added already, however many fonts it has
-/// (fixtures/probe-font-module). The raster fonts of a .FON or .FNT file are drawn, listed
-/// with the system's faces and chosen by their face's name, and so are
-/// the TrueType fonts of a .TTF or .TTC file (`ttf`), by their family's
-/// name, and those of the TrueType file a .FOT names (`fot`,
+/// (fixtures/probe-font-module). The raster fonts of a .FON or .FNT file
+/// are drawn, listed with the system's faces and chosen by their face's
+/// name, and so are the TrueType fonts of a .TTF or .TTC file (`ttf`), by
+/// their family's name, and those of the TrueType file a .FOT names (`fot`,
 /// `scalable_file`). A file of other fonts counts as one font none of
 /// whose faces is drawn: a font that asks for its face gets one GDI has.
 /// So does a .FOT whose TrueType file isn't found, which Windows 98 SE

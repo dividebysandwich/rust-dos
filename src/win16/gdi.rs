@@ -1247,7 +1247,7 @@ fn font_module(cpu: &Cpu, name: u32) -> Option<String> {
 /// them by their handles. GDI holds the module of a file it added, so the
 /// module stays after the program's FreeLibrary until RemoveFontResource
 /// (fixtures/probe-font-module). A file whose module isn't loaded adds its
-/// fonts without loading it, where Windows 98 SE's GDI loads it.
+/// fonts without loading it, a case that probe doesn't have.
 fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let before = font::files_added(cpu);
     let count = if args[0] >> 16 == 0 {
