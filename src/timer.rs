@@ -3505,7 +3505,9 @@ mod tests {
             let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
             (cpu.core, cpu.pm_latched, cpu.code386) = (core, protected, code386);
             if big {
-                cpu.seg[crate::cpu::Seg::DS as usize].limit = u32::MAX;
+                let mut ds = *cpu.seg_cache(crate::cpu::Seg::DS);
+                ds.limit = u32::MAX;
+                cpu.set_seg_cache(crate::cpu::Seg::DS, ds);
             }
             let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
             cpu.bus.clock.set_cycles_per_ms(20_000);
