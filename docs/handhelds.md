@@ -106,11 +106,9 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
 
 ### Picture
 
-* **Video driver:** for 3D games, set RetroArch's to `gl` or `glcore`
-  (*Settings → Drivers → Video*), and restart RetroArch. Then the graphics
-  chip draws them, through OpenGL ES 3. With any other driver the processor
-  does it, which is much slower. The RG Vita Pro's own RetroArch is set to
-  `vulkan`, so change it there.
+* **Video driver:** the graphics chip draws 3D games through OpenGL ES 3,
+  which RetroArch's `gl` and `glcore` drivers have (*Settings → Drivers →
+  Video*). Without it the processor draws them, which is much slower.
 * **3D renderer:** leave it on its default. *Software* makes the processor
   draw.
 * **3dfx OpenGL scale:** set it to 1x. The default of 2x draws four times as
