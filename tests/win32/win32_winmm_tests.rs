@@ -951,6 +951,87 @@ fn calls_return_after_the_function_got_their_messages() {
     }
 }
 
+/// A block written after waveOutPause and waveOutReset plays (bit 0), and
+/// one written after waveOutReset and waveOutPause doesn't (bit 1), by
+/// waveOutGetPosition 100 ms later.
+fn reset_paused_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x00;
+    const TIME: u32 = 0x04;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutPause",
+                "waveOutReset",
+                "waveOutGetPosition",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let handle = dword_ptr(l.at(HANDLE));
+        a.xor(ebx, ebx)?;
+        let open = [l.at(HANDLE) as i32, -1, l.at(FORMAT) as i32, 0, 0, 0];
+        call(a, l.import(2), &open)?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        a.push(32)?;
+        a.push(l.at(HEADER) as i32)?;
+        a.push(handle)?;
+        a.call(l.import(3))?;
+        for (bit, calls) in [[5, 6], [6, 5]].into_iter().enumerate() {
+            for import in calls {
+                a.push(handle)?;
+                a.call(l.import(import))?;
+            }
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(4))?;
+            a.mov(esi, eax)?;
+            call(a, l.import(0), &[100])?;
+            // An MMTIME in bytes.
+            a.mov(dword_ptr(l.at(TIME)), 4)?;
+            a.push(12)?;
+            a.push(l.at(TIME) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(7))?;
+            // Whether it is past the start. A failed write is neither.
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(l.at(TIME + 4)), 0)?;
+            a.setne(al)?;
+            a.or(eax, esi)?;
+            check_eax(a, 1 - bit as i32, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// waveOutReset ends a pause, as on Windows 98 SE
+/// (fixtures/probe-waveout-reset). Betrayal in Antara pauses its device,
+/// resets it and writes; its films stood still when the pause went on.
+#[test]
+fn a_wave_device_plays_after_a_reset_while_paused() {
+    for core in CORES {
+        let files = [("T.EXE", reset_paused_program())];
+        let mut cpu = machine("resetpaused", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0b11, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 /// waveOutReset with three blocks, whose function calls waveOutReset
 /// itself at its first WOM_DONE. The exit code has bit 0 if the inner
 /// reset returned after the calls for the other two, and bit 1 if the
