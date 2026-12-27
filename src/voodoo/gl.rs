@@ -14,6 +14,7 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
+use crate::render::compiler::Compiler;
 use crate::render::overlay;
 use crate::render::program::{Program, compile, compile_with};
 use crate::render::readback::{self, Scratch};
@@ -25,6 +26,7 @@ use super::mirror::{
     Frame as Recording, Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
 };
 use std::borrow::Cow;
+use variants::{Variants, Where};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -45,6 +47,7 @@ const LOAD_FRAG: &str = include_str!("gl/load.frag");
 
 mod reads;
 mod uniforms;
+mod variants;
 use reads::Reads;
 use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, LoadQuad, Quad, Triangle};
 
@@ -62,6 +65,9 @@ const MEMORY_ROW: u32 = 4096;
 /// back on OpenGL ES (`VoodooGl::reads`), as if they failed there, and
 /// `RUST_DOS_GL_NO_FETCH=1` the program that is given the pixel it draws
 /// over (`VoodooGl::fetch`), as if the driver had no extension for it.
+/// `RUST_DOS_GL_VARIANTS=0` leaves out the programs made for a draw's
+/// registers (`gl/variants.rs`), and `RUST_DOS_GL_VARIANTS=now` makes
+/// each at its first draw, before that goes on.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Limits {
     pub max_texture_size: Option<u32>,
@@ -69,6 +75,8 @@ pub struct Limits {
     pub no_per_sample: bool,
     pub no_reads: bool,
     pub no_fetch: bool,
+    pub no_variants: bool,
+    pub variants_now: bool,
 }
 
 impl Limits {
@@ -81,9 +89,28 @@ impl Limits {
             no_per_sample: std::env::var("RUST_DOS_GL_NO_PER_SAMPLE").is_ok_and(|v| v != "0"),
             no_reads: std::env::var("RUST_DOS_GL_NO_READS").is_ok_and(|v| v != "0"),
             no_fetch: std::env::var("RUST_DOS_GL_NO_FETCH").is_ok_and(|v| v != "0"),
+            no_variants: std::env::var("RUST_DOS_GL_VARIANTS").is_ok_and(|v| v == "0"),
+            variants_now: std::env::var("RUST_DOS_GL_VARIANTS").is_ok_and(|v| v == "now"),
         }
     }
 }
+
+/// The triangle program's attributes and their places.
+const TRIANGLE_ATTRIBUTES: [(u32, &str); 10] = [
+    (0, "a_pos"),
+    (1, "a_color"),
+    (2, "a_zw"),
+    (3, "a_tex0"),
+    (4, "a_tex1"),
+    (5, "a_lod"),
+    (6, "a_dx0"),
+    (7, "a_dy0"),
+    (8, "a_dx1"),
+    (9, "a_dy1"),
+];
+
+/// Its samplers and their texture units.
+const TRIANGLE_SAMPLERS: [(&str, i32); 3] = [("u_tex0", 1), ("u_tex1", 2), ("u_dst", 3)];
 
 /// The card's depth functions as OpenGL's.
 const DEPTH_FUNCS: [u32; 8] =
@@ -706,6 +733,10 @@ pub struct VoodooGl {
     /// buffer has while it keeps alpha planes, followed from the commands
     /// as the recording follows it.
     alpha: AlphaPlanes,
+    /// Whether a colour buffer's alpha may hold alpha planes: they stay
+    /// there when `alpha` loses their owner, as frame buffer writes to the
+    /// auxiliary buffer change only some of them.
+    alpha_used: bool,
     /// Frame buffer writes waiting: a colour buffer's, or with None the
     /// auxiliary buffer's.
     staging: HashMap<Option<u32>, Staging>,
@@ -745,6 +776,12 @@ pub struct VoodooGl {
     /// the pass, which a GPU that draws in tiles then stores and loads
     /// again.
     fetch: Option<Program<Triangle>>,
+    /// `fetch`'s lines for a shader.
+    fetch_lines: Option<(&'static str, &'static str)>,
+    /// The programs made for a draw's registers (`gl/variants.rs`).
+    variants: Option<variants::Variants>,
+    glsl: Glsl,
+    limits: Limits,
     pixels: Program<Quad>,
     depth_program: Program<Quad>,
     clut_program: Program<Quad>,
@@ -818,6 +855,10 @@ impl GpuLink for SharedGl {
             .as_ref()
             .is_some_and(|r| r.read_buffer(&self.gl, dest, rows, out))
     }
+
+    fn programs(&self) -> Option<[u64; 3]> {
+        self.renderer.borrow().as_ref()?.programs()
+    }
 }
 
 impl VoodooGl {
@@ -843,18 +884,7 @@ impl VoodooGl {
         anisotropy: u32,
         limits: Limits,
     ) -> Result<Self, String> {
-        let attributes = [
-            (0, "a_pos"),
-            (1, "a_color"),
-            (2, "a_zw"),
-            (3, "a_tex0"),
-            (4, "a_tex1"),
-            (5, "a_lod"),
-            (6, "a_dx0"),
-            (7, "a_dy0"),
-            (8, "a_dx1"),
-            (9, "a_dy1"),
-        ];
+        let attributes = TRIANGLE_ATTRIBUTES;
         let triangle: Program<Triangle> =
             compile(gl, glsl, "3dfx", TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
         let fill_program: Program<FillQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, FILL_FRAG, &[])?;
@@ -901,7 +931,8 @@ impl VoodooGl {
         } else {
             None
         };
-        let fetch = match fetch(gl, glsl).filter(|_| samples == 1 && !limits.no_fetch) {
+        let fetch_lines = fetch(gl, glsl).filter(|_| samples == 1 && !limits.no_fetch);
+        let fetch = match fetch_lines {
             Some((extension, define)) => {
                 let fragment = format!("{define}{TRIANGLE_FRAG}");
                 let extensions = ("", extension);
@@ -924,7 +955,7 @@ impl VoodooGl {
         };
         // SAFETY: see `VoodooGl`.
         let mut made = unsafe {
-            let triangle_samplers = &[("u_tex0", 1), ("u_tex1", 2), ("u_dst", 3)][..];
+            let triangle_samplers = &TRIANGLE_SAMPLERS[..];
             let programs = [
                 (triangle.program, triangle_samplers),
                 (pixels.program, &[("u_src", 0)][..]),
@@ -998,6 +1029,7 @@ impl VoodooGl {
                 targets: HashMap::new(),
                 depth: None,
                 alpha: AlphaPlanes::default(),
+                alpha_used: false,
                 staging: HashMap::new(),
                 staging_texture,
                 textures: HashMap::new(),
@@ -1011,6 +1043,12 @@ impl VoodooGl {
                 triangle,
                 per_sample,
                 fetch,
+                fetch_lines,
+                variants: limits
+                    .variants_now
+                    .then(|| Variants::new(glsl, fetch_lines, Where::Here)),
+                glsl,
+                limits,
                 pixels,
                 depth_program,
                 clut_program,
@@ -1033,7 +1071,7 @@ impl VoodooGl {
             }
         };
         if made.reads.is_some() {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             made.read_problem = made.check_reads(gl).err();
             if made.read_problem.is_some() {
                 // What the driver refused left its errors queued, where the
@@ -1082,6 +1120,27 @@ impl VoodooGl {
         self.unread.forget();
     }
 
+    /// Whether `set_compiler` would have a use for a compiler: not where
+    /// the environment leaves the programs out, or has them made at their
+    /// first draw.
+    pub fn wants_compiler(&self) -> bool {
+        self.variants.is_none() && !self.limits.no_variants
+    }
+
+    /// Have the programs for a draw's registers made by `compiler`
+    /// (`gl/variants.rs`), unless the environment says otherwise.
+    pub fn set_compiler(&mut self, compiler: Rc<Compiler>) {
+        if self.wants_compiler() {
+            let place = Where::Beside(compiler);
+            self.variants = Some(Variants::new(self.glsl, self.fetch_lines, place));
+        }
+    }
+
+    /// `Variants::counts`, where there are any.
+    pub fn programs(&self) -> Option<[u64; 3]> {
+        self.variants.as_ref().map(Variants::counts)
+    }
+
     /// Give everything back to OpenGL.
     pub fn destroy(mut self, gl: &glow::Context) {
         self.drop_targets(gl);
@@ -1098,6 +1157,9 @@ impl VoodooGl {
             }
             gl.delete_texture(self.staging_texture);
             gl.delete_texture(self.lut);
+            if let Some(variants) = self.variants.take() {
+                variants.delete(gl);
+            }
             for p in [self.per_sample.take(), self.fetch.take()]
                 .into_iter()
                 .flatten()
@@ -1379,6 +1441,7 @@ impl VoodooGl {
         self.unread.forget();
         for command in commands {
             self.alpha.command(command);
+            self.alpha_used |= self.alpha.owner.is_some();
             // Only triangles draw what `unread` can follow; textures
             // aren't drawn into, and staged pixels are drawn by
             // `flush_staging`, which forgets then.
@@ -1649,6 +1712,7 @@ impl VoodooGl {
     fn resync(&mut self, gl: &glow::Context, snapshot: &Snapshot) {
         self.drop_targets(gl);
         self.staging.clear();
+        self.alpha_used = false;
         let layout = &snapshot.layout;
         (self.width, self.height) = (layout.width.max(1), layout.height.max(1));
         let (w, h) = self.scaled();
@@ -1938,6 +2002,44 @@ impl VoodooGl {
             (Some(p), None) if per_sample => p,
             _ => &self.triangle,
         };
+        // The program made for these registers, once there is one. The
+        // depth of a draw with a constant depth to test takes two passes of
+        // one program, which stays the common one.
+        let mut p = p;
+        if !per_sample
+            && !constant_depth
+            && let Some(variants) = &mut self.variants
+        {
+            let mut units = 0;
+            let mut tmode = [0; 2];
+            for (unit, t) in s.tmu.iter().enumerate() {
+                if let Some(t) = t.as_ref().filter(|t| self.textures.contains_key(&t.texture)) {
+                    units |= 1 << unit;
+                    tmode[unit] = t.mode;
+                }
+            }
+            if s.send_config.is_some() && units & 1 != 0 {
+                units |= 4;
+            }
+            let key = variants::Modes {
+                fbzcp: s.fbz_color_path,
+                fbz: s.fbz_mode,
+                alpha: s.alpha_mode,
+                fog: s.fog_mode,
+                tmode,
+                units,
+                gl_sampling: self.texture_anisotropy.is_some(),
+                dither: self.dither,
+                card_blend: if card_blend { 1 + has_alpha as u32 } else { 0 },
+            }
+            .key();
+            if variants.draw(gl, &key, fetch.is_some())
+                && let Some(made) = self.variants.as_ref().and_then(|v| v.program(&key))
+            {
+                p = made;
+            }
+        }
+        let p = p;
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
@@ -1982,6 +2084,7 @@ impl VoodooGl {
                 (&p.uniforms.u_fbzcp, s.fbz_color_path),
                 (&p.uniforms.u_fbz, s.fbz_mode),
                 (&p.uniforms.u_alpha, s.alpha_mode),
+                (&p.uniforms.u_alpha_ref, s.alpha_mode >> 24),
                 (&p.uniforms.u_fog, s.fog_mode),
                 (&p.uniforms.u_color0, s.color0),
                 (&p.uniforms.u_color1, s.color1),
@@ -2210,16 +2313,45 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.disable(glow::BLEND);
-            self.clip(gl, Some([l, r, t, b]));
+            // A clear of all of the buffer and all of its planes is free
+            // on a GPU that draws in tiles, which loads the tiles for any
+            // other: without a clip, with the alpha while it holds no
+            // alpha planes (`alpha_used`), and the depth buffer's
+            // stencil, which the draws that use it clear themselves.
+            let all = l == 0 && t == 0 && r >= self.width && b >= self.height;
+            self.clip(gl, (!all).then_some([l, r, t, b]));
+            let depth = fill
+                .aux
+                .filter(|_| !fill.alpha_planes && self.depth.is_some());
+            if all && depth.is_some() {
+                // Depths took the place of all the alpha planes.
+                self.alpha_used = false;
+            }
+            let alpha = !self.alpha_used;
             let own = self.targets.get(&fill.dest);
             let Some(target) = own.or_else(|| self.targets.values().next()) else {
                 return;
             };
             let own = own.is_some();
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
-            if let Some(pattern) =
-                fill.pattern.as_deref().filter(|_| self.dither && fill.color.is_some())
-            {
+            let pattern = fill
+                .pattern
+                .as_deref()
+                .filter(|_| self.dither && fill.color.is_some());
+            if let Some(aux) = depth {
+                gl.depth_mask(true);
+                gl.clear_depth(aux as f64 / 65535.0);
+                gl.clear_stencil(0);
+                gl.clear(glow::DEPTH_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+            }
+            if let Some(pattern) = pattern {
+                if all {
+                    // The dithered colour covers it, but its tiles would be
+                    // loaded.
+                    gl.color_mask(true, true, true, alpha);
+                    gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                    gl.clear(glow::COLOR_BUFFER_BIT);
+                }
                 // The colour as the card dithers it, through the clip.
                 gl.color_mask(true, true, true, false);
                 gl.disable(glow::DEPTH_TEST);
@@ -2235,26 +2367,17 @@ impl VoodooGl {
                 gl.bind_vertex_array(Some(self.quad_vao));
                 gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             } else if let Some(color) = fill.color {
-                gl.color_mask(true, true, true, false);
+                gl.color_mask(true, true, true, alpha);
                 let c = |shift: u32| ((color >> shift) & 0xFF) as f32 / 255.0;
                 gl.clear_color(c(16), c(8), c(0), 1.0);
                 gl.clear(glow::COLOR_BUFFER_BIT);
             }
-            if let Some(aux) = fill.aux {
-                // The alpha planes go into the alpha of the colour buffer
-                // the fill is for (`AlphaPlanes`), and of no other.
-                if fill.alpha_planes {
-                    if !own {
-                        return;
-                    }
-                    gl.color_mask(false, false, false, true);
-                    gl.clear_color(0.0, 0.0, 0.0, (aux & 0xFF) as f32 / 255.0);
-                    gl.clear(glow::COLOR_BUFFER_BIT);
-                } else if self.depth.is_some() {
-                    gl.depth_mask(true);
-                    gl.clear_depth(aux as f64 / 65535.0);
-                    gl.clear(glow::DEPTH_BUFFER_BIT);
-                }
+            // The alpha planes go into the alpha of the colour buffer the
+            // fill is for (`AlphaPlanes`), and of no other.
+            if let Some(aux) = fill.aux.filter(|_| fill.alpha_planes && own) {
+                gl.color_mask(false, false, false, true);
+                gl.clear_color(0.0, 0.0, 0.0, (aux & 0xFF) as f32 / 255.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
             }
         }
     }
@@ -3461,6 +3584,240 @@ pub(crate) mod tests {
             }
             renderer.destroy(&gl);
         }
+    }
+
+    /// A fill of the colours leaves the alpha planes that the buffer
+    /// holds, also once a write to the auxiliary buffer has changed some
+    /// of them. Without any, and once depths took their place, it writes
+    /// all of the pixel, for GPUs that draw in tiles.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_fill_of_the_colours_leaves_the_alpha_planes() {
+        use super::*;
+        use crate::voodoo::mirror::{Fill, Layout};
+        let t = test_context_either("Alpha planes");
+        let gl = &t.gl;
+        let mut renderer = VoodooGl::new(gl, t.glsl, 1, 1, 1).unwrap();
+        let (w, h) = (16u32, 8u32);
+        let layout = Layout {
+            width: w,
+            height: h,
+            color: vec![0],
+            aux: Some(0x1_0000),
+        };
+        let fill = |color: Option<u32>, aux: Option<u16>, alpha_planes: bool| {
+            Command::Fill(Fill {
+                dest: 0,
+                rect: [0, w, 0, h],
+                color,
+                aux,
+                alpha_planes,
+                pattern: None,
+            })
+        };
+        let alphas = |renderer: &VoodooGl| {
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(renderer.targets[&0].fbo));
+                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
+                let (w, h) = (w as i32, h as i32);
+                gl.read_pixels(0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| p[3])
+                .collect::<Vec<u8>>()
+        };
+        let start = Command::Resync(Box::new(Snapshot {
+            layout,
+            color: vec![vec![0; (w * h) as usize]],
+            aux: Some(vec![0; (w * h) as usize]),
+        }));
+        renderer.run_early(gl, &[start, fill(Some(0x20_4060), Some(0x40), true)]);
+        assert_eq!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        let depth = Command::Pixels(Pixels {
+            dest: None,
+            x: 3,
+            y: 2,
+            values: vec![0x1234],
+        });
+        renderer.run_early(gl, &[depth, fill(Some(0x60_4020), None, false)]);
+        assert_eq!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        let depths = fill(Some(0), Some(0xFFFF), false);
+        renderer.run_early(gl, &[depths, fill(Some(0x60_4020), None, false)]);
+        assert_ne!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        renderer.destroy(gl);
+    }
+
+    /// A program with a draw's registers compiled in draws every pixel as
+    /// the common one with uniforms does, whatever the registers: both
+    /// draw the same triangles over each other with random ones, and
+    /// their colours, alphas and depths are equal after each.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn programs_for_a_draws_registers_draw_the_same() {
+        use super::*;
+        use crate::voodoo::mirror::{Draw, Layout, Level, TexUnit};
+        let t = test_context_either("Variants");
+        let gl = &t.gl;
+        let mut seed = 0x1234_5678u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 16
+        };
+        let (w, h) = (96u32, 64u32);
+        let texture = |id: u32, noise: &mut dyn FnMut() -> u32| {
+            let level = |l: u32| {
+                let side = 64 >> l;
+                let argb = (0..side * side).map(|_| noise() << 16 | noise()).collect();
+                Level {
+                    width: side,
+                    height: side,
+                    argb,
+                }
+            };
+            let levels = (0..7).map(level).collect();
+            Command::Texture(Box::new(Texture { id, levels }))
+        };
+        let mut start = vec![
+            Command::Resync(Box::new(Snapshot {
+                layout: Layout {
+                    width: w,
+                    height: h,
+                    color: vec![0],
+                    aux: Some(0x10_0000),
+                },
+                color: vec![(0..w * h).map(|_| noise() as u16).collect()],
+                aux: Some((0..w * h).map(|_| noise() as u16).collect()),
+            })),
+        ];
+        start.extend([1, 2].map(|id| texture(id, &mut noise)));
+        let made = [false, true].map(|variants_now| {
+            let limits = Limits {
+                no_variants: !variants_now,
+                variants_now,
+                ..Limits::default()
+            };
+            let mut made = VoodooGl::with_limits(gl, t.glsl, 1, 1, 1, limits).unwrap();
+            made.run_early(gl, &start);
+            made
+        });
+        let [mut common, mut variants] = made;
+        let picture = |renderer: &VoodooGl| {
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            let mut depth = vec![0u16; (w * h) as usize];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(renderer.targets[&0].fbo));
+                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
+                let (w, h) = (w as i32, h as i32);
+                gl.read_pixels(0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            assert!(renderer.read_buffer(gl, None, (0, h), &mut depth));
+            (rgba, depth)
+        };
+        let mut drew = 0;
+        for n in 0..160 {
+            let before = picture(&common);
+            let mut word = || noise() << 16 | noise();
+            // Any mode, with the stipple and the chroma key seldom on, as
+            // they leave out pixels, and a depth test most pass.
+            let mut fbz = word() & 0x003F_FF0E | 0x600;
+            if n % 8 != 0 {
+                fbz &= !(1 << 1 | 1 << 2 | 1 << 13);
+            }
+            fbz |= [0x10 | 7 << 5, 0x10 | 3 << 5, 0][n % 3];
+            // Not a depth to test of its own (bit 20), and depth in the
+            // auxiliary buffer rather than alpha (bit 18) in most.
+            fbz &= !(1 << 20);
+            if n % 5 != 0 {
+                fbz &= !(1 << 18);
+            }
+            let factors = [0, 1, 2, 3, 4, 5, 6, 7, 15];
+            let mut factor = || factors[word() as usize % factors.len()];
+            let blend = factor() << 8 | factor() << 12 | 4 << 16;
+            let alpha = word() & 0xFF00_001E | blend | (n % 4 == 0) as u32;
+            let mut unit = |texture| {
+                let mode = word() & 0x7FFF_F0DF;
+                Some(TexUnit {
+                    texture,
+                    mode,
+                    unfiltered: mode & 6 == 0,
+                    width: 64,
+                    height: 64,
+                    first_level: 0,
+                    lodmin: 0,
+                    lodmax: 6 << 8,
+                    lodbias: (word() & 0x1FF) as i32 - 0x100,
+                    lodmask: 0x1FF,
+                    bilinear_mask: 0xFF,
+                    detailmax: (word() & 0xFF) as i32,
+                    detailbias: (word() & 0x7FF) as i32,
+                    detailscale: word() & 7,
+                })
+            };
+            let units = [unit(1), unit(2)];
+            let state = DrawState {
+                dest: 0,
+                fbz_color_path: word() & 0x1BFF_FFFF,
+                fbz_mode: fbz,
+                alpha_mode: alpha,
+                fog_mode: word() & 0x7F,
+                za_color: word(),
+                chroma_key: word(),
+                chroma_range: word(),
+                color0: word(),
+                color1: word(),
+                fog_color: word(),
+                stipple: word(),
+                yorigin: h - 1,
+                clip: None,
+                aux: true,
+                fogblend: std::array::from_fn(|i| i as u8 * 4),
+                fogdelta: std::array::from_fn(|i| i as i16 * 3 - 90),
+                send_config: (n % 16 == 3).then_some(0x1234_5678),
+                tmu: [units[0].filter(|_| n % 7 != 0), units[1].filter(|_| n % 2 == 0)],
+            };
+            let mut vertices = Vec::new();
+            for (x, y) in [(-8.0, -6.0), (150.0, 5.0), (4.0, 120.0)] {
+                let mut part = |most: f32| (word() & 0xFFFF) as f32 / 65536.0 * most;
+                let q = 0.2 + part(0.7);
+                let tex = |s: f32, t: f32| [s * q, t * q, q];
+                vertices.push(Vertex {
+                    pos: [x, y],
+                    color: std::array::from_fn(|_| part(280.0) - 12.0),
+                    zw: [part(65535.0), q],
+                    tex: [tex(part(400.0), part(400.0)), tex(part(90.0), part(90.0))],
+                    lod: [300.0, 100.0],
+                    grad: [[[0.9, 0.1, 0.001], [0.2, 1.1, 0.002]]; 2],
+                });
+            }
+            let draw = Command::Draw(Box::new(Draw { state, vertices }));
+            for renderer in [&mut common, &mut variants] {
+                renderer.run_early(gl, std::slice::from_ref(&draw));
+            }
+            let (one, other) = (picture(&common), picture(&variants));
+            let differ = |a: &[u8], b: &[u8]| {
+                let pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
+                pairs.filter(|(a, b)| a != b).count()
+            };
+            let depths = one.1.iter().zip(&other.1).filter(|(a, b)| a != b).count();
+            let colours = differ(&one.0, &other.0);
+            assert_eq!((colours, depths), (0, 0), "draw {n}: {draw:?}");
+            drew += (one != before) as u32;
+        }
+        assert!(drew > 100, "{drew} of the draws drew");
+        assert_eq!(common.programs(), None);
+        let [there, compiling, compiled] = variants.programs().unwrap();
+        assert!(there > 100 && compiling == 0 && compiled >= there, "{there}, {compiled}");
+        // SAFETY: this thread owns the current context.
+        assert_eq!(unsafe { gl.get_error() }, glow::NO_ERROR);
+        common.destroy(gl);
+        variants.destroy(gl);
     }
 
     /// What the renderer has of the card's memory after 2D operations,
