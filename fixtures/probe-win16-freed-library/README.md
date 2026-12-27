@@ -50,9 +50,16 @@ When the last FreeLibrary frees the library:
 - A dialog whose dialog procedure is in the library has none from then on:
   DWL_DLGPROC is 0 (case 7).
 
+A program with a timer whose procedure is in the library ends while it waits
+for messages after FreeLibrary: the log of case 8 has no "pumped". The log
+doesn't show why. The next WM_TIMER running the freed code would explain it.
+
 A FreeLibrary that isn't the last does none of this (case 11). A program
 that ends with windows left sends them no messages (cases 12 to 14).
 
-The branch does the same, with two differences. It calls no WEP. And
+The branch leaves the same behind, with three differences. It calls no WEP.
 CreateWindow makes a window of the program's local class for the library's
-instance, where Windows 98 SE fails (case 4).
+instance, where Windows 98 SE fails (case 4). And the procedure of a dialog
+and of its class isn't the address GetProcAddress gives for DefDlgProc, with
+the library loaded or freed (case 7). Some messages before FreeLibrary
+differ too (cases 2, 7 and 8).
