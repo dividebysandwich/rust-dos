@@ -216,7 +216,8 @@ impl Core {
         let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
         let own_base = own_file.is_some();
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
-        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
+        let shaders = dirs.data.join(rust_dos::render::SHADERS_FOLDER);
+        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[shaders]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();

@@ -372,8 +372,9 @@ pub(crate) fn protect_own_files(used: Option<&std::path::Path>) {
 /// configuration files, the one used (`used`), and what beside them names
 /// folders or other computers: the game profiles, the installed games that
 /// are remembered, the save states, the fetched phone book and the prompt's
-/// history (own_files.rs). The per-user file is among them where one beside
-/// the program goes before it: another copy of rust-dos reads it.
+/// history, and the finished shaders, which the host's graphics driver runs
+/// (own_files.rs). The per-user file is among them where one beside the
+/// program goes before it: another copy of rust-dos reads it.
 pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
     let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
     let users = own.into_iter().chain(config::default_path());
@@ -394,7 +395,8 @@ pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
         .chain(config::user_dir())
         .map(|dir| dir.join("folders"));
     let states = folders.iter().map(|dir| dir.join("states"));
-    let states: Vec<PathBuf> = states.chain(downloads).collect();
+    let shaders = config::user_dir().map(|dir| dir.join(rust_dos::render::SHADERS_FOLDER));
+    let states: Vec<PathBuf> = states.chain(downloads).chain(shaders).collect();
     files.extend(rust_dos::serial::phonebook::cache_path());
     files.extend(rust_dos::cmdline::default_history_file());
     rust_dos::own_files::protect(&files, &records, &states);

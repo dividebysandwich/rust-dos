@@ -31,6 +31,11 @@ pub mod readback;
 #[cfg(feature = "voodoo-gl")]
 pub mod saved;
 
+/// The folder of the finished programs (`saved`) in rust-dos's own, or in
+/// the libretro core's. The host's graphics driver runs what is in it, so
+/// the emulated machine can't change it (`own_files`).
+pub const SHADERS_FOLDER: &str = "shaders";
+
 /// What draws the 3D cards' pictures on the host, the 3dfx cards' and
 /// the ToadForce's (`renderer`, and the old `voodoo_renderer` and
 /// `toadforce_renderer` lines).

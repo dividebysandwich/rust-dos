@@ -124,22 +124,14 @@ impl CardsGl {
     /// Compile shaders on a thread with `shared`, for the 3dfx card's
     /// renderer there is and those after it, or where that is an error, do
     /// without the ones that need it. The renderer's context is current.
-    /// The log says which. The shaders are kept in `dir` (None keeps
-    /// none).
-    pub fn set_compiler(
-        &mut self,
-        bus: &mut Bus,
-        shared: Result<Shared, String>,
-        dir: Option<&Path>,
-    ) {
+    /// The log says which. `run_voodoo` has the renderer use it.
+    pub fn set_compiler(&mut self, bus: &mut Bus, shared: Result<Shared, String>) {
         let compiler = shared.and_then(|shared| Compiler::new(shared, self.glsl));
         bus.log_string(&match &compiler {
             Ok(_) => "[3DFX] Shaders for the game's modes are compiled beside the drawing".into(),
             Err(e) => format!("[3DFX] One shader draws every mode: {e}"),
         });
-        let compiler = compiler.ok().map(Rc::new);
-        self.compiler = Some(compiler);
-        self.make_programs(bus, dir);
+        self.compiler = Some(compiler.ok().map(Rc::new));
     }
 
     /// Compile shaders between two draws: for a frontend that has no
@@ -171,10 +163,12 @@ impl CardsGl {
             return;
         };
         if !voodoo.make_programs(&self.gl, compiler, keep) {
-            bus.log_string(
+            let folder = dir.unwrap_or(Path::new("")).join(super::SHADERS_FOLDER);
+            bus.log_string(&format!(
                 "[3DFX] One shader draws every mode, as two runs ended while those for the \
-                 game's modes were made",
-            );
+                 game's modes were made. Without the folder {} they are tried again",
+                folder.display()
+            ));
         } else if let Some([there, _, compiled, loaded, ms]) = voodoo.programs()
             && there > 0
         {
@@ -263,10 +257,14 @@ impl CardsGl {
                         ));
                     }
                     *self.voodoo.borrow_mut() = Some(voodoo);
-                    self.make_programs(bus, dir);
                 }
                 Err(e) => return self.voodoo_fails(bus, renderer, e),
             }
+        } else if self.voodoo.borrow().as_ref().is_some_and(VoodooGl::wants_compiler) {
+            // From the frame after the setup on, whose mark has gone: a
+            // driver that crashes on a kept program would be taken for one
+            // that can't draw the card, and the program would stay.
+            self.make_programs(bus, dir);
         }
         // A Banshee's picture needs its compositor, which may not compile
         // here: the software renderer draws it from then on.

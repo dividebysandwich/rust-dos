@@ -3,44 +3,50 @@
 //! less time than compiling it, which matters most where the compiling
 //! can't be done beside the drawing (the libretro core).
 //!
-//! The programs are files in the folder `FOLDER` of rust-dos's own, or of
-//! the libretro core's save folder. A file's name is a hash of the
-//! driver, rust-dos's version, the shaders' text and the mode it was made
-//! for, so anything else than the same program on the same driver has
-//! another name. A file cut short, or one that the driver refuses, goes,
-//! and the program is compiled again.
+//! The programs are files in the folder `SHADERS_FOLDER` of rust-dos's
+//! own, or of the libretro core's save folder. A file's name is a hash of
+//! the driver, rust-dos's version, the shaders' text and the mode it was
+//! made for, so anything else than the same program on the same driver
+//! has another name. A file cut short, or one that the driver refuses,
+//! goes, and the program is compiled again.
 //!
 //! A driver may crash on a program, which takes the frontend with it. So
-//! while programs are made or loaded, and until a frame drew with them,
-//! that is marked (`setup_guard`). The run after such an end throws the
-//! files away and starts over, and if that ends in the same way, there
-//! are no such programs until the driver or rust-dos changes.
+//! that is marked (`setup_guard`) while programs are made or loaded, as
+//! one draws for the first time, and for a few frames after each. The
+//! run after such an end throws the files away and starts over. If
+//! another ends in the same way before kept programs drew again, there
+//! are none until the driver or rust-dos changes, or the folder goes.
 
+use super::{SHADERS_FOLDER, readback};
 use crate::setup_guard::{self, Begin, SetupGuard};
 use glow::{HasContext, ProgramBinary};
 use sha2::{Digest, Sha256};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-
-const FOLDER: &str = "shaders";
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
 
 /// The mark that programs are being made or loaded, and the note that a
-/// run ended there before.
-const MARK: &str = "shaders-setup";
-const ENDED: &str = "shaders-ended";
+/// run ended there before, in the folder.
+const MARK: &str = "setup";
+const ENDED: &str = "ended";
 
 /// The first bytes of a file.
 const MAGIC: &[u8; 8] = b"RDprog 1";
 
-/// The files kept. Past that, the oldest go.
+/// The files kept. Past that, those not used for longest go.
 const FILES: usize = 512;
+
+/// How old a file's date gets before a use of it renews it.
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The modes kept for a game (`modes`).
 const MODES: usize = 192;
 
 pub struct Saved {
-    /// The frontend's folder and `FOLDER` in it.
-    base: PathBuf,
+    /// `SHADERS_FOLDER` in the frontend's folder.
     dir: PathBuf,
     /// rust-dos's version and the driver.
     driver: String,
@@ -48,8 +54,13 @@ pub struct Saved {
     shaders: Sha256,
     /// Whether the driver gives out finished programs.
     binaries: bool,
+    /// One couldn't be kept: the folder can't be written, the disk is full
+    /// or the driver gave none out.
+    lost: AtomicBool,
     /// The file with the modes of the game that runs.
     modes: Option<PathBuf>,
+    /// The mark, while there is one (`mark`).
+    guard: Mutex<Option<SetupGuard>>,
 }
 
 /// Whether the driver gives out finished programs and takes them back.
@@ -94,20 +105,21 @@ impl Saved {
         shaders: &[&str],
         game: Option<&str>,
     ) -> Option<Self> {
-        let dir = base.join(FOLDER);
-        match setup_guard::begin(Some(base), MARK, driver, false) {
+        let dir = base.join(SHADERS_FOLDER);
+        let _ = fs::create_dir_all(&dir);
+        match setup_guard::begin(Some(&dir), MARK, driver, false) {
             Begin::Go(guard) => drop(guard),
             Begin::Crashed => {
-                let ended = base.join(ENDED);
-                if fs::read_to_string(&ended).is_ok_and(|e| e == driver) {
+                let ended = dir.join(ENDED);
+                let before = fs::read_to_string(&ended).unwrap_or_default();
+                if before.rsplit_once('\n').is_some_and(|(d, _)| d == driver) {
                     return None;
                 }
-                let _ = fs::write(&ended, driver);
-                let _ = fs::remove_file(base.join(MARK));
+                let _ = fs::write(&ended, note(driver, std::process::id()));
+                let _ = fs::remove_file(dir.join(MARK));
                 remove_files(&dir, 0);
             }
         }
-        let _ = fs::create_dir_all(&dir);
         remove_files(&dir, FILES);
         let mut hash = Sha256::new();
         for text in [driver].iter().chain(shaders) {
@@ -121,12 +133,13 @@ impl Saved {
             dir.join(format!("{}.modes", hex(name)))
         });
         Some(Self {
-            base: base.to_path_buf(),
             dir,
             driver: driver.to_string(),
             shaders: hash,
             binaries,
+            lost: AtomicBool::new(false),
             modes,
+            guard: Mutex::new(None),
         })
     }
 
@@ -135,18 +148,56 @@ impl Saved {
         self.binaries
     }
 
-    /// Mark that programs are made or loaded, until the guard is dropped.
-    pub fn mark(&self) -> Option<SetupGuard> {
-        match setup_guard::begin(Some(&self.base), MARK, &self.driver, true) {
-            Begin::Go(guard) => guard,
-            Begin::Crashed => None,
+    /// Whether the programs made now are there at the next start.
+    pub fn keeps(&self) -> bool {
+        self.binaries && !self.lost.load(Ordering::Relaxed)
+    }
+
+    fn guard(&self) -> MutexGuard<'_, Option<SetupGuard>> {
+        self.guard.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Mark that programs are made or loaded, until `unmark`. It waits for
+    /// the disk, so where another thread makes them, that one marks it.
+    pub fn mark(&self) {
+        let mut guard = self.guard();
+        if guard.is_none()
+            && let Begin::Go(new) = setup_guard::begin(Some(&self.dir), MARK, &self.driver, true)
+        {
+            *guard = new;
         }
     }
 
-    /// A run came to its end with the programs: what ended one before
-    /// isn't held against them.
-    pub fn went_well(&self) {
-        let _ = fs::remove_file(self.base.join(ENDED));
+    /// Mark that a program draws for the first time, as `mark` does, but
+    /// without a wait for the disk, or for a thread that marks it now: the
+    /// thread that draws does this.
+    pub fn mark_quickly(&self) {
+        if let Ok(mut guard) = self.guard.try_lock()
+            && guard.is_none()
+        {
+            *guard = setup_guard::begin_quick(&self.dir, MARK, &self.driver);
+        }
+    }
+
+    /// The driver didn't crash on the programs marked. With `proved`, a
+    /// kept one was among those that drew (or a new one, where the driver
+    /// gives none out), and what ended a run before isn't held against
+    /// them any more.
+    pub fn unmark(&self, proved: bool) {
+        let marked = self.guard().take().is_some();
+        if marked && proved {
+            self.went_well();
+        }
+    }
+
+    /// Take the note of a run's end back, unless this run made it: what it
+    /// loads it has made itself, after it threw the others away.
+    fn went_well(&self) {
+        let ended = self.dir.join(ENDED);
+        let own = note(&self.driver, std::process::id());
+        if fs::read_to_string(&ended).is_ok_and(|before| before != own) {
+            let _ = fs::remove_file(&ended);
+        }
     }
 
     fn file(&self, mode: &[u32]) -> PathBuf {
@@ -178,6 +229,8 @@ impl Saved {
         let program = program();
         if program.is_none() {
             let _ = fs::remove_file(&file);
+        } else {
+            used(&file);
         }
         program
     }
@@ -210,21 +263,32 @@ impl Saved {
             return;
         }
         // SAFETY: as in `load`.
-        let binary = unsafe { gl.get_program_binary(program) };
-        if let Some(binary) = binary.filter(|b| !b.buffer.is_empty()) {
-            self.write(mode, &binary);
+        let binary = unsafe {
+            // An error left by a command before (the frontend's, too) would
+            // be taken for this one's.
+            readback::drop_errors(gl);
+            gl.get_program_binary(program)
+        };
+        self.keep(mode, binary);
+    }
+
+    fn keep(&self, mode: &[u32], binary: Option<ProgramBinary>) {
+        let binary = binary.filter(|b| !b.buffer.is_empty());
+        if !binary.is_some_and(|binary| self.write(mode, &binary)) {
+            self.lost.store(true, Ordering::Relaxed);
         }
     }
 
-    fn write(&self, mode: &[u32], binary: &ProgramBinary) {
+    /// Whether `binary` is in its file now.
+    fn write(&self, mode: &[u32], binary: &ProgramBinary) -> bool {
         let mut bytes = MAGIC.to_vec();
         bytes.extend(binary.format.to_le_bytes());
         bytes.extend(Sha256::digest(&binary.buffer).as_slice());
         bytes.extend(&binary.buffer);
-        let _ = write_whole(&self.file(mode), &bytes);
+        write_whole(&self.file(mode), &bytes).is_ok()
     }
 
-    /// The modes the game drew with, as `add_modes` got them.
+    /// The modes the game drew with, as `set_modes` got them.
     pub fn modes<const N: usize>(&self) -> Vec<[u32; N]> {
         let text = self.modes.as_ref().and_then(|m| fs::read_to_string(m).ok());
         let line = |line: &str| {
@@ -248,6 +312,20 @@ impl Saved {
     }
 }
 
+/// The text of `ENDED`: the driver, and the process that found the mark.
+fn note(driver: &str, process: u32) -> String {
+    format!("{driver}\n{process}")
+}
+
+/// Give `file` today's date, so that others go before it.
+fn used(file: &Path) {
+    let modified = fs::metadata(file).and_then(|m| m.modified());
+    if modified.is_ok_and(|m| m.elapsed().is_ok_and(|age| age > DAY)) {
+        let file = fs::File::options().write(true).open(file);
+        let _ = file.and_then(|f| f.set_modified(SystemTime::now()));
+    }
+}
+
 /// Write `file` in one step, so that a run that ends in it leaves the old
 /// one or none.
 fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -259,13 +337,25 @@ fn write_whole(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     done
 }
 
-/// Remove all files in `dir` but the `keep` newest.
+/// Whether `file` has a name that this module gives: a hash (`hex`), and
+/// what is in it.
+fn is_ours(file: &Path) -> bool {
+    let text = |part: Option<&OsStr>| part.and_then(OsStr::to_str).unwrap_or("").to_string();
+    let (stem, extension) = (text(file.file_stem()), text(file.extension()));
+    stem.len() == 32
+        && stem.bytes().all(|b| b.is_ascii_hexdigit())
+        && (extension == "prog" || extension == "modes" || extension.starts_with("part"))
+}
+
+/// Remove all of our files in `dir` but the `keep` newest. Beside a
+/// program with its settings, the folder can be someone else's too.
 fn remove_files(dir: &Path, keep: usize) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     let mut files: Vec<_> = entries
         .flatten()
+        .filter(|e| is_ours(&e.path()))
         .filter_map(|e| {
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
             Some((meta.modified().ok(), e.path()))
@@ -355,21 +445,94 @@ mod tests {
             buffer: vec![1],
             format: 1,
         };
+        let dir = base.join(SHADERS_FOLDER);
         // What a run leaves that ended while programs were loaded.
-        let ended = || fs::write(base.join(MARK), "driver").unwrap();
+        let ended = || fs::write(dir.join(MARK), "driver").unwrap();
         open(&base, "driver", &[]).unwrap().write(&[1], &binary);
+        let other = dir.join("mine.glsl");
+        fs::write(&other, "text").unwrap();
         ended();
         let saved = open(&base, "driver", &[]).expect("another try");
         assert!(!saved.has(&[1]), "without the files");
-        saved.went_well();
+        assert!(other.is_file(), "not one of ours");
+        // This run threw the files away. That those it made itself load
+        // doesn't say that they do in the next one.
+        saved.mark();
+        saved.unmark(true);
+        assert!(!dir.join(MARK).exists());
         ended();
-        assert!(
-            open(&base, "driver", &[]).is_some(),
-            "the last run went well"
-        );
-        ended();
-        assert!(open(&base, "driver", &[]).is_none());
+        assert!(open(&base, "driver", &[]).is_none(), "twice in a row");
         assert!(open(&base, "new driver", &[]).is_some());
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_later_run_whose_programs_drew_takes_the_note_back() {
+        let base = folder("proved");
+        let dir = base.join(SHADERS_FOLDER);
+        let saved = open(&base, "driver", &[]).unwrap();
+        // The note of another process, as the run before leaves it.
+        let before = || fs::write(dir.join(ENDED), note("driver", 0)).unwrap();
+        before();
+        for quick in [false, true] {
+            let mark = || match quick {
+                true => saved.mark_quickly(),
+                false => saved.mark(),
+            };
+            mark();
+            assert!(dir.join(MARK).is_file(), "{quick}");
+            saved.unmark(false);
+            assert!(!dir.join(MARK).exists(), "{quick}");
+            assert!(dir.join(ENDED).is_file(), "nothing kept drew");
+            mark();
+            saved.unmark(true);
+            assert!(!dir.join(ENDED).exists(), "{quick}");
+            before();
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_written_keeps_nothing() {
+        // The programs made in such a run are made again in each: the time
+        // for them has a limit then (`Variants::out_of_time`).
+        let base = folder("unwritable");
+        let binary = || {
+            Some(ProgramBinary {
+                buffer: vec![1],
+                format: 1,
+            })
+        };
+        let saved = open(&base, "driver", &[]).unwrap();
+        saved.keep(&[1], binary());
+        assert!(saved.keeps() && saved.has(&[1]));
+        let file = base.join("file");
+        fs::write(&file, "text").unwrap();
+        let saved = open(&file, "driver", &[]).unwrap();
+        assert!(saved.keeps());
+        saved.keep(&[1], binary());
+        assert!(!saved.keeps() && !saved.has(&[1]));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn the_programs_in_use_outlast_the_others() {
+        let base = folder("used");
+        let saved = open(&base, "driver", &[]).unwrap();
+        let binary = ProgramBinary {
+            buffer: vec![1],
+            format: 1,
+        };
+        for (mode, days) in [(1, 9), (2, 5)] {
+            saved.write(&[mode], &binary);
+            let file = fs::File::options().write(true).open(saved.file(&[mode]));
+            file.unwrap()
+                .set_modified(SystemTime::now() - DAY * days)
+                .unwrap();
+        }
+        assert!(saved.read(&[1]).is_some());
+        remove_files(&saved.dir, 1);
+        assert!(saved.has(&[1]) && !saved.has(&[2]));
         fs::remove_dir_all(&base).unwrap();
     }
 }

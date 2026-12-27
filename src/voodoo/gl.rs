@@ -1141,7 +1141,7 @@ impl VoodooGl {
     /// Have the programs for a draw's registers made (`gl/variants.rs`)
     /// by `compiler`, or with None between two draws, unless the
     /// environment says otherwise, and keep them as `keep` says. False if
-    /// they ended the runs before, so that none are made.
+    /// two runs ended while they were made, so that none are.
     pub fn make_programs(
         &mut self,
         gl: &glow::Context,
@@ -1154,9 +1154,8 @@ impl VoodooGl {
         let place = compiler.map_or(Where::Between, Where::Beside);
         let saved = match keep {
             Some(Keep { dir, driver, game }) => {
-                let (extension, define) = self.fetch_lines.unwrap_or_default();
-                let text = [TRIANGLE_VERT, TRIANGLE_FRAG, extension, define];
-                let Some(saved) = Saved::open(gl, dir, driver, &text, game) else {
+                let text = variants::text(self.glsl, self.fetch_lines);
+                let Some(saved) = Saved::open(gl, dir, driver, &[text.as_str()], game) else {
                     self.limits.no_variants = true;
                     return false;
                 };
