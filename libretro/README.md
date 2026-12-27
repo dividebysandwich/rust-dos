@@ -17,6 +17,13 @@ copy:
   the frontend's cores folder (in RetroArch, *Settings → Directory → Cores*);
 * `rust_dos_libretro.info` into its info folder (*Core Info*).
 
+On Linux with a glibc from 2.35 to 2.38, such as Ubuntu 22.04, which some
+ARM handhelds run, take the zip whose name ends in `-compat`. The others
+don't load there, and RetroArch's log says
+``version `GLIBC_2.39' not found``. With a glibc older than 2.35, the
+`-compat` one doesn't load either. The zips for Linux need a 64-bit
+RetroArch.
+
 On a Linux distribution with musl instead of glibc (Alpine, postmarketOS),
 take the zip whose name ends in `-musl`: a RetroArch built for musl can't
 load the others.
@@ -320,11 +327,9 @@ desktop driver without `GL_ARB_sample_shading`. A Voodoo3 or Banshee
 (`machine=svga_voodoo3` or `svga_banshee`) is drawn the same way, the core
 option **3dfx Voodoo** aside: the renderer composes its whole desktop, with
 the video overlay and the hardware cursor, and does the card's 2D operations
-on the GPU, as in the program's window. With OpenGL ES, the 2D operations,
-and the reads of any 3dfx card's buffers, stay on the CPU, as ES can't read
-the buffers back. Save states and the settings window work as with the
-software renderer; while the settings window or the performance overlay is
-open, the card's picture is the software one.
+on the GPU, as in the program's window. Save states and the settings window
+work as with the software renderer; while the settings window or the
+performance overlay is open, the card's picture is the software one.
 
 ## The ToadForce with OpenGL
 
