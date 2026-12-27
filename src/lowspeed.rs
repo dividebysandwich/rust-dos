@@ -46,10 +46,11 @@ const CLIMB_MOST: f64 = 2.0;
 const CLIMBED: u32 = 8;
 /// The windows on time before the first step up, at which a speed counts as
 /// proven, and at the least speed before the search has it back: 10 s. Steps
-/// up that fail double the first, up to five minutes, and so does the last
-/// where the game is late again within twice that time.
+/// up that fail double the first, up to five minutes. The last is 20 s where
+/// the game was late again soon after the search had it.
 const HOLDS: u32 = 20;
 const LONGEST_WAIT: u32 = 600;
+const LONGER_HOLD: u32 = 40;
 /// The windows on time before the speed goes back up to a proven one.
 const RETURNS: u32 = 8;
 /// The windows before a lower speed is tried again where it didn't help, those
@@ -181,9 +182,12 @@ impl LowSpeed {
             self.leave();
             return None;
         }
-        // Something else ran in between, such as a load.
-        if seen.current != at {
-            return self.go(at.max(seen.lowest));
+        // Something else ran in between, such as a load. What the lowest
+        // speed was tried for may be over, and is seen where it came from.
+        if seen.current != at || at < seen.lowest {
+            let from = self.from.filter(|_| at <= seen.lowest);
+            let back = from.map_or(at, |(speed, _)| speed);
+            return self.go(back.max(seen.lowest));
         }
         self.windows += seen.windows;
         self.took += seen.windows as f64 / seen.pace.max(0.01);
@@ -232,11 +236,12 @@ impl LowSpeed {
             return None;
         }
         let (windows, took) = (self.windows, self.took / self.windows as f64);
-        self.hands_back = if self.since < self.hands_back * 2 {
-            (self.hands_back * 2).min(LONGEST_WAIT)
+        self.hands_back = if self.since < LONGER_HOLD {
+            LONGER_HOLD
         } else {
             HOLDS
         };
+        self.since = u32::MAX;
         self.retry = HOLDS;
         self.proven = if std::mem::take(&mut self.held) {
             seen.least
@@ -309,6 +314,7 @@ impl LowSpeed {
         let at = seen.current;
         self.kept += windows;
         if self.kept >= HOLDS {
+            self.next_stuck = STUCK;
             self.proven = self.proven.max(at);
         }
         if self.kept >= CLIMBED && self.tried.take().is_some() {
@@ -322,7 +328,6 @@ impl LowSpeed {
         if at >= seen.least {
             if self.kept >= self.hands_back {
                 (self.held, self.since) = (true, 0);
-                self.next_stuck = STUCK;
                 return self.give_up(seen);
             }
             return self.at;
@@ -542,6 +547,44 @@ mod tests {
             assert_eq!(device.low.at(), None, "{dip}");
             device.plays(6, |_, _| 28.0);
         }
+    }
+
+    /// Dips of 3 s twice a minute, after a scene that was late at any speed:
+    /// the search still has the game back before each next one.
+    #[test]
+    fn dips_after_an_unhelped_scene_do_not_keep_the_search_away() {
+        let mut device = Device::default();
+        device.plays(60, |_, _| 12.0);
+        device.plays(300, |_, speed| 20.9 + 0.3 * speed as f64 / LEAST as f64);
+        device.plays(140, |_, _| 12.0);
+        for dip in 0..20 {
+            device.plays(6, |_, _| 28.0);
+            device.plays(54, |_, _| 12.0);
+            assert_eq!(device.low.at(), None, "{dip}");
+        }
+    }
+
+    /// A pause while the lowest speed is only looked at: the game goes on at
+    /// the speed that it came from.
+    #[test]
+    fn a_pause_does_not_leave_a_game_at_the_lowest_speed() {
+        let mut device = Device::default();
+        device.plays(40, |_, _| 21.2);
+        for _ in 0..60 {
+            if device.low.at() == Some(LOWEST) {
+                break;
+            }
+            device.plays(1, |_, _| 21.2);
+        }
+        assert_eq!(device.low.at(), Some(LOWEST));
+        let seen = Seen {
+            current: LEAST,
+            least: LEAST,
+            lowest: LOWEST,
+            pace: 0.8,
+            windows: 1,
+        };
+        assert_eq!(device.low.decide(seen), Some(LEAST));
     }
 
     /// Something else keeps the device busy for 3 s, in a game that held the

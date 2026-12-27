@@ -2446,7 +2446,7 @@ pub struct AutoSpeed {
     /// speed under the least one that a late game gets there.
     in_frontend: bool,
     low: LowSpeed,
-    /// The windows in a row that loaded and showed pictures while it had one.
+    /// The windows in a row that weren't play (`READS_AS_IT_PLAYS`).
     low_reads: u32,
     /// When the last step of a start too fast was, how late the last frame
     /// left the host and when that was, and what each of the last ones added
@@ -3540,9 +3540,12 @@ impl AutoSpeed {
         let shows = m.fps.is_some() || self.drawing;
         let plays = m.io < LOADS && shows;
         // A game that reads now and then as it plays stays at its speed.
-        self.low_reads = if plays { 0 } else { self.low_reads + self.windows };
+        // One measurement of a slow game can be longer than its reading.
+        let read = self.low_reads;
+        self.low_reads = if plays { 0 } else { read + self.windows };
         if shows
-            && (1..=READS_AS_IT_PLAYS).contains(&self.low_reads)
+            && !plays
+            && read < READS_AS_IT_PLAYS
             && let Some(at) = self.low.at()
         {
             self.flat_out = false;
@@ -5744,6 +5747,10 @@ mod tests {
             }
             assert!(went[..4].iter().all(|&at| Some(at) == low), "{went:?}");
             assert!(went[4..].iter().all(|&at| at >= PROTECTED_LEAST), "{went:?}");
+            // At ten pictures a second, one measurement is longer than that.
+            assert_eq!(Some(auto.decide(now, &back, true, host_max)), low);
+            auto.windows = 8;
+            assert_eq!(Some(auto.decide(low.unwrap(), &load, true, 90_000)), low);
         }
         let ran = play(&mut AutoSpeed::new(3000, None), PROTECTED_LEAST, 3_500);
         assert!(ran.iter().all(|&(speed, _)| speed == PROTECTED_LEAST), "{ran:?}");

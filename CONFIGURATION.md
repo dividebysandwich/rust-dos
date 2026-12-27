@@ -2224,7 +2224,7 @@ order.
   the number after `auto` if that is higher.
 
   In RetroArch with the sound on, a protected-mode game that stays late at
-  its least speed for two seconds or more goes on below it, down to 3000 at
+  its least speed for 2.5 seconds or more goes on below it, down to 3000 at
   the lowest: fewer pictures in real time instead of slow motion. It tries
   more after 10 seconds in time. If the lowest speed doesn't help either,
   the game goes back up, and less is tried again ever more rarely.
