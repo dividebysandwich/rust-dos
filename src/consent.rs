@@ -145,7 +145,10 @@ impl Consent {
         if !own {
             let text = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
             let kept = config::parse(&text.unwrap_or_default(), Path::new(""), None);
-            for request in Request::ALL.into_iter().filter(|r| r.is_on(settings)) {
+            for request in Request::ALL {
+                if !request.is_on(settings) {
+                    continue;
+                }
                 let on = match request {
                     Request::Versions => kept.version_check.map(Versions::is_on),
                     Request::Lookups => kept.almanac.map(Almanac::is_on),
