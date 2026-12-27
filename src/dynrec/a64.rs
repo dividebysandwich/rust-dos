@@ -100,7 +100,8 @@ const HIB: u8 = 27;
 const REGSB: u8 = 29;
 /// The registers that keep the addresses in RAM of a block's runs of
 /// accesses (`ranges::Operand::reg`), or 0. Any call ends them
-/// (`Gen::called`), and only the trampoline's routines use them otherwise.
+/// (`Gen::called`), but for `operand_routine`'s where it finds the operand
+/// itself, and only the trampoline's routines use them otherwise.
 const KEPT_REGS: [u8; super::ranges::KEPT] = [14, 15, 17];
 const _: () = assert!(layout::fpu::X80 + 128 - REGS < 4096 && layout::fpu::TAGS - REGS < 4096);
 
@@ -1403,8 +1404,10 @@ pub const SIMD: bool = false;
 
 /// The runs of the block's memory operands: with paging on and the A20 gate
 /// open, those through segments that the block's environment says are flat
-/// and no instruction before has loaded.
-fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], bits: u32) -> super::ranges::Plan {
+/// and no instruction before has loaded, up to an operation whose code
+/// always calls a routine (`Gen::called`).
+fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], env: &super::Env) -> super::ranges::Plan {
+    let bits = env.bits;
     let mut loaded = 0u32;
     let before: Vec<u32> = (0..data.count())
         .map(|ix| {
@@ -1419,7 +1422,15 @@ fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], bits: u32) -> super::range
     let flat = |ix: usize, seg: Seg| {
         on && bits & super::ENV_FLAT << seg as u32 != 0 && before[ix] >> seg as u8 & 1 == 0
     };
-    super::ranges::plan(items, flat, |ix| data.target(ix))
+    // A sum calls the trampoline's routine each time under a control word
+    // that `Gen::fpu_sum` has no inline code for, such as one for 64 bits.
+    let sums = !matches!(env.fpu_control >> 8 & 0xF, 0 | 2 | 0xC | 0xE);
+    let calls = |uop: &Uop| match uop {
+        Uop::FChs | Uop::FAbs => true,
+        Uop::FAddSt { .. } | Uop::FAddValue { .. } => sums,
+        _ => false,
+    };
+    super::ranges::plan(items, flat, |ix| data.target(ix), calls)
 }
 
 pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: super::Env) -> Code {
@@ -1430,7 +1441,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let fail_tail = labels();
     let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
     let plan = super::flags::plan(items, &data.targets(), &next_page_exits);
-    let runs = runs(data, items, env.bits);
+    let runs = runs(data, items, &env);
     let mut g = Gen {
         ops,
         data,
@@ -1536,7 +1547,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     g.live_after = g.live[ix][k];
                     g.record_now = g.record[ix][k];
                     g.operand = g.runs.operands[ix][k];
-                    if let (Uop::Ea { t, .. }, Some(Uop::MemRef { t: m, .. })) = (*uop, uops.get(k + 1))
+                    if let (Uop::Ea { t, .. }, Some(Uop::MemRef { t: m, .. })) =
+                        (*uop, uops.get(k + 1))
                         && t == *m
                         && g.runs.operands[ix][k + 1].is_some_and(|o| !o.first)
                     {

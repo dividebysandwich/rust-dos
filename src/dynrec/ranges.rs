@@ -112,6 +112,10 @@ impl Follow {
     }
 
     fn ea(&mut self, base: Option<Gpr>, index: Option<Gpr>, scale: u8, disp: u32) -> Val {
+        // XLAT's index is AL, which isn't the value followed for EAX.
+        if base.into_iter().chain(index).any(|g| g.size != 4) {
+            return self.unknown();
+        }
         let reg = |g: Option<Gpr>| g.map_or((0, 0), |g| self.state.regs[g.index as usize]);
         let (b, i) = (reg(base), reg(index));
         let sum = match (b.0, i.0, scale) {
@@ -147,13 +151,25 @@ impl Follow {
         self.state.open.remove(&v.0);
         if start {
             self.state.open.insert(v.0, self.runs.len());
-            self.runs.push(Run { origin: v.1, lo: 0, hi: size as i64, write, accesses: vec![(ix, k, 0)] });
+            self.runs.push(Run {
+                origin: v.1,
+                lo: 0,
+                hi: size as i64,
+                write,
+                accesses: vec![(ix, k, 0)],
+            });
         }
     }
 
     /// Follow the operations of instruction `ix`; `flat` says whether a
-    /// segment register is known to be flat there.
-    fn instruction(&mut self, ix: usize, uops: &[Uop], flat: &dyn Fn(Seg) -> bool) {
+    /// segment register is known to be flat there, and `calls` is `plan`'s.
+    fn instruction(
+        &mut self,
+        ix: usize,
+        uops: &[Uop],
+        flat: &dyn Fn(Seg) -> bool,
+        calls: &dyn Fn(&Uop) -> bool,
+    ) {
         // A REP loop runs its operations any number of times.
         if uops.iter().any(|u| matches!(u, Uop::RepStart { .. })) {
             return self.forget();
@@ -165,18 +181,28 @@ impl Follow {
         // instruction goes on to the next.
         let mut start = true;
         for (k, uop) in uops.iter().enumerate() {
+            if calls(uop) {
+                self.state.open.clear();
+            }
             match *uop {
                 Uop::Get { t, r } => {
-                    self.t[t.0 as usize] = if r.size == 4 { self.state.regs[r.index as usize] } else { self.unknown() };
+                    self.t[t.0 as usize] = if r.size == 4 {
+                        self.state.regs[r.index as usize]
+                    } else {
+                        self.unknown()
+                    };
                 }
                 Uop::Set { r, t } => {
-                    self.state.regs[r.index as usize] = if r.size == 4 { self.t[t.0 as usize] } else { self.unknown() };
+                    self.state.regs[r.index as usize] =
+                        if r.size == 4 { self.t[t.0 as usize] } else { self.unknown() };
                 }
                 Uop::Const { t, v } => self.t[t.0 as usize] = (0, v),
                 Uop::Copy { dst, src } => self.t[dst.0 as usize] = self.t[src.0 as usize],
                 Uop::AddConst { t, v, size: 4 } => self.move_by(t, v),
                 Uop::Alu { op: AluOp::Add, size: 4, a, b: Src::Imm(v) } => self.move_by(a, v),
-                Uop::Alu { op: AluOp::Sub, size: 4, a, b: Src::Imm(v) } => self.move_by(a, v.wrapping_neg()),
+                Uop::Alu { op: AluOp::Sub, size: 4, a, b: Src::Imm(v) } => {
+                    self.move_by(a, v.wrapping_neg())
+                }
                 Uop::Unary { op: UnOp::Inc, size: 4, t } => self.move_by(t, 1),
                 Uop::Unary { op: UnOp::Dec, size: 4, t } => self.move_by(t, 1u32.wrapping_neg()),
                 Uop::Ea { t, base, index, scale, disp, a32: true } => {
@@ -278,11 +304,15 @@ impl Follow {
 /// The runs of the block. `flat(ix, seg)` says whether segment register
 /// `seg` is known to be flat in instruction `ix` (base 0, a limit of 4 GB,
 /// readable and writable), and `target(ix)` where a conditional jump of
-/// instruction `ix` goes in the block.
+/// instruction `ix` goes in the block. `calls(uop)` says whether the code
+/// of an operation calls a routine each time it runs. No kept address
+/// outlives a call, so the runs end there, and the accesses after it make
+/// runs of their own or their inline checks.
 pub fn plan(
     items: &[Option<Vec<Uop>>],
     flat: impl Fn(usize, Seg) -> bool,
     target: impl Fn(usize) -> Option<usize>,
+    calls: impl Fn(&Uop) -> bool,
 ) -> Plan {
     let state = State { regs: [(0, 0); 8], open: HashMap::new() };
     let mut f = Follow { last: 0, t: [(0, 0); 8], state, runs: Vec::new(), sums: HashMap::new() };
@@ -293,7 +323,7 @@ pub fn plan(
             f.join(from);
         }
         match item {
-            Some(uops) => f.instruction(ix, uops, &|seg| flat(ix, seg)),
+            Some(uops) => f.instruction(ix, uops, &|seg| flat(ix, seg), &calls),
             None => f.forget(),
         }
         if let Some(to) = target(ix) {
@@ -317,8 +347,9 @@ pub fn plan(
         }
         let span = (run.hi - run.lo) as u32;
         for (n, (ix, k, at)) in run.accesses.into_iter().enumerate() {
+            let at = (at - run.lo) as u32;
             plan.operands[ix][k] =
-                Some(Operand { reg, at: (at - run.lo) as u32, first: n == 0, span, write: run.write });
+                Some(Operand { reg, at, first: n == 0, span, write: run.write });
         }
     }
     plan
@@ -353,8 +384,10 @@ mod tests {
         items: &[Option<Vec<Uop>>],
         target: impl Fn(usize) -> Option<usize>,
     ) -> Vec<Option<(u8, u32, bool)>> {
-        let plan = plan(items, |_, _| true, target);
-        let of = |o: &Vec<Option<Operand>>| o.iter().flatten().next().map(|o| (o.reg, o.at, o.first));
+        let plan = plan(items, |_, _| true, target, |u| matches!(u, Uop::FChs));
+        let of = |o: &Vec<Option<Operand>>| {
+            o.iter().flatten().next().map(|o| (o.reg, o.at, o.first))
+        };
         plan.operands.iter().map(of).collect()
     }
 
@@ -363,7 +396,7 @@ mod tests {
         let items = [at(ESI, 8, false), at(ESI, 0, true), add(ESI, 12), at(ESI, 0, false)];
         let expected = [Some((0, 8, true)), Some((0, 0, false)), None, Some((0, 12, false))];
         assert_eq!(runs(&items, |_| None), expected);
-        let plan = plan(&items, |_, _| true, |_| None);
+        let plan = plan(&items, |_, _| true, |_| None, |_| false);
         let first = plan.operands[0][1].unwrap();
         assert!(first.write && first.span == 16, "{first:?}");
         assert_eq!(plan.kept, [1; 4]);
@@ -381,6 +414,32 @@ mod tests {
     fn a_handler_ends_every_run() {
         let items = [at(ESI, 0, false), at(ESI, 4, false), None, at(ESI, 8, false)];
         assert_eq!(runs(&items, |_| None), [None; 4]);
+    }
+
+    #[test]
+    fn an_operation_that_calls_a_routine_ends_every_run() {
+        let esi = |disp| at(ESI, disp, false);
+        let items = [esi(0), esi(4), Some(vec![Uop::FChs]), esi(8), esi(12), esi(16)];
+        let after = [0, 4, 8].map(|at| Some((0, at, at == 0)));
+        let found = runs(&items, |_| None);
+        assert_eq!(found[..3], [None; 3]);
+        assert_eq!(found[3..], after, "the accesses after it are a run of their own");
+    }
+
+    #[test]
+    fn an_address_with_al_isnt_one_with_eax() {
+        const EAX: Gpr = Gpr::dword(0);
+        const EBX: Gpr = Gpr::dword(3);
+        const AL: Gpr = Gpr { index: 0, high: false, size: 1 };
+        // XLAT reads [EBX+4] here, and [EBX+EAX] would be [EBX+104h].
+        let eax = vec![Uop::Const { t: T0, v: 0x104 }, Uop::Set { r: EAX, t: T0 }];
+        let ea = Uop::Ea { t: T2, base: Some(EBX), index: Some(AL), scale: 1, disp: 0, a32: true };
+        let mut xlat = at(EBX, 0, false).unwrap();
+        xlat[0] = ea;
+        let ebx = |disp| at(EBX, disp, false);
+        let items = [Some(eax), ebx(0x100), Some(xlat), ebx(0x108), ebx(0x10C)];
+        let run = |at: u32| Some((0, at, at == 0));
+        assert_eq!(runs(&items, |_| None), [None, run(0), None, run(8), run(12)]);
     }
 
     #[test]

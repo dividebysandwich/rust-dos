@@ -717,8 +717,11 @@ fails, the register is 0, and each access makes its own check, in a routine
 of the trampoline: the check of a range never faults and never sets an
 Accessed or Dirty bit, and an access that faults does so in its turn. After
 every call, of Rust or of one of the trampoline's routines, the registers
-are 0 as well, since it may have changed the TLB or what a page is. A store
-still looks up whether its 64 bytes have code.
+are 0 as well, since it may have changed the TLB or what a page is. (The
+routine that checks an access of such a run leaves them where the TLB has
+the access in RAM, as nothing changed then.) So an operation whose code
+always calls one, such as FCHS, ends the runs, and the accesses after it
+are checked anew. A store still looks up whether its 64 bytes have code.
 
 A link to another page checks the TLB's translation of its target, but not
 the A20 gate and paging, which are as when the link was made.
