@@ -2910,6 +2910,25 @@ fn the_mixer_page_sets_the_sound_buffer() {
     assert!(!ui.items().contains(&Item::AudioBlocksize) && !ui.items().contains(&Item::AudioPrebuffer));
 }
 
+/// The libretro core's first port plays as `pad` says, which its window hid.
+/// It has a core option for the right stick, and the browser plays gamepads
+/// as joysticks.
+#[test]
+fn the_gamepad_s_row_is_where_pad_counts() {
+    let host = FakeHost::new();
+    let core = Frontend { window: false, host_files: true, osk: true };
+    let browser = Frontend { window: false, host_files: false, osk: false };
+    for (frontend, rows) in
+        [(Frontend::DESKTOP, [true, true]), (core, [true, false]), (browser, [false, false])]
+    {
+        let mut ui = ConfigUi::for_frontend(frontend);
+        ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
+        ui.show_page(Page::Emulator);
+        let shown = [Item::PadMode, Item::PadMouse].map(|item| ui.items().contains(&item));
+        assert_eq!(shown, rows, "{frontend:?}");
+    }
+}
+
 #[test]
 fn a_browser_gets_what_it_has() {
     let browser = Frontend { window: false, host_files: false, osk: false };

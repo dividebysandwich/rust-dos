@@ -85,9 +85,10 @@ pub struct JitCtx {
     /// Where translated code jumps to return to the execution loop.
     pub exit: usize,
     /// The trampoline's routines that the slow paths of memory operands
-    /// and of stores into the block's later bytes call (x86-64,
-    /// `x64::Thunk`): early in the context, where the code reaches them
-    /// with a byte's displacement.
+    /// call, and on x86-64 those of stores into the block's later bytes
+    /// (`Thunk` in `x64.rs` and `a64.rs`, which has fewer): early in the
+    /// context, where x86-64's code reaches them with a byte's
+    /// displacement.
     pub thunks: [usize; THUNKS],
     /// Set where a store hit the running block's later bytes, or took bus
     /// time near the timer deadline (`NEAR_DEADLINE`) (x86-64): within a
@@ -122,6 +123,9 @@ pub struct JitCtx {
     pub mxcsr: [u32; 2],
     /// The block the code returned from.
     pub exit_data: *mut BlockData,
+    /// `jit_direct`, and what it knows of the machine.
+    pub direct: usize,
+    pub ready: crate::win32::opengl32::direct::Ready,
     /// `jit_memref`, `jit_read` and `jit_write`.
     pub memref: usize,
     pub read: usize,
@@ -142,8 +146,8 @@ pub struct JitCtx {
     pub after: u8,
     /// Bytes of RAM.
     pub ram_len: u64,
-    /// The TLB's entries.
-    pub tlb: *const u8,
+    /// The TLB's entries: the supervisor's set and the user's.
+    pub tlb: [*const u8; 2],
     /// The engine's places returns went to (`Return`).
     pub returns: *const Return,
     /// The bytes of the running block after the instruction that stores,
@@ -586,6 +590,19 @@ pub fn vga_state(cpu: &mut Cpu, ctx: &mut JitCtx) {
 }
 
 pub const CTX_FALLBACK: i32 = offset_of!(JitCtx, fallback) as i32;
+pub const CTX_DIRECT: i32 = offset_of!(JitCtx, direct) as i32;
+
+/// Where the context has the function that runs instruction `ix` of the
+/// block `data`, which isn't translated, and what it takes for it.
+pub fn fallback_of(data: &BlockData, ix: usize) -> (i32, u32) {
+    if super::block::win32_trap(&data.instrs[ix]) {
+        let id = data.trap_id(ix);
+        if crate::win32::opengl32::direct::does(id) {
+            return (CTX_DIRECT, id << 8 | ix as u32);
+        }
+    }
+    (CTX_FALLBACK, ix as u32)
+}
 pub const CTX_VGA_OK: i32 = offset_of!(JitCtx, vga_ok) as i32;
 pub const CTX_FAR_BLOCK: i32 = offset_of!(JitCtx, far_block) as i32;
 pub const CTX_FAR_BASE: i32 = offset_of!(JitCtx, far_base) as i32;
@@ -618,7 +635,6 @@ pub const CTX_CARD_ORIGIN: i32 = offset_of!(JitCtx, card_origin) as i32;
 pub const CTX_VGA_PLANES: i32 = offset_of!(JitCtx, vga_planes) as i32;
 pub const CTX_REVALIDATE: i32 = offset_of!(JitCtx, revalidate) as i32;
 pub const CTX_EXIT: i32 = offset_of!(JitCtx, exit) as i32;
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_THUNKS: i32 = offset_of!(JitCtx, thunks) as i32;
 /// The number of `JitCtx::thunks`.
 pub const THUNKS: usize = 13;
@@ -676,10 +692,6 @@ pub const DATA_GUARDS: i32 = offset_of!(BlockData, guards) as i32;
 pub const GUARD_SIZE: i32 = std::mem::size_of::<Guard>() as i32;
 pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-pub const GUARD_A20: i32 = offset_of!(Guard, a20) as i32;
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-pub const GUARD_PAGING: i32 = offset_of!(Guard, paging) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
@@ -695,6 +707,8 @@ impl JitCtx {
     pub fn new(exit: usize) -> Self {
         JitCtx {
             fallback: jit_fallback as *const () as usize,
+            direct: jit_direct as *const () as usize,
+            ready: Default::default(),
             revalidate: jit_revalidate as *const () as usize,
             exit,
             thunks: [0; THUNKS],
@@ -721,7 +735,7 @@ impl JitCtx {
             far_target: (0, 0, 0),
             after: 0,
             ram_len: 0,
-            tlb: std::ptr::null(),
+            tlb: [std::ptr::null(); 2],
             returns: std::ptr::null(),
             smc_lo: 0,
             smc_hi: 0,
@@ -806,8 +820,11 @@ jit_fn! {
         // SAFETY: translated code passes the CPU and context the execution
         // loop entered it with, and its own block, which outlive the call.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
-        let _profile = crate::profile::zone(crate::profile::Zone::JitFallback);
         let ix = ix as usize;
+        if super::block::win32_trap(&data.instrs[ix]) {
+            return win32_call(cpu, ctx, data, ix);
+        }
+        let _profile = crate::profile::zone(crate::profile::Zone::JitFallback);
         let instr = &data.instrs[ix];
         let handler = data.handlers[ix];
         ctx.calls.fallback[instr.mnemonic() as usize] += 1;
@@ -836,7 +853,7 @@ jit_fn! {
                     card_state(cpu, ctx);
                 }
                 if writes && data.gens_now(&cpu.bus.page_gen) != before {
-                    let code = written(cpu, data, ix);
+                    let code = written(cpu, &mut ctx.calls, data, ix);
                     if code != 0 {
                         return code;
                     }
@@ -905,6 +922,114 @@ jit_fn! {
             }
         }
     }
+}
+
+jit_fn! {
+    /// `jit_fallback` for the trap of a function that
+    /// `opengl32::direct::call` does: `what` is its id in the upper 24
+    /// bits, and the instruction's place in the block below.
+    fn jit_direct(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, what: u32) -> u32 {
+        // SAFETY: as in `jit_fallback`.
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
+        let ix = (what & 0xFF) as usize;
+        // (A stub's block starts with its trap.)
+        let (phys, eip) = if ix == 0 {
+            (data.phys, data.eip)
+        } else {
+            (data.phys_of(ix) as u32, data.eips[ix])
+        };
+        if crate::win32::opengl32::direct::call(cpu, &mut ctx.ready, what >> 8, phys, eip) {
+            ctx.calls.win32_direct += 1;
+            return 0;
+        }
+        ctx.calls.win32_declined += 1;
+        win32_call(cpu, ctx, data, ix)
+    }
+}
+
+/// Instruction `ix` of a block, a trap into the built-in Windows: run the
+/// function as the interpreter does (`exec::win32_trap`). Returns 0 where
+/// the block goes on with the stub's return, or an exit code as
+/// `jit_fallback` does.
+///
+/// The function may do anything: switch threads, call the program back,
+/// change its memory's pages, take time or end the process. What it did
+/// isn't asked of it. The block goes on only where everything the
+/// execution loop looks at before an instruction, and everything the code
+/// after it was translated for, is as it was (`call_goes_on`). All the
+/// rest of the machine is in the `Cpu`, where the code reads it again.
+/// The block itself stays: the engine drops blocks only between two
+/// entries of translated code, whatever the function writes, and nothing
+/// a function reaches has the engine (`exec::Fetch` holds it).
+#[inline(never)]
+fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) -> u32 {
+    ctx.calls.win32 += 1;
+    ctx.ready = Default::default();
+    let phys = data.phys_of(ix);
+    let id = data.trap_id(ix);
+    cpu.set_eip(data.eips[ix]);
+    let next = data.eips[ix].wrapping_add(crate::win32::TRAP_LEN);
+    let gens = data.gens_now(&cpu.bus.page_gen);
+    let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
+    let (epoch, cs_base) = (cpu.tlb.epoch, cpu.seg_cache(Seg::CS).base);
+    // The interpreter counts an instruction as executed before it runs,
+    // which a switch of threads reads (`win32::thread::charge`). The block
+    // counts its instructions as it is left.
+    let ran = ix as u64 + 1;
+    cpu.executed = cpu.executed.wrapping_add(ran);
+    let run = || crate::exec::win32_trap(cpu, phys, id);
+    let result = catch_unwind(AssertUnwindSafe(run));
+    cpu.executed = cpu.executed.wrapping_sub(ran);
+    match result {
+        Ok(true) => {}
+        Ok(false) => {
+            // No trap of the running process's: the invalid opcode it is.
+            ctx.fault = Fault::UD;
+            return EXIT_FAULT;
+        }
+        Err(payload) => {
+            ctx.panic = Some(payload);
+            return EXIT_PANIC;
+        }
+    }
+    let same = cpu.eip() == next
+        && cpu.tlb.epoch == epoch
+        && cpu.seg_cache(Seg::CS).base == cs_base
+        && !loop_would_act(cpu, time, (data.count() - ix) as u64)
+        && call_goes_on(cpu, ctx);
+    if !same {
+        // The block ran under the CS it was entered with.
+        (ctx.far_block, ctx.far_base) = (data as *const BlockData, cs_base);
+        ctx.calls.win32_left += 1;
+        return EXIT_AFTER;
+    }
+    // The function may have changed what a card has queued or shows.
+    vga_state(cpu, ctx);
+    card_state(cpu, ctx);
+    if data.gens_now(&cpu.bus.page_gen) != gens {
+        return written(cpu, &mut ctx.calls, data, ix);
+    }
+    0
+}
+
+/// Whether, after a call of the built-in Windows, the execution loop would
+/// go on in translated code of the same mode without doing anything first
+/// (`exec::run`), as far as `win32_call` and `loop_would_act` don't look:
+/// no thread's code waits for a swap's turn, no loop is watched, no sound
+/// is due, no single step, breakpoint or interrupt shadow, and the code
+/// and stack sizes, paging, privilege level and flat segments as the
+/// blocks were translated for.
+fn call_goes_on(cpu: &Cpu, ctx: &JitCtx) -> bool {
+    let code32 = (cpu.seg_cache(Seg::CS).attr & crate::cpu::ATTR_DB != 0) as u32;
+    let mode = code32 | (cpu.stack32() as u32) << 2 | super::env_bits(cpu);
+    mode == ctx.mode
+        && !cpu.bus.observe.watching()
+        && !cpu.bus.audio_feed.looks.wanted()
+        && cpu.bus.hold.is_none()
+        && !cpu.irq_shadow
+        && !cpu.get_cpu_flag(crate::cpu::CpuFlags::TF)
+        && !cpu.code_breakpoints()
+        && cpu.dynamic_active()
 }
 
 /// `jit_far_ret`'s result where the instruction's handler runs it.
@@ -1092,7 +1217,7 @@ jit_fn! {
                     // which moves the picture whose pages stay the bus's.
                     card_state(cpu, ctx);
                 }
-                if data.gens_now(&cpu.bus.page_gen) != before && written(cpu, data, ix) != 0 {
+                if data.gens_now(&cpu.bus.page_gen) != before && written(cpu, &mut ctx.calls, data, ix) != 0 {
                     ctx.after = EXIT_SMC as u8;
                 } else if loop_would_act(cpu, time, (data.count() - ix) as u64) {
                     ctx.after = EXIT_AFTER as u8;
@@ -1191,6 +1316,8 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
         ctx.calls.fetch += 1;
         let guard = &data.guards[slot as usize];
+        // (The block's environment has both, so its code doesn't check them.)
+        debug_assert_eq!((guard.a20, guard.paging), (cpu.bus.a20_mask(), 1));
         let cs = cpu.seg_cache(Seg::CS);
         if cpu.bus.clock.icount >= cpu.bus.clock.deadline || guard.eip > cs.limit {
             return FETCH_STOP;
@@ -1237,15 +1364,26 @@ fn loop_would_act(cpu: &Cpu, time: (u64, u32), left: u64) -> bool {
         || cpu.state != crate::cpu::CpuState::Running
 }
 
+/// The block's bytes are unchanged: note their chunks' generations, and
+/// count what that wrote into its code.
+fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) {
+    let before = data.sum_patches;
+    data.note_gens(&cpu.bus.page_gen);
+    if data.sum_patches != before {
+        calls.sum_patches += 1;
+        calls.sums_left += (data.sum_patches == super::block::SUM_PATCHES) as u64;
+    }
+}
+
 /// Instruction `ix` wrote into the chunks of the block's bytes. If the
 /// bytes are all as translated, the block stays valid as it is; if only
 /// ones before the next instruction changed, it runs on (and is
 /// translated again next time); otherwise it stops after this instruction.
 #[cold]
-fn written(cpu: &Cpu, data: &mut BlockData, ix: usize) -> u32 {
+fn written(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData, ix: usize) -> u32 {
     let ram = cpu.bus.ram();
     if data.unchanged_from(ram, 0) {
-        data.note_gens(&cpu.bus.page_gen);
+        note_gens(cpu, calls, data);
         0
     } else if data.unchanged_from(ram, ix + 1) {
         0
@@ -1269,7 +1407,7 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&*cpu, &mut *ctx, &mut *data) };
         ctx.calls.smc_check += 1;
         let ix = ix as usize;
-        let code = written(cpu, data, ix);
+        let code = written(cpu, &mut ctx.calls, data, ix);
         if code != 0 {
             return code;
         }
@@ -1291,7 +1429,7 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
         ctx.calls.revalidate += 1;
         if data.unchanged_from(cpu.bus.ram(), 0) {
-            data.note_gens(&cpu.bus.page_gen);
+            note_gens(cpu, &mut ctx.calls, data);
             cpu.code386 = cpu.code386.saturating_add(data.sized386);
             0
         } else {
@@ -1342,8 +1480,15 @@ fn guard<R>(ctx: &mut JitCtx, fallback: R, f: impl FnOnce() -> R) -> R {
 /// size, whether it is written, and the slot.
 pub fn memref_desc(seg: Seg, size: u8, write: bool, slot: u8) -> u32 {
     debug_assert!(size <= 16);
-    seg as u32 | (size as u32) << 4 | (write as u32) << 9 | (slot as u32) << 10
+    seg as u32
+        | (size as u32) << MEMREF_SIZE_SHIFT
+        | (write as u32) << MEMREF_WRITE_BIT
+        | (slot as u32) << 10
 }
+
+/// Where `memref_desc` has the size (5 bits) and the write.
+pub const MEMREF_SIZE_SHIFT: u32 = 4;
+pub const MEMREF_WRITE_BIT: u32 = 9;
 
 jit_fn! {
     /// Check a memory operand at seg:off as `Cpu::mem_ref` does. Returns
