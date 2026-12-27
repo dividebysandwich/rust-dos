@@ -213,7 +213,9 @@ impl Voodoo {
             return *old;
         }
         let (height, col, aux) = self.banshee_drawn_buffers(old);
-        let Some(old) = old.filter(|o| (o.height, o.aux) == (height, aux)) else {
+        // The auxiliary buffer joins the colour buffers there are.
+        let goes_on = |o: &&LayoutKey| o.height == height && (o.aux == aux || !o.aux.is_some());
+        let Some(old) = old.filter(goes_on) else {
             let mut color = [BufferKey::NONE; COLOR_BUFFERS];
             color[0] = col;
             return LayoutKey::new(height, color, aux);
@@ -2467,6 +2469,8 @@ pub(crate) mod tests {
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1024);
         reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
         reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 4 | 1 << 9);
+        v.mirror_sync();
         reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
         v
     }
@@ -3479,6 +3483,7 @@ pub(crate) mod tests {
         reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
         reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1 << 15 | 10);
+        reg3d(&mut v, FBZ_MODE, 1 << 4 | 1 << 9);
         v.take_mirror();
         // The CPU through BAR1: pixels (2, 3) and (3, 3) of the colour
         // buffer, then (65, 33) of the tiled depth.
