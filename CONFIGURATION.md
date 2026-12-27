@@ -2259,7 +2259,8 @@ order.
 
   The core knows that it is late from RetroArch's sound buffer. With the
   sound off, it goes by its estimate of the computer alone, and doesn't
-  tell you if that is too slow for the range.
+  tell you if that is too slow for the range. In the first 30 seconds of
+  play, it goes down in one step at plain `auto` too.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
