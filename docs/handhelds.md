@@ -106,7 +106,8 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
   draws 3D games through OpenGL ES 3, and RetroArch switches to a driver
   that has it when such a game starts. If 3D games are much slower than you
   expect, check that *Allow Cores to Switch the Video Driver* (*Settings →
-  Core*) is on: without it, the processor draws them.
+  Core*) is on: without it, the processor draws them. After you turn it on,
+  load the game again. *Restart* isn't enough.
 * **3D renderer:** leave it on its default. *Software* makes the processor
   draw. With *OpenGL*, a message tells you when the processor draws all the
   same.
