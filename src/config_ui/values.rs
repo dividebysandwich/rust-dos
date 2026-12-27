@@ -444,6 +444,7 @@ impl Item {
             PauseInSettings => {
                 each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
             }
+            Priority => each(s, crate::priority::Priority::ALL, |s, p| s.priority = p),
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),

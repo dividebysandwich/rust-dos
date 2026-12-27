@@ -1860,6 +1860,7 @@ fn changed_settings() -> Settings {
         pad_menu_hold: false,
         pad_keyboard_hold: false,
         pause_in_settings: crate::config::PauseInSettings::Never,
+        priority: crate::priority::Priority::Normal,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac: crate::almanac_note::Setting::Apply,

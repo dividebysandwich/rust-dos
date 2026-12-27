@@ -72,6 +72,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "record_shader"),
     ("emulator", "windows_call_log"),
     ("emulator", "pause_in_settings"),
+    ("emulator", "priority"),
     ("emulator", "version_check"),
     ("emulator", "almanac"),
     ("emulator", "rewind"),

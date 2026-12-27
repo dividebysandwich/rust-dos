@@ -393,6 +393,7 @@ impl Item {
             PadMenuHold => "pad-menu-hold",
             PadKeyboardHold => "pad-keyboard-hold",
             PauseInSettings => "pause-in-settings",
+            Priority => "priority",
             ShellSuggestions => "shell-suggestions",
             ShellColors => "shell-colors",
             SaveShellHistory => "save-shell-history",

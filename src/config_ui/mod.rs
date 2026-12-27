@@ -306,6 +306,7 @@ impl Page {
                 FloppyController,
                 // How the window and the shell behave, set once.
                 PauseInSettings,
+                Priority,
                 MouseMenuHold,
                 PadMenuHold,
                 PadKeyboardHold,

@@ -591,6 +591,7 @@ fn main() -> Result<ExitCode, String> {
     // window and let go where the program's cursor leaves the screen.
     let mut auto_capture = rust_dos::mouse_capture::AutoCapture::default();
     let mut focused = true;
+    let mut priority = rust_dos::priority::HostPriority::new();
     // The button whose click captured the mouse, whose release the program
     // doesn't see either.
     let mut capturing_click: Option<MouseButton> = None;
@@ -2465,6 +2466,14 @@ fn main() -> Result<ExitCode, String> {
             || rewinding.holding()
             || rewinding.paused()
             || slot_job.is_some();
+        // Above normal priority on a busy Windows host while somebody
+        // plays (`priority`).
+        priority.set(settings.priority.above(rust_dos::priority::Run {
+            waiting,
+            in_front: display.window().has_input_focus(),
+            real_time: det.is_none() && !pacer.fast_forward(),
+            remote: args.debug_server.is_some(),
+        }));
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
         cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());

@@ -219,6 +219,8 @@ pub(super) enum Item {
     PadKeyboardHold,
     /// The machine waiting while the settings window is open.
     PauseInSettings,
+    /// The emulator above normal priority on a Windows host.
+    Priority,
     ShellSuggestions,
     ShellColors,
     SaveShellHistory,
@@ -538,6 +540,7 @@ impl Item {
             PadMenuHold => "Hold Select+Start for settings",
             PadKeyboardHold => "Hold Select+R for keyboard",
             PauseInSettings => "Pause in settings window",
+            Priority => "Priority over other programs",
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
             SaveShellHistory => "Save shell history",
@@ -695,6 +698,8 @@ impl Item {
             | Item::ToadForceScale => frontend.window,
             // Only the window plays the monitor's effects.
             Item::MonitorEffects | Item::Post => frontend.window,
+            // Only Windows lets a player's program raise its priority.
+            Item::Priority => frontend.window && cfg!(windows),
             // A thread of its own packs rewind's states.
             Item::Rewind | Item::RewindMemory | Item::RewindInterval => frontend.window,
             // Only the program reads Select and Start held: the libretro
@@ -834,7 +839,7 @@ impl Item {
         match self {
             Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
             | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory | RewindInterval
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | Priority | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory | RewindInterval
             | Renderer
             | Win32SetupList
             | ToadForceGamma
@@ -1131,6 +1136,7 @@ impl Item {
                 crate::config::PauseInSettings::Never => "off",
             }
             .to_string(),
+            Priority => s.priority.describe().to_string(),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),
             SaveShellHistory => on_off(s.shell.save_history),

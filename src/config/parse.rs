@@ -619,6 +619,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "priority" => match crate::priority::Priority::parse(value) {
+                            Some(priority) => config.priority = Some(priority),
+                            None => {
+                                warn(format!("invalid priority '{}' (auto, normal or above)", value))
+                            }
+                        },
                         "version_check" => match parse_version_check(value) {
                             Some(setting) => config.version_check = Some(setting),
                             None => warn(format!(

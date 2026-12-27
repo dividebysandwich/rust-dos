@@ -168,6 +168,9 @@ pub struct Settings {
     /// every page, on all but the Mixer and Stats pages, or on none;
     /// never while in a LAN room.
     pub pause_in_settings: crate::config::PauseInSettings,
+    /// When the emulator runs above normal priority on Windows
+    /// (`priority`).
+    pub priority: crate::priority::Priority,
     /// Whether the settings window opens at the programs a setup typed at
     /// the prompt installed in the built-in Windows.
     pub win32_setup_list: bool,
@@ -291,6 +294,7 @@ impl Default for Settings {
             pad_menu_hold: true,
             pad_keyboard_hold: true,
             pause_in_settings: crate::config::PauseInSettings::All,
+            priority: crate::priority::Priority::Auto,
             win32_setup_list: true,
             // A Linux distribution brings its users the new versions.
             version_check: if cfg!(feature = "distro") {
@@ -482,6 +486,7 @@ impl Settings {
             pad_menu_hold: config.pad_menu_hold.unwrap_or(default.pad_menu_hold),
             pad_keyboard_hold: config.pad_keyboard_hold.unwrap_or(default.pad_keyboard_hold),
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
+            priority: config.priority.unwrap_or(default.priority),
             win32_setup_list: config.win32_setup_list.unwrap_or(default.win32_setup_list),
             version_check: config.version_check.unwrap_or(default.version_check),
             almanac: config
@@ -798,6 +803,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
         (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
         (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
+        (Emulator, "priority", Some(settings.priority.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
         (Emulator, "almanac", Some(settings.almanac.name().to_string())),
         (Emulator, "rewind", yes_no(settings.rewind)),

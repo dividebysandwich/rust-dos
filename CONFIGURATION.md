@@ -3025,6 +3025,16 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   the window. Space on the Mixer and Stats pages runs a paused
   program there, and pauses a running one. In a LAN room it always runs
   on.
+* `priority` is how rust-dos shares a busy Windows computer with other
+  programs. `auto` (the default) runs it above normal priority while a
+  program runs and the window is in front, so that a download, a virus
+  scan or a compiler in the background doesn't make the game stutter or
+  its sound break up. Paused, in the background or minimised, with
+  `--deterministic` and with a debug server, it runs at normal priority.
+  `normal` always does, and `above` raises it whenever a program runs, in
+  the background too. A rust-dos that was started at another priority, as
+  with `start /low`, keeps that one. Other systems don't let a player's
+  program raise its priority, so there the setting does nothing.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the
