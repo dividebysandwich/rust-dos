@@ -2138,7 +2138,8 @@ impl Gen<'_> {
                 self.value_check(i, super::helpers::NOT_A_SINGLE);
             }
         }
-        for i in (0..8).filter(|i| self.fpu_doubles >> i & 1 != 0) {
+        let doubles = self.fpu_doubles;
+        for i in (0..8).filter(|i| doubles >> i & 1 != 0) {
             if let Some(p) = self.fpu_reg(i) {
                 self.field(Access::Ldr8, 1, layout::fpu::STALE + p);
             } else {
