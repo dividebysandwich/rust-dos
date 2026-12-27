@@ -320,14 +320,15 @@ the core options, then turn it on.
 1. Turn on *Direct touch* for this game, as above.
 2. If you hold the device with both hands, set *Direct touch: long press* to
    *Right click*. One thumb then selects with a tap and gives orders with a
-   long press.
+   long press. Start your drags without waiting: a finger that rests for
+   half a second clicks right.
 3. In the game, choose 640x480, so that units are large enough to hit.
 4. Select one unit with a tap, and several by dragging a box around them.
 5. Move the view with the D-pad, if the game scrolls with the arrow keys, or
-   drag on the small map. In games that scroll at the screen's edge, tap
-   just inside the edge of the picture: the pointer stays there until you
-   tap somewhere else. The tap clicks too, so deselect your units first if
-   the left button gives orders.
+   drag on the small map. In games that scroll at the screen's edge, drag a
+   finger over the edge of the picture: the view scrolls until you tap
+   somewhere. Such a drag also draws a selection box, so select your units
+   after it.
 6. For a hotkey, open the on-screen keyboard and tap the key, or put it on a
    button with a mapping.
 
