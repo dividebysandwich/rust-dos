@@ -260,7 +260,9 @@ Not looked up are:
 
 Loading a save state while a game waits ends the wait, and the question
 comes with the next start. The frontend's run-ahead loads one at every
-frame, so with it on you aren't asked.
+frame, so with it on you aren't asked, and no new settings are used: start
+a game once without it. Settings that a game has from the almanac already
+stay.
 
 The core asks the frontend for OpenGL when it looks a game up, as the
 settings can bring a 3D card. Once it has sent a request, it stays in
