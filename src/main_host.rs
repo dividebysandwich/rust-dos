@@ -1186,6 +1186,12 @@ impl Host for MainHost<'_, '_> {
                 // Only now: a write that fails leaves them to the next save.
                 game.to_name.clear();
             }
+            if let Some((Some(of), range)) = &self.saved.fetched_range
+                && *of == game.id
+                && settings.cycles == CpuSpeed::Range(*range)
+            {
+                rust_dos::almanac_note::Note::keep_range(&path, *range)?;
+            }
             return Ok(());
         }
         save_config(self.cpu, self.saved, settings)?;
@@ -1204,6 +1210,11 @@ impl Host for MainHost<'_, '_> {
         if let Some(game) = &mut self.game {
             game.to_name.extend_from_slice(keys);
         }
+    }
+
+    fn range_fetched(&mut self, range: rust_dos::speedrange::SpeedRange) {
+        let game = self.game.as_ref().map(|game| game.id.clone());
+        self.saved.fetched_range = Some((game, range));
     }
 
     fn settings_chosen(&mut self, keys: &[config::SettingKey], settings: &Settings) {
@@ -1839,12 +1850,23 @@ impl Host for MainHost<'_, '_> {
                 rust_dos::almanac::Program { name, ..Default::default() }
             }
         };
+        let run = self.saved.almanac.as_ref();
+        let taken = run.and_then(|run| run.taken_range());
+        program.taken_ranges.extend(taken);
+        // One fetched without a game is under every game's settings.
+        if let Some((of, range)) = &self.saved.fetched_range
+            && (of.is_none() || of.as_ref() == self.game.as_ref().map(|game| &game.id))
+        {
+            program.taken_ranges.push(*range);
+        }
         if let Some(game) = self.game.as_ref() {
             program.name = game.name.clone();
             let profile = self.game_profile(&game.id).ok();
             if let Some((text, dir)) = profile {
                 program.about = Some(rust_dos::almanac::About::of_profile(&text));
                 program.pad = rust_dos::almanac::OwnPad::of_profile(&text, &dir);
+                let taken = rust_dos::almanac::taken_range(&text);
+                program.taken_ranges.extend(taken);
             }
         }
         Some(program)

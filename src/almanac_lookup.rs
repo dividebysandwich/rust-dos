@@ -159,7 +159,10 @@ impl Found {
         let best = almanac::best(candidates)?;
         let found = best.recommendation.as_ref()?;
         let home = crate::hostdirs::home_dir();
-        let usable = found.usable();
+        let usable = match profile {
+            Some((text, _)) => found.usable_over(text),
+            None => found.usable(),
+        };
         let with = almanac::layer(own, &usable, home.as_deref());
         // The machine it runs on, which the question shows too. A game's
         // profile doesn't get that: it says so itself at each start

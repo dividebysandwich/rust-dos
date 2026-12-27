@@ -839,6 +839,9 @@ pub struct Mirror {
     /// A triangle recorded read alpha planes the renderer didn't have
     /// (`alpha_lost`).
     alpha_lost: bool,
+    /// How often pixels came into the buffers other than from a triangle
+    /// or a fastfill (`others`).
+    others: u64,
 }
 
 impl Default for Mirror {
@@ -864,6 +867,7 @@ impl Mirror {
             lookups: [(0, 0); 2],
             alpha: AlphaPlanes::default(),
             alpha_lost: false,
+            others: 0,
         }
     }
 
@@ -874,6 +878,14 @@ impl Mirror {
     /// renderer drew it with other values than the card.
     pub(crate) fn alpha_lost(&self) -> bool {
         self.alpha_lost
+    }
+
+    /// A count that goes up whenever pixels come into the buffers other
+    /// than from a triangle or a fastfill: frame buffer writes, the
+    /// blitter's and the 2D engine's fills, copies, loads and the buffers'
+    /// pixels taken anew.
+    pub(crate) fn others(&self) -> u64 {
+        self.others
     }
 
     /// Start `alpha_lost` over: the card was reset.
@@ -913,6 +925,7 @@ impl Mirror {
         });
         self.open.clear();
         self.layout = Some(key);
+        self.others += 1;
         self.row = Row::default();
         let command = Command::Resync(Box::new(snapshot));
         self.alpha.command(&command);
@@ -987,11 +1000,13 @@ impl Mirror {
 
     /// A copy between colour buffers for the renderer to do.
     pub(crate) fn copy(&mut self, copy: BufferCopy) {
+        self.others += 1;
         self.push(Command::Copy(copy));
     }
 
     /// A load of a colour buffer from a surface for the renderer to do.
     pub(crate) fn load(&mut self, load: BufferLoad) {
+        self.others += 1;
         self.push(Command::Load(load));
     }
 
@@ -1140,6 +1155,7 @@ impl Mirror {
     /// A rectangle of a buffer filled with one value, as a Voodoo2's
     /// blitter fills whole pages.
     pub(crate) fn fill(&mut self, fill: Fill) {
+        self.others += 1;
         self.push(Command::Fill(fill));
     }
 
@@ -1147,6 +1163,7 @@ impl Mirror {
     /// in colour buffer `dest`, or with None in the auxiliary buffer, of
     /// `width` pixels.
     pub(crate) fn pixel(&mut self, dest: Option<u32>, x: u32, y: u32, value: u16, width: u32) {
+        self.others += 1;
         let goes_on = |p: &Pixels| p.dest == dest && p.y == y && p.x + p.values.len() as u32 == x;
         if let Some(p) = self.open.get_mut(self.last_open)
             && goes_on(p)

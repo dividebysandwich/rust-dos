@@ -775,7 +775,9 @@ OpenGL renderer does more work than the card it draws for:
 * Each time the game or Rust-DOS reads the card's memory, Rust-DOS waits for
   the graphics card to finish and copies the pixels back. Games that read
   back their frame buffer, a Voodoo3's 2D engine working on the 3D's
-  picture, screenshots and save states all do that.
+  picture, screenshots and save states all do that. A game that reads a
+  few pixels in each frame, as Test Drive 4 does to see whether the sun
+  shows, mostly gets them without the wait: the CPU draws just those.
 * A blended triangle in a game that dithers needs a barrier or a copy of the
   picture before it is drawn, unless an OpenGL ES driver gives the shader
   the pixel under it ([the 3dfx OpenGL
@@ -3097,7 +3099,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   leaves your own in use, and says so. A player's [gamepad
   mapping](#gamepad-mappings) for the game can come with the settings: the
   question names it, and while a gamepad is connected, Rust-DOS asks about
-  it where the settings are the same too. The values:
+  it where the settings are the same too. The two speeds that players tried
+  a game at can come too, as the setting `cycles=auto 10000-60000`
+  ([processor and speed](#processor-and-speed)). A speed that you set in the
+  game's profile stays, but its `cycles=auto`, which Rust-DOS writes there
+  itself, makes way for them. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -6982,12 +6988,13 @@ starts. The settings sent are the ones Rust-DOS would start the game with:
 the configuration file's (or `--config`'s), the options given before
 `report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
 game profile's over them. As from the settings window, only the machine's
-settings and the profile's own [gamepad mapping](#gamepad-mappings) go: no
-drives, paths or commands. `report` prints the mapping that it sends. One in
-a profile that came with its game isn't sent, nor one that the almanac would
-refuse, which `report` tells you. Of the settings, the report has the ones
-that you, the profile or the almanac chose, and says that the game ran with
-the defaults besides ([a setting's value, its default, or
+settings, the profile's own [gamepad mapping](#gamepad-mappings) and, with
+`--speed-range`, the two speeds go: no drives, paths or commands. `report`
+prints the mapping that it sends. One in a profile that came with its game
+isn't sent, nor one that the almanac would refuse, which `report` tells you.
+Of the settings, the report has the ones that you, the profile or the
+almanac chose, and says that the game ran with the defaults besides ([a
+setting's value, its default, or
 nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
 unreadable` goes as `cd_pregap=unreadable`.
 
@@ -7011,7 +7018,8 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
 | `--no-gamepad` | Leave the profile's gamepad mapping out |
-| `--dry-run` | Print the game the report would go to, its settings and its gamepad mapping, and send nothing |
+| `--speed-range` | Send the two speeds of `cycles=auto 10000-60000`: you played the game at both, it was worth playing at the first and ran as it should at the second. Without it the report says `cycles=auto` |
+| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping and its speed range, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes
