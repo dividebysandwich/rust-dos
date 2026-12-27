@@ -235,9 +235,14 @@ pub fn overlay_drives(overlay: &Overlay) -> Vec<MountSpec> {
     config::parse(&overlay.text, &overlay.dir, home().as_deref()).drives
 }
 
-/// Whether configuration text has commands to start a game.
-fn has_autoexec(text: &str) -> bool {
-    !config::autoexec_lines(text).iter().all(|l| l.trim().is_empty() || l.trim().starts_with('#'))
+/// Whether configuration text starts a game, with the commands of its
+/// `[autoexec]` or with `[launch]`.
+fn starts_game(text: &str) -> bool {
+    // Nobody looks at its drives here.
+    let _off = rust_dos::hostfs::keep_off_shares(&[]);
+    let config = config::parse(text, Path::new(""), None);
+    let is_command = |line: &String| !line.trim().is_empty() && !line.trim().starts_with('#');
+    config.launch.is_some() || config.autoexec.iter().any(is_command)
 }
 
 /// The rust-dos.conf in `dir`, as a profile if it starts a game, else as
@@ -248,14 +253,14 @@ fn folder_conf(dir: &Path, plan: &mut Plan) -> Result<bool, String> {
     let Ok(text) = fs::read_to_string(&file) else { return Ok(false) };
     // It came with the game: its paths are in the game's folder.
     let home = home();
-    let confined = match has_autoexec(&text) {
+    let confined = match starts_game(&text) {
         true => config::confine_profile(&text, dir, home.as_deref()),
         false => config::confine(&text, dir, dir, &[], home.as_deref()),
     };
     let text = confined.text;
     plan.notes.extend(confined.notes);
     let name = dir.file_name().map_or("game".to_string(), |n| n.to_string_lossy().into_owned());
-    if has_autoexec(&text) {
+    if starts_game(&text) {
         plan.profile = Some(Profile { id: games::slug(&name, &[]), text, dir: dir.to_path_buf(), file: file.clone() });
     } else {
         plan.overlay = Some(Overlay { text, dir: dir.to_path_buf(), file: file.clone() });
@@ -359,7 +364,7 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
             return Ok(plan);
         }
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        if has_autoexec(&text) {
+        if starts_game(&text) {
             let stem = path.file_stem().map_or("game".into(), |n| n.to_string_lossy().into_owned());
             plan.profile = Some(Profile { id: games::slug(&stem, &[]), text, dir, file: path.clone() });
         } else {
@@ -449,8 +454,10 @@ mod tests {
     fn dosbox_and_rust_dos_configurations_are_told_apart() {
         assert!(rust_dos::import::dosbox::is_dosbox_conf("[sdl]\nfullscreen=false\n[cpu]\ncycles=max\n"));
         assert!(!rust_dos::import::dosbox::is_dosbox_conf("[emulator]\ncycles=max\n[mixer]\nopl=80\n[autoexec]\nC:\n"));
-        assert!(has_autoexec("[autoexec]\nC:\nGAME\n"));
-        assert!(!has_autoexec("[emulator]\ncycles=max\n"));
+        assert!(starts_game("[autoexec]\nC:\nGAME\n"));
+        assert!(!starts_game("[emulator]\ncycles=max\n"));
+        assert!(starts_game("[launch]\ngame=C:\\GAME.EXE\n"));
+        assert!(!starts_game("[autoexec]\n# GAME\n"));
     }
 
     #[test]
@@ -466,7 +473,7 @@ mod tests {
         assert_eq!(plan.program.as_deref(), Some("GAME.EXE"));
         assert!(plan.profile.is_none());
         let overlay = plan.overlay.unwrap();
-        assert!(!has_autoexec(&overlay.text));
+        assert!(!starts_game(&overlay.text));
         assert_eq!(overlay.file, dir.join("game/rust-dos.conf"));
         let (settings, warnings) =
             settings(&Base::load(&dirs), &Values::default(), Some(&overlay)).unwrap();
