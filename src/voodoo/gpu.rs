@@ -647,6 +647,7 @@ impl Voodoo {
     /// rows read in a buffer that isn't hot itself get their rows only,
     /// as the jobs after them go back to the GPU.
     pub(crate) fn gpu_draws_here(&self, job: &Job) {
+        self.replay_lose("software");
         let Some(bytes) = self.gpu_job_bytes(job) else {
             self.gpu_catch_up();
             return;
@@ -754,6 +755,24 @@ impl Voodoo {
     pub(crate) fn gpu_left(&self, job: &Job, bytes: JobBytes) {
         if self.gpu_rows.borrow().armed() {
             self.gpu_mark_drawn(job);
+        }
+        match job {
+            Job::Fastfill {
+                st,
+                dither,
+                x0,
+                x1,
+                y0,
+                y1,
+            } => self.replay_keep(true, || Job::Fastfill {
+                st: st.clone(),
+                dither: *dither,
+                x0: *x0,
+                x1: *x1,
+                y0: *y0,
+                y1: *y1,
+            }),
+            _ => self.replay_lose("other"),
         }
         self.gpu_left_bytes(&bytes);
     }
@@ -1027,6 +1046,7 @@ impl Voodoo {
         if key.aux_overlaps() {
             return (asked, true);
         }
+        let soon = self.replay.borrow().soon();
         let gpu = &mut *self.gpu.borrow_mut();
         let waits = &mut gpu.waits;
         let rows = key.rows_in(start, end);
@@ -1045,14 +1065,18 @@ impl Voodoo {
         let more = !waits.drawn && waits.buffer == Some(at);
         waits.reads = if more { waits.reads + 1 } else { 1 };
         waits.rows += bottom - top;
-        let counted = waits.reads >= MANY_READS || waits.rows > FEW_ROWS;
+        // A list that failed once serves the reads again in a frame or two.
+        // Until then, two of them come to more than `FEW_ROWS`: each one
+        // brings back a band of rows.
+        let let_off = reader == Reader::Program && soon;
+        let counted = waits.reads >= MANY_READS || waits.rows > FEW_ROWS && !let_off;
         // Only counted reads start `whole` again: a program that goes over
         // to a few rows a frame gets those alone after a while.
         let read = reader == Reader::Program;
         let many = counted || read && waits.whole > WHOLE_FRAMES / 2;
         waits.buffer = Some(at);
         let drawn = std::mem::take(&mut waits.drawn);
-        let again = std::mem::replace(&mut waits.waited, true) && drawn;
+        let again = std::mem::replace(&mut waits.waited, true) && drawn && !let_off;
         // Every job that tests depth in hot rows is drawn here, over the
         // colours of the jobs before it.
         let depth = gpu.tracker.aux_hot(&key);
@@ -1078,6 +1102,9 @@ impl Voodoo {
         let (range, hot) = match range {
             Some((start, end)) if reader != Reader::Host => {
                 if !self.gpu.borrow().tracker.buffers_in(start, end) {
+                    return;
+                }
+                if reader == Reader::Program && self.replay_read(start, end) {
                     return;
                 }
                 let (rows, hot) = self.gpu_wait(start, end, reader);
@@ -1178,6 +1205,11 @@ impl Voodoo {
             self.gpu_read_backs.set(self.gpu_read_backs.get() + 1);
         }
         self.gpu_behind.set(gpu.tracker.any_in_buffers());
+    }
+
+    /// Whether the program reads its frames whole (`gpu_wait`).
+    pub(crate) fn gpu_reads_whole(&self) -> bool {
+        self.gpu.borrow().waits.whole > 0
     }
 
     /// Whether 2D operations may go to the GPU: the renderer draws the
@@ -1462,6 +1494,7 @@ impl Voodoo {
                 let (start, end) = key.bytes(b);
                 gpu.tracker.cool_in(start, end);
             }
+            self.replay_listen();
         }
     }
 
@@ -1469,6 +1502,7 @@ impl Voodoo {
     /// the program's waits (`gpu_wait`) are counted from there.
     pub(crate) fn gpu_shown(&mut self) {
         self.gpu.get_mut().waits.frame();
+        self.replay_shown();
     }
 
     /// `flush` for a job or a write drawn here at once, which reads or
@@ -1502,6 +1536,8 @@ impl Voodoo {
         gpu.tracker.cool_all();
         gpu.waits = Waits::default();
         gpu.period = None;
+        self.replay = Default::default();
+        self.replaying.set(false);
     }
 
     /// 16-bit pixels written into buffers of the 3D engine's: each one's

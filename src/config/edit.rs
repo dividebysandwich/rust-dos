@@ -351,6 +351,13 @@ pub fn name_defaults(
     replace_file(path, &encoding.encode(&named))
 }
 
+/// Write the configuration file at `path` as `change` makes its text, in
+/// the encoding it has.
+pub fn change_text(path: &Path, change: impl FnOnce(&str) -> String) -> Result<(), String> {
+    let (text, encoding) = read_or_template(path)?;
+    replace_file(path, &encoding.encode(&change(&text)))
+}
+
 /// The settings that `a` and `b` would write differently: also one that
 /// somebody chose and that equals the other's default.
 pub fn changed_keys(a: &Settings, b: &Settings, home: Option<&Path>) -> Vec<SettingKey> {

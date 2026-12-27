@@ -613,7 +613,7 @@ fn load_file(
         resources32: 0,
         image32: None,
         deps: Vec::new(),
-        flags: parsed.flags,
+        flags: parsed.flags & !EXITING,
         expected_version: parsed.expected_version,
         loaded: Vec::new(),
         unbooted: self_loading,
@@ -1233,6 +1233,10 @@ pub fn release(cpu: &mut Cpu, handle: u16) {
     let mut gone = Vec::new();
     for index in users_of(cpu, handle) {
         let m = &mut cpu.bus.win32.win16.modules[index];
+        // Nobody holds it any more (`let_go`).
+        if m.refs == 0 {
+            continue;
+        }
         // The system's own modules stay; the other built-in libraries go
         // when the last user frees them, as DLLs do.
         if is_system(m) {
@@ -1258,9 +1262,68 @@ pub fn going(cpu: &Cpu, handle: u16) -> Vec<u16> {
     users_of(cpu, handle)
         .into_iter()
         .map(|index| &modules[index])
-        .filter(|m| !is_system(m) && m.refs <= 1)
+        .filter(|m| !is_system(m) && m.refs == 1)
         .map(|m| m.handle)
         .collect()
+}
+
+/// The mark in a module's flags that its exit has begun
+/// (`freed::next_module`). It is ours: `install` clears the bit of the
+/// file's header, which nothing here reads.
+const EXITING: u16 = 0x4000;
+
+/// Mark the module `handle`. Whether it had no mark yet.
+pub(super) fn begin_exit(cpu: &mut Cpu, handle: u16) -> bool {
+    let Some(index) = super::module_index(cpu, handle) else {
+        return false;
+    };
+    let flags = &mut cpu.bus.win32.win16.modules[index].flags;
+    let first = *flags & EXITING == 0;
+    *flags |= EXITING;
+    first
+}
+
+pub(super) fn exiting(cpu: &Cpu, index: usize) -> bool {
+    cpu.bus.win32.win16.modules[index].flags & EXITING != 0
+}
+
+/// `release` for a FreeLibrary whose modules go one after the other
+/// (`freed::free_library`): the handles of those whose count is 0 now, each
+/// after the ones it imports from, of which the one loaded last goes first,
+/// as Windows 98 SE frees them (fixtures/probe-win16-freed-library). A
+/// module whose count is 0 already is on its way or stays, and the ones it
+/// imports from were let go of with it. The modules are in the order they
+/// were loaded.
+pub(super) fn let_go(cpu: &mut Cpu, handle: u16) -> Vec<u16> {
+    fn visit(modules: &[Module16], index: usize, seen: &mut Vec<usize>, order: &mut Vec<usize>) {
+        if seen.contains(&index) || modules[index].refs == 0 {
+            return;
+        }
+        seen.push(index);
+        let exiting = modules[index].flags & EXITING != 0;
+        for i in (0..modules.len()).rev().filter(|_| !exiting) {
+            if modules[index].deps.contains(&modules[i].handle) {
+                visit(modules, i, seen, order);
+            }
+        }
+        order.push(index);
+    }
+    let Some(start) = super::module_index(cpu, handle) else {
+        return Vec::new();
+    };
+    let modules = &mut cpu.bus.win32.win16.modules;
+    let mut order = Vec::new();
+    visit(modules, start, &mut Vec::new(), &mut order);
+    let mut gone = Vec::new();
+    for index in order {
+        let m = &mut modules[index];
+        let least = is_system(m) as u16;
+        m.refs = m.refs.saturating_sub(1).max(least);
+        if m.refs == 0 {
+            gone.push(m.handle);
+        }
+    }
+    gone
 }
 
 /// Whether `m` is one of the system's own modules, which stay loaded.
@@ -1305,10 +1368,12 @@ pub(crate) fn recount_users(modules: &mut [Module16]) {
     }
 }
 
-/// Take the module at `index` away: its window classes, its blocks, and
-/// its entry.
-fn unload(cpu: &mut Cpu, index: usize) {
+/// Take the module at `index` away: its windows and their classes, its
+/// blocks, and its entry.
+pub(super) fn unload(cpu: &mut Cpu, index: usize) {
+    super::freed::detach(cpu, index);
     free_classes(cpu, index);
+    super::freed::keep_instances(cpu, index);
     let m = cpu.bus.win32.win16.modules.remove(index);
     let loaders = &mut cpu.bus.win32.win16.loaders;
     loaders.running.retain(|&module| module != m.handle);
@@ -1323,12 +1388,7 @@ fn unload(cpu: &mut Cpu, index: usize) {
             t.instance = 0;
         }
     }
-    let code: Vec<u16> = m
-        .segments
-        .iter()
-        .filter(|s| s.flags & ne::SEG_DATA == 0)
-        .map(|s| s.selector | 3)
-        .collect();
+    let code = code_selectors(&m);
     super::hook::module_unloaded(cpu, &code);
     for s in &m.segments {
         global::free(cpu, s.handle);
@@ -1361,16 +1421,23 @@ fn unload(cpu: &mut Cpu, index: usize) {
             p.memory.release_region(bus, m.resources32);
             p.modules.retain(|x| x.base != m.resources32);
         });
+        cpu.tlb.flush();
     }
 }
 
-/// Unregister the window classes the module at `index` registered, as
-/// Windows 3.1's and Windows 95's USER does when KERNEL frees a module:
-/// a later program may register the same names with the same handles.
-/// A class is the module's when it was registered with the module's
-/// 32-bit image or with one of its 16-bit handles (the module's, an
-/// instance's, a segment's).
-fn free_classes(cpu: &mut Cpu, index: usize) {
+/// The selectors of the module's code segments.
+pub(super) fn code_selectors(m: &Module16) -> Vec<u16> {
+    m.segments
+        .iter()
+        .filter(|s| s.flags & ne::SEG_DATA == 0)
+        .map(|s| s.selector | 3)
+        .collect()
+}
+
+/// The instances that window classes of the module at `index` were
+/// registered with: its 32-bit image, or its 16-bit handles (the
+/// module's, an instance's, a segment's).
+pub(super) fn class_instances(cpu: &mut Cpu, index: usize) -> Vec<u32> {
     let pid = cpu.bus.win32.win16.pid;
     let image = cpu.bus.win32.win16.modules[index].resources32;
     let mut instances: Vec<u32> = crate::win32::user32::user(cpu)
@@ -1386,9 +1453,20 @@ fn free_classes(cpu: &mut Cpu, index: usize) {
         (image != 0 && i == image)
             || (i != 0 && i < 0x1_0000 && super::module_index(cpu, i as u16) == Some(index))
     });
+    instances
+}
+
+/// Unregister the window classes the module at `index` registered, as
+/// Windows 98 SE does (fixtures/probe-win16-freed-library): a later program
+/// may register the same names with the same handles.
+/// Windows of theirs that are left go first, without messages.
+fn free_classes(cpu: &mut Cpu, index: usize) {
+    let pid = cpu.bus.win32.win16.pid;
+    let instances = class_instances(cpu, index);
     if instances.is_empty() {
         return;
     }
+    crate::win32::user32::destroy_class_windows(cpu, pid, &instances);
     let user = crate::win32::user32::user(cpu);
     let mut gone = crate::win32::user32::class::module_freed(user, pid, &instances);
     // GetClassInfo's menu names of those classes, which pointed into the

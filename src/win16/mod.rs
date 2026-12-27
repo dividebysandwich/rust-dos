@@ -22,6 +22,7 @@ mod dispdib;
 pub mod dos;
 pub(crate) mod dpmi;
 pub(crate) mod flat;
+mod freed;
 mod gdi;
 pub(crate) mod global;
 mod handles;
@@ -530,7 +531,7 @@ pub fn is_task(win32: &crate::win32::Win32, tid: u32) -> bool {
 pub use ddeml::free_dde_copy;
 pub use kernel::{atom_name, atom_of};
 pub use message::send_message_slot;
-pub use user::dialog_hook32;
+pub use user::{dialog_hook32, menu_loaded};
 
 /// The bytes of the global block `handle`, as a 16-bit program passes
 /// one in a DDE message: None if it isn't a block that is there.
@@ -723,6 +724,11 @@ pub fn string_bytes(cpu: &Cpu, at: u32, max: usize) -> Vec<u8> {
 /// The string at the linear address `at` as Rust text, a char a byte.
 pub fn string(cpu: &Cpu, at: u32) -> String {
     crate::dosstr::from_bytes(&string_bytes(cpu, at, 0x1_0000))
+}
+
+/// The path of the file of the module at `index`.
+pub fn module_path(cpu: &Cpu, index: usize) -> &str {
+    &cpu.bus.win32.win16.modules[index].path
 }
 
 const MSDOS_MODULE_SENTINEL: u16 = 1;
