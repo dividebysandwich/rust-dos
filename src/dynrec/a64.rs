@@ -1196,7 +1196,7 @@ struct Merge {
 struct Gen<'a> {
     ops: Asm,
     data: &'a BlockData,
-    /// Where the block's data pointer is, in the literal after the code.
+    /// Where the block's data pointer is, in the literal after the hot code.
     data_lit: DynamicLabel,
     /// Per instruction: where it stops the block with the exit code in W0
     /// (made where something jumps there), and how far the instruction
@@ -1273,11 +1273,93 @@ struct Gen<'a> {
 /// far behind each instruction the instruction count is (`BlockData::lag`).
 pub struct Code {
     pub bytes: Vec<u8>,
+    /// Where in `bytes` the code starts that seldom runs: the ways out of
+    /// the prologue, the links' stubs and the slow paths. It goes into the
+    /// cold part of a piece of the code memory (`place`). The 8 bytes before
+    /// it are the literal, the address of the block's data, which each run
+    /// of the block reads.
+    pub cold: usize,
     pub stubs: [Option<usize>; LINKS],
     /// The links' jumps, which go to their stubs: the link, and the jump's
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+}
+
+/// The size of a piece of the code memory: a block's conditional branches
+/// and literal loads reach 1 MB, from its hot to its cold code.
+pub const PIECE: usize = 1 << 20;
+
+impl Code {
+    /// The bytes of the hot and the cold code.
+    pub fn parts(&self) -> (usize, usize) {
+        (self.cold, self.bytes.len() - self.cold)
+    }
+
+    /// Move the cold code `delta` bytes further from the hot code than it
+    /// is in `bytes`: the branches and literal loads that go from one to the
+    /// other, and what the block notes of places in it.
+    pub fn place(&mut self, delta: usize) {
+        let cold = self.cold;
+        // (Not the literal: an address may look like a branch.)
+        let hot_code = (0..cold - 8).step_by(4);
+        let cold_code = (cold..self.bytes.len()).step_by(4);
+        for at in hot_code.chain(cold_code) {
+            let word = u32::from_le_bytes(self.bytes[at..at + 4].try_into().unwrap());
+            let Some((shift, bits)) = branch_field(word) else {
+                continue;
+            };
+            let mask = (1u32 << bits) - 1;
+            let field = word >> shift & mask;
+            let rel = ((field << (32 - bits)) as i32 >> (32 - bits)) as isize * 4;
+            let to = at.wrapping_add_signed(rel);
+            debug_assert!(to < self.bytes.len());
+            let rel = match (at < cold, to < cold) {
+                (true, false) => rel + delta as isize,
+                (false, true) => rel - delta as isize,
+                _ => continue,
+            };
+            let reach = 4isize << (bits - 1);
+            assert!(
+                (-reach..reach).contains(&rel),
+                "{word:08X} to the block's other part"
+            );
+            let word = word & !(mask << shift) | (rel as u32 >> 2 & mask) << shift;
+            self.bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        for stub in self.stubs.iter_mut().flatten() {
+            *stub += if *stub < cold { 0 } else { delta };
+        }
+        for (_, site) in &mut self.sites {
+            *site += if (*site as usize) < cold {
+                0
+            } else {
+                delta as u32
+            };
+        }
+    }
+}
+
+/// Where an instruction with a target relative to itself has it, in words:
+/// the field's lowest bit and its bits. The blocks have no ADR, and their
+/// TBZ and TBNZ, which reach 32 KB, stay within the hot or the cold code
+/// (a TST and a B.cond go from one to the other).
+fn branch_field(word: u32) -> Option<(u32, u32)> {
+    if word & 0x7C00_0000 == 0x1400_0000 {
+        // B, BL.
+        Some((0, 26))
+    } else if word & 0xFF00_0000 == 0x5400_0000
+        || word & 0x7E00_0000 == 0x3400_0000
+        || word & 0x3B00_0000 == 0x1800_0000
+    {
+        // B.cond; CBZ, CBNZ; LDR of a literal.
+        Some((5, 19))
+    } else if word & 0x7E00_0000 == 0x3600_0000 {
+        // TBZ, TBNZ.
+        Some((5, 14))
+    } else {
+        None
+    }
 }
 
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
@@ -1492,7 +1574,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     for merge in std::mem::take(&mut g.merges) {
         g.jump_in(merge);
     }
-    g.epilogue();
+    // The literal, which the prologue reads, is hot too. (The hot code goes
+    // to a multiple of 16, which keeps it aligned.)
     let data_ptr = data as *const BlockData as u64;
     dynasm!(g.ops
         ; .arch aarch64
@@ -1500,10 +1583,12 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         ; =>data_lit
         ; .u64 data_ptr
     );
+    let cold = g.ops.offset().0;
+    g.epilogue();
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), cold, stubs, sites, lag }
 }
 
 impl Gen<'_> {
@@ -2982,12 +3067,12 @@ impl Gen<'_> {
                 // As x86-64's: stop after the instruction where SS's B bit
                 // changed.
                 let at = self.stop_after();
-                let db = crate::cpu::ATTR_DB.trailing_zeros();
                 self.field(Access::Ldr16, 0, seg_field(Seg::SS, layout::SEG_ATTR));
+                dynasm!(self.ops ; .arch aarch64 ; tst w0, crate::cpu::ATTR_DB as u32);
                 if stack32 {
-                    dynasm!(self.ops ; .arch aarch64 ; tbz w0, db, =>at);
+                    dynasm!(self.ops ; .arch aarch64 ; b.eq =>at);
                 } else {
-                    dynasm!(self.ops ; .arch aarch64 ; tbnz w0, db, =>at);
+                    dynasm!(self.ops ; .arch aarch64 ; b.ne =>at);
                 }
                 if self.ix + 1 < self.data.count() {
                     dynasm!(self.ops ; .arch aarch64 ; movz w2, 0);
@@ -3104,9 +3189,9 @@ impl Gen<'_> {
                 self.mov32(1, max);
                 dynasm!(self.ops
                     ; .arch aarch64
-                    // TF.
-                    ; tbnz w0, 8, =>at
-                    ; cmp W(r(t)), w1
+                    // With TF set, the flags of a count over `max` (C).
+                    ; tst w0, 0x100
+                    ; ccmp W(r(t)), w1, 2, eq
                     ; b.hi =>at
                 );
                 let end = self.end();
@@ -5037,5 +5122,58 @@ impl Gen<'_> {
                 cc == C::le
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placing_the_cold_code_moves_what_goes_between_the_parts_and_not_the_literal() {
+        let bytes =
+            |words: [u32; 12]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+        let mut stubs = [None; LINKS];
+        stubs[0] = Some(40);
+        let mut code = Code {
+            bytes: bytes([
+                0x5400_0108, // 0: b.hi 8
+                0x5800_00A1, // 1: ldr x1, 6
+                0x3500_00E0, // 2: cbnz w0, 9
+                0x1400_0001, // 3: b 4
+                0x1400_0006, // 4: b 10, a link's jump
+                0xD503_201F, // 5: nop
+                // The literal, whose words would be B and B.NE to 10.
+                0x1400_0004,
+                0x5400_0061,
+                // The cold code.
+                0x58FF_FFC2, // 8: ldr x2, 6
+                0x34FF_FF60, // 9: cbz w0, 4
+                0x3600_0020, // 10: tbz w0, 0, 11
+                0x17FF_FFFD, // 11: b 8
+            ]),
+            cold: 32,
+            stubs,
+            sites: vec![(0, 16)],
+            lag: Box::new([]),
+        };
+        // 400h words on.
+        code.place(0x1000);
+        let placed = bytes([
+            0x5400_8108,
+            0x5800_00A1,
+            0x3500_80E0,
+            0x1400_0001,
+            0x1400_0406,
+            0xD503_201F,
+            0x1400_0004,
+            0x5400_0061,
+            0x58FF_7FC2,
+            0x34FF_7F60,
+            0x3600_0020,
+            0x17FF_FFFD,
+        ]);
+        assert_eq!(code.bytes, placed);
+        assert_eq!((code.stubs[0], code.sites[0].1), (Some(0x1028), 16));
     }
 }
