@@ -53,8 +53,7 @@ pub(crate) use confine::{
     without_game_keys, without_mounts,
 };
 pub use confine::{
-    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
-    is_inside, needed_drive,
+    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, drives_outside, is_inside, needed_drive,
 };
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
