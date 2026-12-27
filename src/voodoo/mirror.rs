@@ -1166,7 +1166,11 @@ impl Mirror {
     ) {
         let Some(first) = values.next() else { return };
         self.pixel(dest, x, y, first, width);
-        self.open[self.last_open].values.extend(values);
+        // None after too many commands (`push_command`), which the next
+        // snapshot makes up for.
+        if let Some(row) = self.open.get_mut(self.last_open) {
+            row.values.extend(values);
+        }
     }
 
     /// The texture unit `unit` draws with, decoded if it isn't yet or its
@@ -1461,6 +1465,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn runs_go_to_the_end_of_the_row_or_tile() {
+        let run = |tiled, x| {
+            let key = key(tiled);
+            key.locate_run(key.color[0].at / 2 + x).map(|(_, _, _, words)| words)
+        };
+        // The buffer is 96 pixels wide.
+        assert_eq!([run(false, 0), run(false, 7)], [Some(96), Some(89)]);
+        assert_eq!([run(true, 5), run(true, 63)], [Some(59), Some(1)]);
+    }
+
+    #[test]
+    fn a_run_at_the_limit_of_commands_is_dropped() {
+        let mut mirror = Mirror::new();
+        mirror.pixels(None, 0, 0, &[1, 2], 4);
+        mirror.commands = (0..MAX_COMMANDS)
+            .map(|id| Command::FreeTexture(id as u32))
+            .collect();
+        // The row that was open goes to the commands, which are full.
+        mirror.pixels(None, 0, 1, &[3, 4], 4);
+        assert!(mirror.dropped);
+        mirror.pixels(None, 0, 2, &[5, 6], 4);
+        assert_eq!(mirror.open[mirror.last_open].values, [5, 6]);
     }
 
     #[test]
