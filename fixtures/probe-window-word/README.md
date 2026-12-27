@@ -38,20 +38,21 @@ its header (the word at 3Eh of the NE header).
 - `GWL_EXSTYLE` (-20) reads the low half of the extended style. In a program
   marked for 3.0, setting it changes the low half of the plain style and
   gives that half's old value. In one marked for 4.0 it sets the extended
-  style, with both messages. No window here had a bit in the high half of
-  it, so the log doesn't show what becomes of that half.
+  style, with both messages. No window whose extended style was set had a
+  bit in its high half, so the log doesn't show what becomes of that half.
 - `GWL_EXSTYLE` has `WS_EX_WINDOWEDGE` (0x100) for a window with a thick
   frame, a dialog's frame (`WS_DLGFRAME` without `WS_BORDER`) or
   `WS_EX_DLGMODALFRAME`, whatever the program asked for. A program marked
   for Windows 4.0 also sees it with a caption alone. With
   `WS_EX_STATICEDGE` one marked for 3.0 doesn't see it, and one for 4.0
   only on an overlapped window. GetWindowLong gives the same.
-- `GWW_ID` (-12) is a child's ID, and a popup's or an overlapped window's
-  menu. Setting it to a menu gives the window that one, and to anything else
-  takes its menu away. It gives the old menu, which isn't destroyed with the
-  window then. GetWindowLong and SetWindowLong do the same for an overlapped
-  window. A child's ID by SetWindowLong and a value above FFFFh aren't
-  measured.
+- `GWW_ID` (-12) is a child's ID, and an overlapped window's menu. Setting
+  it to a menu gives the window that one, and to anything else takes its
+  menu away. It gives the old menu, which isn't destroyed with the window
+  then. GetWindowLong and SetWindowLong do the same for an overlapped
+  window. A popup without a menu gives 0 and doesn't keep a number. A popup
+  with a menu, a window with both WS_CHILD and WS_POPUP, a child's ID by
+  SetWindowLong and a value above FFFFh aren't measured.
 - The word at -4 reads as the offset of the window procedure. Setting it,
   or the words at -2, -10, -14 and -18, gives 0 and changes nothing.
 - `GWW_HWNDPARENT` (-8) changes the parent or owner.
@@ -62,6 +63,9 @@ the window. Neither is measured.
 
 ## What rust-dos still does differently
 
+- A popup's menu is treated as an overlapped window's. With both WS_CHILD
+  and WS_POPUP the ID reads and sets the low half of the 32-bit menu handle,
+  as on main (#5519).
 - Changing a child's parent sends other messages than on Windows 98 SE.
 - `WS_EX_WINDOWEDGE` in GWL_EXSTYLE: a program marked for 3.0 sees it in
   GetWindowWord whenever the window has a caption or a thick frame, and

@@ -59,9 +59,9 @@ nothing here.
   down than here (the case with a bitmap 50 pixels wide, at 150 wide).
 - A bar of "One", an item with one of Windows' numbered bitmaps that
   InsertMenuItem puts at place 1, and "Two", which AppendMenu adds after it:
-  the item at place 1 is 18 pixels wide here, and looks like the bitmap. On
-  Windows 98 SE it is 33 wide and has the pixels of the text "Two". The log
-  has no item's type or text, so it doesn't show where the bitmap went.
+  the item at place 1 is 18 pixels wide here and blank. On Windows 98 SE it
+  is 33 wide and has the pixels of the text "Two". The log has no item's
+  type or text, so it doesn't show where the bitmap went.
 - The system menu of a maximized MDI child has 7 items here and 9 on
   Windows 98 SE, as the high byte of the icon's state says.
 - The sizing corners of the window reach at least 20 pixels along its top and

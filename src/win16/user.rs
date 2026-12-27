@@ -1412,9 +1412,10 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The menu of `hwnd`, which a window without WS_CHILD has in place of an
-/// ID. None for another, a child that is a popup too among them (for a
-/// 32-bit program its GWL_ID isn't its menu on Windows 98 SE,
-/// fixtures/probe-child-popup), and for no window.
+/// ID. None for another, and for no window. A child that is a popup too
+/// gives None: for a 32-bit program its GWL_ID isn't its menu on Windows 98
+/// SE (fixtures/probe-child-popup), and for a 16-bit one that isn't
+/// measured. Here its ID is still the low half of the menu's 32-bit handle.
 fn menu_as_id(cpu: &Cpu, hwnd: u32) -> Option<u32> {
     let w = cpu.bus.win32.user.window(hwnd)?;
     let child = hwnd == DESKTOP || w.style & crate::win32::user32::window::WS_CHILD != 0;
