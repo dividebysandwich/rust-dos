@@ -150,6 +150,13 @@ pub trait GpuLink {
     fn read_buffer(&mut self, _dest: Option<u32>, _rows: (u32, u32), _out: &mut [u16]) -> bool {
         false
     }
+
+    /// The renderer's shader programs made for the registers of a draw:
+    /// those there are, those being compiled, and how many were. None
+    /// where it has only the common one.
+    fn programs(&self) -> Option<[u64; 3]> {
+        None
+    }
 }
 
 /// The renderer's copy of the memory, as the card keeps track of it.
@@ -344,6 +351,18 @@ impl Gpu {
     /// Why the card has no link, if the front end can't give it one.
     pub fn link_problem(&self) -> Option<&str> {
         self.link_problem.as_deref()
+    }
+
+    /// `GpuLink::programs`, for `/api/status`.
+    pub fn programs(&self) -> serde_json::Value {
+        match self.link.as_ref().and_then(|link| link.programs()) {
+            Some([there, compiling, compiled]) => serde_json::json!({
+                "there": there,
+                "compiling": compiling,
+                "compiled": compiled,
+            }),
+            None => serde_json::Value::Null,
+        }
     }
 
     /// Host milliseconds spent waiting for the renderer's reads.
@@ -1116,7 +1135,7 @@ impl Voodoo {
             return;
         };
         let _zone = crate::profile::zone(crate::profile::Zone::VoodooReadBack);
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         link.run(commands);
         let height = key.height;
         // The rows asked for, buffer by buffer: the buffer's key in the
@@ -1792,7 +1811,7 @@ impl Voodoo {
         let mut gpu = self.gpu.borrow_mut();
         let gpu = &mut *gpu;
         let runs = gpu.tracker.take_gpu(start, end, hot);
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let _zone = crate::profile::zone(crate::profile::Zone::VoodooReadBack);
         let mut bytes = Vec::new();
         for (a, b) in runs {

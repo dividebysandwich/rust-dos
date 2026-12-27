@@ -69,7 +69,9 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   without `GL_EXT_shader_framebuffer_fetch` and
   `GL_ARM_shader_framebuffer_fetch`: dithered triangles that blend read a
   copy of the pixels, or the buffer itself where the driver has a texture
-  barrier.
+  barrier. `RUST_DOS_GL_VARIANTS=0` leaves out the shaders with a mode's
+  registers compiled in, so that one draws everything, and
+  `RUST_DOS_GL_VARIANTS=now` compiles each at its first draw.
 - **C: drive:** `-d` sets it. `AUTOEXEC.BAT` in that directory runs at
   startup.
 - **`--no-config`:** without it, rust-dos reads `rust-dos.conf` from the
@@ -2319,6 +2321,12 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   in software too, and `released_jobs` grows with `triangles`.
   `gpu_read_ms` is the host time the reads took, the drawing they waited
   for included.
+  `gpu_programs` is null where one shader draws every mode, and where
+  OpenGL can't give back what it drew (`no_link` below). Elsewhere it
+  counts the shaders with a mode's registers compiled in: `there` is how
+  many there are, `compiling` how many another thread has yet to finish,
+  and `compiled` how many it has tried since the renderer was set up,
+  those the driver refused included.
 - **A few pixels read in a frame:** `pixel_reads` counts the reads of a
   few pixels that didn't wait for OpenGL (`served`), as software drew just
   those pixels from the frame's triangles (`src/voodoo/replay.rs`), and

@@ -3440,6 +3440,9 @@ The game port, which programs read joysticks from.
     many games), Start Enter, Select Esc, L and R Page Up and Page Down,
     L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
     keyboard** layout. A second controller stays a joystick.
+  * In the libretro core, it counts while port 1's device type is
+    *Automatic*, and `auto` there is keys until the game reads the
+    joystick (see [its README](libretro/README.md#controls)).
   * The settings window's **Gamepad** switches it while a game runs, for
     a game that wants keys in its menus and the joystick in play. A
     Windows game that looks for a joystick only when it starts finds none
@@ -4682,8 +4685,8 @@ the button presses it. `padmousespeed`, `mousespeed` and `mousexfactor`
 are the mouse's speed by the pad, by any means, and across, in percent;
 `mousewheelup` and `mousewheeldown` bind the mouse's wheel. While a game
 with a mapping plays, the first pad is its, not the game port's joystick
-(but for what it maps to `joy_` actions); in the libretro core, it is the
-first port played as **Gamepad as keyboard**.
+(but for what it maps to `joy_` actions). In the libretro core, it plays
+on the first port, unless its device type is the joystick.
 
 The settings window edits a mapping: **P** on the Games page, or
 **Emulator > Map the gamepad's buttons** for the game playing (with no

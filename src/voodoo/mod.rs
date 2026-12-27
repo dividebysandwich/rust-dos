@@ -2869,6 +2869,7 @@ impl Voodoo {
         v["software_jobs"] = self.gpu_too.describe();
         v["gpu_link_problem"] = self.gpu.borrow().link_problem().into();
         v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
+        v["gpu_programs"] = self.gpu.borrow().programs();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v["pixel_reads"] = self.replay.borrow().describe();
         v
