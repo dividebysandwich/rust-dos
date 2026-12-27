@@ -2238,13 +2238,14 @@ order.
 
   The lower speed is the least that the game plays comfortably at. Where the
   host can't hold it for 2.5 seconds of play, the speed goes below it, to
-  what the host holds, but no lower than plain `auto` goes. From there it
-  tries more in small steps, and the lower speed counts again once the host
-  has held it for 10 seconds, or longer if that went wrong before. A game
-  that runs badly even so gets a warning, once in a start: it draws under 15
-  pictures a second, and fewer than at the lower speed of the range, or
-  stays more than a tenth behind real time. A start that begins below the
-  lower speed, as the one before ended there, warns only of the latter.
+  what the host holds, but no lower than plain `auto` goes. If the game is
+  as late at the lowest speed, it goes back up. From below it tries more in
+  steps, and the lower speed counts again once the host has held it for 10
+  seconds, or longer if that went wrong before. A game that runs badly even
+  so gets a warning, once in a start: it draws under 15 pictures a second,
+  and fewer than at the lower speed of the range, or stays more than a tenth
+  behind real time. A start that begins below the lower speed, as the one
+  before ended there, warns only of the latter.
 
   If you see that warning on a computer that runs other games of the same
   age well, please [open an
