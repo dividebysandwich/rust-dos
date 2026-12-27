@@ -9,9 +9,12 @@
 //! (`HeldSpeeds`), and the next start goes on from it. That is only a
 //! start: one that is wrong by now is left like any other speed.
 
-use crate::timer::{MAX_CYCLES, MIN_CYCLES};
+use crate::bus::Bus;
+use crate::config::Settings;
+use crate::timer::{CpuSpeed, MAX_CYCLES, MIN_CYCLES, Pacer};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The two speeds, in instructions per emulated millisecond.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,13 +105,31 @@ const FILE: &str = "held-speeds";
 /// The most games it keeps.
 const MOST: usize = 1000;
 
+/// What Rust-DOS runs in. A frontend draws the core's pictures itself,
+/// which leaves the machine another share of the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Front {
+    Program,
+    Libretro,
+}
+
+impl Front {
+    fn name(self) -> &'static str {
+        match self {
+            Front::Program => "program",
+            Front::Libretro => "libretro",
+        }
+    }
+}
+
 /// What a remembered speed depends on. With another of these the entry
 /// doesn't count, and the next one takes its place. The power supply and
 /// the heat aren't here: they change while a game plays, too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setup {
-    /// This Rust-DOS's version.
+    /// This Rust-DOS's version, and what it runs in.
     pub version: String,
+    pub front: Front,
     pub renderer: String,
     /// The display adapter and the 3D card.
     pub card: String,
@@ -120,7 +141,7 @@ pub struct Setup {
 
 impl Setup {
     /// The setup of a machine with `settings` and the `range`.
-    pub fn of(settings: &crate::config::Settings, range: SpeedRange) -> Self {
+    pub fn of(front: Front, settings: &Settings, range: SpeedRange) -> Self {
         let entries = crate::config::setting_entries(settings, None);
         let value = |key: &str| {
             let of = entries.iter().find(|e| e.0 == "emulator" && e.1 == key);
@@ -129,6 +150,7 @@ impl Setup {
         let cards = ["machine", "voodoo", "voodoo_model", "powervr"].map(value);
         Self {
             version: env!("CARGO_PKG_VERSION").to_string(),
+            front,
             renderer: value("renderer"),
             card: cards.join(" "),
             cpu: settings.cpu_model().describe().to_string(),
@@ -139,15 +161,17 @@ impl Setup {
 
     /// The setup in one line of the file.
     fn line(&self) -> String {
+        let range = self.range.to_string();
         let parts = [
-            &self.version,
+            self.version.as_str(),
+            self.front.name(),
             &self.renderer,
             &self.card,
             &self.cpu,
             &self.core,
-            &self.range.to_string(),
+            &range,
         ];
-        let clean = |part: &&String| part.replace(['|', '\n', '\r'], " ").trim().to_string();
+        let clean = |part: &&str| part.replace(['|', '\n', '\r'], " ").trim().to_string();
         parts.iter().map(clean).collect::<Vec<_>>().join("|")
     }
 }
@@ -222,6 +246,114 @@ pub fn too_slow(held: u32, minimum: u32) -> String {
     )
 }
 
+/// How often the speed is looked at, and how often it is written at most:
+/// a handheld is switched off without the game's end.
+const LOOK: Duration = Duration::from_secs(1);
+const WRITE: Duration = Duration::from_secs(60);
+
+/// Keeps the speed held in the game that plays, for its next start: the
+/// front end asks it before each frame's `Pacer::end_cpu_frame`.
+pub struct GameSpeed {
+    front: Front,
+    kept: HeldSpeeds,
+    playing: Option<Playing>,
+}
+
+struct Playing {
+    game: String,
+    setup: Setup,
+    /// The speed held so far, and the one that the file has.
+    held: Option<u32>,
+    written: Option<u32>,
+    looked: Instant,
+    wrote: Instant,
+}
+
+impl GameSpeed {
+    /// Speeds are kept in the folder `dir`.
+    pub fn new(front: Front, dir: Option<&Path>) -> Self {
+        Self {
+            front,
+            kept: HeldSpeeds::open(dir),
+            playing: None,
+        }
+    }
+
+    /// Before each frame's `Pacer::end_cpu_frame`: `game` is the id of the
+    /// game that plays from its profile. Returns what to tell the player.
+    pub fn frame(
+        &mut self,
+        game: Option<&str>,
+        settings: &Settings,
+        pacer: &mut Pacer,
+        bus: &mut Bus,
+        now: Instant,
+    ) -> Option<String> {
+        let told = pacer.take_too_slow().map(|(held, minimum)| {
+            let text = too_slow(held, minimum);
+            bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));
+            text
+        });
+        let looked = |p: &Playing| now.saturating_duration_since(p.looked) < LOOK;
+        if self
+            .playing
+            .as_ref()
+            .is_some_and(|p| Some(p.game.as_str()) == game && looked(p))
+        {
+            return told;
+        }
+        let plays = match settings.cycles {
+            CpuSpeed::Range(range) => {
+                game.map(|game| (game, Setup::of(self.front, settings, range)))
+            }
+            _ => None,
+        };
+        match (&mut self.playing, plays) {
+            (Some(p), Some((game, setup))) if p.game == game && p.setup == setup => {
+                p.looked = now;
+                p.held = pacer.held_speed().or(p.held);
+                if now.saturating_duration_since(p.wrote) >= WRITE {
+                    p.wrote = now;
+                    self.write(bus);
+                }
+            }
+            (_, plays) => {
+                self.write(bus);
+                self.playing = plays.map(|(game, setup)| {
+                    let held = self.kept.of(game, &setup);
+                    if let Some(speed) = pacer.start_from(held) {
+                        bus.log_string(&format!("[SPEED] {game} held {speed} cycles before"));
+                        bus.set_cycles_per_ms(speed);
+                    }
+                    Playing {
+                        game: game.to_string(),
+                        setup,
+                        held: None,
+                        written: held,
+                        looked: now,
+                        wrote: now,
+                    }
+                });
+            }
+        }
+        told
+    }
+
+    /// Write the speed held, if the file has another.
+    pub fn write(&mut self, bus: &mut Bus) {
+        let Some(p) = &mut self.playing else {
+            return;
+        };
+        let Some(held) = p.held.filter(|&held| Some(held) != p.written) else {
+            return;
+        };
+        p.written = Some(held);
+        if let Err(e) = self.kept.keep(&p.game, &p.setup, held) {
+            bus.log_string(&format!("[SPEED] The speed held isn't kept: {e}"));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,6 +365,7 @@ mod tests {
     fn setup() -> Setup {
         Setup {
             version: "1.2.3".to_string(),
+            front: Front::Program,
             renderer: "opengl".to_string(),
             card: "svga true voodoo1 off".to_string(),
             cpu: "Pentium".to_string(),
@@ -245,7 +378,15 @@ mod tests {
     fn a_range_has_its_minimum_first() {
         assert_eq!(range().to_string(), "10000-60000");
         assert_eq!(SpeedRange::parse("500 - 500"), SpeedRange::new(500, 500));
-        for bad in ["60000-10000", "50-1000", "1000-9000000", "1000", "1000-", "-5", "1-2-3"] {
+        for bad in [
+            "60000-10000",
+            "50-1000",
+            "1000-9000000",
+            "1000",
+            "1000-",
+            "-5",
+            "1-2-3",
+        ] {
             assert_eq!(SpeedRange::parse(bad), None, "{bad}");
         }
     }
@@ -283,7 +424,8 @@ mod tests {
         assert_eq!(kept.of("one", &setup()), Some(27_000));
         assert_eq!(kept.of("two", &setup()), Some(31_000));
         assert_eq!(kept.of("three", &setup()), None);
-        let changes: [fn(&mut Setup); 6] = [
+        let changes: [fn(&mut Setup); 7] = [
+            |s| s.front = Front::Libretro,
             |s| s.version = "1.2.4".to_string(),
             |s| s.renderer = "software".to_string(),
             |s| s.card = "svga_s3 false voodoo1 off".to_string(),
@@ -296,6 +438,40 @@ mod tests {
             change(&mut setup);
             assert_eq!(kept.of("one", &setup), None, "{setup:?}");
         }
+    }
+
+    /// A game plays on a slow host, is switched off without an end, and
+    /// starts again: from the speed it held, and with another renderer from
+    /// the minimum.
+    #[test]
+    fn a_game_starts_from_the_speed_it_held() {
+        let dir = crate::test_dir::path("game-speed");
+        let _ = std::fs::remove_file(dir.join(FILE));
+        let mut settings = Settings {
+            cycles: CpuSpeed::Range(range()),
+            ..Settings::default()
+        };
+        let start = Instant::now();
+        let begin = |settings: &Settings| {
+            let mut bus = Bus::new(".".into());
+            let mut pacer = Pacer::for_settings(settings, start);
+            let mut speed = GameSpeed::new(Front::Libretro, Some(&dir));
+            bus.set_cycles_per_ms(settings.cycles.initial_cycles());
+            speed.frame(Some("doom"), settings, &mut pacer, &mut bus, start);
+            (bus, pacer, speed)
+        };
+        let (mut bus, mut pacer, mut speed) = begin(&settings);
+        assert_eq!(bus.clock.cycles_per_ms(), 10_000);
+        pacer.played().add(26_000, ENOUGH);
+        for second in 1..=60 {
+            let now = start + Duration::from_secs(second);
+            speed.frame(Some("doom"), &settings, &mut pacer, &mut bus, now);
+        }
+        let (bus, ..) = begin(&settings);
+        assert_eq!(bus.clock.cycles_per_ms(), 26_000);
+        settings.core = crate::cpu::CoreMode::Normal;
+        let (bus, ..) = begin(&settings);
+        assert_eq!(bus.clock.cycles_per_ms(), 10_000);
     }
 
     /// Somebody's edit of the file can't take a game out of its range.
