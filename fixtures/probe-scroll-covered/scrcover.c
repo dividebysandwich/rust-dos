@@ -1,14 +1,23 @@
 /* What ScrollWindow, ScrollWindowEx and ScrollDC copy and invalidate when
  * a part of the window is covered. One source for a 16-bit and a 32-bit
- * program. See README.md. */
+ * program, and with EDGE defined for the second pair of them. See
+ * README.md. */
 #include <windows.h>
 
 #ifdef _WIN32
+#ifdef EDGE
+#define LOG "C:\\PRB\\SCREDG32.TXT"
+#else
 #define LOG "C:\\PRB\\SCRCOV32.TXT"
+#endif
 #define PROC LRESULT CALLBACK
 #define EXPECTED GetProcessVersion(0)
 #else
+#ifdef EDGE
+#define LOG "C:\\PRB\\SCREDG16.TXT"
+#else
 #define LOG "C:\\PRB\\SCRCOV16.TXT"
+#endif
 #define PROC LRESULT CALLBACK __export
 /* GetExpWinVer is KERNEL.167; the headers lack it. */
 typedef WORD (FAR PASCAL *EXPECTS)(HINSTANCE);
@@ -56,6 +65,13 @@ static COLORREF color(int col, int row)
         RGB(255, 0, 255), RGB(0, 255, 255) };
     return c[(3 * col + 5 * row + 140) % 14];
 }
+
+#ifdef _WIN32
+#define SetViewportOrg(d, x, y) SetViewportOrgEx(d, x, y, NULL)
+#define SetWindowOrg(d, x, y) SetWindowOrgEx(d, x, y, NULL)
+#define SetWindowExt(d, x, y) SetWindowExtEx(d, x, y, NULL)
+#define SetViewportExt(d, x, y) SetViewportExtEx(d, x, y, NULL)
+#endif
 
 PROC proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -220,6 +236,12 @@ static void build(int kind)
         ValidateRect(child, NULL);
 }
 
+static void box(LPSTR to, LPCSTR name, const RECT FAR *r)
+{
+    wsprintf(to, ", %s %d %d %d %d", name, (int)r->left, (int)r->top, (int)r->right, (int)r->bottom);
+}
+
+#ifndef EDGE
 /* How it scrolls. */
 #define WINDOW 0       /* ScrollWindow */
 #define EX_0 1         /* ScrollWindowEx, no flags */
@@ -249,11 +271,6 @@ static const char *const calls[CALLS] = {
     "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN, 60 50 120 100 invalid",
     "ScrollWindow, rectangle 20 20 130 100, clip 30 10 140 90, 60 50 120 100 invalid",
     "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN, rectangle 20 20 70 100" };
-
-static void box(LPSTR to, LPCSTR name, const RECT FAR *r)
-{
-    wsprintf(to, ", %s %d %d %d %d", name, (int)r->left, (int)r->top, (int)r->right, (int)r->bottom);
-}
 
 static void run(int kind, int call, int dx, int dy)
 {
@@ -354,6 +371,128 @@ static void all(void)
     }
     put("done");
 }
+
+#else
+/* The rest: what is left when the scroll has nothing to copy, or a clip that
+ * misses the child, and what ScrollDC gives where a unit isn't a pixel or
+ * the origin has moved. The child is at 50, 40 and is 40 by 40. */
+#define EDGES 19
+static const char *const edges[EDGES] = {
+    "ScrollWindow of a client area without height",
+    "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN of a client area without height",
+    "ScrollWindow of a hidden window",
+    "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN of a hidden window",
+    "ScrollWindow, clip 0 0 40 30", "ScrollWindow, clip 0 0 70 120",
+    "ScrollWindow, clip 10 10 10 10", "ScrollWindow, rectangle 10 10 10 10",
+    "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN, clip 0 0 40 30",
+    "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN, clip 0 0 70 120",
+    "ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN, clip 10 10 10 10",
+    "ScrollWindow, the child minimized", "ScrollWindow, the pointer over the child",
+    "ScrollWindow by 0, 0",
+    "ScrollDC, viewport origin 10 5", "ScrollDC, viewport origin 10 5, rectangle 20 20 60 60, clip 0 0 70 70",
+    "ScrollDC, window origin 10 5, rectangle 20 20 60 60, clip 0 0 70 70",
+    "ScrollDC, 3 pixels to 2 units, rectangle 20 20 60 60, clip 0 0 70 70",
+    "ScrollDC, 3 pixels to 2 units, by half as much" };
+
+static void edge(int kind, int n, int dx, int dy)
+{
+    RECT a, b, gave, box_of, at;
+    int answer = 0, r, regions = 0;
+    build(kind);
+    SetRect(&gave, -1, -1, -1, -1);
+    SetRectRgn(given, 0, 0, 0, 0);
+    if (n < 2)
+        SetWindowPos(target, 0, 0, 0, WIDE, 0, SWP_NOMOVE | SWP_NOZORDER);
+    else if (n < 4)
+        ShowWindow(target, SW_HIDE);
+    else if (n == 11)
+        ShowWindow(child, SW_SHOWMINNOACTIVE);
+    else if (n == 12)
+        SetCursorPos(160, 150);
+    settle();
+    ValidateRect(target, NULL);
+    ValidateRect(child, NULL);
+    erases = 0;
+    got[0] = 0;
+    logging = 1;
+    SetRect(&a, 0, 0, 40, 30);
+    if (n == 5 || n == 9)
+        SetRect(&a, 0, 0, 70, 120);
+    if (n == 6 || n == 7 || n == 10)
+        SetRect(&a, 10, 10, 10, 10);
+    if (n == 1 || n == 3 || (n >= 8 && n <= 10)) {
+        answer = ScrollWindowEx(target, dx, dy, NULL, n < 8 ? NULL : &a, given, &gave,
+            SW_INVALIDATE | SW_SCROLLCHILDREN);
+        regions = 1;
+    } else if (n < 14) {
+#ifdef _WIN32
+        answer =
+#endif
+        ScrollWindow(target, dx, dy, n == 7 ? &a : NULL, n >= 4 && n <= 6 ? &a : NULL);
+        if (n == 12)
+            settle();
+    } else {
+        HDC dc = GetDC(target);
+        if (n < 16)
+            SetViewportOrg(dc, 10, 5);
+        else if (n == 16)
+            SetWindowOrg(dc, 10, 5);
+        else {
+            SetMapMode(dc, MM_ANISOTROPIC);
+            SetWindowExt(dc, 2, 2);
+            SetViewportExt(dc, 3, 3);
+        }
+        SetRect(&a, 20, 20, 60, 60);
+        SetRect(&b, 0, 0, 70, 70);
+        answer = ScrollDC(dc, n == 18 ? dx / 2 : dx, dy, n == 14 ? NULL : &a, n == 14 ? NULL : &b, given,
+            &gave) != 0;
+        ReleaseDC(target, dc);
+        regions = 1;
+    }
+    logging = 0;
+    wsprintf(line, "== under %s: %s by %d, %d", kinds[kind], edges[n], dx, dy);
+    put(line);
+    r = GetUpdateRgn(target, update, FALSE);
+    GetRgnBox(update, &box_of);
+    wsprintf(line, "returned %d, erases %d, update region %d", answer, erases, r);
+    box(line + lstrlen(line), "its box", &box_of);
+    if (regions) {
+        GetRgnBox(given, &box_of);
+        box(line + lstrlen(line), "given", &box_of);
+        box(line + lstrlen(line), "rectangle", &gave);
+    }
+    put(line);
+    GetWindowRect(child, &at);
+    OffsetRect(&at, -100, -100);
+    lstrcpy(line, "the child");
+    box(line + lstrlen(line), "at", &at);
+    r = GetUpdateRgn(child, update, FALSE);
+    GetRgnBox(update, &box_of);
+    wsprintf(line + lstrlen(line), ", its update region %d", r);
+    box(line + lstrlen(line), "its box", &box_of);
+    wsprintf(line + lstrlen(line), ", messages%s", got[0] ? (LPSTR)got : (LPSTR)" none");
+    put(line);
+    GetUpdateRgn(target, update, FALSE);
+    if (n >= 4)
+        show(n >= 17 ? dx * 3 / 2 : dx, n >= 17 ? dy * 3 / 2 : dy, regions);
+    if (n == 12)
+        SetCursorPos(600, 440);
+    DestroyWindow(top);
+    settle();
+}
+
+static void all(void)
+{
+    int n;
+    for (n = 0; n < EDGES; n++) {
+        edge(CHILD_NC, n, n == 13 ? 0 : 20, 0);
+        edge(CHILD, n, n == 13 ? 0 : 20, 0);
+        if (n < 13)
+            edge(CHILD_NC, n, 0, -20);
+    }
+    put("done");
+}
+#endif
 
 static void classes(LPCSTR name, COLORREF c)
 {

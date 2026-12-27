@@ -2576,7 +2576,7 @@ pub fn scroll_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ScrollWindow(hwnd, dx, dy, rect, clip): its children move with it when
-/// it scrolls all its client area.
+/// it scrolls all its client area. It answers as ScrollWindowEx does.
 pub fn scroll_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let flags = SW_INVALIDATE | SW_ERASE | if args[3] == 0 { SW_SCROLLCHILDREN } else { 0 };
     let a = [args[0], args[1], args[2], args[3], args[4], 0, 0, flags];
@@ -2592,14 +2592,14 @@ pub fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The children of a window that is hidden, or whose clip or client area
 /// is empty, move too, though there is nothing to copy or to paint
 /// (fixtures/probe-scroll-covered on Windows 98 SE).
-fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
+fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
     let &[hwnd, dx, dy, rect, clip, rgn, prc, flags] = args else {
         unreachable!()
     };
     let (dx, dy) = (dx as i32, dy as i32);
     let state = user(cpu);
     if state.window(hwnd).is_none() {
-        return Some(if boolean { FALSE } else { 0 });
+        return Some(0);
     }
     let visible = state.is_visible(hwnd);
     let client = state.screen_client(hwnd);
@@ -2618,7 +2618,7 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
     if scrolls && visible && !cliprc.is_empty() {
         // ScrollWindow of a program for a Windows before 3.10 copies what
         // waits to be painted, and what was to paint moves with it.
-        let copies_waiting = boolean && before_310(cpu, hwnd);
+        let copies_waiting = plain && before_310(cpu, hwnd);
         let state = user(cpu);
         let style = state.window(hwnd).map_or(0, |w| w.style);
         let waiting = client_update(state, hwnd).offset_by(-client.left, -client.top);
@@ -2707,11 +2707,10 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
     if prc != 0 {
         uncovered.bounds().write(cpu, prc);
     }
-    let result = if boolean { TRUE } else { kind };
     if moves.is_empty() {
-        return Some(result);
+        return Some(kind);
     }
-    let mut vars = vec![K_SCROLLED, hwnd, flags, 0, 0, 0, result, 0];
+    let mut vars = vec![K_SCROLLED, hwnd, flags, 0, 0, 0, kind, 0];
     vars.extend(moves);
     task::start(cpu, TASK_PAINT, vars, 0)
 }
