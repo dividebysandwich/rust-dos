@@ -1467,8 +1467,8 @@ impl Gen<'_> {
         self.fpu_top.map(|top| ((top + i) & 7) as usize)
     }
 
-    /// The operation moves the stack top by `n` (-1 for a push), and
-    /// stores it in the CPU: the new one, where it is known.
+    /// Note that the operation moves the stack top by `n` (-1 for a push).
+    /// The new one, where it is known, for the caller to store in the CPU.
     fn fpu_move_top(&mut self, n: i8) -> Option<usize> {
         self.fpu_top = self.fpu_top.map(|top| top.wrapping_add_signed(n) & 7);
         self.fpu_reg(0)
@@ -1523,6 +1523,18 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; str D(x), [x2, X(phys), lsl 3]);
         self.cpu_addr(2, layout::fpu::STALE);
         dynasm!(self.ops ; .arch aarch64 ; movz w4, 1 ; strb w4, [x2, X(phys)]);
+    }
+
+    /// Give ST(i) the double in D`x`, as `fpu_store`. X1, X2 and W4 are
+    /// changed.
+    fn fpu_store_st(&mut self, i: u8, x: u8) {
+        if let Some(p) = self.fpu_reg(i) {
+            self.fpu_str(x, p);
+            self.set_byte(layout::fpu::STALE + p, 1);
+            return;
+        }
+        self.fpu_phys(1, i);
+        self.fpu_store(1, x);
     }
 
     /// Tag FPU register W`phys` `tag`. X2 and W4 are changed.
@@ -3293,15 +3305,7 @@ impl Gen<'_> {
                 self.cpu_addr(2, layout::fpu::F64);
                 dynasm!(self.ops ; .arch aarch64 ; ldr D(d(x)), [x2, x1, lsl 3]);
             }
-            Uop::FSet { i, x } => {
-                if let Some(p) = self.fpu_reg(i) {
-                    self.fpu_str(d(x), p);
-                    self.set_byte(layout::fpu::STALE + p, 1);
-                    return;
-                }
-                self.fpu_phys(1, i);
-                self.fpu_store(1, d(x));
-            }
+            Uop::FSet { i, x } => self.fpu_store_st(i, d(x)),
             Uop::FPush { x, canon } => {
                 self.fpu_known = self.fpu_known << 1 | 1;
                 if canon {
@@ -3556,7 +3560,7 @@ impl Gen<'_> {
                 // As x86-64's: D16 the double, rounded to nearest, X3 the
                 // significand and W5 the sign and exponent.
                 self.fpu_known = self.fpu_known << 1 | 1;
-                self.fpu_move_top(-1);
+                let top = self.fpu_move_top(-1);
                 dynasm!(self.ops
                     ; .arch aarch64
                     ; ldr x0, [x21, X(r(m))]
@@ -3573,6 +3577,15 @@ impl Gen<'_> {
                     ; orr w5, w5, w0
                     ; fild64_zero:
                 );
+                if let Some(p) = top {
+                    self.set_top(p);
+                    self.fpu_str(16, p);
+                    self.set_byte(layout::fpu::STALE + p, 0);
+                    self.set_byte(layout::fpu::TAGS + p, FPU_VALID);
+                    self.cpu_addr(2, layout::fpu::X80 + 16 * p);
+                    dynasm!(self.ops ; .arch aarch64 ; stp x3, x5, [x2]);
+                    return;
+                }
                 self.field(Access::Ldr64, 1, layout::fpu::TOP);
                 dynasm!(self.ops ; .arch aarch64 ; sub w1, w1, 1 ; and w1, w1, 7);
                 self.field(Access::Str64, 1, layout::fpu::TOP);
@@ -3599,8 +3612,7 @@ impl Gen<'_> {
             Uop::FAdd { a, b, sub: true } => dynasm!(self.ops ; .arch aarch64 ; fsub D(d(a)), D(d(a)), D(d(b))),
             Uop::FDiv { i, num, den } => {
                 dynasm!(self.ops ; .arch aarch64 ; fdiv d16, D(d(num)), D(d(den)));
-                self.fpu_phys(1, i);
-                self.fpu_store(1, 16);
+                self.fpu_store_st(i, 16);
                 // A division by 0 (not a NaN, which compares unordered) is
                 // finished by the handler.
                 dynasm!(self.ops
@@ -3652,16 +3664,25 @@ impl Gen<'_> {
                 // The root inline where the double is above 0, else (a
                 // zero, a negative value or a NaN, which compares
                 // unordered) the handler's.
-                self.fpu_phys(1, 0);
-                self.cpu_addr(2, layout::fpu::F64);
+                if let Some(p) = self.fpu_reg(0) {
+                    self.fpu_ldr(16, p);
+                } else {
+                    self.fpu_phys(1, 0);
+                    self.cpu_addr(2, layout::fpu::F64);
+                    dynasm!(self.ops ; .arch aarch64 ; ldr d16, [x2, x1, lsl 3]);
+                }
                 dynasm!(self.ops
                     ; .arch aarch64
-                    ; ldr d16, [x2, x1, lsl 3]
                     ; fcmp d16, 0.0
                     ; b.le >fsqrt_other
                     ; fsqrt d16, d16
                 );
-                self.fpu_store(1, 16);
+                if self.fpu_top.is_some() {
+                    self.fpu_store_st(0, 16);
+                } else {
+                    // (X1 is still its number.)
+                    self.fpu_store(1, 16);
+                }
                 self.cpu_addr(2, layout::fpu::FLAGS);
                 dynasm!(self.ops
                     ; .arch aarch64

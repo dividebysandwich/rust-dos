@@ -8719,42 +8719,21 @@ fn fpu_registers_known_as_doubles_are_forgotten_by_faults_tasks_and_entries() {
 
 #[test]
 fn fpu_code_runs_under_every_stack_top() {
-    // A function of x87 code called with each number of registers already
-    // on the stack, in turn: its block, translated for the first stack
-    // top, meets all the others. Within it two ways to one place leave
-    // different stack tops, and what a handler and the status word leave
-    // comes from the top too.
+    // A function of x87 code for each stack top, always called with that
+    // one: its translation for one top (ARM64) stays, and runs each way
+    // through it. Another is called with all of them in turn, so it has
+    // to leave its translation for the first. In each, two ways to one
+    // place leave different stack tops, and one way goes through handlers
+    // that move the top.
     let (input, output) = (DATA, DATA + 0x1000);
     let (mut a, mut b) = twins(|rig| {
         for (i, v) in [1.5f64, -2.25, 1e10, 0.1].into_iter().enumerate() {
             rig.write32(input + 8 * i as u32, v.to_bits() as u32);
             rig.write32(input + 8 * i as u32 + 4, (v.to_bits() >> 32) as u32);
         }
-        rig.load(CODE, &asm32(CODE, |a| {
-            let (mut top, mut fill) = (a.create_label(), a.create_label());
-            let mut filled = a.create_label();
-            let (mut f, mut one, mut both) = (a.create_label(), a.create_label(), a.create_label());
-            a.mov(edi, output)?;
-            a.xor(ebx, ebx)?;
-            a.set_label(&mut top)?;
-            a.fninit()?;
-            a.mov(ecx, ebx)?;
-            a.and(ecx, 3)?;
-            a.set_label(&mut fill)?;
-            a.test(ecx, ecx)?;
-            a.jz(filled)?;
-            a.fld1()?;
-            a.dec(ecx)?;
-            a.jmp(fill)?;
-            a.set_label(&mut filled)?;
-            a.call(f)?;
-            a.add(edi, 64)?;
-            a.inc(ebx)?;
-            a.cmp(ebx, 64)?;
-            a.jb(top)?;
-            a.hlt()?;
-
-            a.set_label(&mut f)?;
+        let function = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let (mut back, mut one, mut handlers) =
+                (a.create_label(), a.create_label(), a.create_label());
             a.fld(qword_ptr(input))?;
             a.fld(qword_ptr(input + 8))?;
             a.fld(st1)?;
@@ -8767,6 +8746,10 @@ fn fpu_code_runs_under_every_stack_top() {
             a.fcom_2(st0, st1)?;
             a.fnstsw(ax)?;
             a.mov(word_ptr(edi + 10), ax)?;
+            // (Out of the block: past its RET.)
+            a.test(ebx, 8)?;
+            a.jnz(handlers)?;
+            a.set_label(&mut back)?;
             // One way here pushes, the other doesn't.
             a.test(ebx, 4)?;
             a.jz(one)?;
@@ -8775,15 +8758,6 @@ fn fpu_code_runs_under_every_stack_top() {
             a.fst(qword_ptr(edi + 16))?;
             a.faddp(st1, st0)?;
             a.fst(qword_ptr(edi + 24))?;
-            a.test(ebx, 8)?;
-            a.jz(both)?;
-            // Handlers that move the top.
-            a.fincstp()?;
-            a.fdecstp()?;
-            a.fsincos()?;
-            a.fxch(st0, st1)?;
-            a.fsubp(st1, st0)?;
-            a.set_label(&mut both)?;
             a.fild(qword_ptr(input))?;
             a.fsubrp(st1, st0)?;
             a.fstp(tword_ptr(edi + 32))?;
@@ -8792,15 +8766,59 @@ fn fpu_code_runs_under_every_stack_top() {
             a.mov(dword_ptr(edi + 44), eax)?;
             a.mov(eax, dword_ptr(input + 0x108))?;
             a.mov(dword_ptr(edi + 48), eax)?;
-            a.ret()
+            a.ret()?;
+
+            // The top is known at the FXCH, and moved by a handler before
+            // the store.
+            a.set_label(&mut handlers)?;
+            a.fxch(st0, st1)?;
+            a.fincstp()?;
+            a.fst(qword_ptr(edi + 56))?;
+            a.fdecstp()?;
+            a.fsincos()?;
+            a.fxch(st0, st1)?;
+            a.fsubp(st1, st0)?;
+            a.jmp(back)
+        };
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut own: Vec<_> = (0..8).map(|_| a.create_label()).collect();
+            let (mut all, mut next) = (a.create_label(), a.create_label());
+            a.mov(edi, output)?;
+            a.xor(ebx, ebx)?;
+            a.set_label(&mut next)?;
+            for (k, &own) in own.iter().enumerate() {
+                for f in [own, all] {
+                    a.fninit()?;
+                    for _ in 0..k {
+                        a.fdecstp()?;
+                    }
+                    a.call(f)?;
+                    a.add(edi, 64)?;
+                }
+            }
+            a.add(ebx, 4)?;
+            a.cmp(ebx, 16)?;
+            a.jb(next)?;
+            a.hlt()?;
+            for f in own.iter_mut().chain([&mut all]) {
+                a.set_label(f)?;
+                function(a)?;
+            }
+            Ok(())
         }));
     });
-    run_both(&mut a, &mut b);
-    assert_eq!(b.cpu.ebx(), 64);
-    // The stack top at the first FNSTSW: 8 less the two registers the
-    // function has on the stack there and what was on it before.
-    let tops: Vec<u32> = (0..4).map(|i| b.read32(output + 64 * i + 8) >> 11 & 7).collect();
-    assert_eq!(tops, [6, 5, 4, 3]);
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 16);
+    // The stack top at the first FNSTSW, in the first round's calls: two
+    // registers below the one the function started with.
+    let tops: Vec<u32> = (0..16).map(|i| b.read32(output + 64 * i + 8) >> 11 & 7).collect();
+    let expected: Vec<u32> = (0..16).map(|i| (14 - i / 2) & 7).collect();
+    assert_eq!(tops, expected);
+    if AVAILABLE && cfg!(target_arch = "aarch64") {
+        // `EXIT_TOP`: the function called with all of them left the
+        // translation for its first.
+        assert!(stats.exits[16] > 0, "{:?}", stats);
+    }
 }
 
 #[test]
