@@ -1021,11 +1021,8 @@ pub unsafe fn patch_sum_load(at: usize, lit: usize) {
 /// # Safety
 /// As `codemem::patch_running`.
 unsafe fn patch_pair(at: usize, words: [u32; 2]) {
-    let mut bytes = [0; 8];
-    for (to, word) in bytes.chunks_exact_mut(4).zip(words) {
-        to.copy_from_slice(&word.to_le_bytes());
-    }
-    unsafe { super::codemem::patch_running(at as *mut u8, &bytes) };
+    let pair = words[0] as u64 | (words[1] as u64) << 32;
+    unsafe { super::codemem::patch_running(at as *mut u8, &pair.to_le_bytes()) };
 }
 
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
