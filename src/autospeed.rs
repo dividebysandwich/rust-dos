@@ -5182,6 +5182,54 @@ mod tests {
         assert_eq!(first_scene(&mut ranged(45_000, 250_000), 45_000, 30_000, 4), None);
     }
 
+    /// An RG35XX Pro ran Doom at 95 % of real time for 40 seconds: the
+    /// estimate read 46,000 and the device held 40,400, as part of each
+    /// frame is RetroArch's own. No frame is late by much, so the start's
+    /// step leaves it to the search, which has to see it and slow down.
+    #[test]
+    fn a_small_steady_loss_in_a_frontend_is_noticed_and_ends() {
+        let play = |holds: f64| {
+            let mut auto = AutoSpeed::new(3000, None);
+            let mut lag = crate::frontendlag::FrontendLag::default();
+            lag.shown_at(Some(59.0));
+            let (shown, own) = (16.95, 4.7);
+            let (mut speed, mut now, mut late, mut seen) = (43_450, 0.0, 0.0, 0.0);
+            // When it first slowed down, and the time lost in each half.
+            let (mut slowed, mut behind) = (None, [0.0; 2]);
+            while now < 60_000.0 {
+                for _ in 0..30 {
+                    let work = (shown - own) * speed as f64 / holds;
+                    let took = (own + work).max(shown - late);
+                    let ms = |ms: f64| std::time::Duration::from_secs_f64(ms / 1000.0);
+                    lag.frame(ms(took), ms(work), Some(10));
+                    now += took;
+                    late = f64::max(late + took - shown, 0.0);
+                    // RetroArch's sound buffer is empty: this is heard.
+                    behind[(now >= 30_000.0) as usize] += f64::max(late - 64.0, 0.0);
+                    late = late.min(64.0);
+                }
+                let lost = lag.lost().as_secs_f64() * 1000.0;
+                let pace = 500.0 / (500.0 + lost - seen);
+                seen = lost;
+                let next = auto.decide(speed, &Measurement { pace, ..plays(0) }, true, 46_000);
+                if next < speed && slowed.is_none() {
+                    slowed = Some(now);
+                }
+                if next.abs_diff(speed) > speed / 20 {
+                    lag.forget();
+                }
+                speed = next;
+            }
+            (slowed, behind)
+        };
+        let (slowed, behind) = play(40_400.0);
+        assert!(slowed.is_some_and(|at| at < 6_000.0), "{slowed:?} {behind:?}");
+        // At 95 % it would lose 1,500 ms in each.
+        assert!(behind[0] < 750.0 && behind[1] < 300.0, "{behind:?}");
+        // One that holds what the estimate says stays as it is.
+        assert_eq!(play(48_000.0), (None, [0.0; 2]));
+    }
+
     /// A host that is far too slow goes down as soon: the program's batches
     /// grow by half each until it drops them, and a display that shows every
     /// second or third picture adds one or two whole ones.
