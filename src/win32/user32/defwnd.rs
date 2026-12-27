@@ -210,7 +210,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let client = window::client_for(user(cpu), hwnd, r);
                 client.write(cpu, lp);
             }
-            Some(0)
+            super::menu::measure_owner_drawn_bar(cpu, hwnd)
         }
         WM_NCHITTEST => {
             let (x, y) = super::point_of(lp);

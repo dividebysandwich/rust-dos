@@ -14,6 +14,7 @@ use crate::win32::gdi32::Rect;
 use crate::win32::user32::DESKTOP;
 use crate::win32::user32::message::{HWND_BROADCAST, WM_SYSCOLORCHANGE};
 use crate::win32::user32::text::{ansi_case, ansi_case_text};
+use rust_dos_ne::ResId;
 
 pub static MODULE: Def = Def {
     name: "USER",
@@ -240,7 +241,7 @@ static APIS: &[Api16] = &[
         "ChangeClipboardChain",
         b'b',
     ),
-    win32("LoadMenu", 150, "nr", U, "LoadMenuA", b'm'),
+    rust("LoadMenu", 150, "wr", load_menu),
     win32("CreateMenu", 151, "", U, "CreateMenu", b'm'),
     win32("DestroyMenu", 152, "m", U, "DestroyMenu", b'b'),
     rust("ChangeMenu", 153, "wwSww", change_menu),
@@ -490,7 +491,7 @@ static APIS: &[Api16] = &[
     win32("InSendMessage", 192, "", U, "InSendMessage", b'b'),
     rust("GetSystemDebugState", 231, "", get_system_debug_state),
     rust("SubtractRect", 373, "RRR", subtract_rect),
-    rust("LoadMenuIndirect", 220, "p", load_menu_indirect),
+    rust("LoadMenuIndirect", 220, "l", load_menu_indirect),
     win32(
         "GetOpenClipboardWindow",
         248,
@@ -556,28 +557,60 @@ fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// LoadMenu(instance, name): the menu of a module's template. Its
+/// owner-drawn items point into the template, which stays in memory.
+fn load_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use super::resource;
+    let name = resource::res_id(cpu, args[1]);
+    let module = args[0] as u16;
+    let found = resource::find(cpu, module, &name, &ResId::Int(resource::RT_MENU));
+    if found == 0 {
+        return Some(0);
+    }
+    let handle = resource::load(cpu, module, found);
+    let sel = resource::lock(cpu, handle);
+    if sel == 0 {
+        return Some(0);
+    }
+    let menu = menu_of_template(cpu, (sel as u32) << 16);
+    super::global::unlock(cpu, handle);
+    Some(menu as u32)
+}
+
 /// LoadMenuIndirect(template): the menu of a 16-bit template, whose
 /// strings are in the ANSI code page. A null one ends the program.
 fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return null_pointer(cpu);
     }
-    let bytes = super::peek_upto(cpu, args[0], 0x8000);
-    let converted = super::resource::menu32(crate::win32::nls::ansi(cpu), &bytes);
-    let top = on_stack32(cpu, &converted);
-    let ctx = Context::of(cpu);
-    let at = (top + 3) & !3;
-    let data = vec![b'm' as u32];
-    thunk::enter32_at(
-        cpu,
-        ctx,
-        top,
-        api(cpu, "LoadMenuIndirectA"),
-        &[at],
-        thunk::POST_AUTO,
-        data,
-    );
-    None
+    Some(menu_of_template(cpu, args[0]) as u32)
+}
+
+/// The menu of the 16-bit template at the far pointer `template`, or 0. As
+/// on Windows 98 SE, the data of an owner-drawn item is the far pointer to
+/// its text there, and 0 for an empty one
+/// (fixtures/probe-menu-template-data): the menus of Chessmaster 4000 Turbo
+/// draw that text.
+fn menu_of_template(cpu: &mut Cpu, template: u32) -> u16 {
+    let at = super::linear(cpu, template);
+    let bytes = super::peek_upto(cpu, at, 0x8000);
+    let page = crate::win32::nls::ansi(cpu);
+    let (converted, texts) = super::resource::menu32_texts(page, &bytes);
+    let at = (on_stack32(cpu, &converted) + 3) & !3;
+    super::handles::menu16(menu_of_converted(cpu, at, &texts, template))
+}
+
+/// The 32-bit handle of the menu of the 32-bit template at `at`, whose
+/// texts are at `texts` in the 16-bit one at `template`.
+fn menu_of_converted(cpu: &mut Cpu, at: u32, texts: &[Option<u16>], template: u32) -> u32 {
+    use crate::win32::user32::menu;
+    let h = menu::load_menu_indirect(cpu, &[at]).unwrap_or(0);
+    let data: Vec<u32> = texts
+        .iter()
+        .map(|t| t.map_or(0, |t| template & !0xFFFF | u32::from(t.wrapping_add(template as u16))))
+        .collect();
+    menu::set_template_data(cpu, h, &data);
+    h
 }
 
 /// USER takes a null pointer at its word here: the program ends with a
@@ -2647,6 +2680,95 @@ mod tests {
             crate::win32::user32::sysparams::get_system_metrics(&mut cpu, &[16]),
             "SM_CXFULLSCREEN"
         );
+    }
+
+    /// The items of a menu from a 16-bit template, a MENU and a MENUEX one,
+    /// are those Windows 98 SE makes (fixtures/probe-menu-template-data):
+    /// an owner-drawn item's data is the pointer to its text in the
+    /// template, or 0 with none, and even without one, or as a separator,
+    /// it is the owner's to measure and draw. Chessmaster 4000 Turbo's
+    /// menus took the 1 the data was for that pointer and ended the game,
+    /// and a MENUEX template's items weren't found.
+    #[test]
+    fn a_templates_owner_drawn_items_point_to_their_text() {
+        const TEMPLATE: u32 = 0x1237_0010;
+        const TOP: &[(u16, u16, &str)] = &[
+            (0x100, 101, "One"),
+            (0x100, 102, ""),
+            (0x900, 103, "Sep"),
+            (0x101, 104, "Gray"),
+            (0x110, 0, "Sub"),
+            (0x000, 106, "Plain"),
+            (0x004, 107, "Bitmap"),
+            (0x180, 108, "Last"),
+        ];
+        let old = |out: &mut Vec<u8>, &(flags, id, text): &(u16, u16, &str)| {
+            out.extend(flags.to_le_bytes());
+            if flags & 0x10 == 0 {
+                out.extend(id.to_le_bytes());
+            }
+            out.extend(text.bytes().chain([0]));
+        };
+        let ex = |out: &mut Vec<u8>, &(flags, id, text): &(u16, u16, &str)| {
+            out.extend(u32::from(flags & 0xF04).to_le_bytes());
+            out.extend(if flags & 1 != 0 { 3u32 } else { 0 }.to_le_bytes());
+            out.extend(id.to_le_bytes());
+            out.push(flags as u8 & 0x80 | (flags & 0x10 != 0) as u8);
+            out.extend(text.bytes().chain([0]));
+            if flags & 0x10 != 0 {
+                out.extend([0; 4]);
+            }
+        };
+        let templates = [
+            (b"\0\0\0\0".to_vec(), &old as &dyn Fn(&mut Vec<u8>, &(u16, u16, &str))),
+            (b"\x01\0\x04\0\0\0\0\0".to_vec(), &ex),
+        ];
+        for (mut bytes, item) in templates {
+            let version = bytes[0];
+            item(&mut bytes, &(0x90, 0, "Bar"));
+            for i in TOP {
+                item(&mut bytes, i);
+                if i.0 & 0x10 != 0 {
+                    item(&mut bytes, &(0x180, 105, "In"));
+                }
+            }
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            crate::win32::user32::init(&mut cpu);
+            let page = crate::win32::nls::ansi(&cpu);
+            let (converted, texts) = super::super::resource::menu32_texts(page, &bytes);
+            cpu.bus.guest_write_bytes(0x5000, &converted);
+            let bar = menu_of_converted(&mut cpu, 0x5000, &texts, TEMPLATE);
+            let items = crate::win32::user32::menu::items_of(&mut cpu, bar);
+            let text_at = |text: &str| {
+                let text = format!("{text}\0");
+                let at = bytes.windows(text.len()).position(|w| w == text.as_bytes());
+                TEMPLATE + at.unwrap() as u32
+            };
+            // Each item's id, GetMenuState's flags, text and data, and the
+            // items in the order the owner is asked about them.
+            let sub = if version == 0 { None } else { Some(0) };
+            let expected = [
+                (Some(101), 0x100, None, text_at("One")),
+                (Some(102), 0x100, None, 0),
+                (Some(103), 0x903, None, text_at("Sep")),
+                (Some(104), if version == 0 { 0x101 } else { 0x103 }, None, text_at("Gray")),
+                (sub, 0x110, None, text_at("Sub")),
+                (Some(105), 0x100, None, text_at("In")),
+                (Some(106), 0, Some("Plain"), 0),
+                (Some(107), 0x4000, Some("Bitmap"), 0),
+                (Some(108), 0x100, None, text_at("Last")),
+            ];
+            assert_eq!(items.len(), 1 + expected.len(), "version {version}");
+            for (it, (id, flags, text, data)) in items[1..].iter().zip(expected) {
+                let at = format!("version {version}, id {id:?}");
+                assert_eq!(it.0, id.unwrap_or(it.0), "{at}: the id");
+                assert_eq!(it.1, flags, "{at}: the flags");
+                assert_eq!(it.2.as_deref(), text.map(str::as_bytes), "{at}: the text");
+                if flags & 0x100 != 0 {
+                    assert_eq!(it.3, data, "{at}: the data");
+                }
+            }
+        }
     }
 
     /// SubtractRect gives what Windows 98 SE's USER and USER32 do for each
