@@ -844,8 +844,8 @@ fn a_program_sees_a_finger_drag() {
     };
     // The places that the program sees with the button down.
     let mut seen = Vec::new();
-    for i in 0..40i16 {
-        finger(-20000 + 1000 * i, 1);
+    for x in (-20000..=19000).step_by(1000) {
+        finger(x, 1);
         run(1);
         let (buttons, x, _) = mouse_seen();
         if buttons != 0 && seen.last() != Some(&x) {
