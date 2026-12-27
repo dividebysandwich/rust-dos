@@ -4672,6 +4672,8 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     assert_eq!(host.chosen, [("emulator", "memsize")]);
     let (text, error) = status(&ui);
     assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
+    let both = "Applied 1 settings and the gamepad mapping for Enemy Infestation";
+    assert!(text.starts_with(both), "{text}");
 
     // A custom launch says what the game needs, and gives no section.
     let custom = StoredLaunch {
