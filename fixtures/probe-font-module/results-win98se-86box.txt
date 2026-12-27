@@ -1,0 +1,31 @@
+copy of 23424 bytes
+at first; sizes 0, a font of it is Times New Roman, module 0 in use -1
+LoadLibrary works, its instance is its module: 1
+loaded; sizes 0, a font of it is Times New Roman, module 1 in use 1
+add the module = 3; sizes 3, a font of it is Zourier, module 1 in use 2
+add it again = 1; sizes 3, a font of it is Zourier, module 1 in use 3
+remove it = 1; sizes 3, a font of it is Zourier, module 1 in use 2
+remove it = 1; sizes 0, a font of it is Times New Roman, module 1 in use 1
+remove it once more = 0; sizes 0, a font of it is Times New Roman, module 1 in use 1
+add the module = 3; sizes 3, a font of it is Zourier, module 1 in use 2
+FreeLibrary; sizes 3, a font of it is Zourier, module 1 in use 1
+remove the module after FreeLibrary = 1; sizes 0, a font of it is Times New Roman, module 0 in use -1
+remove it again = 0; sizes 0, a font of it is Times New Roman, module 0 in use -1
+loaded again; sizes 0, a font of it is Times New Roman, module 1 in use 1
+add the module = 3; sizes 3, a font of it is Zourier, module 1 in use 2
+remove the file = 1; sizes 0, a font of it is Times New Roman, module 1 in use 1
+remove the module = 0; sizes 0, a font of it is Times New Roman, module 1 in use 1
+add the file = 3; sizes 3, a font of it is Zourier, module 1 in use 2
+remove the module = 1; sizes 0, a font of it is Times New Roman, module 1 in use 1
+remove the file = 0; sizes 0, a font of it is Times New Roman, module 1 in use 1
+add the module = 3; sizes 3, a font of it is Zourier, module 1 in use 2
+add the file = 1; sizes 3, a font of it is Zourier, module 1 in use 3
+remove the file = 1; sizes 3, a font of it is Zourier, module 1 in use 2
+remove the module = 1; sizes 0, a font of it is Times New Roman, module 1 in use 1
+freed; sizes 0, a font of it is Times New Roman, module 0 in use -1
+add USER = 0; sizes 0, a font of it is Times New Roman, module 0 in use -1
+add the program = 0; sizes 0, a font of it is Times New Roman, module 0 in use -1
+add the program's module = 0; sizes 0, a font of it is Times New Roman, module 0 in use -1
+add 0 = 0; sizes 0, a font of it is Times New Roman, module 0 in use -1
+add 5 = 0; sizes 0, a font of it is Times New Roman, module 0 in use -1
+done

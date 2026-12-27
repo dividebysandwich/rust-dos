@@ -1281,6 +1281,9 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The window long's indexes that hold procedures and handles.
 const GWL_WNDPROC: u32 = (-4i32) as u32;
+const GWL_ID: u32 = (-12i32) as u32;
+const GWL_STYLE: u32 = (-16i32) as u32;
+const WS_CHILD: u32 = 0x4000_0000;
 const GWL_HINSTANCE: u32 = (-6i32) as u32;
 const DWL_DLGPROC: u32 = 4;
 const GCL_WNDPROC: u32 = (-24i32) as u32;
@@ -1356,6 +1359,9 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             vec![P_INSTANCE, hwnd],
         ),
         i if i as i32 >= 0 => go(cpu, "GetWindowWord", &[hwnd, index]),
+        // The offset of the 16-bit procedure, and the extended style as
+        // GetWindowLong gives it.
+        GWL_WNDPROC | GWL_EXSTYLE => get_window_long(cpu, args),
         _ => go(cpu, "GetWindowLongA", &[hwnd, index]),
     }
 }
@@ -1372,9 +1378,34 @@ fn user_instance(cpu: &Cpu) -> u16 {
         .map_or(0, |m| m.dgroup)
 }
 
+/// SetWindowWord(hwnd, index, value): the old word. As on Windows 98
+/// (fixtures/probe-window-word), the word of the style is its low half,
+/// changed without a message, so a child stays one; the one of the
+/// extended style is the plain style's too. The ID is a child's alone,
+/// and the procedure stays.
 fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index, value) = (args[0], args[1], args[2]);
     match index {
+        GWL_STYLE | GWL_EXSTYLE => {
+            if hwnd == DESKTOP {
+                return Some(0);
+            }
+            let Some(w) = cpu.bus.win32.user.window_mut(hwnd) else {
+                return Some(0);
+            };
+            let old = w.style & 0xFFFF;
+            w.style = (w.style & 0xFFFF_0000) | (value & 0xFFFF);
+            Some(old)
+        }
+        GWL_ID => {
+            let window = cpu.bus.win32.user.window(hwnd);
+            if window.is_none_or(|w| w.style & WS_CHILD == 0) {
+                return Some(0);
+            }
+            go(cpu, "SetWindowWord", &[hwnd, index, value])
+        }
+        // The procedure, and the high halves of it, the ID and the styles.
+        i if matches!(i as i32, -2 | -4 | -10 | -14 | -18) => Some(0),
         GWL_HINSTANCE => {
             let value = instance32(cpu, value as u16);
             go_post(

@@ -1,0 +1,1551 @@
+overlapped visible, in WM_NCCREATE: nothing
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCREATE: visible
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: SetMenu
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCREATE: visible, SetMenu
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, RedrawWindow
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, SetMenu, DrawMenuBar
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 | bar | 46/0037 83(1) 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, SetWindowText
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: visible, SetScrollRange
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 = -1
+  after: style 14EF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14EF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: nothing
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCALCSIZE: SetMenu
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetMenu
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetWindowPos FRAMECHANGED
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, RedrawWindow
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, InvalidateRect, UpdateWindow
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetMenu, DrawMenuBar
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 | bar | 46/0037 83(1) 85(1) 0D 37 14 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetWindowPos moved
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 85(1) 0D 37 14 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 0
+overlapped visible, in WM_NCCALCSIZE: ShowWindow SHOWNA
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 14 47/1857 05 03 = 0
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetWindowText
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetWindowPos SHOWWINDOW
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, SetScrollRange
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = -1
+  after: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, ShowWindow SHOWNA
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(1) 09 46/0053 05 03 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 05 03 | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_NCCALCSIZE: SetWindowPos SHOWWINDOW
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 14 47/1857 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: hidden, SetWindowPos FRAMECHANGED
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_NCCALCSIZE: visible, ShowWindow HIDE
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(0) 09 46/0097 47/1897 05 03 = 16
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: nothing
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_CREATE: SetMenu
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, SetMenu
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/1837 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, RedrawWindow
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) 0D 37 14 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_CREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 14 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_CREATE: visible, SetMenu, DrawMenuBar
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/0037 03 05 | bar | 46/0037 83(1) 85(2) 0D 37 14 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 85(2) 0D 37 14 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 0
+overlapped visible, in WM_CREATE: ShowWindow SHOWNA
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 0D 37 14 47/1857 05 03 = 0
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, SetWindowText
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C 0D 37 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_CREATE: visible, SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_CREATE: visible, SetScrollRange
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/1037 05 = -1
+  after: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, ShowWindow SHOWNA
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(1) 09 46/0053 05 03 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 05 03 | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped visible, in WM_CREATE: SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 0D 37 14 47/1857 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/183F = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in WM_CREATE: visible, ShowWindow HIDE
+  CREATESTRUCT style 10CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(0) 09 46/0097 47/1897 05 03 = 16
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 0D 37 06 08 07 85(1) 0D 37 14 47/1847 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: nothing
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: SetMenu
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetMenu
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetWindowPos FRAMECHANGED
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/1837 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, RedrawWindow
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 0F 85(1) 0D 37 14 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, InvalidateRect, UpdateWindow
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 0F 14 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetMenu, DrawMenuBar
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 | bar | 46/0037 83(1) 85(1) 0D 37 14 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetWindowPos moved
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 46/0014 24 83(1) 85(1) 0D 37 14 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 0
+overlapped visible, in created: ShowWindow SHOWNA
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 18(1) 09 46/0053 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetWindowText
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 0C 0D 37 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetWindowPos SHOWWINDOW
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, SetScrollRange
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/1037 05 = -1
+  after: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, ShowWindow SHOWNA
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 18(1) 09 46/0053 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: SetWindowPos SHOWWINDOW
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: hidden, SetWindowPos FRAMECHANGED
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0037 83(1) 85(1) 0D 37 14 47/1837 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped visible, in created: visible, ShowWindow HIDE
+  before: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 14CF0000 | 18(0) 09 46/0083 47/1887 86(0) 06 30F 46/0003 47/1803 86(1) 0D 37 06 08 07 = 16
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: nothing
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: SetMenu
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, SetMenu
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, RedrawWindow
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, SetMenu, DrawMenuBar
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 | bar | 46/0037 83(1) 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, SetWindowText
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C = -1
+  after: style 14CF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: visible, SetScrollRange
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 47/0037 03 05 = -1
+  after: style 14EF0000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 14EF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: nothing
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: SetMenu
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetMenu
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetWindowPos FRAMECHANGED
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, RedrawWindow
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, InvalidateRect, UpdateWindow
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetMenu, DrawMenuBar
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 | bar | 46/0037 83(1) 85(1) 0D 37 14 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetWindowPos moved
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 85(1) 0D 37 14 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 0
+overlapped hidden, in WM_NCCALCSIZE: ShowWindow SHOWNA
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 14 47/1857 05 03 = 0
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetWindowText
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetWindowPos SHOWWINDOW
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, SetScrollRange
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(1) 0D 37 14 47/0037 03 05 = -1
+  after: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, ShowWindow SHOWNA
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(1) 09 46/0053 05 03 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 05 03 | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: SetWindowPos SHOWWINDOW
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 14 47/1857 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_NCCALCSIZE: hidden, SetWindowPos FRAMECHANGED
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_NCCALCSIZE: visible, ShowWindow HIDE
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(0) 09 46/0097 47/1897 05 03 = 16
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: nothing
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: SetMenu
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible, SetMenu
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_CREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/1837 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_CREATE: visible, RedrawWindow
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) 0D 37 14 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 14 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible, SetMenu, DrawMenuBar
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/0037 03 05 | bar | 46/0037 83(1) 85(2) 0D 37 14 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_CREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 85(2) 0D 37 14 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 0
+overlapped hidden, in WM_CREATE: ShowWindow SHOWNA
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 0D 37 14 47/1857 05 03 = 0
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_CREATE: visible, SetWindowText
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C 0D 37 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible, SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible, SetScrollRange
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/1037 05 = -1
+  after: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_CREATE: visible, ShowWindow SHOWNA
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(1) 09 46/0053 05 03 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 05 03 | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 0D 37 14 47/1857 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in WM_CREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/183F = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in WM_CREATE: visible, ShowWindow HIDE
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(0) 09 46/0097 47/1897 05 03 = 16
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: nothing
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: SetMenu
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible, SetMenu
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/0037 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in created: visible, SetWindowPos FRAMECHANGED
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/1837 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in created: visible, RedrawWindow
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 85(1) 0D 37 14 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible, InvalidateRect, UpdateWindow
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0F 14 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible, SetMenu, DrawMenuBar
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/0037 03 05 | bar | 46/0037 83(1) 85(2) 0D 37 14 47/1837 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in created: visible, SetWindowPos moved
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0014 24 83(1) 85(2) 0D 37 14 47/0014 03 05 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (210 by 120) update 0
+overlapped hidden, in created: ShowWindow SHOWNA
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 0D 37 14 47/1857 05 03 = 0
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in created: visible, SetWindowText
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 0C 0D 37 = -1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: | made |
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible, SetWindowPos SHOWWINDOW
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0057 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible, SetScrollRange
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 46/0037 83(1) 85(2) 0D 37 14 47/1037 05 = -1
+  after: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 14EF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in created: visible, ShowWindow SHOWNA
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(1) 09 46/0053 05 03 = 16
+  after: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: | made | 0F 85(1) 0D 37 14
+  at the end: style 14CF0000 visible 1 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: SetWindowPos SHOWWINDOW
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 0D 37 14 47/1857 = 1
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 0
+overlapped hidden, in created: hidden, SetWindowPos FRAMECHANGED
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/183F = 1
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+overlapped hidden, in created: visible, ShowWindow HIDE
+  before: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 04CF0000 | 18(0) 09 46/0097 47/1897 05 03 = 16
+  after: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 04CF0000 visible 0 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: nothing
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCREATE: visible
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | = -1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: SetMenu
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCREATE: visible, SetMenu
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, RedrawWindow
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0F 85(1) = 1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | = -1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, SetMenu, DrawMenuBar
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 47/0037 03 05 | bar | 46/0037 83(1) 47/1837 = -1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0014 83(1) 47/0014 03 05 = 1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, SetWindowText
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0C = -1
+  after: style 94800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: visible, SetScrollRange
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 47/0037 03 05 = -1
+  after: style 94A00000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 | made | 84 20 200
+  at the end: style 94A00000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 84800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: nothing
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | = -1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCALCSIZE: SetMenu
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetMenu
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(1) 14 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetWindowPos FRAMECHANGED
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(1) 14 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, RedrawWindow
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0F 85(1) = 1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCALCSIZE: visible, InvalidateRect, UpdateWindow
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | = -1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetMenu, DrawMenuBar
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(1) 14 47/0037 03 05 | bar | 46/0037 83(1) 85(1) 14 47/1837 = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetWindowPos moved
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0014 83(1) 85(1) 14 47/0014 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+popup visible, in WM_NCCALCSIZE: ShowWindow SHOWNA
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 14 47/1857 = 0
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetWindowText
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0C = -1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetWindowPos SHOWWINDOW
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0057 = 1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 05 03 | made | 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCALCSIZE: visible, SetScrollRange
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(1) 14 47/0037 03 05 = -1
+  after: style 94A00000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, ShowWindow SHOWNA
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 18(1) 09 46/0053 = 16
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 05 03 | made | 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_NCCALCSIZE: SetWindowPos SHOWWINDOW
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 14 47/1857 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: hidden, SetWindowPos FRAMECHANGED
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_NCCALCSIZE: visible, ShowWindow HIDE
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 18(0) 09 46/0097 47/1897 = 16
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: nothing
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(1) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | = -1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_CREATE: SetMenu
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 18(1) 09 46/0043 30F 46/0003 1C 1C 86(0) 06 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, SetMenu
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(2) 14 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(2) 14 47/1837 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, RedrawWindow
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0F 85(1) 14 = 1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_CREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0F 14 = -1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_CREATE: visible, SetMenu, DrawMenuBar
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(2) 14 47/0037 03 05 | bar | 46/0037 83(1) 85(2) 14 47/1837 = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: 05 03 | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0014 83(1) 85(2) 14 47/0014 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+popup visible, in WM_CREATE: ShowWindow SHOWNA
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 14 47/1857 = 0
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, SetWindowText
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 0C = -1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 | made |
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_CREATE: visible, SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0057 = 1
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 05 03 | made | 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_CREATE: visible, SetScrollRange
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 46/0037 83(1) 85(2) 14 47/1037 05 = -1
+  after: style 94A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: 05 03 | made | 84 20 200
+  at the end: style 94A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, ShowWindow SHOWNA
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 18(1) 09 46/0053 = 16
+  after: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 05 03 | made | 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+popup visible, in WM_CREATE: SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 85(1) 14 47/1857 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/183F = 1
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(0) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in WM_CREATE: visible, ShowWindow HIDE
+  CREATESTRUCT style 90800000
+  before: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 84800000 | 18(0) 09 46/0097 47/1897 = 16
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 18(1) 09 46/0043 86(0) 0D 37 06 30F 46/0003 86(0) 06 08 07 85(1) 14 47/1847 | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: nothing
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: SetMenu
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0037 83(1) 85(1) 14 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetMenu
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 46/0037 83(1) 85(1) 14 47/0037 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetWindowPos FRAMECHANGED
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 46/0037 83(1) 85(1) 14 47/1837 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, RedrawWindow
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 0F 85(1) 14 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, InvalidateRect, UpdateWindow
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 0F 14 = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetMenu, DrawMenuBar
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 46/0037 83(1) 85(1) 14 47/0037 03 05 | bar | 46/0037 83(1) 85(1) 14 47/1837 = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetWindowPos moved
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 46/0014 83(1) 85(1) 14 47/0014 03 05 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+popup visible, in created: ShowWindow SHOWNA
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 18(1) 09 46/0053 = 16
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetWindowText
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 0C = -1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetWindowPos SHOWWINDOW
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 46/0057 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, SetScrollRange
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 46/0037 83(1) 85(1) 14 47/1037 05 = -1
+  after: style 94A00000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, ShowWindow SHOWNA
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 18(1) 09 46/0053 = 16
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: SetWindowPos SHOWWINDOW
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0057 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 85(1) 14
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: hidden, SetWindowPos FRAMECHANGED
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0037 83(1) 85(1) 14 47/1837 = 1
+  after: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F
+  at the end: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+popup visible, in created: visible, ShowWindow HIDE
+  before: style 94800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 94800000 | 18(0) 09 46/0083 47/1887 08 = 16
+  after: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200
+  at the end: style 84800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCREATE: nothing
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCREATE: visible
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | = -1
+  after: style 50800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0037 83(1) 14 47/0037 03 05 = 1
+  after: style 50800000 visible 1 linked 0 clip 2 (200 by 100) update 1
+  then: 83(0) 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCREATE: visible, RedrawWindow
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0F 85(1) = 1
+  after: style 50800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | = -1
+  after: style 50800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0014 83(1) 14 47/0014 03 05 = 1
+  after: style 50800000 visible 1 linked 0 clip 2 (210 by 120) update 1
+  then: 83(0) 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+child visible, in WM_NCCREATE: visible, SetWindowText
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0C = -1
+  after: style 50800000 visible 1 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCREATE: visible, SetScrollRange
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0037 83(1) 14 47/0037 03 05 = -1
+  after: style 50A00000 visible 1 linked 0 clip 2 (200 by 100) update 1
+  then: 83(0) 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 40800000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  then: 83(0) 01 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: nothing
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: visible
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | = -1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCALCSIZE: visible, SetWindowPos FRAMECHANGED
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0037 83(1) 14 47/0037 03 05 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: visible, RedrawWindow
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0F 85(1) = 1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCALCSIZE: visible, InvalidateRect, UpdateWindow
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | = -1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCALCSIZE: visible, SetWindowPos moved
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0014 83(1) 14 47/0014 03 05 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+child visible, in WM_NCCALCSIZE: ShowWindow SHOWNA
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0057 14 47/1857 = 0
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: visible, SetWindowText
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0C = -1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCALCSIZE: visible, SetWindowPos SHOWWINDOW
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0057 = 1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 05 03 210 | made | 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCALCSIZE: visible, SetScrollRange
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0037 83(1) 14 47/0037 03 05 = -1
+  after: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: visible, ShowWindow SHOWNA
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 18(1) 09 46/0057 = 16
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 01 05 03 210 | made | 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_NCCALCSIZE: SetWindowPos SHOWWINDOW
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 14 47/1857 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 01 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: hidden, SetWindowPos FRAMECHANGED
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/003F 03 05 = 1
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_NCCALCSIZE: visible, ShowWindow HIDE
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 18(0) 09 46/0097 14 47/1897 = 16
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 01 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: nothing
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: = -1
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: visible
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | = -1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_CREATE: visible, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0037 83(1) 14 47/1837 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 210 | made | 84 20 200 0F 0F 85(2)
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: visible, RedrawWindow
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0F 85(1) 14 = 1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_CREATE: visible, InvalidateRect, UpdateWindow
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0F 14 = -1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_CREATE: visible, SetWindowPos moved
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0014 83(1) 14 47/0014 03 05 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: 05 03 210 | made | 84 20 200 0F 0F 85(2) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+child visible, in WM_CREATE: ShowWindow SHOWNA
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0057 14 47/1857 = 0
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: visible, SetWindowText
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 0C = -1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 | made |
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_CREATE: visible, SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0057 = 1
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 05 03 210 | made | 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_CREATE: visible, SetScrollRange
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 46/0037 83(1) 14 47/1037 05 = -1
+  after: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 210 | made | 84 20 200 0F 0F 85(2)
+  at the end: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: visible, ShowWindow SHOWNA
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 18(1) 09 46/0057 = 16
+  after: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 1
+  then: 05 03 210 | made | 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 1 (0 by 0) update 0
+child visible, in WM_CREATE: SetWindowPos SHOWWINDOW
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0057 14 47/1857 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 05 03 210 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: hidden, SetWindowPos FRAMECHANGED
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: 46/0037 83(1) 47/183F = 1
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in WM_CREATE: visible, ShowWindow HIDE
+  CREATESTRUCT style 50800000
+  before: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  sent: | was 40800000 | 18(0) 09 46/0097 14 47/1897 = 16
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: 05 03 210 18(1) 09 46/0057 14 47/1857 | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: nothing
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: = -1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | = -1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, SetWindowPos FRAMECHANGED
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 46/0037 83(1) 14 47/1837 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, RedrawWindow
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 0F 85(1) 14 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, InvalidateRect, UpdateWindow
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 0F 85(1) 14 = -1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+  then: | made | 84 20 200
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, SetWindowPos moved
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 46/0014 83(1) 14 47/0014 03 05 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (210 by 120) update 0
+child visible, in created: ShowWindow SHOWNA
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 18(1) 09 46/0057 = 16
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, SetWindowText
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 0C = -1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, SetWindowPos SHOWWINDOW
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 46/0057 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, SetScrollRange
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 46/0037 83(1) 14 47/1037 05 = -1
+  after: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50A00000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, ShowWindow SHOWNA
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 18(1) 09 46/0057 = 16
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: SetWindowPos SHOWWINDOW
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0057 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: hidden, SetWindowPos FRAMECHANGED
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: 46/0037 83(1) 14 47/1837 = 1
+  after: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: | made | 84 20 200 0F 0F 85(1) 14
+  at the end: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 0
+child visible, in created: visible, ShowWindow HIDE
+  before: style 50800000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  sent: | was 50800000 | 18(0) 09 46/0097 14 47/1897 = 16
+  after: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+  then: | made | 84 20 200 0F 85(1)
+  at the end: style 40800000 visible 0 linked 1 clip 1 (0 by 0) update 0
+done

@@ -2828,3 +2828,58 @@ fn a_null_rectangle_for_get_clip_cursor_ends_the_program() {
 fn a_null_template_for_load_menu_indirect_ends_the_program() {
     null_pointer("user_31_null_menu", 220);
 }
+
+/// SetWindowWord(GWL_STYLE) changes the style's low half alone, as on
+/// Windows 98 (fixtures/probe-window-word): the window stays a child.
+/// Chessmaster 4000 Turbo's lists do this as they are created, and the
+/// game then asks for their parent. The ID is a child's alone, and the
+/// window procedure stays.
+#[test]
+fn set_window_word_changes_the_styles_low_half() {
+    const GET_PARENT: u16 = 46;
+    const GET_WINDOW_WORD: u16 = 133;
+    const SET_WINDOW_WORD: u16 = 134;
+    const GWL_WNDPROC: u16 = 0xFFFC;
+    const GWL_ID: u16 = 0xFFF4;
+    const GWL_STYLE: u16 = 0xFFF0;
+    const PUSH_SI: u8 = 0x56;
+    const PUSH_DI: u8 = 0x57;
+    fn get(p: &mut Program, window: u8, index: u16) {
+        p.code.emit(&[window]).push(index).call("USER", GET_WINDOW_WORD);
+    }
+    fn set(p: &mut Program, window: u8, index: u16, value: u16) {
+        p.code.emit(&[window]).push(index).push(value).call("USER", SET_WINDOW_WORD);
+    }
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP, [0, 0, 100, 60], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    p.create_window(b"STATIC\0", CHILD | 0x0002, [0, 0, 50, 20], true, 0x1234);
+    p.code.emit(&[0x8B, 0xF8]); // mov di,ax
+    set(&mut p, PUSH_DI, GWL_STYLE, 0x0001);
+    expect_ax(&mut p.code, 0x0002, 2);
+    get(&mut p, PUSH_DI, GWL_STYLE);
+    expect_ax(&mut p.code, 0x0001, 3);
+    p.code
+        .emit(&[PUSH_DI])
+        .call("USER", GET_PARENT)
+        .emit(&[0x2B, 0xC6]); // sub ax,si
+    expect_ax(&mut p.code, 0, 4);
+    set(&mut p, PUSH_DI, GWL_ID, 0x0077);
+    expect_ax(&mut p.code, 0x1234, 5);
+    get(&mut p, PUSH_DI, GWL_ID);
+    expect_ax(&mut p.code, 0x0077, 6);
+    set(&mut p, PUSH_SI, GWL_ID, 0x0077);
+    get(&mut p, PUSH_SI, GWL_ID);
+    expect_ax(&mut p.code, 0, 7);
+    // Its offset is the same before and after.
+    get(&mut p, PUSH_DI, GWL_WNDPROC);
+    p.code.emit(&[0x50]); // push ax
+    set(&mut p, PUSH_DI, GWL_WNDPROC, 0x0099);
+    expect_ax(&mut p.code, 0, 8);
+    get(&mut p, PUSH_DI, GWL_WNDPROC);
+    p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_window_word", p.build());
+    assert_eq!(exit, 1, "{log}");
+}

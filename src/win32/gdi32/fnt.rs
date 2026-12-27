@@ -425,10 +425,10 @@ pub(super) mod tests {
             },
         ];
         let mut w = Writer::new();
-        w.section(b"TEST", TRUETYPE_SAVED, |w| files.save(w));
+        w.section(b"TEST", MODULE_SAVED, |w| files.save(w));
         let mut back: Vec<AddedFile> = Vec::new();
         let mut r = Reader::new(&w.buf);
-        back.load(&mut r.section(b"TEST", TRUETYPE_SAVED).unwrap())
+        back.load(&mut r.section(b"TEST", MODULE_SAVED).unwrap())
             .unwrap();
         assert_eq!(back[0].name, "F.FON");
         assert_eq!(back[0].fonts[0].face, "Kept");

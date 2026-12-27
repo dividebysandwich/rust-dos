@@ -4004,7 +4004,7 @@ mod tests {
         super::super::init(&mut cpu);
         let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
         let bmp = gdi32::bitmap::create_compatible_bitmap(&mut cpu, &[hdc, 30, 40]).unwrap();
-        gdi32::select_object(&mut cpu, &[hdc, bmp]);
+        gdi32::dc::select_object(&mut cpu, &[hdc, bmp]);
         for (height, rows) in [(8, 3..8), (13, 3..10), (17, 4..11), (18, 4..11), (30, 10..17)] {
             let all = Rect::new(0, 0, 30, 40);
             paint::fill_color(&mut cpu, hdc, all, COLOR_HIGHLIGHTTEXT);

@@ -1,0 +1,42 @@
+# A window changed while it is being created
+
+What a window gets when its procedure changes it in WM_NCCREATE or
+WM_CREATE. Chessmaster 4000 Turbo sets its menu in WM_NCCREATE, before its
+own data is there. In rust-dos the window was painted at once, and the game
+ended with a protection fault.
+
+## The program
+
+`creating.c` is a Win16 program. It creates overlapped, popup and child
+windows, shown and hidden, whose procedure makes one or more calls in one of
+the two messages: SetMenu, SetWindowPos, SetWindowLong, ShowWindow,
+InvalidateRect, RedrawWindow and others. For each it writes the messages the
+window gets during the calls and after them, in hexadecimal, and then the
+window's style, its place in the list of windows and its clip region. It
+writes to `C:\PRB\CREATING.TXT`. `build.sh` builds it with Open Watcom 2.0
+beta (the build of 2026-10-01).
+
+It leaves out ShowWindow and SWP_SHOWWINDOW in WM_NCCREATE: Windows 98 SE
+hangs there, since the window gets into its parent's list twice.
+
+## Where it ran
+
+- **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
+  `tools/guest_probe.py`: `results-win98se-86box.txt`.
+- **rust-dos**, main and this pull request's branch, through the same
+  script: `results-rust-dos-main.txt` and `results-rust-dos-branch.txt`.
+
+## What Windows 98 SE does
+
+- In WM_NCCREATE the window isn't in its parent's list yet and nothing of
+  it is visible: its clip region is empty. (A child window is the
+  exception: made visible, then changed with SetMenu or SetWindowPos, it has
+  its clip region and gets WM_ERASEBKGND.)
+- SetMenu and SetWindowPos send it WM_WINDOWPOSCHANGING, WM_NCCALCSIZE and
+  WM_WINDOWPOSCHANGED, with WM_SIZE and WM_MOVE, but no WM_NCPAINT and no
+  WM_ERASEBKGND.
+- InvalidateRect and UpdateWindow do nothing. RedrawWindow with RDW_FRAME
+  sends WM_PAINT and WM_NCPAINT, and no WM_ERASEBKGND.
+
+The branch follows these, apart from the child window. The results still
+differ in other ways, which #5480 lists.

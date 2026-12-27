@@ -1,0 +1,113 @@
+MENU, LoadMenuIndirect: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: at 14 of the template, "One"
+  measure 102 state 0: 0
+  measure 103 state 0: at 27 of the template, "Sep"
+  measure 104 state 0: at 35 of the template, "Gray"
+  measure popup 4 state 0: at 42 of the template, "Sub"
+  measure 110 state 0: at 91 of the template, "Last"
+  draw 101 state 0: at 14 of the template, "One"
+  draw 102 state 0: 0
+  draw 103 state 6: at 27 of the template, "Sep"
+  draw 104 state 6: at 35 of the template, "Gray"
+  draw popup 4 state 0: at 42 of the template, "Sub"
+  draw 110 state 0: at 91 of the template, "Last"
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: at 50 of the template, "In"
+  draw 106 state 0: at 50 of the template, "In"
+MENU, LoadMenu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0101, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: at 14 of the template, "One"
+  measure 102 state 0: 0
+  measure 103 state 0: at 27 of the template, "Sep"
+  measure 104 state 0: at 35 of the template, "Gray"
+  measure popup 4 state 0: at 42 of the template, "Sub"
+  measure 110 state 0: at 91 of the template, "Last"
+  draw 101 state 0: at 14 of the template, "One"
+  draw 102 state 0: 0
+  draw 103 state 6: at 27 of the template, "Sep"
+  draw 104 state 6: at 35 of the template, "Gray"
+  draw popup 4 state 0: at 42 of the template, "Sub"
+  draw 110 state 0: at 91 of the template, "Last"
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: at 50 of the template, "In"
+  draw 106 state 0: at 50 of the template, "In"
+MENUEX, LoadMenuIndirect: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: at 38 of the template, "One"
+  measure 102 state 0: 0
+  measure 103 state 0: at 65 of the template, "Sep"
+  measure 104 state 0: at 80 of the template, "Gray"
+  measure popup 0 state 0: at 96 of the template, "Sub"
+  measure 110 state 0: at 184 of the template, "Last"
+  draw 101 state 0: at 38 of the template, "One"
+  draw 102 state 0: 0
+  draw 103 state 6: at 65 of the template, "Sep"
+  draw 104 state 6: at 80 of the template, "Gray"
+  draw popup 0 state 0: at 96 of the template, "Sub"
+  draw 110 state 0: at 184 of the template, "Last"
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: at 115 of the template, "In"
+  draw 106 state 0: at 115 of the template, "In"
+MENUEX, LoadMenu: 1 on the bar, 8 in the popup
+  item 0: id 101, state 0100, text 0 ""
+  item 1: id 102, state 0100, text 0 ""
+  item 2: id 103, state 0903, text 0 ""
+  item 3: id 104, state 0103, text 0 ""
+  item 4: id -2, state 0010, text 0 ""
+  item 5: id 107, state 0000, text 5 "Plain"
+  item 6: id 108, state 4000, text 6 "Bitmap"
+  item 7: id 110, state 0100, text 0 ""
+  opens 0
+  measure 101 state 0: at 38 of the template, "One"
+  measure 102 state 0: 0
+  measure 103 state 0: at 65 of the template, "Sep"
+  measure 104 state 0: at 80 of the template, "Gray"
+  measure popup 0 state 0: at 96 of the template, "Sub"
+  measure 110 state 0: at 184 of the template, "Last"
+  draw 101 state 0: at 38 of the template, "One"
+  draw 102 state 0: 0
+  draw 103 state 6: at 65 of the template, "Sep"
+  draw 104 state 6: at 80 of the template, "Gray"
+  draw popup 0 state 0: at 96 of the template, "Sub"
+  draw 110 state 0: at 184 of the template, "Last"
+ the popup in it
+  item 0: id 106, state 0100, text 0 ""
+  item 1: id 109, state 0000, text 8 "Plain in"
+  opens 0
+  measure 106 state 0: at 115 of the template, "In"
+  draw 106 state 0: at 115 of the template, "In"
+done
