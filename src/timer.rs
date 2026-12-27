@@ -390,8 +390,15 @@ impl Clock {
     /// Recompute `deadline` from the next timer event (in PIT ticks).
     pub fn schedule(&mut self, next_event: Option<u64>) {
         let event = next_event.map_or(u64::MAX, |t| self.icount_at(t));
-        self.deadline = event.min(self.batch_end);
-        self.held = None;
+        let due = event.min(self.batch_end);
+        if self.held.is_some() {
+            // The stop stays: a handler that reads its sound card's ports
+            // schedules the events anew, and then returns to the loop.
+            self.held = NonZeroU64::new(due);
+            self.deadline = self.deadline.min(due);
+        } else {
+            self.deadline = due;
+        }
     }
 
     /// Have translated code come back to the execution loop once `n`
@@ -402,8 +409,7 @@ impl Clock {
         self.deadline = self.deadline.min(self.icount + n);
     }
 
-    /// The end of `stop_after`. If the timer events were scheduled anew
-    /// meanwhile, the deadline is theirs.
+    /// The end of `stop_after`: the deadline is the next timer event's.
     pub fn release_stop(&mut self) {
         if let Some(deadline) = self.held.take() {
             self.deadline = deadline.get();

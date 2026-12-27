@@ -193,6 +193,8 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32, l
         a.loop_(work)?;
         a.pop(ds)?;
         a.inc(word_ptr(DATA))?;
+        // Schedules the timer events anew, as reads of a sound card do.
+        a.in_(al, 0)?;
         a.mov(al, 0x20)?;
         a.out(0x20, al)?;
         a.pop(cx)?;

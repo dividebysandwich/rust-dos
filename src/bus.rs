@@ -1971,7 +1971,7 @@ impl Bus {
         };
         self.clock.set_batch_end(count(&self.clock, end));
         self.clock.schedule(self.next_event());
-        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+        self.clock.due_by(count(&self.clock, stop));
     }
 
     /// Recompute when the next timer event is due, after a device's own
