@@ -10,8 +10,9 @@
 //!
 //! Time is measured in PIT input clock ticks (1.193182 MHz).
 
-use crate::autospeed::{AutoSpeed, Backlog};
+use crate::autospeed::{AutoSpeed, Backlog, REAL_HOST_MOST};
 use crate::bus::Bus;
+use crate::cpu::CoreMode;
 use crate::soundguard::SoundGuard;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
@@ -902,6 +903,10 @@ pub struct Pacer {
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
     real_most_hinted: bool,
+    /// The most `max` gives the running program: `REAL_HOST_MOST` for an
+    /// old one (`Cpu::old_program`) that `core=auto` runs on the
+    /// recompiler.
+    max_most: u32,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -1025,6 +1030,7 @@ impl Pacer {
             dropped: None,
             more: false,
             real_most_hinted: false,
+            max_most: MAX_CYCLES,
         }
     }
 
@@ -1272,6 +1278,11 @@ impl Pacer {
     ) -> Option<u32> {
         self.auto.set_protected_least(cpu.model.auto_least());
         self.auto.set_real_most(cpu.model.auto_real_most());
+        let old_most = (cpu.dynamic_active() && cpu.old_program()).then_some(REAL_HOST_MOST);
+        self.auto.set_old_most(old_most);
+        // With `core=dynamic`, `max` is the speed the user asked for.
+        let most = old_most.filter(|_| cpu.core == CoreMode::Auto);
+        self.max_most = most.unwrap_or(MAX_CYCLES);
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
@@ -1643,9 +1654,10 @@ impl Pacer {
                     {
                         current as f64 * 1.1
                     }
+                    None if current > self.max_most => current as f64,
                     None => return None,
                 };
-                let next = (next as u32).clamp(MIN_CYCLES, MAX_CYCLES);
+                let next = (next as u32).clamp(MIN_CYCLES, self.max_most);
                 (next != current).then_some(next)
             }
             CpuSpeed::Auto(_) => {
@@ -3481,6 +3493,62 @@ mod tests {
             }
         }
         cpu.bus.clock.cycles_per_ms()
+    }
+
+    /// `max` with `core=auto` runs a real-mode program no faster than the
+    /// interpreter did: Turbo Pascal's CRT unit fails from about 330,000
+    /// on. Protected mode, big real mode and `core=dynamic` get what the
+    /// host has.
+    #[test]
+    fn max_keeps_old_programs_to_what_the_interpreter_ran() {
+        let settled = |core, protected, code386, big: bool| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            (cpu.core, cpu.pm_latched, cpu.code386) = (core, protected, code386);
+            if big {
+                let mut ds = *cpu.seg_cache(crate::cpu::Seg::DS);
+                ds.limit = u32::MAX;
+                cpu.set_seg_cache(crate::cpu::Seg::DS, ds);
+            }
+            let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
+            cpu.bus.clock.set_cycles_per_ms(20_000);
+            for _ in 0..1000 {
+                let executed = u64::from(cpu.bus.clock.cycles_per_ms()) * 16;
+                cpu.bus.clock.icount += executed;
+                // 1,000,000 instructions a ms.
+                let exec = Duration::from_nanos(executed);
+                if let Some(next) = pacer.end_cpu_frame(&mut cpu, executed, exec, Duration::ZERO) {
+                    cpu.bus.clock.set_cycles_per_ms(next);
+                }
+            }
+            cpu.bus.clock.cycles_per_ms()
+        };
+        if crate::dynrec::usable() {
+            assert_eq!(settled(CoreMode::Auto, false, 0, false), REAL_HOST_MOST);
+            // One with 386 code, and one started after a program in big
+            // real mode.
+            assert_eq!(settled(CoreMode::Auto, false, 10_000, false), REAL_HOST_MOST);
+            assert_eq!(settled(CoreMode::Auto, false, 0, true), REAL_HOST_MOST);
+        }
+        assert!(settled(CoreMode::Auto, true, 0, false) > 800_000);
+        assert!(settled(CoreMode::Auto, false, 10_000, true) > 800_000);
+        assert!(settled(CoreMode::Dynamic, false, 0, false) > 800_000);
+        assert!(settled(CoreMode::Normal, false, 0, false) > 800_000);
+    }
+
+    /// `auto` hears of an old program each frame.
+    #[test]
+    fn auto_is_told_whether_an_old_program_runs() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(600_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let ms = Duration::from_millis(1);
+        for (core, most) in [(CoreMode::Normal, None), (CoreMode::Auto, Some(REAL_HOST_MOST))] {
+            cpu.core = core;
+            let next = pacer.end_cpu_frame(&mut cpu, 600_000, ms, Duration::ZERO);
+            if core == CoreMode::Normal || crate::dynrec::usable() {
+                assert_eq!(next, most, "{core:?}");
+            }
+        }
     }
 
     /// A program that waits for most of each frame and spends the time it

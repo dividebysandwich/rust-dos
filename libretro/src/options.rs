@@ -291,7 +291,7 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "core",
             desc: "CPU core",
-            info: "Auto runs protected-mode programs on the dynamic recompiler and the rest on the interpreter.",
+            info: "Auto is the dynamic recompiler, or the slower interpreter where the device can't run it.",
             category: "system",
             target: config("emulator", "core"),
             values: configured(&[

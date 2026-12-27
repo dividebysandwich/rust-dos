@@ -59,11 +59,9 @@ disc's CUE sheet and image.
   ends early at whatever instruction lands at 29010h, and the input after
   it reaches another screen, which the pictures and the later waits show.
   Record the wait again for such a change. The wait's hook keeps the
-  machine on the interpreter until the title, which costs nothing here:
-  at 77c2c456 the recompiler took none of the game's code in play
-  (`dynrec.blocks` 0 with `core=auto`). Enter on the name page and the
-  hourglass clicks are at fixed times after their waits, which leave the
-  game seconds more than it needs at 50000 cycles.
+  machine on the interpreter until the title. Enter on the name page and
+  the hourglass clicks are at fixed times after their waits, which leave
+  the game seconds more than it needs at 50000 cycles.
 
 ### Results
 
