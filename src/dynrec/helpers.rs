@@ -85,9 +85,10 @@ pub struct JitCtx {
     /// Where translated code jumps to return to the execution loop.
     pub exit: usize,
     /// The trampoline's routines that the slow paths of memory operands
-    /// and of stores into the block's later bytes call (x86-64,
-    /// `x64::Thunk`): early in the context, where the code reaches them
-    /// with a byte's displacement.
+    /// call, and on x86-64 those of stores into the block's later bytes
+    /// (`Thunk` in `x64.rs` and `a64.rs`, which has fewer): early in the
+    /// context, where x86-64's code reaches them with a byte's
+    /// displacement.
     pub thunks: [usize; THUNKS],
     /// Set where a store hit the running block's later bytes, or took bus
     /// time near the timer deadline (`NEAR_DEADLINE`) (x86-64): within a
@@ -142,8 +143,8 @@ pub struct JitCtx {
     pub after: u8,
     /// Bytes of RAM.
     pub ram_len: u64,
-    /// The TLB's entries.
-    pub tlb: *const u8,
+    /// The TLB's entries: the supervisor's set and the user's.
+    pub tlb: [*const u8; 2],
     /// The engine's places returns went to (`Return`).
     pub returns: *const Return,
     /// The bytes of the running block after the instruction that stores,
@@ -618,7 +619,6 @@ pub const CTX_CARD_ORIGIN: i32 = offset_of!(JitCtx, card_origin) as i32;
 pub const CTX_VGA_PLANES: i32 = offset_of!(JitCtx, vga_planes) as i32;
 pub const CTX_REVALIDATE: i32 = offset_of!(JitCtx, revalidate) as i32;
 pub const CTX_EXIT: i32 = offset_of!(JitCtx, exit) as i32;
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_THUNKS: i32 = offset_of!(JitCtx, thunks) as i32;
 /// The number of `JitCtx::thunks`.
 pub const THUNKS: usize = 13;
@@ -676,10 +676,6 @@ pub const DATA_GUARDS: i32 = offset_of!(BlockData, guards) as i32;
 pub const GUARD_SIZE: i32 = std::mem::size_of::<Guard>() as i32;
 pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-pub const GUARD_A20: i32 = offset_of!(Guard, a20) as i32;
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-pub const GUARD_PAGING: i32 = offset_of!(Guard, paging) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
@@ -721,7 +717,7 @@ impl JitCtx {
             far_target: (0, 0, 0),
             after: 0,
             ram_len: 0,
-            tlb: std::ptr::null(),
+            tlb: [std::ptr::null(); 2],
             returns: std::ptr::null(),
             smc_lo: 0,
             smc_hi: 0,
@@ -1191,6 +1187,8 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
         ctx.calls.fetch += 1;
         let guard = &data.guards[slot as usize];
+        // (The block's environment has both, so its code doesn't check them.)
+        debug_assert_eq!((guard.a20, guard.paging), (cpu.bus.a20_mask(), 1));
         let cs = cpu.seg_cache(Seg::CS);
         if cpu.bus.clock.icount >= cpu.bus.clock.deadline || guard.eip > cs.limit {
             return FETCH_STOP;
@@ -1353,8 +1351,15 @@ fn guard<R>(ctx: &mut JitCtx, fallback: R, f: impl FnOnce() -> R) -> R {
 /// size, whether it is written, and the slot.
 pub fn memref_desc(seg: Seg, size: u8, write: bool, slot: u8) -> u32 {
     debug_assert!(size <= 16);
-    seg as u32 | (size as u32) << 4 | (write as u32) << 9 | (slot as u32) << 10
+    seg as u32
+        | (size as u32) << MEMREF_SIZE_SHIFT
+        | (write as u32) << MEMREF_WRITE_BIT
+        | (slot as u32) << 10
 }
+
+/// Where `memref_desc` has the size (5 bits) and the write.
+pub const MEMREF_SIZE_SHIFT: u32 = 4;
+pub const MEMREF_WRITE_BIT: u32 = 9;
 
 jit_fn! {
     /// Check a memory operand at seg:off as `Cpu::mem_ref` does. Returns
