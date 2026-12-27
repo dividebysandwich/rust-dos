@@ -108,7 +108,9 @@ impl Follow {
                 self.state.regs[k] = self.unknown();
             }
         }
-        self.state.open.retain(|v, run| from.open.get(v) == Some(run));
+        self.state
+            .open
+            .retain(|v, run| from.open.get(v) == Some(run));
     }
 
     fn ea(&mut self, base: Option<Gpr>, index: Option<Gpr>, scale: u8, disp: u32) -> Val {
@@ -193,22 +195,54 @@ impl Follow {
                     };
                 }
                 Uop::Set { r, t } => {
-                    self.state.regs[r.index as usize] =
-                        if r.size == 4 { self.t[t.0 as usize] } else { self.unknown() };
+                    self.state.regs[r.index as usize] = if r.size == 4 {
+                        self.t[t.0 as usize]
+                    } else {
+                        self.unknown()
+                    };
                 }
                 Uop::Const { t, v } => self.t[t.0 as usize] = (0, v),
                 Uop::Copy { dst, src } => self.t[dst.0 as usize] = self.t[src.0 as usize],
                 Uop::AddConst { t, v, size: 4 } => self.move_by(t, v),
-                Uop::Alu { op: AluOp::Add, size: 4, a, b: Src::Imm(v) } => self.move_by(a, v),
-                Uop::Alu { op: AluOp::Sub, size: 4, a, b: Src::Imm(v) } => {
-                    self.move_by(a, v.wrapping_neg())
-                }
-                Uop::Unary { op: UnOp::Inc, size: 4, t } => self.move_by(t, 1),
-                Uop::Unary { op: UnOp::Dec, size: 4, t } => self.move_by(t, 1u32.wrapping_neg()),
-                Uop::Ea { t, base, index, scale, disp, a32: true } => {
+                Uop::Alu {
+                    op: AluOp::Add,
+                    size: 4,
+                    a,
+                    b: Src::Imm(v),
+                } => self.move_by(a, v),
+                Uop::Alu {
+                    op: AluOp::Sub,
+                    size: 4,
+                    a,
+                    b: Src::Imm(v),
+                } => self.move_by(a, v.wrapping_neg()),
+                Uop::Unary {
+                    op: UnOp::Inc,
+                    size: 4,
+                    t,
+                } => self.move_by(t, 1),
+                Uop::Unary {
+                    op: UnOp::Dec,
+                    size: 4,
+                    t,
+                } => self.move_by(t, 1u32.wrapping_neg()),
+                Uop::Ea {
+                    t,
+                    base,
+                    index,
+                    scale,
+                    disp,
+                    a32: true,
+                } => {
                     self.t[t.0 as usize] = self.ea(base, index, scale, disp);
                 }
-                Uop::MemRef { t, seg, size, write, .. } => {
+                Uop::MemRef {
+                    t,
+                    seg,
+                    size,
+                    write,
+                    ..
+                } => {
                     if flat(seg) {
                         self.access(self.t[t.0 as usize], size, write, (ix, k), start);
                     }
@@ -314,8 +348,17 @@ pub fn plan(
     target: impl Fn(usize) -> Option<usize>,
     calls: impl Fn(&Uop) -> bool,
 ) -> Plan {
-    let state = State { regs: [(0, 0); 8], open: HashMap::new() };
-    let mut f = Follow { last: 0, t: [(0, 0); 8], state, runs: Vec::new(), sums: HashMap::new() };
+    let state = State {
+        regs: [(0, 0); 8],
+        open: HashMap::new(),
+    };
+    let mut f = Follow {
+        last: 0,
+        t: [(0, 0); 8],
+        state,
+        runs: Vec::new(),
+        sums: HashMap::new(),
+    };
     f.forget();
     let mut jumps: Vec<(usize, State)> = Vec::new();
     for (ix, item) in items.iter().enumerate() {
@@ -331,25 +374,39 @@ pub fn plan(
         }
     }
     let mut plan = Plan {
-        operands: items.iter().map(|i| vec![None; i.as_ref().map_or(0, |u| u.len())]).collect(),
+        operands: items
+            .iter()
+            .map(|i| vec![None; i.as_ref().map_or(0, |u| u.len())])
+            .collect(),
         kept: vec![0; items.len()],
     };
     // Those with the most accesses first, each into a register that is free
     // throughout.
-    let mut runs: Vec<Run> = f.runs.into_iter().filter(|r| r.accesses.len() >= LEAST).collect();
+    let mut runs: Vec<Run> = f
+        .runs
+        .into_iter()
+        .filter(|r| r.accesses.len() >= LEAST)
+        .collect();
     runs.sort_by_key(|r| std::cmp::Reverse(r.accesses.len()));
     for run in runs {
         let (from, to) = (run.accesses[0].0, run.accesses[run.accesses.len() - 1].0);
         let taken = plan.kept[from..=to].iter().fold(0, |all, k| all | k);
-        let Some(reg) = (0..KEPT as u8).find(|r| taken >> r & 1 == 0) else { continue };
+        let Some(reg) = (0..KEPT as u8).find(|r| taken >> r & 1 == 0) else {
+            continue;
+        };
         for kept in &mut plan.kept[from..=to] {
             *kept |= 1 << reg;
         }
         let span = (run.hi - run.lo) as u32;
         for (n, (ix, k, at)) in run.accesses.into_iter().enumerate() {
             let at = (at - run.lo) as u32;
-            plan.operands[ix][k] =
-                Some(Operand { reg, at, first: n == 0, span, write: run.write });
+            plan.operands[ix][k] = Some(Operand {
+                reg,
+                at,
+                first: n == 0,
+                span,
+                write: run.write,
+            });
         }
     }
     plan
@@ -363,18 +420,44 @@ mod tests {
     const EDI: Gpr = Gpr::dword(7);
 
     fn at(base: Gpr, disp: u32, write: bool) -> Option<Vec<Uop>> {
-        let ea = Uop::Ea { t: T2, base: Some(base), index: None, scale: 1, disp, a32: true };
-        let memref = Uop::MemRef { t: T2, seg: Seg::DS, size: 4, write, slot: 0 };
+        let ea = Uop::Ea {
+            t: T2,
+            base: Some(base),
+            index: None,
+            scale: 1,
+            disp,
+            a32: true,
+        };
+        let memref = Uop::MemRef {
+            t: T2,
+            seg: Seg::DS,
+            size: 4,
+            write,
+            slot: 0,
+        };
         let access = if write {
-            Uop::Store { m: T2, src: T0, size: 4 }
+            Uop::Store {
+                m: T2,
+                src: T0,
+                size: 4,
+            }
         } else {
-            Uop::Load { dst: T0, m: T2, size: 4 }
+            Uop::Load {
+                dst: T0,
+                m: T2,
+                size: 4,
+            }
         };
         Some(vec![ea, memref, access])
     }
 
     fn add(r: Gpr, v: u32) -> Option<Vec<Uop>> {
-        let add = Uop::Alu { op: AluOp::Add, size: 4, a: T0, b: Src::Imm(v) };
+        let add = Uop::Alu {
+            op: AluOp::Add,
+            size: 4,
+            a: T0,
+            b: Src::Imm(v),
+        };
         Some(vec![Uop::Get { t: T0, r }, add, Uop::Set { r, t: T0 }])
     }
 
@@ -385,16 +468,25 @@ mod tests {
         target: impl Fn(usize) -> Option<usize>,
     ) -> Vec<Option<(u8, u32, bool)>> {
         let plan = plan(items, |_, _| true, target, |u| matches!(u, Uop::FChs));
-        let of = |o: &Vec<Option<Operand>>| {
-            o.iter().flatten().next().map(|o| (o.reg, o.at, o.first))
-        };
+        let of =
+            |o: &Vec<Option<Operand>>| o.iter().flatten().next().map(|o| (o.reg, o.at, o.first));
         plan.operands.iter().map(of).collect()
     }
 
     #[test]
     fn a_register_moved_by_a_constant_goes_on_with_its_run() {
-        let items = [at(ESI, 8, false), at(ESI, 0, true), add(ESI, 12), at(ESI, 0, false)];
-        let expected = [Some((0, 8, true)), Some((0, 0, false)), None, Some((0, 12, false))];
+        let items = [
+            at(ESI, 8, false),
+            at(ESI, 0, true),
+            add(ESI, 12),
+            at(ESI, 0, false),
+        ];
+        let expected = [
+            Some((0, 8, true)),
+            Some((0, 0, false)),
+            None,
+            Some((0, 12, false)),
+        ];
         assert_eq!(runs(&items, |_| None), expected);
         let plan = plan(&items, |_, _| true, |_| None, |_| false);
         let first = plan.operands[0][1].unwrap();
@@ -406,40 +498,79 @@ mod tests {
     fn a_register_loaded_from_memory_ends_its_run() {
         let mut load = at(ESI, 0, false).unwrap();
         load.push(Uop::Set { r: ESI, t: T0 });
-        let items = [at(ESI, 4, false), Some(load), at(ESI, 0, false), at(ESI, 4, false)];
-        assert_eq!(runs(&items, |_| None), [None; 4], "two accesses through each of its values");
+        let items = [
+            at(ESI, 4, false),
+            Some(load),
+            at(ESI, 0, false),
+            at(ESI, 4, false),
+        ];
+        assert_eq!(
+            runs(&items, |_| None),
+            [None; 4],
+            "two accesses through each of its values"
+        );
     }
 
     #[test]
     fn a_handler_ends_every_run() {
-        let items = [at(ESI, 0, false), at(ESI, 4, false), None, at(ESI, 8, false)];
+        let items = [
+            at(ESI, 0, false),
+            at(ESI, 4, false),
+            None,
+            at(ESI, 8, false),
+        ];
         assert_eq!(runs(&items, |_| None), [None; 4]);
     }
 
     #[test]
     fn an_operation_that_calls_a_routine_ends_every_run() {
         let esi = |disp| at(ESI, disp, false);
-        let items = [esi(0), esi(4), Some(vec![Uop::FChs]), esi(8), esi(12), esi(16)];
+        let items = [
+            esi(0),
+            esi(4),
+            Some(vec![Uop::FChs]),
+            esi(8),
+            esi(12),
+            esi(16),
+        ];
         let after = [0, 4, 8].map(|at| Some((0, at, at == 0)));
         let found = runs(&items, |_| None);
         assert_eq!(found[..3], [None; 3]);
-        assert_eq!(found[3..], after, "the accesses after it are a run of their own");
+        assert_eq!(
+            found[3..],
+            after,
+            "the accesses after it are a run of their own"
+        );
     }
 
     #[test]
     fn an_address_with_al_isnt_one_with_eax() {
         const EAX: Gpr = Gpr::dword(0);
         const EBX: Gpr = Gpr::dword(3);
-        const AL: Gpr = Gpr { index: 0, high: false, size: 1 };
+        const AL: Gpr = Gpr {
+            index: 0,
+            high: false,
+            size: 1,
+        };
         // XLAT reads [EBX+4] here, and [EBX+EAX] would be [EBX+104h].
         let eax = vec![Uop::Const { t: T0, v: 0x104 }, Uop::Set { r: EAX, t: T0 }];
-        let ea = Uop::Ea { t: T2, base: Some(EBX), index: Some(AL), scale: 1, disp: 0, a32: true };
+        let ea = Uop::Ea {
+            t: T2,
+            base: Some(EBX),
+            index: Some(AL),
+            scale: 1,
+            disp: 0,
+            a32: true,
+        };
         let mut xlat = at(EBX, 0, false).unwrap();
         xlat[0] = ea;
         let ebx = |disp| at(EBX, disp, false);
         let items = [Some(eax), ebx(0x100), Some(xlat), ebx(0x108), ebx(0x10C)];
         let run = |at: u32| Some((0, at, at == 0));
-        assert_eq!(runs(&items, |_| None), [None, run(0), None, run(8), run(12)]);
+        assert_eq!(
+            runs(&items, |_| None),
+            [None, run(0), None, run(8), run(12)]
+        );
     }
 
     #[test]
