@@ -571,8 +571,8 @@ const PROTECTED_LEAST: u32 = 20_000;
 /// the speed goes back, and the loops were written for the PCs of their
 /// day: from about 330,000 the count of Turbo Pascal's CRT unit no longer
 /// fits its division by 55, and the program ends with "Runtime error 200".
-/// The recompiler runs 600,000 and more. A program written for a 386
-/// (`CODE386`) gets all the host has.
+/// The recompiler runs 600,000 and more. `Cpu::old_program` says which
+/// programs are old.
 pub(crate) const REAL_HOST_MOST: u32 = 200_000;
 /// A real-mode program that has run this many instructions with 32-bit
 /// operands or addresses (`Cpu::code386`, counted as they are decoded)
@@ -2303,8 +2303,9 @@ pub struct AutoSpeed {
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
     real_most: Option<u32>,
-    /// The dynamic recompiler runs the program (`REAL_HOST_MOST`).
-    recompiled: bool,
+    /// The most the running program gets whatever it does, if it is an old
+    /// one (`REAL_HOST_MOST`).
+    old_most: Option<u32>,
     /// How many instructions of 32-bit code the real-mode program has
     /// run (`Cpu::code386`). With `CODE386` or more (`runs_386`) it was
     /// written for a 386 or better, as a protected-mode program was, and
@@ -2405,7 +2406,7 @@ impl AutoSpeed {
             loading: false,
             protected_least: PROTECTED_LEAST,
             real_most: None,
-            recompiled: false,
+            old_most: None,
             code386: 0,
             idles: false,
             busy_os: true,
@@ -2421,7 +2422,7 @@ impl AutoSpeed {
         Self {
             protected_least: self.protected_least,
             real_most: self.real_most,
-            recompiled: self.recompiled,
+            old_most: self.old_most,
             code386: self.code386,
             idles: self.idles,
             busy_os: self.busy_os,
@@ -2501,10 +2502,11 @@ impl AutoSpeed {
         self.real_most = most;
     }
 
-    /// Whether the dynamic recompiler runs the program, whose loads in real
-    /// mode then get no more than `REAL_HOST_MOST`.
-    pub fn set_recompiled(&mut self, on: bool) {
-        self.recompiled = on;
+    /// The most the running program gets whatever it does
+    /// (`REAL_HOST_MOST`), if it is an old one that needs it
+    /// (`Cpu::old_program`).
+    pub fn set_old_most(&mut self, most: Option<u32>) {
+        self.old_most = most;
     }
 
     /// How many instructions of 32-bit code the real-mode program has run
@@ -2861,12 +2863,12 @@ impl AutoSpeed {
         }
         // Flat out, the speed follows the estimate down, and slow frames in
         // a row may cap it lower (`boost_cap`).
-        // An old program may start in the middle of the boost of one
-        // written for a 386, and time its delay loops at once.
+        // An old program may start in the middle of another's boost, and
+        // time its delay loops at once.
         let most = self
             .boost_cap()
             .map_or(host_max, |cap| host_max.min(cap as u32))
-            .min(self.old_top(protected).unwrap_or(u32::MAX));
+            .min(self.old_top().unwrap_or(u32::MAX));
         let cut = (self.flat_out && current > most)
             .then(|| most.max(self.least(protected, most)))
             .filter(|&speed| speed < current);
@@ -3434,13 +3436,12 @@ impl AutoSpeed {
             .real_most
             .filter(|_| !protected && m.fps.is_some())
             .map(|most| most.max(self.base));
-        model.into_iter().chain(self.old_top(protected)).min()
+        model.into_iter().chain(self.old_top()).min()
     }
 
-    /// The most an old real-mode program gets on the recompiler, whatever
-    /// it does (`REAL_HOST_MOST`), if one runs.
-    fn old_top(&self, protected: bool) -> Option<u32> {
-        (self.recompiled && !protected && !self.runs_386()).then(|| REAL_HOST_MOST.max(self.base))
+    /// `old_most`, and at least the real-mode speed `auto` was given.
+    fn old_top(&self) -> Option<u32> {
+        self.old_most.map(|most| most.max(self.base))
     }
 
     /// `decide`'s search, before the CPU model's most for real mode.
@@ -6254,7 +6255,7 @@ mod tests {
         };
         let pair = |a: Measurement, b: Measurement| {
             let mut auto = AutoSpeed::new(3000, None);
-            auto.set_recompiled(true);
+            auto.set_old_most(Some(REAL_HOST_MOST));
             let first = auto.decide(3000, &a, false, HOST);
             (first, auto.decide(3000, &b, false, HOST), auto.working)
         };
@@ -6274,42 +6275,35 @@ mod tests {
         // it runs far more than it would at 3000.
         let boosted = |halted| {
             let mut auto = AutoSpeed::new(3000, None);
-            auto.set_recompiled(true);
+            auto.set_old_most(Some(REAL_HOST_MOST));
             auto.decide(3000, &doing(363_698.0, 0.0), false, HOST);
             auto.decide(3000, &doing(77_304.0, 0.0), false, HOST);
             auto.decide(REAL_HOST_MOST, &doing(72_178.0, halted), false, HOST)
         };
         assert_eq!(boosted(0.998), 3000);
-        // The interpreter gives it all it runs.
+        // The interpreter gives it all it runs, and the recompiler a program
+        // in big real mode.
         let mut interpreted = AutoSpeed::new(3000, None);
         interpreted.decide(3000, &doing(363_698.0, 0.0), false, HOST);
         assert_eq!(interpreted.decide(3000, &doing(77_304.0, 0.0), false, HOST), HOST);
         assert_eq!(boosted(0.9), REAL_HOST_MOST);
         // On a host that runs less, all it has.
         let mut slow = AutoSpeed::new(3000, None);
-        slow.set_recompiled(true);
+        slow.set_old_most(Some(REAL_HOST_MOST));
         slow.decide(3000, &doing(363_698.0, 0.0), false, 20_000);
         assert_eq!(slow.decide(3000, &doing(77_304.0, 0.0), false, 20_000), 20_000);
-        // A program written for a 386 gets all of a fast one.
-        let mut later = AutoSpeed::new(3000, None);
-        later.set_recompiled(true);
-        later.set_code386(CODE386);
-        later.decide(3000, &doing(363_698.0, 0.0), false, HOST);
-        assert_eq!(later.decide(3000, &doing(77_304.0, 0.0), false, HOST), HOST);
     }
 
-    /// A menu written for a 386 loads at all the host has and starts an old
-    /// program, which times its delay loops right away.
+    /// A program that gets all the host has as it loads starts an old one,
+    /// which times its delay loops right away.
     #[test]
     fn an_old_program_started_during_a_boost_gets_its_limit_at_once() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.set_cycles_per_ms(HOST);
         let mut auto = AutoSpeed::new(3000, None);
-        auto.set_recompiled(true);
-        auto.set_code386(CODE386);
         auto.flat_out = true;
         assert_eq!(auto.update(&mut cpu.bus, false, HOST, 0), None);
-        auto.set_code386(0);
+        auto.set_old_most(Some(REAL_HOST_MOST));
         assert_eq!(auto.update(&mut cpu.bus, false, HOST, 0), Some(REAL_HOST_MOST));
     }
 
@@ -6968,7 +6962,7 @@ mod tests {
         // ran.
         assert_eq!(crate::cpu::CpuModel::Pentium.auto_real_most(), None);
         let mut auto = AutoSpeed::new(3000, None);
-        auto.set_recompiled(true);
+        auto.set_old_most(Some(REAL_HOST_MOST));
         let mut speed = 3000;
         for _ in 0..40 {
             speed = auto.decide(speed, &map(speed), false, HOST);
@@ -6981,7 +6975,7 @@ mod tests {
         let doing = |io| Measurement { io, ..STILL };
         let mut auto = AutoSpeed::new(3000, None);
         auto.set_real_most(most);
-        auto.set_recompiled(true);
+        auto.set_old_most(Some(REAL_HOST_MOST));
         auto.decide(3000, &doing(363_698.0), false, HOST);
         assert_eq!(auto.decide(3000, &doing(77_304.0), false, HOST), REAL_HOST_MOST);
         assert!(auto.decide(REAL_HOST_MOST, &map(REAL_HOST_MOST), false, HOST) <= 52_800);

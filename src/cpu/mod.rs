@@ -996,6 +996,25 @@ impl Cpu {
         }
     }
 
+    /// Whether the running program is an old one, written for the speeds
+    /// of its day (`autospeed::REAL_HOST_MOST`): a real-mode one, except in
+    /// big real mode.
+    ///
+    /// That is real mode with a data segment whose limit is above 64 KB.
+    /// Only code that switched to protected mode sets such a limit, and a
+    /// load in real mode keeps it: Ultima VII's U7.EXE runs in the 4 GB
+    /// limits MAINMENU.EXE set before it ended, as on a real machine. A
+    /// program that uses them runs 386 code (`code386`). One that doesn't
+    /// was only started after one that did.
+    pub fn old_program(&self) -> bool {
+        let big = || {
+            [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
+                .iter()
+                .any(|&s| self.seg[s as usize].limit > 0xFFFF)
+        };
+        !self.pm_latched && (self.code386 < crate::autospeed::CODE386 || !big())
+    }
+
     /// Switch the FPU between exact and fast arithmetic (`fpu_fast`). The
     /// recompiler's code was translated for one of them, so it goes.
     pub fn set_fpu_fast(&mut self, fast: bool) {

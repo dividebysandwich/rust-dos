@@ -122,8 +122,7 @@
 # What runs the programs' instructions:
 #   auto     the dynamic recompiler where it can run, else the
 #            interpreter (the default). With cycles=max, real-mode
-#            programs that weren't written for a 386 get no more than
-#            200000: some fail at more
+#            programs get no more than 200000: some fail at more
 #   dynamic  the dynamic recompiler, which translates the programs' code
 #            into the host's and runs it several times faster
 #   normal   the interpreter

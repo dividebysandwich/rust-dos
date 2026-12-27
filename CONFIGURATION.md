@@ -2139,10 +2139,11 @@ order.
     real-mode program with no frames to go by, which is also the least
     `auto` goes down to.
   * `max` runs everything as fast as the host keeps up with in real time.
-    With `core=auto`, real-mode programs that weren't written for a 386
-    get no more than 200000: from about 330000, programs that time a delay
-    loop, as those written in Turbo Pascal do, end with "Runtime error
-    200". `core=dynamic` has no such limit.
+    With `core=auto`, real-mode programs get no more than 200000: from
+    about 330000, programs that time a delay loop, as those written in
+    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
+    such limit, and neither have programs that reach past 1 MB from real
+    mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2190,23 +2191,22 @@ order.
   16000 on a 386. At more, a game that counts the timer ticks each pass of
   its main loop takes can count none, and Ultimate Domain then divides by
   zero. The Pentium and later models ran far more and have no such limit,
-  but one that wasn't written for a 386 gets no more than 200000 there. A
-  fixed speed or `max` runs at what it says, past that too, and the log says
-  once when it does in real mode.
+  only the 200000 that a real-mode program gets at `max`. A fixed speed or
+  `max` runs at what it says, past that too, and the log says once when it
+  does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
   DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
-  runs at max, with the recompiler up to 200000 as at `max` unless it was
-  written for a 386. It stays at 3000 where it would sit halted for 30% of
-  the time or more at the real-mode speed, as a game playing speech from its
-  CD does. A protected-mode one runs at max while it reads and writes
-  (loading, computing), and otherwise goes down to 20000, a 486's speed, or
-  a quarter of a faster `cpu` model's clock (50000 on a Pentium, 112500 on a
-  Pentium II), no more than the host has. Either goes back to its speed 100
-  ms after the work stops. Resetting the Sound Blaster, as a sound driver
-  does before it times the card with delay loops, ends the loading speed at
-  once.
+  runs at max, with the recompiler up to 200000 as at `max`. It stays at
+  3000 where it would sit halted for 30% of the time or more at the
+  real-mode speed, as a game playing speech from its CD does. A
+  protected-mode one runs at max while it reads and writes (loading,
+  computing), and otherwise goes down to 20000, a 486's speed, or a quarter
+  of a faster `cpu` model's clock (50000 on a Pentium, 112500 on a Pentium
+  II), no more than the host has. Either goes back to its speed 100 ms after
+  the work stops. Resetting the Sound Blaster, as a sound driver does before
+  it times the card with delay loops, ends the loading speed at once.
 
   When the host can't run a protected-mode program at this speed for a
   moment, as in a load, and the sound queued for the host's device runs

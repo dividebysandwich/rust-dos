@@ -10,7 +10,7 @@
 //!
 //! Time is measured in PIT input clock ticks (1.193182 MHz).
 
-use crate::autospeed::{AutoSpeed, Backlog, CODE386, REAL_HOST_MOST};
+use crate::autospeed::{AutoSpeed, Backlog, REAL_HOST_MOST};
 use crate::bus::Bus;
 use crate::cpu::CoreMode;
 use crate::soundguard::SoundGuard;
@@ -903,9 +903,9 @@ pub struct Pacer {
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
     real_most_hinted: bool,
-    /// The most `max` gives the running program: `REAL_HOST_MOST` for a
-    /// real-mode one that `core=auto` runs on the recompiler, unless it was
-    /// written for a 386.
+    /// The most `max` gives the running program: `REAL_HOST_MOST` for an
+    /// old one (`Cpu::old_program`) that `core=auto` runs on the
+    /// recompiler.
     max_most: u32,
 }
 
@@ -1278,19 +1278,15 @@ impl Pacer {
     ) -> Option<u32> {
         self.auto.set_protected_least(cpu.model.auto_least());
         self.auto.set_real_most(cpu.model.auto_real_most());
-        self.auto.set_recompiled(cpu.dynamic_active());
-        let code386 = if cpu.bus.boot.is_none() { cpu.code386 } else { 0 };
-        // With `core=dynamic` the user has asked for the recompiler's speed.
-        let old = !cpu.pm_latched && code386 < CODE386;
-        self.max_most = if old && cpu.core == CoreMode::Auto && cpu.dynamic_active() {
-            REAL_HOST_MOST
-        } else {
-            MAX_CYCLES
-        };
+        let old_most = (cpu.dynamic_active() && cpu.old_program()).then_some(REAL_HOST_MOST);
+        self.auto.set_old_most(old_most);
+        // With `core=dynamic`, `max` is the speed the user asked for.
+        let most = old_most.filter(|_| cpu.core == CoreMode::Auto);
+        self.max_most = most.unwrap_or(MAX_CYCLES);
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
-        self.auto.set_code386(code386);
+        self.auto.set_code386(if cpu.bus.boot.is_none() { cpu.code386 } else { 0 });
         let left = self.leave_out_blocked(cpu, exec);
         // What the idle skip's watching cost (`Observe::take_watched`) is
         // work of the frame's own, as the rest of `overhead` is: counted
@@ -3501,14 +3497,16 @@ mod tests {
 
     /// `max` with `core=auto` runs a real-mode program no faster than the
     /// interpreter did: Turbo Pascal's CRT unit fails from about 330,000
-    /// on. Protected mode, 386 code and `core=dynamic` get what the host
-    /// has.
+    /// on. Protected mode, big real mode and `core=dynamic` get what the
+    /// host has.
     #[test]
     fn max_keeps_old_programs_to_what_the_interpreter_ran() {
-        let settled = |core, protected, code386, booted: bool| {
+        let settled = |core, protected, code386, big: bool| {
             let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
             (cpu.core, cpu.pm_latched, cpu.code386) = (core, protected, code386);
-            cpu.bus.boot = booted.then(Default::default);
+            if big {
+                cpu.seg[crate::cpu::Seg::DS as usize].limit = u32::MAX;
+            }
             let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
             cpu.bus.clock.set_cycles_per_ms(20_000);
             for _ in 0..1000 {
@@ -3524,11 +3522,13 @@ mod tests {
         };
         if crate::dynrec::usable() {
             assert_eq!(settled(CoreMode::Auto, false, 0, false), REAL_HOST_MOST);
-            // A booted DOS's count is of every program since the boot.
-            assert_eq!(settled(CoreMode::Auto, false, CODE386, true), REAL_HOST_MOST);
+            // One with 386 code, and one started after a program in big
+            // real mode.
+            assert_eq!(settled(CoreMode::Auto, false, 10_000, false), REAL_HOST_MOST);
+            assert_eq!(settled(CoreMode::Auto, false, 0, true), REAL_HOST_MOST);
         }
         assert!(settled(CoreMode::Auto, true, 0, false) > 800_000);
-        assert!(settled(CoreMode::Auto, false, CODE386, false) > 800_000);
+        assert!(settled(CoreMode::Auto, false, 10_000, true) > 800_000);
         assert!(settled(CoreMode::Dynamic, false, 0, false) > 800_000);
         assert!(settled(CoreMode::Normal, false, 0, false) > 800_000);
     }
