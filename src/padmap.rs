@@ -117,6 +117,21 @@ impl PadSnapshot {
         .fold(0, |bits, (_, bit)| bits | bit);
         PadState { axes: self.axes, buttons }
     }
+
+    /// The pad without what `joystick` plays of it on a joystick with
+    /// `buttons` buttons (`GamePort::shape`), for a pad that is the joystick
+    /// and presses keys with its other buttons: beside a second joystick
+    /// each has two, and the left and the top one keep their keys. The right
+    /// stick stays: it can be the mouse too.
+    pub fn without_joystick(&self, buttons: u32) -> PadSnapshot {
+        let played = ["b", "a", "y", "x"]
+            .into_iter()
+            .take(buttons as usize)
+            .chain(["up", "down", "left", "right"])
+            .fold(0, |bits, name| bits | input_bit(name).unwrap_or(0));
+        let [_, _, x, y] = self.axes;
+        PadSnapshot { buttons: self.buttons & !played, axes: [0.0, 0.0, x, y], ..*self }
+    }
 }
 
 /// The mouse's part in a mapping.
@@ -961,6 +976,11 @@ mod tests {
         assert_eq!(pad(bits(&["y"]), 0.0, 0.0).joystick().buttons, PAD_X);
         // The D-pad moves it too.
         assert_eq!(pad(bits(&["up", "left"]), 0.0, 0.0).joystick().buttons, PAD_UP | PAD_LEFT);
+        // What is left for keys beside a joystick of four buttons and of two.
+        let all = pad(bits(&["b", "a", "y", "x", "up", "start"]), 0.5, -1.0);
+        assert_eq!(all.without_joystick(4), pad(bits(&["start"]), 0.0, 0.0));
+        let kept = pad(bits(&["y", "x", "start"]), 0.0, 0.0);
+        assert_eq!(all.without_joystick(2), kept);
     }
 
     fn strings(lines: &[&str]) -> Vec<String> {
