@@ -434,7 +434,7 @@ fn white_rows() -> usize {
     with(|fe| {
         assert_eq!((fe.width, fe.height), (640, 400));
         let white = |row: &[u32]| row.iter().all(|&p| p & 0xFC_FCFC == 0xFC_FCFC);
-        let rows = fe.pixels.as_chunks::<640>().0.iter().take_while(|row| white(row)).count();
+        let rows = fe.pixels.as_chunks::<640>().0.iter().take_while(|row| white(&row[..])).count();
         let other = fe.pixels.iter().skip(rows * 640).position(|&p| p != 0);
         assert_eq!(other.map(|at| (at, fe.pixels[rows * 640 + at])), None, "black after {rows} rows");
         rows
