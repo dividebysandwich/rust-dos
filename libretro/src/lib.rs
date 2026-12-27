@@ -89,7 +89,8 @@ impl Callbacks {
             {
                 let ext = retro_message_ext {
                     msg: text.as_ptr(),
-                    duration: 3000,
+                    // Long enough to be read.
+                    duration: (message.chars().count() as u32 * 50).max(3000),
                     priority: 1,
                     level: RETRO_LOG_INFO,
                     target: RETRO_MESSAGE_TARGET_ALL,

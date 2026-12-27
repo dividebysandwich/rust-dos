@@ -255,13 +255,33 @@ fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
     Ok(games)
 }
 
-/// What is told once when the host can't hold the minimum: it held `held`
-/// of the `minimum`.
-pub fn too_slow(held: u32, minimum: u32) -> String {
+/// What is told once a start when the host can't hold the minimum, which is
+/// the least for comfortable play: it held `held` of the `minimum`. `auto`
+/// stays there and runs late, where a fixed speed keeps time. `front` says
+/// where the settings are, and a frontend's messages are short.
+pub fn too_slow(front: Front, held: u32, minimum: u32) -> String {
+    let (keys, more) = match front {
+        Front::Program => ("Ctrl+F12", "\nLower details in the game may help too."),
+        Front::Libretro => ("L3+R3", ""),
+    };
     format!(
-        "This computer is too slow for this game: it holds {held} of the {minimum} it needs.\n\
-         Lower details in the game may help."
+        "This computer is too slow for this game's automatic speed: it holds {held} of the \
+         {minimum} cycles it needs.\n\
+         Set a fixed speed instead, such as {} ({keys}, Emulator, CPU speed).{more}",
+        fixed_speed(held)
     )
+}
+
+/// A fixed speed that a host keeps time at which ran `held` while it was
+/// late at the minimum: a fifth less, in two digits. `held` is the average
+/// of some seconds, and takes all of the host's time for the program's
+/// code. The part that draws doesn't get shorter with the speed: where
+/// that is 30 % of the time and the host holds 63 % of the minimum, it
+/// keeps time at 54 % of it, not at 63 %.
+fn fixed_speed(held: u32) -> u32 {
+    let speed = (held / 5 * 4).max(1);
+    let step = 10u32.pow(speed.ilog10().saturating_sub(1));
+    speed / step * step
 }
 
 /// How often the speed is looked at, and how often it is written at most:
@@ -311,7 +331,7 @@ impl GameSpeed {
         now: Instant,
     ) -> Option<String> {
         let told = pacer.take_too_slow().map(|(held, minimum)| {
-            let text = too_slow(held, minimum);
+            let text = too_slow(self.front, held, minimum);
             bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));
             text
         });
@@ -393,6 +413,32 @@ impl GameSpeed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_too_slow_is_told_of_a_speed_it_keeps_time_at() {
+        for (held, speed) in [
+            (63_000, 50_000),
+            (126_400, 100_000),
+            (14_100, 11_000),
+            (900, 720),
+        ] {
+            assert_eq!(fixed_speed(held), speed, "{held}");
+        }
+        assert_eq!((fixed_speed(3), fixed_speed(0)), (1, 1));
+        assert_eq!(
+            too_slow(Front::Program, 63_000, 100_000),
+            "This computer is too slow for this game's automatic speed: it holds 63000 of the \
+             100000 cycles it needs.\n\
+             Set a fixed speed instead, such as 50000 (Ctrl+F12, Emulator, CPU speed).\n\
+             Lower details in the game may help too."
+        );
+        let short = too_slow(Front::Libretro, 63_000, 100_000);
+        assert!(
+            short.ends_with("such as 50000 (L3+R3, Emulator, CPU speed)."),
+            "{short}"
+        );
+        assert_eq!(short.lines().count(), 2);
+    }
 
     fn range() -> SpeedRange {
         SpeedRange::parse("10000-60000").unwrap()

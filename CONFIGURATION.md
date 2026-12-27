@@ -2235,9 +2235,11 @@ order.
   from its drives and draws no frames gets all the host has, until the
   reading ends or its next picture comes.
 
-  A host that can't hold the lower speed runs the game slower than real
-  time, as with `auto 10000`, and Rust-DOS says so once in each start of
-  the game.
+  The lower speed is the least that the game plays comfortably at. A host
+  that can't hold it runs the game slower than real time, as with `auto
+  10000`. Don't use `auto` for the game there: set a fixed speed that the
+  computer holds. Rust-DOS says so once in each start of the game, with a
+  number to begin with.
 
   For a game with a profile, Rust-DOS remembers the speed that the heavier
   scenes ran at, and starts from it the next time. It is in the file
