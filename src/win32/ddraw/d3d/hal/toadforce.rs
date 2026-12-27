@@ -77,7 +77,7 @@ use crate::toadforce::level1::{
     self, CLIP_PLANES, Depth, LIGHTS, Light, Material, TRANSFORMS, Target, Texture, Viewport,
     encode,
 };
-use crate::toadforce::raster::pipeline::{Bias, depth_steps};
+use crate::toadforce::raster::pipeline::{Bias, depth_steps, slope_share};
 use crate::toadforce::{caps, regs};
 use crate::win32::screen;
 use std::collections::HashMap;
@@ -956,8 +956,13 @@ pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
         return (0.0, 0.0);
     }
     let (z_bias, [slopes, range]) = depth_biases(d, depth);
-    let bias = Bias::new(z_bias, slopes, range, depth);
+    let bias = Bias::new(z_bias, slopes, range, depth, writes_depth(d));
     (bias.range as f32, bias.slopes)
+}
+
+/// Whether the device's draws write depth, where it has a depth buffer.
+fn writes_depth(d: &Device) -> bool {
+    d.state(states::RS_ZENABLE) != 0 && d.state(states::RS_ZWRITEENABLE) != 0
 }
 
 /// The card's `ZBIAS`, and its `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, for
@@ -983,7 +988,8 @@ fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {
         return (z_bias, [0.0; 2]);
     }
     let nearer = z_bias as i32;
-    (0, [nearer as f32 / -4.0, range(-(nearer as f64))])
+    let slopes = slope_share(nearer as f32, writes_depth(d));
+    (0, [0.0 - slopes, range(-(nearer as f64))])
 }
 
 /// The device's render target as the card takes it, with the depth
@@ -3175,11 +3181,18 @@ mod tests {
             d.set_state(states::RS_ZBIAS, state);
             assert_eq!(card(&d, Format::D16), want);
         }
-        // Past 16, the same rule in the other two states.
+        // Past 16, the same rule in the other two states: a part of the
+        // slope only for what writes no depth.
         for (state, nearer) in [(17, 17.0f32), (32, 32.0), (u32::MAX, -1.0)] {
             d.set_state(states::RS_ZBIAS, state);
-            let want = [0, (-nearer / 4.0).to_bits(), (-nearer / 65535.0).to_bits()];
-            assert_eq!(card(&d, Format::D16), want);
+            for writes in [0, 1] {
+                d.set_state(states::RS_ZWRITEENABLE, writes);
+                d.set_state(states::RS_ZENABLE, 1);
+                let slopes = if writes == 0 { -nearer / 4.0 } else { 0.0 };
+                let [z_bias, scale, range] = card(&d, Format::D16);
+                assert_eq!((z_bias, f32::from_bits(scale)), (0, slopes));
+                assert_eq!(range, (-nearer / 65535.0).to_bits());
+            }
         }
     }
 

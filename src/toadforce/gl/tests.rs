@@ -4082,8 +4082,9 @@ fn a_bias_by_the_slope_agrees() {
             depth: if depth == Format::D16 { 1 } else { 40 },
             ..CLOSE
         };
-        // `ZBIAS`, the fill mode, and Direct3D 9's slope scale and steps.
-        for (bias, fill, slopes, steps) in [
+        // `ZBIAS`, the fill mode, and Direct3D 9's slope scale and steps,
+        // for draws that write depth and that don't.
+        let cases = [
             (1, 3, 0.0f32, 0.0f32),
             (2, 3, 0.0, 0.0),
             (16, 3, 0.0, 0.0),
@@ -4097,7 +4098,9 @@ fn a_bias_by_the_slope_agrees() {
             (0, 3, 0.0, -300.0),
             (0, 2, 2.0, 4.0),
             (0, 1, -2.0, -4.0),
-        ] {
+        ];
+        let writing = [0, 1].map(|writes| cases.map(|case| (writes, case)));
+        for (writes, (bias, fill, slopes, steps)) in writing.into_iter().flatten() {
             let most = if depth == Format::D16 {
                 65535.0
             } else {
@@ -4107,12 +4110,15 @@ fn a_bias_by_the_slope_agrees() {
                 (RS_SLOPESCALEDEPTHBIAS, slopes.to_bits()),
                 (RS_DEPTHBIAS, (steps / most).to_bits()),
             ];
-            let name = format!("slopes {depth:?}, bias {bias} {slopes} {steps}, fill {fill}");
+            let name = format!(
+                "slopes {depth:?}, bias {bias} {slopes} {steps}, fill {fill}, writes {writes}"
+            );
             let scene = |rig: &mut Rig| {
                 rig.clear(3, 0xFF20_2020, 1.0, 0, &[]);
                 rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 4), (RS_CULLMODE, 1)]);
                 rig.draw(&quad_z(-1.0, -1.0, 66.0, 0xFF40_4040, 0.5));
                 rig.states(&[(RS_ZBIAS, bias), (RS_FILLMODE, fill)]);
+                rig.states(&[(RS_ZWRITEENABLE, writes)]);
                 rig.states(&offset);
                 rig.states(&[(RS_POINTSIZE, 5.0f32.to_bits())]);
                 // From the middle of the surface to in front of it and
@@ -4136,7 +4142,7 @@ fn a_bias_by_the_slope_agrees() {
                     fan[2].z = 0.5 - up.min(0.4) * 0.5;
                     rig.draw(&fan);
                 }
-                rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3)]);
+                rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3), (RS_ZWRITEENABLE, 1)]);
                 rig.states(&offset.map(|(state, _)| (state, 0)));
             };
             let declined = bench.compare(&name, Format::X8R8G8B8, Some(depth), bound, scene);
@@ -4157,7 +4163,10 @@ fn an_edge_to_the_end_of_the_range_keeps_its_bias() {
         let scene = |rig: &mut Rig| {
             rig.clear(3, 0xFF20_2020, 1.0, 0, &[]);
             rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_CULLMODE, cull)]);
+            // A part of the slope for a draw that writes depth, whose
+            // depths the comparison sees.
             rig.states(&[(RS_ZBIAS, 16), (RS_FILLMODE, 2)]);
+            rig.states(&[(RS_SLOPESCALEDEPTHBIAS, (-4.0f32).to_bits())]);
             for (top, from, to) in [(4.0, 0.9, 1.0), (24.0, 1.0, 1.0)] {
                 let at = |x: f32, y: f32, z: f32| {
                     let mut v = v(x, y, 0xFF40_C020, 0.0, 0.0);
@@ -4174,6 +4183,7 @@ fn an_edge_to_the_end_of_the_range_keeps_its_bias() {
                 rig.draw(&back);
             }
             rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3)]);
+            rig.states(&[(RS_SLOPESCALEDEPTHBIAS, 0)]);
         };
         let name = format!("edges to the ends of the range, cull {cull}");
         let depth = Some(Format::D24S8);

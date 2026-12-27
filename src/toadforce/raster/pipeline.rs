@@ -177,17 +177,39 @@ pub struct Bias {
 
 impl Bias {
     /// The bias of `ZBIAS`, `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` in a
-    /// buffer of `depth`. A step of the first is one of the buffer's and a
-    /// quarter of the slope. The others count away from the eye.
-    pub fn new(z_bias: u32, slopes: f32, range: f32, depth: Option<Format>) -> Bias {
+    /// buffer of `depth`. A step of the first is one of the buffer's and,
+    /// for a draw that doesn't write depth (`writes`), a quarter of the
+    /// slope (`slope_share`). The others count away from the eye.
+    pub fn new(
+        z_bias: u32,
+        slopes: f32,
+        range: f32,
+        depth: Option<Format>,
+        writes: bool,
+    ) -> Bias {
         Bias {
             range: z_bias as f64 / depth_steps(depth) - range as f64,
-            slopes: z_bias as f32 / 4.0 - slopes,
+            slopes: slope_share(z_bias as f32, writes) - slopes,
         }
     }
 
     pub fn none(&self) -> bool {
         self.range == 0.0 && self.slopes == 0.0
+    }
+}
+
+/// How many times a triangle's slope `z_bias` steps of `ZBIAS` bring it
+/// nearer: a quarter for each, and none for a draw that `writes` depth.
+///
+/// Marks on a surface leave the depth as it is, and need the part of the
+/// slope to be seen whole. A draw that writes it is a surface of its own.
+/// Project IGI gives its buildings a bias, whose side faces, seen nearly
+/// edge-on, have slopes of thousands of steps: a quarter of that brought
+/// them through the walls in front of them.
+pub fn slope_share(z_bias: f32, writes: bool) -> f32 {
+    match writes {
+        true => 0.0,
+        false => z_bias / 4.0,
     }
 }
 
@@ -761,6 +783,7 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
             l.state_f(RS_SLOPESCALEDEPTHBIAS),
             l.state_f(RS_DEPTHBIAS),
             depth_format,
+            z_on && on(RS_ZWRITEENABLE),
         ),
         stencil_ref: l.state(RS_STENCILREF) & 0xFF,
         stencil_mask: l.state(RS_STENCILMASK) & 0xFF,
