@@ -4130,6 +4130,19 @@ impl AutoSpeed {
             let fps = if speed == current { fps } else { f64::NAN };
             hold_drawing(this, fps, speed, left, more)
         };
+        // On a host with less than the least speed for the program's CPU,
+        // the speed is what the estimate says, up and down. Where the host
+        // keeps up, a lower estimate doesn't lower it: a handheld slows its
+        // clock while it has little to do, so the estimate read 18,456 in
+        // Test Drive 4 on an RG Vita Pro that ran the game at 32,633.
+        if protected && host_max.max(have) < self.protected_least && m.pace >= KEPT_UP {
+            let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
+            let limit = past_fall.map_or(limit, |most| most.min(limit));
+            let here = current.min(limit).min(self.protected_least);
+            let next = base.max(here).max(self.least(protected, 0));
+            let fps = if next == current { fps } else { f64::NAN };
+            return hold_drawing(self, fps, next, HOLD_WINDOWS, false);
+        }
         // A limit that ended whole goes back to where the host kept up
         // before it fell, as a step up that `update` watches frame by
         // frame. `hold` keeps it within what the host has.
@@ -5052,6 +5065,37 @@ mod tests {
         };
         let speeds = run(f117, false, 60);
         assert!((20_000..=30_000).contains(&speeds[59]), "{:?}", speeds);
+    }
+
+    /// A game for a Pentium II that draws 3 pictures a second at 22,000, and
+    /// the speed after each reading of the host.
+    fn on_hosts_under_the_least(auto: &mut AutoSpeed, hosts: &[u32]) -> Vec<u32> {
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let game = game(3.0 / 22_000.0, 60.0);
+        let mut speed = 22_000;
+        let at = hosts.iter().map(|&host| {
+            speed = auto.decide(speed, &game(speed), true, host);
+            speed
+        });
+        at.collect()
+    }
+
+    /// A host with less than the CPU model's least speed keeps up at 40,000:
+    /// an estimate that reads less there doesn't lower the speed.
+    #[test]
+    fn a_low_estimate_leaves_a_speed_the_host_keeps_up_with() {
+        let mut auto = past_start(holding(3.0));
+        let speeds = on_hosts_under_the_least(&mut auto, &[40_000, 18_456, 52_000, 41_000]);
+        assert_eq!(speeds, [40_000, 40_000, 52_000, 52_000]);
+    }
+
+    /// A limit from lag holds, whatever the estimate says of the host.
+    #[test]
+    fn a_host_under_the_least_speed_keeps_to_a_limit() {
+        let mut auto = past_start(holding(3.0));
+        auto.lagged = limit(23_000, 1_000);
+        let speeds = on_hosts_under_the_least(&mut auto, &[30_000; 6]);
+        assert!(speeds.iter().all(|&s| s <= 23_000), "{speeds:?}");
     }
 
     /// Myth's 3Dfx renderer, as measured: its frame rate at speeds from
