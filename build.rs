@@ -160,9 +160,9 @@ struct GitState {
     /// Whether a tracked file differs from HEAD.
     dirty: bool,
     /// The files whose change means any of the above may have changed:
-    /// HEAD, HEAD's reflog, the branch's ref, the packed refs and the index
-    /// (those that exist: cargo reruns the script at every build for a path
-    /// that doesn't).
+    /// HEAD, HEAD's reflog, the branch's ref and the index. One that
+    /// doesn't exist is left out, since cargo reruns the script at every
+    /// build for it, unless no other one shows that HEAD moved.
     watch: Vec<PathBuf>,
 }
 
@@ -192,15 +192,19 @@ fn git_state(dir: &Path) -> Option<GitState> {
     // refs in the common one; `--git-path` knows which. A relative answer
     // is relative to `dir`. logs/HEAD gets a line at every move of HEAD,
     // also when the branch's ref is only in packed-refs and the move
-    // creates its file.
+    // creates its file. packed-refs itself isn't watched: worktrees share
+    // it, and a fetch in any of them that rewrites it would rebuild the
+    // crate in all of them.
     let branch = git(&["symbolic-ref", "-q", "HEAD"]);
-    let mut args = vec!["rev-parse"];
-    for name in ["HEAD", "logs/HEAD", "index", "packed-refs"].into_iter().chain(branch.as_deref()) {
-        args.extend(["--git-path", name]);
-    }
-    let watch = git(&args)
-        .map(|paths| paths.lines().map(|p| dir.join(p)).filter(|p| p.exists()).collect())
-        .unwrap_or_default();
+    let path = |name: &str| git(&["rev-parse", "--git-path", name]).map(|p| dir.join(p));
+    let mut watch: Vec<PathBuf> =
+        ["HEAD", "index"].into_iter().filter_map(path).filter(|p| p.exists()).collect();
+    let moves: Vec<PathBuf> =
+        ["logs/HEAD"].into_iter().chain(branch.as_deref()).filter_map(path).collect();
+    // Without a reflog and a file for the branch's ref nothing shows its
+    // next commit, so the missing file makes the script run every time.
+    let missing = branch.is_some() && !moves.iter().any(|p| p.exists());
+    watch.extend(moves.into_iter().filter(|p| missing || p.exists()));
     Some(GitState { commit, short, dirty, watch })
 }
 
