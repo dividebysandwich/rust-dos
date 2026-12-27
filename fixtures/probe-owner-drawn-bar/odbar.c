@@ -11,9 +11,10 @@
 #define LOG "C:\\PRB\\ODBAR.TXT"
 #endif
 
-static char line[1200];
+static char line[5000];
 static HINSTANCE inst;
-static int keep, listening;
+static int keep, listening, resizes;
+static HWND asked;
 static int heights[4];
 
 #define END (line + lstrlen(line))
@@ -36,6 +37,14 @@ static void measured(MEASUREITEMSTRUCT FAR *m) {
     wsprintf(END, " measure %u (%d by %d)", m->itemID, m->itemWidth, m->itemHeight);
     m->itemWidth = heights[m->itemID % 10] ? 40 + 10 * (m->itemID % 10) : 0;
     m->itemHeight = heights[m->itemID % 10];
+    if (resizes) {
+        RECT r;
+        resizes--;
+        GetWindowRect(asked, &r);
+        lstrcat(line, " (resized:");
+        SetWindowPos(asked, NULL, 0, 0, r.right - r.left - 10, 200, SWP_NOMOVE | SWP_NOZORDER);
+        lstrcat(line, ")");
+    }
 }
 
 static void drawn(DRAWITEMSTRUCT FAR *d) {
@@ -90,7 +99,7 @@ static void drain(void) {
 
 /* What the step sent, and where that left the window. */
 static void after(HWND w, HMENU menu, LPCSTR step) {
-    char sent[1000];
+    static char sent[4500];
     RECT r, c;
     POINT p;
     drain();
@@ -164,6 +173,65 @@ static void run(LPCSTR what, int kept, int h0, int h1, BOOL plain) {
     drain();
 }
 
+/* An item that is new when the bar is painted, and one menu in two windows. */
+static void more(void) {
+    HMENU one = bar(100, 2, FALSE), sep = CreateMenu();
+    HWND w, v;
+    lstrcpy(line, "more: heights 23 and 23");
+    put();
+    heights[0] = heights[1] = heights[2] = heights[3] = 23;
+    keep = 0;
+    listening = 1;
+    w = CreateWindow("OdBar", "Owner-drawn bar", WS_OVERLAPPEDWINDOW, 20, 20, 400, 200, NULL, one, inst, NULL);
+    ShowWindow(w, SW_SHOW);
+    after(w, one, "shown");
+    AppendMenu(one, MF_OWNERDRAW, 113, (LPCSTR)1L);
+    SendMessage(w, WM_NCPAINT, 1, 0);
+    after(w, one, "AppendMenu, WM_NCPAINT");
+    SendMessage(w, WM_NCACTIVATE, 0, 0);
+    after(w, one, "WM_NCACTIVATE");
+    SendMessage(w, WM_NCPAINT, 1, 0);
+    after(w, one, "WM_NCPAINT again");
+    DrawMenuBar(w);
+    after(w, one, "DrawMenuBar");
+
+    v = CreateWindow("OdBar", "Narrow", WS_OVERLAPPEDWINDOW, 220, 220, 130, 200, NULL, one, inst, NULL);
+    ShowWindow(v, SW_SHOWNA);
+    after(v, one, "the same menu in a narrow window");
+    SendMessage(w, WM_NCPAINT, 1, 0);
+    after(w, one, "WM_NCPAINT of the wide one");
+    SetWindowPos(w, NULL, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
+    after(w, one, "SetWindowPos FRAMECHANGED of the wide one");
+    SendMessage(v, WM_NCPAINT, 1, 0);
+    after(v, one, "WM_NCPAINT of the narrow one");
+    SetMenu(v, NULL);
+    DestroyWindow(v);
+    after(w, one, "the narrow one destroyed");
+
+    AppendMenu(sep, MF_OWNERDRAW, 100, (LPCSTR)1L);
+    AppendMenu(sep, MF_OWNERDRAW | MF_SEPARATOR, 101, (LPCSTR)1L);
+    AppendMenu(sep, MF_OWNERDRAW, 102, (LPCSTR)1L);
+    SetMenu(w, sep);
+    after(w, sep, "SetMenu with an owner-drawn separator");
+    SetMenu(w, NULL);
+    DestroyMenu(one);
+    one = bar(100, 3, FALSE);
+    asked = w;
+    resizes = 2;
+    SetMenu(w, one);
+    after(w, one, "SetMenu, the owner resizes the window at each question");
+    wsprintf(line, "    %d of 2 resizes left", resizes);
+    put();
+    resizes = 0;
+    listening = 0;
+    SetMenu(w, NULL);
+    DestroyWindow(w);
+    DestroyMenu(one);
+    DestroyMenu(sep);
+    line[0] = 0;
+    drain();
+}
+
 static int all(HINSTANCE instance) {
     WNDCLASS c;
     inst = instance;
@@ -187,6 +255,7 @@ static int all(HINSTANCE instance) {
     run("WM_NCPAINT kept", KEEP_PAINT, 23, 23, FALSE);
     run("WM_NCCALCSIZE kept", KEEP_CALC, 23, 23, FALSE);
     run("both kept", KEEP_CALC | KEEP_PAINT, 23, 23, FALSE);
+    more();
     lstrcpy(line, "done");
     put();
     return 0;

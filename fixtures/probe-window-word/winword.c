@@ -30,7 +30,7 @@ LRESULT CALLBACK _export _loadds other(HWND w, UINT message, WPARAM wp, LPARAM l
     return DefWindowProc(w, message, wp, lp);
 }
 
-static HWND first, second;
+static HWND first, second, with_menu;
 
 /* A handle by its name, since its number differs from system to system. */
 static LPCSTR name(HWND w) {
@@ -41,13 +41,19 @@ static void state(HWND w) {
     LONG p;
     listening = 0;
     p = GetWindowLong(w, GWL_WNDPROC);
-    wsprintf(END, " style %lX ex %lX id %lX", GetWindowLong(w, GWL_STYLE), GetWindowLong(w, GWL_EXSTYLE), GetWindowLong(w, GWL_ID));
+    wsprintf(END, " style %lX ex %lX id %lX", GetWindowLong(w, GWL_STYLE), GetWindowLong(w, GWL_EXSTYLE),
+             w == with_menu ? 0L : GetWindowLong(w, GWL_ID));
     wsprintf(END, " parent %s procedure %s instance %s", name(GetParent(w)),
              (LPSTR)(p == (LONG)proc ? "same" : p == (LONG)other ? "other" : "changed"), (LPSTR)(GetWindowWord(w, GWW_HINSTANCE) == (WORD)inst ? "same" : "changed"));
 }
 
 static HWND make(int kind) {
     if (kind == 0) return CreateWindow("Word", "child", 0x50C00123L, 5, 5, 50, 50, first, (HMENU)0x1234, inst, NULL);
+    if (kind == 3) {
+        HMENU m = CreateMenu();
+        AppendMenu(m, MF_STRING, 1, "One");
+        return CreateWindow("Word", "menu", 0x00CF0123L, 5, 5, 50, 50, NULL, m, inst, NULL);
+    }
     if (kind == 1) return CreateWindow("Word", "owned", 0x80C00123L, 5, 5, 50, 50, first, NULL, inst, NULL);
     return CreateWindowEx(8, "Word", "alone", 0x00CF0123L, 5, 5, 50, 50, NULL, NULL, inst, NULL);
 }
@@ -58,6 +64,7 @@ static void word(HWND w, int index, WORD v) {
     if (index == GWW_HINSTANCE) wsprintf(END, "%s", (LPSTR)(v == (WORD)inst ? "the instance" : "not the instance"));
     else if (index == GWW_HWNDPARENT) wsprintf(END, "%s", name((HWND)v));
     else if (index == -4 && v == LOWORD(p)) lstrcat(line, "the procedure's offset");
+    else if (index == GWW_ID && v && w == with_menu) lstrcat(line, (HMENU)v == GetMenu(w) ? "the menu" : "not the menu");
     else if (index == -2 && v == HIWORD(p)) lstrcat(line, "the procedure's selector");
     else wsprintf(END, "%X", v);
 }
@@ -65,6 +72,7 @@ static void word(HWND w, int index, WORD v) {
 static void set(int kind, int index, WORD v, LPCSTR what) {
     HWND w = make(kind);
     WORD old;
+    with_menu = kind == 3 ? w : NULL;
     listening = 0;
     wsprintf(line, "  set %d to %s:", index, what);
     listening = 1;
@@ -82,7 +90,7 @@ static void set(int kind, int index, WORD v, LPCSTR what) {
 }
 
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
-    static LPCSTR kinds[] = {"child", "owned popup", "overlapped"};
+    static LPCSTR kinds[] = {"child", "owned popup", "overlapped", "overlapped with a menu"};
     WNDCLASS c;
     HWND w;
     int kind, i;
@@ -101,8 +109,9 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
     RegisterClass(&c);
     first = CreateWindow("Word", "first", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, NULL, NULL, inst, NULL);
     second = CreateWindow("Word", "second", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, NULL, NULL, inst, NULL);
-    for (kind = 0; kind < 3; kind++) {
+    for (kind = 0; kind < 4; kind++) {
         w = make(kind);
+        with_menu = kind == 3 ? w : NULL;
         wsprintf(line, "%s:", kinds[kind]);
         state(w);
         put();
@@ -116,12 +125,14 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
         set(kind, GWL_STYLE + 2, kind == 0 ? 0x4080 : 0x8080, "the kind and WS_BORDER's half");
         set(kind, GWL_EXSTYLE, 0x0024, "24");
         set(kind, GWL_EXSTYLE + 2, 0, "0");
+        set(kind, GWL_EXSTYLE + 2, 0x0004, "4");
         set(kind, GWL_ID, 0x0077, "77");
         set(kind, GWL_ID + 2, 0x0055, "55");
         set(kind, GWW_HWNDPARENT, (WORD)second, "second");
         set(kind, GWW_HINSTANCE, (WORD)inst, "the instance");
         set(kind, GWL_WNDPROC, LOWORD((LONG)other), "another's offset");
         set(kind, GWL_WNDPROC + 2, HIWORD((LONG)other), "its selector");
+        set(kind, GWL_WNDPROC + 2, HIWORD((LONG)GetProcAddress(GetModuleHandle("USER"), "DefWindowProc")), "USER's selector");
         set(kind, 0, 0x99, "99");
         set(kind, 4, 0x99, "99, past the extra words");
     }

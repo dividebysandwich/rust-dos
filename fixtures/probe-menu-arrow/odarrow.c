@@ -9,7 +9,8 @@
 
 static char line[600];
 static HINSTANCE inst;
-static int shown, down, only_size;
+static int shown, down, only_size, green;
+static int asked = 60;
 
 static void put(void) {
     HFILE out = _lopen(LOG, OF_WRITE);
@@ -22,12 +23,13 @@ static void put(void) {
 
 static void drawn(DRAWITEMSTRUCT FAR *d) {
     RECT r = d->rcItem;
-    HBRUSH white = GetStockObject(WHITE_BRUSH);
-    FillRect(d->hDC, &r, white);
+    HBRUSH fill = green ? CreateSolidBrush(RGB(0, 255, 0)) : GetStockObject(WHITE_BRUSH);
+    FillRect(d->hDC, &r, fill);
+    if (green) DeleteObject(fill);
 }
 
 /* The last columns of the popup's window `popup`, one character a pixel: a
-   blank for white. */
+   blank for white, a comma for green. */
 static void picture(HWND popup) {
     HDC dc = GetWindowDC(NULL);
     RECT w;
@@ -43,7 +45,7 @@ static void picture(HWND popup) {
         lstrcpy(line, "    |");
         for (x = w.right - COLUMNS; x < w.right; x++) {
             COLORREF k = GetPixel(dc, x, y);
-            lstrcat(line, k == RGB(255, 255, 255) ? " " : k == GetSysColor(COLOR_MENUTEXT) ? "#" : k == GetSysColor(COLOR_GRAYTEXT) ? "g"
+            lstrcat(line, k == RGB(255, 255, 255) ? " " : k == RGB(0, 255, 0) ? "," : k == GetSysColor(COLOR_MENUTEXT) ? "#" : k == GetSysColor(COLOR_GRAYTEXT) ? "g"
                     : k == GetSysColor(COLOR_MENU) ? "." : k == GetSysColor(COLOR_HIGHLIGHT) ? "-" : "?");
         }
         lstrcat(line, "|");
@@ -80,7 +82,7 @@ static LRESULT inner(HWND w, UINT message, WPARAM wp, LPARAM lp) {
 static int height;
 
 static void sized(MEASUREITEMSTRUCT FAR *m) {
-    m->itemWidth = 60;
+    m->itemWidth = asked;
     m->itemHeight = height;
 }
 
@@ -159,6 +161,36 @@ static void drawn_item(HWND w, LPCSTR what, UINT kind, int h) {
     DestroyMenu(m);
 }
 
+/* `mixed` adds a separator the system draws. */
+static BOOL plain;
+
+/* The same with one or two texts, or none, and an item that asks for `width`
+   by 20. */
+static void mixed(HWND w, LPCSTR one, LPCSTR two, UINT kind, int width) {
+    HMENU m = CreatePopupMenu(), sub = CreatePopupMenu();
+    MSG msg;
+    AppendMenu(sub, MF_STRING, 50, "Sub");
+    if (one) AppendMenu(m, MF_STRING, 100, one);
+    if (two) AppendMenu(m, MF_STRING, 102, two);
+    AppendMenu(m, MF_OWNERDRAW | kind, kind & MF_POPUP ? (UINT)sub : 101, (LPCSTR)1L);
+    if (plain) AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    wsprintf(line, plain ? "\"%s\", \"%s\", a plain separator and an owner-drawn item of the kind %X that asks for %d"
+                         : "\"%s\", \"%s\" and an owner-drawn item of the kind %X that asks for %d", (LPSTR)(one ? one : "none"),
+             (LPSTR)(two ? two : "none"), kind, width);
+    height = 20;
+    asked = width;
+    shown = 0;
+    down = 0;
+    only_size = 1;
+    SetTimer(w, 1, 500, NULL);
+    TrackPopupMenu(m, 0, 60, 60, 0, w, NULL);
+    KillTimer(w, 1);
+    while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
+    DestroyMenu(m);
+    if (!(kind & MF_POPUP)) DestroyMenu(sub);
+    asked = 60;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
     WNDCLASS c;
     HWND w;
@@ -204,6 +236,32 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
     drawn_item(w, "separator", MF_SEPARATOR, 30);
     drawn_item(w, "separator", MF_SEPARATOR, 50);
     drawn_item(w, "separator", MF_SEPARATOR, 0);
+    mixed(w, "Plain", NULL, 0, 10);
+    mixed(w, "Plain", NULL, 0, 30);
+    mixed(w, "Plain", NULL, 0, 45);
+    mixed(w, "Plain", NULL, 0, 90);
+    mixed(w, "A longer text", NULL, 0, 10);
+    mixed(w, "A longer text", NULL, 0, 60);
+    mixed(w, "A longer text", NULL, 0, 90);
+    mixed(w, "Plain\tF1", NULL, 0, 10);
+    mixed(w, "Plain\tF1", NULL, 0, 60);
+    mixed(w, "Plain\tF1", NULL, 0, 90);
+    mixed(w, "Plain\tF1", "A longer text", 0, 60);
+    mixed(w, "Plain", NULL, MF_POPUP, 60);
+    mixed(w, "A longer text", NULL, MF_POPUP, 10);
+    mixed(w, NULL, NULL, 0, 10);
+    mixed(w, NULL, NULL, 0, 60);
+    mixed(w, NULL, NULL, MF_POPUP, 60);
+    plain = TRUE;
+    mixed(w, NULL, NULL, 0, 10);
+    mixed(w, NULL, NULL, 0, 60);
+    mixed(w, "Plain", NULL, 0, 60);
+    plain = FALSE;
+    only_size = 0;
+    green = 1;
+    popup(w, "owner-drawn in green", 18, MF_OWNERDRAW, 0);
+    popup(w, "owner-drawn in green, the second selected", 18, MF_OWNERDRAW, 2);
+    popup(w, "owner-drawn in green, the third selected", 18, MF_OWNERDRAW, 3);
     lstrcpy(line, "done");
     put();
     DestroyWindow(w);

@@ -32,5 +32,8 @@ builds it with Open Watcom 2.0 beta (the build of 2026-10-01).
   text's colour. In one of text it is grey, with a white one a pixel to the
   right and below unless the item is selected.
 - A popup of texts is 2 pixels wider when no item has text after a tab.
+- An owner-drawn item in a popup with texts or a plain separator takes part
+  in its width as a text would that ends a pixel before it: the room for an
+  arrow and for the texts after a tab comes on top.
 - An owner-drawn separator is as high as its owner asks, like any other
   owner-drawn item.

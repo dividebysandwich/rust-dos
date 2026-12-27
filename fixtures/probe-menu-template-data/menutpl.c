@@ -193,11 +193,17 @@ static void windows(HINSTANCE inst, LPCSTR what, LPCSTR name) {
 }
 
 static void with(HINSTANCE inst, LPCSTR what, LPCSTR name) {
-    HRSRC r = FindResource(inst, name, RT_MENU);
+    HRSRC r;
     HGLOBAL loaded, copy;
     BYTE FAR *from;
     DWORD i;
     char how[60];
+    /* Before this program loads the resource itself, which could keep it. */
+    start = NULL;
+    size = 0;
+    wsprintf(how, "%s, LoadMenu alone", what);
+    all(how, LoadMenu(inst, name));
+    r = FindResource(inst, name, RT_MENU);
     size = SizeofResource(inst, r);
     loaded = LoadResource(inst, r);
     from = (BYTE FAR *)LockResource(loaded);

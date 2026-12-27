@@ -29,8 +29,10 @@ it with Open Watcom 2.0 beta (the build of 2026-10-01).
 - `GWL_EXSTYLE` (-20) reads the low half of the extended style, but
   setting it changes the low half of the plain style and gives that half's
   old value.
-- `GWW_ID` (-12) can be set on a child. On another window the call gives 0
-  and changes nothing.
+- `GWL_EXSTYLE` has `WS_EX_WINDOWEDGE` (0x100) for a captioned window, for
+  GetWindowLong too, though the program is marked for Windows 3.0.
+- `GWW_ID` (-12) can be set on a child. On a window with a menu it reads as
+  the menu's handle, and on another as 0; setting it changes nothing there.
 - The word at -4 reads as the offset of the window procedure. Setting it,
   or the words at -2, -10, -14 and -18, gives 0 and changes nothing.
 - `GWW_HWNDPARENT` (-8) changes the parent or owner.
@@ -38,7 +40,5 @@ it with Open Watcom 2.0 beta (the build of 2026-10-01).
 ## What rust-dos still does differently
 
 - Changing a child's parent sends other messages than on Windows 98 SE.
-- The overlapped window's extended style has `WS_EX_WINDOWEDGE` (0x100) on
-  Windows 98 SE, and rust-dos hides it from 16-bit programs.
 - A word past the window's extra bytes reads as 0 here. Windows 98 SE gives
   what its memory holds there.

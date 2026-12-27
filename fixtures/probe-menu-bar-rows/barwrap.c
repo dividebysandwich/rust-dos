@@ -166,6 +166,83 @@ static void track(HWND w, WPARAM command, LPARAM key, const char *list) {
     drain();
 }
 
+/* The items of a bar's template, one of them with MF_BITMAP and a text. */
+static WORD bitmap_text[] = {0, 0, 0, 80, 'O', 'n', 'e', 0, MF_BITMAP, 81, 'T', 'w', 'o', 0,
+                             0, 82, 'T', 'h', 'r', 'e', 'e', 0, MF_END, 83, 'F', 'o', 'u', 'r', 0};
+
+static HWND client;
+
+LRESULT CALLBACK frame(HWND w, UINT message, WPARAM wp, LPARAM lp) { return DefFrameProcA(w, client, message, wp, lp); }
+
+/* A frame with a maximized MDI child, whose icon and buttons are on the bar. */
+static void mdi(void) {
+    HMENU m = texts(8);
+    HWND w, child;
+    WNDCLASSA c;
+    CLIENTCREATESTRUCT create;
+    MDICREATESTRUCTA made;
+    int i;
+    lstrcpyA(line, "a frame with a maximized MDI child");
+    put();
+    GetClassInfoA(inst, "BarWrap", &c);
+    c.lpfnWndProc = frame;
+    c.lpszClassName = "BarFrame";
+    RegisterClassA(&c);
+    c.lpfnWndProc = DefMDIChildProcA;
+    c.lpszClassName = "BarChild";
+    RegisterClassA(&c);
+    w = CreateWindowA("BarFrame", "Bar", WS_OVERLAPPEDWINDOW, 20, 20, 400, 200, NULL, m, inst, NULL);
+    create.hWindowMenu = NULL;
+    create.idFirstChild = 5000;
+    client = CreateWindowA("MDICLIENT", "", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 10, 10, w, (HMENU)1, inst, &create);
+    ShowWindow(w, SW_SHOW);
+    made.szClass = "BarChild";
+    made.szTitle = "Child";
+    made.hOwner = inst;
+    made.x = made.y = 0;
+    made.cx = made.cy = 100;
+    made.style = 0;
+    made.lParam = 0;
+    child = (HWND)SendMessageA(client, WM_MDICREATE, 0, (LPARAM)&made);
+    state(w, m, "the child isn't maximized");
+    SendMessageA(client, WM_MDIMAXIMIZE, (WPARAM)child, 0);
+    state(w, m, "maximized");
+    for (i = 0; i < GetMenuItemCount(m); i++) wsprintfA(END, " %X", GetMenuState(m, i, MF_BYPOSITION) & 0xFFFF);
+    wsprintfA(END, " are the items' states");
+    put();
+    widths(w, m, 200);
+    SendMessageA(client, WM_MDIRESTORE, (WPARAM)child, 0);
+    state(w, m, "the child restored");
+    DestroyWindow(w);
+    client = NULL;
+}
+
+/* A bar with a bitmap of each height, and the colours down it. */
+static void bitmaps(void) {
+    static const int high[] = {8, 16, 17, 18, 19, 24, 30};
+    char what[40];
+    int i;
+    lstrcpyA(line, "black bitmaps 50 wide on the second row");
+    put();
+    for (i = 0; i < sizeof high / sizeof high[0]; i++) {
+        HMENU m = texts(1);
+        HBITMAP b = CreateBitmap(50, high[i], 1, 1, NULL);
+        HDC dc = CreateCompatibleDC(NULL);
+        HWND w;
+        HGDIOBJ old = SelectObject(dc, b);
+        PatBlt(dc, 0, 0, 50, high[i], BLACKNESS);
+        SelectObject(dc, old);
+        DeleteDC(dc);
+        AppendMenuA(m, MF_BITMAP | MF_MENUBREAK, 90, (LPCSTR)b);
+        w = make(m, WS_OVERLAPPEDWINDOW, 200, 200);
+        wsprintfA(what, "%d high", high[i]);
+        state(w, m, what);
+        column(w, 20, what);
+        DestroyWindow(w);
+        DeleteObject(b);
+    }
+}
+
 static void run(void) {
     HMENU m;
     HWND w;
@@ -290,6 +367,17 @@ static void run(void) {
     ShowWindow(w, SW_RESTORE);
     state(w, m, "minimized and restored");
     DestroyWindow(w);
+
+    lstrcpyA(line, "a template whose second item has MF_BITMAP and a text");
+    put();
+    m = LoadMenuIndirectA((LPCVOID)bitmap_text);
+    w = make(m, WS_OVERLAPPEDWINDOW, 400, 200);
+    wsprintfA(line, "  its state is %X", GetMenuState(m, 1, MF_BYPOSITION));
+    put();
+    widths(w, m, 200);
+    DestroyWindow(w);
+    bitmaps();
+    mdi();
 }
 
 void start(void) {

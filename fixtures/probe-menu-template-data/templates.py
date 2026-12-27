@@ -11,7 +11,7 @@ ITEMS = [
     (OWNERDRAW, 102, "", None),
     (OWNERDRAW | SEPARATOR, 103, "Sep", None),
     (OWNERDRAW | GRAYED, 104, "Gray", None),
-    (OWNERDRAW, 0, "Sub", SUB),
+    (OWNERDRAW, 105, "Sub", SUB),
     (0, 107, "Plain", None),
     (BITMAP, 108, "Bitmap", None),
     (OWNERDRAW, 110, "Last", None),

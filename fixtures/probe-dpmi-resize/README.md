@@ -26,12 +26,13 @@ marks and the new ones that hold 0. It writes to `C:\PRB\RESIZE.TXT`.
 - A resize that needs no more pages than the block has leaves it where it
   is. One made smaller keeps its pages: it grows back to them in place, with
   what they held.
-- A resize that needs more pages moves the block, also when nothing follows
-  it. Its address and handle change, it holds what it held, and the old
+- A resize that needs more pages moves the block. Its address and handle change, it holds what it held, and the old
   handle is gone.
 - A size of 0, one far too large, and a handle that isn't one fail, with
-  the block as it was. So does 0501h with a size of 0. A call that fails
-  sets CF and leaves every register as it was, AX too: the host is of DPMI
-  0.9, which has no error codes.
-- New pages hold 0 or what was in them before. rust-dos gives zeros, the
-  only difference left on the branch.
+  the block as it was. So does 0501h with a size of 0. These calls set CF
+  as they fail and leave every register as it was, AX too. The host is of
+  DPMI 0.9 (0400h gives 005Ah), which has no error codes.
+- New pages hold 0 or what was in them before. rust-dos gives zeros.
+
+rust-dos still answers another call, 0006h for a selector that isn't there,
+with the error code 8022h in AX.

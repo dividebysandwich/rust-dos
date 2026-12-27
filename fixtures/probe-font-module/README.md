@@ -38,8 +38,13 @@ Watcom 2.0 beta (the build of 2026-10-01).
   RemoveFontResource frees it.
 - The module of a .FOT file gives 1, each time, and the font is there. GDI
   doesn't hold this module, and RemoveFontResource with it gives 0 and
-  leaves the font. The module of one of Windows' own font files gives 1.
+  leaves the font.
+- The module of one of Windows' own font files gives 1 and is counted and
+  held in the same way. RemoveFontResource takes the system's own use away
+  too, and gives 0 from then on.
 
-rust-dos doesn't load the module of a file added by its name. The Windows
+rust-dos doesn't load the module of a file added by its name, and never
+takes the system's own use of a file away: there RemoveFontResource gives 0
+one call earlier. The Windows
 3.1 `COURE.FON` of these runs isn't one of its own fonts, so its module gives
 the 3 it holds.

@@ -3,12 +3,16 @@
    run it. */
 #include <windows.h>
 
+#ifdef HANG
+#define LOG "C:\\PRB\\HANG.TXT"
+#else
 #define LOG "C:\\PRB\\CREATING.TXT"
+#endif
 
 static char buf[4000];
 static HINSTANCE inst;
 static HMENU menu;
-static HWND parent;
+static HWND parent, nested;
 static BOOL listening, acting;
 static int stage, action, done_it;
 
@@ -56,8 +60,10 @@ static const char *actions[] = {
     "visible, RedrawWindow", "visible, InvalidateRect, UpdateWindow", "visible, SetMenu, DrawMenuBar",
     "visible, SetWindowPos moved", "ShowWindow SHOWNA", "visible, SetWindowText",
     "visible, SetWindowPos SHOWWINDOW", "visible, SetScrollRange", "visible, ShowWindow SHOWNA",
-    "SetWindowPos SHOWWINDOW", "hidden, SetWindowPos FRAMECHANGED", "visible, ShowWindow HIDE"};
-#define ACTIONS 17
+    "SetWindowPos SHOWWINDOW", "hidden, SetWindowPos FRAMECHANGED", "visible, ShowWindow HIDE",
+    "visible, RedrawWindow INVALIDATE", "visible, RedrawWindow INVALIDATE ERASE UPDATENOW",
+    "visible, RedrawWindow FRAME INVALIDATE", "visible, a child made"};
+#define ACTIONS 21
 
 /* A window that is shown in WM_NCCREATE gets into its parent's list twice on
    Windows 98 SE, which never comes to that list's end again. */
@@ -90,6 +96,10 @@ static void act(HWND w) {
     case 14:
     case 11: r = SetWindowPos(w, 0, 0, 0, 0, 0, keep | SWP_SHOWWINDOW); break;
     case 12: SetScrollRange(w, SB_VERT, 0, 50, TRUE); break;
+    case 17: r = RedrawWindow(w, NULL, NULL, RDW_INVALIDATE); break;
+    case 18: r = RedrawWindow(w, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW); break;
+    case 19: r = RedrawWindow(w, NULL, NULL, RDW_FRAME | RDW_INVALIDATE); break;
+    case 20: nested = CreateWindow("Creating", "in it", WS_CHILD | WS_VISIBLE | WS_BORDER, 5, 5, 40, 30, w, 0, inst, NULL); break;
     case 16: r = ShowWindow(w, SW_HIDE); break;
     }
     acting = FALSE;
@@ -97,6 +107,7 @@ static void act(HWND w) {
     wsprintf(buf + lstrlen(buf), " = %d", r);
     flush();
     info(w, "after");
+    if (nested) info(nested, "its child after");
     lstrcat(buf, "  then:");
     listening = TRUE;
 }
@@ -157,6 +168,21 @@ static void one(LPCSTR kind, DWORD style) {
             flush();
             if (w) {
                 info(w, "at the end");
+                if (nested) info(nested, "its child at the end");
+                nested = 0;
+                /* What makes a window drawable that is visible by its style. */
+                if (stage == 0 && action == 1) {
+                    SetWindowPos(w, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    info(w, "SetWindowPos without changes");
+                    SetWindowPos(w, 0, 30, 30, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    info(w, "moved");
+                    ShowWindow(w, SW_SHOWNA);
+                    info(w, "ShowWindow SHOWNA");
+                    ShowWindow(w, SW_HIDE);
+                    ShowWindow(w, SW_SHOWNA);
+                    info(w, "hidden and shown");
+                    pump();
+                }
                 SetMenu(w, 0);
                 DestroyWindow(w);
             } else
@@ -184,6 +210,23 @@ int PASCAL WinMain(HINSTANCE i, HINSTANCE prev, LPSTR cmd, int show) {
     done_it = 1;
     parent = CreateWindow("Creating", "parent", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 250, 200, 300, 200, 0, 0, i, NULL);
     pump();
+#ifdef HANG
+    /* The call that Windows 98 SE doesn't get past the window's making with:
+       the log ends there. */
+    put("ShowWindow in WM_NCCREATE");
+    done_it = 0;
+    stage = 0;
+    action = 9;
+    parent = CreateWindow("Creating", "text", WS_OVERLAPPEDWINDOW, 20, 20, 200, 100, 0, 0, i, NULL);
+    lstrcat(buf, " | made |");
+    flush();
+    pump();
+    put("messages read");
+    info(parent, "at the end");
+    DestroyWindow(parent);
+    put("done");
+    return 0;
+#endif
     one("overlapped visible", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
     one("overlapped hidden", WS_OVERLAPPEDWINDOW);
     one("popup visible", WS_POPUP | WS_BORDER | WS_VISIBLE);

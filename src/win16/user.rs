@@ -904,11 +904,13 @@ const P_SCROLL_RANGE: u32 = 12;
 const P_MODULE: u32 = 13;
 // 14 was GetDlgItemInt's, which `then_dlg_int` took over.
 const P_CLASS_MENU: u32 = 15;
+// 16 hid WS_EX_WINDOWEDGE in GetWindowLong's extended style. Windows 98 SE
+// shows it to a program for Windows 3.0 too (fixtures/probe-window-word).
 const P_EX_STYLE: u32 = 16;
 const P_WAIT_MESSAGE: u32 = 17;
 
-/// The extended style USER32 gives captioned windows, which Windows 95
-/// doesn't show programs for Windows 3.1.
+/// The extended style USER32 gives captioned windows, which a 16-bit
+/// CREATESTRUCT leaves out.
 pub(super) const WS_EX_WINDOWEDGE: u32 = 0x0100;
 const GWL_EXSTYLE: u32 = (-20i32) as u32;
 /// The kinds from here on are GDI's (gdi.rs).
@@ -1342,7 +1344,6 @@ fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         GWL_WNDPROC => vec![P_PROC16, KIND_WNDPROC as u32],
         DWL_DLGPROC if is_dialog(cpu, hwnd) => vec![P_PROC16, KIND_DLGPROC as u32],
         GWL_HINSTANCE => vec![P_INSTANCE, hwnd],
-        GWL_EXSTYLE => vec![P_EX_STYLE],
         _ => Vec::new(),
     };
     go_post(cpu, "GetWindowLongA", &[hwnd, index], data)
@@ -1396,11 +1397,22 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             vec![P_INSTANCE, hwnd],
         ),
         i if i as i32 >= 0 => go(cpu, "GetWindowWord", &[hwnd, index]),
-        // The offset of the 16-bit procedure, and the extended style as
-        // GetWindowLong gives it.
-        GWL_WNDPROC | GWL_EXSTYLE => get_window_long(cpu, args),
+        // The offset of the 16-bit procedure.
+        GWL_WNDPROC => get_window_long(cpu, args),
+        // The menu of a window that has one, in place of an ID.
+        GWL_ID if top_menu(cpu, hwnd) != 0 => {
+            Some(super::handles::menu16(top_menu(cpu, hwnd)) as u32)
+        }
         _ => go(cpu, "GetWindowLongA", &[hwnd, index]),
     }
+}
+
+/// The menu bar of `hwnd`, a window that isn't a child, or 0.
+fn top_menu(cpu: &Cpu, hwnd: u32) -> u32 {
+    let window = cpu.bus.win32.user.window(hwnd);
+    window
+        .filter(|w| w.style & WS_CHILD == 0)
+        .map_or(0, |w| w.menu)
 }
 
 /// USER's instance, its DGROUP (`builtin::USER_DGROUP`): the desktop

@@ -166,4 +166,30 @@ both kept: heights 23 and 23, SM_CYMENU 18
     client at 0,0, 420 by 200
   WM_NCPAINT: NCPAINT kept
     client at 0,0, 420 by 200
+more: heights 23 and 23
+  shown: NCCALCSIZE[ measure 100 (8768 by 13) measure 101 (40 by 13) ] NCACTIVATE(1)[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) ]
+    client at 4,42, 392 by 154
+  AppendMenu, WM_NCPAINT: NCPAINT[ measure 113 (9644 by 13) draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 113 (action 1 state 0 at 118,23 82 by 18) ]
+    client at 4,42, 392 by 154
+  WM_NCACTIVATE: NCACTIVATE(0)[ draw 100 (action 1 state 80 at 4,23 52 by 18) draw 101 (action 1 state 80 at 56,23 62 by 18) draw 113 (action 1 state 80 at 118,23 82 by 18) ]
+    client at 4,42, 392 by 154
+  WM_NCPAINT again: NCPAINT[ draw 100 (action 1 state 80 at 4,23 52 by 18) draw 101 (action 1 state 80 at 56,23 62 by 18) draw 113 (action 1 state 80 at 118,23 82 by 18) ]
+    client at 4,42, 392 by 154
+  DrawMenuBar: NCCALCSIZE[ ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 113 (action 1 state 0 at 118,23 82 by 18) ]
+    client at 4,42, 392 by 154
+  the same menu in a narrow window: NCCALCSIZE[ ] NCPAINT[ draw 100 (action 1 state 80 at 4,23 52 by 18) draw 101 (action 1 state 80 at 4,41 62 by 18) draw 113 (action 1 state 80 at 4,59 82 by 18) ]
+    client at 4,78, 122 by 118
+  WM_NCPAINT of the wide one: NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 113 (action 1 state 0 at 118,23 82 by 18) ]
+    client at 4,42, 392 by 154
+  SetWindowPos FRAMECHANGED of the wide one: NCCALCSIZE[ ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 113 (action 1 state 0 at 118,23 82 by 18) ]
+    client at 4,42, 392 by 154
+  WM_NCPAINT of the narrow one: NCPAINT[ draw 100 (action 1 state 80 at 4,23 52 by 18) draw 101 (action 1 state 80 at 4,41 62 by 18) draw 113 (action 1 state 80 at 4,59 82 by 18) ]
+    client at 4,78, 122 by 118
+  the narrow one destroyed: NCCALCSIZE[ ] NCPAINT[ ]
+    client at 4,42, 392 by 154
+  SetMenu with an owner-drawn separator: NCCALCSIZE[ measure 100 (30819 by 13) measure 101 (40 by 13) measure 102 (50 by 13) ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 6 at 56,23 62 by 18) draw 102 (action 1 state 0 at 118,23 72 by 18) ]
+    client at 4,42, 392 by 154
+  SetMenu, the owner resizes the window at each question: NCCALCSIZE[ ] NCPAINT[ ] NCCALCSIZE[ measure 100 (-2186 by 13) (resized: NCCALCSIZE[ measure 100 (17714 by 13) (resized: NCCALCSIZE[ measure 100 (17100 by 13) measure 101 (40 by 13) measure 102 (50 by 13) ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 102 (action 1 state 0 at 118,23 72 by 18) ]) ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 102 (action 1 state 0 at 118,23 72 by 18) ]) ] NCPAINT[ draw 100 (action 1 state 0 at 4,23 52 by 18) draw 101 (action 1 state 0 at 56,23 62 by 18) draw 102 (action 1 state 0 at 118,23 72 by 18) ]
+    client at 4,42, 392 by 154
+    0 of 2 resizes left
 done

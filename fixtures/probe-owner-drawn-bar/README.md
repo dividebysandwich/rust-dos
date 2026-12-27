@@ -36,17 +36,26 @@ The Win32 program's results have `-32` in their names.
 ## What Windows 98 SE does
 
 - DefWindowProc measures the items as it answers WM_NCCALCSIZE, for a
-  hidden window too, and never as it paints.
+  hidden window too. It measures one that AppendMenu added since as it
+  paints the bar for WM_NCPAINT.
 - It measures an item once. SetMenu, DrawMenuBar and ModifyMenu don't make
   it ask again: an item that ModifyMenu gives another ID and data keeps its
   width. An item whose owner answers 0 by 0 isn't asked about again either.
 - GetMenuItemRect measures an item that AppendMenu just added.
 - An item is as wide as the owner asked for, plus 12. The bar's height
   doesn't depend on the items'.
+- A bar in a second window keeps the sizes the first one gave, and each
+  window's bar is laid out for its own width.
+- An owner-drawn separator on a bar is measured and drawn like the other
+  items, greyed and disabled.
 - itemWidth in WM_MEASUREITEM is whatever was in memory; itemHeight is 13.
 
-The branch does the same, apart from a window that keeps WM_NCCALCSIZE for
-itself, which has no room for its bar. There, Windows 98 SE's
-GetMenuItemRect lays the items out at the window's top left corner, and
-rust-dos gives empty rectangles. That window also gets a WM_NCPAINT as it
-is shown and as it is made wider on Windows 98 SE, and none in rust-dos.
+The branch does the same, apart from three things. Windows 98 SE gives the
+state 80h (ODS_INACTIVE) for the items of an inactive window, and rust-dos
+doesn't. When the owner resizes the window as it is asked, Windows 98 SE
+asks for the same item again meanwhile, and rust-dos goes on with the next.
+The third is a window that keeps WM_NCCALCSIZE for itself, which has no room
+for its bar. There, Windows 98 SE's GetMenuItemRect lays the items out at
+the window's top left corner, and rust-dos gives empty rectangles. That
+window also gets a WM_NCPAINT as it is shown and as it is made wider on
+Windows 98 SE, and none in rust-dos.

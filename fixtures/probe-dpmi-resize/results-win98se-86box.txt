@@ -1,18 +1,20 @@
+0400: CF 0, version 005A
+0006 of the selector 3: CF 1 AX 0006
 0501 0 bytes: CF 1 AX 0501 BX:CX 00000000 SI:DI 12345678
 0501 1 bytes: CF 0 AX 0501, address on a page 1, handle is the address 1
 0502 of it: CF 0 AX 0502, SI:DI as given 1
 0501 4096 bytes: CF 0 AX 0501, address on a page 1, handle is the address 1
-; pages kept 0, changed 0, new of 0 0, new not 0 1
-0503 within its page, 4096 to 100: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 1, changed 0, new of 0 0, new not 0 0
-0503 back, 100 to 4096: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 1, changed 0, new of 0 0, new not 0 0
-0503 a page more, 4096 to 4097: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 1, changed 0, new of 0 0, new not 0 1
-0503 to the same size, 4097 to 8192: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 2, changed 0, new of 0 0, new not 0 0
-0503 to 0, 8192 to 0: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:; pages kept 2, changed 0, new of 0 0, new not 0 0
-0503 far too large, 8192 to 2147418112: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:; pages kept 2, changed 0, new of 0 0, new not 0 0
-0503 beyond 4 GB, 8192 to 4294967295: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:; pages kept 2, changed 0, new of 0 0, new not 0 0
-0503 ten times, 8192 to 81920: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 2, changed 0, new of 0 0, new not 0 18
-0503 smaller, 81920 to 20480: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 5, changed 0, new of 0 0, new not 0 0
-0503 larger again, 20480 to 81920: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 5, changed 0, new of 0 0, new not 0 15
+; pages kept 0, changed 0, new of 0 0, new not 0 1, new with the mark of their place 0
+0503 within its page, 4096 to 100: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 1, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 back, 100 to 4096: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 1, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 a page more, 4096 to 4097: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 1, changed 0, new of 0 0, new not 0 1, new with the mark of their place 0
+0503 to the same size, 4097 to 8192: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 2, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 to 0, 8192 to 0: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:; pages kept 2, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 far too large, 8192 to 2147418112: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:; pages kept 2, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 beyond 4 GB, 8192 to 4294967295: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:; pages kept 2, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 ten times, 8192 to 81920: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 2, changed 0, new of 0 0, new not 0 18, new with the mark of their place 0
+0503 smaller, 81920 to 20480: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 5, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
+0503 larger again, 20480 to 81920: CF 0 AX 0503, same address 1, same handle 1, handle is the address 1; pages kept 5, changed 0, new of 0 0, new not 0 15, new with the mark of their place 1
 0502 of it: CF 0 AX 0502, SI:DI as given 1
 0502 again: CF 1 AX 0502, SI:DI as given 1
 0503 of what was freed, 81920 to 8192: CF 1 AX 0503, BX:CX as given 1, SI:DI as given 1, still there:
@@ -20,15 +22,15 @@
 0501 131072 bytes: CF 0 AX 0501, address on a page 1, handle is the address 1
 0501 131072 bytes: CF 0 AX 0501, address on a page 1, handle is the address 1
 three of 128 KB: the second 128 KB after the first, the third 128 KB after the second
-0503 between two others, 131072 to 167936: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 32, changed 0, new of 0 9, new not 0 0
+0503 between two others, 131072 to 167936: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 32, changed 0, new of 0 9, new not 0 0, new with the mark of their place 0
 0502 of the handle before the resize: CF 1 AX 0502, SI:DI as given 1
 0503 with it: CF 1
-; pages kept 32, changed 0, new of 0 0, new not 0 0
+; pages kept 32, changed 0, new of 0 0, new not 0 0, new with the mark of their place 0
 0501 4096 bytes: CF 0 AX 0501, address on a page 1, handle is the address 1
 0502 of the second: CF 0 AX 0502, SI:DI as given 1
 0501 131072 bytes: CF 0 AX 0501, address on a page 1, handle is the address 1
-grown by 64 KB 12 times, moved 12 times; pages kept 32, changed 0, new of 0 184, new not 0 8
-0503 to 6 MB, 917504 to 6291456: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 224, changed 0, new of 0 1312, new not 0 0
+grown by 64 KB 12 times, moved 12 times; pages kept 32, changed 0, new of 0 184, new not 0 8, new with the mark of their place 0
+0503 to 6 MB, 917504 to 6291456: CF 0 AX 0503, same address 0, same handle 0, handle is the address 1; pages kept 224, changed 0, new of 0 1312, new not 0 0, new with the mark of their place 6
 0502 of it: CF 0 AX 0502, SI:DI as given 1
 0502 of no handle: CF 1 AX 0502, SI:DI as given 1
 0502 of 0: CF 1 AX 0502, SI:DI as given 1

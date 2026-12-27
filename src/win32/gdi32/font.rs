@@ -5497,6 +5497,11 @@ pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
     let (data_path, bytes) = font_data(cpu, path, bytes, read_file);
     init(cpu);
     if shown_font(cpu, &data_path) {
+        // Counted, to hold the module until it is taken away again, though
+        // GDI has the fonts already.
+        if data_path.eq_ignore_ascii_case(path) {
+            keep_file(cpu, added_file(path.to_string(), &[]));
+        }
         return 1;
     }
     let file = added_file(path.to_string(), &bytes);
@@ -5508,13 +5513,15 @@ pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
 
 /// RemoveFontResource of a 16-bit program for the file at `path`, a
 /// module's whose handle it gave. A .FOT's module doesn't take its font
-/// away on Windows 98 SE (fixtures/probe-font-module).
+/// away on Windows 98 SE, and the module of one of Windows' own files gives
+/// 0 once it was taken away as often as it was added
+/// (fixtures/probe-font-module): a program can call this until it fails.
 pub fn remove_module_fonts(cpu: &mut Cpu, path: &str) -> bool {
     let mut files = gdi(cpu).font_files.iter();
     if files.any(|f| f.name.eq_ignore_ascii_case(path) && !f.truetype.is_empty()) {
         return false;
     }
-    remove_font_file(cpu, path) || shown_font(cpu, path)
+    remove_font_file(cpu, path)
 }
 
 /// How many times a file was added, and not taken away since.

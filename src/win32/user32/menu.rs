@@ -1785,9 +1785,10 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     if it.bitmap != 0 {
         let (bw, bh) = bitmap_size(cpu, it.bitmap);
         return if bar {
-            // 51 for a bitmap 50 wide (fixtures/probe-menu-bar-rows), which
-            // has none of the system's own.
-            (bw + if is_special_bitmap(it.bitmap) { 4 } else { 1 }, 0, 0)
+            // 51 for a bitmap 50 wide, and SM_CXMENUSIZE for a button of a
+            // maximized MDI child (fixtures/probe-menu-bar-rows).
+            let special = is_special_bitmap(it.bitmap);
+            (if special { metric(54) } else { bw + 1 }, 0, 0)
         } else {
             (bw, 0, (bh + 2).max(line))
         };
@@ -1895,21 +1896,26 @@ fn layout_popup(cpu: &mut Cpu, h: u32) -> (i32, i32) {
             while i < n && items[i].kind & (MF_MENUBREAK | MF_MENUBARBREAK) == 0 {
                 i += 1;
             }
-            // An owner-drawn item takes the width it measured, without
-            // the room the other items have for a check mark and an
-            // arrow; the column is as wide as its widest item.
+            // Owner-drawn items alone take the width they measured, without
+            // the room the other items have for a check mark and an arrow
+            // (fixtures/probe-menu-arrow).
             let drawn = |j: &usize| items[*j].kind & MF_OWNERDRAW != 0;
             let (od, other): (Vec<usize>, Vec<usize>) = (start..i).partition(drawn);
-            let left = other.iter().map(|&j| sizes[j].0).max().unwrap_or(0);
+            let separator = |j: &&usize| items[**j].kind & MF_SEPARATOR != 0;
+            let texts = other.iter().filter(|j| !separator(j));
             let right = other.iter().map(|&j| sizes[j].1).max().unwrap_or(0);
             let gap = if right > 0 { TAB_SPACE + right } else { 0 };
-            let texts = if other.is_empty() {
-                0
+            let owner = od.iter().map(|&j| sizes[j].0).max().unwrap_or(0);
+            // Among other items, a separator too, it counts as a text that
+            // ends a pixel before it does: the texts after a tab and the
+            // arrow come after it.
+            let drawn = (!od.is_empty()).then(|| owner - 1 - text_x());
+            let left = texts.map(|&j| sizes[j].0).chain(drawn).max().unwrap_or(0);
+            let width = if other.is_empty() {
+                owner
             } else {
                 text_x() + left + gap + arrow_space(right > 0)
             };
-            let owner = od.iter().map(|&j| sizes[j].0).max().unwrap_or(0);
-            let width = texts.max(owner);
             let mut y = POPUP_BORDER;
             for j in start..i {
                 rects[j] = Rect::new(x, y, x + width, y + sizes[j].2);
@@ -2050,8 +2056,17 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             } else {
                 r.left + text_x()
             };
-            let y = r.top + (r.height() - bh) / 2;
-            text::draw_bitmap(cpu, hdc, it.bitmap, (x, y), (0, 0));
+            // On a bar it starts a pixel below the top of its row, whatever
+            // its height (Windows 98 SE, fixtures/probe-menu-bar-rows). A
+            // tall one ends with the row.
+            let (y, bh) = if bar {
+                (r.top + 1, bh.min(r.height() - 1))
+            } else {
+                (r.top + (r.height() - bh) / 2, bh)
+            };
+            if bh > 0 {
+                text::draw_bitmap(cpu, hdc, it.bitmap, (x, y), (bw, bh));
+            }
         }
         None => {}
     }
@@ -3751,7 +3766,7 @@ fn unmeasured(it: &Item) -> bool {
 /// DefWindowProcA's WM_NCCALCSIZE, which returns 0: the client area for
 /// the window rectangle at `at`, after the window `hwnd` was asked the size
 /// of each owner-drawn item of its menu bar that wasn't measured yet.
-/// Windows 98 SE asks here, also for a hidden window, and never again
+/// Windows 98 SE asks here, also for a hidden window, and once for each item
 /// (fixtures/probe-owner-drawn-bar). Chessmaster 4000 Turbo paints its
 /// frame itself, so asking only for WM_NCPAINT left its titles without a
 /// width, and a click on one opened another's menu.
@@ -4219,6 +4234,40 @@ mod tests {
         let height = |cpu: &mut Cpu, i| item(user(cpu), (h, i)).unwrap().rect.height();
         assert_eq!(height(&mut cpu, 0), 20);
         assert_eq!(height(&mut cpu, 1), metric(55) / 2);
+    }
+
+    /// The widths of popups with an owner-drawn item among others, as on
+    /// Windows 98 SE (fixtures/probe-menu-arrow): they were 19 pixels too
+    /// narrow, and the item's owner drew over the room for an arrow.
+    #[test]
+    fn an_owner_drawn_item_among_others_widens_the_popup() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let separator: Option<&[u8]> = None;
+        let cases: [(&[Option<&[u8]>], i32, i32); 8] = [
+            (&[], 60, 78),
+            (&[separator], 10, 47),
+            (&[separator], 60, 97),
+            (&[Some(b"Plain")], 30, 71),
+            (&[Some(b"Plain")], 45, 82),
+            (&[Some(b"Plain"), separator], 60, 97),
+            (&[Some(b"Plain\tF1")], 60, 115),
+            (&[Some(b"Plain\tF1"), Some(b"A longer text")], 60, 125),
+        ];
+        for (others, asked, width) in cases {
+            let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+            for text in others {
+                let flags = if text.is_none() { MF_SEPARATOR } else { 0 };
+                let info = info_of(flags, 1, 0, text.map(<[u8]>::to_vec));
+                insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            }
+            let info = info_of(MF_OWNERDRAW, 2, 0, None);
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            let at = (h, others.len());
+            *item_mut(user(&mut cpu), at).unwrap().measured = (asked, 20);
+            let (w, _) = layout_popup(&mut cpu, h);
+            assert_eq!(w, width, "{others:?} and {asked}");
+        }
     }
 
     /// The arrow of an item that opens a submenu is 10 pixels from the

@@ -27,6 +27,10 @@ Studio 2019 Build Tools.
 - An item goes to a new row when fewer than 10 pixels would be left to its
   right. MF_MENUBREAK and MF_MENUBARBREAK start a new row too, and nothing
   is drawn for the second.
+- A bitmap starts one pixel below the top of its row.
+- A maximized MDI child's icon is 20 pixels wide and its three buttons 18
+  each. Only the first of these, the minimize button, has MF_HELP. They go
+  when the child is restored.
 - A row is SM_CYMENU less one pixel high, whatever its items ask for, and
   one line follows the last. The client area starts below that, also in a
   window with no height left for it.
@@ -45,6 +49,8 @@ nothing here.
 
 ## What rust-dos still does differently
 
+- A bitmap that ends the bar makes its row as high as itself and one pixel
+  more. Here it is cut off where the row ends.
 - A title that starts with a backspace is 3 pixels wider than on Windows 98
   SE.
 - The program ran without a taskbar in rust-dos, so its maximized window is

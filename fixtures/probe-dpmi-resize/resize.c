@@ -59,8 +59,10 @@ static void mark(DWORD base, DWORD size, BYTE seed) {
 
 static void look(DWORD base, DWORD size, DWORD kept, BYTE seed) {
     DWORD i;
-    int same = 0, other = 0, zero = 0, full = 0;
-    for (i = 0; i < size; i += 4096)
+    int same = 0, other = 0, zero = 0, full = 0, before = 0;
+    for (i = 0; i < size; i += 4096) {
+        if (seed && i >= kept && *at(base + i) == (BYTE)(seed + i / 4096) && *at(base + i + 4095) == (BYTE)(seed + i / 4096))
+            before++;
         if (i < kept) {
             if (*at(base + i) == (BYTE)(seed + i / 4096) && *at(base + i + 4095) == (BYTE)(seed + i / 4096))
                 same++;
@@ -70,7 +72,8 @@ static void look(DWORD base, DWORD size, DWORD kept, BYTE seed) {
             zero++;
         else
             full++;
-    wsprintf(line + lstrlen(line), "; pages kept %d, changed %d, new of 0 %d, new not 0 %d", same, other, zero, full);
+    }
+    wsprintf(line + lstrlen(line), "; pages kept %d, changed %d, new of 0 %d, new not 0 %d, new with the mark of their place %d", same, other, zero, full, before);
 }
 
 static Reply make(DWORD size) {
@@ -121,6 +124,12 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     _lclose(_lcreat(LOG, 0));
     sel = AllocSelector(HIWORD((LPVOID)line));
 
+    a = call(0x0400, 0, 0);
+    wsprintf(line, "0400: CF %d, version %04X", a.cf, a.ax);
+    put();
+    a = call(0x0006, 0x00030000L, 0);
+    wsprintf(line, "0006 of the selector 3: CF %d AX %04X", a.cf, a.ax);
+    put();
     a = make(0);
     a = make(1);
     if (!a.cf) release("of it", a.sidi);

@@ -157,6 +157,15 @@ int PASCAL WinMain(HINSTANCE i, HINSTANCE prev, LPSTR cmd, int show) {
     truetype("LoadLibrary of COURE.FON", h > HINSTANCE_ERROR, h);
     truetype("add its module", AddFontResource(OF(h)), h);
     truetype("remove it", RemoveFontResource(OF(h)), h);
+    truetype("add its module", AddFontResource(OF(h)), h);
+    truetype("add it again", AddFontResource(OF(h)), h);
+    truetype("remove it", RemoveFontResource(OF(h)), h);
+    truetype("remove it", RemoveFontResource(OF(h)), h);
+    truetype("remove it", RemoveFontResource(OF(h)), h);
+    truetype("remove it", RemoveFontResource(OF(h)), h);
+    truetype("remove it", RemoveFontResource(OF(h)), h);
+    truetype("add its module", AddFontResource(OF(h)), h);
+    truetype("add the file", AddFontResource("COURE.FON"), h);
     if (h > HINSTANCE_ERROR) FreeLibrary(h);
     m = GetModuleHandle("USER");
     call("USER", TRUE, OF(m), 0);

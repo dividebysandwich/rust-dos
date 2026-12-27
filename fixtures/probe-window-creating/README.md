@@ -17,7 +17,9 @@ writes to `C:\PRB\CREATING.TXT`. `build.sh` builds it with Open Watcom 2.0
 beta (the build of 2026-10-01).
 
 It leaves out ShowWindow and SWP_SHOWWINDOW in WM_NCCREATE: Windows 98 SE
-hangs there, since the window gets into its parent's list twice.
+hangs after them. `hang.exe`, the same source built with `HANG` defined,
+does only that. Its log, `results-win98se-86box-hang.txt`, ends once the
+window is made: the system no longer answered, and the run was stopped.
 
 ## Where it ran
 
@@ -30,8 +32,11 @@ hangs there, since the window gets into its parent's list twice.
 
 - In WM_NCCREATE the window isn't in its parent's list yet and nothing of
   it is visible: its clip region is empty. (A child window is the
-  exception: made visible, then changed with SetMenu or SetWindowPos, it has
-  its clip region and gets WM_ERASEBKGND.)
+  exception: made visible, then changed with SetWindowPos or
+  SetScrollRange, it has its clip region and gets WM_ERASEBKGND.)
+- A window that SetWindowLong made visible there keeps the empty clip region
+  once it is made, until it is moved, sized or shown. So does a child it
+  makes meanwhile. In rust-dos they are drawn from then on.
 - SetMenu and SetWindowPos send it WM_WINDOWPOSCHANGING, WM_NCCALCSIZE and
   WM_WINDOWPOSCHANGED, with WM_SIZE and WM_MOVE, but no WM_NCPAINT and no
   WM_ERASEBKGND.
