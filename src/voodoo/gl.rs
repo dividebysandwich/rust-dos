@@ -2075,7 +2075,7 @@ impl VoodooGl {
                 gl.bind_texture(read_target, Some(read));
             }
             let vertices = if self.scale > 1 || self.samples > 1 {
-                fill_first_pixels(&draw.vertices, s)
+                fill_outer_pixels(&draw.vertices, s)
             } else {
                 Cow::Borrowed(&draw.vertices[..])
             };
@@ -2940,108 +2940,196 @@ unsafe fn pick(
 }
 
 /// The triangles `vertices` of a draw with `state`, with what a renderer
-/// that draws a pixel at several points needs for the first pixels the clip
-/// rectangle lets through.
+/// that draws a pixel at several points needs for the outermost pixels the
+/// clip rectangle lets through.
 ///
 /// Direct3D has its pixels' centres at whole coordinates, the card half a
 /// pixel further on, so a Direct3D shape from 0 on starts at the centre of
 /// the card's first pixel. The card cuts coordinates off to sixteenths of a
 /// pixel, so where the game's 0 came out a little less, the shape starts a
-/// sixteenth before the centre. The card draws that pixel whole, as its
-/// centre is in the shape. At more than the card's size, or with samples,
-/// the points before the shape aren't in it, and showed what was there
-/// before as a line along the picture's left and top edges.
+/// sixteenth before the centre. A Glide game can end its shapes a little
+/// before the screen does, as Team Apache does at 799.75 of 800. The card
+/// draws such a pixel whole, as its centre is in the shape. At more than the
+/// card's size, or with samples, the points outside the shape aren't in it,
+/// and showed what was there before as a line along the picture's edge.
 ///
-/// So each triangle with an edge on those centres, or between them and the
-/// clip rectangle's edge, is followed by a strip from there to the
-/// rectangle's edge, with the values at the centres, which are the ones
-/// the card draws the pixels with. Strips meet where their triangles do,
-/// so shapes that meet have no gap. A triangle that comes from outside the
-/// clip rectangle and ends there, with an edge along the rectangle's, is
-/// left out: the card draws none of it, and the strip of the shape it
-/// meets would blend with it. The other triangles stay as they are.
-///
-/// With the Y origin at the bottom (fbzMode bit 17) the card leaves out a
-/// pixel whose centre is on a shape's upper edge, so there an upper edge
-/// has to be before the centre.
-fn fill_first_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
-    let [left, _, top, _] = state.clip.unwrap_or_default();
-    let border = [left as f32, top as f32];
-    let centre = border.map(|b| b + 0.5);
-    let flipped = state.fbz_mode & (1 << 17) != 0;
-    // The furthest a shape can start for the card to draw the pixel.
-    let last = [centre[0], centre[1] - if flipped { 0.0625 } else { 0.0 }];
-    let near = |v: &Vertex, axis: usize| (v.pos[axis] > border[axis]) & (v.pos[axis] <= last[axis]);
+/// So each triangle with an edge between such a pixel's centre and the clip
+/// rectangle's edge is followed by a strip from there to the rectangle's
+/// edge, with the values at the centres, which are the ones the card draws
+/// the pixels with. Only the triangle on the inner side of the edge gets
+/// one. Strips meet where their triangles do, so shapes that meet have no
+/// gap. A triangle that comes from outside the clip rectangle and ends there
+/// with an edge is left out: the card draws none of it, and the strip of the
+/// shape it meets would blend with it. The other triangles stay as they are.
+fn fill_outer_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
+    let sides = Side::all(state);
     // Few draws have a vertex there. A look at each vertex, without a
     // branch, settles the others.
-    if !vertices
-        .iter()
-        .fold(false, |any, v| any | near(v, 0) | near(v, 1))
-    {
+    if !vertices.iter().fold(false, |any, v| {
+        sides.iter().fold(any, |any, side| any | side.near(v))
+    }) {
         return Cow::Borrowed(vertices);
     }
-    // A triangle's edge there, by its ends: on the first column (`axis` 0)
-    // or the first row (1).
-    let edge = |t: &'a [Vertex; 3], axis: usize| {
-        (0..3).find_map(|i| {
-            let (a, b) = (&t[i], &t[(i + 1) % 3]);
-            (near(a, axis) && near(b, axis)).then_some([a, b])
-        })
+    // A triangle's edges at a side, each by its ends and the corner across.
+    let edges_at = |t: &'a [Vertex; 3], side: &Side| {
+        let edges = [[0, 1, 2], [1, 2, 0], [2, 0, 1]].map(|corners| corners.map(|i| &t[i]));
+        let (side, mut edges) = (*side, edges.into_iter());
+        std::iter::from_fn(move || edges.find(|[a, b, _]| side.near(a) && side.near(b)))
     };
     let triangles = vertices.as_chunks::<3>().0;
     if !triangles
         .iter()
-        .any(|t| edge(t, 0).is_some() || edge(t, 1).is_some())
+        .any(|t| sides.iter().any(|side| edges_at(t, side).next().is_some()))
     {
         return Cow::Borrowed(vertices);
     }
     let to = |v: Vertex, pos: [f32; 2]| Vertex { pos, ..v };
     let mut out = Vec::with_capacity(vertices.len() + 18);
     for t in triangles {
-        let edges = [edge(t, 0), edge(t, 1)];
-        if (0..2).any(|axis| t.iter().all(|v| v.pos[axis] <= last[axis])) {
-            // The card draws none of it. One with only a corner there
-            // stays: it is part of a mesh that goes on past the clip
-            // rectangle, which has no strip to fill the hole it would leave.
-            let along = |axis: usize| edges[axis].is_some_and(|[a, b]| a.pos[axis] == b.pos[axis]);
-            if !along(0) && !along(1) {
-                out.extend_from_slice(t);
-            }
+        // The card draws none of a triangle that doesn't come further in. One
+        // with only a corner there stays: it is part of a mesh that goes on
+        // past the clip rectangle, which has no strip to fill the hole it
+        // would leave.
+        if sides
+            .iter()
+            .any(|side| t.iter().all(|v| side.before(v)) && edges_at(t, side).next().is_some())
+        {
             continue;
         }
         out.extend_from_slice(t);
-        for (axis, ends) in edges.into_iter().enumerate() {
+        // Without an area it has no values between its corners.
+        if area(t) == 0.0 {
+            continue;
+        }
+        let edges = sides.each_ref().map(|side| {
+            let mut edges = edges_at(t, side);
+            let inner = edges.find(|[a, b, across]| side.faces([a, b], across));
+            inner.map(|[a, b, _]| [a, b])
+        });
+        for (side, ends) in sides.iter().zip(&edges) {
             let Some(ends) = ends else { continue };
             let [(a, outer_a), (b, outer_b)] = ends.map(|v| {
                 let mut pos = v.pos;
-                pos[axis] = centre[axis];
+                pos[side.axis] = side.centre;
                 let values = values_at(t, v, pos);
-                pos[axis] = border[axis];
+                pos[side.axis] = side.border;
                 (to(values, v.pos), to(values, pos))
             });
             out.extend([a, b, outer_a, outer_a, b, outer_b]);
         }
-        // The first pixel of all, before both of its centre lines: past the
-        // upper end of the column's edge.
-        if let Some([a, b]) = edges[0] {
-            let v = if a.pos[1] < b.pos[1] { a } else { b };
-            if near(v, 1) {
-                let values = values_at(t, v, centre);
-                let ([left, top], [x, y]) = (border, v.pos);
-                let corners = [[left, top], [x, top], [left, y], [x, y]];
-                let [a, b, c, d] = corners.map(|pos| to(values, pos));
-                out.extend([a, b, c, c, b, d]);
+        // The corner pixels, outside both of their centre lines: past the
+        // ends of a column's edge.
+        for (column, ends) in sides[..2].iter().zip(&edges) {
+            let Some([a, b]) = ends else { continue };
+            for row in &sides[2..] {
+                let v = if row.inside(a) < row.inside(b) { a } else { b };
+                if row.near(v) {
+                    let values = values_at(t, v, [column.centre, row.centre]);
+                    let ([left, top], [x, y]) = ([column.border, row.border], v.pos);
+                    let corners = [[left, top], [x, top], [left, y], [x, y]];
+                    let [a, b, c, d] = corners.map(|pos| to(values, pos));
+                    out.extend([a, b, c, c, b, d]);
+                }
             }
         }
     }
     Cow::Owned(out)
 }
 
+/// One side of the clip rectangle, for `fill_outer_pixels`.
+#[derive(Clone, Copy)]
+struct Side {
+    /// 0 for the left and right sides, 1 for the top and bottom ones.
+    axis: usize,
+    /// 1 where coordinates grow into the rectangle, -1 where they grow out
+    /// of it.
+    inward: f32,
+    /// The side's coordinate.
+    border: f32,
+    /// The centre of the pixels along the side.
+    centre: f32,
+    /// The furthest inside that a shape can end for the card to draw those
+    /// pixels.
+    reach: f32,
+}
+
+impl Side {
+    /// The left, right, top and bottom sides of `state`'s clip rectangle.
+    /// Without one, no vertex is near the right and the bottom.
+    ///
+    /// The card draws a pixel whose centre is on a shape's left or upper
+    /// edge and leaves out one on its right or lower edge. With the Y origin
+    /// at the bottom (fbzMode bit 17), it is the upper edge that leaves the
+    /// pixel out and the lower one that draws it.
+    fn all(state: &DrawState) -> [Side; 4] {
+        let [left, right, top, bottom] = match state.clip {
+            Some(clip) => clip.map(|c| c as f32),
+            None => [0.0, f32::INFINITY, 0.0, f32::INFINITY],
+        };
+        let flipped = state.fbz_mode & (1 << 17) != 0;
+        let side = |axis, inward: f32, border: f32, on_edge| Side {
+            axis,
+            inward,
+            border,
+            centre: border + inward * 0.5,
+            reach: if on_edge { 0.5 } else { 0.4375 },
+        };
+        [
+            side(0, 1.0, left, true),
+            side(0, -1.0, right, false),
+            side(1, 1.0, top, !flipped),
+            side(1, -1.0, bottom, flipped),
+        ]
+    }
+
+    /// How far inside the rectangle `v` is.
+    fn inside(&self, v: &Vertex) -> f32 {
+        (v.pos[self.axis] - self.border) * self.inward
+    }
+
+    /// No further in than a shape that ends there may be for the card to
+    /// draw the side's pixels, or outside.
+    fn before(&self, v: &Vertex) -> bool {
+        self.inside(v) <= self.reach
+    }
+
+    /// Whether the triangle on the edge `a` to `b` with its other corner
+    /// `across` lies on the edge's inner side.
+    fn faces(&self, [a, b]: [&Vertex; 2], across: &Vertex) -> bool {
+        // Along the side, how far the edge goes, and where it is level with
+        // the corner across.
+        let along = 1 - self.axis;
+        let [from, to, at] = [a, b, across].map(|v| f64::from(v.pos[along]));
+        let [a, b, across] = [a, b, across].map(|v| f64::from(self.inside(v)));
+        from != to && across > a + (b - a) * (at - from) / (to - from)
+    }
+
+    /// `before`, and inside.
+    fn near(&self, v: &Vertex) -> bool {
+        let inside = self.inside(v);
+        (inside > 0.0) & (inside <= self.reach)
+    }
+}
+
+/// From `o` to `p`.
+fn from(o: [f32; 2], p: [f32; 2]) -> [f64; 2] {
+    [p[0] - o[0], p[1] - o[1]].map(f64::from)
+}
+
+fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+/// Twice a triangle's area, with the sign of its winding.
+fn area([a, b, c]: &[Vertex; 3]) -> f64 {
+    cross(from(a.pos, b.pos), from(a.pos, c.pos))
+}
+
 /// Vertex `v` of the triangle `t`, moved to `pos` with the values the
 /// triangle has there, inside it or not: they are linear across the screen.
+/// For a thin triangle, less than a pixel away can be far out of its own
+/// values, and then it gets some between them.
 fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
-    let from = |o: [f32; 2], p: [f32; 2]| [p[0] - o[0], p[1] - o[1]].map(f64::from);
-    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
     let [a, b, c] = t;
     let (ab, ac, moved) = (from(a.pos, b.pos), from(a.pos, c.pos), from(v.pos, pos));
     let area = cross(ab, ac);
@@ -3051,7 +3139,20 @@ fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
         return Vertex { pos, ..*v };
     }
     let (to_b, to_c) = (cross(moved, ac) / area, cross(ab, moved) / area);
+    // How much of each corner the place has, 1 together.
+    let own = t.each_ref().map(|corner| f64::from(corner.pos == v.pos));
+    let parts = [own[0] - to_b - to_c, own[1] + to_b, own[2] + to_c];
+    let far = parts.iter().any(|part| !(-1.0..=2.0).contains(part));
+    let within = parts.map(|part| part.clamp(0.0, 1.0));
+    let all: f64 = within.iter().sum();
     let at = |value: &dyn Fn(&Vertex) -> f32| {
+        if far {
+            let values = t
+                .iter()
+                .zip(within)
+                .map(|(corner, part)| f64::from(value(corner)) * part);
+            return (values.sum::<f64>() / all) as f32;
+        }
         let [v, a, b, c] = [v, a, b, c].map(|p| f64::from(value(p)));
         (v + (b - a) * to_b + (c - a) * to_c) as f32
     };
@@ -5031,11 +5132,12 @@ pub(crate) mod tests {
         w(bus, 0x080, 0);
     }
 
-    /// Direct3D's shape of the whole screen: from `start` sixteenths into
-    /// the first pixel (8, its middle, or a little less) to the middle of
+    /// A shape of the whole screen, from `start` sixteenths past its first
+    /// corner to `end` sixteenths past its last one. Direct3D's goes from 8,
+    /// the middle of the first pixel, or a little less, to 8, the middle of
     /// the one after the last.
-    fn whole_screen(bus: &mut crate::bus::Bus, start: i32) {
-        let (x0, y0, x1, y1) = (start, start, 640 * 16 + 8, 480 * 16 + 8);
+    fn whole_screen(bus: &mut crate::bus::Bus, start: i32, end: i32) {
+        let (x0, y0, x1, y1) = (start, start, 640 * 16 + end, 480 * 16 + end);
         fine_triangle(bus, [(x0, y0), (x1, y0), (x0, y1)]);
         fine_triangle(bus, [(x1, y0), (x1, y1), (x0, y1)]);
     }
@@ -5047,7 +5149,7 @@ pub(crate) mod tests {
     /// the card draws nothing, is left out.
     #[test]
     fn strips_fill_the_first_pixels_before_their_centres() {
-        use super::fill_first_pixels;
+        use super::fill_outer_pixels;
         use crate::voodoo::mirror::Vertex;
         let vertex = |x: f32, y: f32| Vertex {
             pos: [x, y],
@@ -5063,7 +5165,7 @@ pub(crate) mod tests {
             };
             vertices.as_chunks::<3>().0.iter().map(one).sum()
         };
-        let mut state = first_pixel_state(None);
+        let mut state = outer_pixel_state(None);
         for clip in [None, Some([100, 640, 50, 480])] {
             state.clip = clip;
             let (l, t) = clip.map_or((0.0, 0.0), |[l, _, t, _]| (l as f32, t as f32));
@@ -5074,7 +5176,7 @@ pub(crate) mod tests {
                 [v(0.5, 0.5), v(20.5, 10.5), v(0.5, 10.5)],
             ]
             .concat();
-            let filled = fill_first_pixels(&square, &state);
+            let filled = fill_outer_pixels(&square, &state);
             assert_eq!(filled[..3], square[..3]);
             assert_eq!(area(&filled), 2.0 * 20.5 * 10.5, "{clip:?}");
             assert!(filled.iter().all(|v| v.pos[0] >= l && v.pos[1] >= t));
@@ -5089,7 +5191,7 @@ pub(crate) mod tests {
             // is as wide as the edge is far in, 7 and 8 sixteenths, over 8
             // rows, and has the centres' values all the same.
             let uneven = [v(0.4375, 1.0), v(0.5, 9.0), v(20.5, 9.0)];
-            let filled = fill_first_pixels(&uneven, &state);
+            let filled = fill_outer_pixels(&uneven, &state);
             assert_eq!(filled[..3], uneven);
             assert_eq!(area(&filled), area(&uneven) + 7.5, "{clip:?}");
             for v in &filled[3..] {
@@ -5102,14 +5204,14 @@ pub(crate) mod tests {
                 [v(0.5, 5.0), v(-3.0, 1.0), v(-3.0, 9.0)],
                 [v(0.0, 1.0), v(0.0, 9.0), v(20.5, 9.0)],
             ] {
-                assert_eq!(fill_first_pixels(&other, &state)[..], other, "{clip:?}");
+                assert_eq!(fill_outer_pixels(&other, &state)[..], other, "{clip:?}");
             }
             // A shape from outside that ends there.
             for before in [
                 [v(0.5, 1.0), v(0.5, 9.0), v(-3.0, 9.0)],
                 [v(9.0, 0.5), v(1.0, 0.5), v(9.0, -3.0)],
             ] {
-                assert!(fill_first_pixels(&before, &state).is_empty(), "{clip:?}");
+                assert!(fill_outer_pixels(&before, &state).is_empty(), "{clip:?}");
             }
         }
         // With the Y origin at the bottom the row isn't the card's, unless
@@ -5117,12 +5219,114 @@ pub(crate) mod tests {
         state.clip = None;
         state.fbz_mode |= 1 << 17;
         let row = |y: f32| [vertex(0.5, y), vertex(20.5, y), vertex(9.0, 10.5)];
-        assert_eq!(fill_first_pixels(&row(0.5), &state)[..], row(0.5));
-        assert_eq!(fill_first_pixels(&row(0.4375), &state).len(), 9);
+        assert_eq!(fill_outer_pixels(&row(0.5), &state)[..], row(0.5));
+        assert_eq!(fill_outer_pixels(&row(0.4375), &state).len(), 9);
+    }
+
+    /// The same on the right and the bottom, where the edge is past the
+    /// centres: a strip goes on to the clip rectangle's edge, and one to
+    /// the corner. An edge on the centres gets none, as the card doesn't
+    /// draw those pixels, and nor does one of a shape that starts there.
+    #[test]
+    fn strips_fill_the_last_pixels_past_their_centres() {
+        use super::fill_outer_pixels;
+        use crate::voodoo::mirror::Vertex;
+        let v = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        let mut state = outer_pixel_state(None);
+        let square = [
+            [v(0.0, 0.0), v(639.75, 0.0), v(639.75, 479.75)],
+            [v(0.0, 0.0), v(639.75, 479.75), v(0.0, 479.75)],
+        ]
+        .concat();
+        // Without a clip rectangle, no side is known there.
+        assert_eq!(fill_outer_pixels(&square, &state)[..], square);
+        state.clip = Some([0, 640, 0, 480]);
+        let filled = fill_outer_pixels(&square, &state);
+        // The square, two strips and the corner, two triangles each.
+        assert_eq!(filled.len(), 4 * 6);
+        let covers = |x: f32, y: f32| {
+            let inside = |[a, b, c]: &[Vertex; 3]| {
+                let side = |a: &Vertex, b: &Vertex| {
+                    (b.pos[0] - a.pos[0]) * (y - a.pos[1]) - (b.pos[1] - a.pos[1]) * (x - a.pos[0])
+                };
+                let sides = [side(a, b), side(b, c), side(c, a)];
+                sides.iter().all(|s| *s > 0.0) || sides.iter().all(|s| *s < 0.0)
+            };
+            filled
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|t| inside(t))
+                .count()
+        };
+        for (x, y) in [(639.875, 100.0), (100.0, 479.875), (639.9, 479.8)] {
+            assert_eq!(covers(x, y), 1, "{x}, {y}");
+        }
+        for v in &filled[6..] {
+            assert!(v.pos[0] <= 640.0 && v.pos[1] <= 480.0, "{v:?}");
+            if v.pos[0] == 640.0 {
+                assert_eq!(v.color[0], 639.5 * 2.0, "{v:?}");
+            }
+            if v.pos[1] == 480.0 {
+                assert_eq!(v.color[1], 479.5 * 3.0, "{v:?}");
+            }
+        }
+        for other in [
+            [v(9.0, 1.0), v(639.5, 1.0), v(639.5, 9.0)],
+            [v(9.0, 1.0), v(639.75, 1.0), v(9.0, 9.0)],
+            [v(9.0, 1.0), v(640.0, 1.0), v(640.0, 9.0)],
+        ] {
+            assert_eq!(fill_outer_pixels(&other, &state)[..], other);
+        }
+        // The part of a shape past the right edge, which meets the square,
+        // also where the edge is slanted.
+        for past in [
+            [v(639.75, 1.0), v(700.0, 1.0), v(639.75, 9.0)],
+            [v(639.6875, 1.0), v(700.0, 5.0), v(639.75, 9.0)],
+        ] {
+            assert!(fill_outer_pixels(&past, &state).is_empty());
+        }
+        // Past the right edge, with an edge at the top alone: it stays.
+        let corner = [v(639.75, 0.5), v(700.0, 0.5), v(700.0, 60.0)];
+        assert_eq!(fill_outer_pixels(&corner, &state)[..3], corner);
+        // Two that share a slanted edge and both come from inside: the one
+        // on its inner side has the strip.
+        let (a, b) = (v(639.625, 100.0), v(639.875, 101.0));
+        assert_eq!(fill_outer_pixels(&[a, b, v(620.0, 150.0)], &state).len(), 9);
+        assert_eq!(fill_outer_pixels(&[a, b, v(639.5, 90.0)], &state).len(), 3);
+        // No strip and no corner without an area, and none of a thin
+        // triangle's values far past its corners' own.
+        let last = v(639.75, 479.75);
+        assert_eq!(
+            fill_outer_pixels(&[v(100.0, 50.0), last, last], &state).len(),
+            3
+        );
+        let red = |x, y, red| Vertex {
+            color: [red, 0.0, 0.0, 255.0],
+            ..v(x, y)
+        };
+        let thin = [
+            red(639.75, 100.0, 100.0),
+            red(639.75, 100.5, 120.0),
+            red(639.0, 0.0, 200.0),
+        ];
+        let filled = fill_outer_pixels(&thin, &state);
+        assert_eq!(filled.len(), 9);
+        assert!(filled.iter().all(|v| (100.0..=200.0).contains(&v.color[0])));
+        // With the Y origin at the bottom, the card draws the last row of a
+        // shape that ends on its centres.
+        let row = [v(1.0, 470.0), v(20.0, 479.5), v(1.0, 479.5)];
+        assert_eq!(fill_outer_pixels(&row, &state)[..], row);
+        state.fbz_mode |= 1 << 17;
+        assert_eq!(fill_outer_pixels(&row, &state).len(), 9);
     }
 
     /// The state of a draw without textures, blending or depth.
-    fn first_pixel_state(
+    fn outer_pixel_state(
         unit: Option<crate::voodoo::mirror::TexUnit>,
     ) -> crate::voodoo::mirror::DrawState {
         crate::voodoo::mirror::DrawState {
@@ -5150,18 +5354,23 @@ pub(crate) mod tests {
 
     /// A Direct3D shape of the whole screen has no line at its edges at any
     /// scale, also where it starts a little before 0: its pixels are the
-    /// card's.
+    /// card's. So are those of a Glide shape that ends a little before the
+    /// screen does.
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
-    fn a_direct3d_shape_fills_the_first_row_and_column() {
-        let t = test_context("First pixels");
+    fn a_shape_of_the_whole_screen_fills_the_outer_rows_and_columns() {
+        let t = test_context("Outer pixels");
         let settings = [(1, 1), (2, 1), (3, 1), (4, 1), (1, 4), (2, 4)];
-        for ((scale, samples), start) in settings.into_iter().flat_map(|s| [(s, 8), (s, 7)]) {
+        let shapes = [(8, 8), (7, 8), (0, -4), (0, -7)];
+        for ((scale, samples), (start, end)) in settings
+            .into_iter()
+            .flat_map(|s| shapes.map(|shape| (s, shape)))
+        {
             let (software, opengl) = both_pictures_with(
                 &t.gl,
                 |bus| {
-                    draw_scene(bus, 1 << 8, false);
-                    whole_screen(bus, start);
+                    draw_scene(bus, 1 << 8 | 1, false);
+                    whole_screen(bus, start, end);
                 },
                 true,
                 scale,
@@ -5171,7 +5380,7 @@ pub(crate) mod tests {
             assert_eq!(
                 differences(&software, &opengl, scale as usize),
                 (0, vec![]),
-                "{scale}x, {samples} samples, from {start} sixteenths"
+                "{scale}x, {samples} samples, from {start} to {end} sixteenths"
             );
         }
     }
@@ -5218,7 +5427,7 @@ pub(crate) mod tests {
             detailbias: 0,
             detailscale: 0,
         };
-        let state = first_pixel_state(Some(unit));
+        let state = outer_pixel_state(Some(unit));
         // The card's pixel centres have the texels' first corners.
         let shape = |start: f32| {
             [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)]
