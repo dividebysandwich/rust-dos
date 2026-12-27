@@ -1,0 +1,84 @@
+# Scrolling a window that something covers
+
+What do ScrollWindow, ScrollWindowEx and ScrollDC copy, and what do they
+leave to paint, when the window isn't all on the screen or part of it
+still waits to be painted? The map of Battleground: Ardennes (1995) kept
+copies of its floating toolbar as it scrolled on rust-dos, and so did the
+scenes of Das Geheimnis der Ringe (#4196): the popup over the window was
+copied with the window's picture.
+
+## The program
+
+`scrcover.c` builds as a Win32 and as a Win16 program. It scrolls a window
+of 160 by 120 pixels that has a pattern, in 13 situations: under nothing,
+under a popup (in its middle, over its left edge, over all of it), under a
+sibling with and without WS_CLIPSIBLINGS, over a child of its own with and
+without WS_CLIPCHILDREN, with a child that is half under a popup, partly
+off the screen, partly outside its parent, and, in the Win32 program only,
+with a window region of its own or of its parent. For each it makes 15
+calls and some of them in other directions, 273 cases in all (231 in the
+Win16 program). A case's lines give the call's answer, the update region's
+kind and box, the child's place, update region and messages, and a map of
+cells of 10 by 10 pixels: what each shows, whether it is in the update
+region, and whether it is in the region the call gave. It logs to
+`C:\PRB\SCRCOV32.TXT` or `SCRCOV16.TXT`.
+
+`build.sh` builds the Win16 program with Open Watcom, `build32.cmd` the
+Win32 one with the Visual Studio 2019 Build Tools. `mark.py IN OUT MAJOR
+MINOR` marks a program for another version of Windows, since one rule
+depends on it.
+
+## Where it ran
+
+- **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
+  `tools/guest_probe.py`, with 256 colours:
+  `results-win98se-86box-32.txt` (the Win32 program, marked for 4.0), and
+  `-16-310.txt` and `-16-300.txt` (the Win16 one marked for 3.10 and for
+  3.0). The logs of the Win16 program marked for 4.0 and of the Win32 one
+  marked for 3.10 say the same as those for 3.10 and 4.0, except for what
+  shows behind the window (below).
+- **rust-dos** with the fix: `results-rust-dos-branch-32.txt`,
+  `-16-310.txt` and `-16-300.txt`.
+
+## What Windows 98 SE does
+
+- A pixel is copied only if the window shows it before, at the place it
+  comes from, and after, at the place it goes to. One that comes from
+  under a popup, a sibling or a child that is cut out, from off the screen
+  or from outside the parent or the region isn't: its new place keeps what
+  it showed.
+- What is uncovered is all that the window shows of the scrolled rectangle
+  and of the place it goes to, less what was copied. ScrollWindow and
+  SW_INVALIDATE add that to the update region, and ScrollWindowEx and
+  ScrollDC give it. For a window with its left 40 pixels off the screen
+  that scrolls right by 20, it is 40 to 60 and not 0 to 20.
+- ScrollWindow and ScrollWindowEx don't copy what is in the update region,
+  or to there, and what is to paint after is the old update region with
+  the uncovered part. ScrollDC copies it and leaves the update region as
+  it is.
+- ScrollWindow of a program marked for a Windows before 3.10 copies it
+  too. What was to paint in the rectangle is to paint at its new place as
+  well, past the clip rectangle. ScrollWindowEx of such a program does as
+  the others.
+- With ScrollWindow of the whole client area, or SW_SCROLLCHILDREN, the
+  children move with their pictures, also under WS_CLIPCHILDREN. Neither
+  they nor the window have anything to paint for it, except where the
+  picture wasn't copied. A child gets WM_MOVE and no
+  WM_WINDOWPOSCHANGING or WM_WINDOWPOSCHANGED. With a rectangle, the
+  children it touches move and get no message.
+- Without that, a child stays. Under WS_CLIPCHILDREN it is cut out as a
+  sibling is, otherwise its picture scrolls with the rest.
+
+## rust-dos
+
+It copied the window's whole rectangle on the screen, with what covered
+it. Its children moved by SetWindowPos, and were to paint again with the
+window behind them. With the fix the logs differ from Windows 98's in
+these places:
+
+- The pixels outside a region or outside the parent aren't the window's,
+  and show the desktop behind it: the maps' first column has other letters
+  there. On Windows 98 they differ from run to run too.
+- In the program for 3.0 with a child under WS_CLIPCHILDREN, ScrollWindow
+  with a part to paint leaves 20 pixels less of the child to paint on
+  Windows 98 (two cases). The window's own update region is the same.
