@@ -8,7 +8,9 @@
 //! typed. A game takes any number of reports; one from a game profile
 //! replaces the one the profile sent on that game before (its `uuid=`).
 //! Reporting, the game's year, publisher and the player's notes go too,
-//! from the profile of the game playing, and are kept in it.
+//! from the profile of the game playing, and are kept in it. So does the
+//! gamepad mapping that the player made for the game, whose row says
+//! whether it is sent and shows its lines.
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
@@ -54,6 +56,10 @@ pub(super) enum Line {
     Search,
     Rating,
     About(AboutField),
+    /// Reporting: whether the profile's gamepad mapping goes too, and,
+    /// opened, its lines.
+    Pad,
+    PadLine(usize),
     Heading(&'static str),
     Game(usize),
     /// Reporting: a new game, by the name typed.
@@ -65,7 +71,13 @@ impl Line {
     fn selectable(&self) -> bool {
         matches!(
             self,
-            Line::Search | Line::Rating | Line::About(_) | Line::Game(_) | Line::NewGame
+            Line::Search
+                | Line::Rating
+                | Line::About(_)
+                | Line::Pad
+                | Line::PadLine(_)
+                | Line::Game(_)
+                | Line::NewGame
         )
     }
 }
@@ -80,6 +92,9 @@ pub struct AlmanacView {
     year: TextField,
     publisher: TextField,
     notes: TextField,
+    /// The gamepad mapping's row: it is sent, and its lines show.
+    send_pad: bool,
+    pad_open: bool,
     candidates: Vec<Candidate>,
     asking: Option<Receiver<Answer>>,
     /// What the last question or report came to, and whether it failed.
@@ -100,6 +115,8 @@ impl ConfigUi {
             .and_then(|p| p.about.clone())
             .unwrap_or_default();
         let year = about.year.map_or(String::new(), |y| y.to_string());
+        let pad = program.as_ref().and_then(|p| p.pad.as_ref());
+        let send_pad = pad.is_some_and(|pad| pad.lines.is_ok() && !pad.imported);
         let mut view = AlmanacView {
             report,
             program,
@@ -108,6 +125,8 @@ impl ConfigUi {
             year: TextField::new(&year),
             publisher: TextField::new(about.publisher.as_deref().unwrap_or("")),
             notes: TextField::new(about.notes.as_deref().unwrap_or("")),
+            send_pad,
+            pad_open: false,
             candidates: Vec::new(),
             asking: None,
             note: None,
@@ -123,6 +142,11 @@ impl ConfigUi {
         if view.report {
             lines.push(Line::Rating);
             lines.extend(AboutField::ALL.map(Line::About));
+            if let Some(pad) = view.pad() {
+                lines.push(Line::Pad);
+                let shown = pad.lines.as_ref().map_or(0, Vec::len);
+                lines.extend((0..shown).filter(|_| view.pad_open).map(Line::PadLine));
+            }
         }
         if view.asking.is_some() && view.candidates.is_empty() {
             lines.push(Line::Note(format!("Asking {}...", almanac::SITE)));
@@ -280,6 +304,11 @@ impl ConfigUi {
                 view.rating =
                     Rating::ALL[(at + step).rem_euclid(Rating::ALL.len() as isize) as usize];
             }
+            UiKey::Left | UiKey::Right if line == Line::Pad => {
+                view.send_pad = !view.send_pad && view.pad().is_some_and(|pad| pad.lines.is_ok());
+            }
+            UiKey::Enter if line == Line::Pad => view.pad_open = !view.pad_open,
+            UiKey::Enter if matches!(line, Line::PadLine(_)) => {}
             UiKey::Enter if matches!(line, Line::About(_)) => {
                 if let Some(next) = (selected + 1..lines.len()).find(|&i| lines[i].selectable()) {
                     view.selected = next;
@@ -324,6 +353,15 @@ impl ConfigUi {
             }
             return;
         };
+        let pad = match recommendation.mapping() {
+            Ok(lines) if lines.is_empty() => String::new(),
+            Ok(lines) => match host.almanac_save_pad(&lines) {
+                Ok(Some(saved)) => format!("; {saved}"),
+                Ok(None) => "; its gamepad mapping needs a game profile".to_string(),
+                Err(problem) => format!("; its gamepad mapping wasn't saved: {problem}"),
+            },
+            Err(problem) => format!("; {problem}"),
+        };
         let usable = recommendation.usable();
         let before = self.settings.clone();
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
@@ -361,7 +399,10 @@ impl ConfigUi {
         let changed =
             !crate::config::changed_keys(&before, &self.settings, self.home.as_deref()).is_empty();
         if usable.is_empty() && !changed {
-            return self.info(format!("{} needs no settings ({source}){kept}{saved}", c.name));
+            return self.info(format!(
+                "{} needs no settings ({source}){kept}{saved}{pad}",
+                c.name
+            ));
         }
         let what = match usable.len() {
             0 => "the default machine".to_string(),
@@ -370,8 +411,8 @@ impl ConfigUi {
         let about = format!("{what} for {} ({source}){kept}", c.name);
         match host.apply(&self.settings) {
             Err(problem) => self.error(problem),
-            Ok(Some(note)) => self.info(format!("Applied {}{}. {}", about, saved, note)),
-            Ok(None) => self.info(format!("Applied {} (F2 saves them){}", about, saved)),
+            Ok(Some(note)) => self.info(format!("Applied {}{}{}. {}", about, saved, pad, note)),
+            Ok(None) => self.info(format!("Applied {} (F2 saves them){}{}", about, saved, pad)),
         }
     }
 
@@ -416,6 +457,10 @@ impl ConfigUi {
         if let Some(program) = &mut view.program {
             program.about = Some(about.clone());
         }
+        let about = About {
+            gamepad: view.pad_to_send(),
+            ..about
+        };
         let files = view
             .program
             .as_ref()
@@ -467,6 +512,14 @@ impl ConfigUi {
             Some(Line::Search) => vec![("Enter", "Search", UiKey::Enter)],
             Some(Line::Rating) => vec![("\u{2190}\u{2192}", "Change", UiKey::Right)],
             Some(Line::About(_)) => vec![("Enter", "Next", UiKey::Enter)],
+            Some(Line::Pad) => vec![
+                ("\u{2190}\u{2192}", "Change", UiKey::Right),
+                (
+                    "Enter",
+                    if view.pad_open { "Hide" } else { "Show" },
+                    UiKey::Enter,
+                ),
+            ],
             Some(Line::Game(_)) if view.report => vec![("Enter", "Report", UiKey::Enter)],
             Some(Line::Game(_)) => vec![("Enter", "Apply", UiKey::Enter)],
             Some(Line::NewGame) => vec![("Enter", "Report", UiKey::Enter)],
@@ -563,6 +616,22 @@ impl ConfigUi {
                         g.background(value_col + cursor, row, 1, draw::SELECT);
                     }
                 }
+                Line::Pad => {
+                    g.text(2, row, "Gamepad", bright(draw::TEXT));
+                    let (text, color) = match view.send_pad {
+                        true => ("\u{25C4} mapping: sent \u{25BA}", draw::GOOD),
+                        false => ("\u{25C4} mapping: not sent \u{25BA}", draw::KEY),
+                    };
+                    g.text_to(value_col, row, text, color, cols - 2);
+                }
+                Line::PadLine(n) => {
+                    let lines = view.pad().and_then(|pad| pad.lines.as_ref().ok());
+                    let text = lines
+                        .and_then(|lines| lines.get(*n))
+                        .map_or("", String::as_str);
+                    let text = fit(text, (cols - 3).saturating_sub(value_col));
+                    g.text_to(value_col, row, &text, bright(draw::DIM), cols - 2);
+                }
                 Line::Heading(title) => {
                     g.text_to(2, row, title, draw::NOTE, cols - 2);
                 }
@@ -621,6 +690,18 @@ impl AlmanacView {
         }
     }
 
+    /// Reporting: the gamepad mapping of the profile that plays.
+    fn pad(&self) -> Option<&almanac::OwnPad> {
+        self.program.as_ref()?.pad.as_ref()
+    }
+
+    /// The gamepad mapping's lines that go with the report.
+    pub(super) fn pad_to_send(&self) -> Vec<String> {
+        let pad = self.pad().filter(|_| self.send_pad);
+        pad.and_then(|pad| pad.lines.clone().ok())
+            .unwrap_or_default()
+    }
+
     /// What the report says of the game: the fields', and the profile's
     /// key. An error if the year isn't one.
     pub(super) fn about(&self) -> Result<About, String> {
@@ -635,6 +716,7 @@ impl AlmanacView {
             publisher: crate::games::one_line(&self.publisher.text()),
             notes: crate::games::one_line(&self.notes.text()),
             key,
+            gamepad: Vec::new(),
         })
     }
 }
@@ -728,6 +810,25 @@ fn about(view: &AlmanacView, line: &Line) -> String {
             };
             format!("{} {}", what, keeps)
         }
+        Line::Pad => match view.pad().map(|pad| (&pad.lines, pad.imported)) {
+            Some((Err(why), _)) => format!("The game's gamepad mapping can't be sent: {why}."),
+            Some((Ok(_), imported)) => format!(
+                "What you made the gamepad's buttons do in this game, with your words for \
+                 them, for other players. Enter shows the lines.{}",
+                match imported {
+                    true => " This profile came with its game, and maybe the mapping too.",
+                    false => "",
+                }
+            ),
+            None => String::new(),
+        },
+        Line::PadLine(n) => {
+            let lines = view.pad().and_then(|pad| pad.lines.as_ref().ok());
+            lines
+                .and_then(|lines| lines.get(*n))
+                .cloned()
+                .unwrap_or_default()
+        }
         Line::Game(i) => {
             let c = &view.candidates[*i];
             let found = match (&c.version, c.hash_match) {
@@ -781,7 +882,13 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                 },
                 None => String::new(),
             };
-            format!("{} {}{}{}", found, what, starts, notes)
+            let pad = match c.recommendation.as_ref().map(|r| r.mapping()) {
+                Some(Ok(lines)) if !view.report && !lines.is_empty() => {
+                    format!(" Gamepad: {}.", crate::padmap::summary(&lines))
+                }
+                _ => String::new(),
+            };
+            format!("{} {}{}{}{}", found, what, starts, pad, notes)
         }
         Line::NewGame => "Adds the game to the almanac by this name, with the program's name and \
                           checksums, and your report. If the almanac has a game of this name \

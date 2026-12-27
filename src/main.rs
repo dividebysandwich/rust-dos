@@ -709,6 +709,8 @@ fn main() -> Result<ExitCode, String> {
     let started = settings.clone();
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
+    // Whether there is a gamepad, as each frame finds it.
+    let mut pad_connected = false;
     macro_rules! host {
         () => {
             MainHost {
@@ -727,6 +729,7 @@ fn main() -> Result<ExitCode, String> {
                 autoinput: &mut autoinput,
                 autoinput_fast: &mut autoinput_fast,
                 padmap: &mut padmap,
+                pad_connected,
                 states: &states_root,
                 picture: &cached_frame,
                 state_done: &state_done,
@@ -2353,6 +2356,7 @@ fn main() -> Result<ExitCode, String> {
         // window, before the window's opening or closing below takes the
         // keyboard and mouse and pauses the machine in this frame.
         let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
+        pad_connected = !controllers.is_empty() || dbg.remote_pad().is_some() || vr_pad.is_some();
         let now = std::time::Instant::now();
         // A button pressed on any pad while the list of the hotkeys shows
         // closes it, as the list says. That press does nothing else: the
@@ -2509,6 +2513,7 @@ fn main() -> Result<ExitCode, String> {
         let mapping = game
             .as_ref()
             .and_then(|g| g.pad.as_ref())
+            .or_else(|| lookups.pad())
             .or_else(|| pad_keys.then(|| &keyboard_pads[settings.joystick.pad_mouse as usize]));
         if mapping != padmap.as_ref().map(|m| m.mapping()) {
             if let Some(mut old) = padmap.take() {

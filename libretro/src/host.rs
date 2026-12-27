@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use rust_dos::hostfs as fs;
 use std::path::{Path, PathBuf};
 
+use rust_dos::almanac_note::{GamePad, Note};
 use rust_dos::config::{self, Settings};
 use rust_dos::config_ui::{self, Host};
 use rust_dos::cpu::Cpu;
@@ -545,14 +546,15 @@ impl Host for Machine {
         Ok(message)
     }
 
-    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+    fn game_pad(&self, id: &str) -> Result<GamePad, String> {
         let (text, dir) = self.game_profile(id)?;
-        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+        Ok(GamePad::of_profile(&text, &dir))
     }
 
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
         let path = self.profile_file(id);
         config::save_gamepad(&path, lines)?;
+        Note::drop_pad(&path)?;
         let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
         self.cpu.bus.log_string(&saved);
         // The pad mapper takes the new mapping in the next frame

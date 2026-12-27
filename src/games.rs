@@ -574,6 +574,15 @@ pub fn prepare_with_launcher(
     }
     let own_win32_depth =
         own.win32_depth.is_some() || own.says_default("emulator", "windows_color_depth");
+    // The player's own mapping, with one line even, goes before the
+    // almanac's, which they said yes to.
+    let mut pad = own.game_pad;
+    if pad.is_empty() {
+        match crate::almanac_note::Note::pad_of(text) {
+            Ok(almanac) => pad = almanac,
+            Err(problem) => warnings.push(problem),
+        }
+    }
     let (install, install_warnings) = crate::install::parse(&own.game_install);
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
@@ -591,7 +600,7 @@ pub fn prepare_with_launcher(
         achievements: own.game_achievements,
         overlay: own.game_overlay,
         input: own.game_input,
-        pad: own.game_pad,
+        pad,
         variants: own.game_variants,
         install,
         registry,
@@ -3705,6 +3714,28 @@ mod tests {
         assert_eq!(machine(&unreported), (Tandy, Some(I386), Some(8), false));
         let tandy = format!("{own}machine=tandy\nmemsize=8\n{note}");
         assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
+    }
+
+    /// The gamepad plays what the profile's own `[gamepad]` says, else the
+    /// almanac's mapping that the player took, never a mix of the two.
+    #[test]
+    fn a_game_s_own_gamepad_mapping_goes_before_the_almanacs() {
+        let pad = |sections: &str| {
+            let text = format!("[game]\nname=Doom\n{sections}[autoexec]\nDOOM\n");
+            let base = Settings::default();
+            let made = prepare("doom", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (made.pad, made.warnings.len())
+        };
+        let line = |key: &str, value: &str| vec![(key.to_string(), value.to_string())];
+        let note = "[almanac]\nentry=doom\ngamepad.b=ctrl Fire\n";
+        assert_eq!(pad(note), (line("b", "ctrl Fire"), 0));
+        assert_eq!(
+            pad(&format!("[gamepad]\nx=space\n{note}")),
+            (line("x", "space"), 0)
+        );
+        // Somebody edited it into something the almanac never sends.
+        let (lines, warnings) = pad(&note.replace("ctrl", "quit"));
+        assert_eq!((lines.len(), warnings), (0, 1));
     }
 
     /// The upscaler is a setting of its own, however the configuration

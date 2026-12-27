@@ -3052,7 +3052,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   default, unless the game's own profile sets it. Your files keep what they
   have. *Fetch settings from Almanac* while a game plays writes such a
   setting into its profile as `default` when you save. Without a game it
-  leaves your own in use, and says so. The values:
+  leaves your own in use, and says so. A player's [gamepad
+  mapping](#gamepad-mappings) for the game can come with the settings: the
+  question names it, and while a gamepad is connected, Rust-DOS asks about
+  it where the settings are the same too. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -4691,9 +4694,23 @@ too, so a handheld with no keyboard can map a game; **W** types the words,
 **Del** clears a row, **R** goes back to what the profile has, and a
 button pressed on the pad finds its row. **F2** writes the section into
 the profile, changing only the `[gamepad]` lines that changed, and the
-game playing takes the new mapping at once. In the libretro core,
-RetroArch's own **Controls** menu remaps the pad's buttons to the
-RetroPad's first; the mapping then maps the RetroPad to the PC.
+game playing takes the new mapping at once.
+
+The [almanac](#emulator) can have a mapping for the game, one that a player
+made and reported. Rust-DOS plays with it once you have said yes to it as
+the game starts, or have picked the game in *Fetch settings from Almanac*
+while it plays from its profile. It goes in the profile's `[almanac]`
+section, as lines such as `gamepad.x=space Jump`, and counts while the
+profile has no line in `[gamepad]`: your own mapping is never mixed with it
+or replaced. It can only press the emulated machine's keys, mouse and
+joystick, and one with a line that Rust-DOS doesn't know is left out whole.
+The editor above opens on it. **F2** there makes it yours, with your
+changes, and with every row cleared takes it away. A program started from
+the prompt plays with it for that run.
+
+In the libretro core, RetroArch's own **Controls** menu remaps the pad's
+buttons to the RetroPad's first; the mapping then maps the RetroPad to the
+PC.
 
 ### Manuals and extras
 
@@ -6906,27 +6923,29 @@ there is no Inno overwrite option.
 ### Reporting a game to the almanac
 
 `rust-dos report PROGRAM` tells
-[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a
-game plays, as *Report settings to Almanac* in the settings window does,
-without starting the emulator. `PROGRAM` is the file that players start:
-the almanac knows the game and its version by its name, size and
-checksums. It is a file on the host, or, where the host has no file of
-that path, a full DOS path on a drive the game starts with, such as
-`D:\GAME.EXE` on a CD image: the profile's drives, and the others as
-the machine has them, C: from `-d`, else the configuration, else the
-current folder. Rust-DOS reads that one from the drive as the game
-would, from an ISO, CUE, CHD or disk image too, with the changes the
-game made in its saves folder, and writes nothing to the drive. Without
-`PROGRAM`, the report is of the program that `[launch]`'s `game`
-starts. The settings sent are the ones Rust-DOS would start the game
-with: the configuration file's (or `--config`'s), the options given
-before `report` (`--cycles`, `--core`, `--fps-cap`), and with
-`--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands. Of these,
-the report has the ones that you, the profile or the almanac chose, and
-says that the game ran with the defaults besides ([a setting's value, its
-default, or nothing](#a-settings-value-its-default-or-nothing)). A CD
-drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
+[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a game
+plays, as *Report settings to Almanac* in the settings window does, without
+starting the emulator. `PROGRAM` is the file that players start: the almanac
+knows the game and its version by its name, size and checksums. It is a file
+on the host, or, where the host has no file of that path, a full DOS path on
+a drive the game starts with, such as `D:\GAME.EXE` on a CD image: the
+profile's drives, and the others as the machine has them, C: from `-d`, else
+the configuration, else the current folder. Rust-DOS reads that one from the
+drive as the game would, from an ISO, CUE, CHD or disk image too, with the
+changes the game made in its saves folder, and writes nothing to the drive.
+Without `PROGRAM`, the report is of the program that `[launch]`'s `game`
+starts. The settings sent are the ones Rust-DOS would start the game with:
+the configuration file's (or `--config`'s), the options given before
+`report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
+game profile's over them. As from the settings window, only the machine's
+settings and the profile's own [gamepad mapping](#gamepad-mappings) go: no
+drives, paths or commands. A mapping in a profile that came with its game
+isn't sent, nor one that the almanac would refuse, which `report` tells you.
+Of the settings, the report has the ones that you, the profile or the
+almanac chose, and says that the game ran with the defaults besides ([a
+setting's value, its default, or
+nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
+unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
@@ -6947,7 +6966,8 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--year YEAR`, `--publisher TEXT` | For a game the almanac has no year or publisher of (default: the profile's) |
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
-| `--dry-run` | Print the game the report would go to and its settings, and send nothing |
+| `--no-gamepad` | Leave the profile's gamepad mapping out |
+| `--dry-run` | Print the game the report would go to, its settings and its gamepad mapping, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes

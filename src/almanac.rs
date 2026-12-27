@@ -177,6 +177,8 @@ pub struct Program {
     pub name: String,
     /// What the profile of the game playing says of it, if one plays.
     pub about: Option<About>,
+    /// That profile's gamepad mapping.
+    pub pad: Option<OwnPad>,
 }
 
 /// What a game profile tells the almanac of its game (`[game]`'s `year`,
@@ -189,6 +191,33 @@ pub struct About {
     /// The profile's UUID, the report's key: a report sent with it
     /// replaces the one sent with it on the same game before.
     pub key: Option<String>,
+    /// The lines of the gamepad mapping that goes with the report. No
+    /// profile's text puts them here (`of_profile`): `OwnPad` has them, and
+    /// they are sent once somebody has chosen so.
+    pub gamepad: Vec<String>,
+}
+
+/// The gamepad mapping that a profile has of its own, for a report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnPad {
+    /// Its lines, or why a report can't have them.
+    pub lines: Result<Vec<String>, String>,
+    /// The profile came with a game or in a package, and so may the
+    /// mapping: it isn't sent unless the player says so.
+    pub imported: bool,
+}
+
+impl OwnPad {
+    /// The one in `[gamepad]` of the profile `text`, if it has any. The
+    /// almanac's own, in `[almanac]`, isn't the player's to report.
+    pub fn of_profile(text: &str) -> Option<OwnPad> {
+        let config = config::parse(text, Path::new("/"), None);
+        let lines = crate::padmap::write_shared(&config.game_pad);
+        (!config.game_pad.is_empty()).then(|| OwnPad {
+            lines,
+            imported: config.game_source.is_some() || config.game_checked.is_some(),
+        })
+    }
 }
 
 impl About {
@@ -200,6 +229,7 @@ impl About {
             publisher: config.game_publisher,
             notes: config.game_notes,
             key: config.game_uuid,
+            gamepad: Vec::new(),
         }
     }
 
@@ -250,6 +280,7 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         platform,
         name,
         about: None,
+        pad: None,
     })
 }
 
@@ -467,6 +498,10 @@ pub struct Recommendation {
     /// None when nobody entered one, or when the versions differ.
     #[serde(default)]
     pub launch: Option<StoredLaunch>,
+    /// A player's gamepad mapping for the game, the lines of a `[gamepad]`
+    /// section (`mapping`).
+    #[serde(default)]
+    pub gamepad: Option<Vec<String>>,
 }
 
 /// A version's launch as the almanac keeps it (`launch` in
@@ -522,6 +557,13 @@ impl Recommendation {
             .iter()
             .filter(|s| known(&s.section, &s.key))
             .collect()
+    }
+
+    /// The gamepad mapping, empty without one; an error if it isn't one
+    /// that may be played with (`padmap::check_shared`).
+    pub fn mapping(&self) -> Result<Vec<(String, String)>, String> {
+        crate::padmap::read_shared(self.gamepad.as_deref().unwrap_or_default())
+            .map_err(|e| format!("its gamepad mapping can't be used: {e}"))
     }
 
     /// Whether players have reported on the game: it ran on the default
@@ -1403,7 +1445,7 @@ pub mod client {
                 }
             }
         };
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "game": slug,
             "version_id": version,
             "rating": rating,
@@ -1416,6 +1458,9 @@ pub mod client {
             "publisher": about.publisher,
             "game_fixes": &fixes[..fixes.len().min(MAX_REPORT_FIXES)],
         });
+        if !about.gamepad.is_empty() {
+            body["gamepad"] = about.gamepad.as_slice().into();
+        }
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {
             existing,
@@ -1828,6 +1873,7 @@ mod tests {
             settings: vec![setting("voodoo_fps_cap", "60")],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -1863,6 +1909,7 @@ mod tests {
             settings: vec![setting("opengl")],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -1948,6 +1995,7 @@ mod tests {
                 }],
                 notes: Vec::new(),
                 launch: None,
+                gamepad: None,
             }),
         };
         let list = [
