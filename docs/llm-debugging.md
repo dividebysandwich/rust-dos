@@ -2178,14 +2178,16 @@ costs and misses:
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
-  and has a vertex outside the depth range) and `texture_lookups`
-  (one for each stage that samples a texture, in each run), the
-  `surfaces` and `textures` it holds, the `framebuffers` it keeps for
-  its draws, clears and read-backs, `framebuffers_made` (each asked
-  once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end),
-  `target_changes` (a GPU that draws in tiles stores and loads the
-  whole picture at each) and `reads` (of the GPU's pixels).
+  and has a vertex outside the depth range), `texture_lookups` (one
+  for each stage that samples a texture, in each run) and
+  `texture_scans` (times it went through all its textures for those
+  over a surface the GPU drew into), the `surfaces` and `textures` it
+  holds, the `framebuffers` it keeps for its draws, clears and
+  read-backs, `framebuffers_made` (each asked once whether it is
+  complete), `flushes` (runs of the card's commands whose work went to
+  the GPU at the run's end), `target_changes` (a GPU that draws in tiles
+  stores and loads the whole picture at each) and `reads` (of the GPU's
+  pixels).
 - `counts`' `gles`: null on desktop OpenGL. On OpenGL ES, whether the
   driver has depth clamp and clip distances (`clamp_and_clip`), border
   colours (`border`) and anisotropic filtering (`anisotropic`), and what
