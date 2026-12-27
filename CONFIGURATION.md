@@ -2211,15 +2211,17 @@ order.
 
   A range (`auto 10000-60000`) needs no search. The game runs at the
   higher speed. If the host falls behind there for half a second or more,
-  it goes down, and up again once the host has kept up for a few seconds.
-  The speed stays in the range also where plain `auto` would use less, as
-  in a menu, and where it would use more: `auto_fps`, `auto_busy_os` and
-  the `cpu` model's limits don't change it. Only a protected-mode program
-  that reads its drives and draws no frames gets all the host has, until
-  the reading ends or its next picture comes.
+  it goes down, and up again in steps once the host has kept up for two
+  seconds or more. The speed stays in the range also where plain `auto`
+  would use less, as in a menu, and where it would use more: `auto_fps`,
+  `auto_busy_os` and the `cpu` model's limits don't change it. Only a
+  protected-mode program that reads 256 KB a second or more from its
+  drives and draws no frames gets all the host has, until the reading
+  ends or its next picture comes.
 
   A host that can't hold the lower speed runs the game slower than real
-  time, as with `auto 10000`, and Rust-DOS says so once.
+  time, as with `auto 10000`, and Rust-DOS says so once in each start of
+  the game.
 
   For a game with a profile, Rust-DOS remembers the speed that the heavier
   scenes ran at, and starts from it the next time. It is in the file
