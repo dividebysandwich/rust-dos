@@ -1545,6 +1545,7 @@ mod tests {
             publisher: Some("Apogee".into()),
             notes: None,
             key: None,
+            gamepad: Vec::new(),
         };
         let text = about.into_profile(old);
         let kept = About::of_profile(&text);
