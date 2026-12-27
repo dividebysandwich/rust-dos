@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn the_overlay_shows_at_the_bottom_right_while_the_window_is_closed() {
         let mut ui = ConfigUi::new();
-        let view = StatsView { fps: 70.0, refresh_hz: 70.0, cpu_use: 95.0, fps_history: vec![70.0; 120], cpu_history: vec![95.0; 120], ..Default::default() };
+        let view = StatsView { fps: 70.0, refresh_hz: 70.0, cpu_use: 99.0, fps_history: vec![70.0; 120], cpu_history: vec![99.0; 120], ..Default::default() };
         ui.set_stats(view);
         let lit = |frame: &Frame, x: usize, y: usize| {
             frame.rgba[(y * frame.width as usize + x) * 4..][..3] != [0, 0, 0]
