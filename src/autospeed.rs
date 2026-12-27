@@ -672,6 +672,9 @@ const FEW_PICTURES: f64 = 15.0;
 const BY_SPEED: f64 = 0.6;
 /// So is a game that still runs slower than this in real time.
 const BEHIND: f64 = 0.9;
+/// The windows that a game under the least speed (`LowSpeed`) reads for and
+/// still shows pictures, before it is a load, which gets more: 2 s.
+const READS_AS_IT_PLAYS: u32 = 4;
 /// The windows of play that count as the start of a game: 30 s. Its menu is
 /// lighter than its play, and takes the speed past what that needs, or a
 /// range starts at its ideal (`start_too_fast`).
@@ -2443,6 +2446,8 @@ pub struct AutoSpeed {
     /// speed under the least one that a late game gets there.
     in_frontend: bool,
     low: LowSpeed,
+    /// The windows in a row that loaded and showed pictures while it had one.
+    low_reads: u32,
     /// When the last step of a start too fast was, how late the last frame
     /// left the host and when that was, and what each of the last ones added
     /// to how much emulated time, with how much work.
@@ -2578,6 +2583,7 @@ impl AutoSpeed {
             begun: (0, 0),
             in_frontend: false,
             low: LowSpeed::default(),
+            low_reads: 0,
             start_cut: 0,
             start_ran: 0,
             start_to: None,
@@ -3078,12 +3084,13 @@ impl AutoSpeed {
         // Only a load runs outside a range. A speed from before it was set,
         // a state's, or a load's that the program left protected mode in
         // ends with the frame: a measurement would run the first half a
-        // second of the game at it, where games time their delay loops.
+        // second of the game at it, where games time their delay loops. A
+        // late game has its own speed under the minimum (`LowSpeed`).
         if let Some(range) = self.range()
             && self.working.is_none()
         {
             let current = bus.clock.cycles_per_ms();
-            if range.clamp(current) != current {
+            if range.clamp(current) != current && self.low.at() != Some(current) {
                 self.start_over();
                 self.settle_until = now.ns + SETTLE_NS;
                 let limit = self.lagged.map_or(current, |limit| limit.most);
@@ -3530,7 +3537,17 @@ impl AutoSpeed {
     /// frontend at the least speed (`LowSpeed`), or None where the search
     /// decides: it has the loads, which are behind for what they read.
     fn low_speed(&mut self, current: u32, m: &Measurement, protected: bool) -> Option<u32> {
-        let plays = m.io < LOADS && (m.fps.is_some() || self.drawing);
+        let shows = m.fps.is_some() || self.drawing;
+        let plays = m.io < LOADS && shows;
+        // A game that reads now and then as it plays stays at its speed.
+        self.low_reads = if plays { 0 } else { self.low_reads + self.windows };
+        if shows
+            && (1..=READS_AS_IT_PLAYS).contains(&self.low_reads)
+            && let Some(at) = self.low.at()
+        {
+            self.flat_out = false;
+            return Some(at);
+        }
         let fresh = self.since_reset < FRESH && self.low.at().is_none();
         if !(self.in_frontend || self.range.is_some()) || !plays || fresh {
             return None;
@@ -3550,6 +3567,7 @@ impl AutoSpeed {
         });
         if next.is_some() {
             self.flat_out = false;
+            self.begun.0 = (self.begun.0 + self.windows).min(STARTS);
             if self.range.is_some() && (m.pace >= KEPT_UP || current <= lowest) {
                 self.played.add(current, self.windows);
             }
@@ -3560,6 +3578,7 @@ impl AutoSpeed {
             self.restart_search();
             self.lagged = None;
             (self.pace, self.behind, self.slipped) = (1.0, false, None);
+            self.minimum.lower = Lower::default();
         }
         next
     }
@@ -3864,9 +3883,17 @@ impl AutoSpeed {
     /// boost lasts, still get all the host has (#1820), but for an old
     /// program (`old_top`).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
-        let next = self
-            .low_speed(current, m, protected)
-            .unwrap_or_else(|| self.search(current, m, protected, host_max));
+        let next = match self.low_speed(current, m, protected) {
+            Some(next) => next,
+            None => {
+                let next = self.search(current, m, protected, host_max);
+                // A load has at least the search's speed.
+                match self.low.at() {
+                    Some(_) => next.max(self.least(protected, 0)),
+                    None => next,
+                }
+            }
+        };
         self.real_top(m, protected).map_or(next, |most| next.min(most))
     }
 
@@ -5371,7 +5398,7 @@ mod tests {
         };
         let (speeds, late) = run(false);
         assert!(speeds.iter().all(|&s| (69_000..80_000).contains(&s)), "{speeds:?}");
-        assert!(late <= 8, "{late}: {speeds:?}");
+        assert!(late <= 10, "{late}: {speeds:?}");
         let (speeds, late) = run(true);
         let low = speeds.iter().filter(|&&s| s < 69_000).count();
         assert!(low <= 120 && late <= 30, "{low} {late}: {speeds:?}");
@@ -5402,6 +5429,22 @@ mod tests {
         assert!(speeds[85..].iter().all(|&s| s >= 50_000), "{speeds:?}");
         assert!(speeds[120..].iter().all(|&s| s == 100_000), "{speeds:?}");
         assert!(auto.low.at().is_none() && auto.runs_badly.is_none());
+    }
+
+    /// Dips of 3 s, minutes apart, in a game that draws 17 pictures at its
+    /// minimum: it runs well nearly all the time, and nobody is told.
+    #[test]
+    fn dips_minutes_apart_are_not_told_of() {
+        let mut auto = ranged(50_000, 100_000);
+        let mut speed = 50_000;
+        for i in 0..2400 {
+            let host = if i % 240 >= 234 { 30_000 } else { 300_000 };
+            let pace = (host as f64 / speed as f64).min(1.0);
+            let fps = Some((speed as f64 / 3000.0).min(17.0));
+            let m = Measurement { pace, ..plays(0).with_fps(fps) };
+            speed = auto.decide(speed, &m, true, host);
+            assert!(auto.runs_badly.is_none(), "{i}: {:?}", auto.runs_badly);
+        }
     }
 
     /// The same on a host that holds the minimum with little to spare, whose
@@ -5689,6 +5732,17 @@ mod tests {
             let load = Measurement { io: 1e6, ..plays(0) }.with_fps(None);
             let speed = auto.decide(ran[99].0, &load, true, 90_000);
             assert!(speed >= PROTECTED_LEAST, "{speed}");
+            // Also one that shows a picture now and then, after 2 s.
+            let load = Measurement { io: 1e6, ..plays(0) };
+            let mut now = low.unwrap();
+            let mut went = Vec::new();
+            for _ in 0..8 {
+                now = auto.decide(now, &load, true, 90_000);
+                went.push(now);
+            }
+            assert!(went[..4].iter().all(|&at| Some(at) == low), "{went:?}");
+            assert!(went[4..].iter().all(|&at| at >= PROTECTED_LEAST), "{went:?}");
+            let speed = now;
             let back = Measurement { pace: 0.8, ..plays(0) };
             assert_eq!(Some(auto.decide(speed, &back, true, host_max)), low);
         }
@@ -8025,6 +8079,24 @@ mod tests {
         assert_eq!(auto.update(bus, false, HOST, 0), Some(60_000));
         auto.start_from(26_000);
         assert_eq!(auto.update(bus, false, HOST, 0), Some(26_000));
+    }
+
+    /// A speed under the minimum that a late game has, or that the start
+    /// before ended at, isn't one from outside: it lasts.
+    #[test]
+    fn a_low_speed_lasts_past_the_frame() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = ranged(45_000, 250_000);
+        auto.start_from(28_000);
+        bus.set_cycles_per_ms(28_000);
+        for frame in 0..10 {
+            assert_eq!(auto.update(bus, true, HOST, 0), None, "{frame}");
+            bus.clock.icount += 28_000 * 16;
+        }
+        // One that isn't the game's still ends.
+        bus.set_cycles_per_ms(3000);
+        assert!(auto.update(bus, true, HOST, 0).is_some());
     }
 
     #[test]

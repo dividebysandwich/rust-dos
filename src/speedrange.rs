@@ -2,7 +2,7 @@
 //! played the game at. At the higher one, the ideal, it runs as it should
 //! and more brings nothing; the lower one, the minimum, is the least for
 //! comfortable play, and only a host that can't hold it goes below
-//! (`AutoSpeed::watch_minimum`). With both known there is nothing to find
+//! (`crate::lowspeed`). With both known there is nothing to find
 //! out from the frames a game draws, as plain `auto` does: it runs at the
 //! ideal, or at the most the host holds under it (`AutoSpeed::in_range`).
 //!
@@ -68,7 +68,7 @@ const ENOUGH: u32 = 60;
 const MANY: u32 = 7200;
 
 /// How long a game ran at each speed that the host kept up with, and at
-/// the range's minimum, which it runs at also where the host doesn't.
+/// the least that it gets, also where the host doesn't.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Played {
     windows: BTreeMap<u32, u32>,
@@ -209,8 +209,8 @@ impl HeldSpeeds {
         let (_, value) = self.games.iter().find(|(name, _)| name == game)?;
         let (speed, on) = value.split_once(' ')?;
         let speed: u32 = speed.parse().ok()?;
-        // A host that couldn't hold the minimum was under it.
-        // Under the range's minimum too, but no lower than `auto` goes.
+        // A host that couldn't hold the minimum was under it, but no lower
+        // than `auto` goes.
         let least = crate::timer::AUTO_REAL_MODE_CYCLES.min(setup.range.minimum());
         (on == setup.line()).then(|| speed.clamp(least, setup.range.ideal()))
     }
