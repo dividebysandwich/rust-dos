@@ -202,6 +202,36 @@ parts.** The rest of AGENTS.md's rules still apply. It can't show:
 
 `tools/test_build_origin.py` tests it on made-up logs.
 
+## Fewer builds
+
+Builds and CI runs are what most work here waits for: a build takes many
+minutes and several GB of memory, and GitHub runs only a few jobs at a
+time. So use them for what a decision needs:
+
+- **Build for a decision.** Before a build, name what it decides. If a
+  build of equal code can answer that, or if no answer would change what
+  you do next, don't build. Code is equal where `git diff --stat` between
+  the two commits lists nothing that gets compiled into the program.
+- **One build, several questions.** Collect a review's fixes before you
+  build. Put related branches into one build where each can be judged in
+  it, for example with a switch for each. Build only the program or the
+  test folder that the run needs.
+- **Don't repeat a test** that CI or another agent has passed on equal
+  code, nor after merging a main that changed only other parts.
+- **No check of the web version (wasm) before a merge** unless the change
+  is for it or for code that only it compiles. CI builds it, and a small
+  break on main is fixed afterwards.
+- **Push once,** with the commits collected. Cancel your own CI run when
+  your next push replaces it, or when nobody will look at its result.
+- **Take a waiting build out of the line** when its question is settled.
+- **Order:** first what lets a pull request merge, then measurements that
+  decide the next step, then the rest.
+
+This doesn't cut the checks that a pull request needs: its review, its
+game check, the tests that cover a changed behaviour, and the runs that a
+claim about speed rests on ("Checks in proportion to the change" in
+AGENTS.md). Do each of them once.
+
 ## Sharing the processors
 
 Don't hold back a build the work needs while the run lock, the
