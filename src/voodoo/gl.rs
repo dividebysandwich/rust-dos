@@ -3507,7 +3507,7 @@ pub(crate) mod tests {
         let fill = |color: Option<u32>, aux: Option<u16>, alpha_planes: bool| {
             Command::Fill(Fill {
                 dest: 0,
-                rect: [0, 0, w, h],
+                rect: [0, w, 0, h],
                 color,
                 aux,
                 alpha_planes,
