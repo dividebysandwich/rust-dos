@@ -420,8 +420,8 @@ fn nearer_at(past: f32, depth: Format, bias: &[(u32, u32)], slope: (f32, f32), k
 /// triangle nearer by one step of the depth buffer and a quarter of the
 /// triangle's slope, the larger of the depth's changes from a pixel to the
 /// next across and down. The edges and the corners of a triangle that isn't
-/// filled go with it, and lines and points don't move. Here that holds for
-/// draws that don't write depth, as marks on a surface do.
+/// filled go with it, and lines and points don't move. The card does this
+/// for draws that don't write depth, as marks on a surface do.
 #[test]
 fn a_depth_bias_goes_by_the_triangles_slope() {
     for (bias, slope, steps) in [
@@ -468,6 +468,7 @@ fn a_depth_bias_goes_by_the_triangles_slope() {
 /// A triangle that writes depth comes nearer by the bias's steps alone,
 /// whatever its slope, and so do its edges and corners: a wall with a bias,
 /// seen nearly edge-on, stays behind the one in front of it (Project IGI).
+/// The card's own choice: the GPU that was measured takes the slope here too.
 #[test]
 fn a_depth_bias_of_a_draw_that_writes_depth_leaves_the_slope_out() {
     for (depth, slope) in [
@@ -484,7 +485,8 @@ fn a_depth_bias_of_a_draw_that_writes_depth_leaves_the_slope_out() {
 }
 
 /// A second pass at equal depth that writes none, as a light map over a
-/// wall with a bias, has the depths the first one wrote.
+/// wall with a bias, has the depths the first one wrote, as on the GPU that
+/// was measured (`fixtures/probe-d3d7-zbias`).
 #[test]
 fn a_second_pass_with_a_depth_bias_meets_the_first_ones_depths() {
     let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D24S8));

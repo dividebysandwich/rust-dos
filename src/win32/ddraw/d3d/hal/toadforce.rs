@@ -971,11 +971,13 @@ fn draws_marks(d: &Device) -> bool {
 /// the device `d` with a depth buffer of `depth`.
 ///
 /// OpenGL's polygon offset goes to the last two, with its units as steps of
-/// the buffer. What a Direct3D program writes to their numbers does nothing:
-/// Direct3D 7 has neither state (`fixtures/probe-d3d7-zbias`), and the
-/// device of version 9 has no capability for them. A `ZBIAS` past 16 counts
-/// on by the same rule there, and goes to them too. FFFFFFFFh hid the
-/// triangle there. 3dfx's driver takes FFFFFFFEh for -2, away from the eye
+/// the buffer. What a Direct3D program writes to their numbers does
+/// nothing: Direct3D 7 has neither state (`fixtures/probe-d3d7-zbias`), and
+/// the device of version 9 has no capability for them. A `ZBIAS` past 16
+/// counts on there, and goes to them too, by the rule of one up to 16 on
+/// this card. FFFFFFFFh hides every triangle there, as the largest bias
+/// would, since that GPU drops what goes past the near end. 3dfx's driver
+/// takes FFFFFFFEh for -2, away from the eye
 /// (`fixtures/probe-voodoo3-zbias`), and so is every value with the top bit
 /// set taken here.
 fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {

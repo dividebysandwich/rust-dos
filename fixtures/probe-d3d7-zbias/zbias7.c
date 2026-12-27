@@ -7,7 +7,11 @@
  * zbias7 [SLOPEX SLOPEY [KIND [WHAT]]]: slopes in steps of 24 bits a pixel;
  * KIND 0 a triangle, 1 a line, 2 a point, 3 a triangle's edges, 4 its
  * corners. WHAT 1 also writes Direct3D 9's two depth biases to their numbers,
- * 2 looks at the depth that is written instead of at the test.
+ * 2 looks at the depth that is written instead of at the test, 3 draws with
+ * the bias but without depth writes, 4 draws a second time with the bias,
+ * without depth writes and where the depths are equal, and looks at that
+ * one, 5 draws near the near end of the range and says what is seen. With 0,
+ * 1, 2 and 5 what has the bias also writes depth. The test is LESSEQUAL.
  *
  * i686-w64-mingw32-gcc zbias7.c -o zbias7.exe -lddraw -ldxguid -luser32
  */
@@ -57,6 +61,7 @@ static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double bas
     }
     IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, g, 3, 0);
     IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, bias);
+    if (what == 3) IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZWRITEENABLE, FALSE);
     if (what == 1) {
         /* D3DRS_SLOPESCALEDEPTHBIAS -1 and D3DRS_DEPTHBIAS -1/16. */
         IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)175, 0xBF800000);
@@ -74,6 +79,15 @@ static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double bas
         IDirect3DDevice7_DrawPrimitive(dev, kind == 1 ? D3DPT_LINELIST : kind == 2 ? D3DPT_POINTLIST : D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, l, kind == 1 ? 2 : kind == 2 ? 1 : 3, 0);
         IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_FILLMODE, D3DFILL_SOLID);
     }
+    if (what == 4) {
+        /* The triangle again, over its own depths. */
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZWRITEENABLE, FALSE);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZFUNC, D3DCMP_EQUAL);
+        for (n = 0; n < 3; n++) v[n].colour = 0xFF0000FF;
+        IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, v, 3, 0);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZFUNC, D3DCMP_LESSEQUAL);
+    }
+    IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZWRITEENABLE, TRUE);
     if (what == 2) {
         /* Over what was drawn with the bias, whose pixel passed: the
          * plane of the first triangle again, without one. */
@@ -87,6 +101,7 @@ static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double bas
     if (FAILED(IDirectDrawSurface7_Lock(target, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL))) return -1;
     px = *(DWORD *)((BYTE *)d.lpSurface + 8 * d.lPitch + 32) & 0xFFFFFF;
     IDirectDrawSurface7_Unlock(target, NULL);
+    if (what == 4) return px == 0x0000FF ? 1 : px == 0xFF0000 ? 0 : -3;
     if (what == 2) return px == 0x00FF00 ? 1 : px == 0x0000FF ? 0 : -2;
     return px == 0x00FF00 ? 1 : px == 0xFF0000 ? 0 : -2;
 }
@@ -164,6 +179,14 @@ int main(int argc, char **argv)
         for (b = 0; b < (int)(sizeof biases / sizeof *biases); b++) {
             int k;
             printf("  ZBIAS %2ld:", biases[b]);
+            if (what == 5) {
+                /* In front of a surface in the middle of the range. */
+                static const int steps[] = {0, 1, 2, 7, 8, 9, 256, 512, 2047, 2048, 2049, 1 << 20};
+                for (k = 0; k < (int)(sizeof steps / sizeof *steps); k++)
+                    printf(" %d:%s", steps[k], passes(dev, target, 0.5, steps[k] / 16777216.0, biases[b]) == 1 ? "seen" : "no");
+                printf("\n");
+                continue;
+            }
             for (k = 0; k < (int)(sizeof bases / sizeof *bases); k++) {
                 double low = -(1 << 20), high = what == 2 ? 1 << 21 : 1 << 22; /* steps of 24 bits */
                 int near_ = passes(dev, target, bases[k], bases[k] + low / 16777216.0, biases[b]);

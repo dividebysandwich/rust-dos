@@ -212,12 +212,13 @@ pub fn slope_share(z_bias: f32, mark: bool) -> f32 {
 /// is one of marks on a surface, which need a part of their slope to be
 /// seen whole.
 ///
-/// They leave the depth as it is. A draw that writes it is a surface of
-/// its own. Project IGI gives its buildings a bias, whose side faces, seen
-/// nearly edge-on, have slopes of thousands of steps: a quarter of that
-/// brought them through the walls in front of them. A draw where the depths
-/// are equal is a second pass over such a surface, whose depths it has to
-/// meet.
+/// They leave the depth as it is. A draw that writes it is a surface of its
+/// own. Project IGI gives its buildings a bias, whose side faces, seen
+/// nearly edge-on, have slopes of thousands of steps: that part brought
+/// them through the walls in front of them. A draw where the depths are
+/// equal is a second pass over such a surface, whose depths it has to meet.
+/// This is the card's own choice: the driver that was measured takes the
+/// slope for all of them (`fixtures/probe-d3d7-zbias`).
 pub fn is_mark(writes: bool, func: u32) -> bool {
     !writes && func != FUNC_EQUAL
 }
