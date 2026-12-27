@@ -150,8 +150,9 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         return None;
     }
     let note = Note::of_profile(&launch.text);
-    let later = note.pad_waits(host.pad_connected);
-    if note.quiet(today()) && !later || host.has_known_good(launch) {
+    let pad = host.pad_connected;
+    let later = note.pad_waits(pad);
+    if !note.may_ask(today(), host.has_known_good(launch), pad) {
         return None;
     }
     let (own, drives, near, program) = host.prepared(launch)?;

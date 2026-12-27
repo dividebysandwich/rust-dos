@@ -510,6 +510,14 @@ impl Note {
                 .is_some_and(|until| today < until && until <= last)
     }
 
+    /// Whether a start on the day `today` may ask the almanac, with a
+    /// gamepad there if `pad`. A game that is `known_good` has a
+    /// configuration that somebody validated: it is never asked about, not
+    /// for a mapping that it lacks either.
+    pub fn may_ask(&self, today: NaiveDate, known_good: bool, pad: bool) -> bool {
+        !known_good && (!self.quiet(today) || self.pad_waits(pad))
+    }
+
     /// The almanac doesn't know the program.
     pub fn unknown(&mut self, today: NaiveDate) {
         self.unknown_until = Some(today + chrono::Duration::days(UNKNOWN_DAYS));
@@ -819,8 +827,11 @@ mod tests {
         assert!(text.contains("\ngamepad=later\n"), "{text}");
         assert_eq!(Note::of_profile(&text), note);
         assert!(note.quiet(today) && note.pad_waits(true) && !note.pad_waits(false));
+        // A game whose configuration was validated is left alone.
+        assert!(note.may_ask(today, false, true) && !note.may_ask(today, true, true));
+        assert!(!Note::default().may_ask(today, true, true));
         note.never = true;
-        assert!(!note.pad_waits(true));
+        assert!(!note.pad_waits(true) && !note.may_ask(today, false, true));
     }
 
     /// A package's own note says nothing but that it has one: its "never"
