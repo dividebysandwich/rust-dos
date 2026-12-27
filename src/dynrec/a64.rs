@@ -152,7 +152,7 @@ impl Thunk {
         CTX_THUNKS as u32 + 8 * self as u32
     }
 }
-const _: () = assert!(Thunk::Store4 as usize + 1 <= THUNKS);
+const _: () = assert!((Thunk::Store4 as usize) < THUNKS);
 
 pub type Enter = unsafe extern "C" fn(*mut crate::cpu::Cpu, *mut JitCtx, *const u8) -> u64;
 
@@ -1031,7 +1031,8 @@ fn d(x: X) -> u8 {
 /// A TLB entry's size as a shift, and the bits of its offset in its set.
 const TLB_ENTRY_SHIFT: u32 = layout::TLB_ENTRY_SIZE.trailing_zeros();
 const TLB_INDEX: u32 = ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as u32;
-const _: () = assert!(layout::TLB_ENTRY_SIZE.is_power_of_two() && layout::TLB_SET.is_power_of_two());
+const _: () =
+    assert!(layout::TLB_ENTRY_SIZE.is_power_of_two() && layout::TLB_SET.is_power_of_two());
 
 /// Host register of a temporary.
 fn r(t: T) -> u8 {
@@ -1148,7 +1149,14 @@ enum Slow {
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.
-    Dev { at: DynamicLabel, back: DynamicLabel, slow: DynamicLabel, t: T, addr: u8, size: u8 },
+    Dev {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        slow: DynamicLabel,
+        t: T,
+        addr: u8,
+        size: u8,
+    },
 }
 
 /// A conditional jump the block goes on after (`block::SIDE_EXITS`): its
@@ -1237,6 +1245,9 @@ struct Gen<'a> {
     record_now: bool,
     lazy_start: Vec<bool>,
     lazy_end: Vec<bool>,
+    /// Per instruction, whether the code may leave the block before it to
+    /// have its pages looked up (`BlockData::next_page_exits`).
+    next_page_exits: Vec<bool>,
     join: Vec<Option<DynamicLabel>>,
     dirty: bool,
     dirty_at: Vec<bool>,
@@ -1364,9 +1375,9 @@ pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *co
 /// call of its interpreter handler (None). With `link`, exits to a known
 /// EIP in the block's page go through its links. See `x64::block`, which
 /// this follows.
-/// Whether blocks go on into the last 15 bytes of their page (see
-/// `BlockData::in_tail`): not in this code generator's.
-pub const TAIL: bool = false;
+/// Blocks go on into the last 15 bytes of their page, as on x86-64 (see
+/// `x64::TAIL`).
+pub const TAIL: bool = true;
 /// Whether it has the operations of port I/O, STI, RCL/RCR by 1 and
 /// string loops.
 pub const SYSTEM: bool = true;
@@ -1385,7 +1396,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let mut labels = || ops.new_dynamic_label();
     let (data_lit, tail, deadline, revalidate, limit, body) = (labels(), labels(), labels(), labels(), labels(), labels());
     let fail_tail = labels();
-    let plan = super::flags::plan(items, &data.targets());
+    let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
+    let plan = super::flags::plan(items, &data.targets(), &next_page_exits);
     let mut g = Gen {
         ops,
         data,
@@ -1416,6 +1428,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         record_now: false,
         lazy_start: plan.lazy_start,
         lazy_end: plan.lazy_end,
+        next_page_exits,
         join: vec![None; n],
         dirty: false,
         dirty_at: vec![false; n],
@@ -1443,6 +1456,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.flags_back();
                 g.dirty = false;
                 g.check_watched();
+                g.check_next_page();
                 g.fallback(ix as u32);
                 g.fpu_known = 0;
                 g.fpu_doubles = 0;
@@ -1466,6 +1480,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 }
                 g.dirty_at[ix] = g.dirty;
                 g.check_watched();
+                g.check_next_page();
                 // A register or constant a store takes goes before its
                 // memory reference, as on x86-64.
                 let mut order: Vec<usize> = (0..uops.len()).collect();
@@ -2202,6 +2217,10 @@ impl Gen<'_> {
                 ; add w0, w0, w3
             );
         }
+        if data.next_len != 0 {
+            self.mov32(2, data.next >> crate::bus::GEN_SHIFT << 2);
+            dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x22, x2] ; add w0, w0, w3);
+        }
         self.data_x1();
         dynasm!(self.ops
             ; .arch aarch64
@@ -2500,6 +2519,72 @@ impl Gen<'_> {
                 ; .arch aarch64
                 ; ldrb w0, [x21, x0]
                 ; cmp w0, data.bytes[w] as u32
+                ; b.ne =>at
+            );
+        }
+    }
+
+    /// Leave the block before the instruction being translated if it is in
+    /// its page's last 15 bytes and what the interpreter's fetch looks at
+    /// for it isn't as it was translated for (see `x64::check_next_page`,
+    /// which this follows).
+    fn check_next_page(&mut self) {
+        let data = self.data;
+        let paging = self.env.bits & super::ENV_PAGING != 0;
+        let (crosses, written) = (data.crosses(self.ix), data.next_written(self.ix));
+        if !self.next_page_exits[self.ix] {
+            return;
+        }
+        let at = self.fault_exit(EXIT_NEXT_PAGE);
+        if paging {
+            // W0 = the page's number, and 1 more for the next one's.
+            self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_BASE));
+            self.mov32(1, data.eips[self.ix]);
+            dynasm!(self.ops ; .arch aarch64 ; add w0, w0, w1 ; lsr w0, w0, 12);
+            self.tlb_holds(at, Some(data.phys & !0xFFF));
+            // (But at the top of memory.)
+            dynasm!(self.ops ; .arch aarch64 ; and w0, w0, 0xF_FFFF);
+            self.tlb_holds(at, crosses.then_some(data.next));
+        }
+        if written {
+            self.mov32(2, data.next >> crate::bus::GEN_SHIFT << 2);
+            self.data_x1();
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; ldr w0, [x22, x2]
+                ; ldr w3, [x1, DATA_NEXT_GEN as u32]
+                ; cmp w0, w3
+                ; b.ne =>at
+            );
+        }
+    }
+
+    /// Go to `at` unless the TLB holds linear page W0, for reads at the
+    /// privilege level the block was translated for, and has it at the
+    /// physical address `phys` where one is given. W0 is 1 more after it.
+    fn tlb_holds(&mut self, at: DynamicLabel, phys: Option<u32>) {
+        let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
+        dynasm!(self.ops ; .arch aarch64 ; and w3, w0, (layout::TLB_SET - 1) as u32);
+        if set != 0 {
+            dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
+        }
+        self.mov32(4, layout::TLB_ENTRY_SIZE as u32);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; umull x3, w3, w4
+            ; ldr x6, [x20, CTX_TLB as u32]
+            ; add x6, x6, x3
+            ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
+            ; add w0, w0, 1
+            ; cmp w5, w0
+            ; b.ne =>at
+        );
+        if let Some(phys) = phys {
+            self.mov32(4, phys);
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; ldr w5, [x6, layout::TLB_PHYS as u32]
+                ; cmp w5, w4
                 ; b.ne =>at
             );
         }
@@ -3631,7 +3716,8 @@ impl Gen<'_> {
             // byte's page, which an operand in two pages and a page that
             // isn't plain RAM miss, and its delta takes the address to RAM.
             const _: () = assert!(
-                layout::TLB_JIT_READ + 4 == layout::TLB_JIT_DELTA && layout::TLB_JIT_DELTA + 4 == layout::TLB_JIT_WRITE
+                layout::TLB_JIT_READ + 4 == layout::TLB_JIT_DELTA
+                    && layout::TLB_JIT_DELTA + 4 == layout::TLB_JIT_WRITE
             );
             self.tlb_entry(addr);
             if size > 1 {
@@ -3759,7 +3845,8 @@ impl Gen<'_> {
     /// are changed.
     fn tlb_phys(&mut self, addr: u8, write: bool, miss: DynamicLabel) {
         const _: () = assert!(
-            layout::TLB_READ_TAG + 4 == layout::TLB_PHYS && layout::TLB_PHYS + 4 == layout::TLB_WRITE_TAG
+            layout::TLB_READ_TAG + 4 == layout::TLB_PHYS
+                && layout::TLB_PHYS + 4 == layout::TLB_WRITE_TAG
         );
         self.tlb_entry(addr);
         let phys = layout::TLB_PHYS as i32;

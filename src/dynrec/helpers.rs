@@ -85,9 +85,10 @@ pub struct JitCtx {
     /// Where translated code jumps to return to the execution loop.
     pub exit: usize,
     /// The trampoline's routines that the slow paths of memory operands
-    /// and of stores into the block's later bytes call (x86-64,
-    /// `x64::Thunk`): early in the context, where the code reaches them
-    /// with a byte's displacement.
+    /// call, and on x86-64 those of stores into the block's later bytes
+    /// (`Thunk` in `x64.rs` and `a64.rs`, which has fewer): early in the
+    /// context, where x86-64's code reaches them with a byte's
+    /// displacement.
     pub thunks: [usize; THUNKS],
     /// Set where a store hit the running block's later bytes, or took bus
     /// time near the timer deadline (`NEAR_DEADLINE`) (x86-64): within a
@@ -668,7 +669,6 @@ pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const DEV_BIT: u8 = 32;
 pub const DATA_GEN_SUM: i32 = offset_of!(BlockData, gen_sum) as i32;
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const DATA_NEXT_GEN: i32 = offset_of!(BlockData, next_gen) as i32;
 pub const DATA_LINKS: i32 = offset_of!(BlockData, links) as i32;
 pub const DATA_STUBS: i32 = offset_of!(BlockData, stubs) as i32;

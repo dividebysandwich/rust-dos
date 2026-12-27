@@ -52,8 +52,7 @@ A block (`block.rs`) is a run of instructions in one page, at most 64 of
 them. It holds exactly the instructions the interpreter would fetch
 through its code window (`exec::CodeWindow`):
 
-- none starting in the last 15 bytes of the page, but on x86-64 hosts
-  (see below);
+- one starting in the last 15 bytes of the page only as said below;
 - none less than 15 bytes before the CS limit;
 - never linear page 0, where the interpreter watches for jumps into the
   interrupt table.
@@ -61,16 +60,16 @@ through its code window (`exec::CodeWindow`):
 Everything else goes through `locate`, whose page walks, Accessed bits,
 CR2 and tripwire the recompiler never needs to reproduce.
 
-On x86-64 hosts a block goes on into the page's last 15 bytes, with the
-instructions that end in the page (`BlockData::in_tail`), and may start
-there too, where `locate` found the instruction. There `locate` looks
-the instruction's page up again, and the next page in case it runs on
-into it, which with paging may walk the page tables (setting their
-Accessed bits and filling the TLB). With paging on, the code leaves the
-block before such an instruction (`EXIT_NEXT_PAGE`) unless the TLB holds
-both pages, and its own where the block's bytes were read from. The
-lookups change nothing then. Otherwise the interpreter runs it. Code at
-the end of a page then runs in blocks and their links rather than in the
+A block goes on into the page's last 15 bytes, with the instructions
+that end in the page (`BlockData::in_tail`), and may start there too,
+where `locate` found the instruction. There `locate` looks the
+instruction's page up again, and the next page in case it runs on into
+it, which with paging may walk the page tables (setting their Accessed
+bits and filling the TLB). With paging on, the code leaves the block
+before such an instruction (`EXIT_NEXT_PAGE`) unless the TLB holds both
+pages, and its own where the block's bytes were read from. The lookups
+change nothing then. Otherwise the interpreter runs it. Code at the end
+of a page then runs in blocks and their links rather than in the
 interpreter, where DOS extenders map a program's pages apart from each
 other in physical memory, as through VCPI, and a function that returns
 to a place in the tail returns through a link. Blocks aren't made in the
@@ -474,8 +473,9 @@ first instruction in a block that changes them:
   all of them wherever the block may leave, a fault included. The
   others aren't computed.
 - **Recorded for the rare ways out.** Where an addition, subtraction,
-  logic operation or NEG has flags that only a fault, or a store into the
-  block's later bytes, could see before an operation that sets them all
+  logic operation or NEG has flags that only a fault, a store into the
+  block's later bytes, or an exit before an instruction at the page's end
+  (`EXIT_NEXT_PAGE`), could see before an operation that sets them all
   again (`flags::plan`), it computes only the flags something reads, and
   stores its kind, size and operands in the `JitCtx` (`JitCtx::lazy`).
   Those ways out work the flags out from the record with the
@@ -585,7 +585,10 @@ operand in a few registers and call a routine of the trampoline (`Thunk`
 in both generators), which finds a page in the TLB, writes the VGA's
 planes, or calls into Rust. The routines are there once, on neighbouring
 cache lines, so the blocks take less of the processor's instruction
-cache.
+cache. ARM64's blocks have two of these steps in their own code: the call
+of `jit_memref` where a segment's check fails, or with paging off or the
+A20 gate closed, and with those the handle of an operand that isn't in
+plain RAM.
 
 On ARM64, a block's code has two parts: the hot one, from the prologue to
 the links' jumps, with the address of the block's data, which each run
@@ -697,20 +700,25 @@ translated code.
 The code generators leave out what the environment makes unnecessary:
 the limit checks and base of flat segments, the TLB lookup with paging
 off, the A20 mask with the gate open, and then the check for an operand
-in two pages, whose RAM is contiguous. With paging on, they look the page
-up in the TLB's set for the CPL, whose 32-byte entries (in the `Cpu`) they
-index with the linear address shifted and masked. They compare the entry's
-tag for their code with the page of the operand's last byte, which an
-entry of the first byte's page never holds for an operand in two pages,
-nor one of a page that isn't plain RAM (`TlbEntry::jit_read` and
-`jit_write`), and add the entry's difference between the physical and
-linear page to the address. A link to another page checks the TLB's
-translation of its target, but not the A20 gate and paging, which are as
-when the link was made.
-With paging off, both check that the operand is in plain RAM with two
-range checks, extended memory first in 32-bit code and conventional memory
-first in 16-bit code, and make the handle of one that isn't (`DEV_BIT`)
-out of line.
+in two pages, whose RAM is contiguous.
+
+With paging on and the A20 gate open, they look the page up in the TLB's
+set for the CPL, whose 32-byte entries (in the `Cpu`) they index with the
+linear address shifted and masked. They compare the entry's tag for their
+code with the page of the operand's last byte, which an entry of the first
+byte's page never holds for an operand in two pages, nor one of a page
+that isn't plain RAM (`TlbEntry::jit_read` and `jit_write`), and add the
+entry's difference between the physical and linear page to the address.
+
+With paging off or the gate closed, they check that the operand is in
+plain RAM with two range checks of its physical address, extended memory
+first in 32-bit code and conventional memory first in 16-bit code. (With
+paging on, that address comes from the entry's `read_tag` or `write_tag`
+and `phys`.) In each case they make the handle of an operand that isn't in
+plain RAM (`DEV_BIT`) out of line.
+
+A link to another page checks the TLB's translation of its target, but not
+the A20 gate and paging, which are as when the link was made.
 
 ### Linking
 
