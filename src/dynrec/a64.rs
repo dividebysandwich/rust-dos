@@ -2583,7 +2583,8 @@ impl Gen<'_> {
     /// Run instruction `ix` through its handler.
     fn fallback(&mut self, ix: u32) {
         let fail = self.fail();
-        self.call_for(CTX_FALLBACK, ix);
+        let (func, what) = fallback_of(self.data, ix as usize);
+        self.call_for(func, what);
         dynasm!(self.ops ; .arch aarch64 ; cbnz w0, =>fail);
     }
 

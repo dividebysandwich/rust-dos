@@ -2133,13 +2133,14 @@ impl Gen<'_> {
     fn fallback(&mut self, ix: i32) {
         let data_ptr = self.data_ptr;
         let fail = self.fail();
+        let (func, what) = fallback_of(self.data, ix as usize);
         dynasm!(self.ops
             ; .arch x64
             ; mov rdi, rbx
             ; mov rsi, r12
             ; mov rdx, QWORD data_ptr
-            ; mov ecx, ix
-            ; call QWORD [r12 + CTX_FALLBACK]
+            ; mov ecx, what as i32
+            ; call QWORD [r12 + func]
             ; test eax, eax
             ; jnz =>fail
         );
