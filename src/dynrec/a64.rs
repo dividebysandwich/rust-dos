@@ -25,6 +25,7 @@ use iced_x86::ConditionCode;
 
 use super::block::{BlockData, LINKS, RETURN_BITS, SIDE_LINK};
 use super::helpers::*;
+use super::ranges::Operand;
 use super::uop::*;
 use crate::bus::UPPER_RAM;
 use crate::cpu::Seg;
@@ -96,6 +97,11 @@ const REGS: usize = lowest(&[
 const CPU: u8 = 19;
 const HIB: u8 = 27;
 const REGSB: u8 = 29;
+/// The registers that keep the addresses in RAM of a block's runs of
+/// accesses (`ranges::Operand::reg`), or 0. Any call ends them
+/// (`Gen::called`), but for `operand_routine`'s where it finds the operand
+/// itself, and only the trampoline's routines use them otherwise.
+const KEPT_REGS: [u8; super::ranges::KEPT] = [14, 15, 17];
 const _: () = assert!(layout::fpu::X80 + 128 - REGS < 4096 && layout::fpu::TAGS - REGS < 4096);
 
 /// The way in from Rust: `enter(cpu, ctx, code)` saves the registers Rust
@@ -120,6 +126,8 @@ pub struct Trampoline {
 enum Thunk {
     /// `paged_routine`.
     Paged,
+    /// `operand_routine`.
+    Operand,
     /// `load_routine` and `store_routine` of 1, 2 and 4 bytes.
     Load1,
     Load2,
@@ -222,6 +230,7 @@ pub fn trampoline() -> Trampoline {
         emit(&mut ops);
     };
     routine(Thunk::Paged, &paged_routine);
+    routine(Thunk::Operand, &operand_routine);
     for size in [4, 1, 2] {
         routine(Thunk::load(size), &|ops| load_routine(ops, size));
         routine(Thunk::store(size), &|ops| store_routine(ops, size));
@@ -280,6 +289,47 @@ fn paged_routine(ops: &mut Asm) {
         ; ldr x16, [x20, CTX_MEMREF as u32]
         ; br x16
     );
+}
+
+/// `Thunk::Operand`: the check of a run's operand (`ranges::plan`) whose
+/// range has none, with `paged_routine`'s registers. X0 = its handle: its
+/// address in RAM where its TLB entry has that, and the addresses kept for
+/// other runs stay; else what `paged_routine` says, and they are forgotten,
+/// as after any call of Rust.
+fn operand_routine(ops: &mut Asm) {
+    let user = CTX_TLB as u32 + 8;
+    field(ops, Access::Ldr8, 5, layout::CPL);
+    dynasm!(ops
+        ; .arch aarch64
+        ; ldr x6, [x20, CTX_TLB as u32]
+        ; ldr x7, [x20, user]
+        ; cmp w5, 3
+        ; csel x6, x7, x6, eq
+        ; lsr w7, w0, 12 - TLB_ENTRY_SHIFT
+        ; and w7, w7, TLB_INDEX
+        ; add x6, x6, x7
+        ; ldp w5, w4, [x6, layout::TLB_JIT_READ as i32]
+        ; tbz w3, MEMREF_WRITE_BIT, >read
+        ; ldr w5, [x6, layout::TLB_JIT_WRITE as u32]
+        ; read:
+        ; ubfx w1, w3, MEMREF_SIZE_SHIFT, 5
+        ; add w1, w1, w0
+        ; sub w1, w1, 1
+        ; and w1, w1, !0xFFFu32
+        ; cmp w5, w1
+        ; b.ne >miss
+        ; add w0, w0, w4
+        ; ret
+        ; miss:
+        ; str x30, [x20, CTX_LINK as u32]
+        ; ldr x16, [x20, Thunk::Paged.slot()]
+        ; blr x16
+        ; ldr x30, [x20, CTX_LINK as u32]
+    );
+    for reg in KEPT_REGS {
+        dynasm!(ops ; .arch aarch64 ; movz W(reg), 0);
+    }
+    dynasm!(ops ; .arch aarch64 ; ret);
 }
 
 /// `Thunk::Return` and on: X16 = the code of the block at EIP W0 from the
@@ -1205,6 +1255,20 @@ enum Slow {
     /// store that takes its handle as RAM's: to `slow` with one that isn't,
     /// else to the RAM access at `ram`.
     Recheck { at: DynamicLabel, m: T, slow: DynamicLabel, ram: DynamicLabel },
+    /// An operand of a run (`Gen::ranged`): its range's check failed (from
+    /// `miss`, for the first), or it has no address for another reason
+    /// (`at`); the operand's address is made (`ea`) where the code hasn't,
+    /// and its own check made.
+    Ranged {
+        at: DynamicLabel,
+        miss: Option<DynamicLabel>,
+        back: DynamicLabel,
+        t: T,
+        reg: u8,
+        ea: Option<Uop>,
+        desc: u32,
+        fault: DynamicLabel,
+    },
     /// A store that isn't into plain RAM, or is into a block of RAM with
     /// code, through `Thunk::Store1` and on. `lo..hi` are the block's later
     /// bytes.
@@ -1302,6 +1366,19 @@ struct Merge {
     entry: Option<(DynamicLabel, i32, bool)>,
 }
 
+/// The slow paths, each with the instruction it belongs to.
+#[derive(Default)]
+struct Slows {
+    ix: usize,
+    all: Vec<(usize, Slow)>,
+}
+
+impl Slows {
+    fn push(&mut self, slow: Slow) {
+        self.all.push((self.ix, slow));
+    }
+}
+
 struct Gen<'a> {
     ops: Asm,
     data: &'a BlockData,
@@ -1327,7 +1404,12 @@ struct Gen<'a> {
     revalidate: DynamicLabel,
     limit: DynamicLabel,
     body: DynamicLabel,
-    slow: Vec<Slow>,
+    slow: Slows,
+    /// The runs of the block's memory operands, that of the operation being
+    /// translated, and the address it is still to make (`Uop::Ea`).
+    runs: super::ranges::Plan,
+    operand: Option<Operand>,
+    ea: Option<Uop>,
     /// After a memory reference: its handle, and where its slow paths come
     /// back to, with a handle that may not be RAM's (see `x64::Gen`).
     ram_back: Option<(T, DynamicLabel)>,
@@ -1542,6 +1624,37 @@ pub const FPU: bool = true;
 /// handlers.
 pub const SIMD: bool = false;
 
+/// The runs of the block's memory operands: with paging on and the A20 gate
+/// open, those through segments that the block's environment says are flat
+/// and no instruction before has loaded, up to an operation whose code
+/// always calls a routine (`Gen::called`).
+fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], env: &super::Env) -> super::ranges::Plan {
+    let bits = env.bits;
+    let mut loaded = 0u32;
+    let before: Vec<u32> = (0..data.count())
+        .map(|ix| {
+            let before = loaded;
+            if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
+                loaded |= 1 << seg as u8;
+            }
+            before
+        })
+        .collect();
+    let on = bits & super::ENV_PAGING != 0 && bits & super::ENV_A20 != 0;
+    let flat = |ix: usize, seg: Seg| {
+        on && bits & super::ENV_FLAT << seg as u32 != 0 && before[ix] >> seg as u8 & 1 == 0
+    };
+    // A sum calls the trampoline's routine each time under a control word
+    // that `Gen::fpu_sum` has no inline code for, such as one for 64 bits.
+    let sums = !matches!(env.fpu_control >> 8 & 0xF, 0 | 2 | 0xC | 0xE);
+    let calls = |uop: &Uop| match uop {
+        Uop::FChs | Uop::FAbs => true,
+        Uop::FAddSt { .. } | Uop::FAddValue { .. } => sums,
+        _ => false,
+    };
+    super::ranges::plan(items, flat, |ix| data.target(ix), calls)
+}
+
 pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: super::Env) -> Code {
     let mut ops = Asm::new(0);
     let n = data.count();
@@ -1550,6 +1663,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let fail_tail = labels();
     let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
     let plan = super::flags::plan(items, &data.targets(), &next_page_exits);
+    let runs = runs(data, items, &env);
     let mut g = Gen {
         ops,
         data,
@@ -1565,7 +1679,10 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         revalidate,
         limit,
         body,
-        slow: Vec::new(),
+        slow: Slows::default(),
+        runs,
+        operand: None,
+        ea: None,
         ram_back: None,
         sides: Vec::new(),
         merges: Vec::new(),
@@ -1596,6 +1713,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
+        g.slow.ix = ix;
         g.merge_here(synced);
         g.known = [None; 8];
         match item {
@@ -1650,6 +1768,17 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     let uop = &uops[k];
                     g.live_after = g.live[ix][k];
                     g.record_now = g.record[ix][k];
+                    g.operand = g.runs.operands[ix][k];
+                    if let (Uop::Ea { t, .. }, Some(Uop::MemRef { t: m, .. })) =
+                        (*uop, uops.get(k + 1))
+                        && t == *m
+                        && g.runs.operands[ix][k + 1].is_some_and(|o| !o.first)
+                    {
+                        // Only the operand's slow path needs the address.
+                        g.settle_ram();
+                        g.ea = Some(*uop);
+                        continue;
+                    }
                     if !matches!(*uop, Uop::Load { m, .. } | Uop::Store { m, .. } if g.ram_back.is_some_and(|(t, _)| t == m)) {
                         g.settle_ram();
                     }
@@ -1916,6 +2045,10 @@ impl Gen<'_> {
             ; .arch aarch64
             ; ldr x16, [x20, CTX_PORT as u32]
             ; blr x16
+        );
+        self.called();
+        dynasm!(self.ops
+            ; .arch aarch64
             ; lsr x9, x0, 32
             ; cbz x9, >done
             ; mov w0, w9
@@ -2074,6 +2207,7 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; fmov d0, D(d(x)) ; mov x0, x19 ; mov x1, x20);
                 self.mov32(2, kind);
                 dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, (CTX_FPU + 8) as u32] ; blr x16);
+                self.called();
             }
         }
         dynasm!(self.ops ; .arch aarch64 ; addsub_done:);
@@ -2097,6 +2231,7 @@ impl Gen<'_> {
             ; ldr x16, [x20, (CTX_FPU + 32) as u32]
             ; blr x16
         );
+        self.called();
     }
 
     /// Call `jit_far_call` with its arguments in W2-W4.
@@ -2108,6 +2243,7 @@ impl Gen<'_> {
             ; ldr x16, [x20, CTX_FAR_CALL as u32]
             ; blr x16
         );
+        self.called();
     }
 
     /// Call `jit_fpu_reg_op` with `desc` and the handle in `arg`.
@@ -2118,6 +2254,7 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; mov x0, x19 ; mov x1, x20);
         self.mov32(2, desc);
         dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, CTX_FPU as u32] ; blr x16);
+        self.called();
     }
 
     /// Make the double in D`x` what an FPU register holds
@@ -2329,6 +2466,10 @@ impl Gen<'_> {
             ; .arch aarch64
             ; ldr x16, [x20, (CTX_FPU + 16) as u32]
             ; blr x16
+        );
+        self.called();
+        dynasm!(self.ops
+            ; .arch aarch64
             ; mov W(t_), w0
             ; toint_done:
         );
@@ -2411,6 +2552,10 @@ impl Gen<'_> {
             ; mov x1, x20
             ; ldr x16, [x20, (CTX_FPU + 40) as u32]
             ; blr x16
+        );
+        self.called();
+        dynasm!(self.ops
+            ; .arch aarch64
             ; mov X(l), x0
             ; toint64_split:
             ; lsr X(h), X(l), 32
@@ -2589,6 +2734,7 @@ impl Gen<'_> {
             ; ldr x16, [x20, func as u32]
             ; blr x16
         );
+        self.called();
     }
 
     /// The stubs that leave the block from an instruction, and the slow
@@ -2613,6 +2759,10 @@ impl Gen<'_> {
             ; ldr x2, =>lit
             ; ldr x16, [x20, CTX_REVALIDATE as u32]
             ; blr x16
+        );
+        self.called();
+        dynasm!(self.ops
+            ; .arch aarch64
             ; cbz w0, =>body
             ; movz w0, EXIT_STALE
         );
@@ -2651,13 +2801,36 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; b =>fail_tail);
             }
         }
-        if self.fail.iter().any(Option::is_some) || self.slow.iter().any(|s| matches!(s, Slow::Bail { .. })) {
+        if self.fail.iter().any(Option::is_some) || self.slow.all.iter().any(|(_, s)| matches!(s, Slow::Bail { .. })) {
             dynasm!(self.ops ; .arch aarch64 ; =>fail_tail);
             self.data_x1();
             self.exit();
         }
-        for slow in std::mem::take(&mut self.slow) {
+        for (ix, slow) in std::mem::take(&mut self.slow.all) {
+            self.ix = ix;
             match slow {
+                Slow::Ranged { at, miss, back, t, reg, ea, desc, fault } => {
+                    if let Some(miss) = miss {
+                        dynasm!(self.ops ; .arch aarch64 ; =>miss ; movz W(KEPT_REGS[reg as usize]), 0);
+                    }
+                    dynasm!(self.ops ; .arch aarch64 ; =>at);
+                    if let Some(ea) = ea {
+                        self.uop(&ea);
+                    }
+                    dynasm!(self.ops ; .arch aarch64 ; mov w0, W(r(t)) ; mov w2, W(r(t)));
+                    self.mov32(3, desc);
+                    // (The routine ends the kept addresses where it calls
+                    // Rust.)
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; ldr x16, [x20, Thunk::Operand.slot()]
+                        ; blr x16
+                        ; cmp x0, 0
+                        ; b.lt =>fault
+                        ; mov X(r(t)), x0
+                        ; b =>back
+                    );
+                }
                 Slow::MemRef { at, back, t, desc, fault } => {
                     dynasm!(self.ops
                         ; .arch aarch64
@@ -2671,6 +2844,10 @@ impl Gen<'_> {
                         ; .arch aarch64
                         ; ldr x16, [x20, CTX_MEMREF as u32]
                         ; blr x16
+                    );
+                    self.called();
+                    dynasm!(self.ops
+                        ; .arch aarch64
                         ; cmp x0, 0
                         ; b.lt =>fault
                         ; mov X(r(t)), x0
@@ -2688,6 +2865,10 @@ impl Gen<'_> {
                         ; .arch aarch64
                         ; ldr x16, [x20, Thunk::Paged.slot()]
                         ; blr x16
+                    );
+                    self.called();
+                    dynasm!(self.ops
+                        ; .arch aarch64
                         ; cmp x0, 0
                         ; b.lt =>fault
                         ; mov X(r(t)), x0
@@ -2710,6 +2891,10 @@ impl Gen<'_> {
                         ; mov x2, X(r(m))
                         ; ldr x16, [x20, Thunk::load(size).slot()]
                         ; blr x16
+                    );
+                    self.called();
+                    dynasm!(self.ops
+                        ; .arch aarch64
                         ; mov W(r(dst)), w0
                         ; b =>back
                     );
@@ -2771,6 +2956,7 @@ impl Gen<'_> {
                         ; ldr x16, [x20, CTX_FETCH as u32]
                         ; blr x16
                     );
+                    self.called();
                     self.data_x1();
                     dynasm!(self.ops
                         ; .arch aarch64
@@ -2836,6 +3022,10 @@ impl Gen<'_> {
                         ; .arch aarch64
                         ; ldr x16, [x20, Thunk::store(size).slot()]
                         ; blr x16
+                    );
+                    self.called();
+                    dynasm!(self.ops
+                        ; .arch aarch64
                         ; orr w23, w23, w0
                         ; b =>back
                     );
@@ -3307,6 +3497,10 @@ impl Gen<'_> {
                     ; mov w3, W(r(sel))
                     ; ldr x16, [x20, CTX_FAR_RET as u32]
                     ; blr x16
+                );
+                self.called();
+                dynasm!(self.ops
+                    ; .arch aarch64
                     ; cbz w0, >far_done
                     ; cmp w0, FAR_BAIL
                     ; b.eq =>bail
@@ -3401,6 +3595,10 @@ impl Gen<'_> {
                     ; .arch aarch64
                     ; ldr x16, [x20, CTX_LOAD_SEG as u32]
                     ; blr x16
+                );
+                self.called();
+                dynasm!(self.ops
+                    ; .arch aarch64
                     ; cbnz w0, =>fail
                 );
                 self.loaded_segs |= 1 << seg as u8;
@@ -3433,6 +3631,10 @@ impl Gen<'_> {
                     ; mov x1, x20
                     ; ldr x16, [x20, CTX_LAR as u32]
                     ; blr x16
+                );
+                self.called();
+                dynasm!(self.ops
+                    ; .arch aarch64
                     ; lsr x9, x0, LAR_EXIT_SHIFT
                     ; cbz x9, >done
                     ; mov w0, w9
@@ -3812,6 +4014,10 @@ impl Gen<'_> {
                     ; .arch aarch64
                     ; ldr x16, [x20, (CTX_FPU + 24) as u32]
                     ; blr x16
+                );
+                self.called();
+                dynasm!(self.ops
+                    ; .arch aarch64
                     ; fdiv_done:
                 );
             }
@@ -3972,9 +4178,60 @@ impl Gen<'_> {
         }
     }
 
+    /// After a call: the addresses kept for runs are gone, as the call may
+    /// have changed the host's registers, the TLB or what a page is. The
+    /// runs' next accesses make their own checks.
+    fn called(&mut self) {
+        for (k, reg) in KEPT_REGS.into_iter().enumerate() {
+            if self.runs.kept[self.ix] >> k & 1 != 0 {
+                dynasm!(self.ops ; .arch aarch64 ; movz W(reg), 0);
+            }
+        }
+    }
+
+    /// `memref` for an operand of a run. The first checks the run's range
+    /// against one TLB entry, whose tag a range in two pages and a page that
+    /// isn't plain RAM (or one not to be written, for a run that writes)
+    /// miss, and keeps its address in RAM. The others take that, unless it
+    /// is 0 (which is also the range's at the start of RAM).
+    fn ranged(&mut self, t: T, seg: Seg, size: u8, write: bool, slot: u8, o: Operand) {
+        let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+        let (t_, reg) = (r(t), KEPT_REGS[o.reg as usize]);
+        let mut miss = None;
+        if o.first {
+            let label = self.ops.new_dynamic_label();
+            miss = Some(label);
+            let mut addr = t_;
+            if o.at != 0 {
+                addr = 0;
+                dynasm!(self.ops ; .arch aarch64 ; sub w0, WSP(t_), o.at);
+            }
+            self.tlb_entry(addr);
+            dynasm!(self.ops ; .arch aarch64 ; add w1, WSP(addr), o.span - 1 ; and w1, w1, !0xFFFu32);
+            let delta = layout::TLB_JIT_DELTA as i32;
+            if o.write {
+                dynasm!(self.ops ; .arch aarch64 ; ldp w4, w5, [x6, delta]);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; ldp w5, w4, [x6, delta - 4]);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; cmp w5, w1 ; b.ne =>label ; add W(reg), W(addr), w4);
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; cbz W(reg), =>at);
+        }
+        dynasm!(self.ops ; .arch aarch64 ; add WSP(t_), WSP(reg), o.at);
+        self.ram_back = Some((t, back));
+        let desc = memref_desc(seg, size, write, slot);
+        let fault = self.memory_fault();
+        let ea = self.ea.take();
+        self.slow.push(Slow::Ranged { at, miss, back, t, reg: o.reg, ea, desc, fault });
+    }
+
     fn memref(&mut self, t: T, seg: Seg, size: u8, write: bool, slot: u8, known: Option<u32>) {
         let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
         let t_ = r(t);
+        if let Some(operand) = self.operand.take() {
+            return self.ranged(t, seg, size, write, slot, operand);
+        }
         let bits = self.env.bits;
         let (paging, a20) = (bits & super::ENV_PAGING != 0, bits & super::ENV_A20 != 0);
         let unloaded = self.loaded_segs >> seg as u8 & 1 == 0;
@@ -4431,6 +4688,10 @@ impl Gen<'_> {
             ; mov x1, x20
             ; ldr x16, [x20, CTX_LAZY_FN as u32]
             ; blr x16
+        );
+        self.called();
+        dynasm!(self.ops
+            ; .arch aarch64
             ; mov w28, w0
             ; ldr w0, [x20, CTX_LAZY_CODE as u32]
             ; orr w0, w0, EXIT_FLAGS

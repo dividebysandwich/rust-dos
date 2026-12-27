@@ -10456,6 +10456,272 @@ fn paged_operands_around_the_ends_of_all_kinds_of_pages_are_the_interpreters() {
     }
 }
 
+/// Several accesses through one register, which ARM64's code checks as one
+/// range (`dynrec/ranges.rs`), at random places around the ends of pages,
+/// on both cores: into the next page where that is elsewhere in RAM, may
+/// not be written, is absent, or is the video memory; wider than the first
+/// one; past a jump that skips some; and from the last page round to
+/// address 0. Each time round, the page fault handler makes the read-only
+/// and the absent page writable, and the loop takes that back with INVLPG.
+/// It logs CR2, EIP and the registers of each fault.
+#[test]
+fn runs_of_accesses_around_the_ends_of_pages_are_the_interpreters() {
+    const LINEAR: u32 = 0x30_0000;
+    const PLACES: u32 = 256;
+    const READ_ONLY: u32 = 2;
+    const ABSENT: u32 = 4;
+    const LOG: u32 = 0x8_4000;
+    let (dir, table, high) = (0x80000u32, 0x81000u32, 0x82000u32);
+    let pages = [0x90u32, 0x92, 0x94, 0x90, 0x95, 0x92, 0xB8, 0xD0];
+    let entry = |page: u32| table + 4 * ((LINEAR >> 12) + page);
+    let mut rng = SplitMix(0x5EA1);
+    let places: Vec<u8> = (0..PLACES + 4)
+        .flat_map(|_| {
+            let end = LINEAR + 0x1000 * rng.below(8) as u32;
+            let at = if rng.below(4) == 0 { rng.below(0x1000) } else { rng.below(32) } as u32;
+            (end + at).wrapping_sub(24).to_le_bytes()
+        })
+        .collect();
+    let program = |a: &mut CodeAssembler| {
+        let mut again = a.create_label();
+        a.mov(ax, DATA32 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(es, ax)?;
+        a.mov(dword_ptr(RESULT), LOG)?;
+        a.mov(esi, DATA)?;
+        a.mov(ebx, 0x1234_5678u32)?;
+        a.set_label(&mut again)?;
+        a.mov(dword_ptr(entry(READ_ONLY)), pages[READ_ONLY as usize] << 12 | 1)?;
+        a.mov(dword_ptr(entry(ABSENT)), pages[ABSENT as usize] << 12)?;
+        a.invlpg(byte_ptr(LINEAR + 0x1000 * READ_ONLY))?;
+        a.invlpg(byte_ptr(LINEAR + 0x1000 * ABSENT))?;
+        // Reads, the later ones wider and below the first.
+        a.mov(eax, dword_ptr(esi))?;
+        a.movzx(ecx, byte_ptr(eax + 5))?;
+        a.add(ebx, ecx)?;
+        a.movzx(ecx, word_ptr(eax + 9))?;
+        a.rol(ebx, 3)?;
+        a.add(ebx, ecx)?;
+        a.add(ebx, dword_ptr(eax))?;
+        a.add(ebx, dword_ptr(eax + 16))?;
+        // Writes, with a jump past one, and the register moved on.
+        a.mov(edi, dword_ptr(esi + 4))?;
+        a.mov(byte_ptr(edi), bl)?;
+        a.mov(word_ptr(edi + 6), bx)?;
+        a.test(bl, 4)?;
+        let mut past = a.create_label();
+        a.jz(past)?;
+        a.mov(dword_ptr(edi + 8), ebx)?;
+        a.rol(ebx, 7)?;
+        a.set_label(&mut past)?;
+        a.add(dword_ptr(edi + 8), ebx)?;
+        a.add(edi, 16)?;
+        a.xor(ebx, dword_ptr(edi - 4))?;
+        a.xor(dword_ptr(edi), ebx)?;
+        // A jump past the first access of a run.
+        a.mov(ecx, dword_ptr(esi + 8))?;
+        a.test(bl, 2)?;
+        let mut into = a.create_label();
+        a.jz(into)?;
+        a.add(ebx, dword_ptr(ecx))?;
+        a.set_label(&mut into)?;
+        a.add(ebx, dword_ptr(ecx + 4))?;
+        a.xor(ebx, dword_ptr(ecx + 8))?;
+        a.add(ebx, dword_ptr(ecx + 1))?;
+        a.fld(dword_ptr(ecx))?;
+        a.fstp(dword_ptr(ecx + 12))?;
+        // From the last page round to address 0.
+        a.mov(eax, 0xFFFF_FFF8u32)?;
+        a.and(eax, dword_ptr(DATA - 4))?;
+        a.add(ebx, dword_ptr(eax))?;
+        a.add(ebx, dword_ptr(eax + 4))?;
+        a.add(ebx, dword_ptr(eax + 8))?;
+        // The stack from one page to one elsewhere in RAM, with ESP moved
+        // by LEAVE, POP and XCHG.
+        a.mov(edx, esp)?;
+        a.mov(eax, ebx)?;
+        a.and(eax, 0x1C)?;
+        a.lea(esp, dword_ptr(eax + (LINEAR + 0x1000 - 8)))?;
+        a.push(ebx)?;
+        a.push(ecx)?;
+        a.push(edi)?;
+        a.mov(dword_ptr(esp + 4), eax)?;
+        a.push(ebp)?;
+        a.mov(ebp, esp)?;
+        a.sub(esp, 12)?;
+        a.mov(dword_ptr(ebp - 4), ebx)?;
+        a.mov(dword_ptr(ebp - 8), ecx)?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.add(ebx, dword_ptr(esp + 4))?;
+        a.leave()?;
+        a.push(esp)?;
+        a.pop(eax)?;
+        a.pop(ecx)?;
+        a.xchg(esp, eax)?;
+        a.push(ebx)?;
+        a.xor(ebx, dword_ptr(esp + 4))?;
+        a.pop(ecx)?;
+        a.push(esp)?;
+        a.pop(esp)?;
+        a.push(ecx)?;
+        a.add(ebx, dword_ptr(esp + 8))?;
+        a.pop(ecx)?;
+        a.mov(esp, edx)?;
+        a.add(esi, 4)?;
+        a.cmp(esi, DATA + 4 * PLACES)?;
+        a.jb(again)?;
+        a.hlt()
+    };
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(dir, table | 3);
+        rig.write32(dir + 4 * 1023, high | 3);
+        rig.write32(high + 4 * 1023, 0x93 << 12 | 3);
+        for i in 0..1024u32 {
+            let page = match i.checked_sub(LINEAR >> 12) {
+                Some(k) if k < 8 => pages[k as usize],
+                _ => i,
+            };
+            rig.write32(table + 4 * i, page << 12 | 3);
+        }
+        rig.handler(PF, 0, |a| {
+            a.push(eax)?;
+            a.push(edx)?;
+            a.mov(eax, dword_ptr(RESULT))?;
+            a.mov(edx, cr2)?;
+            a.mov(dword_ptr(eax), edx)?;
+            a.mov(edx, dword_ptr(esp + 12))?;
+            a.mov(dword_ptr(eax + 4), edx)?;
+            a.mov(dword_ptr(eax + 8), ebx)?;
+            a.mov(dword_ptr(eax + 12), ecx)?;
+            a.add(dword_ptr(RESULT), 16)?;
+            a.mov(eax, cr2)?;
+            a.mov(edx, eax)?;
+            a.shr(edx, 12)?;
+            a.or(dword_ptr(edx * 4 + table), 3)?;
+            a.invlpg(byte_ptr(eax))?;
+            a.pop(edx)?;
+            a.pop(eax)?;
+            a.add(esp, 4)?;
+            a.iretd()
+        });
+        rig.write32(DATA - 4, !0);
+        rig.load(DATA, &places);
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                // PG and WP: ring 0 can't write a read-only page either.
+                a.or(eax, 0x8001_0000u32)?;
+                a.mov(cr0, eax)?;
+                a.jmp(RING3 as u64)
+            }),
+        );
+        rig.ring3(program);
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.esi(), DATA + 4 * PLACES, "it ran to its end");
+    let faults = (b.read32(RESULT) - LOG) / 16;
+    assert!((100..0xC00).contains(&faults), "{faults} page faults, or the log ran into the pages");
+    for at in (LOG as usize..0x9_6000).chain(0xD_0000..0xD_1000) {
+        assert_eq!(a.cpu.bus.ram()[at], b.cpu.bus.ram()[at], "the byte at {at:X}");
+    }
+    assert!(!AVAILABLE || stats.native * 2 > stats.instructions, "handlers ran them: {stats:?}");
+}
+
+/// A store of a run of accesses that changes an instruction further on in
+/// its block: the block leaves there, and the accesses after the store are
+/// the changed code's.
+#[test]
+fn a_store_of_a_run_into_its_own_block_is_seen() {
+    let (dir, table) = (0x80000u32, 0x81000u32);
+    let at = CODE + 0x100;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(dir, table | 3);
+        for i in 0..1024u32 {
+            rig.write32(table + 4 * i, i << 12 | 3);
+        }
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                a.or(eax, 0x8000_0000u32)?;
+                a.mov(cr0, eax)?;
+                a.xor(eax, eax)?;
+                a.mov(ecx, 200u32)?;
+                a.mov(edi, at + 12)?;
+                a.jmp(at as u64)
+            }),
+        );
+        let code = asm32(at, |a| {
+            a.add(eax, dword_ptr(edi + 16))?;
+            a.mov(byte_ptr(edi + 1), cl)?;
+            a.mov(dword_ptr(edi + 20), eax)?;
+            a.add(eax, dword_ptr(edi + 12))?;
+            // At EDI: the store above changes its immediate.
+            a.mov(bl, 0)?;
+            a.movzx(edx, bl)?;
+            a.add(eax, edx)?;
+            a.dec(ecx)?;
+            a.jnz(at as u64)?;
+            a.hlt()
+        });
+        assert_eq!(code[12], 0xB3, "MOV BL, imm8 is where EDI points");
+        rig.load(at, &code);
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(a.cpu.bus.ram()[at as usize..][..0x40], b.cpu.bus.ram()[at as usize..][..0x40]);
+}
+
+/// XLAT between accesses through EBX, with a constant above FFh in EAX: it
+/// adds AL alone to EBX, so its address isn't in their range.
+#[test]
+fn xlat_among_a_run_of_accesses_adds_al_alone() {
+    let (dir, table) = (0x80000u32, 0x81000u32);
+    let at = CODE + 0x100;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(dir, table | 3);
+        for i in 0..1024u32 {
+            rig.write32(table + 4 * i, i << 12 | 3);
+        }
+        let bytes: Vec<u8> = (0..0x200u32).map(|i| (i / 3) as u8).collect();
+        rig.load(DATA, &bytes);
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                a.or(eax, 0x8000_0000u32)?;
+                a.mov(cr0, eax)?;
+                a.xor(edx, edx)?;
+                a.mov(ecx, 100u32)?;
+                a.mov(ebx, DATA)?;
+                a.jmp(at as u64)
+            }),
+        );
+        rig.load(
+            at,
+            &asm32(at, |a| {
+                a.add(edx, dword_ptr(ebx + 0x100))?;
+                a.mov(eax, 0x104u32)?;
+                a.xlatb()?;
+                a.add(edx, eax)?;
+                a.add(edx, dword_ptr(ebx + 0x108))?;
+                a.xor(edx, dword_ptr(ebx + 0x10C))?;
+                a.dec(ecx)?;
+                a.jnz(at as u64)?;
+                a.hlt()
+            }),
+        );
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.eax(), 0x101, "XLAT read the byte at EBX + 4");
+}
+
 /// The host code bytes one copy of `instr` adds to a block: eight copies
 /// in a loop against the empty loop, with paging on or off.
 fn host_bytes(paging: bool, instr: impl Fn(&mut CodeAssembler) -> Result<(), IcedError> + Copy) -> u64 {

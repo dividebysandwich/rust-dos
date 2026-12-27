@@ -26,6 +26,10 @@ mod flags;
 mod fpu;
 #[cfg(dynrec)]
 mod helpers;
+// (Only ARM64's code has runs; its tests run everywhere.)
+#[cfg(dynrec)]
+#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+mod ranges;
 #[cfg(dynrec)]
 mod simd;
 #[cfg(dynrec)]
