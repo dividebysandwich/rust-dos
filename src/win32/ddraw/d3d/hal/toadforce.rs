@@ -65,12 +65,14 @@ use super::super::device::{
     Device, RS_TEXTUREMAPBLEND, TA_TEXTURE, TOP_DISABLE, TOP_SELECTARG1, TSS_ALPHAARG1,
     TSS_ALPHAOP, TSS_COLOROP,
 };
+use super::super::draw::Range;
 use super::super::pipeline::{
     self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup, Vertex,
     ViewMap,
 };
 use super::{Description, Fill};
 use crate::cpu::Cpu;
+use crate::toadforce::command::header;
 use crate::toadforce::format::{Format, Rect, Surface as CardSurface};
 use crate::toadforce::level1::states::{self, Def};
 use crate::toadforce::level1::{
@@ -252,6 +254,7 @@ pub struct Room {
     pairs: Vec<(u32, u32)>,
     /// The places of a draw's vertices, as its command has them.
     places: Vec<u16>,
+    named: Named,
 }
 
 crate::state_fields!(Hal {
@@ -2487,56 +2490,149 @@ pub fn pipeline_transforms() -> bool {
     })
 }
 
-/// The draw commands for `kind` primitives of `vertices` in the order
-/// `order`, whose places are all among them, or as they are: one
-/// command where it has at most `limit` words, and otherwise lists of
-/// the draw's primitives in commands of at most that. Each vertex has
-/// `weights` blending weights.
+/// Where the words of a card vertex are in the program's (`card_vertex`
+/// for vertices still in its memory): the card's layout has the parts of
+/// the program's in the same order, each of the same dwords, and leaves
+/// out the weights a draw doesn't use, the matrices' indices and what
+/// Direct3D reserves.
+struct Places {
+    /// The byte each word is at.
+    at: [u8; VERTEX_MOST],
+    words: usize,
+    /// The program's vertex is the card's, word for word.
+    same: bool,
+}
+
+/// The words of a vertex the card transforms at most: the position, three
+/// weights, the normal, two colours and eight sets of four numbers.
+const VERTEX_MOST: usize = 3 + 3 + 3 + 2 + 8 * 4;
+
+impl Places {
+    /// For vertices of `layout`, which has `weights` weights or more.
+    fn new(layout: &Layout, weights: usize) -> Places {
+        debug_assert!(weights <= layout.weights as usize);
+        let mut places = Places {
+            at: [0; VERTEX_MOST],
+            words: 0,
+            same: false,
+        };
+        let mut add = |at: u32, numbers: usize| {
+            for k in 0..numbers {
+                places.at[places.words] = (at as usize + 4 * k) as u8;
+                places.words += 1;
+            }
+        };
+        add(0, 3 + weights);
+        for (at, numbers) in [(layout.normal, 3), (layout.diffuse, 1), (layout.specular, 1)] {
+            if let Some(at) = at {
+                add(at, numbers);
+            }
+        }
+        for &(at, numbers) in &layout.tex[..layout.textures] {
+            add(at, numbers as usize);
+        }
+        places.same = 4 * places.words == layout.size as usize;
+        places
+    }
+
+    /// Add the card's vertex of the program's in `vertex` to `words`.
+    #[inline]
+    fn gather(&self, words: &mut Vec<u32>, vertex: &[u8]) {
+        let vertex = vertex.as_chunks::<4>().0;
+        if self.same {
+            words.extend(vertex.iter().map(|word| u32::from_le_bytes(*word)));
+        } else {
+            let places = self.at[..self.words].iter();
+            words.extend(places.map(|&at| u32::from_le_bytes(vertex[at as usize / 4])));
+        }
+    }
+}
+
+/// Add the draw commands for `kind` primitives of `vertices` in the
+/// order `order`, whose places are all among them, or as they are, to
+/// `out`: one command where it has at most `limit` words, and otherwise
+/// lists of the draw's primitives in commands of at most that. Each
+/// vertex has `weights` blending weights.
+#[allow(clippy::too_many_arguments)]
 fn geometry_words(
+    out: &mut Vec<u32>,
+    named: &mut Named,
     layout: &Layout,
     weights: usize,
-    vertices: &[Vertex],
+    vertices: Range,
     kind: u32,
     order: Option<&[u32]>,
     limit: usize,
-) -> Vec<u32> {
+) {
     let (fvf, size) = card_layout(layout, weights);
-    let put = |words: &mut Vec<u32>, i: usize| card_vertex(words, layout, weights, &vertices[i]);
-    words_of(fvf, size, vertices.len(), &put, kind, order, limit)
+    let count = vertices.len();
+    match vertices {
+        Range::Read(vertices) => {
+            let put =
+                |words: &mut Vec<u32>, i: usize| card_vertex(words, layout, weights, &vertices[i]);
+            words_of(out, named, fvf, size, count, put, kind, order, limit);
+        }
+        Range::Bytes(bytes, layout) => {
+            let places = Places::new(layout, weights);
+            debug_assert_eq!(places.words, size);
+            let step = layout.size as usize;
+            let put =
+                |words: &mut Vec<u32>, i: usize| places.gather(words, &bytes[i * step..][..step]);
+            words_of(out, named, fvf, size, count, put, kind, order, limit);
+        }
+    }
+}
+
+/// What `words_of` works in, kept from draw to draw for its room.
+#[derive(Clone, Debug, Default)]
+struct Named {
+    /// The place each of the draw's vertices has in the command, or
+    /// `u32::MAX` for one the indices don't name.
+    places: Vec<u32>,
+    /// The command's indices.
+    indices: Vec<u16>,
 }
 
 /// `geometry_words` for `count` vertices of `size` words in the card's
 /// layout `fvf`, of which `put` adds the one at a place.
+#[allow(clippy::too_many_arguments)]
 fn words_of(
+    words: &mut Vec<u32>,
+    named: &mut Named,
     fvf: u32,
     size: usize,
     count: usize,
-    put: &dyn Fn(&mut Vec<u32>, usize),
+    put: impl Fn(&mut Vec<u32>, usize),
     kind: u32,
     order: Option<&[u32]>,
     limit: usize,
-) -> Vec<u32> {
-    let mut words = Vec::new();
-    let mut all = Vec::new();
+) {
     // The draw in one command, where it fits: all the vertices of a
     // draw without indices, and of an indexed one those the indices
     // name, each once, since a program often draws a few triangles
     // of a large buffer.
+    let start = words.len();
     let whole = match order {
         None => {
-            let fits = count <= 0x1_0000 && 5 + count * size <= limit;
+            let len = 4 + count * size;
+            let fits = count <= 0x1_0000 && 1 + len <= limit;
             if fits {
+                words.reserve(len);
+                words.extend([header(level1::DRAW, len), kind, fvf, count as u32]);
                 for i in 0..count {
-                    put(&mut all, i);
+                    put(words, i);
                 }
-                encode::draw(&mut words, kind, fvf, count as u32, &all);
             }
             fits
         }
         Some(order) => {
-            let mut places = vec![u32::MAX; count];
+            let Named { places, indices } = named;
+            places.clear();
+            places.resize(count, u32::MAX);
+            indices.clear();
             let mut named = 0u32;
-            let mut indexed = Vec::with_capacity(order.len());
+            words.extend([0; 5]);
+            let first = words.len();
             for &i in order {
                 let place = &mut places[i as usize];
                 if *place == u32::MAX {
@@ -2545,16 +2641,21 @@ fn words_of(
                     // Past what one command holds, the rest isn't
                     // needed.
                     if named as usize * size <= limit {
-                        put(&mut all, i as usize);
+                        put(words, i as usize);
                     }
                 }
-                indexed.push(*place as u16);
+                indices.push(*place as u16);
             }
-            let fits = named <= 0x1_0000 && 5 + all.len() + indexed.len().div_ceil(2)
-                <= limit
-                && all.len() == named as usize * size;
+            let held = words.len() - first;
+            let len = 5 + held + indices.len().div_ceil(2);
+            let fits = named <= 0x1_0000 && len <= limit && held == named as usize * size;
             if fits {
-                encode::draw_indexed(&mut words, kind, fvf, named, &all, &indexed);
+                encode::indices(words, indices);
+                let head = [header(level1::DRAW_INDEXED, len), kind, fvf, named];
+                words[start..start + 4].copy_from_slice(&head);
+                words[start + 4] = indices.len() as u32;
+            } else {
+                words.truncate(start);
             }
             fits
         }
@@ -2564,7 +2665,7 @@ fn words_of(
         // each with the vertices its primitives name.
         let (kind, each, list) = as_list(kind, order.map_or(count, |o| o.len()));
         let place = |i: usize| order.map_or(i, |o| o[i] as usize);
-        all.clear();
+        let mut all = Vec::new();
         let mut indexed: Vec<u16> = Vec::new();
         let mut places = std::collections::HashMap::new();
         let flush = |words: &mut Vec<u32>, all: &mut Vec<u32>, indexed: &mut Vec<u16>| {
@@ -2578,7 +2679,7 @@ fn words_of(
         for primitive in list.chunks_exact(each) {
             let room = 5 + all.len() + each * size + (indexed.len() + each).div_ceil(2);
             if room > limit {
-                flush(&mut words, &mut all, &mut indexed);
+                flush(words, &mut all, &mut indexed);
                 places.clear();
             }
             for &i in primitive {
@@ -2591,21 +2692,20 @@ fn words_of(
                 indexed.push(index);
             }
         }
-        flush(&mut words, &mut all, &mut indexed);
+        flush(words, &mut all, &mut indexed);
     }
-    words
 }
 
 /// Draw `kind` primitives of `vertices`, which aren't in screen space,
 /// in the order `order` or as they are: the card transforms and lights
 /// them. False when the card can't draw the device, or can't as the
 /// pipeline would: the pipeline then does.
-pub fn draw_geometry(
+pub(super) fn draw_geometry(
     cpu: &mut Cpu,
     d: &Device,
     setup: &Setup,
     layout: &Layout,
-    vertices: &[Vertex],
+    vertices: Range,
     kind: u32,
     order: Option<&[u32]>,
 ) -> bool {
@@ -2623,9 +2723,15 @@ pub fn draw_geometry(
         return true;
     }
     let weights = blended(setup).map_or(0, |matrices| matrices.len() - 1);
-    let words = geometry_words(layout, weights, vertices, kind, order, COMMAND_WORDS);
-    if !words.is_empty() {
-        submit(cpu, &words);
+    let limit = COMMAND_WORDS;
+    let mut named = std::mem::take(&mut hal(cpu).room.named);
+    let any = cpu.bus.toadforce_submit_with(|_, words| {
+        let before = words.len();
+        geometry_words(words, &mut named, layout, weights, vertices, kind, order, limit);
+        words.len() != before
+    });
+    hal(cpu).room.named = named;
+    if any {
         drew(cpu, &card);
     }
     true
@@ -2721,9 +2827,11 @@ pub fn draw_gl(
             let put = |words: &mut Vec<u32>, i: usize| {
                 words.extend_from_slice(&packed[i * size..][..size])
             };
+            let mut named = Named::default();
             for (kind, order) in lists {
-                let order = Some(order.as_slice());
-                words.extend(words_of(fvf, size, count, &put, kind_of(*kind), order, COMMAND_WORDS));
+                let (kind, order) = (kind_of(*kind), Some(order.as_slice()));
+                let limit = COMMAND_WORDS;
+                words_of(&mut words, &mut named, fvf, size, count, put, kind, order, limit);
             }
             if !words.is_empty() {
                 submit(cpu, &words);
@@ -3159,6 +3267,77 @@ mod tests {
             .collect()
     }
 
+    /// `geometry_words`' commands by themselves, made after others: it
+    /// adds to what is there, in memory another draw used.
+    fn words(
+        layout: &Layout,
+        weights: usize,
+        vertices: Range,
+        kind: u32,
+        order: Option<&[u32]>,
+        limit: usize,
+    ) -> Vec<u32> {
+        let mut out = vec![7; 3];
+        let mut named = Named {
+            places: vec![1; 9],
+            indices: vec![2; 9],
+        };
+        geometry_words(&mut out, &mut named, layout, weights, vertices, kind, order, limit);
+        assert_eq!(out[..3], [7; 3]);
+        out.split_off(3)
+    }
+
+    /// Vertices taken straight from the program's bytes are the card's
+    /// words of the same vertices read first, whatever is in them: for
+    /// every position with its weights, every part there and not, sets
+    /// of one to four numbers, and what the card has no part for (the
+    /// matrices' indices and the reserved dword), in one command and in
+    /// several.
+    #[test]
+    fn a_vertex_goes_from_the_programs_bytes_to_the_card_as_if_read_first() {
+        let mut next = 0x2545_F491_4F6C_DD1Du64;
+        let mut random = || {
+            next ^= next << 13;
+            next ^= next >> 7;
+            next ^= next << 17;
+            (next >> 16) as u32
+        };
+        let order: Vec<u32> = (0..30).map(|i| i * 7 % 24).collect();
+        let mut layouts = 0;
+        for position in [0x002, 0x006, 0x008, 0x00A, 0x00C, 0x00E, 0x1006, 0x100C] {
+            for parts in 0..16 {
+                for sets in 0..=8 {
+                    // The normal, the reserved dword and the two colours.
+                    let sizes = random() << 16;
+                    let fvf = position | parts << 4 | sets << 8 | sizes;
+                    let Some(layout) = Layout::of_d3d8(fvf) else {
+                        continue;
+                    };
+                    layouts += 1;
+                    let bytes: Vec<u8> = (0..layout.size / 4 * 24)
+                        .flat_map(|_| random().to_le_bytes())
+                        .collect();
+                    let read: Vec<Vertex> = bytes
+                        .chunks_exact(layout.size as usize)
+                        .map(|vertex| layout.read(vertex))
+                        .collect();
+                    for weights in 0..=layout.weights.min(3) as usize {
+                        for order in [None, Some(&order[..])] {
+                            for limit in [COMMAND_WORDS, 300] {
+                                let kind = pipeline::TRIANGLELIST;
+                                let of = |v| words(&layout, weights, v, kind, order, limit);
+                                let straight = of(Range::Bytes(&bytes, &layout));
+                                assert!(command::framed(&straight), "{fvf:X}");
+                                assert_eq!(straight, of(Range::Read(&read)), "{fvf:X}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(layouts > 1000, "{layouts}");
+    }
+
     #[test]
     fn a_draw_too_large_for_one_command_goes_as_lists_of_the_same_triangles() {
         let layout = Layout::of(0x002).unwrap();
@@ -3170,10 +3349,11 @@ mod tests {
             pipeline::TRIANGLEFAN,
         ] {
             for order in [None, Some(&order[..])] {
-                let whole = geometry_words(&layout, 0, &vertices, kind, order, COMMAND_WORDS);
+                let words = |limit| words(&layout, 0, Range::Read(&vertices), kind, order, limit);
+                let whole = words(COMMAND_WORDS);
                 assert_eq!(command::length(whole[0]), whole.len(), "one command");
                 // A command of 30 words holds few triangles.
-                let split = geometry_words(&layout, 0, &vertices, kind, order, 30);
+                let split = words(30);
                 assert!(command::framed(&split));
                 let mut at = 0;
                 let mut commands = 0;
@@ -3193,10 +3373,10 @@ mod tests {
         let layout = Layout::of(0x002).unwrap();
         let vertices = numbered(1000);
         let order = [998, 3, 500, 3, 500, 999];
-        let words = geometry_words(
+        let words = words(
             &layout,
             0,
-            &vertices,
+            Range::Read(&vertices),
             pipeline::TRIANGLELIST,
             Some(&order),
             COMMAND_WORDS,
