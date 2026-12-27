@@ -298,7 +298,9 @@ The RG Vita Pro and Android devices have a touchscreen, the RG35XX Pro
 doesn't. Without one, play mouse games with the right stick, as above.
 
 With the core option **Direct touch** (*Input*), the mouse pointer goes where
-you touch. It is off until you turn it on.
+you touch. On *Automatic*, it is on for a game whose profile turns it on, or
+whose Almanac settings do once you take them, and off for the others. *On*
+and *Off* go before both.
 
 | Finger | What the mouse does |
 |---|---|
@@ -317,12 +319,17 @@ shooters, and for a Windows or DOS started from a disk image. The pointer
 doesn't land under your finger there. While Direct touch is on, the right
 stick doesn't move the mouse.
 
-To keep it for one game, choose *Manage Core Options → Save Game Options* in
-the core options, then turn it on.
+To keep your choice for one game, choose *Manage Core Options → Save Game
+Options* in the core options, then set it.
+
+To share your choice with other players, write it into the [`[touch]`
+section](../CONFIGURATION.md#touchscreens) of the game's profile and [report
+the game](../CONFIGURATION.md#reporting-a-game-to-the-almanac). A choice that you made only
+in RetroArch's core options isn't reported.
 
 ### A strategy game
 
-1. Turn on *Direct touch* for this game, as above.
+1. Turn on *Direct touch* for this game, as above, if the Almanac didn't.
 2. If you hold the device with both hands, set *Direct touch: long press* to
    *Right click*. One thumb then selects with a tap and gives orders with a
    long press. Start your drags without waiting: a finger that rests for
