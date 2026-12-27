@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "CM/CM_HI.EXE": "f78113c30b7d480a4181ce8cc516878d",
+   "CM/CM.BAT": "015a979d25c806359db45c41bff09840",
+   "CM/CMPATH.CNF": "7598ecf63c63c13b9f0c45a7c8afe59b",
+   "CM/DOS4GW.EXE": "638c4c9aed683f5fb3169ba765e36d09"
+  },
+  "disc": {
+   ".": "c8b9a2e90f0b93e589eaae5a5adbe7b5",
+   "CyberMage - Darklight Awakening.bin": "d2c9f23f67cc968af03299590c857a54"
+  }
+ }
+}
