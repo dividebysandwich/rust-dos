@@ -258,6 +258,23 @@ impl LayoutKey {
         })
     }
 
+    /// `locate`, and how many words from `at` on are the buffer's next
+    /// pixels in that row: to its end, or to the end of the tile's part of
+    /// it. Only the auxiliary buffer can share memory with the others
+    /// (`aux_overlaps`), which come first there, word by word.
+    pub fn locate_run(&self, at: u32) -> Option<(Option<u32>, u32, u32, u32)> {
+        let (dest, x, y) = self.locate(at)?;
+        let buffer = self.buffer(dest)?;
+        let run = if dest.is_none() && self.aux_overlaps() {
+            1
+        } else if buffer.stride.tiled {
+            (64 - x % 64).min(buffer.width - x)
+        } else {
+            buffer.width - x
+        };
+        Some((dest, x, y, run))
+    }
+
     /// Whether bytes `start..end` of the frame buffer hold any of the
     /// buffers' memory.
     pub fn overlaps(&self, start: u32, end: u32) -> bool {
@@ -1136,9 +1153,20 @@ impl Mirror {
     /// `values` from pixel `(x, y)` of `dest` to the right, as `pixel`
     /// gives them one at a time.
     pub(crate) fn pixels(&mut self, dest: Option<u32>, x: u32, y: u32, values: &[u16], width: u32) {
-        let Some((&first, rest)) = values.split_first() else { return };
+        self.pixel_run(dest, (x, y), values.iter().copied(), width);
+    }
+
+    /// `pixels`, of values that aren't in a slice.
+    pub(crate) fn pixel_run(
+        &mut self,
+        dest: Option<u32>,
+        (x, y): (u32, u32),
+        mut values: impl Iterator<Item = u16>,
+        width: u32,
+    ) {
+        let Some(first) = values.next() else { return };
         self.pixel(dest, x, y, first, width);
-        self.open[self.last_open].values.extend_from_slice(rest);
+        self.open[self.last_open].values.extend(values);
     }
 
     /// The texture unit `unit` draws with, decoded if it isn't yet or its
@@ -1397,6 +1425,42 @@ mod tests {
         let at = base + 2 * 2048 + 2048 + 64 + 1;
         assert_eq!(tiled.locate(at), Some((Some(base), 65, 33)));
         assert_eq!(tiled.locate(base - 1), None);
+    }
+
+    #[test]
+    fn runs_are_the_words_located_one_by_one() {
+        // Two colour buffers beside each other and an auxiliary buffer on
+        // its own, over the end of the second one, or from the middle of
+        // the first one's rows on.
+        for tiled in [false, true] {
+            let two = key(tiled);
+            let second = BufferKey {
+                at: two.color[0].span(40).1 as u32,
+                ..two.color[0]
+            };
+            for aux in [two.aux.at, second.at + 6 * 1024, two.color[0].at + 2 * 90] {
+                let mut color = two.color;
+                color[1] = second;
+                let key = LayoutKey::new(40, color, BufferKey { at: aux, ..two.aux });
+                let end = key.spans().map(|(_, last)| last as u32 / 2).max().unwrap() + 9;
+                for from in [0, 1, 63] {
+                    let mut at = key.color[0].at / 2 - 9 + from;
+                    while at < end {
+                        let run = key.locate_run(at);
+                        assert_eq!(run.map(|(dest, x, y, _)| (dest, x, y)), key.locate(at));
+                        let Some((dest, x, y, words)) = run else {
+                            at += 1;
+                            continue;
+                        };
+                        assert!(words > 0);
+                        for i in 0..words {
+                            assert_eq!(key.locate(at + i), Some((dest, x + i, y)), "{at} + {i}");
+                        }
+                        at += words;
+                    }
+                }
+            }
+        }
     }
 
     #[test]

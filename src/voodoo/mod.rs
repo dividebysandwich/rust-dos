@@ -2696,10 +2696,16 @@ impl Voodoo {
         let ram = &self.fbi.ram;
         let word = |at: usize| if at < ram.len() { ram.get(at) } else { 0 };
         let by_word = |mirror: &mut mirror::Mirror| {
-            for at in start / 2..end.div_ceil(2) {
-                if let Some((dest, x, y)) = key.locate(at) {
-                    mirror.pixel(dest, x, y, word(at as usize), key.width);
-                }
+            let (mut at, end) = (start / 2, end.div_ceil(2));
+            while at < end {
+                let Some((dest, x, y, run)) = key.locate_run(at) else {
+                    at += 1;
+                    continue;
+                };
+                let words = at..(at + run).min(end);
+                at = words.end;
+                let values = words.map(|at| word(at as usize));
+                mirror.pixel_run(dest, (x, y), values, key.width);
             }
         };
         if end.saturating_sub(start) <= 16 {
