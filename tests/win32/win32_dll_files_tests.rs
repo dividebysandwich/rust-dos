@@ -25,6 +25,7 @@ const CREATE_NEW: u32 = 1;
 const OPEN_EXISTING: u32 = 3;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 const OF_EXIST: u32 = 0x4000;
+const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 /// Where a test program's data and imports are, for its code.
@@ -807,6 +808,56 @@ fn a_built_in_dll_file_can_be_written_over() {
     let exe = fs::read("target/test_win32_dll_files/write/T.EXE").unwrap();
     assert_eq!(fs::read(system.join("DDRAW.DLL")).unwrap(), exe);
     assert!(system.join("NEW.DLL").is_file());
+}
+
+/// Looks at C:\WINDOWS\SYSTEM\IOSUBSYS and puts a driver there, as a
+/// program that takes the folder to be there does. A bit of the exit code
+/// for each step that works.
+fn adds_a_disk_driver() -> Vec<u8> {
+    let mut data = vec![0; 0x300];
+    put(&mut data, 0, b"C:\\WINDOWS\\system\\iosubsys\0");
+    put(&mut data, 0x40, b"C:\\WINDOWS\\system\\iosubsys\\*.*\0");
+    put(&mut data, 0x80, b"C:\\WINDOWS\\system\\iosubsys\\*.vxd\0");
+    put(&mut data, 0xC0, b"C:\\WINDOWS\\system\\iosubsys\\driver.vxd\0");
+    let functions = &[
+        "GetFileAttributesA",
+        "FindFirstFileA",
+        "CreateFileA",
+        "GetLastError",
+    ];
+    program(&[("KERNEL32.DLL", functions)], &data, |a, l| {
+        let at = |offset: u32| l.at(offset);
+        let found = at(0x100);
+        a.xor(ebx, ebx)?;
+        call(a, l.import("GetFileAttributesA"), &[at(0)])?;
+        a.cmp(eax, 0x10)?;
+        check(a, false, 0)?;
+        // Empty, it still lists itself, and has no driver.
+        call(a, l.import("FindFirstFileA"), &[at(0x40), found])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 1)?;
+        call(a, l.import("FindFirstFileA"), &[at(0x80), found])?;
+        failed_with(a, l, u32::MAX, ERROR_FILE_NOT_FOUND, 2)?;
+        let new = [at(0xC0), GENERIC_WRITE, 0, 0, CREATE_NEW, 0x80, 0];
+        call(a, l.import("CreateFileA"), &new)?;
+        a.cmp(eax, -1)?;
+        check(a, true, 3)?;
+        call(a, l.import("FindFirstFileA"), &[at(0x80), found])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// The folder of Windows' disk drivers is there, empty, for programs that
+/// copy a driver into it without making it (Chrome: SpecForce, whose copy
+/// protection stops with "Error code: 3" without it).
+#[test]
+fn the_disk_drivers_folder_is_there() {
+    assert_eq!(run("iosubsys", None, &[], adds_a_disk_driver()), 0x1F);
+    let system = PathBuf::from("target/test_win32_dll_files/iosubsys/WINDOWS/SYSTEM");
+    assert!(system.join("IOSUBSYS/driver.vxd").is_file());
 }
 
 /// Copies T.EXE to a temporary name beside DDRAW.DLL, deletes DDRAW.DLL

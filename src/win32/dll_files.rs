@@ -58,6 +58,12 @@
 //! there, and SETUPAPI copies a setup's into it (SetupCopyOEMInfA) and
 //! looks for them there.
 //!
+//! C:\WINDOWS\SYSTEM\IOSUBSYS shows empty too. Windows keeps the drivers
+//! of its disk and CD drives there and loads them as it starts, and
+//! programs copy drivers of their own into it without making it, as the
+//! copy protection of Chrome: SpecForce does (#5530). The built-in
+//! Windows has none of those drivers and loads none.
+//!
 //! So do WIN.INI and SYSTEM.INI, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
 //! start its own INI file, and tries again forever while it isn't there.
@@ -68,7 +74,7 @@
 //! does.
 
 use super::forwarders;
-use super::loader::{self, FONTS_DIR, INF_DIR, SYSTEM_DIR, WINDOWS_DIR};
+use super::loader::{self, FONTS_DIR, INF_DIR, IOSUBSYS_DIR, SYSTEM_DIR, WINDOWS_DIR};
 use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
@@ -253,6 +259,7 @@ pub fn sync(bus: &mut Bus) {
     bus.disk.set_system_files(WINDOWS_DIR, windows);
     bus.disk.show_system_dir(FONTS_DIR, shown);
     bus.disk.show_system_dir(INF_DIR, shown);
+    bus.disk.show_system_dir(IOSUBSYS_DIR, shown);
     if !shown {
         hide_fonts(bus);
     }
