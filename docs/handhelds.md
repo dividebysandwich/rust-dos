@@ -38,8 +38,7 @@ take the one that ends in `-compat`.
   RetroArch choose *Load Core → Install or Restore a Core*.
 
 The Linux files need a 64-bit RetroArch. The RG35XX Pro's own system needs a
-start file for that, and on the RG Vita Pro one gives a game the device's
-full speed.
+start file for that.
 
 ### The RG35XX Pro's own system
 
@@ -85,9 +84,9 @@ too quiet, look at the line `audio_volume` there.
 
 ### The RG Vita Pro's own system
 
-RetroArch from the tools menu can play your games, but the device then
-doesn't switch to full speed. Its launcher does that for each game it
-starts, and a start file puts a game into the launcher's *Ports* list:
+RetroArch is in the tools menu. The device's game lists offer only other
+cores for DOS games. To have a game of yours in the *Ports* list, make a
+start file for it:
 
 1. In the `ports` folder of your games (`/storage/roms/ports` on the
    device), make the folder `rust-dos`. Copy `rust_dos_libretro.so` and your
@@ -111,10 +110,12 @@ starts, and a start file puts a game into the launcher's *Ports* list:
 
 3. Restart the device, so that the launcher reads its list again.
 
-Leave the launcher's *CPU SCALING GOVERNOR* for the game unset or on
-`performance`: `ondemand` slows the processor and the memory down. Such a
-game uses the settings of the device's RetroArch, which put its saves beside
-the zip.
+If you set *CPU SCALING GOVERNOR* for a game or a system in the device's
+menu, choose `performance` or leave it unset: `ondemand` and the saving
+modes slow the memory down too, and heavy 3D games with it.
+
+A game started this way uses the settings of the device's RetroArch, which
+put its saves beside the zip.
 
 ## Add your games
 
