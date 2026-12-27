@@ -18,6 +18,7 @@ use glow::HasContext;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The uniforms compiled in, by name, in a key's order.
 const NAMES: [&str; 11] = [
@@ -41,6 +42,10 @@ pub(super) type Key = [u32; NAMES.len()];
 /// fbzMode's bits that triangle.frag reads: the depth test, the write
 /// masks and the buffer drawn to are OpenGL's.
 const FBZ_READ: u32 = 0x002B_390E;
+
+/// textureMode's bits that triangle.frag reads. The texels' format (bits 8
+/// to 11) and their colour table (bit 5) are in the texture it is given.
+const TMODE_READ: u32 = 0x7FFF_F0DF;
 
 /// Draws with a key before it gets a program: a mode seen for a moment
 /// isn't worth one.
@@ -80,7 +85,7 @@ impl Modes {
         }
         let tmode = |unit: usize| {
             if self.units & (1 << unit) != 0 {
-                self.tmode[unit]
+                self.tmode[unit] & TMODE_READ
             } else {
                 0
             }
@@ -172,8 +177,15 @@ pub(super) struct Variants {
     /// Programs asked for and not taken yet.
     pending: usize,
     made: (Sender<Made>, Receiver<Made>),
+    /// Whether programs are still taken. The thread sends one with this
+    /// locked, so none is sent that `delete` wouldn't see.
+    open: Arc<Mutex<bool>>,
     /// Programs compiled, for the debugger.
     compiled: u64,
+}
+
+fn locked(open: &Mutex<bool>) -> MutexGuard<'_, bool> {
+    open.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Variants {
@@ -186,6 +198,7 @@ impl Variants {
             draws: 0,
             pending: 0,
             made: channel(),
+            open: Arc::new(Mutex::new(true)),
             compiled: 0,
         }
     }
@@ -233,22 +246,36 @@ impl Variants {
                 if seen < DRAWS {
                     return false;
                 }
-                *state = State::Asked;
-                self.pending += 1;
                 let (key, made) = (*key, self.made.0.clone());
-                compiler.run(move |gl, glsl| {
+                let open = Arc::clone(&self.open);
+                let asked = compiler.run(move |gl, glsl| {
+                    // The renderer went while this waited for its turn.
+                    if !*locked(&open) {
+                        return;
+                    }
                     let program = compile(gl, glsl, &key, fetch);
                     // SAFETY: the thread's context is current. The other
                     // context may use the program once this has finished.
                     unsafe { gl.finish() };
-                    // The renderer is gone, or takes it.
-                    if let Err(back) = made.send((key, program))
-                        && let Ok(program) = back.0.1
-                    {
+                    // The renderer takes it, or is gone.
+                    let taken = locked(&open);
+                    let back = if *taken {
+                        made.send((key, program)).err().map(|back| back.0.1)
+                    } else {
+                        Some(program)
+                    };
+                    if let Some(Ok(program)) = back {
                         // SAFETY: as above.
                         unsafe { gl.delete_program(program.program) };
                     }
                 });
+                if !asked {
+                    // The thread has ended, and none is made any more.
+                    *state = State::Failed;
+                    return false;
+                }
+                *state = State::Asked;
+                self.pending += 1;
                 // A deterministic run doesn't depend on how long the
                 // driver takes.
                 if crate::deterministic::active()
@@ -297,7 +324,8 @@ impl Variants {
 
     /// Give the programs back to OpenGL.
     pub fn delete(self, gl: &glow::Context) {
-        // Those still being compiled go with the thread's context.
+        // The thread deletes the one it is at and leaves out the others.
+        *locked(&self.open) = false;
         while let Ok((_, program)) = self.made.1.try_recv() {
             if let Ok(program) = program {
                 // SAFETY: as in `take`.

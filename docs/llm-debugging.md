@@ -2319,10 +2319,12 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   in software too, and `released_jobs` grows with `triangles`.
   `gpu_read_ms` is the host time the reads took, the drawing they waited
   for included.
-  `gpu_programs` is null where one shader draws every mode. Elsewhere it
-  is `[there, compiling, compiled]`: the shaders with a mode's registers
-  compiled in that are there, those another thread is compiling, and how
-  many it has compiled since the machine started.
+  `gpu_programs` is null where one shader draws every mode, and where
+  OpenGL can't give back what it drew (`no_link` below). Elsewhere it
+  counts the shaders with a mode's registers compiled in: `there` is how
+  many there are, `compiling` how many another thread has yet to finish,
+  and `compiled` how many it has tried since the renderer was set up,
+  those the driver refused included.
 - **Drawn twice:** `software_jobs` counts the triangles and fills given
   to the software rasterizer though OpenGL draws them too, by why:
   `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`

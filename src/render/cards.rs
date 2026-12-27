@@ -103,24 +103,36 @@ impl CardsGl {
 
     /// Whether a context for a thread that compiles shaders would be of
     /// use now (`set_compiler`): `renderer` has OpenGL draw a 3dfx card,
-    /// and the frontend wasn't asked before.
+    /// whose renderer is there and takes them, and the frontend wasn't
+    /// asked before. That is from the second frame on, before
+    /// `run_voodoo`, while the renderer's setup is still marked: a driver
+    /// that crashes as it makes the context draws in software at the next
+    /// start.
     pub fn wants_compiler(&self, bus: &Bus, renderer: Renderer) -> bool {
+        let voodoo = self.voodoo.borrow();
         self.compiler.is_none()
             && bus.voodoo.is_some()
             && voodoo_on_gl(renderer)
-            && self.voodoo_failed.is_none()
+            && voodoo.as_ref().is_some_and(VoodooGl::wants_compiler)
     }
 
-    /// Compile shaders on a thread with `shared`, or where that is an
-    /// error, do without the ones that need it. The renderer's context is
-    /// current. The log says which.
+    /// Compile shaders on a thread with `shared`, for the 3dfx card's
+    /// renderer there is and those after it, or where that is an error, do
+    /// without the ones that need it. The renderer's context is current.
+    /// The log says which.
     pub fn set_compiler(&mut self, bus: &mut Bus, shared: Result<Shared, String>) {
         let compiler = shared.and_then(|shared| Compiler::new(shared, self.glsl));
         bus.log_string(&match &compiler {
             Ok(_) => "[3DFX] Shaders for the game's modes are compiled beside the drawing".into(),
             Err(e) => format!("[3DFX] One shader draws every mode: {e}"),
         });
-        self.compiler = Some(compiler.ok().map(Rc::new));
+        let compiler = compiler.ok().map(Rc::new);
+        if let Some(compiler) = &compiler
+            && let Some(voodoo) = self.voodoo.borrow_mut().as_mut()
+        {
+            voodoo.set_compiler(Rc::clone(compiler));
+        }
+        self.compiler = Some(compiler);
     }
 
     fn drop_voodoo(&mut self) {

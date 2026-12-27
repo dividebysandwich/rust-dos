@@ -787,20 +787,29 @@ impl GlScreen {
             attr.set_share_with_current_context(false);
             context
         };
+        let driver = video.current_video_driver();
         let made = (|| -> Result<_, String> {
-            let context = make(&self.window)?;
-            // SAFETY: the context is alive while `ForThread` is used.
-            let raw = unsafe { context.raw() };
-            let alone = ForThread {
-                window: std::ptr::null_mut(),
-                context: raw,
-            };
             // EGL draws without a window. WGL and GLX take a hidden one
-            // with the window's pixel format.
-            if alone.enter().is_ok() {
-                return Ok((alone, context, None));
+            // with the window's pixel format, and so does EGL under
+            // Wayland: there SDL makes no context current without a
+            // window, and still says that it did.
+            if !driver.eq_ignore_ascii_case("wayland") {
+                let context = make(&self.window)?;
+                let alone = ForThread {
+                    window: std::ptr::null_mut(),
+                    // SAFETY: the context is alive while `ForThread` is
+                    // used.
+                    context: unsafe { context.raw() },
+                };
+                if alone.enter().is_ok() {
+                    return Ok((alone, context, None));
+                }
             }
-            drop(context);
+            // Without a desktop, SDL shows every window: a second one
+            // would take the display's mode and the keyboard.
+            if driver.eq_ignore_ascii_case("kmsdrm") {
+                return Err("the driver needs a second window".to_string());
+            }
             let mut builder = video.window("Rust-DOS shaders", 64, 64);
             let hidden = builder.opengl().hidden().build();
             let hidden = hidden.map_err(|e| e.to_string())?;
@@ -812,6 +821,16 @@ impl GlScreen {
             };
             Ok((both, context, Some(hidden)))
         })();
+        if made.is_err() {
+            // WGL makes a context of its own current on the way to a new
+            // one, and leaves none where that fails. SDL doesn't know, and
+            // wouldn't make the window's current again unless it is told
+            // to let go first.
+            // SAFETY: the window is alive.
+            unsafe {
+                sdl3::sys::video::SDL_GL_MakeCurrent(self.window.raw(), std::ptr::null_mut());
+            }
+        }
         window_current()?;
         let (raw, context, window) = made?;
         let raw = std::sync::Arc::new(std::sync::Mutex::new(raw));

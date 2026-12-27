@@ -733,6 +733,10 @@ pub struct VoodooGl {
     /// buffer has while it keeps alpha planes, followed from the commands
     /// as the recording follows it.
     alpha: AlphaPlanes,
+    /// Whether a colour buffer's alpha may hold alpha planes: they stay
+    /// there when `alpha` loses their owner, as frame buffer writes to the
+    /// auxiliary buffer change only some of them.
+    alpha_used: bool,
     /// Frame buffer writes waiting: a colour buffer's, or with None the
     /// auxiliary buffer's.
     staging: HashMap<Option<u32>, Staging>,
@@ -1020,6 +1024,7 @@ impl VoodooGl {
                 targets: HashMap::new(),
                 depth: None,
                 alpha: AlphaPlanes::default(),
+                alpha_used: false,
                 staging: HashMap::new(),
                 staging_texture,
                 textures: HashMap::new(),
@@ -1110,10 +1115,17 @@ impl VoodooGl {
         self.unread.forget();
     }
 
+    /// Whether `set_compiler` would have a use for a compiler: not where
+    /// the environment leaves the programs out, or has them made at their
+    /// first draw.
+    pub fn wants_compiler(&self) -> bool {
+        self.variants.is_none() && !self.limits.no_variants
+    }
+
     /// Have the programs for a draw's registers made by `compiler`
     /// (`gl/variants.rs`), unless the environment says otherwise.
     pub fn set_compiler(&mut self, compiler: Rc<Compiler>) {
-        if self.variants.is_none() && !self.limits.no_variants {
+        if self.wants_compiler() {
             let place = Where::Beside(compiler);
             self.variants = Some(Variants::new(self.glsl, self.fetch_lines, place));
         }
@@ -1424,6 +1436,7 @@ impl VoodooGl {
         self.unread.forget();
         for command in commands {
             self.alpha.command(command);
+            self.alpha_used |= self.alpha.owner.is_some();
             // Only triangles draw what `unread` can follow; textures
             // aren't drawn into, and staged pixels are drawn by
             // `flush_staging`, which forgets then.
@@ -1694,6 +1707,7 @@ impl VoodooGl {
     fn resync(&mut self, gl: &glow::Context, snapshot: &Snapshot) {
         self.drop_targets(gl);
         self.staging.clear();
+        self.alpha_used = false;
         let layout = &snapshot.layout;
         (self.width, self.height) = (layout.width.max(1), layout.height.max(1));
         let (w, h) = self.scaled();
@@ -2297,11 +2311,18 @@ impl VoodooGl {
             // A clear of all of the buffer and all of its planes is free
             // on a GPU that draws in tiles, which loads the tiles for any
             // other: without a clip, with the alpha while it holds no
-            // alpha planes (`AlphaPlanes`), and the depth buffer's
+            // alpha planes (`alpha_used`), and the depth buffer's
             // stencil, which the draws that use it clear themselves.
             let all = l == 0 && t == 0 && r >= self.width && b >= self.height;
             self.clip(gl, (!all).then_some([l, r, t, b]));
-            let alpha = self.alpha.owner.is_none();
+            let depth = fill
+                .aux
+                .filter(|_| !fill.alpha_planes && self.depth.is_some());
+            if all && depth.is_some() {
+                // Depths took the place of all the alpha planes.
+                self.alpha_used = false;
+            }
+            let alpha = !self.alpha_used;
             let own = self.targets.get(&fill.dest);
             let Some(target) = own.or_else(|| self.targets.values().next()) else {
                 return;
@@ -2312,9 +2333,6 @@ impl VoodooGl {
                 .pattern
                 .as_deref()
                 .filter(|_| self.dither && fill.color.is_some());
-            let depth = fill
-                .aux
-                .filter(|_| !fill.alpha_planes && self.depth.is_some());
             if let Some(aux) = depth {
                 gl.depth_mask(true);
                 gl.clear_depth(aux as f64 / 65535.0);

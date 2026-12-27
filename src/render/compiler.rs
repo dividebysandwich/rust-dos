@@ -82,13 +82,12 @@ impl Compiler {
 
     /// Have the thread do `job` with its context, after those before it.
     /// What it made is the renderer's to use once the job has called
-    /// glFinish and said so.
-    pub fn run(&self, job: impl FnOnce(&glow::Context, Glsl) + Send + 'static) {
-        if let Some(jobs) = &self.jobs {
-            // A thread that ended has dropped the job, and with it the way
-            // it would answer.
-            let _ = jobs.send(Box::new(job));
-        }
+    /// glFinish and said so. False if the thread has ended (a job
+    /// panicked), so that nothing will do it.
+    pub fn run(&self, job: impl FnOnce(&glow::Context, Glsl) + Send + 'static) -> bool {
+        self.jobs
+            .as_ref()
+            .is_some_and(|jobs| jobs.send(Box::new(job)).is_ok())
     }
 }
 
