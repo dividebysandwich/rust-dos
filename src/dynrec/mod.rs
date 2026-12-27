@@ -395,11 +395,10 @@ impl DynState {
         self.run_to(cpu, at, single, None)
     }
 
-    /// `run`, coming back after a block, or a few where the head can't be,
-    /// for a program on its way to a loop's head that the idle skip waits
-    /// for (`Observe::head_ahead`): `head` is the head's EIP, where it is
-    /// in this segment. A block that has the head's instruction in it is
-    /// left to the interpreter.
+    /// `run`, coming back after each block, for a program on its way to a
+    /// loop's head that the idle skip waits for (`Observe::head_ahead`):
+    /// `head` is the head's EIP, where it is in this segment. A block that
+    /// has the head's instruction in it is left to the interpreter.
     #[cfg(dynrec)]
     pub(crate) fn run_ahead(&mut self, cpu: &mut Cpu, at: &At, head: Option<u32>) -> Run {
         self.run_to(cpu, at, false, Some(head))
@@ -593,12 +592,6 @@ mod engine {
         mode: u32,
         flushes: u64,
     }
-
-    /// The instructions `DynState::run_ahead` runs at most before it comes
-    /// back, unless the first block has more, in a segment without the
-    /// loop's head: as many as cost little to run of a loop that could be
-    /// skipped.
-    const AHEAD_RUN: u64 = 256;
 
     /// The blocks that start in a physical page (`Engine::starts`), by
     /// where they start and their index, in that order, and the most bytes
@@ -1238,26 +1231,16 @@ mod engine {
                 let block = self.blocks[index as usize].as_ref().unwrap();
                 // SAFETY: owned by the block, which is live.
                 let data = unsafe { block.data.as_ref() };
-                // The blocks check their count against the deadline as they
-                // are entered, so those linked after this one that would go
-                // past a stop come back.
-                match head {
-                    Some(head) if head.wrapping_sub(data.eip) < data.len => return Run::Interpret,
-                    // The head may be in any block after this one: this one
-                    // is entered past its check, and none after it runs.
-                    // (With the deadline too near for it, it stops itself.)
-                    Some(_)
-                        if cpu.bus.clock.icount + data.count() as u64
-                            <= cpu.bus.clock.deadline =>
-                    {
-                        cpu.bus.clock.stop_after(0);
-                        code = code.wrapping_add(block.fits);
-                    }
-                    Some(_) => {}
-                    // The code in another segment comes back after a far
-                    // transfer (`far_goes_on`), so an interrupt's handler
-                    // there doesn't return into the loop unseen.
-                    None => cpu.bus.clock.stop_after(AHEAD_RUN.max(data.count() as u64)),
+                if head.is_some_and(|head| head.wrapping_sub(data.eip) < data.len) {
+                    return Run::Interpret;
+                }
+                // The head may be in any block after this one: this one is
+                // entered past its check against the deadline, and none
+                // after it runs. (With the deadline too near for it, it
+                // stops itself.)
+                if cpu.bus.clock.icount + data.count() as u64 <= cpu.bus.clock.deadline {
+                    cpu.bus.clock.stop_after(0);
+                    code = code.wrapping_add(block.fits);
                 }
             }
 

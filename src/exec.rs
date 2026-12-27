@@ -1317,8 +1317,8 @@ fn translates(cpu: &Cpu) -> bool {
 struct Blocks {
     /// One instruction each.
     single: bool,
-    /// On the way to a loop's head (`Observe::head_ahead`): a block or a
-    /// few at a time, none with the head in it.
+    /// On the way to a loop's head (`Observe::head_ahead`): one block at a
+    /// time, none with the head in it.
     ahead: Option<Option<u32>>,
 }
 

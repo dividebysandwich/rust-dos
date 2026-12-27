@@ -166,18 +166,35 @@ fn a_dos_input_status_poll_is_skipped() {
     assert!(stats.proofs > 0 && stats.skipped > 0, "{:?}", stats);
 }
 
+/// How the program of `a_handler_runs_translated` waits.
+#[derive(Clone, Copy, PartialEq)]
+enum Waits {
+    /// In a loop that reads the count.
+    Plain,
+    /// The loop's first block is left at its first jump in every pass, for
+    /// the block that reads the count.
+    Left,
+    /// The loop calls a function in another segment that reads the count.
+    Far,
+}
+
 /// A program waits for the ticks its timer interrupt's handler counts, a
 /// handler that runs some 6000 instructions each time, as one that plays
 /// music does. The idle skip waits from the event for the CPU to come back
 /// to the loop: the handler runs in translated code meanwhile. With
 /// `apart`, the handler runs in another segment than the loop. Returns the
 /// part of the time that was skipped, with the handler's loop run `passes`
-/// times each `ticks` of the timer (0: 65536). With `left`, the loop's
-/// first block is left at its first jump in every pass, for the block that
-/// reads the count.
-fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32, left: bool) -> f64 {
+/// times each `ticks` of the timer (0: 65536).
+fn a_handler_runs_translated(
+    test: &str,
+    apart: bool,
+    passes: u32,
+    ticks: u32,
+    waits: Waits,
+) -> f64 {
+    let left = waits == Waits::Left;
     let code = assemble(|a| {
-        let [mut start, mut work, mut wait, mut check, mut done] =
+        let [mut start, mut work, mut wait, mut check, mut done, mut far] =
             std::array::from_fn(|_| a.create_label());
         // The call's return address is the handler's, which follows it.
         a.call(start)?;
@@ -219,12 +236,32 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32, l
         a.out(0x40, al)?;
         a.mov(al, ticks >> 8)?;
         a.out(0x40, al)?;
+        if waits == Waits::Far {
+            // The call's return address is the function's. It is called
+            // one paragraph up, for the same bytes.
+            a.call(far)?;
+            a.cmp(word_ptr(DATA), 0xF000)?;
+            a.retf()?;
+            a.set_label(&mut far)?;
+            a.pop(dx)?;
+            a.sub(dx, 0x10)?;
+            a.mov(word_ptr(DATA + 2), dx)?;
+            a.mov(ax, cs)?;
+            a.inc(ax)?;
+            a.mov(word_ptr(DATA + 4), ax)?;
+        }
         a.sti()?;
         if left {
             a.jmp(wait)?;
         }
         a.set_label(&mut check)?;
-        a.cmp(word_ptr(DATA), 0xF000)?;
+        if waits == Waits::Far {
+            // CALL FAR [DATA + 2].
+            let [low, high] = ((DATA + 2) as u16).to_le_bytes();
+            a.db(&[0xFF, 0x1E, low, high])?;
+        } else {
+            a.cmp(word_ptr(DATA), 0xF000)?;
+        }
         a.je(done)?;
         a.set_label(&mut wait)?;
         if left {
@@ -259,23 +296,27 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32, l
 
 #[test]
 fn an_interrupt_handler_runs_translated_on_the_way_to_the_loop() {
-    a_handler_runs_translated("handler", false, 2000, 0, false);
+    a_handler_runs_translated("handler", false, 2000, 0, Waits::Plain);
 }
 
 #[test]
 fn an_interrupt_handler_in_another_segment_runs_translated_on_the_way_to_the_loop() {
-    a_handler_runs_translated("handler_apart", true, 2000, 0, false);
+    a_handler_runs_translated("handler_apart", true, 2000, 0, Waits::Plain);
 }
 
 /// With a timer event every 600 instructions, a handler that returned into
 /// the loop unseen would leave the loop running for a good part of each,
-/// and so would a loop whose blocks could run past its head.
+/// and so would a loop whose blocks could run past its head, or one that
+/// comes back to it with a far return.
 #[test]
 fn a_loop_is_met_as_soon_as_a_short_handler_returns_to_it() {
-    for (test, apart, left) in
-        [("short", false, false), ("short_apart", true, false), ("short_left", false, true)]
-    {
-        let skipped = a_handler_runs_translated(test, apart, 20, 239, left);
+    for (test, apart, waits) in [
+        ("short", false, Waits::Plain),
+        ("short_apart", true, Waits::Plain),
+        ("short_left", false, Waits::Left),
+        ("short_far", false, Waits::Far),
+    ] {
+        let skipped = a_handler_runs_translated(test, apart, 20, 239, waits);
         assert!(skipped > 0.7, "{skipped} skipped in {test}");
     }
 }

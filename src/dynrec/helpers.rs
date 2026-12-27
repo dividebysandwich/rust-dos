@@ -1302,16 +1302,9 @@ jit_fn! {
 /// bits changed, the context takes the mode the blocks after it must be
 /// in, which the return links check (`Guard::mode`); in real mode it takes
 /// the data segments' bits, which a load before it in the block changes.
-///
-/// While the execution loop waits for the CPU to come to a loop
-/// (`Clock::stop_after`), it looks after every far transfer: an interrupt's
-/// handler returns to that loop with one.
 fn far_goes_on(cpu: &Cpu, ctx: &mut JitCtx, pm: bool, tr: u16, cpl: u8) -> u32 {
     use crate::cpu::CpuFlags;
     if cpu.get_cpu_flag(CpuFlags::TF) || (cpu.bus.irq_ready && cpu.get_cpu_flag(CpuFlags::IF)) || cpu.pm() != pm {
-        return EXIT_AFTER;
-    }
-    if cpu.bus.clock.stops() {
         return EXIT_AFTER;
     }
     let cs = cpu.seg_cache(Seg::CS);
