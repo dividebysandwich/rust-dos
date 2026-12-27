@@ -36,6 +36,9 @@ impl ConfigUi {
         if self.setup.is_some() {
             return self.setup_key(key, host);
         }
+        if self.consent_box.is_some() {
+            return self.consent_box_key(key, host);
+        }
         if self.glide_box.is_some() {
             return self.glide_box_key(key, host);
         }
@@ -145,6 +148,9 @@ impl ConfigUi {
             return;
         }
         let Some((target, into)) = hit else { return };
+        if self.consent_box.is_some() {
+            return self.consent_box_clicked(target, host);
+        }
         if self.glide_box.is_some() {
             return self.glide_box_clicked(target, host);
         }

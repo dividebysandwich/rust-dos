@@ -3026,22 +3026,26 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   program there, and pauses a running one. In a LAN room it always runs
   on.
 * `version_check` asks rust-dos.com at startup whether a newer version
-  is out (`https://rust-dos.com/version.json`); one that is shows in a
+  is out (`https://rust-dos.com/version.json`), once you have
+  [agreed](#before-rust-dos-goes-online). The request has Rust-DOS's name
+  and version and the time. A newer version shows in a
   notification over the picture and in a line under the box above the
   first DOS prompt. When the answer is slow to come, the line names the
   version the last check found, and the notification follows once the
   answer is in. `true` (the default), `false` (the default in a Linux
   distribution's package, which the distribution updates), or `never`.
-  Deterministic mode and the debug server never check. `never` is for a
+  Deterministic mode and the debug server never check, and a game's
+  profile can turn the check off for its own start. `never` is for a
   copy shipped with a game and kept at one version: the check is off, the
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
 * `almanac` (*Almanac lookups* on the settings window's Emulator page)
-  looks a game up in almanac.rust-dos.com as it starts, by its program
-  file's name, size and checksums, which is all that is sent. If the almanac
-  has settings for it that differ from yours, Rust-DOS asks whether to use
-  them. For a game with a [game profile](#game-profiles) they go into the
+  looks a game up in almanac.rust-dos.com as it starts, once you have
+  [agreed](#before-rust-dos-goes-online). It sends the program file's name,
+  size and checksums, and then reads the game's settings there. If the
+  almanac has settings for it that differ from yours, Rust-DOS asks whether
+  to use them. For a game with a [game profile](#game-profiles) they go into the
   profile. A program started from the prompt plays with them, and your own
   come back once it has ended; the next time it gets them without asking. A
   moderator's blessed settings win over the ones most reports chose. Only
@@ -3104,6 +3108,23 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   internet as it or a game starts. Besides them, a RetroAchievements login
   that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a
   network that your configuration names is joined.
+
+  <a id="before-rust-dos-goes-online"></a>Neither goes out before you have
+  agreed once. A window asks at the first start, with a line for each that
+  you can switch off, and Esc asks another time. Your answer is written
+  into your configuration file as `version_check` and `almanac`, where you
+  can change it, as on the settings window's Emulator page. A line that
+  you wrote yourself is an answer too. Without a configuration file of your
+  own, or with one that came with a game, the answer is in the file `asked`
+  in your configuration folder.
+
+  You are only asked about what would be sent. A setting that is off has no
+  line, nor has the almanac while a game starts, or your configuration has,
+  [known-good settings](#known-good-settings) that still match. You are
+  asked about it with the first game that would be looked up. Deterministic
+  mode, `--hidden`, `--input-script`, `--record-input` and the debug server
+  don't ask, and send nothing that you haven't agreed to. A copy [shipped
+  with a game](#shipping-rust-dos-with-a-game) never asks.
 * `guest_mounts` says what batch files and programs can mount: `inside`
   (the default), only what is in the folders you mounted, or `anywhere`.
   It is read from your own file only. See [What programs can
@@ -7152,13 +7173,21 @@ A store or an installer that ships Rust-DOS with a game, and keeps it at
 the version it tested, sets it up like this:
 
 * Ship one configuration file for the machine, `rust-dos.conf`, next to the
-  executable or passed with `--config FILE`. Put `version_check=never` and
-  `almanac=never` in its `[emulator]` section: Rust-DOS then never asks
-  rust-dos.com for a newer version or says there is one, never looks a
-  game's settings up in almanac.rust-dos.com, and both settings are left
-  out of the settings window. `version_check` has to be in this file: a
-  game profile's settings apply only when the game launches, after the
-  check would have started.
+  executable or passed with `--config FILE`, with these lines:
+
+  ```ini
+  [emulator]
+  version_check=never
+  almanac=never
+  ```
+
+  Your players then never see a question from Rust-DOS itself, and nothing
+  is sent: it doesn't ask rust-dos.com for a newer version or say there is
+  one, and doesn't look a game's settings up in almanac.rust-dos.com. Both
+  settings are left out of the settings window. The lines have to be in
+  this file, as a game profile's settings are for its game alone. A file
+  with only one of them asks nothing either, and what it doesn't set is
+  off.
 * Put each way of starting the game (the game, its setup program, a
   network game) in a [game profile](#game-profiles) in the `games` folder
   beside that file, and give each its own shortcut:

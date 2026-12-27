@@ -33,6 +33,7 @@ pub mod command_com;
 pub mod config;
 pub mod config_command;
 pub mod config_ui;
+pub mod consent;
 pub mod cpu;
 pub mod d86f;
 pub mod deterministic;
