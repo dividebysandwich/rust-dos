@@ -31,6 +31,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::Renderer;
+use super::compiler::{Compiler, Shared};
 use super::host::{
     Card, ToadForcePicture, VoodooRun, draws_in_software, toadforce_on_gl, voodoo_on_gl,
 };
@@ -40,7 +41,7 @@ use crate::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use crate::voodoo::VoodooSettings;
-use crate::voodoo::gl::{SharedGl, TextureBarrier, VoodooGl};
+use crate::voodoo::gl::{Keep, SharedGl, TextureBarrier, VoodooGl};
 use crate::voodoo::{SETUP_CRASHED as VOODOO_SETUP_CRASHED, SETUP_MARK as VOODOO_SETUP_MARK};
 
 /// The cards' renderers on one context. Every call is made with the
@@ -54,6 +55,14 @@ pub struct CardsGl {
     setup_key: String,
     /// The context's texture barrier, for the 3dfx card's blending.
     texture_barrier: Option<TextureBarrier>,
+    /// The thread that compiles shaders beside the drawing, or None in it
+    /// where the frontend has no context for one, and None before it was
+    /// asked (`wants_compiler`).
+    compiler: Option<Option<Rc<Compiler>>>,
+    /// The game that runs, where the frontend can't make a context for
+    /// that thread: the shaders are compiled between two draws then, and
+    /// kept for the game.
+    between: Option<String>,
     /// The 3dfx card's renderer, shared with the card's link to it for
     /// its 2D operations between frames (`SharedGl`).
     voodoo: Rc<RefCell<Option<VoodooGl>>>,
@@ -86,12 +95,87 @@ impl CardsGl {
             glsl,
             setup_key: format!("{} {}", env!("CARGO_PKG_VERSION"), driver),
             texture_barrier,
+            compiler: None,
+            between: None,
             voodoo: Rc::new(RefCell::new(None)),
             voodoo_failed: None,
             cpu_work_said: None,
             voodoo_guard: None,
             toadforce: HostSlot::default(),
             toadforce_guard: None,
+        }
+    }
+
+    /// Whether a context for a thread that compiles shaders would be of
+    /// use now (`set_compiler`): `renderer` has OpenGL draw a 3dfx card,
+    /// whose renderer is there and takes them, and the frontend wasn't
+    /// asked before. That is from the second frame on, before
+    /// `run_voodoo`, while the renderer's setup is still marked: a driver
+    /// that crashes as it makes the context draws in software at the next
+    /// start.
+    pub fn wants_compiler(&self, bus: &Bus, renderer: Renderer) -> bool {
+        let voodoo = self.voodoo.borrow();
+        self.compiler.is_none()
+            && bus.voodoo.is_some()
+            && voodoo_on_gl(renderer)
+            && voodoo.as_ref().is_some_and(VoodooGl::wants_compiler)
+    }
+
+    /// Compile shaders on a thread with `shared`, for the 3dfx card's
+    /// renderer there is and those after it, or where that is an error, do
+    /// without the ones that need it. The renderer's context is current.
+    /// The log says which. `run_voodoo` has the renderer use it.
+    pub fn set_compiler(&mut self, bus: &mut Bus, shared: Result<Shared, String>) {
+        let compiler = shared.and_then(|shared| Compiler::new(shared, self.glsl));
+        bus.log_string(&match &compiler {
+            Ok(_) => "[3DFX] Shaders for the game's modes are compiled beside the drawing".into(),
+            Err(e) => format!("[3DFX] One shader draws every mode: {e}"),
+        });
+        self.compiler = Some(compiler.ok().map(Rc::new));
+    }
+
+    /// Compile shaders between two draws: for a frontend that has no
+    /// context for another thread. They are kept for `game`, and loaded as
+    /// it starts the next time.
+    pub fn compile_between(&mut self, game: &str) {
+        if self.between.as_deref() != Some(game) {
+            self.between = Some(game.to_string());
+        }
+    }
+
+    /// Have the 3dfx card's renderer get its shaders for the game's modes
+    /// in the way the frontend chose, if it did. They are kept in `dir`,
+    /// but not in a deterministic run, which leaves no files.
+    fn make_programs(&self, bus: &mut Bus, dir: Option<&Path>) {
+        let compiler = self.compiler.clone().flatten();
+        if compiler.is_none() && self.between.is_none() {
+            return;
+        }
+        let keep = dir
+            .filter(|_| !crate::deterministic::active())
+            .map(|dir| Keep {
+                dir,
+                driver: &self.setup_key,
+                game: self.between.as_deref(),
+            });
+        let mut voodoo = self.voodoo.borrow_mut();
+        let Some(voodoo) = voodoo.as_mut() else {
+            return;
+        };
+        if !voodoo.make_programs(&self.gl, compiler, keep) {
+            let folder = dir.unwrap_or(Path::new("")).join(super::SHADERS_FOLDER);
+            bus.log_string(&format!(
+                "[3DFX] One shader draws every mode, as two runs ended while those for the \
+                 game's modes were made. Without the folder {} they are tried again",
+                folder.display()
+            ));
+        } else if let Some([there, _, compiled, loaded, ms]) = voodoo.programs()
+            && there > 0
+        {
+            bus.log_string(&format!(
+                "[3DFX] Shaders for the game's modes: {loaded} loaded and {compiled} compiled \
+                 in {ms} ms"
+            ));
         }
     }
 
@@ -176,6 +260,11 @@ impl CardsGl {
                 }
                 Err(e) => return self.voodoo_fails(bus, renderer, e),
             }
+        } else if self.voodoo.borrow().as_ref().is_some_and(VoodooGl::wants_compiler) {
+            // From the frame after the setup on, whose mark has gone: a
+            // driver that crashes on a kept program would be taken for one
+            // that can't draw the card, and the program would stay.
+            self.make_programs(bus, dir);
         }
         // A Banshee's picture needs its compositor, which may not compile
         // here: the software renderer draws it from then on.
@@ -343,7 +432,11 @@ impl CardsGl {
             return None;
         }
         let surface = bus.toadforce_host_picture()?;
-        Some(ToadForcePicture { surface, ramp: bus.toadforce_gamma() })
+        Some(ToadForcePicture {
+            surface,
+            ramp: bus.toadforce_gamma(),
+            version: self.toadforce.version(&surface)?,
+        })
     }
 
     /// The card's picture as a texture, its size and the card's scale:

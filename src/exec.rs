@@ -199,10 +199,9 @@ pub fn run_batch(cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool) -> StopReaso
     let mut fetch = Fetch::new(cpu);
     // Copies of the loop: the one without the per-instruction hook doesn't
     // test for it on every instruction, and the interpreter's doesn't look
-    // for translated code. A program that switches to protected mode
-    // during the batch (`core=auto`) goes on the recompiler in the next.
-    // The copies for a running profile note each interpreted instruction
-    // (`profile::WORD`); the others have no trace of the profiler.
+    // for translated code. The copies for a running profile note each
+    // interpreted instruction (`profile::WORD`); the others have no trace
+    // of the profiler.
     let dynamic = cpu.dynamic_active() && !(hot && hook.per_instruction());
     let reason = match (hot, dynamic, cpu.bus.profile.is_some()) {
         (false, false, false) => run::<false, false, false>(cpu, &mut fetch, hook),
@@ -339,7 +338,6 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             && !cpu.irq_shadow
             && !cpu.get_cpu_flag(CpuFlags::TF)
             && !cpu.code_breakpoints()
-            && cpu.dynamic_active()
         {
             dynamic::<HOT, PROF>(cpu, fetch, hook, false)
         } else if !HOT && !DYN {
@@ -1264,7 +1262,7 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         || crate::dynrec::TAIL_STARTS && in_tail(cpu, &at, fetch.ram.len()))
         && at.phys_ip >> 12 != crate::mouse::CALLBACK_STUB >> 12
         && !cpu.in_shell_code()
-        && !is_service_trap(fetch.ram, at.phys_ip);
+        && !crate::dynrec::trap_for_interpreter(cpu, at.phys_ip, at.code32);
     if !translatable {
         return execute_at::<false, false, PROF>(cpu, fetch, hook, at);
     }
@@ -1712,8 +1710,10 @@ fn locate(cpu: &mut Cpu, fetch: &mut Fetch, eip: u32, lin_ip: u32, cs_limit: u32
 }
 
 /// Whether the bytes at `phys_ip` are those of an emulator service trap
-/// (FE /7 with a register operand), which no block starts with: programs
-/// that poll the keyboard through the BIOS get here millions of times.
+/// (FE /7 with a register operand): programs that poll the keyboard
+/// through the BIOS get here millions of times. No block starts with one,
+/// but for the built-in Windows's in a 32-bit program's code
+/// (`dynrec::trap_for_interpreter`).
 #[inline(always)]
 pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
     matches!(ram.get(phys_ip..phys_ip + 2), Some(&[0xFE, 0x38..=0x3B | crate::win32::TRAP]))
@@ -1988,7 +1988,7 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
+pub(crate) fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }

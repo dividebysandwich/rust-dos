@@ -34,7 +34,9 @@ struct OwnFiles {
     /// the C:\\GAMES that programs install into too.
     libraries: Vec<PathBuf>,
     /// The folders of the save states, with all in them: a state names the
-    /// drives that loading it mounts.
+    /// drives that loading it mounts. So with the folder of the finished
+    /// shaders, which the host's graphics driver runs
+    /// (`render::SHADERS_FOLDER`).
     states: Vec<PathBuf>,
 }
 
@@ -48,8 +50,8 @@ thread_local! {
 }
 
 /// Protect the running program, the configuration files `configs`, the
-/// games folders `libraries` and the save states in `states`, in place of
-/// what was protected before.
+/// games folders `libraries` and the save states and shaders in `states`,
+/// in place of what was protected before.
 pub fn protect(configs: &[PathBuf], libraries: &[PathBuf], states: &[PathBuf]) {
     let program = std::env::current_exe().ok().and_then(|exe| resolved(&exe));
     set(Some(OwnFiles {
