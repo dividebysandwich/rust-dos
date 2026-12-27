@@ -41,6 +41,9 @@ struct Frontend {
     vfs_calls: usize,
     /// The hardware rendering contexts asked for, none of which it has.
     hw_render_requests: Vec<u32>,
+    /// The context of the video driver it has, and whether it can switch to
+    /// another for the core, where it answers GET_PREFERRED_HW_RENDER.
+    preferred_hw_render: Option<(u32, bool)>,
 }
 
 thread_local! {
@@ -138,6 +141,13 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                 let hw = &*(data as *const retro_hw_render_callback);
                 with(|fe| fe.hw_render_requests.push(hw.context_type));
                 false
+            }
+            RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER => {
+                let Some((own, switches)) = with(|fe| fe.preferred_hw_render) else {
+                    return false;
+                };
+                *(data as *mut u32) = own;
+                switches
             }
             RETRO_ENVIRONMENT_GET_LOG_INTERFACE => false,
             _ => true,
@@ -502,6 +512,87 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
     stop();
 }
 
+/// RetroArch's setting that lets it switch its video driver is named only
+/// where it is off and would help. Where RetroArch may switch, has an
+/// OpenGL driver that is too old, or doesn't say, the message has no way
+/// out that would do nothing.
+#[test]
+fn a_refused_opengl_names_the_setting_that_kept_it() {
+    let dir = scratch("voodoo_switch");
+    for (preferred, named) in [
+        (Some((RETRO_HW_CONTEXT_VULKAN, false)), true),
+        (Some((RETRO_HW_CONTEXT_NONE, false)), true),
+        (Some((RETRO_HW_CONTEXT_VULKAN, true)), false),
+        (Some((RETRO_HW_CONTEXT_OPENGL, false)), false),
+        (None, false),
+    ] {
+        with(|fe| {
+            fe.messages.clear();
+            fe.preferred_hw_render = preferred;
+        });
+        start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "opengl")]);
+        assert!(load(None));
+        run(2);
+        let messages = with(|fe| fe.messages.clone());
+        assert_eq!(told_of_the_cpu(), 1, "{preferred:?}: {messages:?}");
+        let setting = "RetroArch's Settings > Core > Allow Cores to Switch the Video Driver";
+        let names = |m: &String| m.contains(setting) && m.contains("load the game again");
+        assert_eq!(messages.iter().any(names), named, "{preferred:?}: {messages:?}");
+        // RetroArch cuts off what doesn't fit in two lines.
+        assert!(messages.iter().all(|m| m.len() <= 120), "{messages:?}");
+        stop();
+    }
+}
+
+/// A reset can't ask the frontend for its OpenGL: content loaded with the
+/// software renderer, and reset with the OpenGL one, was refused nothing.
+#[test]
+fn a_reset_with_another_renderer_says_to_load_the_game_again() {
+    for renderer in ["opengl", "auto"] {
+        reset_from_software_to(renderer);
+    }
+}
+
+fn reset_from_software_to(renderer: &str) {
+    let dir = scratch(&format!("voodoo_reset_{renderer}"));
+    with(|fe| fe.messages.clear());
+    start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "software")]);
+    with(|fe| fe.preferred_hw_render = Some((RETRO_HW_CONTEXT_VULKAN, false)));
+    assert!(load(None));
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
+    let renderer = CString::new(renderer).unwrap();
+    with(|fe| fe.variables.insert("rust_dos_voodoo_renderer".into(), renderer));
+    retro_reset();
+    run(2);
+    assert!(with(|fe| fe.hw_render_requests.is_empty()));
+    let messages = with(|fe| fe.messages.clone());
+    assert_eq!(told_of_the_cpu(), 1, "{messages:?}");
+    assert!(messages.iter().any(|m| m.contains("Load the game again")), "{messages:?}");
+    assert!(!messages.iter().any(|m| m.contains("Switch the Video Driver")), "{messages:?}");
+    stop();
+}
+
+/// The note that the player was told is also kept in a save folder that
+/// only the frontend can open, as on Android.
+#[test]
+fn a_refused_opengl_is_noted_in_a_folder_the_frontend_keeps() {
+    let dir = scratch("voodoo_vfs_told");
+    let root = with_vfs(&dir);
+    let note = root.join("saves/rust-dos/opengl-refused");
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    for told in [1, 0] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        with(|fe| fe.save = CString::new("test://saves").unwrap());
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists());
+    }
+}
+
 /// How many messages say that the CPU draws the 3dfx card.
 fn told_of_the_cpu() -> usize {
     let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
@@ -515,10 +606,28 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     assert!(load(None));
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
-    // It settles for the CPU, which only the log says.
-    run(2);
-    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// The default settles for the CPU where the frontend refuses its OpenGL.
+/// The player is told at the first start and not at the next ones, as long
+/// as the core's note of it is there.
+#[test]
+fn a_refused_opengl_is_told_once_at_the_default() {
+    let dir = scratch("voodoo_auto_told");
+    let note = dir.join("saves/rust-dos/opengl-refused");
+    for (told, name) in [(1, "first start"), (0, "second start"), (1, "without the note")] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{name}: {:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists(), "{name}");
+        if name == "second start" {
+            fs::remove_file(&note).unwrap();
+        }
+    }
 }
 
 #[test]

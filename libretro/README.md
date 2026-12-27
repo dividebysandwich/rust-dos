@@ -372,13 +372,18 @@ default) or OpenGL, the frontend's OpenGL draws the card's picture, as the
 program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
-default). That needs OpenGL 3, or OpenGL ES 3 as RetroArch has on Android,
-through RetroArch's `glcore` or `gl` video driver. With another one, such as
-`vulkan`, RetroArch switches to it by itself while its setting *Allow Cores
-to Switch the Video Driver* is on. The renderer is picked when content is
-loaded; without such a driver, or with **3D renderer** set to Software, the
-software renderer draws the card. A message says so where **3D renderer** is
-OpenGL and there is no such driver. With OpenGL ES, antialiasing takes the
+default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
+OpenGL ES 3 as RetroArch has on Android. With another driver, such as
+`vulkan`, RetroArch switches to one of them for the core where **Allow Cores
+to Switch the Video Driver** is on, under **Settings > Core**. The renderer
+is picked when content is loaded; without such a driver, or with **3D
+renderer** set to Software, the software renderer draws the card. Where
+there is no such driver, a message says so: at each start with **3D
+renderer** on OpenGL, and with Auto once, until OpenGL has drawn again. It
+names that setting where RetroArch answers that it can't switch. RetroArch
+gives a core OpenGL only as content is loaded: after turning that setting
+on, or changing **3D renderer** from Software, load the content again, as a
+restart of the game isn't enough. With OpenGL ES, antialiasing takes the
 pixels' resolved colours where a draw blends, as on a desktop driver without
 `GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
 `svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**

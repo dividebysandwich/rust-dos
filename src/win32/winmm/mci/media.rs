@@ -394,7 +394,8 @@ impl Pictures {
                 let Pictures::Mpeg(p) = self else {
                     return None;
                 };
-                p.frame(v, n).map(|f| mpeg::bgr_rows(f, stride))
+                let size = (media.width as usize, media.height as usize);
+                p.frame(v, n).map(|f| mpeg::bgr_rows(f, size, stride))
             }
             Kind::Avi(v) => {
                 if !matches!(self, Pictures::Avi(p) if p.whole() == yuv) {
