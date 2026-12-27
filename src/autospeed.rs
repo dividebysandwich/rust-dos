@@ -5411,6 +5411,8 @@ mod tests {
             let load = Measurement { io: 1e6, ..plays(0) }.with_fps(None);
             let speed = auto.decide(ran[99].0, &load, true, 90_000);
             assert!(speed >= PROTECTED_LEAST, "{speed}");
+            let back = Measurement { pace: 0.8, ..plays(0) };
+            assert_eq!(Some(auto.decide(speed, &back, true, host_max)), low);
             // Also one that shows a picture now and then, after 2 s.
             let load = Measurement { io: 1e6, ..plays(0) };
             let mut now = low.unwrap();
@@ -5421,9 +5423,6 @@ mod tests {
             }
             assert!(went[..4].iter().all(|&at| Some(at) == low), "{went:?}");
             assert!(went[4..].iter().all(|&at| at >= PROTECTED_LEAST), "{went:?}");
-            let speed = now;
-            let back = Measurement { pace: 0.8, ..plays(0) };
-            assert_eq!(Some(auto.decide(speed, &back, true, host_max)), low);
         }
         let ran = play(&mut AutoSpeed::new(3000, None), PROTECTED_LEAST, 3_500);
         assert!(ran.iter().all(|&(speed, _)| speed == PROTECTED_LEAST), "{ran:?}");
