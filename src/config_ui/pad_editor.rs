@@ -651,10 +651,9 @@ impl ConfigUi {
         };
         let cols = g.cols;
         let title = match editor.almanac {
-            true => format!(
-                "{}'s gamepad: the almanac's, F2 makes it yours",
-                editor.name
-            ),
+            // Short, to fit whole beside the note: the window's last line
+            // names the profile.
+            true => "The almanac's mapping: F2 makes it yours".to_string(),
             false => format!(
                 "{}'s gamepad: the [gamepad] lines of its profile",
                 editor.name

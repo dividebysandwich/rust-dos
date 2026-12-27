@@ -13,11 +13,13 @@ another install can give other results.
   the built-in Windows reads. Neither is in this repository, and
   `files.json` has no hash for the registry.
 - The install's `System\DS9.ini` picks Direct3D
-  (`GameRenderDevice=D3DDrv.D3DRenderDevice`) in 32 bits
-  (`FullscreenColorBits=32`), which the game draws at 1024x768x32 on
-  this desktop. The Voodoo3 draws 16 bits, so the Direct3D HAL draws
-  through a 16-bit shadow of the 32-bit target
-  (`src/win32/ddraw/d3d/shadow.rs`).
+  (`GameRenderDevice=D3DDrv.D3DRenderDevice`), and in
+  `[WinDrv.WindowsClient]` 1024x768 (`FullscreenViewportX=1024`,
+  `FullscreenViewportY=768`) in 32 bits (`FullscreenColorBits=32`). At
+  1280x1024 in 32 bits, the game's three screen buffers and its depth
+  buffer need more than the Voodoo3's 16 MB, and it goes on in a window.
+- The Voodoo3 draws 16 bits, so the Direct3D HAL draws through a 16-bit
+  shadow of the 32-bit target (`src/win32/ddraw/d3d/shadow.rs`).
 - `--arg disc=FILE` is the game's disc image (`.iso`), which is D:.
 
 ## Scene: intro
@@ -36,27 +38,25 @@ another install can give other results.
   `video.voodoo.opengl`; `game` checks that the card is drawn in
   software. 150000 cycles, from 2000-06-01 12:00:00.
 - **What it reaches:** the Collective Studios logo at 30 s, the intro's
-  station from 60 s on. The card counts 197,173 triangles by 60 s and
-  900,052 by 120 s (`video.voodoo.triangles`).
+  station from 60 s on. The card counts 202,171 triangles by 60 s and
+  903,146 by 120 s (`video.voodoo.triangles`).
 - **Limits:** with `opengl`, the host's GPU draws, so its pictures
-  compare only between runs on one host. Builds before #4948 drew the
-  card in software beside it, with `gpu_only_jobs` and `gpu_read_backs`
-  0, and the results below, pictures included, are of such builds.
+  compare only between runs on one host.
 
 ### Results
 
-Build: 24e26fba4 (#3136), setup `opengl`. One run of main at 8e5d5402f
-gave the same results.
+Build: the branch of #5507 at 80caaeda8 (XXH3-128 of the program
+`6a9f2b9d3a72a1f2ac9b49cae7a75a83`), setup `opengl`. One run.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 30000 | 30000000003 | 4422770573 | `b3ec41d392e60b2353e3ee26c416ce32` | `39136a82f7ebc909fdda9540cf96f5d8` |
-| 45000 | 45000181503 | 6646576397 | `9d9300f1bef1aac6955c0442567faf9a` | `eb101f48882769648d75f0c2ac63bfe3` |
-| 60000 | 60000000003 | 8770159373 | `ad0caebbc0109bb2eaca46b02841266c` | `94df0d5ef34f48352ca927b5da177506` |
-| 75000 | 75000000003 | 10880367903 | `ed43b2fb7c4341d804675c0023bfd3ed` | `f93b890f8d317c80b0c6fac415af17ae` |
-| 90000 | 90000000003 | 13014432062 | `f56e816c059cc75f5fe4e59c2765a498` | `652ee43c1779cfa366bcaee92ffc0929` |
-| 105000 | 105000000003 | 15143767610 | `12335cb2fa349c052d3109905009a3f5` | `5007fd8fd285e38cfc87792fd041d80c` |
-| 120000 | 120000000003 | 17288003750 | `af21a33028595070f5385ed735514566` | `46cbcf2283d922bacd23f93042343e6d` |
+| 30000 | 30000000003 | 4422480859 | `894a4a7f2d548d5aca97b23e8eb981ca` | `535d98fec2a9af13c3cf3af5cf415200` |
+| 45000 | 45000000003 | 6643541246 | `b63ff9e15a4662989f33a7d3c0c0f779` | `5f3e4726a8f27632abd9341381333eb7` |
+| 60000 | 60000000003 | 8762438482 | `b53efb916add36fa672ee9651d6e6b10` | `2264602bb86b2fe79033f0b07453fc66` |
+| 75000 | 75000000003 | 10872527535 | `3dd0b4ffa77df469e8a29b485d24bd68` | `b21edb853e7a16606ec15b094a431833` |
+| 90000 | 90000000003 | 12989092262 | `879dcb2d7a6ea207ca0c79aca5bd2b7c` | `e0c36f4cc2b25839dc4717d75831d0cf` |
+| 105000 | 105000000003 | 15116894293 | `1b2a582fb33e392725e5e3a7f7c9b9f1` | `c8678a66d488c7fc88fdae985467e2cd` |
+| 120000 | 120000000003 | 17253841125 | `2c5486dc25e6ee70399c3617e0853b1b` | `135619256e3cd7c53d82434eb9748970` |
 
 ## Scene: level
 
@@ -78,17 +78,16 @@ gave the same results.
 
 ### Results
 
-Build: e13d91ba6 (#3136), setup `opengl`. One run of main at 8e5d5402f
-gave the same results.
+Build: as in `intro`, setup `opengl`. One run.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 120000 | 120000000003 | 17288003750 | `af21a33028595070f5385ed735514566` | `46cbcf2283d922bacd23f93042343e6d` |
-| 135000 | 135000000003 | 19450451671 | `a6121eee9fe2915c6fc6286c5407e80e` | `a0f7499298168bb9291373b318fb9fd3` |
-| 148000 | 148000434156 | 20981420021 | `ff594fdd4d29717163ec44c90dad11fb` | `2ea685179a9ab590a8d97e85bdb2b5b4` |
-| 152000 | 152000000003 | 21463312696 | `99e17fb59fe9dc311df51bd8ce0d5c01` | `e45e4924a9e3672ceab1cbcc2f7a0f4f` |
-| 156000 | 156000000003 | 21945781172 | `b522b2a0f8004f9e3f00d2a32acb9cb2` | `0229b117e94f6a6456d57f31aa9e5ead` |
-| 175000 | 175000000003 | 24707750697 | `f1aec7728c243bb602f578962edca0b4` | `fdb69209db330e7d5b98136ae9cb26a5` |
-| 215000 | 215000000003 | 30475598097 | `c92c2f81ba0f63fb099c3864d4466491` | `bc63118773c5a86300bd21a694caa4be` |
-| 235000 | 235000000003 | 33307706019 | `c2fa1d52f4598a9d6ae56a484f9b1ea6` | `f38b7cbe1a8476a13d42b83674dc0286` |
-| 255000 | 255000000003 | 36139432031 | `20b574b63bc4bc363f1d16bcba28703c` | `25c7649f1e7b9a05fd692ca01cfd9a9d` |
+| 120000 | 120000000003 | 17253841125 | `2c5486dc25e6ee70399c3617e0853b1b` | `135619256e3cd7c53d82434eb9748970` |
+| 135000 | 135000000003 | 19418325075 | `cffa5fc9e57dece75123134fdcdba628` | `fb7e0cdbec937a8e0f3fa523313e2445` |
+| 148000 | 148000000003 | 20928486609 | `76967d5749bc38beee075beb12959eca` | `b740b763249c66b2f7ffada8c8709d64` |
+| 152000 | 152000000003 | 21404920604 | `45990d4e2533b1030421c8d4772b7ac4` | `7b31f50c80bc2f3c23c8872f806a67cf` |
+| 156000 | 156000445650 | 21878872616 | `e93031d00ebfe1bbdea67edeec2ce478` | `891915df6f1ff28e5a5de7427603852f` |
+| 175000 | 175000000003 | 24643738031 | `38c2475bb8570ba1b78c86502ecfe2be` | `d73d5caf3e650860a4518a008f233836` |
+| 215000 | 215000000003 | 30405160588 | `1ff64cfb7a49d4315cb404b4fed718ce` | `2ecef839e4461e855da4d0fd34207b97` |
+| 235000 | 235000000003 | 33227960428 | `bc83d290f166cb43761019fd3ceaaab1` | `60a2aecfbbf2122ecdc58cd62a0c524d` |
+| 255000 | 255000000003 | 36052325733 | `39b796dcb8f81b66b63917c358369240` | `bda8be296d173967025a0a7f5a83102c` |

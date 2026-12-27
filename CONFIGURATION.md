@@ -3116,12 +3116,13 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   (for a program from the prompt, your own `machine`, `cpu` and `memsize`
   count too), or a week after the almanac didn't know it. A game with
   [known-good settings](#known-good-settings) that it still has isn't looked
-  up, nor is a program from the prompt while your configuration file has its
-  own. A game whose profile has no `[launch]` section is looked up from its
-  second start on, by the program it ran last. One whose profile only runs
-  its installer so far isn't looked up. Of a packaged game's ways to start,
-  only the default one is looked up, and none if the package's
-  `rust-dos.conf` has `almanac=off` or the older `almanac_auto=false`.
+  up, not for a gamepad mapping either, nor is a program from the prompt
+  while your configuration file has its own. A game whose profile has no
+  `[launch]` section is looked up from its second start on, by the program
+  it ran last. One whose profile only runs its installer so far isn't looked
+  up. Of a packaged game's ways to start, only the default one is looked up,
+  and none if the package's `rust-dos.conf` has `almanac=off` or the older
+  `almanac_auto=false`.
 
   Answers are kept in the `[almanac]` section of the game's profile, and for
   programs from the prompt in the file `almanac-answers` in your

@@ -1,0 +1,1229 @@
+settings 0: 640x480 4 bits 0 Hz
+settings 1: 640x480 8 bits 0 Hz
+settings 2: 800x600 8 bits 0 Hz
+settings 3: 960x720 8 bits 0 Hz
+settings 4: 1024x768 8 bits 0 Hz
+settings 5: 1152x864 8 bits 0 Hz
+settings 6: 1280x960 8 bits 0 Hz
+settings 7: 1280x1024 8 bits 0 Hz
+settings 8: 1600x1024 8 bits 0 Hz
+settings 9: 1600x1200 8 bits 0 Hz
+settings 10: 1792x1344 8 bits 0 Hz
+settings 11: 1856x1392 8 bits 0 Hz
+settings 12: 1920x1080 8 bits 0 Hz
+settings 13: 1920x1200 8 bits 0 Hz
+settings 14: 1920x1440 8 bits 0 Hz
+settings 15: 640x480 16 bits 0 Hz
+settings 16: 800x600 16 bits 0 Hz
+settings 17: 960x720 16 bits 0 Hz
+settings 18: 1024x768 16 bits 0 Hz
+settings 19: 1152x864 16 bits 0 Hz
+settings 20: 1280x960 16 bits 0 Hz
+settings 21: 1280x1024 16 bits 0 Hz
+settings 22: 1600x1024 16 bits 0 Hz
+settings 23: 1600x1200 16 bits 0 Hz
+settings 24: 1792x1344 16 bits 0 Hz
+settings 25: 1856x1392 16 bits 0 Hz
+settings 26: 1920x1080 16 bits 0 Hz
+settings 27: 1920x1200 16 bits 0 Hz
+settings 28: 1920x1440 16 bits 0 Hz
+settings 29: 640x480 32 bits 0 Hz
+settings 30: 800x600 32 bits 0 Hz
+settings 31: 960x720 32 bits 0 Hz
+settings 32: 1024x768 32 bits 0 Hz
+settings 33: 1152x864 32 bits 0 Hz
+settings 34: 1280x960 32 bits 0 Hz
+settings 35: 1280x1024 32 bits 0 Hz
+settings 36: 1600x1024 32 bits 0 Hz
+settings 37: 1600x1200 32 bits 0 Hz
+settings 38: 1792x1344 32 bits 0 Hz
+settings 39: 1856x1392 32 bits 0 Hz
+settings 40: 1920x1080 32 bits 0 Hz
+settings 41: 1920x1200 32 bits 0 Hz
+settings 42: 1920x1440 32 bits 0 Hz
+DirectDrawCreate = 00000000
+  desktop: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x480; settings 640x480 8 bits
+normal 0: 320x200 8 bits masks 0 0 0 pitch 320 refresh 0 flags 0004100e caps 00000000
+normal 1: 320x240 8 bits masks 0 0 0 pitch 320 refresh 0 flags 0004100e caps 00000000
+normal 2: 400x300 8 bits masks 0 0 0 pitch 400 refresh 0 flags 0004100e caps 00000000
+normal 3: 512x384 8 bits masks 0 0 0 pitch 512 refresh 0 flags 0004100e caps 00000000
+normal 4: 640x400 8 bits masks 0 0 0 pitch 640 refresh 0 flags 0004100e caps 00000000
+normal 5: 640x480 8 bits masks 0 0 0 pitch 640 refresh 0 flags 0004100e caps 00000000
+normal 6: 720x480 8 bits masks 0 0 0 pitch 720 refresh 0 flags 0004100e caps 00000000
+normal 7: 720x576 8 bits masks 0 0 0 pitch 720 refresh 0 flags 0004100e caps 00000000
+normal 8: 800x600 8 bits masks 0 0 0 pitch 800 refresh 0 flags 0004100e caps 00000000
+normal 9: 960x720 8 bits masks 0 0 0 pitch 960 refresh 0 flags 0004100e caps 00000000
+normal 10: 1024x768 8 bits masks 0 0 0 pitch 1024 refresh 0 flags 0004100e caps 00000000
+normal 11: 1152x864 8 bits masks 0 0 0 pitch 1152 refresh 0 flags 0004100e caps 00000000
+normal 12: 1280x960 8 bits masks 0 0 0 pitch 1280 refresh 0 flags 0004100e caps 00000000
+normal 13: 1280x1024 8 bits masks 0 0 0 pitch 1280 refresh 0 flags 0004100e caps 00000000
+normal 14: 1600x1024 8 bits masks 0 0 0 pitch 1600 refresh 0 flags 0004100e caps 00000000
+normal 15: 1600x1200 8 bits masks 0 0 0 pitch 1600 refresh 0 flags 0004100e caps 00000000
+normal 16: 1792x1344 8 bits masks 0 0 0 pitch 1792 refresh 0 flags 0004100e caps 00000000
+normal 17: 1856x1392 8 bits masks 0 0 0 pitch 1856 refresh 0 flags 0004100e caps 00000000
+normal 18: 1920x1080 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+normal 19: 1920x1200 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+normal 20: 1920x1440 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+normal 21: 320x200 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+normal 22: 320x240 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+normal 23: 400x300 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+normal 24: 512x384 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+normal 25: 640x400 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 26: 640x480 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 27: 720x480 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 28: 720x576 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 29: 800x600 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 30: 960x720 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 31: 1024x768 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 32: 1152x864 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 33: 1280x960 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 34: 1280x1024 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 35: 1600x1024 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 36: 1600x1200 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 37: 1792x1344 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 38: 1856x1392 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 39: 1920x1080 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 40: 1920x1200 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 41: 1920x1440 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 42: 320x200 32 bits masks ff0000 ff00 ff pitch 1280 refresh 0 flags 0004100e caps 00000000
+normal 43: 320x240 32 bits masks ff0000 ff00 ff pitch 1280 refresh 0 flags 0004100e caps 00000000
+normal 44: 400x300 32 bits masks ff0000 ff00 ff pitch 1600 refresh 0 flags 0004100e caps 00000000
+normal 45: 512x384 32 bits masks ff0000 ff00 ff pitch 2048 refresh 0 flags 0004100e caps 00000000
+normal 46: 640x400 32 bits masks ff0000 ff00 ff pitch 2560 refresh 0 flags 0004100e caps 00000000
+normal 47: 640x480 32 bits masks ff0000 ff00 ff pitch 2560 refresh 0 flags 0004100e caps 00000000
+normal 48: 720x480 32 bits masks ff0000 ff00 ff pitch 2880 refresh 0 flags 0004100e caps 00000000
+normal 49: 720x576 32 bits masks ff0000 ff00 ff pitch 2880 refresh 0 flags 0004100e caps 00000000
+normal 50: 800x600 32 bits masks ff0000 ff00 ff pitch 3200 refresh 0 flags 0004100e caps 00000000
+normal 51: 960x720 32 bits masks ff0000 ff00 ff pitch 3840 refresh 0 flags 0004100e caps 00000000
+normal 52: 1024x768 32 bits masks ff0000 ff00 ff pitch 4096 refresh 0 flags 0004100e caps 00000000
+normal 53: 1152x864 32 bits masks ff0000 ff00 ff pitch 4608 refresh 0 flags 0004100e caps 00000000
+normal 54: 1280x960 32 bits masks ff0000 ff00 ff pitch 5120 refresh 0 flags 0004100e caps 00000000
+normal 55: 1280x1024 32 bits masks ff0000 ff00 ff pitch 5120 refresh 0 flags 0004100e caps 00000000
+normal 56: 1600x1024 32 bits masks ff0000 ff00 ff pitch 6400 refresh 0 flags 0004100e caps 00000000
+normal 57: 1600x1200 32 bits masks ff0000 ff00 ff pitch 6400 refresh 0 flags 0004100e caps 00000000
+normal 58: 1792x1344 32 bits masks ff0000 ff00 ff pitch 7168 refresh 0 flags 0004100e caps 00000000
+normal 59: 1856x1392 32 bits masks ff0000 ff00 ff pitch 7424 refresh 0 flags 0004100e caps 00000000
+normal 60: 1920x1080 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+normal 61: 1920x1200 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+normal 62: 1920x1440 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+EnumDisplayModes before a level = 00000000, 63
+SetCooperativeLevel full screen = 00000000
+full screen 0: 320x200 8 bits masks 0 0 0 pitch 320 refresh 0 flags 0004100e caps 00000000
+full screen 1: 320x240 8 bits masks 0 0 0 pitch 320 refresh 0 flags 0004100e caps 00000000
+full screen 2: 400x300 8 bits masks 0 0 0 pitch 400 refresh 0 flags 0004100e caps 00000000
+full screen 3: 512x384 8 bits masks 0 0 0 pitch 512 refresh 0 flags 0004100e caps 00000000
+full screen 4: 640x400 8 bits masks 0 0 0 pitch 640 refresh 0 flags 0004100e caps 00000000
+full screen 5: 640x480 8 bits masks 0 0 0 pitch 640 refresh 0 flags 0004100e caps 00000000
+full screen 6: 720x480 8 bits masks 0 0 0 pitch 720 refresh 0 flags 0004100e caps 00000000
+full screen 7: 720x576 8 bits masks 0 0 0 pitch 720 refresh 0 flags 0004100e caps 00000000
+full screen 8: 800x600 8 bits masks 0 0 0 pitch 800 refresh 0 flags 0004100e caps 00000000
+full screen 9: 960x720 8 bits masks 0 0 0 pitch 960 refresh 0 flags 0004100e caps 00000000
+full screen 10: 1024x768 8 bits masks 0 0 0 pitch 1024 refresh 0 flags 0004100e caps 00000000
+full screen 11: 1152x864 8 bits masks 0 0 0 pitch 1152 refresh 0 flags 0004100e caps 00000000
+full screen 12: 1280x960 8 bits masks 0 0 0 pitch 1280 refresh 0 flags 0004100e caps 00000000
+full screen 13: 1280x1024 8 bits masks 0 0 0 pitch 1280 refresh 0 flags 0004100e caps 00000000
+full screen 14: 1600x1024 8 bits masks 0 0 0 pitch 1600 refresh 0 flags 0004100e caps 00000000
+full screen 15: 1600x1200 8 bits masks 0 0 0 pitch 1600 refresh 0 flags 0004100e caps 00000000
+full screen 16: 1792x1344 8 bits masks 0 0 0 pitch 1792 refresh 0 flags 0004100e caps 00000000
+full screen 17: 1856x1392 8 bits masks 0 0 0 pitch 1856 refresh 0 flags 0004100e caps 00000000
+full screen 18: 1920x1080 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+full screen 19: 1920x1200 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+full screen 20: 1920x1440 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+full screen 21: 320x200 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+full screen 22: 320x240 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+full screen 23: 400x300 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+full screen 24: 512x384 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+full screen 25: 640x400 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 26: 640x480 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 27: 720x480 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 28: 720x576 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 29: 800x600 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 30: 960x720 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 31: 1024x768 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 32: 1152x864 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 33: 1280x960 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 34: 1280x1024 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 35: 1600x1024 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 36: 1600x1200 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 37: 1792x1344 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 38: 1856x1392 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 39: 1920x1080 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 40: 1920x1200 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 41: 1920x1440 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 42: 320x200 32 bits masks ff0000 ff00 ff pitch 1280 refresh 0 flags 0004100e caps 00000000
+full screen 43: 320x240 32 bits masks ff0000 ff00 ff pitch 1280 refresh 0 flags 0004100e caps 00000000
+full screen 44: 400x300 32 bits masks ff0000 ff00 ff pitch 1600 refresh 0 flags 0004100e caps 00000000
+full screen 45: 512x384 32 bits masks ff0000 ff00 ff pitch 2048 refresh 0 flags 0004100e caps 00000000
+full screen 46: 640x400 32 bits masks ff0000 ff00 ff pitch 2560 refresh 0 flags 0004100e caps 00000000
+full screen 47: 640x480 32 bits masks ff0000 ff00 ff pitch 2560 refresh 0 flags 0004100e caps 00000000
+full screen 48: 720x480 32 bits masks ff0000 ff00 ff pitch 2880 refresh 0 flags 0004100e caps 00000000
+full screen 49: 720x576 32 bits masks ff0000 ff00 ff pitch 2880 refresh 0 flags 0004100e caps 00000000
+full screen 50: 800x600 32 bits masks ff0000 ff00 ff pitch 3200 refresh 0 flags 0004100e caps 00000000
+full screen 51: 960x720 32 bits masks ff0000 ff00 ff pitch 3840 refresh 0 flags 0004100e caps 00000000
+full screen 52: 1024x768 32 bits masks ff0000 ff00 ff pitch 4096 refresh 0 flags 0004100e caps 00000000
+full screen 53: 1152x864 32 bits masks ff0000 ff00 ff pitch 4608 refresh 0 flags 0004100e caps 00000000
+full screen 54: 1280x960 32 bits masks ff0000 ff00 ff pitch 5120 refresh 0 flags 0004100e caps 00000000
+full screen 55: 1280x1024 32 bits masks ff0000 ff00 ff pitch 5120 refresh 0 flags 0004100e caps 00000000
+full screen 56: 1600x1024 32 bits masks ff0000 ff00 ff pitch 6400 refresh 0 flags 0004100e caps 00000000
+full screen 57: 1600x1200 32 bits masks ff0000 ff00 ff pitch 6400 refresh 0 flags 0004100e caps 00000000
+full screen 58: 1792x1344 32 bits masks ff0000 ff00 ff pitch 7168 refresh 0 flags 0004100e caps 00000000
+full screen 59: 1856x1392 32 bits masks ff0000 ff00 ff pitch 7424 refresh 0 flags 0004100e caps 00000000
+full screen 60: 1920x1080 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+full screen 61: 1920x1200 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+full screen 62: 1920x1440 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+EnumDisplayModes full screen = 00000000, 63
+SetCooperativeLevel with Mode X = 00000000
+mode X 0: 320x200 8 bits masks 0 0 0 pitch 320 refresh 0 flags 0004100e caps 00000000
+mode X 1: 320x240 8 bits masks 0 0 0 pitch 320 refresh 0 flags 0004100e caps 00000000
+mode X 2: 400x300 8 bits masks 0 0 0 pitch 400 refresh 0 flags 0004100e caps 00000000
+mode X 3: 512x384 8 bits masks 0 0 0 pitch 512 refresh 0 flags 0004100e caps 00000000
+mode X 4: 640x400 8 bits masks 0 0 0 pitch 640 refresh 0 flags 0004100e caps 00000000
+mode X 5: 640x480 8 bits masks 0 0 0 pitch 640 refresh 0 flags 0004100e caps 00000000
+mode X 6: 720x480 8 bits masks 0 0 0 pitch 720 refresh 0 flags 0004100e caps 00000000
+mode X 7: 720x576 8 bits masks 0 0 0 pitch 720 refresh 0 flags 0004100e caps 00000000
+mode X 8: 800x600 8 bits masks 0 0 0 pitch 800 refresh 0 flags 0004100e caps 00000000
+mode X 9: 960x720 8 bits masks 0 0 0 pitch 960 refresh 0 flags 0004100e caps 00000000
+mode X 10: 1024x768 8 bits masks 0 0 0 pitch 1024 refresh 0 flags 0004100e caps 00000000
+mode X 11: 1152x864 8 bits masks 0 0 0 pitch 1152 refresh 0 flags 0004100e caps 00000000
+mode X 12: 1280x960 8 bits masks 0 0 0 pitch 1280 refresh 0 flags 0004100e caps 00000000
+mode X 13: 1280x1024 8 bits masks 0 0 0 pitch 1280 refresh 0 flags 0004100e caps 00000000
+mode X 14: 1600x1024 8 bits masks 0 0 0 pitch 1600 refresh 0 flags 0004100e caps 00000000
+mode X 15: 1600x1200 8 bits masks 0 0 0 pitch 1600 refresh 0 flags 0004100e caps 00000000
+mode X 16: 1792x1344 8 bits masks 0 0 0 pitch 1792 refresh 0 flags 0004100e caps 00000000
+mode X 17: 1856x1392 8 bits masks 0 0 0 pitch 1856 refresh 0 flags 0004100e caps 00000000
+mode X 18: 1920x1080 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+mode X 19: 1920x1200 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+mode X 20: 1920x1440 8 bits masks 0 0 0 pitch 1920 refresh 0 flags 0004100e caps 00000000
+mode X 21: 320x200 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+mode X 22: 320x240 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+mode X 23: 400x300 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+mode X 24: 512x384 16 bits masks f800 7e0 1f pitch 1024 refresh 0 flags 0004100e caps 00000000
+mode X 25: 640x400 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 26: 640x480 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 27: 720x480 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 28: 720x576 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 29: 800x600 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 30: 960x720 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 31: 1024x768 16 bits masks f800 7e0 1f pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 32: 1152x864 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 33: 1280x960 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 34: 1280x1024 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 35: 1600x1024 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 36: 1600x1200 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 37: 1792x1344 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 38: 1856x1392 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 39: 1920x1080 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 40: 1920x1200 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 41: 1920x1440 16 bits masks f800 7e0 1f pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 42: 320x200 32 bits masks ff0000 ff00 ff pitch 1280 refresh 0 flags 0004100e caps 00000000
+mode X 43: 320x240 32 bits masks ff0000 ff00 ff pitch 1280 refresh 0 flags 0004100e caps 00000000
+mode X 44: 400x300 32 bits masks ff0000 ff00 ff pitch 1600 refresh 0 flags 0004100e caps 00000000
+mode X 45: 512x384 32 bits masks ff0000 ff00 ff pitch 2048 refresh 0 flags 0004100e caps 00000000
+mode X 46: 640x400 32 bits masks ff0000 ff00 ff pitch 2560 refresh 0 flags 0004100e caps 00000000
+mode X 47: 640x480 32 bits masks ff0000 ff00 ff pitch 2560 refresh 0 flags 0004100e caps 00000000
+mode X 48: 720x480 32 bits masks ff0000 ff00 ff pitch 2880 refresh 0 flags 0004100e caps 00000000
+mode X 49: 720x576 32 bits masks ff0000 ff00 ff pitch 2880 refresh 0 flags 0004100e caps 00000000
+mode X 50: 800x600 32 bits masks ff0000 ff00 ff pitch 3200 refresh 0 flags 0004100e caps 00000000
+mode X 51: 960x720 32 bits masks ff0000 ff00 ff pitch 3840 refresh 0 flags 0004100e caps 00000000
+mode X 52: 1024x768 32 bits masks ff0000 ff00 ff pitch 4096 refresh 0 flags 0004100e caps 00000000
+mode X 53: 1152x864 32 bits masks ff0000 ff00 ff pitch 4608 refresh 0 flags 0004100e caps 00000000
+mode X 54: 1280x960 32 bits masks ff0000 ff00 ff pitch 5120 refresh 0 flags 0004100e caps 00000000
+mode X 55: 1280x1024 32 bits masks ff0000 ff00 ff pitch 5120 refresh 0 flags 0004100e caps 00000000
+mode X 56: 1600x1024 32 bits masks ff0000 ff00 ff pitch 6400 refresh 0 flags 0004100e caps 00000000
+mode X 57: 1600x1200 32 bits masks ff0000 ff00 ff pitch 6400 refresh 0 flags 0004100e caps 00000000
+mode X 58: 1792x1344 32 bits masks ff0000 ff00 ff pitch 7168 refresh 0 flags 0004100e caps 00000000
+mode X 59: 1856x1392 32 bits masks ff0000 ff00 ff pitch 7424 refresh 0 flags 0004100e caps 00000000
+mode X 60: 1920x1080 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+mode X 61: 1920x1200 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+mode X 62: 1920x1440 32 bits masks ff0000 ff00 ff pitch 7680 refresh 0 flags 0004100e caps 00000000
+EnumDisplayModes with Mode X = 00000000, 63
+  WM_DISPLAYCHANGE 8 bits 320x200
+SetDisplayMode 320x200x8 = 00000000
+  after: DirectDraw 00000000 320x200 8 bits pitch 320; metrics 320x200; settings 320x200 8 bits
+  frequency 00000000 70; WaitForVerticalBlank 00000000, 70 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 320x200 pitch 320 caps 1000c238
+  back 00000000 320x200 pitch 320 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 320x200
+SetDisplayMode 320x200x16 = 00000000
+  after: DirectDraw 00000000 320x200 16 bits pitch 1024; metrics 320x200; settings 320x200 16 bits
+  frequency 00000000 70; WaitForVerticalBlank 00000000, 70 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 320x200 pitch 1024 caps 1000c238
+  back 00000000 320x200 pitch 1024 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 320x200x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 320x200
+SetDisplayMode 320x200x32 = 00000000
+  after: DirectDraw 00000000 320x200 32 bits pitch 1280; metrics 320x200; settings 320x200 32 bits
+  frequency 00000000 70; WaitForVerticalBlank 00000000, 70 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 320x200 pitch 1280 caps 1000c238
+  back 00000000 320x200 pitch 1280 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 320x240
+SetDisplayMode 320x240x8 = 00000000
+  after: DirectDraw 00000000 320x240 8 bits pitch 320; metrics 320x240; settings 320x240 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 320x240 pitch 320 caps 1000c238
+  back 00000000 320x240 pitch 320 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 320x240
+SetDisplayMode 320x240x16 = 00000000
+  after: DirectDraw 00000000 320x240 16 bits pitch 1024; metrics 320x240; settings 320x240 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 320x240 pitch 1024 caps 1000c238
+  back 00000000 320x240 pitch 1024 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 320x240x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 320x240
+SetDisplayMode 320x240x32 = 00000000
+  after: DirectDraw 00000000 320x240 32 bits pitch 1280; metrics 320x240; settings 320x240 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 320x240 pitch 1280 caps 1000c238
+  back 00000000 320x240 pitch 1280 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 400x300
+SetDisplayMode 400x300x8 = 00000000
+  after: DirectDraw 00000000 400x300 8 bits pitch 400; metrics 400x300; settings 400x300 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 400x300 pitch 400 caps 1000c238
+  back 00000000 400x300 pitch 400 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 400x300
+SetDisplayMode 400x300x16 = 00000000
+  after: DirectDraw 00000000 400x300 16 bits pitch 1024; metrics 400x300; settings 400x300 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 400x300 pitch 1024 caps 1000c238
+  back 00000000 400x300 pitch 1024 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 400x300x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 400x300
+SetDisplayMode 400x300x32 = 00000000
+  after: DirectDraw 00000000 400x300 32 bits pitch 1600; metrics 400x300; settings 400x300 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 400x300 pitch 1600 caps 1000c238
+  back 00000000 400x300 pitch 1600 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 512x384
+SetDisplayMode 512x384x8 = 00000000
+  after: DirectDraw 00000000 512x384 8 bits pitch 512; metrics 512x384; settings 512x384 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 512x384 pitch 512 caps 1000c238
+  back 00000000 512x384 pitch 512 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 512x384
+SetDisplayMode 512x384x16 = 00000000
+  after: DirectDraw 00000000 512x384 16 bits pitch 1024; metrics 512x384; settings 512x384 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 512x384 pitch 1024 caps 1000c238
+  back 00000000 512x384 pitch 1024 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 512x384x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 512x384
+SetDisplayMode 512x384x32 = 00000000
+  after: DirectDraw 00000000 512x384 32 bits pitch 2048; metrics 512x384; settings 512x384 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 512x384 pitch 2048 caps 1000c238
+  back 00000000 512x384 pitch 2048 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 640x400
+SetDisplayMode 640x400x8 = 00000000
+  after: DirectDraw 00000000 640x400 8 bits pitch 640; metrics 640x400; settings 640x400 8 bits
+  frequency 00000000 70; WaitForVerticalBlank 00000000, 70 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 640x400 pitch 640 caps 1000c238
+  back 00000000 640x400 pitch 640 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 640x400
+SetDisplayMode 640x400x16 = 00000000
+  after: DirectDraw 00000000 640x400 16 bits pitch 2048; metrics 640x400; settings 640x400 16 bits
+  frequency 00000000 70; WaitForVerticalBlank 00000000, 70 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 640x400 pitch 2048 caps 1000c238
+  back 00000000 640x400 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 640x400x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 640x400
+SetDisplayMode 640x400x32 = 00000000
+  after: DirectDraw 00000000 640x400 32 bits pitch 2560; metrics 640x400; settings 640x400 32 bits
+  frequency 00000000 70; WaitForVerticalBlank 00000000, 70 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 640x400 pitch 2560 caps 1000c238
+  back 00000000 640x400 pitch 2560 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 640x480
+SetDisplayMode 640x480x8 = 00000000
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x480; settings 640x480 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 640x480 pitch 640 caps 1000c238
+  back 00000000 640x480 pitch 640 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 640x480
+SetDisplayMode 640x480x16 = 00000000
+  after: DirectDraw 00000000 640x480 16 bits pitch 2048; metrics 640x480; settings 640x480 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 640x480 pitch 2048 caps 1000c238
+  back 00000000 640x480 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 640x480x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 640x480
+SetDisplayMode 640x480x32 = 00000000
+  after: DirectDraw 00000000 640x480 32 bits pitch 2560; metrics 640x480; settings 640x480 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 640x480 pitch 2560 caps 1000c238
+  back 00000000 640x480 pitch 2560 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 720x480
+SetDisplayMode 720x480x8 = 00000000
+  after: DirectDraw 00000000 720x480 8 bits pitch 720; metrics 720x480; settings 720x480 8 bits
+  frequency 00000000 72; WaitForVerticalBlank 00000000, 72 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 720x480 pitch 720 caps 1000c238
+  back 00000000 720x480 pitch 720 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 720x480
+SetDisplayMode 720x480x16 = 00000000
+  after: DirectDraw 00000000 720x480 16 bits pitch 2048; metrics 720x480; settings 720x480 16 bits
+  frequency 00000000 72; WaitForVerticalBlank 00000000, 72 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 720x480 pitch 2048 caps 1000c238
+  back 00000000 720x480 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 720x480x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 720x480
+SetDisplayMode 720x480x32 = 00000000
+  after: DirectDraw 00000000 720x480 32 bits pitch 2880; metrics 720x480; settings 720x480 32 bits
+  frequency 00000000 72; WaitForVerticalBlank 00000000, 73 in 1014 ms
+  primary with a back buffer = 00000000
+  primary 00000000 720x480 pitch 2880 caps 1000c238
+  back 00000000 720x480 pitch 2880 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 720x576
+SetDisplayMode 720x576x8 = 00000000
+  after: DirectDraw 00000000 720x576 8 bits pitch 720; metrics 720x576; settings 720x576 8 bits
+  frequency 00000000 72; WaitForVerticalBlank 00000000, 72 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 720x576 pitch 720 caps 1000c238
+  back 00000000 720x576 pitch 720 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 720x576
+SetDisplayMode 720x576x16 = 00000000
+  after: DirectDraw 00000000 720x576 16 bits pitch 2048; metrics 720x576; settings 720x576 16 bits
+  frequency 00000000 72; WaitForVerticalBlank 00000000, 69 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 720x576 pitch 2048 caps 1000c238
+  back 00000000 720x576 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 720x576x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 720x576
+SetDisplayMode 720x576x32 = 00000000
+  after: DirectDraw 00000000 720x576 32 bits pitch 2880; metrics 720x576; settings 720x576 32 bits
+  frequency 00000000 72; WaitForVerticalBlank 00000000, 72 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 720x576 pitch 2880 caps 1000c238
+  back 00000000 720x576 pitch 2880 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 800x600
+SetDisplayMode 800x600x8 = 00000000
+  after: DirectDraw 00000000 800x600 8 bits pitch 800; metrics 800x600; settings 800x600 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 800x600 pitch 800 caps 1000c238
+  back 00000000 800x600 pitch 800 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 800x600
+SetDisplayMode 800x600x16 = 00000000
+  after: DirectDraw 00000000 800x600 16 bits pitch 2048; metrics 800x600; settings 800x600 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 800x600 pitch 2048 caps 1000c238
+  back 00000000 800x600 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 800x600x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 800x600
+SetDisplayMode 800x600x32 = 00000000
+  after: DirectDraw 00000000 800x600 32 bits pitch 3200; metrics 800x600; settings 800x600 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 800x600 pitch 3200 caps 1000c238
+  back 00000000 800x600 pitch 3200 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 960x720
+SetDisplayMode 960x720x8 = 00000000
+  after: DirectDraw 00000000 960x720 8 bits pitch 960; metrics 960x720; settings 960x720 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 960x720 pitch 960 caps 1000c238
+  back 00000000 960x720 pitch 960 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 960x720
+SetDisplayMode 960x720x16 = 00000000
+  after: DirectDraw 00000000 960x720 16 bits pitch 2048; metrics 960x720; settings 960x720 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 960x720 pitch 2048 caps 1000c238
+  back 00000000 960x720 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 960x720x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 960x720
+SetDisplayMode 960x720x32 = 00000000
+  after: DirectDraw 00000000 960x720 32 bits pitch 3840; metrics 960x720; settings 960x720 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 960x720 pitch 3840 caps 1000c238
+  back 00000000 960x720 pitch 3840 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1024x768
+SetDisplayMode 1024x768x8 = 00000000
+  after: DirectDraw 00000000 1024x768 8 bits pitch 1024; metrics 1024x768; settings 1024x768 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1024x768 pitch 1024 caps 1000c238
+  back 00000000 1024x768 pitch 1024 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1024x768
+SetDisplayMode 1024x768x16 = 00000000
+  after: DirectDraw 00000000 1024x768 16 bits pitch 2048; metrics 1024x768; settings 1024x768 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1024x768 pitch 2048 caps 1000c238
+  back 00000000 1024x768 pitch 2048 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1024x768x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1024x768
+SetDisplayMode 1024x768x32 = 00000000
+  after: DirectDraw 00000000 1024x768 32 bits pitch 4096; metrics 1024x768; settings 1024x768 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1024x768 pitch 4096 caps 1000c238
+  back 00000000 1024x768 pitch 4096 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1152x864
+SetDisplayMode 1152x864x8 = 00000000
+  after: DirectDraw 00000000 1152x864 8 bits pitch 1152; metrics 1152x864; settings 1152x864 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1152x864 pitch 1152 caps 1000c238
+  back 00000000 1152x864 pitch 1152 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1152x864
+SetDisplayMode 1152x864x16 = 00000000
+  after: DirectDraw 00000000 1152x864 16 bits pitch 4096; metrics 1152x864; settings 1152x864 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1152x864 pitch 4096 caps 1000c238
+  back 00000000 1152x864 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1152x864x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1152x864
+SetDisplayMode 1152x864x32 = 00000000
+  after: DirectDraw 00000000 1152x864 32 bits pitch 4608; metrics 1152x864; settings 1152x864 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1152x864 pitch 4608 caps 1000c238
+  back 00000000 1152x864 pitch 4608 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1280x960
+SetDisplayMode 1280x960x8 = 00000000
+  after: DirectDraw 00000000 1280x960 8 bits pitch 1280; metrics 1280x960; settings 1280x960 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1280x960 pitch 1280 caps 1000c238
+  back 00000000 1280x960 pitch 1280 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1280x960
+SetDisplayMode 1280x960x16 = 00000000
+  after: DirectDraw 00000000 1280x960 16 bits pitch 4096; metrics 1280x960; settings 1280x960 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1280x960 pitch 4096 caps 1000c238
+  back 00000000 1280x960 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1280x960x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1280x960
+SetDisplayMode 1280x960x32 = 00000000
+  after: DirectDraw 00000000 1280x960 32 bits pitch 5120; metrics 1280x960; settings 1280x960 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1280x960 pitch 5120 caps 1000c238
+  back 00000000 1280x960 pitch 5120 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1280x1024
+SetDisplayMode 1280x1024x8 = 00000000
+  after: DirectDraw 00000000 1280x1024 8 bits pitch 1280; metrics 1280x1024; settings 1280x1024 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1005 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1280x1024 pitch 1280 caps 1000c238
+  back 00000000 1280x1024 pitch 1280 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1280x1024
+SetDisplayMode 1280x1024x16 = 00000000
+  after: DirectDraw 00000000 1280x1024 16 bits pitch 4096; metrics 1280x1024; settings 1280x1024 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1280x1024 pitch 4096 caps 1000c238
+  back 00000000 1280x1024 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1280x1024x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1280x1024
+SetDisplayMode 1280x1024x32 = 00000000
+  after: DirectDraw 00000000 1280x1024 32 bits pitch 5120; metrics 1280x1024; settings 1280x1024 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 75 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1280x1024 pitch 5120 caps 1000c238
+  back 00000000 1280x1024 pitch 5120 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1600x1024
+SetDisplayMode 1600x1024x8 = 00000000
+  after: DirectDraw 00000000 1600x1024 8 bits pitch 1600; metrics 1600x1024; settings 1600x1024 8 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 61 in 1010 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1600x1024 pitch 1600 caps 1000c238
+  back 00000000 1600x1024 pitch 1600 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1600x1024
+SetDisplayMode 1600x1024x16 = 00000000
+  after: DirectDraw 00000000 1600x1024 16 bits pitch 4096; metrics 1600x1024; settings 1600x1024 16 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 60 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1600x1024 pitch 4096 caps 1000c238
+  back 00000000 1600x1024 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1600x1024x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1600x1024
+SetDisplayMode 1600x1024x32 = 00000000
+  after: DirectDraw 00000000 1600x1024 32 bits pitch 6400; metrics 1600x1024; settings 1600x1024 32 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 60 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1600x1024 pitch 6400 caps 1000c238
+  back 00000000 1600x1024 pitch 6400 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1600x1200
+SetDisplayMode 1600x1200x8 = 00000000
+  after: DirectDraw 00000000 1600x1200 8 bits pitch 1600; metrics 1600x1200; settings 1600x1200 8 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1600x1200 pitch 1600 caps 1000c238
+  back 00000000 1600x1200 pitch 1600 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1600x1200
+SetDisplayMode 1600x1200x16 = 00000000
+  after: DirectDraw 00000000 1600x1200 16 bits pitch 4096; metrics 1600x1200; settings 1600x1200 16 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1600x1200 pitch 4096 caps 1000c238
+  back 00000000 1600x1200 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1600x1200x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1600x1200
+SetDisplayMode 1600x1200x32 = 00000000
+  after: DirectDraw 00000000 1600x1200 32 bits pitch 6400; metrics 1600x1200; settings 1600x1200 32 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 121 in 1005 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1600x1200 pitch 6400 caps 1000c238
+  back 00000000 1600x1200 pitch 6400 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1792x1344
+SetDisplayMode 1792x1344x8 = 00000000
+  after: DirectDraw 00000000 1792x1344 8 bits pitch 1792; metrics 1792x1344; settings 1792x1344 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 150 in 1005 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1792x1344 pitch 1792 caps 1000c238
+  back 00000000 1792x1344 pitch 1792 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1792x1344
+SetDisplayMode 1792x1344x16 = 00000000
+  after: DirectDraw 00000000 1792x1344 16 bits pitch 4096; metrics 1792x1344; settings 1792x1344 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 150 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1792x1344 pitch 4096 caps 1000c238
+  back 00000000 1792x1344 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1792x1344x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1792x1344
+SetDisplayMode 1792x1344x32 = 00000000
+  after: DirectDraw 00000000 1792x1344 32 bits pitch 7168; metrics 1792x1344; settings 1792x1344 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 149 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1792x1344 pitch 7168 caps 00008a38
+  back 00000000 1792x1344 pitch 7168 caps 0000081c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1856x1392
+SetDisplayMode 1856x1392x8 = 00000000
+  after: DirectDraw 00000000 1856x1392 8 bits pitch 1856; metrics 1856x1392; settings 1856x1392 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 150 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1856x1392 pitch 1856 caps 1000c238
+  back 00000000 1856x1392 pitch 1856 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1856x1392
+SetDisplayMode 1856x1392x16 = 00000000
+  after: DirectDraw 00000000 1856x1392 16 bits pitch 4096; metrics 1856x1392; settings 1856x1392 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 151 in 1005 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1856x1392 pitch 4096 caps 1000c238
+  back 00000000 1856x1392 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1856x1392x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1856x1392
+SetDisplayMode 1856x1392x32 = 00000000
+  after: DirectDraw 00000000 1856x1392 32 bits pitch 7424; metrics 1856x1392; settings 1856x1392 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 150 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1856x1392 pitch 7424 caps 00008a38
+  back 00000000 1856x1392 pitch 7424 caps 0000081c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1920x1080
+SetDisplayMode 1920x1080x8 = 00000000
+  after: DirectDraw 00000000 1920x1080 8 bits pitch 1920; metrics 1920x1080; settings 1920x1080 8 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1080 pitch 1920 caps 1000c238
+  back 00000000 1920x1080 pitch 1920 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1920x1080
+SetDisplayMode 1920x1080x16 = 00000000
+  after: DirectDraw 00000000 1920x1080 16 bits pitch 4096; metrics 1920x1080; settings 1920x1080 16 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1080 pitch 4096 caps 1000c238
+  back 00000000 1920x1080 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1920x1080x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1920x1080
+SetDisplayMode 1920x1080x32 = 00000000
+  after: DirectDraw 00000000 1920x1080 32 bits pitch 7680; metrics 1920x1080; settings 1920x1080 32 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1080 pitch 7680 caps 00008a38
+  back 00000000 1920x1080 pitch 7680 caps 0000081c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1920x1200
+SetDisplayMode 1920x1200x8 = 00000000
+  after: DirectDraw 00000000 1920x1200 8 bits pitch 1920; metrics 1920x1200; settings 1920x1200 8 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1200 pitch 1920 caps 1000c238
+  back 00000000 1920x1200 pitch 1920 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1920x1200
+SetDisplayMode 1920x1200x16 = 00000000
+  after: DirectDraw 00000000 1920x1200 16 bits pitch 4096; metrics 1920x1200; settings 1920x1200 16 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1200 pitch 4096 caps 1000c238
+  back 00000000 1920x1200 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1920x1200x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1920x1200
+SetDisplayMode 1920x1200x32 = 00000000
+  after: DirectDraw 00000000 1920x1200 32 bits pitch 7680; metrics 1920x1200; settings 1920x1200 32 bits
+  frequency 00000000 60; WaitForVerticalBlank 00000000, 120 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1200 pitch 7680 caps 00008a38
+  back 00000000 1920x1200 pitch 7680 caps 0000081c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 8 bits 1920x1440
+SetDisplayMode 1920x1440x8 = 00000000
+  after: DirectDraw 00000000 1920x1440 8 bits pitch 1920; metrics 1920x1440; settings 1920x1440 8 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 145 in 1005 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1440 pitch 1920 caps 1000c238
+  back 00000000 1920x1440 pitch 1920 caps 1000401c
+  Flip = 00000000
+  WM_DISPLAYCHANGE 16 bits 1920x1440
+SetDisplayMode 1920x1440x16 = 00000000
+  after: DirectDraw 00000000 1920x1440 16 bits pitch 4096; metrics 1920x1440; settings 1920x1440 16 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 150 in 1005 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1440 pitch 4096 caps 1000c238
+  back 00000000 1920x1440 pitch 4096 caps 1000401c
+  Flip = 00000000
+SetDisplayMode 1920x1440x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 1920x1440
+SetDisplayMode 1920x1440x32 = 00000000
+  after: DirectDraw 00000000 1920x1440 32 bits pitch 7680; metrics 1920x1440; settings 1920x1440 32 bits
+  frequency 00000000 75; WaitForVerticalBlank 00000000, 150 in 1000 ms
+  primary with a back buffer = 00000000
+  primary 00000000 1920x1440 pitch 7680 caps 00008a38
+  back 00000000 1920x1440 pitch 7680 caps 0000081c
+  Flip = 00000000
+SetDisplayMode 2046x1536x8 = 88760078
+SetDisplayMode 2046x1536x16 = 88760078
+SetDisplayMode 2046x1536x24 = 88760078
+SetDisplayMode 2046x1536x32 = 88760078
+SetDisplayMode 400x256x8 = 88760078
+SetDisplayMode 400x256x16 = 88760078
+SetDisplayMode 400x256x24 = 88760078
+SetDisplayMode 400x256x32 = 88760078
+SetDisplayMode 320x400x8 = 88760078
+SetDisplayMode 320x400x16 = 88760078
+SetDisplayMode 320x400x24 = 88760078
+SetDisplayMode 320x400x32 = 88760078
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 320x200x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 320x200
+ChangeDisplaySettings 320x200x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 320x200; settings 320x200 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 320x200x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 320x200
+ChangeDisplaySettings 320x200x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 320x200; settings 320x200 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 320x200x24 test = -2
+ChangeDisplaySettings 320x200x24 full screen = -2
+ChangeDisplaySettings 320x200x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 320x200
+ChangeDisplaySettings 320x200x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 320x200; settings 320x200 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 320x240x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 320x240
+ChangeDisplaySettings 320x240x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 320x240; settings 320x240 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 320x240x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 320x240
+ChangeDisplaySettings 320x240x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 320x240; settings 320x240 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 320x240x24 test = -2
+ChangeDisplaySettings 320x240x24 full screen = -2
+ChangeDisplaySettings 320x240x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 320x240
+ChangeDisplaySettings 320x240x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 320x240; settings 320x240 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 400x300x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 400x300
+ChangeDisplaySettings 400x300x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 400x300; settings 400x300 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 400x300x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 400x300
+ChangeDisplaySettings 400x300x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 400x300; settings 400x300 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 400x300x24 test = -2
+ChangeDisplaySettings 400x300x24 full screen = -2
+ChangeDisplaySettings 400x300x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 400x300
+ChangeDisplaySettings 400x300x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 400x300; settings 400x300 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 512x384x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 512x384
+ChangeDisplaySettings 512x384x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 512x384; settings 512x384 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 512x384x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 512x384
+ChangeDisplaySettings 512x384x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 512x384; settings 512x384 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 512x384x24 test = -2
+ChangeDisplaySettings 512x384x24 full screen = -2
+ChangeDisplaySettings 512x384x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 512x384
+ChangeDisplaySettings 512x384x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 512x384; settings 512x384 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 640x400x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 640x400
+ChangeDisplaySettings 640x400x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x400; settings 640x400 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 640x400x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 640x400
+ChangeDisplaySettings 640x400x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x400; settings 640x400 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 640x400x24 test = -2
+ChangeDisplaySettings 640x400x24 full screen = -2
+ChangeDisplaySettings 640x400x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 640x400
+ChangeDisplaySettings 640x400x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x400; settings 640x400 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 640x480x8 test = 0
+ChangeDisplaySettings 640x480x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x480; settings 640x480 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 640x480x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 640x480
+ChangeDisplaySettings 640x480x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x480; settings 640x480 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 640x480x24 test = -2
+ChangeDisplaySettings 640x480x24 full screen = -2
+ChangeDisplaySettings 640x480x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 640x480
+ChangeDisplaySettings 640x480x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 640x480; settings 640x480 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 720x480x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 720x480
+ChangeDisplaySettings 720x480x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 720x480; settings 720x480 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 720x480x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 720x480
+ChangeDisplaySettings 720x480x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 720x480; settings 720x480 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 720x480x24 test = -2
+ChangeDisplaySettings 720x480x24 full screen = -2
+ChangeDisplaySettings 720x480x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 720x480
+ChangeDisplaySettings 720x480x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 720x480; settings 720x480 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 720x576x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 720x576
+ChangeDisplaySettings 720x576x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 720x576; settings 720x576 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 720x576x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 720x576
+ChangeDisplaySettings 720x576x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 720x576; settings 720x576 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 720x576x24 test = -2
+ChangeDisplaySettings 720x576x24 full screen = -2
+ChangeDisplaySettings 720x576x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 720x576
+ChangeDisplaySettings 720x576x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 720x576; settings 720x576 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 800x600x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 800x600
+ChangeDisplaySettings 800x600x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 800x600; settings 800x600 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 800x600x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 800x600
+ChangeDisplaySettings 800x600x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 800x600; settings 800x600 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 800x600x24 test = -2
+ChangeDisplaySettings 800x600x24 full screen = -2
+ChangeDisplaySettings 800x600x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 800x600
+ChangeDisplaySettings 800x600x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 800x600; settings 800x600 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 960x720x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 960x720
+ChangeDisplaySettings 960x720x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 960x720; settings 960x720 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 960x720x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 960x720
+ChangeDisplaySettings 960x720x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 960x720; settings 960x720 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 960x720x24 test = -2
+ChangeDisplaySettings 960x720x24 full screen = -2
+ChangeDisplaySettings 960x720x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 960x720
+ChangeDisplaySettings 960x720x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 960x720; settings 960x720 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1024x768x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1024x768
+ChangeDisplaySettings 1024x768x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1024x768; settings 1024x768 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1024x768x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1024x768
+ChangeDisplaySettings 1024x768x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1024x768; settings 1024x768 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1024x768x24 test = -2
+ChangeDisplaySettings 1024x768x24 full screen = -2
+ChangeDisplaySettings 1024x768x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1024x768
+ChangeDisplaySettings 1024x768x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1024x768; settings 1024x768 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1152x864x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1152x864
+ChangeDisplaySettings 1152x864x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1152x864; settings 1152x864 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1152x864x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1152x864
+ChangeDisplaySettings 1152x864x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1152x864; settings 1152x864 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1152x864x24 test = -2
+ChangeDisplaySettings 1152x864x24 full screen = -2
+ChangeDisplaySettings 1152x864x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1152x864
+ChangeDisplaySettings 1152x864x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1152x864; settings 1152x864 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1280x960x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1280x960
+ChangeDisplaySettings 1280x960x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1280x960; settings 1280x960 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1280x960x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1280x960
+ChangeDisplaySettings 1280x960x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1280x960; settings 1280x960 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1280x960x24 test = -2
+ChangeDisplaySettings 1280x960x24 full screen = -2
+ChangeDisplaySettings 1280x960x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1280x960
+ChangeDisplaySettings 1280x960x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1280x960; settings 1280x960 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1280x1024x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1280x1024
+ChangeDisplaySettings 1280x1024x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1280x1024; settings 1280x1024 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1280x1024x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1280x1024
+ChangeDisplaySettings 1280x1024x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1280x1024; settings 1280x1024 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1280x1024x24 test = -2
+ChangeDisplaySettings 1280x1024x24 full screen = -2
+ChangeDisplaySettings 1280x1024x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1280x1024
+ChangeDisplaySettings 1280x1024x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1280x1024; settings 1280x1024 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1600x1024x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1600x1024
+ChangeDisplaySettings 1600x1024x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1600x1024; settings 1600x1024 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1600x1024x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1600x1024
+ChangeDisplaySettings 1600x1024x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1600x1024; settings 1600x1024 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1600x1024x24 test = -2
+ChangeDisplaySettings 1600x1024x24 full screen = -2
+ChangeDisplaySettings 1600x1024x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1600x1024
+ChangeDisplaySettings 1600x1024x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1600x1024; settings 1600x1024 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1600x1200x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1600x1200
+ChangeDisplaySettings 1600x1200x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1600x1200; settings 1600x1200 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1600x1200x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1600x1200
+ChangeDisplaySettings 1600x1200x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1600x1200; settings 1600x1200 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1600x1200x24 test = -2
+ChangeDisplaySettings 1600x1200x24 full screen = -2
+ChangeDisplaySettings 1600x1200x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1600x1200
+ChangeDisplaySettings 1600x1200x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1600x1200; settings 1600x1200 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1792x1344x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1792x1344
+ChangeDisplaySettings 1792x1344x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1792x1344; settings 1792x1344 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1792x1344x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1792x1344
+ChangeDisplaySettings 1792x1344x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1792x1344; settings 1792x1344 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1792x1344x24 test = -2
+ChangeDisplaySettings 1792x1344x24 full screen = -2
+ChangeDisplaySettings 1792x1344x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1792x1344
+ChangeDisplaySettings 1792x1344x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1792x1344; settings 1792x1344 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1856x1392x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1856x1392
+ChangeDisplaySettings 1856x1392x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1856x1392; settings 1856x1392 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1856x1392x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1856x1392
+ChangeDisplaySettings 1856x1392x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1856x1392; settings 1856x1392 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1856x1392x24 test = -2
+ChangeDisplaySettings 1856x1392x24 full screen = -2
+ChangeDisplaySettings 1856x1392x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1856x1392
+ChangeDisplaySettings 1856x1392x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1856x1392; settings 1856x1392 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1080x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1920x1080
+ChangeDisplaySettings 1920x1080x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1080; settings 1920x1080 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1080x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1920x1080
+ChangeDisplaySettings 1920x1080x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1080; settings 1920x1080 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1080x24 test = -2
+ChangeDisplaySettings 1920x1080x24 full screen = -2
+ChangeDisplaySettings 1920x1080x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1920x1080
+ChangeDisplaySettings 1920x1080x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1080; settings 1920x1080 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1200x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1920x1200
+ChangeDisplaySettings 1920x1200x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1200; settings 1920x1200 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1200x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1920x1200
+ChangeDisplaySettings 1920x1200x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1200; settings 1920x1200 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1200x24 test = -2
+ChangeDisplaySettings 1920x1200x24 full screen = -2
+ChangeDisplaySettings 1920x1200x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1920x1200
+ChangeDisplaySettings 1920x1200x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1200; settings 1920x1200 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1440x8 test = 0
+  WM_DISPLAYCHANGE 8 bits 1920x1440
+ChangeDisplaySettings 1920x1440x8 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1440; settings 1920x1440 8 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1440x16 test = 0
+  WM_DISPLAYCHANGE 16 bits 1920x1440
+ChangeDisplaySettings 1920x1440x16 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1440; settings 1920x1440 16 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 1920x1440x24 test = -2
+ChangeDisplaySettings 1920x1440x24 full screen = -2
+ChangeDisplaySettings 1920x1440x32 test = 0
+  WM_DISPLAYCHANGE 32 bits 1920x1440
+ChangeDisplaySettings 1920x1440x32 full screen = 0
+  after: DirectDraw 00000000 640x480 8 bits pitch 640; metrics 1920x1440; settings 1920x1440 32 bits
+  WM_DISPLAYCHANGE 8 bits 640x480
+ChangeDisplaySettings 2046x1536x8 test = -2
+ChangeDisplaySettings 2046x1536x8 full screen = -2
+ChangeDisplaySettings 2046x1536x16 test = -2
+ChangeDisplaySettings 2046x1536x16 full screen = -2
+ChangeDisplaySettings 2046x1536x24 test = -2
+ChangeDisplaySettings 2046x1536x24 full screen = -2
+ChangeDisplaySettings 2046x1536x32 test = -2
+ChangeDisplaySettings 2046x1536x32 full screen = -2
+ChangeDisplaySettings 400x256x8 test = -2
+ChangeDisplaySettings 400x256x8 full screen = -2
+ChangeDisplaySettings 400x256x16 test = -2
+ChangeDisplaySettings 400x256x16 full screen = -2
+ChangeDisplaySettings 400x256x24 test = -2
+ChangeDisplaySettings 400x256x24 full screen = -2
+ChangeDisplaySettings 400x256x32 test = -2
+ChangeDisplaySettings 400x256x32 full screen = -2
+ChangeDisplaySettings 320x400x8 test = -2
+ChangeDisplaySettings 320x400x8 full screen = -2
+ChangeDisplaySettings 320x400x16 test = -2
+ChangeDisplaySettings 320x400x16 full screen = -2
+ChangeDisplaySettings 320x400x24 test = -2
+ChangeDisplaySettings 320x400x24 full screen = -2
+ChangeDisplaySettings 320x400x32 test = -2
+ChangeDisplaySettings 320x400x32 full screen = -2
+DirectDrawCreateEx = 00000000
+DirectDraw 7 0: 320x200 8 bits pitch 320 refresh 0
+DirectDraw 7 1: 320x240 8 bits pitch 320 refresh 0
+DirectDraw 7 2: 400x300 8 bits pitch 400 refresh 0
+DirectDraw 7 3: 512x384 8 bits pitch 512 refresh 0
+DirectDraw 7 4: 640x400 8 bits pitch 640 refresh 0
+DirectDraw 7 5: 640x480 8 bits pitch 640 refresh 0
+DirectDraw 7 6: 720x480 8 bits pitch 720 refresh 0
+DirectDraw 7 7: 720x576 8 bits pitch 720 refresh 0
+DirectDraw 7 8: 800x600 8 bits pitch 800 refresh 0
+DirectDraw 7 9: 960x720 8 bits pitch 960 refresh 0
+DirectDraw 7 10: 1024x768 8 bits pitch 1024 refresh 0
+DirectDraw 7 11: 1152x864 8 bits pitch 1152 refresh 0
+DirectDraw 7 12: 1280x960 8 bits pitch 1280 refresh 0
+DirectDraw 7 13: 1280x1024 8 bits pitch 1280 refresh 0
+DirectDraw 7 14: 1600x1024 8 bits pitch 1600 refresh 0
+DirectDraw 7 15: 1600x1200 8 bits pitch 1600 refresh 0
+DirectDraw 7 16: 1792x1344 8 bits pitch 1792 refresh 0
+DirectDraw 7 17: 1856x1392 8 bits pitch 1856 refresh 0
+DirectDraw 7 18: 1920x1080 8 bits pitch 1920 refresh 0
+DirectDraw 7 19: 1920x1200 8 bits pitch 1920 refresh 0
+DirectDraw 7 20: 1920x1440 8 bits pitch 1920 refresh 0
+DirectDraw 7 21: 320x200 16 bits pitch 1024 refresh 0
+DirectDraw 7 22: 320x240 16 bits pitch 1024 refresh 0
+DirectDraw 7 23: 400x300 16 bits pitch 1024 refresh 0
+DirectDraw 7 24: 512x384 16 bits pitch 1024 refresh 0
+DirectDraw 7 25: 640x400 16 bits pitch 2048 refresh 0
+DirectDraw 7 26: 640x480 16 bits pitch 2048 refresh 0
+DirectDraw 7 27: 720x480 16 bits pitch 2048 refresh 0
+DirectDraw 7 28: 720x576 16 bits pitch 2048 refresh 0
+DirectDraw 7 29: 800x600 16 bits pitch 2048 refresh 0
+DirectDraw 7 30: 960x720 16 bits pitch 2048 refresh 0
+DirectDraw 7 31: 1024x768 16 bits pitch 2048 refresh 0
+DirectDraw 7 32: 1152x864 16 bits pitch 4096 refresh 0
+DirectDraw 7 33: 1280x960 16 bits pitch 4096 refresh 0
+DirectDraw 7 34: 1280x1024 16 bits pitch 4096 refresh 0
+DirectDraw 7 35: 1600x1024 16 bits pitch 4096 refresh 0
+DirectDraw 7 36: 1600x1200 16 bits pitch 4096 refresh 0
+DirectDraw 7 37: 1792x1344 16 bits pitch 4096 refresh 0
+DirectDraw 7 38: 1856x1392 16 bits pitch 4096 refresh 0
+DirectDraw 7 39: 1920x1080 16 bits pitch 4096 refresh 0
+DirectDraw 7 40: 1920x1200 16 bits pitch 4096 refresh 0
+DirectDraw 7 41: 1920x1440 16 bits pitch 4096 refresh 0
+DirectDraw 7 42: 320x200 32 bits pitch 1280 refresh 0
+DirectDraw 7 43: 320x240 32 bits pitch 1280 refresh 0
+DirectDraw 7 44: 400x300 32 bits pitch 1600 refresh 0
+DirectDraw 7 45: 512x384 32 bits pitch 2048 refresh 0
+DirectDraw 7 46: 640x400 32 bits pitch 2560 refresh 0
+DirectDraw 7 47: 640x480 32 bits pitch 2560 refresh 0
+DirectDraw 7 48: 720x480 32 bits pitch 2880 refresh 0
+DirectDraw 7 49: 720x576 32 bits pitch 2880 refresh 0
+DirectDraw 7 50: 800x600 32 bits pitch 3200 refresh 0
+DirectDraw 7 51: 960x720 32 bits pitch 3840 refresh 0
+DirectDraw 7 52: 1024x768 32 bits pitch 4096 refresh 0
+DirectDraw 7 53: 1152x864 32 bits pitch 4608 refresh 0
+DirectDraw 7 54: 1280x960 32 bits pitch 5120 refresh 0
+DirectDraw 7 55: 1280x1024 32 bits pitch 5120 refresh 0
+DirectDraw 7 56: 1600x1024 32 bits pitch 6400 refresh 0
+DirectDraw 7 57: 1600x1200 32 bits pitch 6400 refresh 0
+DirectDraw 7 58: 1792x1344 32 bits pitch 7168 refresh 0
+DirectDraw 7 59: 1856x1392 32 bits pitch 7424 refresh 0
+DirectDraw 7 60: 1920x1080 32 bits pitch 7680 refresh 0
+DirectDraw 7 61: 1920x1200 32 bits pitch 7680 refresh 0
+DirectDraw 7 62: 1920x1440 32 bits pitch 7680 refresh 0
+DirectDraw 7 EnumDisplayModes = 00000000, 63
+  WM_DISPLAYCHANGE 16 bits 400x300
+DirectDraw 7 400x300x16 = 00000000
+DirectDraw 7 640x480x24 = 88760078
+  WM_DISPLAYCHANGE 32 bits 320x240
+DirectDraw 7 320x240x32 = 00000000
+  WM_DISPLAYCHANGE 8 bits 640x480
+done
