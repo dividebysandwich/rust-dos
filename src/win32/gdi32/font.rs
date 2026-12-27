@@ -5488,8 +5488,7 @@ fn remove_font_file(cpu: &mut Cpu, path: &str) -> bool {
 /// a file's name, for the module's file at `path`: how many fonts it
 /// added, 1 if the file was added already, and 0 for a module without
 /// fonts, as on Windows 98 SE (fixtures/probe-font-module). A .FOT's module
-/// and one of Windows' own fonts give what their file's name does
-/// (`add_font_resource`), which that probe doesn't have.
+/// gives 1, and so does one of Windows' own fonts.
 pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
     use crate::win32::winmm::mci::media::read_file;
     let Some(bytes) = read_file(cpu, path) else {
@@ -5508,8 +5507,13 @@ pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
 }
 
 /// RemoveFontResource of a 16-bit program for the file at `path`, a
-/// module's whose handle it gave.
+/// module's whose handle it gave. A .FOT's module doesn't take its font
+/// away on Windows 98 SE (fixtures/probe-font-module).
 pub fn remove_module_fonts(cpu: &mut Cpu, path: &str) -> bool {
+    let mut files = gdi(cpu).font_files.iter();
+    if files.any(|f| f.name.eq_ignore_ascii_case(path) && !f.truetype.is_empty()) {
+        return false;
+    }
     remove_font_file(cpu, path) || shown_font(cpu, path)
 }
 
@@ -5519,9 +5523,10 @@ pub fn files_added(cpu: &mut Cpu) -> usize {
 }
 
 /// The file added last holds its 16-bit module, if that is loaded, until
-/// RemoveFontResource takes the file away.
+/// RemoveFontResource takes the file away. A .FOT doesn't hold its module.
 pub fn hold_module(cpu: &mut Cpu) {
-    let Some(name) = gdi(cpu).font_files.last().map(|f| f.name.clone()) else {
+    let last = gdi(cpu).font_files.last().filter(|f| f.truetype.is_empty());
+    let Some(name) = last.map(|f| f.name.clone()) else {
         return;
     };
     let modules = &cpu.bus.win32.win16.modules;

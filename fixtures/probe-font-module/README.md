@@ -8,11 +8,12 @@ its menus and boards this way.
 
 `fontmod.c` is a Win16 program. It copies the system's `COURE.FON` to
 `C:\PRB\ZOURE.FON` with another face name, loads the copy with LoadLibrary
-and adds and removes it by its module and by its file. After each call it
-writes the result, how many sizes of the face GDI lists, the face a font of
-that name gets, and the module's usage count. It writes to
-`C:\PRB\FONTMOD.TXT`. `build.sh` builds it with Open Watcom 2.0 beta (the
-build of 2026-10-01).
+and adds and removes it by its module and by its file. Then it does the same
+with the .FOT file of a copy of `ARIAL.TTF`, and by module with the system's
+own `COURE.FON`. After each call it writes the result, how many sizes of the
+face GDI lists, the face a font of that name gets, and the module's usage
+count. It writes to `C:\PRB\FONTMOD.TXT`. `build.sh` builds it with Open
+Watcom 2.0 beta (the build of 2026-10-01).
 
 ## Where it ran
 
@@ -34,5 +35,11 @@ build of 2026-10-01).
 - A handle of a module without fonts, such as USER's or the program's own,
   and one that is no module's give 0.
 
-The probe adds the file by its name only while its module is loaded, so it
-doesn't show whether GDI loads the module otherwise.
+- A file added by its name while its module isn't loaded loads it, and
+  RemoveFontResource frees it.
+- The module of a .FOT file gives 1, each time, and the font is there. GDI
+  doesn't hold this module, and RemoveFontResource with it gives 0 and
+  leaves the font. The module of one of Windows' own font files gives 1.
+
+rust-dos doesn't load the module of a file added by its name, and one of
+Windows' own font files isn't held.

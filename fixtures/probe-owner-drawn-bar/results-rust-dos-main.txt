@@ -82,6 +82,27 @@ a low and a high one: heights 8 and 40, SM_CYMENU 18
     client at 4,42, 412 by 154
   WM_NCPAINT: NCPAINT[ draw 101 (action 1 state 0 at 4,23 62 by 18) draw 101 (action 1 state 0 at 66,23 62 by 18) draw 111 (action 1 state 0 at 128,23 62 by 18) ]
     client at 4,42, 412 by 154
+0 by 0: heights 0 and 0, SM_CYMENU 18
+  created hidden with the menu: NCCALCSIZE[ ]
+    client at 4,42, 392 by 154
+  ShowWindow: NCACTIVATE(1)[ measure 100 (0 by 13) measure 101 (0 by 13) draw 100 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) ] NCPAINT[ measure 100 (0 by 13) measure 101 (0 by 13) draw 100 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) ]
+    client at 4,42, 392 by 154
+  SetMenu of another: NCCALCSIZE[ ] NCPAINT[ measure 200 (0 by 13) draw 200 (action 1 state 0 at 4,23 12 by 18) ]
+    client at 4,42, 392 by 154
+  SetMenu of the first again: NCCALCSIZE[ ] NCPAINT[ measure 100 (0 by 13) measure 101 (0 by 13) draw 100 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) ]
+    client at 4,42, 392 by 154
+  AppendMenu:
+    client at 4,42, 392 by 154
+  DrawMenuBar: NCCALCSIZE[ ] NCPAINT[ measure 100 (0 by 13) measure 101 (0 by 13) measure 111 (0 by 13) draw 100 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) draw 111 (action 1 state 0 at 28,23 12 by 18) ]
+    client at 4,42, 392 by 154
+  ModifyMenu:
+    client at 4,42, 392 by 154
+  SetWindowPos wider: NCCALCSIZE[ ] NCPAINT[ measure 101 (0 by 13) measure 101 (0 by 13) measure 111 (0 by 13) draw 101 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) draw 111 (action 1 state 0 at 28,23 12 by 18) ]
+    client at 4,42, 412 by 154
+  SetWindowPos FRAMECHANGED: NCCALCSIZE[ ] NCPAINT[ measure 101 (0 by 13) measure 101 (0 by 13) measure 111 (0 by 13) draw 101 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) draw 111 (action 1 state 0 at 28,23 12 by 18) ]
+    client at 4,42, 412 by 154
+  WM_NCPAINT: NCPAINT[ measure 101 (0 by 13) measure 101 (0 by 13) measure 111 (0 by 13) draw 101 (action 1 state 0 at 4,23 12 by 18) draw 101 (action 1 state 0 at 16,23 12 by 18) draw 111 (action 1 state 0 at 28,23 12 by 18) ]
+    client at 4,42, 412 by 154
 WM_NCPAINT kept: heights 23 and 23, SM_CYMENU 18
   created hidden with the menu: NCCALCSIZE[ ]
     client at 4,42, 392 by 154

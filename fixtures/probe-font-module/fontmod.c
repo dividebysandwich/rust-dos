@@ -67,6 +67,39 @@ static BOOL copy(void) {
 
 #define OF(h) ((LPCSTR)MAKELONG(h, 0))
 
+/* The same for a TrueType font: a copy of ARIAL.TTF with another face name,
+   and the .FOT file that CreateScalableFontResource writes for it. */
+#define TTF "C:\\PRB\\ZRIAL.TTF"
+#define FOT "C:\\PRB\\ZRIAL.FOT"
+
+static BOOL copy_truetype(void) {
+    HFILE f = _lopen("C:\\WINDOWS\\FONTS\\ARIAL.TTF", OF_READ), out;
+    UINT n, i;
+    if (f == HFILE_ERROR)
+        return FALSE;
+    out = _lcreat(TTF, 0);
+    while ((n = _lread(f, data, 30000)) != 0 && n != (UINT)-1) {
+        for (i = 0; i + 9 < n; i++)
+            if (data[i] == 'A' && data[i + 1] == 'r' && data[i + 2] == 'i' && data[i + 3] == 'a' && data[i + 4] == 'l' ||
+                data[i] == 'A' && data[i + 2] == 'r' && data[i + 4] == 'i' && data[i + 6] == 'a' && data[i + 8] == 'l')
+                data[i] = 'Z';
+        _lwrite(out, data, n);
+    }
+    _lclose(out);
+    _lclose(f);
+    return TRUE;
+}
+
+static void truetype(LPCSTR what, int r, HINSTANCE h) {
+    HDC dc = GetDC(0);
+    int uses = h > HINSTANCE_ERROR ? GetModuleUsage(h) : -1;
+    found = 0;
+    EnumFontFamilies(dc, "Zrial", (FONTENUMPROC)each, 0);
+    ReleaseDC(0, dc);
+    wsprintf(line, "%s = %d; sizes %d, in use %d", what, r, found, uses);
+    put(line);
+}
+
 int PASCAL WinMain(HINSTANCE i, HINSTANCE prev, LPSTR cmd, int show) {
     HINSTANCE h;
     HMODULE m;
@@ -106,6 +139,25 @@ int PASCAL WinMain(HINSTANCE i, HINSTANCE prev, LPSTR cmd, int show) {
     call("the module", FALSE, OF(h), h);
     while (GetModuleHandle("ZOURE") && GetModuleUsage(GetModuleHandle("ZOURE")) > 0 && found++ < 9) FreeLibrary(h);
     state("freed", h);
+    call("the file, its module not loaded", TRUE, COPY, h);
+    call("the file", FALSE, COPY, h);
+    if (copy_truetype()) {
+        truetype("CreateScalableFontResource", CreateScalableFontResource(0, FOT, TTF, NULL), 0);
+        h = LoadLibrary(FOT);
+        truetype("LoadLibrary of the .FOT", h > HINSTANCE_ERROR, h);
+        truetype("add the .FOT's module", AddFontResource(OF(h)), h);
+        truetype("add it again", AddFontResource(OF(h)), h);
+        truetype("remove it", RemoveFontResource(OF(h)), h);
+        truetype("remove it", RemoveFontResource(OF(h)), h);
+        truetype("add the .FOT file", AddFontResource(FOT), h);
+        truetype("remove its module", RemoveFontResource(OF(h)), h);
+        if (h > HINSTANCE_ERROR) FreeLibrary(h);
+    }
+    h = LoadLibrary("C:\\WINDOWS\\FONTS\\COURE.FON");
+    truetype("LoadLibrary of COURE.FON", h > HINSTANCE_ERROR, h);
+    truetype("add its module", AddFontResource(OF(h)), h);
+    truetype("remove it", RemoveFontResource(OF(h)), h);
+    if (h > HINSTANCE_ERROR) FreeLibrary(h);
     m = GetModuleHandle("USER");
     call("USER", TRUE, OF(m), 0);
     call("the program", TRUE, OF(i), 0);
