@@ -677,9 +677,10 @@ const BADLY_AFTER: u32 = 20;
 /// Fewer pictures a second than this are bad, if the game draws more at
 /// the minimum: the least that a range's minimum is chosen for.
 const FEW_PICTURES: f64 = 15.0;
-/// The least of its pictures that a game keeps for the share of the speed
-/// it has: fewer are another scene's. Chosen: half.
-const BY_SPEED: f64 = 0.5;
+/// The least of its pictures that a game keeps with a share of the speed:
+/// this times the third power of the share, as some of its work is the same
+/// for any number of pictures. Fewer are another scene's. Chosen.
+const BY_SPEED: f64 = 0.6;
 /// So is a game that still runs slower than this in real time.
 const BEHIND: f64 = 0.9;
 /// The windows of play that count as the start of a game: 30 s. Its menu is
@@ -2221,11 +2222,10 @@ impl Minimum {
         self.due = if returns { RETURNS } else { self.retry };
     }
 
-    /// After `windows` in time at the speed `current` under it: the speed
-    /// to go up to, if it's time for one. The estimate may be under what
-    /// the host holds, also under the minimum, and without these a heavy
-    /// scene of seconds would leave the speed at the estimate for good.
-    fn climbs(&mut self, windows: u32, current: u32) -> Option<u32> {
+    /// The host was in time for `windows` at the speed `current`, or at the
+    /// `minimum` if that is less.
+    fn holds(&mut self, windows: u32, current: u32, minimum: u32) {
+        let current = current.min(minimum);
         let before = if self.at.0 == current { self.at.1 } else { 0 };
         self.at = (current, before + windows);
         if self.at.1 >= BACK_AFTER {
@@ -2237,6 +2237,18 @@ impl Minimum {
         {
             self.due = if target > self.proven { CLIMBED } else { self.retry };
         }
+        // After a moment behind that didn't lower the speed, more isn't a
+        // return.
+        if self.due == RETURNS && current >= self.proven {
+            self.due = self.retry;
+        }
+    }
+
+    /// The speed to go up to from `current`, if it's time for that. The
+    /// estimate may be under what the host holds, also under the minimum,
+    /// and without this a heavy scene of seconds would leave the speed at
+    /// the estimate for good.
+    fn climbs(&mut self, current: u32) -> Option<u32> {
         if self.steady < self.due {
             return None;
         }
@@ -2283,7 +2295,7 @@ impl Lower {
                 let share = self.speed / all / range.minimum() as f64;
                 now < FEW_PICTURES
                     && drew.is_some_and(|drew| {
-                        now < drew * DROPPED && now > drew * share * BY_SPEED
+                        now < drew * DROPPED && now > drew * share.powi(3) * BY_SPEED
                     })
             });
         (pictures.is_some() || pace < BEHIND).then(|| RunsBadly {
@@ -2854,6 +2866,10 @@ impl AutoSpeed {
         self.far_more = 0;
         self.slow_host = None;
         self.since_reset = 0;
+        // A step up from before says nothing of the program as it is now.
+        self.start_ran = 0;
+        (self.minimum.tries, self.minimum.steady) = (None, 0);
+        (self.minimum.at, self.minimum.proven) = ((0, 0), 0);
     }
 
     /// Measurements behind that set no limits because they came right
@@ -4050,11 +4066,14 @@ impl AutoSpeed {
         let limited = self.lagged.is_some_and(|limit| limit.most <= current);
         if late {
             min.fell();
-        } else if under
-            && !limited
-            && let Some(next) = min.climbs(windows, current)
-        {
-            self.start_ran = self.start_ran.max(next.min(range.minimum()));
+        } else {
+            min.holds(windows, current, range.minimum());
+            if under
+                && !limited
+                && let Some(next) = min.climbs(current)
+            {
+                self.start_ran = self.start_ran.max(next.min(range.minimum()));
+            }
         }
         if min.kept >= min.wait {
             if trace() {
@@ -4062,6 +4081,7 @@ impl AutoSpeed {
             }
             min.lifted = None;
             min.wait = min.wait.saturating_mul(2);
+            (min.tries, min.retry) = (None, BACK_AFTER);
             return;
         }
         if (late || under) && !min.told {
@@ -5432,6 +5452,66 @@ mod tests {
         let speeds = play(&mut auto, 50_000, plays, host, 400);
         assert!(speeds[200..].iter().all(|&s| s >= 50_000), "{speeds:?}");
         assert!(auto.minimum.lifted.is_none() && auto.runs_badly.is_none());
+    }
+
+    /// A heavy scene of 3 s each minute for half an hour, on a host that
+    /// holds the minimum with an estimate far under it: each time the speed
+    /// is back in seconds.
+    #[test]
+    fn heavy_scenes_do_not_leave_the_speed_under_a_minimum_that_holds() {
+        let mut auto = ranged(100_000, 200_000);
+        let (mut speed, mut low) = (100_000, 0);
+        for i in 0..3600 {
+            let host = if i > 100 && i % 120 < 6 { 60_000 } else { 110_000 };
+            let pace = (host as f64 / speed as f64).min(1.0);
+            let m = Measurement { pace, ..plays(0) };
+            speed = auto.decide(speed, &m, true, host * 6 / 10);
+            low += u32::from(speed < 90_000);
+        }
+        assert!(low <= 600, "{low}");
+    }
+
+    /// A moment behind every 20 s that doesn't lower the speed for long:
+    /// it isn't followed by a try for more, which would be behind too.
+    #[test]
+    fn a_moment_behind_under_a_minimum_brings_no_try_for_more() {
+        let mut auto = ranged(100_000, 200_000);
+        let (mut speed, mut over) = (100_000, 0);
+        for i in 0..3600 {
+            let host = if i % 40 == 39 { 72_000 } else { 90_000 };
+            let pace = (host as f64 / speed as f64).min(1.0);
+            let m = Measurement { pace, ..plays(0) };
+            let next = auto.decide(speed, &m, true, 90_000);
+            over += u32::from(i > 200 && next > speed && next > 92_000);
+            speed = next;
+        }
+        assert!(over <= 20, "{over}");
+    }
+
+    /// The watch of a step up ends one from under a lifted minimum as well,
+    /// and the next is later.
+    #[test]
+    fn a_climb_that_the_watch_ends_is_tried_later() {
+        let mut minimum = Minimum::default();
+        minimum.lift(20_000);
+        let next = |minimum: &mut Minimum| {
+            (1..1000).find_map(|n| {
+                minimum.holds(1, 50_000, 100_000);
+                minimum.climbs(50_000).map(|speed| (n, speed))
+            })
+        };
+        assert_eq!(next(&mut minimum), Some((20, 52_500)));
+        minimum.fell();
+        assert_eq!(next(&mut minimum), Some((40, 52_500)));
+        // A heavy scene lowers the speed: back at once to the one that held.
+        minimum.holds(4, 52_500, 100_000);
+        minimum.fell();
+        for _ in 0..7 {
+            minimum.holds(1, 40_000, 100_000);
+            assert_eq!(minimum.climbs(40_000), None);
+        }
+        minimum.holds(1, 40_000, 100_000);
+        assert_eq!(minimum.climbs(40_000), Some(50_000));
     }
 
     /// A host that holds 30,000 of a minimum of 45,000 for ten minutes: the
