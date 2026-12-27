@@ -87,10 +87,7 @@ too quiet, look at the line `audio_volume` there.
 
 RetroArch from the tools menu can play your games, but the device then
 doesn't switch to full speed. Its launcher does that for each game it
-starts. In short measurements, that gave 5% more pictures a second in a
-Quake II scene and 13% more in a Carmageddon II race. For a game that
-already runs at full speed, it isn't worth the trouble. A start file puts a
-game into the launcher's *Ports* list:
+starts, and a start file puts a game into the launcher's *Ports* list:
 
 1. In the `ports` folder of your games (`/storage/roms/ports` on the
    device), make the folder `rust-dos`. Copy `rust_dos_libretro.so` and your
