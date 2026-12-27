@@ -20,6 +20,10 @@
 // chip, channels, slots, modulation inputs, and channel outputs. This module
 // keeps the same state machine and sample ordering, but represents those links
 // as stable indices so the chip can be moved safely in Rust.
+//
+// Changed for rust-dos: what comments that start with "rust-dos:" mark, since
+// 2026, and on 2026-12-27 the work done for each sample (the slots that can't
+// change left out). The output is the same to the bit.
 
 const WRITEBUF_SIZE: usize = 1024;
 const WRITEBUF_DELAY: u64 = 2;
@@ -272,6 +276,9 @@ pub(crate) struct Chip {
     writebuf: [WriteBuf; WRITEBUF_SIZE],
     /// rust-dos: the channels left out of the mix, a bit each.
     mute: u32,
+    /// rust-dos: the slots that stay as they are until a register is
+    /// written, a bit each (`slot_still`). `generate_4ch` leaves them out.
+    still: u64,
 }
 
 impl Default for Chip {
@@ -315,6 +322,7 @@ impl Default for Chip {
             writebuf_lasttime: 0,
             writebuf: [WriteBuf::default(); WRITEBUF_SIZE],
             mute: 0,
+            still: 0,
         }
     }
 }
@@ -396,36 +404,26 @@ impl Chip {
         self.step_noise();
 
         if CHANNEL_SAMPLE_DELAY {
-            for slot in 0..15 {
-                self.process_slot(slot);
-            }
+            self.process_slots(0..15);
 
             let mix = self.mix(false);
             self.mixbuff[0] = mix[0];
             self.mixbuff[2] = mix[1];
 
-            for slot in 15..18 {
-                self.process_slot(slot);
-            }
+            self.process_slots(15..18);
 
             buf4[0] = clip_sample(self.mixbuff[0]);
             buf4[2] = clip_sample(self.mixbuff[2]);
 
-            for slot in 18..33 {
-                self.process_slot(slot);
-            }
+            self.process_slots(18..33);
 
             let mix = self.mix(true);
             self.mixbuff[1] = mix[0];
             self.mixbuff[3] = mix[1];
 
-            for slot in 33..36 {
-                self.process_slot(slot);
-            }
+            self.process_slots(33..36);
         } else {
-            for slot in 0..36 {
-                self.process_slot(slot);
-            }
+            self.process_slots(0..36);
 
             let mix = self.mix(false);
             self.mixbuff[0] = mix[0];
@@ -626,6 +624,8 @@ impl Chip {
     }
 
     pub(crate) fn write_reg(&mut self, reg: u16, value: u8) {
+        // rust-dos: any register may move a slot, or one it modulates.
+        self.still = 0;
         let high = ((reg >> 8) & 0x01) as usize;
         let regm = (reg & 0xff) as u8;
 
@@ -709,6 +709,36 @@ impl Chip {
         }
     }
 
+    /// rust-dos: the slots of `range`, in order, without the still ones.
+    #[inline(always)]
+    fn process_slots(&mut self, range: std::ops::Range<usize>) {
+        for slot in range {
+            if self.still >> slot & 1 == 0 {
+                self.process_slot(slot);
+            }
+        }
+    }
+
+    /// rust-dos: whether slot `i`, keyed off, released to silence and just
+    /// worked out, gives the same output and keeps its state at every
+    /// sample from now on, until a register is written: its phase doesn't
+    /// move, its feedback has settled, and what modulates it is still. The
+    /// second bank's slots of a program that knows only the OPL2 are, as
+    /// are those of channels it never uses.
+    fn slot_still(&self, i: usize) -> bool {
+        let s = &self.slots[i];
+        let out = self.outputs[i * 2];
+        if s.pg_inc != 0 || s.reg_vib != 0 && s.pg_inc_vib != [0; 8] || s.prout != out {
+            return false;
+        }
+        let fb = self.channels[s.channel].fb;
+        let next_fb = if fb != 0 { out.wrapping_add(out) >> (0x09 - fb) } else { 0 };
+        next_fb == self.outputs[i * 2 + 1]
+            && (s.mod_idx == 72
+                || s.mod_idx == i * 2 + 1
+                || self.still >> (s.mod_idx / 2) & 1 != 0)
+    }
+
     fn process_slot(&mut self, slot: usize) {
         self.slot_calc_fb(slot);
 
@@ -774,6 +804,9 @@ impl Chip {
                 // so the full path is needed.
                 if dead {
                     self.slot_generate_silent(slot);
+                    if self.slot_still(slot) {
+                        self.still |= 1 << slot;
+                    }
                 } else {
                     self.slot_generate(slot);
                 }
