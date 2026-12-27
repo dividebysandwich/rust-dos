@@ -29,7 +29,6 @@ type Asm = VecAssembler<X64Relocation>;
 
 const ICOUNT: i32 = layout::ICOUNT as i32;
 const DEADLINE: i32 = layout::DEADLINE as i32;
-const EXECUTED: i32 = layout::EXECUTED as i32;
 const EIP: i32 = layout::EIP as i32;
 const FLAGS: i32 = layout::FLAGS as i32;
 const CR0: i32 = layout::CR0 as i32;
@@ -1736,8 +1735,8 @@ impl Code {
 /// that its bytes' chunks haven't been written since it was translated
 /// (or if they have, that its bytes are still the same). Before each
 /// handler call the instruction count is brought up to date, as devices
-/// read the time from it; the count of executed instructions is only
-/// brought up to date where the code returns.
+/// read the time from it; the count of executed instructions is worked out
+/// from it (`JitCtx::executed`).
 /// Blocks go on into the last 15 bytes of their page (see
 /// `BlockData::in_tail`), with paging checking the TLB holds their page and
 /// the next one, and their last instruction may run on into that
@@ -1972,6 +1971,12 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
 }
 
 impl Gen<'_> {
+    /// Every EIP is in CS's limit while the block runs: only its last
+    /// instruction can load CS.
+    fn cs_4g(&self) -> bool {
+        self.env.bits & super::ENV_CS_4G != 0
+    }
+
     fn prologue(&mut self) {
         let data = self.data;
         let n = data.count() as i32;
@@ -1994,8 +1999,16 @@ impl Gen<'_> {
             ; add rax, n
             ; cmp rax, QWORD [rbx + DEADLINE]
             ; ja =>deadline
-            ; cmp DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)], data.limit_need as i32
-            ; jb =>limit
+        );
+        if !self.cs_4g() {
+            dynasm!(self.ops
+                ; .arch x64
+                ; cmp DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)], data.limit_need as i32
+                ; jb =>limit
+            );
+        }
+        dynasm!(self.ops
+            ; .arch x64
             ; mov rdx, QWORD data_ptr
             ; mov rcx, QWORD [r12 + CTX_PAGE_GEN]
             ; mov eax, DWORD [rcx + (data.chunk_first * 4) as i32]
@@ -2156,10 +2169,18 @@ impl Gen<'_> {
             ; mov eax, (EXIT_DEADLINE | EXIT_FLAGS) as i32
             ; mov rdx, QWORD data_ptr
             ; jmp QWORD [r12 + CTX_EXIT]
-            ; =>limit
-            ; mov eax, (EXIT_LIMIT | EXIT_FLAGS) as i32
-            ; mov rdx, QWORD data_ptr
-            ; jmp QWORD [r12 + CTX_EXIT]
+        );
+        if !self.cs_4g() {
+            dynasm!(self.ops
+                ; .arch x64
+                ; =>limit
+                ; mov eax, (EXIT_LIMIT | EXIT_FLAGS) as i32
+                ; mov rdx, QWORD data_ptr
+                ; jmp QWORD [r12 + CTX_EXIT]
+            );
+        }
+        dynasm!(self.ops
+            ; .arch x64
             ; =>revalidate
             ; mov rdi, rbx
             ; mov rsi, r12
@@ -3088,6 +3109,7 @@ impl Gen<'_> {
             Uop::Unspill { t, slot } => {
                 dynasm!(self.ops ; .arch x64 ; mov Rd(r(t)), DWORD [r12 + CTX_SCRATCH + slot as i32 * 4]);
             }
+            Uop::CheckLimit { .. } if self.cs_4g() => {}
             Uop::CheckLimit { src } => {
                 self.value_eax(src);
                 let gp = self.fault_exit(EXIT_GP0);
@@ -5890,9 +5912,6 @@ impl Gen<'_> {
         if behind != 0 {
             dynasm!(self.ops ; .arch x64 ; add QWORD [rbx + ICOUNT], behind);
         }
-        if skipped != 0 {
-            dynasm!(self.ops ; .arch x64 ; sub QWORD [rbx + EXECUTED], skipped);
-        }
         self.writeback(self.cache.dirty & !fall.dirty);
         self.load_cached(fall.loaded & !self.cache.loaded);
         match (self.dirty, fall_dirty) {
@@ -5906,13 +5925,15 @@ impl Gen<'_> {
     /// Leave for the target `taken` of a conditional jump through link
     /// `slot`, after `commit`: the target must be within the CS limit.
     fn taken(&mut self, taken: u32, commit: Option<(Gpr, T)>, slot: usize) {
-        let gp = self.fault_exit(EXIT_GP0);
-        dynasm!(self.ops
-            ; .arch x64
-            ; mov eax, taken as i32
-            ; cmp eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)]
-            ; ja =>gp
-        );
+        if !self.cs_4g() {
+            let gp = self.fault_exit(EXIT_GP0);
+            dynasm!(self.ops
+                ; .arch x64
+                ; mov eax, taken as i32
+                ; cmp eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)]
+                ; ja =>gp
+            );
+        }
         self.commit(commit);
         self.leave(Some(taken), slot, true);
     }
@@ -5978,7 +5999,6 @@ impl Gen<'_> {
         dynasm!(self.ops
             ; .arch x64
             ; add QWORD [rbx + ICOUNT], n - synced
-            ; add QWORD [rbx + EXECUTED], n
             ; mov rdx, QWORD data_ptr
         );
     }
