@@ -5021,7 +5021,7 @@ fn mciwnd_answers_palette_messages_without_a_palette() {
         "GetDC",
         "SendMessageA",
         "GetUpdateRect",
-        "ValidateRect",
+        "UpdateWindow",
     ];
     let gdi = [
         "CreatePalette",
@@ -5053,9 +5053,8 @@ fn mciwnd_answers_palette_messages_without_a_palette() {
             a.push(edi)?;
             a.call(l.import(4))
         };
-        // Whether the window is to paint, after nothing was.
+        // Whether the window is to paint, after it was painted, frame too.
         let changed = |a: &mut CodeAssembler, own: bool, answer: i32, bit: u32| {
-            a.push(0)?;
             a.push(edi)?;
             a.call(l.import(6))?;
             a.push(0)?;
@@ -5106,8 +5105,7 @@ fn mciwnd_answers_palette_messages_without_a_palette() {
         a.call(l.import(10))?;
         a.mov(eax, dword_ptr(l.at(ENTRY)))?;
         check_eax(a, movie, 6)?;
-        // After the first drawing, which has every window painted. Another
-        // window is any value but this one's handle: the DC's here.
+        // Another window is any value but this one's handle: the DC's here.
         changed(a, true, 0, 4)?;
         changed(a, false, 1, 5)?;
         a.push(ebx)?;
