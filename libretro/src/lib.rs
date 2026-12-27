@@ -206,6 +206,20 @@ pub(crate) fn sound_fill() -> Option<u32> {
     SOUND_FILL.with(Cell::take)
 }
 
+/// Whether the frontend holds its frames back itself, in slow motion or
+/// frame by frame, or runs them backwards: how long they take says nothing
+/// of the host then.
+pub(crate) fn slowed_down(cb: &Callbacks) -> bool {
+    let mut state = retro_throttle_state::default();
+    // SAFETY: it fills in this struct.
+    let told = unsafe {
+        cb.env(RETRO_ENVIRONMENT_GET_THROTTLE_STATE, &mut state as *mut _ as *mut c_void)
+    };
+    let slow =
+        [RETRO_THROTTLE_FRAME_STEPPING, RETRO_THROTTLE_SLOW_MOTION, RETRO_THROTTLE_REWINDING];
+    told && slow.contains(&state.mode)
+}
+
 /// The devices in the ports.
 pub(crate) fn ports() -> [u32; 2] {
     PORTS.with(Cell::get)
