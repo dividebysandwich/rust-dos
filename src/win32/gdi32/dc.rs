@@ -29,20 +29,46 @@ pub const PRINTER: u32 = 4;
 
 /// On a memory or information DC, the bitmap is the device itself
 /// and its bits belong to the caller of Win16 CreateDC or CreateIC.
-/// The low word holds the module handle to release with this DC.
+/// The low word holds the Win16 device module's handle.
 pub(super) const PACKED_DIB: u32 = 0x4000_0000;
+
+/// New packed contexts share one reference for each driver name.
+/// A context saved before this flag held its own reference.
+const PACKED_SHARED: u32 = 0x2000_0000;
+const PACKED_DIRDIB: u32 = 0x1000_0000;
 
 pub(super) fn packed(dc: &Dc) -> bool {
     matches!(dc.kind, MEMORY | INFO) && dc.flags & PACKED_DIB != 0
 }
 
-/// Transfer a packed context's module reference to Win16 GDI, which
-/// can run the driver's WEP when the last user releases it.
+/// Record a packed context's driver name. True if another context
+/// already holds the reference for that name.
+pub(crate) fn share_packed_driver(cpu: &mut Cpu, hdc: u32, dirdib: bool) -> bool {
+    let state = gdi(cpu);
+    let Some(dc) = state.dc_mut(hdc).filter(|dc| packed(dc)) else {
+        return false;
+    };
+    dc.flags |= PACKED_SHARED | if dirdib { PACKED_DIRDIB } else { 0 };
+    let flags = dc.flags;
+    shares_packed_driver(state, hdc, flags)
+}
+
+fn shares_packed_driver(state: &State, hdc: u32, flags: u32) -> bool {
+    state.handles().any(|(handle, object)| {
+        handle != hdc
+            && matches!(&object.kind, Kind::Dc { dc } if packed(dc) && dc.flags == flags)
+    })
+}
+
+/// Take the module reference if this is the last context using it.
+/// An empty handle still denotes a packed context, with nothing to free.
 pub(crate) fn take_packed_driver(cpu: &mut Cpu, hdc: u32) -> Option<u16> {
-    let dc = gdi(cpu).dc_mut(hdc).filter(|dc| packed(dc))?;
-    let driver = dc.flags as u16;
+    let state = gdi(cpu);
+    let dc = state.dc_mut(hdc).filter(|dc| packed(dc))?;
+    let flags = dc.flags;
     dc.flags &= !u32::from(u16::MAX);
-    Some(driver)
+    let shared = flags & PACKED_SHARED != 0 && shares_packed_driver(state, hdc, flags);
+    Some(if shared { 0 } else { flags as u16 })
 }
 
 /// GetDCEx's flags, which a window DC keeps.
@@ -850,8 +876,7 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     if packed(&dc) {
         // Discard the private bitmap without freeing the caller's rows.
         super::delete_object_now(cpu, dc.attrs.bitmap);
-        let driver = dc.flags as u16;
-        if driver != 0 {
+        if let Some(driver) = take_packed_driver(cpu, hdc).filter(|&driver| driver != 0) {
             crate::win16::module::release(cpu, driver);
         }
     }

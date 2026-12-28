@@ -1127,10 +1127,11 @@ fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
         return Some(0);
     };
     let mut resume = Context::of(cpu);
+    let dirdib = file == "DIRDIB.DRV";
     if inits.is_empty() {
-        return finish_packed_dc(cpu, driver, args[3], info, resume);
+        return finish_packed_dc(cpu, driver, args[3], info, dirdib, resume);
     }
-    let mut data = vec![u32::from(driver), args[3], u32::from(info)];
+    let mut data = vec![u32::from(driver), args[3], u32::from(info), u32::from(dirdib)];
     data.extend(
         inits
             .iter()
@@ -1147,14 +1148,12 @@ pub(super) fn then_packed_driver(
     data: &[u32],
     resume: &mut Context,
 ) -> Option<u32> {
-    let (&driver, rest) = data.split_first()?;
+    let (&[driver, bitmap, info, dirdib], remaining) = data.split_first_chunk::<4>()?;
     if initialized as u16 == 0 {
         return reject_packed_driver(cpu, driver as u16, *resume);
     }
-    let (&bitmap, rest) = rest.split_first()?;
-    let (&info, remaining) = rest.split_first()?;
     if let Some((&library, later)) = remaining.split_first() {
-        let mut next = vec![driver, bitmap, info];
+        let mut next = vec![driver, bitmap, info, dirdib];
         next.extend_from_slice(later);
         super::task::call_lib_init(
             cpu,
@@ -1165,7 +1164,7 @@ pub(super) fn then_packed_driver(
         );
         return None;
     }
-    finish_packed_dc(cpu, driver as u16, bitmap, info != 0, *resume)
+    finish_packed_dc(cpu, driver as u16, bitmap, info != 0, dirdib != 0, *resume)
 }
 
 fn finish_packed_dc(
@@ -1173,8 +1172,10 @@ fn finish_packed_dc(
     driver: u16,
     bitmap: u32,
     info: bool,
+    dirdib: bool,
     resume: Context,
 ) -> Option<u32> {
+    use crate::win32::gdi32::{bitmap as dib, dc};
     use rust_dos_ne as ne;
 
     // A DLL named DIB with no driver entry points is unsupported.
@@ -1192,12 +1193,15 @@ fn finish_packed_dc(
             })
     });
     let hdc = if supported {
-        crate::win32::gdi32::bitmap::packed_dc(cpu, bitmap, info, driver)
+        dib::packed_dc(cpu, bitmap, info, driver)
     } else {
         0
     };
     if hdc == 0 {
         return reject_packed_driver(cpu, driver, resume);
+    }
+    if dc::share_packed_driver(cpu, hdc, dirdib) {
+        super::module::release(cpu, driver);
     }
     Some(hdc)
 }
@@ -1223,7 +1227,7 @@ fn reject_packed_driver(cpu: &mut Cpu, driver: u16, mut resume: Context) -> Opti
     None
 }
 
-/// Each packed-bitmap context holds a module reference until DeleteDC.
+/// Resolve the requested packed device, retaining a module reference.
 /// The supplied driver can already be loaded from a private directory.
 fn load_packed_driver(cpu: &mut Cpu, file: &str, inits: &mut Vec<usize>) -> Option<u16> {
     use super::module;
@@ -1259,6 +1263,9 @@ fn delete_context(cpu: &mut Cpu, args: &[u32], call: &str) -> Option<u32> {
         return go(cpu, call, args);
     };
     dc::delete(cpu, hdc, call);
+    if driver == 0 {
+        return Some(1);
+    }
     super::freed::free_library(cpu, driver)
 }
 

@@ -1026,6 +1026,10 @@ fn packed_dib_buffer() -> Code {
 }
 
 fn push_packed_dib_driver(code: &mut Code) -> u16 {
+    push_packed_context(code, CREATE_DC)
+}
+
+fn push_packed_context(code: &mut Code, ordinal: u16) -> u16 {
     let patch = code.here() + 2;
     code.push_far(0)
         .push(0)
@@ -1033,7 +1037,7 @@ fn push_packed_dib_driver(code: &mut Code) -> u16 {
         .push(0)
         .push(0)
         .emit(&[0x16, 0x56]) // push ss; push si
-        .call("GDI", CREATE_DC);
+        .call("GDI", ordinal);
     patch
 }
 
@@ -1099,6 +1103,60 @@ fn check_live_packed_driver(
         "{log}"
     );
     assert_eq!(log.matches("Calling a WEP").count(), modules, "{log}");
+}
+
+#[test]
+fn same_name_packed_contexts_share_a_driver_reference() {
+    check_shared_packed_driver(CREATE_DC);
+    check_shared_packed_driver(153); // CreateIC
+}
+
+fn check_shared_packed_driver(second_ordinal: u16) {
+    let mut code = packed_dib_buffer();
+    let first = push_packed_dib_driver(&mut code);
+    expect_positive(&mut code, 2);
+    code.emit(&[0x50]);
+    let second = push_packed_context(&mut code, second_ordinal);
+    expect_positive(&mut code, 3);
+    code.emit(&[0x50]);
+    let mut file_pointers = Vec::new();
+    for (count, failure, delete) in [(1, 4, 69), (1, 6, 68), (0, 8, 0)] {
+        file_pointers.push(code.here() + 2);
+        code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+        code.emit(&[0x50]).call("KERNEL", 48); // GetModuleUsage
+        expect_ax(&mut code, count, failure);
+        if delete != 0 {
+            code.call("GDI", delete);
+            expect_ax(&mut code, 1, failure + 1);
+        }
+    }
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(first, code.here());
+    code.patch(second, code.here());
+    code.emit(b"DIB\0");
+    for patch in file_pointers {
+        code.patch(patch, code.here());
+    }
+    code.emit(b"DIB.DRV\0");
+
+    let name = format!("packed_shared_{second_ordinal}");
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]); // WEP returns TRUE and pops its argument
+        let exports = [
+            ("ENABLE", 0),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert_eq!(log.matches("Calling a WEP").count(), 1, "{log}");
 }
 
 #[test]

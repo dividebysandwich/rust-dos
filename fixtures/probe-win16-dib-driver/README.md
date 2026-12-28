@@ -153,3 +153,17 @@ and releases the module.
 See ../probe-win16-freed-library/README.md for the failed LibMain
 probe. The Windows 98 SE log there records WEP with argument zero
 before the failed load returns.
+
+Build dibrefs.c as DIBREFS.EXE and run it the same way. It uses
+distinct buffers for the two contexts and tests both two DCs and
+a DC with an IC. Same-name contexts share one module use. An
+explicit LoadLibrary adds a separate use. Deleting the two
+contexts drops their use together, and FreeLibrary drops the
+last use and calls WEP once. The zero on the late-load line
+means the returned instance and module handles differ. The
+usage count and successful subsequent release show the load.
+
+The coexistence logs show separate uses for DIB and DIRDIB
+requests even when the two names share a resident module.
+A previously saved packed context keeps its individual module
+use until deleted.
