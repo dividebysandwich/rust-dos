@@ -1212,7 +1212,9 @@ impl DiskController {
 
         Some(DosDirEntry {
             filename: dos.to_string(),
-            size: metadata.len as u32,
+            // The host can give its folders a size. In a FAT drive's
+            // directory it is 0.
+            size: if is_dir { 0 } else { metadata.len as u32 },
             is_dir,
             is_readonly,
             dos_time,

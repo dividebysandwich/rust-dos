@@ -1553,6 +1553,10 @@ _wfullpath
 _wgetdcwd
 _wgetenv
 _wputenv
+_except_handler2
+__GetMainArgs
+_stat_crtdll
+_fstat_crtdll
 
 DLL USER32.DLL
 RegisterClassA
@@ -9575,6 +9579,16 @@ ctype_locale 514
 ??_7istream_withassign@@6B@ 4
 ??_7ostream_withassign@@6B@ 4
 standard_filebufs 352
+_fileinfo 4
+_aexit_rtn 4
+_basemajor_dll 4
+_baseminor_dll 4
+_baseversion_dll 4
+_cpumode_dll 4
+_osmajor_dll 4
+_osminor_dll 4
+_osmode_dll 4
+_osversion_dll 4
 
 VARS DDRAW.DLL
 IsLostCache 4096
