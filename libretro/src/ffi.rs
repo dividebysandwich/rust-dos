@@ -40,6 +40,7 @@ pub const RETRO_ENVIRONMENT_SET_GEOMETRY: u32 = 37;
 pub const RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS: u32 = 42 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 pub const RETRO_ENVIRONMENT_GET_VFS_INTERFACE: u32 = 45 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 pub const RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: u32 = 52;
+pub const RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER: u32 = 56;
 pub const RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION: u32 = 57;
 pub const RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: u32 = 58;
 pub const RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: u32 = 59;
@@ -74,9 +75,13 @@ pub const RETRO_PIXEL_FORMAT_XRGB8888: u32 = 1;
 
 // Hardware rendering: the context types, and the data `video_refresh`
 // takes for a picture drawn into the frontend's framebuffer.
+pub const RETRO_HW_CONTEXT_NONE: u32 = 0;
 pub const RETRO_HW_CONTEXT_OPENGL: u32 = 1;
+pub const RETRO_HW_CONTEXT_OPENGLES2: u32 = 2;
 pub const RETRO_HW_CONTEXT_OPENGL_CORE: u32 = 3;
 pub const RETRO_HW_CONTEXT_OPENGLES3: u32 = 4;
+pub const RETRO_HW_CONTEXT_OPENGLES_VERSION: u32 = 5;
+pub const RETRO_HW_CONTEXT_VULKAN: u32 = 6;
 pub const RETRO_HW_FRAME_BUFFER_VALID: *const c_void = usize::MAX as *const c_void;
 
 pub type retro_hw_context_reset_t = unsafe extern "C" fn();

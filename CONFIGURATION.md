@@ -739,7 +739,7 @@ How the two renderers compare:
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets, or `toadforce_scale` times it, up to 4x |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
-| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why. So does a message on the screen, unless `auto` finds no OpenGL at all |
+| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why. So does a message on the screen, unless `auto` finds no OpenGL at all, which only the RetroArch core shows then, once |
 | Load on your computer | CPU time: the 3dfx cards draw on up to four threads of their own, beside the thread that runs the game | Graphics card time, and waits for it each time something reads the picture back |
 
 Start with the default, which draws with your graphics card where the
@@ -2147,11 +2147,21 @@ order.
     It runs at the higher one, or at the most your computer holds under
     it (see "A range" below).
   * `max` runs everything as fast as the host keeps up with in real time.
-    With `core=auto`, real-mode programs get no more than 200000: from
-    about 330000, programs that time a delay loop, as those written in
-    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
-    such limit, and neither have programs that address memory above 1 MB
-    straight from real mode, as Ultima VII does.
+    It starts at 20000, or at the machine's speed if that is higher, and
+    goes up or down from there. With `core=auto`, real-mode programs get
+    no more than 200000: from about 330000, programs that time a delay
+    loop, as those written in Turbo Pascal do, end with "Runtime error
+    200". `core=dynamic` has no such limit, and neither have programs that
+    address memory above 1 MB straight from real mode, as Ultima VII does.
+
+    If you want `max` because `auto` was too slow for a game, a range is
+    usually better: with `auto 10000-60000` the game runs at 10000 or more
+    at once, and at no more than 60000 but while it loads. A game with a
+    profile starts the next time from the speed your computer held, and
+    Rust-DOS tells you if your computer is too slow for 10000. With a high
+    second number, such as `auto 50000-1000000`, a range works much like
+    `max` with a least speed. Real-mode programs get no more than 200000
+    of it, or the first number if that is higher.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -5929,20 +5939,20 @@ disk images (C: stays 80h; D: is 81h) and is an ATA disk on the IDE
 channels like them. When the system shuts down (Windows' **Shut Down**),
 what it created, changed and deleted on the disk goes into the folder;
 S on the Drives page (or `POST /api/drive/sync` of the debug server)
-copies its new and changed files while it runs, without deleting anything,
-as its caches may not have written everything yet, and so does quitting
-Rust-DOS while it runs. What the host changes in the folder while the
-system runs reaches the disk at its next boot. A file both changed keeps
-the host's version, and the system's goes beside it as `name (from
-guest).ext`; a file the host changed is never deleted. Windows' Recycle Bin
-stays on the disk. The folder may hold up to 1536 MB, which the disk holds
-in memory; files whose names FAT can't have are left off it (the log says
-which). `-noshare` keeps a folder for the built-in DOS alone, and `-share`
-shares C: too; a folder mounted `-ro` is shared, but nothing goes back into
-it. A shared drive can't be unmounted while the system runs. Save states
-and rewind keep the disk and what was copied back with the system: loading
-an older state takes the disk back, and files copied into the folder since
-stay there.
+copies its new and changed files while it runs, without deleting or
+emptying any, as its caches may not have written everything yet, and so
+does quitting Rust-DOS while it runs, or closing or restarting the content
+in RetroArch. What the host changes in the folder while the system runs
+reaches the disk at its next boot. A file both changed keeps the host's
+version, and the system's goes beside it as `name (from guest).ext`; a file
+the host changed is never deleted. Windows' Recycle Bin stays on the disk.
+The folder may hold up to 1536 MB, which the disk holds in memory; files
+whose names FAT can't have are left off it (the log says which). `-noshare`
+keeps a folder for the built-in DOS alone, and `-share` shares C: too; a
+folder mounted `-ro` is shared, but nothing goes back into it. A shared
+drive can't be unmounted while the system runs. Save states and rewind keep
+the disk and what was copied back with the system: loading an older state
+takes the disk back, and files copied into the folder since stay there.
 
 ```
 MOUNT D ~/share          Windows 95 has it as a hard disk

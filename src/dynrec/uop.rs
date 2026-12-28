@@ -65,7 +65,9 @@ pub enum Precise {
     /// To a double, where the control word rounds other than to nearest.
     Directed,
     /// To an integer, where the double in x is one or halfway between two
-    /// (or is 2^52 or more, or not finite).
+    /// (or is 2^52 or more, or not finite). A double of 0 needs no handler:
+    /// rounding to nearest or chopping makes 0 of the 80 bits too, and
+    /// `Uop::FToInt` calls the handlers' code for the other roundings.
     Int(X),
 }
 
@@ -728,8 +730,10 @@ pub enum Uop {
     /// t = dword `part` (0 or 1) of ST(0)'s 80 bits, or (2) its sign and
     /// exponent, as `FpuRegs::get` makes them.
     FToX80 { t: T, part: u8 },
-    /// t = x as a word or dword (`size` 2 or 4), rounded as the control
-    /// word says (`fpu::data::to_int`).
+    /// t = the word or dword (`size` 2 or 4) FIST stores of ST(0), whose
+    /// double x holds (`data::st0_int_bits`): x converted where the
+    /// control word rounds to nearest or chops and the value fits, else
+    /// through the handlers' code.
     FToInt { t: T, x: X, size: u8 },
     /// lo and hi = the low and high dwords of the qword FISTP stores of
     /// ST(0), whose double x holds (`data::st0_int_bits`): x converted

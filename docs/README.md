@@ -18,6 +18,7 @@ fits what you want to play.
 | [3dfx.md](3dfx.md) | Which 3dfx card a game needs, and how to set it up |
 | [builtin-windows.md](builtin-windows.md) | Using the built-in Windows: turning it on, installing games, and how it differs from Windows 98 |
 | [GAME-PACKAGES.md](../GAME-PACKAGES.md) | Adding manuals to a game, and putting a game, its CD, settings and manuals in one zip |
+| [handhelds.md](handhelds.md) | Rust-DOS on a handheld: which file to take, which games suit which device, the settings that matter, and playing with buttons or a touchscreen |
 | [compatibility.md](compatibility.md) | What particular games need: settings, files, drivers and known limits |
 | [copy-protection.md](copy-protection.md) | Which copy protections run, and which image of a protected disc they need |
 | [vr.md](vr.md) | Building a room in Blender for the 3D scene and VR headsets |
