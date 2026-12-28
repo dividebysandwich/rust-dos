@@ -2528,6 +2528,14 @@ trial, and the speed it goes `back` to), `wait=` (the windows the next
 limit waits) and `spans=` (the windows the measurement took), and lines
 starting `[auto] limit at` and `[auto] a trial failed` mark the trials.
 
+In a speed range, a game that stays behind at the lower speed isn't the
+search's any more: `src/lowspeed.rs` picks its speed, without limits.
+`low=` at the end of a measurement's line shows its state: the speed (`at`,
+None while the search decides), the windows on time before it tries more
+(`due`), the wait after a step up that failed (`retry`), the highest speed
+that held (`proven`), and the windows for which no lower speed is tried
+(`rest`).
+
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in
 its cache) leaves that time out of `auto`'s estimate of the host's speed

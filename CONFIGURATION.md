@@ -2157,12 +2157,13 @@ order.
 
     If you want `max` because `auto` was too slow for a game, a range is
     usually better: with `auto 10000-60000` the game runs at 10000 or more
-    at once, and at no more than 60000 but while it loads. A game with a
-    profile starts the next time from the speed your computer held, and
-    Rust-DOS tells you if your computer is too slow for 10000. With a high
-    second number, such as `auto 50000-1000000`, a range works much like
-    `max` with a least speed. Real-mode programs get no more than 200000
-    of it, or the first number if that is higher.
+    at once, unless your computer can't hold that, and at no more than
+    60000 but while it loads. A game with a profile starts the next time
+    from the speed your computer held, and Rust-DOS warns you if the game
+    runs badly on your computer. With a high second number, such as
+    `auto 50000-1000000`, a range works much like `max` with a least
+    speed. Real-mode programs get no more than 200000 of it, or the first
+    number if that is higher.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2257,23 +2258,28 @@ order.
 
   The lower speed is the least that the game plays comfortably at. Where the
   host can't hold it for 2.5 seconds of play, the speed goes below it, to
-  what the host holds. The least is 20000 for a protected-mode game and 3000
-  for a real-mode one, and 3000 for both in RetroArch. If the game is as late
-  at the lowest speed, it goes back up. From below it tries more in steps,
-  and the lower speed counts again once the host has held it for 10 seconds,
-  or longer if that went wrong before. A game that runs badly even so gets a
-  warning, once in a start: it draws under 15 pictures a second, and fewer
-  than at the lower speed of the range, or stays more than a tenth behind
-  real time. A start that begins below the lower speed, as the one before
-  ended there, warns only of the latter.
+  what the host holds. That doesn't count time in which the game reads 256
+  KB a second or more from its drives. The least is 20000 for a
+  protected-mode game and a real-mode one written for a 386, 3000 for other
+  real-mode games, and 3000 for all of them in RetroArch. If the game is as
+  late at the lowest speed, it goes back up. From below it tries more in
+  steps, and the lower speed counts again once the host has held it for 10
+  seconds, or longer if that went wrong before. A game that runs badly even
+  so gets a warning, once in a start: it draws under 15 pictures a second,
+  and fewer than at the lower speed of the range, or stays more than a tenth
+  behind real time. A start that begins below the lower speed, as the one
+  before ended there, warns only of the latter.
 
   If you see that warning on a computer that runs other games of the same
   age well, please [open an
   issue](https://github.com/dividebysandwich/rust-dos/issues) with the line
   of the [log file](REFERENCE.md#log-file) that starts with `[SPEED]` and
   says "runs badly", and with your computer's processor and graphics card.
-  Rust-DOS sends nothing by itself. A copy with `version_check=never` or
-  `almanac=never`, as games are sold with, doesn't ask for a report.
+  In RetroArch, the line is in its own log: turn on *Settings > Logging >
+  Logging Verbosity* and *Log to File*, and play until the warning comes
+  again. Rust-DOS sends nothing by itself. A copy with `version_check=never`
+  or `almanac_auto_lookup=never`, as games are sold with, doesn't ask for a
+  report.
 
   For a game with a profile, Rust-DOS remembers the speed that the heavier
   scenes ran at, and starts from it the next time. It is in the file

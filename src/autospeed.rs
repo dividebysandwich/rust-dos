@@ -2194,7 +2194,10 @@ impl Lower {
         self.windows += windows;
         self.speed += n * speed as f64 * m.pace;
         self.pace += n * m.pace;
-        if let Some(fps) = m.fps {
+        // A film streams from a drive, and a program that waits has time to
+        // spare: neither draws few pictures for want of speed.
+        let paced = m.io >= WORKING || m.halted >= IDLES || m.polling >= WAITING;
+        if let Some(fps) = m.fps.filter(|_| !paced) {
             self.counted += windows;
             self.pictures += n * fps * m.pace;
         }
@@ -2225,6 +2228,7 @@ impl Lower {
     }
 }
 
+/// Finds the speed for `CpuSpeed::Auto`.
 #[derive(Clone, Debug)]
 pub struct AutoSpeed {
     /// The speed of real-mode programs without frames to go by, and the
@@ -2471,6 +2475,8 @@ pub struct AutoSpeed {
     /// under the range's minimum that a late game gets.
     in_frontend: bool,
     low: LowSpeed,
+    /// Whether anything tells that the machine is late (`Pacer::knows_lag`).
+    tells_lag: bool,
     /// The windows in a row that weren't play (`READS_AS_IT_PLAYS`).
     low_reads: u32,
     /// In a range, the pace smoothed over `EVEN_OVER` windows.
@@ -2610,6 +2616,7 @@ impl AutoSpeed {
             begun: (0, 0),
             in_frontend: false,
             low: LowSpeed::default(),
+            tells_lag: true,
             low_reads: 0,
             even: 1.0,
             start_cut: 0,
@@ -2799,7 +2806,7 @@ impl AutoSpeed {
         self.slow_host = None;
         (self.start_ran, self.start_to) = (0, None);
         // Under a range's minimum, the game goes on there.
-        self.low = LowSpeed::starting(self.range.and(self.low.at()));
+        self.low = LowSpeed::starting(self.range.and(self.low.goes_on_at()));
         self.even = 1.0;
         self.since_reset = 0;
     }
@@ -3121,7 +3128,8 @@ impl AutoSpeed {
                 self.start_over();
                 self.settle_until = now.ns + SETTLE_NS;
                 let limit = self.lagged.map_or(current, |limit| limit.most);
-                return Some(range.clamp(current.min(limit)));
+                let speed = range.clamp(current.min(limit));
+                return Some(self.low.at().unwrap_or(speed));
             }
         }
         // A real-mode program's work is on its drives only (see `decide`).
@@ -3428,7 +3436,7 @@ impl AutoSpeed {
             });
             eprintln!(
                 "[auto] {} -> {} (host {}): {:?} {:?} floor={:?} fell={:?} idles={} \
-                 code386={} longest_frame={} windows={} limit={:?} wait={} spans={}",
+                 code386={} longest_frame={} windows={} limit={:?} wait={} spans={} low={:?}",
                 current,
                 next,
                 host_max,
@@ -3442,7 +3450,8 @@ impl AutoSpeed {
                 windows,
                 self.lagged,
                 self.lag_wait,
-                self.windows
+                self.windows,
+                self.low
             );
             if movie {
                 eprintln!("[auto] a movie in a window after the work");
@@ -3585,6 +3594,11 @@ impl AutoSpeed {
         self.in_frontend = true;
     }
 
+    /// Whether anything tells that the machine is late.
+    pub fn set_tells_lag(&mut self, tells: bool) {
+        self.tells_lag = tells;
+    }
+
     /// The speed of a game that is late at its range's minimum (`LowSpeed`),
     /// or None where the search decides: it has the loads, which are behind
     /// for what they read.
@@ -3610,9 +3624,20 @@ impl AutoSpeed {
             self.flat_out = false;
             return Some(at);
         }
-        let fresh = self.since_reset < FRESH && self.low.at().is_none();
-        if !plays || fresh {
+        if !plays {
             return None;
+        }
+        // What a start does once says nothing of the speed (`FRESH`). And
+        // where nothing tells that the machine is late, every speed would
+        // look as if it held: the game keeps the one from before.
+        let fresh = self.since_reset < FRESH;
+        if fresh || !self.tells_lag {
+            let at = self.low.at();
+            if at.is_some() {
+                self.flat_out = false;
+                self.since_reset = self.since_reset.saturating_add(1);
+            }
+            return at;
         }
         self.watch_minimum(range, current, m);
         let lowest = self.floor_of(protected);
@@ -4020,7 +4045,8 @@ impl AutoSpeed {
                 });
                 self.far_more = 0;
             }
-            self.working = Some(range.clamp(current));
+            // A late game goes on at its own speed after the load.
+            self.working = Some(self.low.at().unwrap_or(range.clamp(current)));
             self.flat_out = true;
             let have = self.lagged.map_or(have, |limit| limit.most.min(have));
             return have.max(range.minimum());
@@ -4079,7 +4105,10 @@ impl AutoSpeed {
             {
                 min.drew = Some(min.drew.map_or(fps, |drew| drew * 0.75 + fps * 0.25));
             }
-        } else if (late || current < range.minimum()) && !min.told {
+        } else if !min.told
+            && (current < range.minimum()
+                || current == range.minimum() && (late || self.low.rests()))
+        {
             min.lower.add(self.windows, current, m);
             if min.lower.windows >= BADLY_AFTER {
                 let lower = std::mem::take(&mut min.lower);
@@ -5645,6 +5674,16 @@ mod tests {
         // A movie of 12 pictures after play with 30.
         let movie = |speed| Some(if speed == 45_000 { 30.0 } else { 12.0 });
         assert!(run(&mut ranged(45_000, 200_000), 42_000, &movie).is_none());
+        // One that a host far under the minimum plays, from a drive.
+        let mut auto = ranged(45_000, 200_000);
+        let mut speed = 45_000;
+        for i in 0..120 {
+            let film = Measurement { io: 2.0 * WORKING, ..plays(0).with_fps(Some(12.0)) };
+            let m = if i < 40 { plays(0) } else { film };
+            let pace = (28_000.0 / speed as f64).min(1.0);
+            speed = auto.decide(speed, &Measurement { pace, ..m }, true, 24_000);
+        }
+        assert!(speed < 30_000 && auto.runs_badly.is_none(), "{speed} {:?}", auto.runs_badly);
         let badly = run(&mut ranged(45_000, 200_000), 14_000, &|_| Some(38.0)).unwrap();
         assert!(badly.pictures.is_none() && (0.6..0.8).contains(&badly.pace), "{badly:?}");
     }
@@ -5900,6 +5939,61 @@ mod tests {
             let late = ran[within..].iter().filter(|(_, pace)| *pace < 0.97).count();
             assert!(late <= 12, "{host_max}: {late} {ran:?}");
         }
+    }
+
+    /// A game at a speed under the minimum that loads a state, whose first
+    /// measurement is behind for what a start does once, keeps its speed. So
+    /// does one that nothing tells the lateness of, and one whose load
+    /// shows no pictures has it back right after.
+    #[test]
+    fn a_low_speed_outlasts_a_state_loaded_a_load_and_a_silent_frontend() {
+        let low = || {
+            let mut auto = ranged(45_000, 250_000);
+            auto.start_from(28_000);
+            auto
+        };
+        let mut auto = low();
+        let late = Measurement { pace: 0.57, ..plays(0) };
+        assert_eq!(auto.decide(28_000, &late, true, 24_000), 28_000);
+        play(&mut auto, 28_000, plays, |_| 29_000, 3);
+        auto.reset();
+        assert_eq!(auto.decide(28_000, &late, true, 24_000), 28_000);
+        assert_eq!(auto.decide(28_000, &plays(0), true, 24_000), 28_000);
+
+        let mut auto = low();
+        auto.set_tells_lag(false);
+        let speeds = play(&mut auto, 28_000, plays, |_| 90_000, 100);
+        assert!(speeds.iter().all(|&s| s == 28_000), "{speeds:?}");
+        assert!(auto.runs_badly.is_none());
+
+        let mut auto = low();
+        let load = Measurement { io: 4.0 * LOADS, ..plays(0) }.with_fps(None);
+        assert!(auto.decide(28_000, &load, true, 90_000) >= 45_000);
+        assert_eq!(auto.working, Some(28_000));
+    }
+
+    /// Hitches minutes apart at the minimum, while no lower speed is tried:
+    /// the ones on time in between count too, and nobody is told.
+    #[test]
+    fn hitches_minutes_apart_are_not_told_of() {
+        let mut auto = ranged(45_000, 200_000);
+        // Late at any speed, so that it rests.
+        let late = Measurement { pace: 0.8, ..plays(0) };
+        let mut speed = 45_000;
+        for _ in 0..200 {
+            if auto.low.rests() {
+                break;
+            }
+            speed = auto.decide(speed, &late, true, 24_000);
+        }
+        assert!(auto.low.rests() && speed == 45_000);
+        auto.minimum.lower = Lower::default();
+        let range = auto.range.unwrap();
+        for i in 0..400 {
+            let pace = if i % 8 == 0 { 0.85 } else { 1.0 };
+            auto.watch_minimum(range, 45_000, &Measurement { pace, ..plays(0) });
+        }
+        assert!(auto.runs_badly.is_none(), "{:?}", auto.runs_badly);
     }
 
     /// With run-ahead, RetroArch loads a state before each frame: the search

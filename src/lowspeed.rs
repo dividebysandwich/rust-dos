@@ -69,6 +69,9 @@ const RETURNS: u32 = 8;
 const REST: u32 = 30;
 const STUCK: u32 = 120;
 const LONGEST_REST: u32 = 1200;
+/// A rest ends where the least speed loses this many times what the game lost
+/// where the rest began: another scene is on, and a lower speed may help it.
+const WORSE: f64 = 1.5;
 
 /// What a measurement of a game in play showed.
 #[derive(Clone, Copy, Debug)]
@@ -127,6 +130,10 @@ pub struct LowSpeed {
     /// and the next such rest.
     rest: u32,
     next_rest: u32,
+    /// The time that a second of the game took where the rest began, and the
+    /// windows at the least speed since, with what they took.
+    cost: f64,
+    resting: (u32, f64),
     /// Whether the lowest speed is only looked at.
     looks: bool,
     /// The windows late at the lowest speed, and those after which the least
@@ -158,6 +165,8 @@ impl Default for LowSpeed {
             since: u32::MAX,
             rest: 0,
             next_rest: REST,
+            cost: 1.0,
+            resting: (0, 0.0),
             looks: false,
             stuck: 0,
             next_stuck: STUCK,
@@ -191,6 +200,12 @@ impl LowSpeed {
         self.at
     }
 
+    /// The speed to go on at after a jump, such as a state loaded: where a
+    /// way down isn't judged yet, the one that it began at.
+    pub fn goes_on_at(&self) -> Option<u32> {
+        self.at.map(|at| self.from.map_or(at, |(speed, _)| speed))
+    }
+
     /// The speed to go on at after a measurement of a game in play, or None
     /// where the search decides.
     pub fn decide(&mut self, seen: Seen) -> Option<u32> {
@@ -206,6 +221,7 @@ impl LowSpeed {
         // Something else ran in between, such as a load. What the lowest
         // speed was tried for may be over, and is seen where it came from.
         if seen.current != at || at < seen.lowest {
+            self.tried = self.tried.filter(|&before| before >= seen.lowest);
             let from = self.from.filter(|_| at <= seen.lowest);
             let back = from.map_or(at, |(speed, _)| speed);
             return self.go(back.max(seen.lowest));
@@ -238,7 +254,11 @@ impl LowSpeed {
             self.kept + seen.windows
         };
         if self.kept >= HOLDS {
-            (self.held, self.next_rest) = (true, REST);
+            // The scene that it was for is over.
+            (self.held, self.next_rest, self.rest) = (true, REST, 0);
+        }
+        if self.rest > 0 {
+            self.rested(seen);
         }
         if seen.lowest >= seen.least || seen.current > seen.least || self.rest > 0 {
             (self.windows, self.took, self.behind) = (0, 0.0, 0);
@@ -281,16 +301,21 @@ impl LowSpeed {
         // More was too much: back to the speed before it.
         if let Some(before) = self.tried.take() {
             if at <= self.proven {
-                self.proven = 0;
-            }
-            let wait = if self.hinted {
-                &mut self.hint_wait
+                // Another scene, of which the wait for the one before says
+                // nothing.
+                (self.proven, self.retry) = (0, HOLDS);
+            } else if self.hinted {
+                self.hint_wait = (self.hint_wait * 2).min(LONGEST_WAIT);
             } else {
-                &mut self.retry
-            };
-            *wait = (*wait * 2).min(LONGEST_WAIT);
+                self.retry = (self.retry * 2).min(LONGEST_WAIT);
+            }
             self.seemed = self.seemed.min(at);
-            self.due = self.retry;
+            // Soon where a speed that held is still to be gone back to.
+            self.due = if self.proven > before {
+                RETURNS
+            } else {
+                self.retry
+            };
             return self.go(before);
         }
         if at <= seen.lowest {
@@ -316,8 +341,13 @@ impl LowSpeed {
         } else {
             at as f64 / 2.0
         };
-        self.due = if self.proven > 0 { RETURNS } else { self.retry };
-        self.step((next as u32).max(seen.lowest))
+        let next = (next as u32).max(seen.lowest);
+        self.due = if self.proven > next {
+            RETURNS
+        } else {
+            self.retry
+        };
+        self.step(next)
     }
 
     /// There is nothing lower: it helps, or the least speed is as good.
@@ -336,7 +366,26 @@ impl LowSpeed {
         }
         self.rest = self.next_rest;
         self.next_rest = (self.next_rest * 2).min(LONGEST_REST);
+        (self.cost, self.resting) = (before, (0, 0.0));
         self.give_up(seen)
+    }
+
+    /// Ends a rest where the least speed loses far more than the game did
+    /// where that began (`WORSE`).
+    fn rested(&mut self, seen: Seen) {
+        if seen.current > seen.least {
+            self.resting = (0, 0.0);
+            return;
+        }
+        self.resting.0 += seen.windows;
+        self.resting.1 += seen.windows as f64 / seen.pace.max(0.01);
+        let (windows, took) = self.resting;
+        if windows >= JUDGED {
+            if took / windows as f64 - 1.0 > (self.cost - 1.0) * WORSE {
+                self.rest = 0;
+            }
+            self.resting = (0, 0.0);
+        }
     }
 
     fn on_time(&mut self, seen: Seen, windows: u32) -> Option<u32> {
@@ -510,6 +559,96 @@ mod tests {
             .map(|two| two[1].0 > two[0].0)
             .collect();
         steps.windows(2).filter(|two| two[0] != two[1]).count()
+    }
+
+    /// A game at `low` with a least speed of 45,000, half a second at a time,
+    /// in which a second takes `took` at a speed in a window: the speeds.
+    fn runs(
+        low: &mut LowSpeed,
+        windows: usize,
+        estimate: u32,
+        took: impl Fn(usize, f64) -> f64,
+    ) -> Vec<u32> {
+        const LEAST: u32 = 45_000;
+        let mut current = low.at().unwrap_or(LEAST);
+        (0..windows)
+            .map(|i| {
+                let seen = Seen {
+                    current,
+                    least: LEAST,
+                    lowest: LOWEST,
+                    estimate,
+                    pace: 1.0 / took(i, current as f64).max(1.0),
+                    windows: 1,
+                };
+                std::mem::replace(&mut current, low.decide(seen).unwrap_or(LEAST))
+            })
+            .collect()
+    }
+
+    /// A device that holds 35,000 for six minutes, a scene of 8 s that it
+    /// holds 25,000 of, and the first one again: it is back over 30,000
+    /// within half a minute, and doesn't wait as long as the tries before
+    /// that scene had come to.
+    #[test]
+    fn a_heavy_scene_does_not_bring_back_the_wait_of_the_one_before() {
+        let mut low = LowSpeed::default();
+        runs(&mut low, 720, 24_000, |_, speed| speed / 35_000.0);
+        let holds = |i| if i < 16 { 25_000.0 } else { 35_000.0 };
+        let ran = runs(&mut low, 400, 24_000, |i, speed| speed / holds(i));
+        assert!(ran[76..].iter().all(|&s| s >= 30_000), "{ran:?}");
+    }
+
+    /// An estimate that reads too much, 36,000 of 28,000, doesn't keep the
+    /// game from the speed that it held before a heavy moment.
+    #[test]
+    fn an_estimate_too_high_leaves_the_speed_that_held() {
+        let mut low = LowSpeed::default();
+        runs(&mut low, 720, 24_000, |_, speed| speed / 28_000.0);
+        low.hint_wait = HINT_WAIT;
+        let holds = |i| if i < 3 { 18_000.0 } else { 28_000.0 };
+        let ran = runs(&mut low, 1300, 36_000, |i, speed| speed / holds(i));
+        assert!(ran[40..].iter().all(|&s| s >= 25_000), "{ran:?}");
+    }
+
+    /// Drawing takes too long for 5 s in a game that is in time under the
+    /// least speed. It isn't left at that one for the whole rest.
+    #[test]
+    fn a_rest_ends_where_the_least_speed_is_far_worse() {
+        let mut low = LowSpeed::default();
+        runs(&mut low, 720, 24_000, |_, speed| speed / 28_000.0);
+        let ran = runs(&mut low, 200, 24_000, |i, speed| {
+            f64::max(speed / 28_000.0, if i < 10 { 1.3 } else { 0.0 })
+        });
+        let slow = ran.iter().filter(|&&s| s > 30_000).count();
+        assert!((1..=12).contains(&slow), "{slow} {ran:?}");
+    }
+
+    /// Six minutes in which only the drawing took too long, a light menu, and
+    /// a level that a lower speed helps: it gets that at once.
+    #[test]
+    fn a_rest_does_not_outlive_its_scene() {
+        let mut low = LowSpeed::default();
+        runs(&mut low, 720, 40_000, |_, _| 1.3);
+        assert!(low.rests());
+        runs(&mut low, 24, 40_000, |_, _| 0.7);
+        assert!(!low.rests());
+        let ran = runs(&mut low, 400, 24_000, |_, speed| speed / 28_000.0);
+        let slow = ran.iter().filter(|&&s| s > 30_000).count();
+        assert!(slow <= 8, "{slow} {ran:?}");
+    }
+
+    /// A state loaded while the lowest speed is only looked at: the game goes
+    /// on where it came from.
+    #[test]
+    fn a_state_loaded_does_not_leave_a_game_at_the_lowest_speed() {
+        let mut low = LowSpeed::default();
+        while low.at() != Some(LOWEST) {
+            runs(&mut low, 1, 40_000, |_, _| 1.3);
+        }
+        assert_eq!(low.goes_on_at(), Some(45_000));
+        runs(&mut low, 200, 24_000, |_, speed| speed / 28_000.0);
+        assert_eq!(low.goes_on_at(), low.at());
     }
 
     /// Half of a frame's time is the speed's, and the device holds 12,000. It

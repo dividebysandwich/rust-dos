@@ -358,7 +358,14 @@ impl Core {
         cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
-            let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
+            let level = if line.contains("Warning") {
+                RETRO_LOG_WARN
+            } else if line.starts_with("[SPEED]") {
+                // What a report of a game that runs badly needs.
+                RETRO_LOG_INFO
+            } else {
+                RETRO_LOG_DEBUG
+            };
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);

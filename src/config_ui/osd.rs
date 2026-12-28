@@ -20,6 +20,8 @@ const SHOWN: Duration = Duration::from_millis(2000);
 /// How long a notification shows, and a big one.
 const NOTIFIED: Duration = Duration::from_millis(3500);
 const NOTIFIED_BIG: Duration = Duration::from_millis(6000);
+/// The longest that a notification shows, however long its text is.
+const NOTIFIED_MOST: Duration = Duration::from_millis(15_000);
 /// The most lines of a notification's details.
 const NOTICE_LINES: usize = 8;
 /// How long a remark shows, not counting the time something covers it.
@@ -211,7 +213,8 @@ impl Osd {
             && let Some((title, detail, big)) = self.queued.pop_front()
         {
             // Long enough to be read.
-            let read = Duration::from_millis(50 * (title.len() + detail.len()) as u64);
+            let letters = title.chars().count() + detail.chars().count();
+            let read = Duration::from_millis(50 * letters as u64).min(NOTIFIED_MOST);
             let shown = if big { NOTIFIED_BIG } else { NOTIFIED };
             self.notice = Some((title, detail, now + shown.max(read)));
         }

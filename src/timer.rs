@@ -1787,6 +1787,7 @@ impl Pacer {
                 if self.fast_forward {
                     return None;
                 }
+                self.auto.set_tells_lag(self.knows_lag());
                 if self.knows_lag() {
                     let behind_ns = self.behind(bus).as_nanos() as u64;
                     // A frame of a paused machine (the debugger, the
