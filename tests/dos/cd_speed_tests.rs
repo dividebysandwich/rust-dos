@@ -170,14 +170,17 @@ fn files_next_to_each_other_take_a_millisecond_each_at_max() {
     let mut cpu = Cpu::new(dir.join("c"));
     cpu.bus.set_cycles_per_ms(1000);
     cpu.bus.mount_drive(3, &dir.join("DISC.ISO"), MountOptions::default(), false).unwrap();
-    for name in [b"D:\\A.BIN\0", b"D:\\B.BIN\0", b"D:\\C.BIN\0"] {
+    let names = [b"D:\\A.BIN\0", b"D:\\B.BIN\0", b"D:\\C.BIN\0"];
+    for name in names {
         let took = run(&mut cpu, &OPEN_AND_READ, name);
         assert_eq!(cpu.ax(), 5 * 2048);
         assert!((1000..4000).contains(&took), "took {took} us");
     }
-    // The start of the same file again is in the drive.
-    let took = run(&mut cpu, &OPEN_AND_READ, b"D:\\C.BIN\0");
-    assert!(took < 1000, "took {took} us again");
+    // Read again, in any order, they take none.
+    for name in names {
+        let took = run(&mut cpu, &OPEN_AND_READ, name);
+        assert!(took < 1000, "took {took} us again");
+    }
 }
 
 #[test]

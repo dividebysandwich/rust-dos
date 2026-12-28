@@ -413,14 +413,14 @@ impl Head {
 
     /// `read` with `cd_speed=max`: `MAX_READ_MS` for a read that needs
     /// sectors from the disc, however many, and nothing for one of
-    /// sectors the drive has, which are those it last read. A read that
+    /// sectors the drive has, which are those it last read (`Kept` holds
+    /// those read before). A read that
     /// carries on from there takes that time too, and with it the drive
     /// reads `READ_AHEAD` sectors on, which then take nothing. So a
     /// program that reads a file's header and then times its next read of
     /// the disc sees some time pass, and one that reads a whole file in
     /// small pieces waits once every `READ_AHEAD` sectors, not once a
-    /// piece. Reads that go back and forth between two places wait each
-    /// time.
+    /// piece.
     pub fn read_at_max(&mut self, now: f64, lba: i64, count: u32) -> f64 {
         let end = lba + count as i64;
         if lba >= self.start && end <= self.next {
@@ -445,9 +445,81 @@ impl Head {
     }
 }
 
+/// How many sectors `Kept` holds: 1.25 MB. Windows 98 SE still has a
+/// file's start in memory after some 1.1 MB of other reads
+/// (`fixtures/probe-cd-read-time`).
+const KEPT: i64 = 640;
+
+/// The sectors read last from a disc with `cd_speed=max`, which take no
+/// time to read again: Windows' CD file system keeps them in memory. DOS
+/// without a disk cache reads them again, which takes no time here
+/// either, as `max` is no slower than it has to be.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Kept {
+    /// Runs of sectors, from the first up to the second, oldest first.
+    runs: Vec<(i64, i64)>,
+}
+
+crate::state_fields!(Kept { runs });
+
+impl Kept {
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    /// Whether all of the `count` sectors from `lba` are kept.
+    pub fn has(&self, lba: i64, count: u32) -> bool {
+        let end = lba + count as i64;
+        let mut at = lba;
+        while at < end {
+            let run = self.runs.iter().rev().find(|run| (run.0..run.1).contains(&at));
+            let Some(run) = run else {
+                return false;
+            };
+            at = run.1;
+        }
+        true
+    }
+
+    /// Keep the `count` sectors from `lba`, and let go of the oldest ones
+    /// over `KEPT`.
+    pub fn add(&mut self, lba: i64, count: u32) {
+        let end = lba + count as i64;
+        match self.runs.last_mut() {
+            Some(last) if last.1 == lba => last.1 = end,
+            _ => self.runs.push((lba, end)),
+        }
+        let mut over = self.runs.iter().map(|run| run.1 - run.0).sum::<i64>() - KEPT;
+        while over > 0 {
+            let first = &mut self.runs[0];
+            let gone = over.min(first.1 - first.0);
+            first.0 += gone;
+            over -= gone;
+            if first.0 == first.1 {
+                self.runs.remove(0);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sectors_read_last_are_kept() {
+        let mut kept = Kept::default();
+        kept.add(100, 2);
+        kept.add(102, 2);
+        kept.add(9000, 5);
+        assert!(kept.has(101, 3) && kept.has(9000, 5));
+        assert!(!kept.has(99, 2) && !kept.has(103, 2));
+        // 640 sectors in all: the oldest go first.
+        kept.add(20_000, 633);
+        assert!(!kept.has(100, 2) && kept.has(102, 2) && kept.has(9000, 5));
+        kept.add(50_000, 10_000);
+        assert!(!kept.has(9000, 1) && !kept.has(50_000, 1) && kept.has(59_360, 640));
+    }
 
     #[test]
     fn small_reads_at_max_wait_once_for_what_the_drive_reads_ahead() {

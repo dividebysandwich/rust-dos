@@ -5567,12 +5567,12 @@ sectors are.
 `max`, the default, or `1x` to `72x` (`2x` or `2`), every speed 86Box
 offers. At `max` the IDE drive is the 40x drive above, and DOS's, MSCDEX's
 and the built-in Windows' reads take 1 ms of emulated time each, or none if
-the drive has the sectors: those it last read, and the 64 after them once a
-program reads on. A Windows program's long read is made in pieces of 16 or
-32 KB. No drive is that fast: the millisecond is for programs that time a
-read and divide by what it took, as Betrayal in Antara does. With a speed,
-these take the time a drive of that speed takes, from where its head last
-was, and once the drive is done with what it was reading before:
+the sectors are among the last 1.25 MB read, or the 64 after the last read
+once a program reads on. A Windows program's long read is made in pieces of
+16 or 32 KB. The millisecond is for programs that time a read and divide by
+what it took, as Betrayal in Antara does. With a speed, these take the time
+a drive of that speed takes, from where its head last was, and once the
+drive is done with what it was reading before:
 
 - DOS's reads, by handle and by FCB, MSCDEX's sector reads and seeks, and
   the built-in Windows' file calls, CopyFileA included. A read that goes

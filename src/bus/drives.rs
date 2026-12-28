@@ -184,12 +184,19 @@ impl Bus {
     /// `cd_speed`, the service charges the time a drive of that speed
     /// takes (`timing::Head::read`), from where the drive's head is after
     /// what the service read before. At `max` it charges the least a read
-    /// from the disc takes (`timing::Head::read_at_max`). A drive that
-    /// isn't a CD-ROM drive takes none.
+    /// from the disc takes (`timing::Head::read_at_max`), and nothing for
+    /// sectors read lately (`timing::Kept`). A drive that isn't a CD-ROM
+    /// drive takes none.
     pub fn cd_read(&mut self, drive: u8, lba: i64, sectors: u32) {
         self.disc_used(drive);
         let sectors = sectors.max(1);
-        let at_max = self.cd_at_max();
+        if self.cd_kept(drive, lba, sectors) {
+            return;
+        }
+        let at_max = self.cd_at_max() && self.cd_timed(drive);
+        if at_max && let Some(kept) = self.mscdex.kept.get_mut(drive as usize) {
+            kept.add(lba, sectors);
+        }
         self.cd_head(drive, |head, model, disc, at| {
             if at_max {
                 head.read_at_max(at, lba, sectors)
@@ -272,6 +279,13 @@ impl Bus {
         self.disk_io.settings.cd_speed == crate::diskio::CdSpeed::Maximum
     }
 
+    /// Whether the drive at `max` read all these sectors lately, so that
+    /// reading them again takes no time (`Kept`).
+    fn cd_kept(&self, drive: u8, lba: i64, sectors: u32) -> bool {
+        let kept = self.mscdex.kept.get(drive as usize);
+        self.cd_at_max() && kept.is_some_and(|kept| kept.has(lba, sectors))
+    }
+
     /// `cd_read` of the sectors the last `bytes` read from the open file
     /// `sft` on `drive` came from (`DiskController::cd_sectors`). The
     /// first of them is in the CD driver's buffer if the drive's last
@@ -281,9 +295,8 @@ impl Bus {
     /// (MSCDEX's `/M` buffers), so only the sectors after it are read.
     /// At `max` a read of a file's start that carries on from the last
     /// read, as one of the next file on the disc does, waits for the disc
-    /// too, and one that reads the same start again doesn't. No drive
-    /// tells files apart: this is the emulator's choice, so that a program
-    /// which times small files one after the other sees time pass for each.
+    /// too: small files one after the other each take time on Windows 98
+    /// SE and DOS (`fixtures/probe-cd-read-time`).
     pub fn cd_file_read(&mut self, drive: u8, sft: u16, bytes: u32) {
         if !self.cd_timed(drive) {
             return;
@@ -291,6 +304,9 @@ impl Bus {
         let Some((mut lba, mut sectors)) = self.disk.cd_sectors(sft, bytes) else {
             return;
         };
+        if self.cd_kept(drive, lba, sectors) {
+            return;
+        }
         let mut head = self.mscdex.timing.get(drive as usize).copied().unwrap_or_default();
         if self.cd_at_max()
             && lba > head.start

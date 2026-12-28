@@ -24,6 +24,7 @@ const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const CD_TIMING_VERSION: u16 = 1;
+const CD_KEPT_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
@@ -717,6 +718,9 @@ impl Bus {
         if mscdex.has_timing() {
             w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
         }
+        if mscdex.kept.iter().any(|kept| !kept.is_empty()) {
+            w.section(b"CDKP", CD_KEPT_VERSION, |w| mscdex.save_kept(w));
+        }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
@@ -1249,6 +1253,11 @@ impl Bus {
             mscdex.load_timing(Some(&mut r.section(b"CDTM", CD_TIMING_VERSION)?))?;
         } else {
             mscdex.load_timing(None)?;
+        }
+        if r.next_is(b"CDKP") {
+            mscdex.load_kept(Some(&mut r.section(b"CDKP", CD_KEPT_VERSION)?))?;
+        } else {
+            mscdex.load_kept(None)?;
         }
         // A time of the session's clock before the load.
         disk_io.cd_held_until = 0;

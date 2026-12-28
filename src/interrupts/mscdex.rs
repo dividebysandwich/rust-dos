@@ -78,6 +78,9 @@ pub struct MscdexState {
     /// Windows' reads all go through it. A state keeps them in a section
     /// of their own, only when one has read (`save_timing`).
     pub(crate) timing: [crate::cdrom::timing::Head; 26],
+    /// The sectors each drive read last with `cd_speed=max`. A state keeps
+    /// them in a section of their own, only when there are some.
+    pub(crate) kept: [crate::cdrom::timing::Kept; 26],
     /// The Win16 tasks' threads held for the CD (`thread::hold_for_cd`),
     /// with when each hold ends, by the clock's microseconds: one that
     /// makes its interrupt-time calls goes on waiting after them. A state
@@ -97,6 +100,9 @@ impl MscdexState {
         }
         if let Some(head) = self.timing.get_mut(drive as usize) {
             *head = Default::default();
+        }
+        if let Some(kept) = self.kept.get_mut(drive as usize) {
+            *kept = Default::default();
         }
     }
 
@@ -125,6 +131,24 @@ impl MscdexState {
                 head.load(r)?;
             }
             self.cd_holds.load(r)?;
+        }
+        Ok(())
+    }
+
+    /// Save the sectors the drives read last with `cd_speed=max`.
+    pub(crate) fn save_kept(&self, w: &mut Writer) {
+        for kept in &self.kept {
+            kept.save(w);
+        }
+    }
+
+    /// Load what `save_kept` saved, or with `None` keep no sectors.
+    pub(crate) fn load_kept(&mut self, r: Option<&mut Reader>) -> crate::savestate::Result<()> {
+        self.kept = Default::default();
+        if let Some(r) = r {
+            for kept in &mut self.kept {
+                kept.load(r)?;
+            }
         }
         Ok(())
     }
@@ -813,7 +837,8 @@ pub fn install_device(bus: &mut Bus, nul: usize) {
 
 // The heads are saved in sections of their own: `save_heads`,
 // `save_timing`.
-crate::state_fields!(MscdexState { request, changed, locked } skip { head, timing, cd_holds });
+crate::state_fields!(MscdexState { request, changed, locked }
+    skip { head, timing, kept, cd_holds });
 
 #[cfg(test)]
 mod tests {
@@ -831,6 +856,13 @@ mod tests {
         let mut loaded = MscdexState::default();
         loaded.load_timing(Some(&mut Reader::new(&w.buf))).unwrap();
         assert_eq!(loaded.timing, state.timing);
+        state.kept[3].add(20, 30);
+        let mut w = Writer::new();
+        state.save_kept(&mut w);
+        loaded.load_kept(Some(&mut Reader::new(&w.buf))).unwrap();
+        assert_eq!(loaded.kept, state.kept);
+        loaded.load_kept(None).unwrap();
+        assert!(loaded.kept[3].is_empty());
         // A state without them starts every drive afresh.
         loaded.load_timing(None).unwrap();
         assert!(!loaded.has_timing());
