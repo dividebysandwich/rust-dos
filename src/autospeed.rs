@@ -1739,10 +1739,10 @@ struct Record {
 pub struct Measurement {
     /// The frames the program drew a second, if it drew any to count.
     pub fps: Option<f64>,
-    /// The pictures that came on the screen, a second of emulated time
-    /// (`Bus::frames_drawn`, the statistics' count). On a host far behind
-    /// they are fewer than the frames drawn: it runs several retraces at
-    /// once and shows the last one's picture.
+    /// The pictures a second of emulated time that the statistics on the
+    /// screen count (`Bus::frames_drawn`). `fps` is for finding the speed,
+    /// and can count what never shows: a host far behind may run several
+    /// retraces at once and draw only the last one's picture, as in Quake.
     pub shown: f64,
     /// The share of the time it polled (waiting in a loop), and sat
     /// halted (waiting for an interrupt). A slow drive's time, which a
@@ -3989,9 +3989,10 @@ impl AutoSpeed {
                 held: (range.minimum() as f64 * pace) as u32,
                 minimum: range.minimum(),
                 pace,
-                // Of most of that time, or they say little of the game.
+                // Counted in most of that time, or they say little of the
+                // game. The rest of it counts as time without any.
                 pictures: (short.counted * 2 >= short.behind)
-                    .then(|| short.pictures / short.counted as f64),
+                    .then(|| short.pictures / short.behind as f64),
             });
             self.short = None;
         }
@@ -5315,12 +5316,12 @@ mod tests {
     /// player is told once, after 10 s of play.
     #[test]
     fn a_range_never_goes_under_its_minimum() {
-        let mut auto = ranged(20_000, 60_000);
-        let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 19);
-        assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
-        assert_eq!(auto.runs_badly, None);
         // Of its 30 frames a second, the host shows 20.
         let shows = |i| Measurement { shown: 20.0, ..plays(i) };
+        let mut auto = ranged(20_000, 60_000);
+        let speeds = play(&mut auto, 20_000, shows, |_| 14_000, 19);
+        assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
+        assert_eq!(auto.runs_badly, None);
         let speeds = play(&mut auto, 20_000, shows, |_| 14_000, 200);
         assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
         let badly = auto.runs_badly.take().unwrap();
@@ -5387,6 +5388,24 @@ mod tests {
         // It may be a film for 7 s after.
         play(&mut auto, 20_000, plays, |_| 14_000, 26);
         assert!(auto.runs_badly.is_some());
+    }
+
+    /// Pictures counted in two of three measurements are two thirds as many
+    /// a second, and in one of four too few to tell of.
+    #[test]
+    fn the_pictures_of_a_game_that_runs_badly_are_those_of_all_its_time() {
+        let told = |counts: fn(usize) -> bool| {
+            let mut auto = ranged(20_000, 60_000);
+            let shows = |i: usize| Measurement {
+                shown: if counts(i) { 20.0 } else { 0.0 },
+                ..plays(i)
+            };
+            play(&mut auto, 20_000, shows, |_| 14_000, 60);
+            auto.runs_badly.unwrap().pictures
+        };
+        let most = told(|i| i % 3 != 0).unwrap();
+        assert!((8.5..=10.0).contains(&most), "{most}");
+        assert_eq!(told(|i| i % 4 == 0), None);
     }
 
     /// A game that only redraws parts of the screen has no frames to count,

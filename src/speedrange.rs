@@ -263,7 +263,8 @@ pub struct RunsBadly {
     pub minimum: u32,
     /// How much of its speed the game reaches.
     pub pace: f64,
-    /// The pictures a second on the screen, if there were any to count.
+    /// The pictures a second, as the statistics on the screen count them, if
+    /// there were enough to count.
     pub pictures: Option<f64>,
 }
 
@@ -294,6 +295,9 @@ impl RunsBadly {
     /// The pictures a second in words.
     fn shown(&self) -> Option<String> {
         let pictures = self.pictures?.round();
+        if pictures < 1.0 {
+            return None;
+        }
         let s = if pictures == 1.0 { "" } else { "s" };
         Some(format!("{pictures:.0} picture{s} a second"))
     }
@@ -499,6 +503,11 @@ mod tests {
                 .1
                 .ends_with("reaches 1 picture a second (70% of its speed).")
         );
+        let none = RunsBadly {
+            pictures: Some(0.4),
+            ..late
+        };
+        assert!(none.told(false).1.ends_with("reaches 70% of its speed."));
         assert_eq!(
             late.logged(Some("quake2"), &setup()),
             "[SPEED] quake2 runs badly: this computer runs 31000 of the 45000 cycles it needs, at \
