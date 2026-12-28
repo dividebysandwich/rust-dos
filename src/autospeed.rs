@@ -401,8 +401,8 @@ const KEPT_UP: f64 = 0.95;
 /// failed, and to that one again after halfway held. Halfway has to be
 /// this much over the speed that holds, or only the speed that failed is
 /// tried. Always tried a `FINE_STEP` up, No One Lives Forever stayed at
-/// 44,660 for two minutes on an RG Vita Pro that ran 48,026 to 50,995 of
-/// it without a loss.
+/// 44,660 for two minutes on an RG Vita Pro that ran it at 48,026 to
+/// 50,995 without a loss.
 const HALVED: f64 = 1.02;
 const HEAVIER: f64 = 2.0;
 /// Under the least speed for the program's CPU, a speed over the host's
@@ -2310,9 +2310,9 @@ pub struct AutoSpeed {
     /// speed or under it before `AGAIN_WINDOWS` at it pass fails it, and in
     /// a range also a step past it.
     tried: Option<(u32, Option<u32>)>,
-    /// Under the CPU model's least speed: the least speed a trial failed
-    /// at, until one holds there, and whether the last trial went halfway
-    /// to it (`HALVED`).
+    /// The least speed a trial failed at, until one holds there. Only
+    /// trials under the CPU model's least speed go by it (`HALVED`). And
+    /// whether the last of those went halfway to it.
     failed_at: Option<u32>,
     halfway: bool,
     /// What held before that trial in play, which a range goes back to: the
@@ -2328,6 +2328,9 @@ pub struct AutoSpeed {
     /// The windows the measurement being decided spans (`WINDOW_NS`),
     /// at least one.
     windows: u32,
+    /// Those of its last part alone, without what didn't settle before it:
+    /// about what the next measurement spans.
+    last_windows: u32,
     /// The share of the measurement's counts that were charged
     /// (`CHARGED`).
     charged: f64,
@@ -2592,6 +2595,7 @@ impl AutoSpeed {
             calm: 0,
             kept_at: None,
             windows: 1,
+            last_windows: 1,
             charged: 0.0,
             limits: 0,
             limit_lifts: 0,
@@ -3357,6 +3361,8 @@ impl AutoSpeed {
         let from = self.unsettled_from.take().unwrap_or(mark.ns);
         let spans = now.ns.saturating_sub(from) as f64 / WINDOW_NS as f64;
         self.windows = (spans.round() as u32).max(1);
+        let last = now.ns.saturating_sub(mark.ns) as f64 / WINDOW_NS as f64;
+        self.last_windows = (last.round() as u32).max(1);
         let counts = now.icount.saturating_sub(mark.icount).max(1);
         self.charged = now.charged.saturating_sub(mark.charged) as f64 / counts as f64;
         let paced = now.ns.saturating_sub(mark.lost_at);
@@ -4403,9 +4409,9 @@ impl AutoSpeed {
         if let (false, Some(limit), true) = (lagged, self.lagged, at_limit && tells) {
             let left = limit.left.saturating_sub(self.windows);
             // Under the least speed it is tried at the end of a measurement
-            // that is nearest to its wait: at the first after it, those of
-            // 2 s made 15 s of wait into 16.3.
-            let early = if short { self.windows / 2 } else { 0 };
+            // that is nearest to its wait, if the next takes as long: at the
+            // first after it, those of 2 s made 15 s of wait into 16.3.
+            let early = if short { self.last_windows / 2 } else { 0 };
             if left > early || waits {
                 self.lagged = Some(Limit { left, ..limit });
             } else {
@@ -4420,6 +4426,10 @@ impl AutoSpeed {
                 let half_held = short && held && self.halfway;
                 let whole = !half_held && (self.lag_wait <= RETEST || (short && held));
                 self.calm = 0;
+                // The speed that failed holds now.
+                if self.failed_at.is_some_and(|at| c * 1.01 >= at as f64) {
+                    self.failed_at = None;
+                }
                 let back = limit.back.filter(|_| whole);
                 if self.play_limits.is_none() {
                     // A stall's limit is far under the speed before it.
@@ -4470,9 +4480,6 @@ impl AutoSpeed {
                     // A trial that far has failed: halfway to where it did,
                     // and there again once halfway held or is next to it
                     // (`HALVED`).
-                    if self.failed_at.is_some_and(|at| c * 1.01 >= at as f64) {
-                        self.failed_at = None;
-                    }
                     let failed = self
                         .failed_at
                         .filter(|&at| short && at as f64 <= most as f64 * 1.01);
@@ -9346,7 +9353,7 @@ mod tests {
         auto.fell_at = Some(59_026);
         bus.set_cycles_per_ms(44_660);
         let mut paced = Paced::default();
-        let (mut least, mut instructions) = (u32::MAX, 0);
+        let (mut least, mut instructions, mut ns) = (u32::MAX, 0, 0);
         let start = bus.clock.now_ns();
         for _ in 0..7_800 {
             let (at, count) = (bus.clock.now_ns() - start, bus.clock.icount);
@@ -9354,12 +9361,13 @@ mod tests {
             if at > 30_000_000_000 {
                 least = least.min(bus.clock.cycles_per_ms());
                 instructions += bus.clock.icount - count;
+                ns += bus.clock.now_ns() - start - at;
             }
         }
         assert!(least >= 48_000, "{least}");
         assert!(paced.lost < 0.3, "{} s lost", paced.lost);
-        let mean = instructions as f64 / 1e6 / 100.0;
-        assert!(mean > 48.5, "{mean}");
+        let mean = instructions as f64 * 1e6 / ns as f64;
+        assert!(mean > 48_500.0, "{mean}");
     }
 
     /// Halfway holds: the speed that failed comes next, not the one before
@@ -9381,16 +9389,18 @@ mod tests {
     }
 
     /// A trial comes due at the end of the measurement that is nearest to
-    /// its wait: with a window left, one of four windows is.
+    /// its wait: with two windows left, one of four windows is. What didn't
+    /// settle before it says nothing of how long the next one takes.
     #[test]
     fn a_long_measurement_makes_no_wait_longer() {
-        let next = |left: u32| {
+        let next = |left: u32, last: u32| {
             let mut auto = past_start(AutoSpeed::new(3000, None));
             let m = at_limit(&mut auto, left);
-            auto.windows = 4;
+            (auto.windows, auto.last_windows) = (4, last);
             auto.decide(30_000, &m, true, 26_000)
         };
-        assert_eq!((next(6), next(7)), (34_500, 30_000));
+        assert_eq!((next(6, 4), next(7, 4)), (34_500, 30_000));
+        assert_eq!(next(5, 1), 30_000);
     }
 
     /// At its limit, a program at 30 frames a second on a host that keeps
