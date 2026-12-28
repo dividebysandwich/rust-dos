@@ -3191,6 +3191,7 @@ mod tests {
         }
         let loading = crate::autospeed::Measurement {
             fps: None,
+            shown: 0.0,
             polling: 0.0,
             halted: 0.0,
             output: 14_800_000.0,
