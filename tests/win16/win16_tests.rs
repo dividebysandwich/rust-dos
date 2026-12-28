@@ -1550,6 +1550,89 @@ fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks(
     );
 }
 
+/// EntryAddrProc leaves AX OR DX in CX, as on Windows 98 SE
+/// (fixtures/probe-win16-loader-registers): the loader of a program that
+/// Blinker compressed takes 0 there for a missing function, whatever AX
+/// and DX are. The exit code has bit 0 for a wrong CX with an address and
+/// bit 1 for anything but 0 in AX, DX and CX without one.
+#[test]
+fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
+    let mut code = Code::new();
+    let user = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[0x8B, 0xF0, 0x56]).push(1); // mov si, ax; push si; push 1
+    code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
+    code.call("KERNEL", 667); // EntryAddrProc(USER, 1)
+    code.emit(&[
+        0x0B, 0xC2, // or ax, dx
+        0x33, 0xC1, // xor ax, cx
+        0xF7, 0xD8, // neg ax: CF for a CX other than AX OR DX
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x01, 0x00, // and ax, 1
+        0x50, // push ax
+        0x56, // push si
+    ]);
+    code.push(0).emit(&[0xB9, 0x34, 0x12]); // push 0; mov cx, 1234h
+    code.call("KERNEL", 667); // EntryAddrProc(USER, 0)
+    code.emit(&[
+        0x0B, 0xC2, // or ax, dx
+        0x0B, 0xC1, // or ax, cx
+        0xF7, 0xD8, // neg ax: CF for anything but 0
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x02, 0x00, // and ax, 2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax, cx
+    ]);
+    code.exit_al();
+    let at = code.here();
+    code.patch(user, at);
+    code.emit(b"USER\0");
+    let (exit, log) = win16::run("entry_addr_proc_cx", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// MyAlloc gives a moveable block's selector in AX and its handle in DX
+/// and CX, and FarSetOwner the handle in AX and the selector in DX, as on
+/// Windows 98 SE (fixtures/probe-win16-loader-registers). The exit code
+/// has bit 0 for wrong registers after MyAlloc and bit 1 after
+/// FarSetOwner.
+#[test]
+fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
+    let mut code = Code::new();
+    code.push(0x1D50).push(0x120).push(0);
+    code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
+    code.call("KERNEL", 668); // MyAlloc
+    code.emit(&[
+        0x8B, 0xFA, // mov di, dx
+        0x8B, 0xDA, // mov bx, dx
+        0x83, 0xCB, 0x01, // or bx, 1
+        0x33, 0xC3, // xor ax, bx: 0 for the selector
+        0x33, 0xCA, // xor cx, dx: 0 for the handle
+        0x0B, 0xC1, // or ax, cx
+        0xF7, 0xD8, // neg ax: CF for a wrong register
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x01, 0x00, // and ax, 1
+        0x50, // push ax
+        0x57, 0x57, // push di; push di
+    ]);
+    code.call("KERNEL", 403); // FarSetOwner(the block, its handle)
+    code.emit(&[
+        0x33, 0xC7, // xor ax, di: 0 for the handle
+        0x83, 0xCF, 0x01, // or di, 1
+        0x33, 0xD7, // xor dx, di: 0 for the selector
+        0x0B, 0xC2, // or ax, dx
+        0xF7, 0xD8, // neg ax: CF for a wrong register
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x02, 0x00, // and ax, 2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax, cx
+    ]);
+    code.exit_al();
+    let (exit, log) = win16::run("my_alloc_registers", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
 /// The handle of module T the loader logged, and how many selectors the
 /// Win16 process reserved for a link to another machine (0 for none).
 fn t_handle_and_reserved(log: &str) -> (u16, u16) {

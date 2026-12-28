@@ -1631,17 +1631,20 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// FarSetOwner(block, owner): the block's owner is the word `owner`, a
 /// PDB, a task's database or a module. It goes with a PDB's task or a
 /// module, and stays when a task ends whose database it was given to
-/// (fixtures/probe-win16-task-psp).
+/// (fixtures/probe-win16-task-psp). DX:AX the block's selector and
+/// handle (fixtures/probe-win16-loader-registers).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global::give(cpu, args[0] as u16, args[1] as u16);
-    Some(0)
+    let handle = global::handle_of(cpu, args[0] as u16);
+    Some((global::handle_to_sel(handle) as u32) << 16 | handle as u32)
 }
 
 /// MyAlloc(segment flags, size, shift), which a self-loading module's
-/// loader allocates its segments with, as Wine's: a block of `size <<
-/// shift` bytes, moveable and discardable as the segment's flags say, a
-/// code segment unless the flags say data. DX:AX the selector and the
-/// handle, or for an empty block 0 and its handle.
+/// loader allocates its segments with: a block of `size << shift` bytes,
+/// moveable and discardable as the segment's flags say, a code segment
+/// unless the flags say data. AX the selector, or 0 for an empty block,
+/// and DX the handle, which CX has too for a block that isn't empty
+/// (fixtures/probe-win16-loader-registers).
 fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (flags, size, shift) = (args[0] as u16, args[1], args[2]);
     let bytes = (size << shift.min(16)).min(0x1_0000);
@@ -1660,18 +1663,23 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         0
     };
-    Some(if bytes != 0 {
-        (global::handle_to_sel(handle) as u32) << 16 | handle as u32
-    } else {
-        (handle as u32) << 16
-    })
+    let mut selector = 0;
+    if bytes != 0 {
+        selector = global::handle_to_sel(handle);
+        cpu.set_cx(handle);
+    }
+    Some((handle as u32) << 16 | selector as u32)
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
 /// entry point, which a self-loading module's loader relocates with
-/// (`module::loader_entry_point`).
+/// (`module::loader_entry_point`). CX is AX OR DX, so 0 only without an
+/// address (fixtures/probe-win16-loader-registers): the loader of
+/// Blinker's compressed programs tests it, and gives up on 0.
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+    let a = module::loader_entry_point(cpu, args[0] as u16, args[1] as u16);
+    cpu.set_cx(a as u16 | (a >> 16) as u16);
+    Some(a)
 }
 
 /// Where the task of a program that loads its own segments starts: its
