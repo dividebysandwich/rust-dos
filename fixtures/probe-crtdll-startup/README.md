@@ -64,4 +64,12 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 CRTDLL.DLL shares MSVCRT.DLL's variables there, so `__argc_dll`,
 `__argv_dll` and `_pgmptr_dll` have their values before `__GetMainArgs`,
-and a change of `_aexit_rtn_dll` has no effect.
+and a change of `_aexit_rtn_dll` has no effect. Its character table has
+the bits of MSVCRT.DLL's, 100h for letters and 40h for a tab, which
+CRTDLL.DLL's lacks. CRTDLL.DLL also has `_except_handler3` there.
+
+The probe on rust-dos gives the same log for the older frames in all four
+runtimes, apart from EBX, ESI and EDI: Windows 98 SE calls filters, blocks
+and handlers of an exception with 0 in them, the built-in Windows with
+what they held. `_stat` gives the time of the last write for the last
+access and for the creation, and a time for the root.

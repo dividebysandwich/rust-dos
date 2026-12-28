@@ -7682,13 +7682,16 @@ fn crtdll_runs_the_older_try_frames() {
 /// CRTDLL.DLL's `struct _stat` is 32 bytes with a 16-bit st_rdev, as on
 /// Windows 98 SE (fixtures/probe-crtdll-startup): the size is at 16, and
 /// what follows the structure stays as it was. MSVCRT.DLL's own puts
-/// st_rdev there. The program ends with a bit for each check that failed.
+/// st_rdev there. A folder's size is 0. The program ends with a bit for
+/// each check that failed.
 #[test]
 fn crtdll_stat_fills_its_own_structure() {
     let imports: &[(&str, &[&str])] = &[("CRTDLL.DLL", &["_stat", "_fstat", "_open"])];
     const NAME: u32 = 0x40;
+    const FOLDER: u32 = 0x48;
     let mut data = vec![0xCCu8; 0x60];
     data[NAME as usize..][..6].copy_from_slice(b"F.TXT\0");
+    data[FOLDER as usize..][..4].copy_from_slice(b"SUB\0");
     let exe = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
         for function in 0..2 {
@@ -7719,10 +7722,19 @@ fn crtdll_stat_fills_its_own_structure() {
             a.cmp(dword_ptr(l.at(32)), 0xCCCC_CCCCu32 as i32)?;
             check_bit(a, 4, |a, good| a.je(good))?;
         }
+        a.push(l.at(0) as i32)?;
+        a.push(l.at(FOLDER) as i32)?;
+        a.call(l.import(0))?;
+        a.add(esp, 8)?;
+        a.or(eax, dword_ptr(l.at(16)))?;
+        check_bit(a, 5, |a, good| a.je(good))?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    let files = [("F.TXT", b"12345".to_vec())];
+    let files = [
+        ("F.TXT", b"12345".to_vec()),
+        ("SUB/G.TXT", b"1".to_vec()),
+    ];
     let (code, text) = run_with(Win98Se, "crtdll_stat", exe, &files);
-    assert_eq!(code, 0, "the checks that failed: {code:05b}, {text}");
+    assert_eq!(code, 0, "the checks that failed: {code:06b}, {text}");
 }
