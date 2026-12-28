@@ -1840,3 +1840,73 @@ fn a_font_file_of_windows_is_counted_by_its_modules_handle() {
     let (exit, log) = run_with("own_font_module", program(&code, CODE), |_, _| {});
     assert_eq!(exit, 1, "{log}");
 }
+
+/// Both Win16 setters reject invalid data without taking its block.
+/// A valid block is both the metafile and its bits, plays a record,
+/// and is freed by DeleteMetaFile. See probe-win16-metafile-bits.
+#[test]
+fn win16_metafile_bits_keep_the_global_handle() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_UNLOCK: u16 = 19;
+    const GLOBAL_SIZE: u16 = 20;
+    const GET_PIXEL: u16 = 83;
+    const PLAY_META_FILE: u16 = 123;
+    const DELETE_META_FILE: u16 = 127;
+    const GET_META_FILE_BITS: u16 = 159;
+    const PICTURE: [u16; 19] = [
+        1, 9, 0x300, 15, 0, 0, 7, 0, 0, // mtSize ends inside the pixel record
+        7, 0, 0x041f, 0xff, 0, 4, 3, // SetPixel(3, 4, red)
+        3, 0, 0, // EOF
+    ];
+
+    for (name, setter) in [("metafile_bits", 160), ("metafile_bits_better", 196)] {
+        let mut code = Code::new();
+        code.push(0x42) // GMEM_MOVEABLE | GMEM_ZEROINIT
+            .push(0)
+            .push((PICTURE.len() * 2) as u16)
+            .call("KERNEL", GLOBAL_ALLOC);
+        expect_nonzero(&mut code, 2);
+        code.emit(&[0x50, 0x8B, 0xEC]); // push ax; mov bp,sp
+        code.emit(&[0xFF, 0x76, 0x00]).call("GDI", setter); // push [bp]
+        expect_ax(&mut code, 0, 3);
+        code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_LOCK);
+        // Copy the known WMF from CS into the locked block at DX:AX.
+        code.emit(&[0x8E, 0xC2, 0x8B, 0xF8, 0xBE]); // mov es,dx; mov di,ax; mov si,imm
+        let image_at = code.here();
+        code.emit(&[0, 0, 0xB9, PICTURE.len() as u8, 0]); // offset; mov cx,19
+        code.emit(&[0xFC, 0x2E, 0xF3, 0xA5]); // cld; rep movsw from CS
+        code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_UNLOCK);
+        for (ordinal, fail) in [(setter, 4), (GET_META_FILE_BITS, 5)] {
+            code.emit(&[0xFF, 0x76, 0x00]).call("GDI", ordinal);
+            code.emit(&[0x3B, 0x46, 0x00, 0x74, 0x06, 0xB0, fail]) // cmp ax,[bp]; je
+                .exit_al();
+        }
+        // The global heap also recognizes other low bits of the same handle.
+        code.emit(&[0x8B, 0x46, 0x00, 0x24, 0xF8, 0x0C, 0x04, 0x50]);
+        // mov ax,[bp]; and al,0xf8; or al,4; push ax
+        code.push(0).emit(&[0xFF, 0x76, 0xFE]).call("GDI", PLAY_META_FILE);
+        expect_ax(&mut code, 0, 11);
+        code.emit(&[0xFF, 0x76, 0xFE]).call("GDI", setter);
+        code.emit(&[0x3B, 0x46, 0xFE, 0x74, 0x06, 0xB0, 12]) // cmp ax,[bp-2]; je
+            .exit_al();
+        code.push(0).call("USER", GET_DC);
+        expect_nonzero(&mut code, 6);
+        code.emit(&[0x8B, 0xF8, 0x57, 0xFF, 0x76, 0xFE]) // mov di,ax; push di; push [bp-2]
+            .call("GDI", PLAY_META_FILE);
+        expect_ax(&mut code, 1, 7);
+        code.emit(&[0x57]).push(3).push(4).call("GDI", GET_PIXEL);
+        expect_ax(&mut code, 0xff, 8);
+        code.emit(&[0xFF, 0x76, 0xFE]).call("GDI", DELETE_META_FILE);
+        expect_ax(&mut code, 1, 9);
+        code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_SIZE);
+        expect_ax(&mut code, 0, 10);
+        code.emit(&[0xB0, 1]).exit_al();
+        let image = code.here();
+        for word in PICTURE {
+            code.emit(&word.to_le_bytes());
+        }
+        code.patch(image_at, image);
+        let (exit, log) = run(name, program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
+}

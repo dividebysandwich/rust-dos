@@ -5,11 +5,12 @@
 //! functions that write it.
 
 use super::builtin::{Api16, Def, rust, win32};
+use super::global;
 use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::gdi32::{font, print};
+use crate::win32::gdi32::{font, gdi, metafile, print, record};
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -171,11 +172,11 @@ static APIS: &[Api16] = &[
     rust("AddFontResource", 119, "l", add_font_resource),
     rust("Death", 121, "w", zero),
     rust("Resurrection", 122, "wwwwwww", zero),
-    win32("PlayMetaFile", 123, "ww", G, "PlayMetaFile", b'b'),
+    rust("PlayMetaFile", 123, "ww", play_meta_file),
     rust("GetMetaFile", 124, "p", zero),
     rust("CreateMetaFile", 125, "p", zero),
     rust("CloseMetaFile", 126, "w", zero),
-    win32("DeleteMetaFile", 127, "w", G, "DeleteMetaFile", b'b'),
+    rust("DeleteMetaFile", 127, "w", delete_meta_file),
     rust("MulDiv", 128, "sss", mul_div),
     rust("SetEnvironment", 132, "ppw", zero),
     rust("GetEnvironment", 133, "ppw", zero),
@@ -188,9 +189,8 @@ static APIS: &[Api16] = &[
     rust("CreateIC", 153, "plll", create_ic),
     win32("GetNearestColor", 154, "wl", G, "GetNearestColor", b'w'),
     rust("QueryAbort", 155, "ww", one),
-    // Metafiles in memory aren't kept: they fail.
-    rust("GetMetaFileBits", 159, "w", zero),
-    rust("SetMetaFileBits", 160, "w", zero),
+    rust("GetMetaFileBits", 159, "w", meta_file_bits),
+    rust("SetMetaFileBits", 160, "w", meta_file_bits),
     win32(
         "CreateDiscardableBitmap",
         156,
@@ -430,7 +430,101 @@ static APIS: &[Api16] = &[
     // Barkanoid asks for it by its number. On Windows 98 SE it draws
     // nothing and leaves 0 in AX (fixtures/probe-win16-fastwindowframe).
     rust("FastWindowFrame", 400, "wpwwl", zero),
+    rust("SetMetaFileBitsBetter", 196, "w", meta_file_bits),
 ];
+
+/// A Win16 metafile in memory uses the global block itself as its
+/// handle. SetMetaFileBits validates the header without copying the
+/// block or creating a separate GDI object.
+fn meta_file_block(cpu: &mut Cpu, handle: u16) -> Option<(global::Arena, [u8; metafile::HEADER])> {
+    // Win16 accepts the four low-bit aliases that select the LDT.
+    if handle & 4 == 0 {
+        return None;
+    }
+    let block = global::get(cpu, handle)?;
+    let mut header = [0; metafile::HEADER];
+    if block.base == 0
+        || block.size < metafile::HEADER as u32
+        || !cpu.bus.guest_probe(block.base, header.len(), false)
+    {
+        return None;
+    }
+    cpu.bus.guest_read_bytes(block.base, &mut header);
+    let version = u16::from_le_bytes([header[4], header[5]]);
+    (!cpu.bus.guest_faulted()
+        && matches!(version, 0x0100 | 0x0300)
+        && metafile::is_metafile(&header))
+    .then_some((block, header))
+}
+
+/// GetMetaFileBits and both SetMetaFileBits exports give back the
+/// supplied handle, including aliases of the global block. Ownership
+/// stays with the block until DeleteMetaFile frees it.
+fn meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0] as u16;
+    let valid = meta_file_block(cpu, handle).is_some();
+    (!cpu.bus.guest_faulted()).then_some(if valid { u32::from(handle) } else { 0 })
+}
+
+fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, handle] = args else { unreachable!() };
+    // A Win16 global handle takes priority over an overlapping GDI32
+    // handle. Thunked callers can still use the GDI32 handle when no
+    // valid Win16 block has that number.
+    let Some((block, header)) = meta_file_block(cpu, handle as u16) else {
+        return if cpu.bus.guest_faulted() {
+            None
+        } else {
+            record::play_meta_file(cpu, args)
+        };
+    };
+    if gdi(cpu).dc(hdc).is_none() && !record::recording(cpu, hdc) {
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(block.base, block.size as usize, false) {
+        return None;
+    }
+    let mut data = vec![0; block.size as usize];
+    cpu.bus.guest_read_bytes(block.base, &mut data);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if u16::from_le_bytes([header[0], header[1]]) == 2 {
+        data = disk_meta_file(cpu, &data, &header);
+        if data.is_empty() {
+            return Some(1);
+        }
+    }
+    // A memory metafile's records end at EOF or the block boundary.
+    // Windows reads them even when the header's mtSize is inaccurate.
+    record::play_meta_file_data(cpu, hdc, &data)
+}
+
+fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8], header: &[u8; metafile::HEADER]) -> Vec<u8> {
+    // The Windows probe plays a 192-byte disk descriptor with a
+    // path at byte 32. Use that layout and keep the path read within
+    // the descriptor. A missing file plays no records.
+    let Some(name) = descriptor
+        .get(32..192)
+        .and_then(|path| path.iter().position(|&byte| byte == 0).map(|end| &path[..end]))
+        .filter(|path| !path.is_empty())
+    else {
+        return Vec::new();
+    };
+    let name = crate::dosstr::from_bytes(name);
+    metafile::read_file(cpu, &name, header, global::MAX_ALLOC as usize)
+}
+
+fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0] as u16;
+    if meta_file_block(cpu, handle).is_some() {
+        Some(u32::from(global::free(cpu, handle)))
+    } else if cpu.bus.guest_faulted() {
+        None
+    } else {
+        metafile::delete_meta_file(cpu, args)
+    }
+}
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
@@ -1633,4 +1727,58 @@ pub fn call_font_enum16(cpu: &mut Cpu, t: &super::Thunk) {
         then,
         (ss, lf_at),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win16::flat::tests::alias_machine;
+    use crate::win32::gdi32::{Kind, add};
+
+    #[test]
+    fn win16_metafile_alias_takes_priority_over_a_gdi32_metafile() {
+        let cpu = &mut *alias_machine();
+        let data: Vec<u8> = [
+            1u16, 9, 0x300, 19, 0, 0, 7, 0, 0, // WMF header
+            7, 0, 0x041f, 0xff, 0, 4, 3, // SetPixel(3, 4, red)
+            3, 0, 0, // EOF
+        ]
+        .into_iter()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+        let base = 0x1_0000;
+        cpu.bus.guest_write_bytes(base, &data);
+        let memory =
+            global::create_block(cpu, global::GMEM_MOVEABLE, base, data.len() as u32, 0, false, true)
+                .unwrap();
+        let alias = u32::from((memory & !7) | 4);
+        assert_eq!(meta_file_bits(cpu, &[alias & !4]), Some(0));
+        cpu.bus.guest_write_bytes(base + 4, &0xffffu16.to_le_bytes());
+        assert_eq!(meta_file_bits(cpu, &[alias]), Some(0));
+        cpu.bus.guest_write_bytes(base + 4, &0x0300u16.to_le_bytes());
+        assert_eq!(meta_file_bits(cpu, &[alias]), Some(alias));
+
+        loop {
+            let handle = add(cpu, Kind::MetaFile { data: Vec::new() });
+            assert!(handle != 0 && handle <= alias);
+            if handle == alias {
+                break;
+            }
+        }
+
+        let recorder = record::create_meta_file(cpu, &[0]).unwrap();
+        assert_eq!(play_meta_file(cpu, &[recorder, alias]), Some(1));
+        let copy = record::close_meta_file(cpu, &[recorder]).unwrap();
+        let Kind::MetaFile { data } = &gdi(cpu).get(copy).unwrap().kind else {
+            panic!("recording did not produce a metafile");
+        };
+        assert_eq!(metafile::records(data), [(0x041f, vec![0xff, 0, 4, 3])]);
+
+        assert_eq!(delete_meta_file(cpu, &[alias]), Some(1));
+        assert!(global::get(cpu, memory).is_none());
+        assert!(gdi(cpu).get(alias).is_some());
+        // After the block is freed, the same number finds the GDI32 file.
+        assert_eq!(delete_meta_file(cpu, &[alias]), Some(1));
+        assert!(gdi(cpu).get(alias).is_none());
+    }
 }
