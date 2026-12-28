@@ -501,8 +501,9 @@ fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8]) -> Vec<u8> {
-    // Windows reads the filename from byte 32 of a full disk
-    // descriptor. A short block or missing file plays no records.
+    // The Windows probe plays a 192-byte disk descriptor with a
+    // path at byte 32. Use that layout and keep the path read within
+    // the descriptor. A missing file plays no records.
     let Some(name) = descriptor
         .get(32..192)
         .and_then(|path| path.iter().position(|&byte| byte == 0).map(|end| &path[..end]))
