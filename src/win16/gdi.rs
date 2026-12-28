@@ -5,11 +5,12 @@
 //! functions that write it.
 
 use super::builtin::{Api16, Def, rust, win32};
+use super::global;
 use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::gdi32::{font, print};
+use crate::win32::gdi32::{font, metafile, print};
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -171,11 +172,11 @@ static APIS: &[Api16] = &[
     rust("AddFontResource", 119, "l", add_font_resource),
     rust("Death", 121, "w", zero),
     rust("Resurrection", 122, "wwwwwww", zero),
-    win32("PlayMetaFile", 123, "ww", G, "PlayMetaFile", b'b'),
+    rust("PlayMetaFile", 123, "ww", play_meta_file),
     rust("GetMetaFile", 124, "p", zero),
     rust("CreateMetaFile", 125, "p", zero),
     rust("CloseMetaFile", 126, "w", zero),
-    win32("DeleteMetaFile", 127, "w", G, "DeleteMetaFile", b'b'),
+    rust("DeleteMetaFile", 127, "w", delete_meta_file),
     rust("MulDiv", 128, "sss", mul_div),
     rust("SetEnvironment", 132, "ppw", zero),
     rust("GetEnvironment", 133, "ppw", zero),
@@ -188,9 +189,8 @@ static APIS: &[Api16] = &[
     rust("CreateIC", 153, "plll", create_ic),
     win32("GetNearestColor", 154, "wl", G, "GetNearestColor", b'w'),
     rust("QueryAbort", 155, "ww", one),
-    // Metafiles in memory aren't kept: they fail.
-    rust("GetMetaFileBits", 159, "w", zero),
-    rust("SetMetaFileBits", 160, "w", zero),
+    rust("GetMetaFileBits", 159, "w", meta_file_bits),
+    rust("SetMetaFileBits", 160, "w", meta_file_bits),
     win32(
         "CreateDiscardableBitmap",
         156,
@@ -430,7 +430,72 @@ static APIS: &[Api16] = &[
     // Barkanoid asks for it by its number. On Windows 98 SE it draws
     // nothing and leaves 0 in AX (fixtures/probe-win16-fastwindowframe).
     rust("FastWindowFrame", 400, "wpwwl", zero),
+    rust("SetMetaFileBitsBetter", 196, "w", meta_file_bits),
 ];
+
+/// A Win16 metafile in memory uses the global block itself as its
+/// handle. SetMetaFileBits validates the header without copying the
+/// block or creating a separate GDI object.
+fn meta_file_block(cpu: &mut Cpu, handle: u16) -> Option<(global::Arena, [u8; metafile::HEADER])> {
+    let block = global::get(cpu, handle)?;
+    let mut header = [0; metafile::HEADER];
+    if block.base == 0
+        || block.size < metafile::HEADER as u32
+        || !cpu.bus.guest_probe(block.base, header.len(), false)
+    {
+        return None;
+    }
+    cpu.bus.guest_read_bytes(block.base, &mut header);
+    (!cpu.bus.guest_faulted() && metafile::is_metafile(&header)).then_some((block, header))
+}
+
+/// GetMetaFileBits and both SetMetaFileBits exports give back the
+/// original handle. The data and ownership stay with that block until
+/// DeleteMetaFile frees it (fixtures/probe-win16-metafile-bits).
+fn meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0] as u16;
+    let valid = meta_file_block(cpu, handle).is_some();
+    (!cpu.bus.guest_faulted()).then_some(if valid { u32::from(handle) } else { 0 })
+}
+
+fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((block, header)) = meta_file_block(cpu, args[1] as u16) else {
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        return metafile::play_meta_file(cpu, args);
+    };
+    // A type-2 header refers to a file on disk, not records in the block.
+    if u16::from_le_bytes([header[0], header[1]]) != 1 {
+        return Some(0);
+    }
+    let words = u32::from_le_bytes([header[6], header[7], header[8], header[9]]);
+    let size = words.saturating_mul(2).min(block.size) as usize;
+    if size < metafile::HEADER {
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(block.base, size, false) {
+        return None;
+    }
+    let mut data = vec![0; size];
+    cpu.bus.guest_read_bytes(block.base, &mut data);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    metafile::play_meta_file_data(cpu, args[0], &data)
+}
+
+fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0] as u16;
+    if meta_file_block(cpu, handle).is_some() {
+        Some(u32::from(global::free(cpu, handle)))
+    } else if cpu.bus.guest_faulted() {
+        None
+    } else {
+        metafile::delete_meta_file(cpu, args)
+    }
+}
+
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)

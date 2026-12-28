@@ -9,7 +9,7 @@ const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_INVALID_DATA: u32 = 13;
 
 /// A metafile header's size: 9 words.
-const HEADER: usize = 18;
+pub(crate) const HEADER: usize = 18;
 /// What GetObjectType says of a region.
 const OBJ_REGION: u32 = 8;
 
@@ -48,7 +48,7 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
 
 /// Whether `data` starts with a metafile header: in memory (1) or on
 /// disk (2), 9 words long.
-pub(super) fn is_metafile(data: &[u8]) -> bool {
+pub(crate) fn is_metafile(data: &[u8]) -> bool {
     data.len() >= HEADER
         && matches!(u16::from_le_bytes([data[0], data[1]]), 1 | 2)
         && u16::from_le_bytes([data[2], data[3]]) == 9
@@ -139,7 +139,13 @@ pub fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
-    let records = records(&data);
+    play_meta_file_data(cpu, hdc, &data)
+}
+
+/// Play the records of a memory metafile, including one in a Win16
+/// global block. The caller supplies the bytes of its metafile.
+pub(crate) fn play_meta_file_data(cpu: &mut Cpu, hdc: u32, data: &[u8]) -> Option<u32> {
+    let records = records(data);
     // Guest memory for the records' structures, points, text and DIBs.
     let need = records
         .iter()
