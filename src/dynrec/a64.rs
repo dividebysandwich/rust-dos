@@ -1494,6 +1494,9 @@ struct Gen<'a> {
 /// far behind each instruction the instruction count is (`BlockData::lag`).
 pub struct Code {
     pub bytes: Vec<u8>,
+    /// Where in the code a block goes on once its count fits before the
+    /// deadline (`Engine::run`).
+    pub fits: usize,
     /// Where in `bytes` the code starts that seldom runs: the ways out of
     /// the prologue, the links' stubs and the slow paths. It goes into the
     /// cold part of a piece of the code memory (`place`). The 8 bytes before
@@ -1749,7 +1752,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         rep_top: None,
         known: [None; 8],
     };
-    let sum = g.prologue(items);
+    let (fits, sum) = g.prologue(items);
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1922,7 +1925,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let sum = sum.map(|at| [at, lit]);
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), cold, stubs, sites, lag, sum }
+    Code { bytes: g.ops.finalize().expect("block"), fits, cold, stubs, sites, lag, sum }
 }
 
 impl Gen<'_> {
@@ -2948,17 +2951,12 @@ impl Gen<'_> {
         self.env.bits & super::ENV_CS_4G != 0
     }
 
-    /// Returns where the sum of the chunks' generations is in the code.
-    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) -> Option<usize> {
+    /// Returns `Code::fits`, and where the sum of the chunks' generations
+    /// is in the code.
+    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) -> (usize, Option<usize>) {
         let data = self.data;
         let n = data.count() as u32;
         let (deadline, revalidate, limit, body) = (self.deadline, self.revalidate, self.limit, self.body);
-        if let Some(word) = self.env.profile {
-            // The profiler's sampler sees the block from here on.
-            mov64(&mut self.ops, 0, word);
-            mov64(&mut self.ops, 1, &crate::profile::WORD as *const _ as u64);
-            dynasm!(self.ops ; .arch aarch64 ; str x0, [x1]);
-        }
         const _: () = assert!(layout::DEADLINE == layout::ICOUNT + 8 && layout::ICOUNT - HI <= 504);
         dynasm!(self.ops
             ; .arch aarch64
@@ -2967,6 +2965,14 @@ impl Gen<'_> {
             ; cmp x0, x1
             ; b.hi =>deadline
         );
+        let fits = self.ops.offset().0;
+        if let Some(word) = self.env.profile {
+            // The profiler's sampler sees the block from here on, one
+            // entered at `fits` too.
+            mov64(&mut self.ops, 0, word);
+            mov64(&mut self.ops, 1, &crate::profile::WORD as *const _ as u64);
+            dynasm!(self.ops ; .arch aarch64 ; str x0, [x1]);
+        }
         if !self.cs_4g() {
             self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_LIMIT));
             self.mov32(1, data.limit_need);
@@ -3025,7 +3031,7 @@ impl Gen<'_> {
         if items.iter().flatten().flatten().any(|u| matches!(u, Uop::Store { .. })) {
             dynasm!(self.ops ; .arch aarch64 ; movz w23, 0);
         }
-        sum
+        (fits, sum)
     }
 
     /// Run instruction `ix` through its handler.
@@ -6223,6 +6229,7 @@ mod tests {
                 0x3600_0020, // 10: tbz w0, 0, 11
                 0x17FF_FFFD, // 11: b 8
             ]),
+            fits: 4,
             cold: 32,
             stubs,
             sites: vec![(0, 16)],

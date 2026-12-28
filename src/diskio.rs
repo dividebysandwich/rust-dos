@@ -348,7 +348,7 @@ pub fn wait(cpu: &mut Cpu) {
         // Time passes to the deadline or the next timer event, counted
         // apart from the halts a program asks for (`Clock::disk_wait`).
         let clock = &mut cpu.bus.clock;
-        clock.deadline = clock.deadline.min(clock.icount_at(until));
+        clock.due_by(clock.icount_at(until));
         clock.disk_wait += clock.skip_to_deadline();
     } else {
         let vector = cpu.pop() as u8;

@@ -1706,6 +1706,9 @@ struct Gen<'a> {
 /// far behind each instruction the instruction count is (`BlockData::lag`).
 pub struct Code {
     pub bytes: Vec<u8>,
+    /// Where in the code a block goes on once its count fits before the
+    /// deadline (`Engine::run`).
+    pub fits: usize,
     pub stubs: [Option<usize>; LINKS],
     /// The links' jumps, which go to their stubs: the link, and the jump's
     /// offset in the code (see `patch_link`).
@@ -1813,7 +1816,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_doubles: 0,
         osfxsr_checked: false,
     };
-    g.prologue();
+    let fits = g.prologue();
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1969,7 +1972,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag, sum: None }
+    Code { bytes: g.ops.finalize().expect("block"), fits, stubs, sites, lag, sum: None }
 }
 
 impl Gen<'_> {
@@ -1979,14 +1982,24 @@ impl Gen<'_> {
         self.env.bits & super::ENV_CS_4G != 0
     }
 
-    fn prologue(&mut self) {
+    /// Returns `Code::fits`.
+    fn prologue(&mut self) -> usize {
         let data = self.data;
         let n = data.count() as i32;
         let (deadline, revalidate, body) = (self.deadline, self.revalidate, self.body);
         let data_ptr = self.data_ptr;
         let limit = self.limit;
+        dynasm!(self.ops
+            ; .arch x64
+            ; mov rax, QWORD [rbx + ICOUNT]
+            ; add rax, n
+            ; cmp rax, QWORD [rbx + DEADLINE]
+            ; ja =>deadline
+        );
+        let fits = self.ops.offset().0;
         if let Some(word) = self.env.profile {
-            // The profiler's sampler sees the block from here on.
+            // The profiler's sampler sees the block from here on, one
+            // entered at `fits` too.
             let at = &crate::profile::WORD as *const _ as i64;
             dynasm!(self.ops
                 ; .arch x64
@@ -1995,13 +2008,6 @@ impl Gen<'_> {
                 ; mov QWORD [rcx], rax
             );
         }
-        dynasm!(self.ops
-            ; .arch x64
-            ; mov rax, QWORD [rbx + ICOUNT]
-            ; add rax, n
-            ; cmp rax, QWORD [rbx + DEADLINE]
-            ; ja =>deadline
-        );
         if !self.cs_4g() {
             dynasm!(self.ops
                 ; .arch x64
@@ -2028,6 +2034,7 @@ impl Gen<'_> {
             ; jne =>revalidate
             ; =>body
         );
+        fits
     }
 
     /// Where the instruction being translated stops the block, with the

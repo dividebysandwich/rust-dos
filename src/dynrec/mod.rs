@@ -422,6 +422,20 @@ impl DynState {
     /// `single`, blocks hold one instruction (`Cpu::step`).
     #[cfg(dynrec)]
     pub(crate) fn run(&mut self, cpu: &mut Cpu, at: &At, single: bool) -> Run {
+        self.run_to(cpu, at, single, None)
+    }
+
+    /// `run`, coming back after each block, for a program on its way to a
+    /// loop's head that the idle skip waits for (`Observe::head_ahead`):
+    /// `head` is the head's EIP, where it is in this segment. A block that
+    /// has the head's instruction in it is left to the interpreter.
+    #[cfg(dynrec)]
+    pub(crate) fn run_ahead(&mut self, cpu: &mut Cpu, at: &At, head: Option<u32>) -> Run {
+        self.run_to(cpu, at, false, Some(head))
+    }
+
+    #[cfg(dynrec)]
+    fn run_to(&mut self, cpu: &mut Cpu, at: &At, single: bool, ahead: Option<Option<u32>>) -> Run {
         if self.engine.is_none() {
             if self.unavailable {
                 return Run::Interpret;
@@ -444,13 +458,19 @@ impl DynState {
         // The translated code counts its instructions as it returns, as
         // the interpreter counts each.
         let before = cpu.executed;
-        let run = engine.run(cpu, at, single, &mut self.stats);
+        let run = engine.run(cpu, at, single, ahead, &mut self.stats);
+        cpu.bus.clock.release_stop();
         self.stats.executed += cpu.executed.wrapping_sub(before);
         run
     }
 
     #[cfg(not(dynrec))]
     pub(crate) fn run(&mut self, _cpu: &mut Cpu, _at: &At, _single: bool) -> Run {
+        Run::Interpret
+    }
+
+    #[cfg(not(dynrec))]
+    pub(crate) fn run_ahead(&mut self, _cpu: &mut Cpu, _at: &At, _head: Option<u32>) -> Run {
         Run::Interpret
     }
 }
@@ -523,6 +543,8 @@ mod engine {
     struct Block {
         key: Key,
         code: *const u8,
+        /// `Code::fits`.
+        fits: usize,
         /// Bytes of the code.
         len: usize,
         /// Its cold part (see `codemem`), and that part's bytes.
@@ -998,6 +1020,7 @@ mod engine {
             let block = Block {
                 key,
                 code: base,
+                fits: code.fits,
                 len: hot_len,
                 cold,
                 cold_len,
@@ -1218,7 +1241,14 @@ mod engine {
             stats.live_blocks -= 1;
         }
 
-        pub fn run(&mut self, cpu: &mut Cpu, at: &At, single: bool, stats: &mut DynStats) -> Run {
+        pub fn run(
+            &mut self,
+            cpu: &mut Cpu,
+            at: &At,
+            single: bool,
+            ahead: Option<Option<u32>>,
+            stats: &mut DynStats,
+        ) -> Run {
             if cpu.model != self.model || cpu.bus.ram().len() as u32 != self.ram_len {
                 // The handlers were chosen for the other model, or the code
                 // for another size of RAM.
@@ -1235,6 +1265,22 @@ mod engine {
                 && (p.eip, p.mode, p.flushes) == (at.eip, mode, stats.flushes)
             {
                 self.link_guarded(p, index, cpu, at);
+            }
+            if let Some(head) = ahead {
+                let block = self.blocks[index as usize].as_ref().unwrap();
+                // SAFETY: owned by the block, which is live.
+                let data = unsafe { block.data.as_ref() };
+                if head.is_some_and(|head| head.wrapping_sub(data.eip) < data.len) {
+                    return Run::Interpret;
+                }
+                // The head may be in any block after this one: this one is
+                // entered past its check against the deadline, and none
+                // after it runs. (With the deadline too near for it, it
+                // stops itself.)
+                if cpu.bus.clock.icount + data.count() as u64 <= cpu.bus.clock.deadline {
+                    cpu.bus.clock.stop_here();
+                    code = code.wrapping_add(block.fits);
+                }
             }
 
             // A block that stops before its first instruction (the timer
@@ -1370,7 +1416,7 @@ mod engine {
                     EXIT_DEADLINE | EXIT_LIMIT => {
                         // (Its links don't set EIP on ARM64.)
                         cpu.set_eip(data.eip);
-                        if kind == EXIT_DEADLINE {
+                        if kind == EXIT_DEADLINE && !cpu.bus.clock.stops() {
                             stats.deadline += 1;
                             self.stepping_to = Some(cpu.bus.clock.deadline);
                         }

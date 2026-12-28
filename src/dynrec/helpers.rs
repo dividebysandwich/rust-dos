@@ -1489,12 +1489,14 @@ jit_fn! {
 /// execution loop checks before the next instruction: an interrupt to
 /// deliver, the next timer event (the block checked it would end before the
 /// old one, but a port access or a string's elements take time: the `left`
-/// instructions of the block from this one on must still fit), the A20 gate (the code window), a reset, or a CPU no longer
-/// running. `time` is the timer deadline and A20 mask before it.
+/// instructions of the block from this one on must still fit), the A20 gate
+/// (the code window), a reset, or a CPU no longer running. `time` is the
+/// timer deadline and A20 mask before it. (A block goes on past a stop of
+/// `Clock::stop_here`, which is for the blocks after it.)
 fn loop_would_act(cpu: &Cpu, time: (u64, u32), left: u64) -> bool {
     (cpu.bus.irq_ready && cpu.get_cpu_flag(crate::cpu::CpuFlags::IF))
         || (cpu.bus.clock.deadline, cpu.bus.a20_mask()) != time
-        || cpu.bus.clock.icount + left > cpu.bus.clock.deadline
+        || cpu.bus.clock.icount + left > cpu.bus.clock.due()
         || cpu.bus.reset_requested
         || cpu.state != crate::cpu::CpuState::Running
 }
@@ -1548,7 +1550,7 @@ jit_fn! {
         }
         // The count is `lag` behind while the instruction runs.
         let left = (data.count() - ix) as u64 + data.lag.get(ix).copied().unwrap_or(0) as u64;
-        if cpu.bus.clock.icount + left > cpu.bus.clock.deadline { EXIT_AFTER } else { 0 }
+        if cpu.bus.clock.icount + left > cpu.bus.clock.due() { EXIT_AFTER } else { 0 }
     }
 }
 
@@ -1944,7 +1946,7 @@ fn dev_write_any(cpu: &mut Cpu, ctx: &mut JitCtx, phys: u32, value: u32, size: u
 #[inline]
 fn charged_near_deadline(cpu: &Cpu, stalled: u64) -> bool {
     let clock = &cpu.bus.clock;
-    clock.stalled != stalled && clock.icount + NEAR_DEADLINE > clock.deadline
+    clock.stalled != stalled && clock.icount + NEAR_DEADLINE > clock.due()
 }
 
 jit_fn! {
