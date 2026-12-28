@@ -2242,13 +2242,16 @@ order.
   the frame, so that its sound goes on. It goes no lower than 20000, or
   the number after `auto` if that is higher.
 
-  A range (`auto 10000-60000`) needs no search. The game runs at the
-  higher speed. If the host falls behind there for half a second or more,
-  it goes down, and up again in steps once the host has kept up for two
-  seconds or more. The speed stays in the range also where plain `auto`
-  would use less, as in a menu, and where it would use more: `auto_fps`,
-  `auto_busy_os` and the `cpu` model's limits don't change it. The
-  recompiler's limit for real-mode programs does: they get no more than
+  A range (`auto 10000-60000`) needs no search. The game runs at the higher
+  speed. If the host falls behind there for half a second or more, it goes
+  down, and up again in steps once the host has kept up for two seconds or
+  more. It also goes down a little where the game runs about 1 % slow for
+  ten seconds or so, and then tries more after 30. In the first 30 seconds
+  of play, it goes down as soon as the host is 50 ms behind, in one step to
+  what the host seems to hold. The speed stays in the range also where plain
+  `auto` would use less, as in a menu, and where it would use more:
+  `auto_fps`, `auto_busy_os` and the `cpu` model's limits don't change it.
+  The recompiler's limit for real-mode programs does: they get no more than
   200000, or the lower speed if that is higher (see `max` above for the
   reason). Only a protected-mode program that reads 256 KB a second or more
   from its drives and draws no frames gets all the host has, until the
@@ -2264,7 +2267,21 @@ order.
   version of Rust-DOS, `renderer`, graphics card, `cpu`, `core` or range.
   It isn't a setting: a configuration with
   [known-good settings](#known-good-settings) records and compares the
-  range alone. The RetroArch core and the browser version remember nothing.
+  range alone. The RetroArch core keeps its own speeds, in
+  `saves/rust-dos/`. The browser version remembers nothing.
+
+  In RetroArch, type the range in the settings window (L3+R3 or Ctrl+F12)
+  while the game plays, and save it with F2: the core option for the CPU
+  speed has only fixed values. A range in the game's profile goes before
+  that option. Content without a profile, such as a program or a disk
+  image, has it saved in the core's `rust-dos.conf`, for all content. There
+  it counts only with the core option at its default, and the speed held
+  isn't remembered.
+
+  In a range, the core knows that it is late from the time between
+  RetroArch's frames, while the sound is on. With the sound off, it goes by
+  its estimate of the computer alone, as plain `auto` always does there, and
+  doesn't tell you if that is too slow for the range.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such

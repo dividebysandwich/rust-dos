@@ -4,7 +4,7 @@
 
 #![allow(non_camel_case_types, dead_code)]
 
-use std::ffi::{c_char, c_void};
+use std::ffi::{c_char, c_uint, c_void};
 
 pub const RETRO_API_VERSION: u32 = 1;
 
@@ -52,6 +52,7 @@ pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: u32 = 55;
 pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: u32 = 67;
 pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK: u32 = 69;
 pub const RETRO_ENVIRONMENT_SET_VARIABLE: u32 = 70;
+pub const RETRO_ENVIRONMENT_GET_THROTTLE_STATE: u32 = 71 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 pub const RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT: u32 = 72 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 
 // What a state is for (GET_SAVESTATE_CONTEXT).
@@ -59,6 +60,18 @@ pub const RETRO_SAVESTATE_CONTEXT_NORMAL: i32 = 0;
 pub const RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE: i32 = 1;
 pub const RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY: i32 = 2;
 pub const RETRO_SAVESTATE_CONTEXT_ROLLBACK_NETPLAY: i32 = 3;
+
+pub const RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: u32 = 62;
+
+/// Whether the frontend's sound buffer is in use, how full it is in
+/// percent, and whether it is about to run dry. Called before each frame.
+pub type retro_audio_buffer_status_callback_t =
+    unsafe extern "C" fn(active: bool, occupancy: std::ffi::c_uint, underrun_likely: bool);
+
+#[repr(C)]
+pub struct retro_audio_buffer_status_callback {
+    pub callback: Option<retro_audio_buffer_status_callback_t>,
+}
 
 pub const RETRO_PIXEL_FORMAT_XRGB8888: u32 = 1;
 
@@ -457,3 +470,18 @@ pub struct retro_vfs_interface_info {
     pub required_interface_version: u32,
     pub iface: *mut retro_vfs_interface,
 }
+
+/// How the frontend paces the frames (`RETRO_ENVIRONMENT_GET_THROTTLE_STATE`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct retro_throttle_state {
+    pub mode: c_uint,
+    pub rate: f32,
+}
+
+pub const RETRO_THROTTLE_FRAME_STEPPING: c_uint = 1;
+pub const RETRO_THROTTLE_FAST_FORWARD: c_uint = 2;
+pub const RETRO_THROTTLE_SLOW_MOTION: c_uint = 3;
+pub const RETRO_THROTTLE_REWINDING: c_uint = 4;
+pub const RETRO_THROTTLE_VSYNC: c_uint = 5;
+pub const RETRO_THROTTLE_UNBLOCKED: c_uint = 6;

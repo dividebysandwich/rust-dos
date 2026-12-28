@@ -5,7 +5,7 @@
 use std::collections::{HashMap, VecDeque};
 use rust_dos::hostfs as fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rust_dos::audio;
 use rust_dos::auto_pad::AutoPad;
@@ -16,6 +16,7 @@ use rust_dos::cpu::Cpu;
 use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
 use rust_dos::exec::{self, NoHook};
 use rust_dos::frontend_dirs;
+use rust_dos::frontendlag::FrontendLag;
 use rust_dos::hardware::{self, Hardware};
 use rust_dos::joystick::{PadMode, PadState};
 use rust_dos::keyboard;
@@ -24,8 +25,9 @@ use rust_dos::mount::MountSpec;
 use rust_dos::mouse::{BUTTON_LEFT, BUTTON_RIGHT};
 use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::{Card, no_opengl, wants_opengl};
+use rust_dos::speedrange::{Front, GameSpeed};
 use rust_dos::stats::{FrameTimes, Stats};
-use rust_dos::timer::{PIT_HZ, Pacer};
+use rust_dos::timer::{CpuSpeed, PIT_HZ, Pacer};
 use rust_dos::touch::{Direct, Hold};
 use rust_dos::video::compose::Composition;
 use rust_dos::video::{self, Frame};
@@ -184,9 +186,17 @@ pub struct Core {
     pub state_size: usize,
     stats: Stats,
     last_frame: Option<(Instant, FrameTimes)>,
+    /// How late the frontend's sound buffer says the machine is, and the
+    /// speed held in the game, kept for its next start.
+    lag: FrontendLag,
+    speed: GameSpeed,
+    /// A state was loaded since the last frame (`rebase`), and the frontend
+    /// ran the last frame ahead of its time.
+    jumped: bool,
+    raced: bool,
     /// The time the frame spent in the frontend, handing over its sound
     /// and picture: with audio sync or vsync, it waits there.
-    frontend: std::time::Duration,
+    frontend: Duration,
     /// The video card's picture, rendered where it changed, and with the
     /// cursors and the settings window on top, as handed over.
     picture: Frame,
@@ -411,6 +421,7 @@ impl Core {
         let saved_drives = host::mounted_drives(&cpu);
         options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
+        let speed = GameSpeed::new(Front::Libretro, Some(&dirs.data));
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
             m: Machine {
@@ -448,7 +459,11 @@ impl Core {
             state_size: 0,
             stats: Stats::new(),
             last_frame: None,
-            frontend: std::time::Duration::ZERO,
+            lag: FrontendLag::default(),
+            speed,
+            jumped: false,
+            raced: false,
+            frontend: Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
             composition: Composition::default(),
@@ -575,6 +590,15 @@ impl Core {
     /// its game just got.
     pub fn run_frame(&mut self, cb: &Callbacks) -> bool {
         let frame_start = Instant::now();
+        // Only a range goes by how late the machine is (`set_frontend_lag`).
+        // Working that out costs a slow device time in each frame.
+        if matches!(self.m.settings.cycles, CpuSpeed::Range(_)) {
+            self.tell_lateness(cb, frame_start);
+        } else if crate::watches_sound_buffer() {
+            crate::watch_sound_buffer(cb, false);
+            self.lag = FrontendLag::default();
+            self.m.pacer.set_frontend_lag(None, Duration::ZERO, Duration::ZERO);
+        }
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
         }
@@ -683,6 +707,11 @@ impl Core {
             m.notices.push(hint.replace('\n', ". "));
         }
         m.cpu.bus.disk.close_idle_files();
+        let plays = m.game.as_ref().map(|game| game.id.as_str());
+        let now = Instant::now();
+        let bus = &mut m.cpu.bus;
+        let told = self.speed.frame(plays, &m.settings, &m.hardware, &mut m.pacer, bus, now);
+        m.notices.extend(told.map(|text| text.replace('\n', " ")));
         for notice in m.notices.drain(..) {
             cb.message(&notice);
         }
@@ -692,7 +721,13 @@ impl Core {
         let busy = frame_start.elapsed().saturating_sub(self.frontend);
         let overhead = busy.saturating_sub(exec_time);
         if let Some(cycles) = m.pacer.end_cpu_frame(&mut m.cpu, executed, exec_time, overhead) {
+            let before = m.cpu.bus.clock.cycles_per_ms();
             m.cpu.bus.set_cycles_per_ms(cycles);
+            // What the frontend still had to catch up says nothing of the
+            // new speed. A load's follows the host by small steps.
+            if cycles.abs_diff(before) > before / 20 {
+                self.lag.forget();
+            }
         }
         let render = render.saturating_sub(self.frontend - audio_wait);
         let code = m.cpu.dynrec.counts();
@@ -708,6 +743,43 @@ impl Core {
         };
         self.last_frame = Some((frame_start, times));
         false
+    }
+
+    /// Before a frame that starts at `frame_start`: how late the frames
+    /// before it left the machine.
+    fn tell_lateness(&mut self, cb: &Callbacks, frame_start: Instant) {
+        if !crate::watches_sound_buffer() {
+            crate::watch_sound_buffer(cb, true);
+        }
+        // A machine that waits, or runs through a game's own keys, isn't
+        // late, whatever the buffer says. Nor is one that a state was
+        // loaded into: with run-ahead, that is before each frame, and only
+        // the estimate holds the speed.
+        let jumped = std::mem::take(&mut self.jumped);
+        let waits = self.ui.pauses_machine() || self.autoinput.is_some();
+        let pace = crate::pace(cb);
+        let runs = !jumped && !waits && !pace.holds;
+        // The display is the same after a fast forward or slow motion.
+        if !pace.holds && !pace.races {
+            self.lag.shown_at(pace.display);
+        }
+        let fill = crate::sound_fill().filter(|_| runs);
+        // Nor does it run any slower while it waits for the host's disk.
+        let blocked = self.m.pacer.take_blocked();
+        let late = self.last_frame.and_then(|(start, times)| {
+            let since = (frame_start - start).saturating_sub(blocked);
+            self.lag.frame(since, times.wall.saturating_sub(blocked), fill)
+        });
+        if std::mem::replace(&mut self.raced, pace.races) {
+            self.lag.raced();
+        }
+        self.m.pacer.set_frontend_lag(late, self.lag.owes(), self.lag.lost());
+    }
+
+    /// The content is closed or starts again: keep the speed held in its
+    /// game.
+    pub fn keep_speed(&mut self) {
+        self.speed.end(&self.m.pacer, &mut self.m.cpu.bus);
     }
 
     /// Press the game's next key, once its program has started: whether
@@ -1105,6 +1177,7 @@ impl Core {
     pub fn rebase(&mut self) {
         self.target_ticks = self.m.cpu.bus.clock.now_ticks();
         self.tick_rem = 0;
+        self.jumped = true;
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
