@@ -504,7 +504,7 @@ fn load_file(
     {
         return Err(LoadError::new(
             ERROR_NOT_ENOUGH_MEMORY,
-            format!("{} has no room for its stack.", file_name),
+            format!("{} has no memory for its stack in a segment.", file_name),
         ));
     }
     let self_loading = parsed.flags & ne::SELFLOAD != 0;

@@ -1600,6 +1600,51 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     assert_eq!(exit, 0, "{log}");
 }
 
+/// A program whose data and stack don't fit into a segment, the stack
+/// being at least 5 KB: WinExec gives 8, out of memory, as on Windows 98
+/// SE (fixtures/probe-win16-self-loading, SELFN3), though the header's
+/// stack would fit. With EA00h bytes of data it starts.
+#[test]
+fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
+    for (alloc, starts) in [(0xEF10u32, false), (0xEA00, true)] {
+        let mut b = ne::Builder::new("BIG", ne::PROTMODE | ne::MULTIPLEDATA);
+        let code = b.segment(ne::SegmentSpec {
+            data: vec![0xB8, 0x00, 0x4C, 0xCD, 0x21], // mov ax, 4C00h; int 21h
+            flags: CODE,
+            alloc: 0,
+            relocations: Vec::new(),
+        });
+        let data = b.segment(ne::SegmentSpec {
+            data: vec![0],
+            flags: ne::SEG_DATA,
+            alloc,
+            relocations: Vec::new(),
+        });
+        b.auto_data(data, 0x100, 0x800);
+        b.entry_point(code, 0);
+        b.initial_stack(data, 0);
+        let big = b.build();
+
+        let mut code = Code::new();
+        let name = code.here() + 2;
+        code.push_far(0).push(1);
+        code.call("KERNEL", 166); // WinExec
+        code.emit(&[
+            0x3D, 0x20, 0x00, // cmp ax, 32
+            0x72, 0x02, // jb +2
+            0xB0, 0x20, // mov al, 32
+        ]);
+        code.exit_al();
+        let at = code.here();
+        code.patch(name, at);
+        code.emit(b"BIG.EXE\0");
+        let (exit, log) = win16::run_with("no_room_for_stack", program(&code, CODE), |_, dir| {
+            std::fs::write(dir.join("BIG.EXE"), &big).unwrap();
+        });
+        assert_eq!(exit, if starts { 32 } else { 8 }, "{alloc:04X}\n{log}");
+    }
+}
+
 /// call far [es:24h] with ES from SI: FarSetOwner from a loader's table.
 const CALL_SET_OWNER: &[u8] = &[0x8E, 0xC6, 0x26, 0xFF, 0x1E, 0x24, 0x00];
 
