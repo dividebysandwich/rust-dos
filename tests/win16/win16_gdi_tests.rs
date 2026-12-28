@@ -1161,21 +1161,46 @@ fn check_shared_packed_driver(second_ordinal: u16) {
 
 #[test]
 fn dib_does_not_create_a_context_when_the_driver_rejects_initialization() {
+    check_rejected_packed_driver(false);
+}
+
+#[test]
+fn a_rejected_dib_import_leaves_no_driver_context_or_wep() {
+    check_rejected_packed_driver(true);
+}
+
+fn check_rejected_packed_driver(reject_import: bool) {
     let mut code = packed_dib_buffer();
     let driver_name = push_packed_dib_driver(&mut code);
     expect_ax(&mut code, 0, 2);
     let module_name = code.here() + 2;
     code.push_far(0).call("KERNEL", 47); // GetModuleHandle
     expect_ax(&mut code, 0, 3);
+    let import_name = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 4);
     code.emit(&[0xB0, 1]).exit_al();
     code.patch(driver_name, code.here());
     code.emit(b"DIB\0");
     code.patch(module_name, code.here());
     code.emit(b"DIB.DRV\0");
+    code.patch(import_name, code.here());
+    code.emit(b"BAD.DLL\0");
 
-    let (exit, log) = run_with("packed_rejected_driver", program(&code, CODE), |_, base| {
+    let name = format!("packed_rejected_driver_{reject_import}");
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
         let mut driver = Code::new();
-        driver.emit(&[0x33, 0xC0, 0xCB]); // LibMain returns FALSE
+        if reject_import {
+            driver.call("BAD", 1).emit(&[0xB8, 1, 0, 0xCB]);
+            let mut import = Code::new();
+            import.emit(&[0x33, 0xC0, 0xCB]); // LibMain returns FALSE
+            let wep = import.here();
+            import.emit(&[0xB8, 1, 0, 0xCA, 2, 0]);
+            let image = win16::library("BAD", &import, &[("ENTRY", 0), ("WEP", wep)]);
+            std::fs::write(base.join("BAD.DLL"), image).unwrap();
+        } else {
+            driver.emit(&[0x33, 0xC0, 0xCB]); // LibMain returns FALSE
+        }
         let wep = driver.here();
         driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]); // WEP returns TRUE and pops its argument
         let exports = [
@@ -1189,8 +1214,21 @@ fn dib_does_not_create_a_context_when_the_driver_rejects_initialization() {
         std::fs::write(base.join("DIB.DRV"), image).unwrap();
     });
     assert_eq!(exit, 1, "{log}");
-    assert!(log.contains("Calling DIB's entry point"), "{log}");
-    assert_eq!(log.matches("Calling a WEP").count(), 1, "{log}");
+    assert_eq!(
+        log.contains("Calling DIB's entry point"),
+        !reject_import,
+        "{log}"
+    );
+    assert_eq!(
+        log.contains("Calling BAD's entry point"),
+        reject_import,
+        "{log}"
+    );
+    assert_eq!(
+        log.matches("Calling a WEP").count(),
+        usize::from(!reject_import),
+        "{log}"
+    );
 }
 
 /// USER's GetTickCount and RealizePalette; GDI's CreateCompatibleBitmap,

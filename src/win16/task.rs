@@ -1417,7 +1417,7 @@ pub fn then_dll_entry(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context
     if packed_driver && value as u16 == 0 {
         return thunk::THENS[then as usize](cpu, 0, &rest, ctx);
     }
-    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module) else {
+    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module, packed_driver) else {
         return thunk::THENS[then as usize](cpu, u32::from(packed_driver), &rest, ctx);
     };
     cpu.bus.log_string(&format!(
@@ -1440,17 +1440,25 @@ pub fn then_dll_entry(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context
 /// The DllEntryPoint of the library `module`, if it is one made for
 /// Windows 4.0 that exports one: its 16:16 address, the library's
 /// instance, its data segment's selector and its local heap's size.
-fn dll_entry_point(cpu: &Cpu, module: u16) -> Option<(u32, u16, u16, u16)> {
+fn dll_entry_point(cpu: &Cpu, module: u16, packed_driver: bool) -> Option<(u32, u16, u16, u16)> {
     let m = &cpu.bus.win32.win16.modules[super::module_index(cpu, module)?];
     if m.builtin.is_some() || m.flags & ne::LIBMODULE == 0 || m.expected_version < 0x0400 {
         return None;
     }
-    let ordinal = module::ordinal_of(cpu, m.handle, "DllEntryPoint")?;
+    let parsed = module::parsed_of(cpu, m)?;
+    let ordinal = if packed_driver {
+        // The packed driver load looks up the callback in resident names.
+        parsed.resident_names.iter().find_map(|(name, ordinal)| {
+            name.eq_ignore_ascii_case("DllEntryPoint").then_some(*ordinal)
+        })?
+    } else {
+        module::ordinal_of(cpu, m.handle, "DllEntryPoint")?
+    };
     let target = module::entry_point(cpu, m.handle, ordinal);
     if target == 0 {
         return None;
     }
-    let heap = module::parsed_of(cpu, m)?.heap;
+    let heap = parsed.heap;
     let instance = if m.dgroup != 0 { m.dgroup } else { m.handle };
     Some((target, instance, global::handle_to_sel(m.dgroup), heap))
 }

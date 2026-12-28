@@ -1,0 +1,5 @@
+option quiet
+system windows dll
+name DIB.DRV
+file reject.obj
+export WEP=wep,Enable=unused,Disable=unused,BitBlt=unused,Pixel=unused
