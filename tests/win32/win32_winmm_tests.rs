@@ -2923,12 +2923,10 @@ pub(super) fn clip() -> Vec<u8> {
     let frames: Vec<FrameBuffer> = (0..12)
         .map(|n| frame(if n < 6 { (81, 90, 240) } else { (41, 240, 110) }))
         .collect();
-    let seq = Mpeg1SequenceParams {
-        horizontal_size: 32,
-        vertical_size: 32,
-        picture_rate_code: 3,
-        ..Default::default()
-    };
+    let seq = Mpeg1SequenceParams::default()
+        .with_horizontal_size(32)
+        .with_vertical_size(32)
+        .with_picture_rate_code(3);
     encode_mpeg1_display_order_sequence(&frames, 2, 2, &seq, 4, 1, 1).unwrap()
 }
 

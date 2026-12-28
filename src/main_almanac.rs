@@ -1,8 +1,8 @@
-//! The almanac as a game starts (`almanac`, almanac_note.rs): a program
-//! from the prompt waits (almanac.rs's `ask_first`), and so does a game
-//! launched from its profile, while its file is looked up on a thread of
-//! its own. If the almanac has settings that differ from the ones in use,
-//! the window asks whether to play with them.
+//! The almanac as a game starts (`almanac_auto_lookup`, almanac_note.rs): a
+//! program from the prompt waits (almanac.rs's `ask_first`), and so does a
+//! game launched from its profile, while its file is looked up on a thread
+//! of its own. If the almanac has settings that differ from the ones in
+//! use, the window asks whether to play with them.
 //!
 //! A game's profile gets the settings it is to play with. A program from the
 //! prompt plays with them for its run, and the settings before it come back
@@ -132,8 +132,9 @@ fn inputs(host: &MainHost) -> Inputs {
     }
 }
 
-/// Whether the start of `launch` is to ask the almanac: with `almanac=ask`,
-/// unless `lookup::profile_waits` says that it needs none.
+/// Whether the start of `launch` is to ask the almanac: with
+/// `almanac_auto_lookup=ask`, unless `lookup::profile_waits` says that it
+/// needs none.
 pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     if host.settings.almanac != Setting::Ask || !asks_here(host) || !host.may_look_up() {
         return None;

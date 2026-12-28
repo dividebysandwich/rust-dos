@@ -102,7 +102,7 @@ fn sent_after(
 }
 
 /// The player agreed to both, in their own file.
-const AGREED: &str = "version_check=true\nalmanac=ask";
+const AGREED: &str = "version_check=true\nalmanac_auto_lookup=ask";
 
 /// What the player switched on goes out: without this, the tests below
 /// would pass with no request ever. A game's profile can turn the check
@@ -129,9 +129,9 @@ fn what_nobody_agreed_to_is_not_sent() {
 #[test]
 fn a_shipped_copy_sends_nothing() {
     for (name, conf) in [
-        ("both", "version_check=never\nalmanac=never"),
+        ("both", "version_check=never\nalmanac_auto_lookup=never"),
         ("version", "version_check=never"),
-        ("almanac", "almanac=never"),
+        ("almanac", "almanac_auto_lookup=never"),
     ] {
         assert_eq!(sent(name, AGREED, conf, None), (false, false), "{name}");
         // Whatever a player's own profile of the game says.
@@ -145,7 +145,7 @@ fn a_shipped_copy_sends_nothing() {
 /// again once its settings aren't those any more.
 #[test]
 fn a_validated_game_is_looked_up_only_after_a_change() {
-    let conf = "version_check=false\nalmanac=ask";
+    let conf = "version_check=false\nalmanac_auto_lookup=ask";
     let validate = |profile: &Path| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rust-dos"));
         let out = command.arg("known-good").arg(profile).output().unwrap();

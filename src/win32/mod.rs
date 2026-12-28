@@ -145,6 +145,8 @@ pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
 #[doc(hidden)]
 pub use heap::churn_bench_run as heap_churn_bench_run;
 #[doc(hidden)]
+pub use gdi32::draw::{FilmBlitBench, film_blit_bench, film_blit_bench_run};
+#[doc(hidden)]
 pub use gdi32::draw::{SpriteBlitBench, sprite_blit_bench, sprite_blit_bench_run};
 #[doc(hidden)]
 pub use msvcrt::cxx::{CastBench, cast_bench, cast_bench_run};

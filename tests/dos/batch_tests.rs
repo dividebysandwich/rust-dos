@@ -1471,8 +1471,8 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     assert_eq!(cpu.errorlevel, 5);
 }
 
-/// With `almanac`, `win game` at the prompt asks the almanac about
-/// the game before it starts, as `game` does.
+/// With `almanac_auto_lookup`, `win game` at the prompt asks the almanac
+/// about the game before it starts, as `game` does.
 #[test]
 fn win_asks_the_almanac_about_the_program_first() {
     let dir = scratch("win_almanac", &[("GAME.EXE", &exits_with(4))]);

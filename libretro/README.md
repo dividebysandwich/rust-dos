@@ -231,10 +231,10 @@ settings, the gamepad mapping and, on a device with a touchscreen, the touch
 settings that players reported for it. It asks once whether it may: the
 first game that would be looked up waits with a window, which has what is
 sent. Nothing is sent before you go on from it. Your answer goes into
-`rust-dos.conf` as `almanac`, or without that file into the file `asked` in
-the core's folder in the save directory. The core option *Almanac lookups*
-changes it, and goes before the file. With Esc (B on the gamepad) you are
-asked again after the frontend was restarted.
+`rust-dos.conf` as `almanac_auto_lookup`, or without that file into the file
+`asked` in the core's folder in the save directory. The core option
+*Automatic almanac lookup* changes it, and goes before the file. With Esc (B
+on the gamepad) you are asked again after the frontend was restarted.
 
 When the almanac has something for a game, a window shows what would
 change:
@@ -246,8 +246,9 @@ change:
   Your own gamepad mapping and touch settings always go before the
   almanac's.
 * **Not now** asks again after the frontend was restarted.
-* **Never for this game** is kept for this game, and **Turn off Almanac
-  lookups** for all of them, in the core option too if you had set it.
+* **Never for this game** is kept for this game, and **Turn off automatic
+  almanac lookup** for all of them, in the core option too if you had set
+  it.
 
 The game waits at most three seconds for the almanac, and any key, button,
 click or touch ends the wait. Without a connection it starts with your
@@ -259,7 +260,8 @@ Not looked up are:
   settings](../CONFIGURATION.md#known-good-settings) that still match;
 * a copy [sold with
   Rust-DOS](../CONFIGURATION.md#shipping-rust-dos-with-a-game), whose
-  configuration says `version_check=never` or `almanac=never`;
+  configuration says `version_check=never` or
+  `almanac_auto_lookup=never`;
 * disk images and batch files (`.bat`);
 * a game whose commands don't name its program, at its first start only:
   the core notes in the profile which program ran.

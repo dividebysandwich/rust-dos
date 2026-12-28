@@ -380,4 +380,5 @@ reported? The window shows what would be sent. If you say yes, a game waits
 at most three seconds for the answer, and any button ends the wait. When the
 Almanac has something for the game, a second window shows it, and *Apply*
 keeps it for this game. Without a connection the game starts with your
-settings. The core option *Almanac lookups* changes your answer later.
+settings. The core option *Automatic almanac lookup* changes your answer
+later.

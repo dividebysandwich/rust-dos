@@ -43,7 +43,8 @@ const REMEMBERED: &str = "almanac-answers";
 /// The most programs it keeps.
 const MOST: usize = 1000;
 
-/// The configuration file's `almanac`: whether a start looks a game up.
+/// The configuration file's `almanac_auto_lookup`: whether a start looks a
+/// game up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
     /// Look it up, and ask before its settings are used.
@@ -65,7 +66,7 @@ impl Setting {
     };
 
     /// Its values, or a switch's words, as `version_check` takes them:
-    /// somebody who writes `almanac=false` wants nothing sent.
+    /// somebody who writes `almanac_auto_lookup=false` wants nothing sent.
     pub fn parse(value: &str) -> Option<Setting> {
         let value = value.trim();
         Some(match value.to_ascii_lowercase().as_str() {
@@ -1017,29 +1018,88 @@ mod tests {
         assert_eq!(is(&old("false")), Setting::DEFAULT);
         assert_eq!(is(&old("true")), Setting::Apply);
         for word in ["off", "false", "no", "0"] {
-            let text = format!("[emulator]\nalmanac={word}\n");
+            let text = format!("[emulator]\nalmanac_auto_lookup={word}\n");
             assert_eq!(is(&text), Setting::Off, "{word}");
         }
         assert_eq!(
-            is("[emulator]\nalmanac=off\nalmanac_auto=true\n"),
+            is("[emulator]\nalmanac_auto_lookup=off\nalmanac_auto=true\n"),
             Setting::Off
         );
-        for (value, line) in [("true", "almanac=apply"), ("false", "")] {
+        for (value, line) in [("true", "almanac_auto_lookup=apply"), ("false", "")] {
             let text = old(value);
             let now = settings(&text);
             let saved = config::update_text(&text, &now, &now, &[], None);
-            assert!(!saved.contains("almanac_auto"), "{saved}");
+            assert!(!saved.contains("almanac_auto="), "{saved}");
             assert!(saved.contains(line), "{saved}");
             assert_eq!(settings(&saved).almanac, now.almanac);
         }
+    }
+
+    /// Development builds of 1.11.1 wrote the setting as `almanac`: it is
+    /// read as the same one. Beside the current name it doesn't count, and
+    /// a save leaves only the current one. Saving another setting doesn't
+    /// change what it is: an `off` that became `ask` would send lookups
+    /// without a question.
+    #[test]
+    fn a_development_builds_name_is_the_same_setting() {
+        assert_eq!(settings("[emulator]\nalmanac=off\n").almanac, Setting::Off);
+        let dir = crate::test_dir::path("almanac-development-name");
+        // Rust-DOS doesn't rewrite a file in a `fixtures` folder as it
+        // loads it, and a save writes it.
+        let fixtures = dir.join("fixtures");
+        std::fs::create_dir_all(&fixtures).unwrap();
+        for path in [dir.join("rust-dos.conf"), fixtures.join("rust-dos.conf")] {
+            for (text, value) in [
+                ("almanac=off\n", "off"),
+                ("almanac=off\nalmanac_auto=true\n", "off"),
+                ("almanac=ask\nalmanac_auto_lookup=off\n", "off"),
+                ("almanac_auto_lookup=off\nalmanac=ask\n", "off"),
+                ("almanac_auto_lookup=ask\nalmanac=off\n", "ask"),
+            ] {
+                let load = || {
+                    let loaded = config::load(Some(&path), &dir, None, None, None).unwrap();
+                    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+                    Settings::from_config(&loaded)
+                };
+                for saving in [config::Saving::Changes, config::Saving::All] {
+                    std::fs::write(&path, format!("[emulator]\n{text}")).unwrap();
+                    let now = load();
+                    assert_eq!(now.almanac.name(), value, "{text}");
+                    let changed = Settings {
+                        scale: 3,
+                        ..now.clone()
+                    };
+                    config::save(&path, &now, &changed, &[], None, saving).unwrap();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let names = |line: &&str| line.starts_with("almanac");
+                    let lines: Vec<&str> = text.lines().filter(names).collect();
+                    assert_eq!(lines, [format!("almanac_auto_lookup={value}")]);
+                    let saved = load();
+                    assert_eq!((saved.scale, saved.almanac.name()), (3, value), "{text}");
+                }
+            }
+        }
+        let both = "[emulator]\nalmanac_auto_lookup=off\nalmanac=ask\n";
+        let now = settings(both);
+        let changed = Settings {
+            almanac: Setting::Apply,
+            ..now.clone()
+        };
+        let saved = config::update_text(both, &now, &changed, &[], None);
+        assert_eq!(saved, "[emulator]\nalmanac_auto_lookup=apply\n");
+        // A game's profile goes over a configuration with the current name.
+        let base = settings("[emulator]\nalmanac_auto_lookup=ask\n");
+        let text = "[emulator]\nalmanac=off\n[autoexec]\nPROBE\n";
+        let prepared = crate::games::prepare("probe", &base, text, Path::new(""), None);
+        assert_eq!(prepared.unwrap().settings.almanac, Setting::Off);
     }
 
     /// A game's profile turns the almanac off for itself, and never on.
     #[test]
     fn a_profile_only_turns_it_off() {
         let start = |base: &str, own: &str| {
-            let base = settings(&format!("[emulator]\nalmanac={base}\n"));
-            let text = format!("[emulator]\nalmanac={own}\n[autoexec]\nPROBE\n");
+            let base = settings(&format!("[emulator]\nalmanac_auto_lookup={base}\n"));
+            let text = format!("[emulator]\nalmanac_auto_lookup={own}\n[autoexec]\nPROBE\n");
             let prepared = crate::games::prepare("probe", &base, &text, Path::new(""), None);
             prepared.unwrap().settings.almanac
         };

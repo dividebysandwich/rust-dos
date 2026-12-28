@@ -160,7 +160,9 @@ pub struct Clock {
     /// `BLITS_UNTIL_HALTED` of them (`Pacer::end_cpu_frame`).
     pub offloaded: u64,
     /// Of `idle`, the counts skipped while a disk service waited out the
-    /// drive's time (`diskio::wait`): the program didn't ask for those.
+    /// drive's time (`diskio::wait`), or while no thread of the built-in
+    /// Windows could run and one was held for the CD
+    /// (`DiskIo::cd_held_until`): the program didn't ask for those.
     /// Only differences between two points count, so a save state leaves
     /// it out.
     pub disk_wait: u64,
