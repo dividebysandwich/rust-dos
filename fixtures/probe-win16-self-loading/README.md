@@ -199,15 +199,14 @@ Handles, selectors and BP differ from run to run.
   fit into a segment doesn't start: WinExec gives 8 for SELFN3, SELFN4,
   SELFN6 to SELFN9 and SELFNB (`Parent WinExec SELFN8 = 0008`), which but
   for SELFNB all fit with the header's stack. The largest sum that starts
-  is SELFND's, FFF0h, and the smallest that doesn't is SELFN9's, FFFEh:
-  Windows adds 10h bytes, where the heap starts after the stack
-  (`Local heap at FC10, stack E886 FBF0 FBF0`).
-- For a minimum allocation of 0, it adds the 0: SELFNA starts, in a block
-  of 64 KB with SP at 6000h, and then faults. Windows' box about that
-  stops all 16-bit programs, so the log ends there. With a heap of 400h
-  it did the same (not in the log).
-- Not tried: a program that loads its own segments and has a sum that
-  large, and a stack in another segment.
+  is SELFND's, FFF0h, and the smallest that doesn't is SELFN9's, FFFEh.
+- SELFNA, with a minimum allocation of 0, starts, in a block of 64 KB
+  with SP at 6000h. The log ends there: the program faults, and Windows'
+  "illegal operation" box stops all 16-bit programs (seen on the
+  machine's screen, not logged).
+- Not tried: sums between FFF0h and FFFEh, a program that loads its own
+  segments and has a sum that large, a minimum allocation of 0 with
+  another stack or heap, and a stack in another segment.
 - LoadLibrary gives 5 for a program's file, SELFN3's and SELFN5's.
 - With a DGROUP block too small for that stack (SELFP12, 100h bytes),
   WinExec never returns: the log stops after the last LoadAppSeg, and
@@ -265,7 +264,9 @@ differences:
   (`sslim=00FF`, `sp0=1500`), where Windows 98's WinExec never returns.
 - The segment table's flags keep the file's bits (`flags=1C16` where
   Windows has 5456), block sizes are rounded less, and TOOLHELP's task
-  database is 200h bytes, not 220h.
+  database is 200h bytes, not 220h. An ordinary program's local heap
+  starts up to 30h bytes nearer to its stack than on Windows
+  (`Local heap at FB30, stack E796 FB00 FB00`).
 - DUNZIP.DLL's third segment has a block as soon as its loader has run.
   On Windows 98 its handle has none yet (`found=0`). Its fourth has the
   type of a DGROUP, where Windows gives that of a code segment.

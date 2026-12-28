@@ -1614,15 +1614,19 @@ fn stack_and_heap(parsed: &ne::Module) -> u32 {
 }
 
 /// Whether Windows 98 has room for the automatic data segment of the
-/// program `parsed`. It adds 16 bytes to the minimum allocation, the
-/// stack and the heap, and takes the minimum allocation as the header has
-/// it, so for 0, which stands for 64 KB, only the stack and the heap count
-/// (fixtures/probe-win16-self-loading, SELFN9, SELFNA and SELFND).
+/// program `parsed`: it starts one whose data, stack and heap take FFF0h
+/// bytes and refuses one with FFFEh. It starts one with a minimum
+/// allocation of 0, which stands for 64 KB, too
+/// (fixtures/probe-win16-self-loading, SELFND, SELFN9 and SELFNA).
+/// Between the two sizes, and for 0 with any stack and heap, this has
+/// room.
 fn dgroup_fits(parsed: &ne::Module) -> bool {
     let data = (parsed.auto_data as usize)
         .checked_sub(1)
         .and_then(|i| parsed.segments.get(i));
-    data.is_none_or(|seg| (seg.min_alloc as u16 as u32) + stack_and_heap(parsed) + 16 <= 0x1_0000)
+    data.is_none_or(|seg| {
+        seg.min_alloc == 0x1_0000 || seg.min_alloc + stack_and_heap(parsed) < 0xFFFE
+    })
 }
 
 /// The SP that the program `parsed` starts with: the header's, or for 0

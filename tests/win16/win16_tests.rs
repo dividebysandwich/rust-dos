@@ -1614,7 +1614,6 @@ fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
         (0xE7FE, 0x400, false),
         (0xE7F0, 0x400, true),
         (0x1_0000, 0, true), // 0 in the header
-        (0x1_0000, 0xF000, false),
     ] {
         let mut b = ne::Builder::new("BIG", ne::PROTMODE | ne::MULTIPLEDATA);
         let code = b.segment(ne::SegmentSpec {
