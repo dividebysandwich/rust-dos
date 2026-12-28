@@ -536,6 +536,27 @@ mod tests {
         assert!(!possible(&consent, &settings, Check) && consent.given(&settings, Lookups));
     }
 
+    /// The player's own file can have the setting under a development
+    /// build's name too, which doesn't count beside the current one, in a
+    /// run with another file either.
+    #[test]
+    #[cfg(not(feature = "distro"))]
+    fn a_development_builds_name_is_an_answer_too() {
+        let dir = folder("names");
+        for (lines, given) in [
+            ("almanac_auto_lookup=off\nalmanac=ask\n", false),
+            ("almanac_auto_lookup=ask\nalmanac=off\n", true),
+            ("almanac=ask\n", true),
+            ("almanac=off\n", false),
+        ] {
+            let text = format!("[emulator]\n{lines}");
+            std::fs::write(dir.join("rust-dos.conf"), text).unwrap();
+            let (settings, consent) = start(&dir, "", false);
+            assert_eq!(consent.given(&settings, Lookups), given, "{lines}");
+            assert!(!consent.open(&settings, Lookups), "{lines}");
+        }
+    }
+
     /// The player's yes holds in a run whose file leaves the setting at its
     /// default, also where a distribution's build has it off, and not in
     /// one whose file switches it off.

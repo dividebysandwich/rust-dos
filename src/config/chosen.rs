@@ -138,7 +138,8 @@ fn setting(section: Section, key: &str) -> Option<SettingKey> {
 #[derive(Debug, Default)]
 pub(super) struct Said {
     /// The lines that `parse` skips: one that says a setting is at its
-    /// default, and those before it that set the setting.
+    /// default, those before it that set the setting, and an `almanac`
+    /// that doesn't count (`overridden_almanac`).
     pub(super) skipped: Vec<bool>,
     /// The settings each line sets, its own first.
     pub(super) sets: Vec<Vec<SettingKey>>,
@@ -149,9 +150,13 @@ impl Said {
     pub(super) fn of(text: &str) -> Said {
         let mut said = Said::default();
         let mut section = Section::None;
+        let overridden = super::rename::overridden_almanac(text.as_bytes());
         for (index, raw) in text.lines().enumerate() {
-            said.skipped.push(false);
+            said.skipped.push(overridden.contains(&index));
             said.sets.push(Vec::new());
+            if said.skipped[index] {
+                continue;
+            }
             let line = raw.trim();
             if line.starts_with(['#', ';']) {
                 continue;

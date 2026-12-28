@@ -239,8 +239,13 @@ pub(crate) fn keep_package_almanac(text: &str) -> String {
 
 /// Take out `almanac_auto`, which `almanac_auto_lookup` replaces: `true`
 /// becomes `almanac_auto_lookup=apply`, and `false` doesn't count
-/// (`Config::almanac_auto`).
+/// (`Config::almanac_auto`). An `almanac` line that doesn't count goes too
+/// (`overridden_almanac`), before a new value could go into it.
 fn replace_almanac_auto(lines: &mut Vec<String>) {
+    let overridden = super::rename::overridden_almanac(lines.join("\n").as_bytes());
+    for index in overridden.into_iter().rev() {
+        lines.remove(index);
+    }
     let config = parse_settings(&lines.join("\n"), Path::new("."), None);
     if config.almanac_auto == Some(true) && config.almanac.is_none() {
         set_key(lines, Section::Emulator, "almanac_auto_lookup", Some("apply"));

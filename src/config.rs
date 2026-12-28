@@ -701,8 +701,8 @@ pub const RENDERER_OLD_NAMES: [&str; 2] = ["voodoo_renderer", "toadforce_rendere
 /// The `win32` names went in 1.11.0: they read as if the settings were
 /// only for 32-bit programs, while they set up the built-in Windows for
 /// its 16-bit programs too. `almanac` was the name in development builds
-/// of 1.11.1 only, and is taken out of a file that has the new name too
-/// (`with_current_names`).
+/// of 1.11.1 only, and doesn't count beside the new name
+/// (`rename::overridden_almanac`).
 pub const OLD_NAMES: [(&str, &str, &str); 14] = [
     ("emulator", "voodoo_fps_cap", "fps_cap"),
     ("emulator", "win32", "builtin_windows"),

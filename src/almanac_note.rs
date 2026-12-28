@@ -1029,44 +1029,64 @@ mod tests {
             let text = old(value);
             let now = settings(&text);
             let saved = config::update_text(&text, &now, &now, &[], None);
-            assert!(!saved.contains("almanac_auto"), "{saved}");
+            assert!(!saved.contains("almanac_auto="), "{saved}");
             assert!(saved.contains(line), "{saved}");
             assert_eq!(settings(&saved).almanac, now.almanac);
         }
     }
 
     /// Development builds of 1.11.1 wrote the setting as `almanac`: it is
-    /// read as the same one, and a save leaves only the current name, whose
-    /// line wins wherever the two are.
+    /// read as the same one. Beside the current name it doesn't count, and
+    /// a save leaves only the current one. Saving another setting doesn't
+    /// change what it is: an `off` that became `ask` would send lookups
+    /// without a question.
     #[test]
     fn a_development_builds_name_is_the_same_setting() {
         assert_eq!(settings("[emulator]\nalmanac=off\n").almanac, Setting::Off);
         let dir = crate::test_dir::path("almanac-development-name");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("rust-dos.conf");
-        for (text, value) in [
-            ("almanac=off\n", "off"),
-            ("almanac=off\nalmanac_auto=true\n", "off"),
-            ("almanac=ask\nalmanac_auto_lookup=off\n", "off"),
-            ("almanac_auto_lookup=off\nalmanac=ask\n", "off"),
-        ] {
-            std::fs::write(&path, format!("[emulator]\n{text}")).unwrap();
-            let loaded = config::load(Some(&path), &dir, None, None, None).unwrap();
-            assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-            let now = Settings::from_config(&loaded);
-            assert_eq!(now.almanac.name(), value, "{text}");
-            let changed = Settings {
-                scale: 3,
-                ..now.clone()
-            };
-            for saving in [config::Saving::Changes, config::Saving::All] {
-                config::save(&path, &now, &changed, &[], None, saving).unwrap();
-                let saved = std::fs::read_to_string(&path).unwrap();
-                let lines: Vec<&str> =
-                    saved.lines().filter(|line| line.starts_with("almanac")).collect();
-                assert_eq!(lines, [format!("almanac_auto_lookup={value}")], "{text}");
+        // Rust-DOS doesn't rewrite a file in a `fixtures` folder as it
+        // loads it, and a save writes it.
+        let fixtures = dir.join("fixtures");
+        std::fs::create_dir_all(&fixtures).unwrap();
+        for path in [dir.join("rust-dos.conf"), fixtures.join("rust-dos.conf")] {
+            for (text, value) in [
+                ("almanac=off\n", "off"),
+                ("almanac=off\nalmanac_auto=true\n", "off"),
+                ("almanac=ask\nalmanac_auto_lookup=off\n", "off"),
+                ("almanac_auto_lookup=off\nalmanac=ask\n", "off"),
+                ("almanac_auto_lookup=ask\nalmanac=off\n", "ask"),
+            ] {
+                let load = || {
+                    let loaded = config::load(Some(&path), &dir, None, None, None).unwrap();
+                    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+                    Settings::from_config(&loaded)
+                };
+                for saving in [config::Saving::Changes, config::Saving::All] {
+                    std::fs::write(&path, format!("[emulator]\n{text}")).unwrap();
+                    let now = load();
+                    assert_eq!(now.almanac.name(), value, "{text}");
+                    let changed = Settings {
+                        scale: 3,
+                        ..now.clone()
+                    };
+                    config::save(&path, &now, &changed, &[], None, saving).unwrap();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let names = |line: &&str| line.starts_with("almanac");
+                    let lines: Vec<&str> = text.lines().filter(names).collect();
+                    assert_eq!(lines, [format!("almanac_auto_lookup={value}")]);
+                    let saved = load();
+                    assert_eq!((saved.scale, saved.almanac.name()), (3, value), "{text}");
+                }
             }
         }
+        let both = "[emulator]\nalmanac_auto_lookup=off\nalmanac=ask\n";
+        let now = settings(both);
+        let changed = Settings {
+            almanac: Setting::Apply,
+            ..now.clone()
+        };
+        let saved = config::update_text(both, &now, &changed, &[], None);
+        assert_eq!(saved, "[emulator]\nalmanac_auto_lookup=apply\n");
         // A game's profile goes over a configuration with the current name.
         let base = settings("[emulator]\nalmanac_auto_lookup=ask\n");
         let text = "[emulator]\nalmanac=off\n[autoexec]\nPROBE\n";

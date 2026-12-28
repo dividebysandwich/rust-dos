@@ -1418,10 +1418,11 @@ mod tests {
         (FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut())), first, again)
     }
 
-    /// The options file of a player who chose the built-in Windows'
-    /// options under their old keys: the frontend has them under the new
-    /// keys once the core has read them, and the old keys back at their
-    /// defaults, hidden. A choice under a new key stays over an old one.
+    /// The options file of a player who chose the built-in Windows' and
+    /// the almanac's options under their old keys: the frontend has them
+    /// under the new keys once the core has read them, and the old keys
+    /// back at their defaults, hidden. A choice under a new key stays over
+    /// an old one.
     #[test]
     fn values_under_the_old_keys_move_to_the_new_ones() {
         let file = [
@@ -1429,6 +1430,7 @@ mod tests {
             ("win32_version", "95"),
             ("win32_depth", "8"),
             ("win32_desktop", "1024x768"),
+            ("almanac", "off"),
             ("win32_locale", "ru-RU"),
             ("windows_locale", "ja-JP"),
         ];
@@ -1438,6 +1440,7 @@ mod tests {
             ("windows_version", "95"),
             ("windows_color_depth", "8"),
             ("windows_resolution", "1024x768"),
+            ("almanac_auto_lookup", "off"),
             ("windows_locale", "ja-JP"),
         ] {
             assert_eq!(first.get(key), Some(value), "{key}");
