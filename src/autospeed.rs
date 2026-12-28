@@ -403,6 +403,18 @@ const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// fails: Doom on an RG35XX Pro fell behind four or five times in a minute.
 /// A scene that gets lighter waits as long for its speed.
 const RANGE_LAGGED_WINDOWS: u32 = 4 * LAGGED_WINDOWS;
+/// In a range, a host that goes on losing a hundredth of its time goes down
+/// too: a measurement under this share of real time, with the pace smoothed
+/// over `EVEN_OVER` windows under it as well. `KEPT_UP` alone lets Doom on
+/// that device lose 1.2 % at its estimate for as long as it plays, and at
+/// 95 % of the estimate it loses 0.2 %. A frontend's losses come in pieces
+/// of 50 ms, 0.92 of a measurement, so it takes about three of them within
+/// ten seconds. One or two are a hitch, as games in full time have them.
+const RANGE_ON_TIME: f64 = 0.99;
+const EVEN_OVER: f64 = 16.0;
+/// The first wait, in windows, before that limit is tried: 30 s. The loss
+/// takes some ten seconds to show again.
+const SLOW_WINDOWS: u32 = RANGE_LAGGED_WINDOWS / 2;
 /// The first wait, in windows, before a limit is tried: 2 s of emulated
 /// time, the `JUDGED` windows auto believes a frame rate after. The
 /// stalls in the kept traces leave the host behind for 1 to 3
@@ -2448,6 +2460,8 @@ pub struct AutoSpeed {
     low: LowSpeed,
     /// The windows in a row that weren't play (`READS_AS_IT_PLAYS`).
     low_reads: u32,
+    /// In a range, the pace smoothed over `EVEN_OVER` windows.
+    even: f64,
     /// When the last step of a start too fast was, how late the last frame
     /// left the host and when that was, and what each of the last ones added
     /// to how much emulated time, with how much work.
@@ -2584,6 +2598,7 @@ impl AutoSpeed {
             in_frontend: false,
             low: LowSpeed::default(),
             low_reads: 0,
+            even: 1.0,
             start_cut: 0,
             start_ran: 0,
             start_to: None,
@@ -2772,6 +2787,7 @@ impl AutoSpeed {
         (self.start_ran, self.start_to) = (0, None);
         // Under a range's minimum, the game goes on there.
         self.low = LowSpeed::starting(self.range.and(self.low.at()));
+        self.even = 1.0;
         self.since_reset = 0;
     }
 
@@ -3512,6 +3528,39 @@ impl AutoSpeed {
         self.fell_at = Some(self.fell_at.map_or(speed, |at| at.min(speed)));
     }
 
+    /// A measurement of play in a range: a host that goes on losing a little
+    /// time gets a limit under its speed (`RANGE_ON_TIME`). One that `lagged`
+    /// has got its own.
+    fn lose_slowly(&mut self, current: u32, m: &Measurement, lagged: bool, host_max: u32) {
+        let keeps = (1.0 - 1.0 / EVEN_OVER).powi(self.windows as i32);
+        let even = self.even * keeps + m.pace * (1.0 - keeps);
+        self.even = if lagged { 1.0 } else { even };
+        let least = self.least(true, 0);
+        if lagged || m.pace >= RANGE_ON_TIME || even >= RANGE_ON_TIME || current <= least {
+            return;
+        }
+        // One measurement has the loss of several seconds in it, so the
+        // smoothed pace says what the host ran.
+        let most = ((current as f64 * even * KEPT_UP) as u32).max(least);
+        self.fell_behind_at(current);
+        self.trial_failed(current);
+        self.lag_wait = self.lag_wait.max(SLOW_WINDOWS);
+        self.limits += u64::from(self.lagged.is_none());
+        self.lagged = Some(Limit {
+            most,
+            left: self.lag_wait,
+            back: Some(current),
+        });
+        self.calm = 0;
+        self.far_more = 0;
+        self.slow_host = Some(self.slow_host.map_or(host_max, |h| h.min(host_max)));
+        (self.start_ran, self.start_to) = (0, None);
+        self.even = 1.0;
+        if trace() {
+            eprintln!("[auto] {current} loses {:.1} %: {most}", (1.0 - even) * 100.0);
+        }
+    }
+
     /// Whether the game is at its start: `STARTS` of play haven't gone by,
     /// nor the time after which there won't be any.
     fn starts(&self) -> bool {
@@ -3576,6 +3625,7 @@ impl AutoSpeed {
             // of a heavier scene.
             self.restart_search();
             self.lagged = None;
+            self.even = 1.0;
             (self.pace, self.behind, self.slipped) = (1.0, false, None);
             self.minimum.lower = Lower::default();
         }
@@ -3677,6 +3727,7 @@ impl AutoSpeed {
         self.far_more = 0;
         self.slow_host = Some(host_max);
         (self.pace, self.behind, self.slipped) = (1.0, false, None);
+        self.even = 1.0;
         self.start_cut = now;
         self.start_ran = (current as f64 * runs) as u32;
         self.start_to = Some((next, 0));
@@ -4063,8 +4114,10 @@ impl AutoSpeed {
         let kept_up = self.pace >= KEPT_UP;
         let pace_before = self.pace;
         self.pace = self.pace * 0.75 + m.pace * 0.25;
-        // Behind again where it was a while ago (`AGAIN_WINDOWS`).
-        let again_here = self.slipped.is_some_and(|(speed, _)| current >= speed);
+        // Behind again where it was a while ago (`AGAIN_WINDOWS`). In a
+        // range, `lose_slowly` judges losses that far apart.
+        let again_here =
+            self.range.is_none() && self.slipped.is_some_and(|(speed, _)| current >= speed);
         let lagged = m.pace < KEPT_UP && (self.pace < KEPT_UP || again_here);
         if m.pace >= KEPT_UP && self.fell_at.is_some_and(|at| c > at as f64 * 1.01) {
             self.fell_at = None;
@@ -4206,6 +4259,9 @@ impl AutoSpeed {
             self.begun.0 = (self.begun.0 + self.windows).min(STARTS);
         } else {
             self.begun.1 = (self.begun.1 + self.windows).min(NO_PLAY);
+        }
+        if self.range.is_some() && plays && !fresh {
+            self.lose_slowly(current, m, lagged, host_max);
         }
         // The limits end once the host has shown far more (`far_more`),
         // before a trial would: that ends them with `fell_at`.
@@ -5801,6 +5857,71 @@ mod tests {
             assert_eq!(auto.decide(PROTECTED_LEAST, &late, true, 3_500), PROTECTED_LEAST);
             auto.reset();
         }
+    }
+
+    /// The seconds at which a loss of 50 ms was counted in play, and when the
+    /// speed first goes down, if it does: a measurement takes 0.58 s.
+    fn slow_loss(pieces: &[f64]) -> Option<(f64, u32)> {
+        let mut auto = ranged(22_000, 80_000);
+        play_estimated(&mut auto, 48_000, 80_000, 48_000, 20);
+        let mut speed = 48_000;
+        (0..90).find_map(|window| {
+            let (from, to) = (14.0 + window as f64 * 0.58, 14.58 + window as f64 * 0.58);
+            let lost = pieces.iter().filter(|&&at| (from..to).contains(&at)).count();
+            let m = Measurement { pace: 0.58 / (0.58 + lost as f64 * 0.05), ..plays(0) };
+            speed = auto.decide(speed, &m, true, 48_000);
+            (speed < 48_000).then_some((to, speed))
+        })
+    }
+
+    /// Doom on an RG35XX Pro in a range, as its recorded frames are counted:
+    /// three runs that lost 1.0 to 1.2 % go down within 15 s, by about 7 %.
+    /// Runs in full time have up to two such pieces and stay as they are.
+    #[test]
+    fn a_small_loss_that_goes_on_lowers_a_range() {
+        for run in [
+            [20.0, 23.0, 25.0, 27.0, 28.0, 31.0],
+            [20.0, 22.0, 24.0, 26.0, 27.0, 33.0],
+            [20.0, 21.0, 23.0, 39.0, 41.0, 46.0],
+        ] {
+            let (at, speed) = slow_loss(&run).unwrap();
+            assert!(at < 29.0 && (43_500..46_000).contains(&speed), "{at} {speed}");
+        }
+        for run in [&[][..], &[59.0], &[37.0, 56.0], &[44.0, 48.0], &[20.5, 21.5]] {
+            assert_eq!(slow_loss(run), None, "{run:?}");
+        }
+        // Without a range, a loss under a twentieth sets no limit.
+        let mut auto = AutoSpeed::new(3000, None);
+        let m = Measurement { pace: 0.98, ..plays(0) };
+        for _ in 0..100 {
+            auto.decide(48_000, &m, true, 48_000);
+        }
+        assert!(auto.lagged.is_none() && auto.even == 1.0);
+    }
+
+    /// The same device for four minutes: it loses 0.2 % up to 95 % of the
+    /// estimate, 1.3 % at it and 2.8 % at 5 % over it, in pieces of 50 ms.
+    #[test]
+    fn a_range_plays_within_half_a_percent_of_real_time() {
+        let mut auto = ranged(22_000, 80_000);
+        let (mut speed, mut owed, mut lost, mut ran) = (48_000, 0.0, 0.0, 0.0);
+        let windows = 410;
+        for window in 0..windows {
+            let estimate = 48_000 + [0, 700, -900, 300, -400][window % 5];
+            let over = speed as f64 / 48_000.0;
+            let share = 0.002 + ((over - 0.95).max(0.0) * 0.22).min(0.05);
+            owed += 580.0 * share;
+            let mut piece = 0.0;
+            if owed > 50.0 {
+                piece = std::mem::take(&mut owed);
+            }
+            lost += piece;
+            let m = Measurement { pace: 580.0 / (580.0 + piece), ..plays(0) };
+            speed = auto.decide(speed, &m, true, estimate as u32);
+            ran += speed as f64 / windows as f64;
+        }
+        let share = lost / (windows as f64 * 580.0);
+        assert!(share < 0.006 && ran > 44_000.0, "{share} {ran}");
     }
 
     /// A host that is far too slow goes down as soon: the program's batches
