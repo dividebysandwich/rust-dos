@@ -1231,10 +1231,13 @@ fn query_packed_driver(cpu: &mut Cpu, data: &[u32; 6], resume: Context) -> Optio
     };
 
     let (ss, sp) = thunk::stack16_for(cpu, &resume);
-    // The Windows 3.x display driver's GDIINFO occupies 110 bytes.
-    let buffer = sp.wrapping_sub(110);
-    let at = (u32::from(ss) << 16) | u32::from(buffer);
-    if !super::poke(cpu, at, &[0; 110]) {
+    // Leave room for GDIINFO and the words pushed by the callback.
+    let Some(buffer) = sp.checked_sub(110).filter(|&buffer| buffer >= 22) else {
+        module::release(cpu, driver);
+        return Some(0);
+    };
+    let at = super::lin(cpu, ss, buffer);
+    if at == 0 || !super::poke(cpu, at, &[0; 110]) {
         module::release(cpu, driver);
         return Some(0);
     }

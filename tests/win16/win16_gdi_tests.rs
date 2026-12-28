@@ -1244,6 +1244,8 @@ fn check_rejected_packed_query(ordinal: u16, style: u16) {
     let module_name = code.here() + 2;
     code.push_far(0).call("KERNEL", 47);
     expect_ax(&mut code, 0, 3);
+    code.emit(&[0x8B, 0x44, 46]); // mov ax,[si+46]
+    expect_ax(&mut code, 0x5AFF, 4); // Enable wrote the high byte.
     code.emit(&[0xB0, 1]).exit_al();
     code.patch(driver_name, code.here());
     code.emit(b"DIB\0");
@@ -1260,7 +1262,11 @@ fn check_rejected_packed_query(ordinal: u16, style: u16) {
             0x55, 0x8B, 0xEC, // push bp; mov bp,sp
             0xB8, 1, 0, // mov ax,1
             0x81, 0x7E, 0x12, lo, hi, // cmp word [bp+18],style
-            0x75, 2, // jne done
+            0x75, 18, // jne done
+            0xC4, 0x7E, 20, // les di,[bp+20] (GDIINFO)
+            0x26, 0xC7, 0x05, 0, 0, // mov word es:[di],0
+            0xC4, 0x7E, 6, // les di,[bp+6] (the caller's DIB)
+            0x26, 0xC6, 0x45, 47, 0x5A, // mov byte es:[di+47],5Ah
             0x33, 0xC0, // xor ax,ax
             0x5D, 0xCA, 18, 0, // pop bp; retf 18
         ]);

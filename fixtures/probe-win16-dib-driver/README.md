@@ -234,7 +234,7 @@ Use the CUE with its original track as the disc. Use the Barbie and
 Her Magical House CD ISO and its original WINDOWS\DIRDIB.DRV in a
 separate input drive directory for barbie. In both plans C: is
 copied, D: is read-only, and the built-in Windows 98 SE display
-is 640Ãƒâ€”480 in 256 colors on S3 at 80000 cycles.
+is 640x480 in 256 colors on S3 at 80000 cycles.
 
 ```sh
 python -I fixtures/run.py \
