@@ -2530,17 +2530,18 @@ starting `[auto] limit at` and `[auto] a trial failed` mark the trials.
 
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in
-its cache) leaves that time out of what `auto` and `max` take for the
-host's speed and out of the frame's lag, so it counts as neither a slow
-host nor lag. The next frame catches the time up, as it does any other
-time behind the wall clock, or drops it past 50 ms without counting it as
-lost. `/api/stats` → `host_blocked` counts such frames since start
-(`frames`) and the time left out (`ms`). A program whose count stays at 0
-never met it.
+its cache) leaves that time out of `auto`'s estimate of the host's speed
+and out of the frame's lag, so it counts as neither a slow host nor lag.
+The next frame catches the time up, as it does any other time behind the
+wall clock, or drops it past 50 ms without counting it as lost.
+`/api/stats` → `host_blocked` counts such frames since start (`frames`)
+and the time left out (`ms`). A program whose count stays at 0 never met
+it.
 
 At `max`, `/api/stats` → `max_speed` counts since start how often the
 speed went straight down to what the host just managed (`falls`), at the
-second measurement in a row more than 30% below it.
+second measurement in a row more than 30% below it. A measurement with
+such time blocked in file reads never takes it there.
 
 ### Where the emulator's time goes (profiling)
 

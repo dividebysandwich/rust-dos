@@ -4,8 +4,8 @@
 //! frame whose instruction made the call: the frame then looks as if the
 //! host ran its instructions that much slower. On a real PC a slow disk
 //! makes the program wait for its data, and the processor stays as fast
-//! as it was, so `cycles=auto` and `max` leave such a wait out of what they
-//! learn of the host's speed (`Pacer::end_cpu_frame`).
+//! as it was, so `cycles=auto` leaves such a wait out of what it learns of
+//! the host's speed (`Pacer::end_cpu_frame`).
 //!
 //! Only a call that takes `CALL_LEAST` or more counts: one that waited for
 //! the disk. The emulator's own work in the calls that don't wait (finding
@@ -63,8 +63,8 @@ pub fn add(spent: Duration) {
     add_blocked(spent);
 }
 
-/// The frames whose blocked time `cycles=auto` or `max` left out of the
-/// host's speed, and that time. The host's, and left out of save states.
+/// The frames whose blocked time `cycles=auto` left out of its estimate of
+/// the host, and that time. The host's, and left out of save states.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Kept {
     pub frames: u64,
