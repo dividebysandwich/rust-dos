@@ -1703,44 +1703,48 @@ fn the_disks_of_a_profile_change_through_disk_control() {
     let file = dir.join("Marker.conf");
     let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
     fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    // Typed keys have no colon.
+    fs::write(dir.join("READA.BAT"), "DIR A:\r\n").unwrap();
+    let list = [dir.join("b3.img"), dir.join("a1.img")].map(|p| p.display().to_string());
+    let mount = format!("MOUNT A \"{}\" \"{}\" -t floppy\r\n", list[0], list[1]);
+    fs::write(dir.join("LIST.BAT"), format!("MOUNT -u A\r\nMOUNT -u B\r\n{mount}")).unwrap();
     start(&dir, &[]);
     assert!(load(Some(&file)));
     run(120);
     let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-    assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 0), "the first drive with a list");
+    let [a, b] = [["a1.img", "a2.img"], ["b1.img", "b2.img"]].map(|list| names(&list));
+    assert_eq!(disk_list(), (b.clone(), 0), "the drive mounted last");
     assert!(pick_disk(1));
-    assert_eq!(disk_list().1, 1);
+    assert_eq!(disk_list(), (b.clone(), 1));
     // The drive read last is the one, but not while another is open.
     let disks = with(|fe| fe.disks).unwrap();
     unsafe { assert!((disks.set_eject_state)(true)) };
-    type_text("DIR B:\r");
+    type_text("reada\r");
     run(120);
+    assert_eq!(disk_list(), (b.clone(), 1), "open");
     unsafe {
         assert!((disks.set_image_index)(0));
         assert!((disks.set_eject_state)(false));
     }
-    assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 0), "changed last");
-    type_text("DIR B:\r");
+    assert_eq!(disk_list(), (b.clone(), 0), "changed last");
+    type_text("reada\r");
     run(120);
-    assert_eq!(disk_list(), (names(&["b1.img", "b2.img"]), 0), "read last");
-    // Added to the list; and picked where it is one of the list's.
+    assert_eq!(disk_list(), (a, 0), "read last");
+    // An image is added to that drive's list, or picked in the one that has
+    // it.
     assert!(load_new_disk(&dir.join("b3.img")));
-    assert_eq!(disk_list(), (names(&["b1.img", "b2.img", "b3.img"]), 2));
+    assert_eq!(disk_list(), (names(&["a1.img", "a2.img", "b3.img"]), 2));
     assert!(load_new_disk(&dir.join("b2.img")));
-    assert_eq!(disk_list(), (names(&["b1.img", "b2.img", "b3.img"]), 1));
+    assert_eq!(disk_list(), (b, 1));
     // A list mounted in play counts as those of the profile.
-    type_text("MOUNT -U A\rMOUNT -U B\r");
-    run(120);
-    assert_eq!(disk_list(), (names(&[]), 0));
-    let list = [dir.join("b3.img"), dir.join("a1.img")].map(|p| p.display().to_string());
-    type_text(&format!("MOUNT A \"{}\" \"{}\" -t floppy\r", list[0], list[1]));
-    run(600);
+    type_text("list\r");
+    run(300);
     assert_eq!(disk_list(), (names(&["b3.img", "a1.img"]), 0));
     stop();
 }
 
-/// A floppy that the frontend loads doesn't join a list of CDs, and the
-/// disk control stays with the list.
+/// An image that the frontend loads goes in a drive of its kind, whatever
+/// drive's list it is added to.
 #[test]
 fn a_floppy_loaded_beside_a_list_of_cds_goes_in_its_own_drive() {
     let dir = scratch("disks-kinds");
@@ -1759,10 +1763,62 @@ fn a_floppy_loaded_beside_a_list_of_cds_goes_in_its_own_drive() {
     with(|fe| fe.messages.clear());
     assert!(load_new_disk(&dir.join("a2.img")));
     run(2);
-    assert_eq!(with(|fe| fe.messages.clone()), Vec::<String>::new());
-    assert_eq!(disk_list(), (cds.clone(), 0));
-    assert!(pick_disk(1));
+    let told = with(|fe| fe.messages.clone());
+    assert!(told.len() == 1 && told[0].starts_with("A:"), "{told:?}");
+    let floppies = vec!["a1.img".to_string(), "a2.img".to_string()];
+    assert_eq!(disk_list(), (floppies.clone(), 1), "changed last");
+    // One that doesn't open leaves the lists as they were.
+    let cue = "FILE \"none.bin\" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n";
+    fs::write(dir.join("d3.cue"), cue).unwrap();
+    assert!(!load_new_disk(&dir.join("d3.cue")));
+    assert_eq!(disk_list(), (floppies, 1));
+    assert!(load_new_disk(&dir.join("d2.iso")));
     assert_eq!(disk_list(), (cds, 1));
+    stop();
+}
+
+/// Without any disk, one that the frontend loads goes in the drive it
+/// suits, and the next of its kind joins it.
+#[test]
+fn disks_loaded_at_the_prompt_go_in_their_drives() {
+    let dir = scratch("disks-prompt");
+    floppies(&dir, &["a1.img", "a2.img"]);
+    fs::write(dir.join("d1.iso"), empty_iso()).unwrap();
+    start(&dir, &[]);
+    assert!(load(None));
+    run(60);
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(disk_list(), (names(&[]), 0));
+    assert!(load_new_disk(&dir.join("a1.img")));
+    assert_eq!(disk_list(), (names(&["a1.img"]), 0));
+    assert!(load_new_disk(&dir.join("d1.iso")));
+    assert_eq!(disk_list(), (names(&["d1.iso"]), 0));
+    assert!(load_new_disk(&dir.join("a2.img")));
+    assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 1));
+    stop();
+}
+
+/// The list can change while the frontend has the drive open. The disk
+/// picked in it went in by its number, whatever drive had that by then.
+#[test]
+fn a_disk_picked_from_a_drive_that_is_gone_stays_out_of_the_others() {
+    let dir = scratch("disks-gone");
+    floppies(&dir, &["a1.img", "a2.img", "b1.img", "b2.img"]);
+    let file = dir.join("Marker.conf");
+    let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
+    fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(120);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.set_image_index)(1), "of B:");
+        type_text("mount -u b\r");
+        run(60);
+        assert!(!(disks.set_eject_state)(false));
+    }
+    assert_eq!(disk_list(), (vec!["a1.img".to_string(), "a2.img".to_string()], 0));
     stop();
 }
 

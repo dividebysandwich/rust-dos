@@ -13,7 +13,7 @@ use rust_dos::boot::{Startup, StartupItem};
 use rust_dos::config_ui::osk::{self, Osk};
 use rust_dos::config_ui::{ConfigUi, Frontend, UiKey};
 use rust_dos::cpu::Cpu;
-use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
+use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions, Picked};
 use rust_dos::exec::{self, NoHook};
 use rust_dos::frontend_dirs;
 use rust_dos::frontendlag::FrontendLag;
@@ -159,21 +159,24 @@ const PAD_ORDER: [u32; 16] = [
 /// and the disk it picked while the drive was open.
 #[derive(Debug, Default)]
 pub struct DiskControl {
-    /// The drive of the content's disks, or of one that the frontend loaded
-    /// where no drive had a list. Without it, a drive mounted from a list
-    /// of images is the one (`Core::disk_drive`).
+    /// The drive of the content's disks. Without it, the disk control is
+    /// where `Core::follow_disks` says.
     pub drive: Option<u8>,
-    /// Such a drive while it is open: another that the game reads
-    /// meanwhile doesn't take its place.
+    /// The drive it had last, and the bus's `last_disc_drive` then.
+    pub followed: Option<u8>,
+    pub used: Option<u8>,
+    /// The drive while the frontend has it open: another that the game
+    /// reads meanwhile doesn't take its place.
     pub open: Option<u8>,
-    /// The image `add_disk_image` took last: its place in the frontend's
-    /// list, the drive that it went in and its place there.
-    pub added: Option<(usize, u8, usize)>,
     /// What is mounted there, by which `Core::disk_drive` finds the drive
     /// once it has another letter.
     pub path: Option<PathBuf>,
     pub ejected: bool,
-    pub pending: Option<usize>,
+    /// The index picked, and the image that was there.
+    pub pending: Option<(usize, Option<PathBuf>)>,
+    /// Images from the frontend that no drive has yet, which come after the
+    /// drive's own.
+    pub loaded: Vec<PathBuf>,
     /// Places `add_image_index` made for images yet to come.
     pub placeholders: usize,
 }
@@ -533,16 +536,7 @@ impl Core {
         core.disk_drive();
         core.boot(&plan);
         if let Some((index, path)) = initial_image {
-            let path = fs::canonicalize(&path).ok();
-            let drives = core.disk.drive.map_or_else(|| core.list_drives(), |drive| vec![drive]);
-            let disk = &core.m.cpu.bus.disk;
-            let has = |&drive: &u8| {
-                let image = disk.images(drive).and_then(|(list, _)| list.get(index));
-                image.is_some() && image == path.as_ref()
-            };
-            if let Some(drive) = drives.into_iter().find(has) {
-                let _ = core.m.cpu.bus.select_image(drive, index);
-            }
+            core.put_back(index, &path);
         }
         Ok(core)
     }
@@ -680,6 +674,10 @@ impl Core {
         let executed = clock.icount - icount - halted - (clock.stalled - stalled);
 
         self.after_batch(cb);
+        // Two drives read between the frontend's looks both count.
+        if self.disk.used != self.m.cpu.bus.last_disc_drive {
+            self.follow_disks();
+        }
 
         // The sound of the frame; while the machine waits, silence for the
         // frontend to go on at its pace, or on the settings window's Mixer
@@ -1862,29 +1860,40 @@ impl Core {
     // Disk control
     // ------------------------------------------------------------------
 
-    /// The CD and floppy drives with several images to change between, as
-    /// those that a profile's `[drives]` mounts from a list.
-    fn list_drives(&self) -> Vec<u8> {
+    /// The drives that the disk control can have where the content is no
+    /// floppy or CD: the CD and floppy drives with several images to change
+    /// between, such as those that a profile's `[drives]` mounts from a
+    /// list, or those with one if none has more.
+    fn drives_with_disks(&self) -> Vec<u8> {
         let bus = &self.m.cpu.bus;
-        let mut drives = bus.disc_drives();
-        drives.retain(|&d| bus.disk.images(d).is_some_and(|(list, _)| list.len() > 1));
-        drives
+        let drives = bus.disc_drives();
+        let several = |d: &u8| bus.disk.images(*d).is_some_and(|(list, _)| list.len() > 1);
+        let lists: Vec<_> = drives.iter().copied().filter(several).collect();
+        if lists.is_empty() { drives } else { lists }
     }
 
-    /// The disk control's drive. The content's own goes by the letter that
-    /// it has now: the settings window and REMOUNT can give it another,
-    /// which it loses as a game ends. Another image that was mounted in its
-    /// place counts as it. Where the content is no disk, it is the drive
-    /// with a list of images that was read or changed last, else the first.
+    /// Of those drives, the one that was mounted, read or changed last. One
+    /// that isn't among them leaves the disk control with the one it had.
+    fn follow_disks(&mut self) -> Option<u8> {
+        let drives = self.drives_with_disks();
+        let last = self.m.cpu.bus.last_disc_drive;
+        let had = |drive: Option<u8>| drive.filter(|d| drives.contains(d));
+        self.disk.used = last;
+        self.disk.followed =
+            had(last).or(had(self.disk.followed)).or(drives.first().copied());
+        self.disk.followed
+    }
+
+    /// The disk control's drive: the one of the content's disks, or else
+    /// the one of `follow_disks`, which stays while the frontend has it
+    /// open. The content's goes by the letter that it has now: the settings
+    /// window and REMOUNT can give it another, which it loses as a game
+    /// ends. Another image that was mounted in its place counts as it.
     pub fn disk_drive(&mut self) -> Option<u8> {
         let Some(drive) = self.disk.drive else {
-            let bus = &self.m.cpu.bus;
-            let open = self.disk.open.filter(|&d| bus.disk.images(d).is_some());
-            return open.or_else(|| {
-                let lists = self.list_drives();
-                let last = bus.last_disc_drive.filter(|d| lists.contains(d));
-                last.or(lists.first().copied())
-            });
+            let disk = &self.m.cpu.bus.disk;
+            let open = self.disk.open.filter(|&d| disk.images(d).is_some());
+            return open.or_else(|| self.follow_disks());
         };
         let mounted = host::mounted_drives(&self.m.cpu);
         let was = self.disk.path.as_ref();
@@ -1900,58 +1909,146 @@ impl Core {
         Some(drive)
     }
 
-    /// The images of the disk control's drive, and which is in.
+    /// The images of the disk control's drive, by the names that people know
+    /// them by, and which is in. Those the frontend loaded and hasn't put in
+    /// yet come after them.
     pub fn disk_images(&mut self) -> (Vec<PathBuf>, usize) {
-        self.disk_drive()
-            .and_then(|d| self.m.cpu.bus.disk.images(d))
-            .map_or((Vec::new(), 0), |(list, i)| (list.to_vec(), i))
+        let discs = self.disk_drive().and_then(|d| self.m.cpu.bus.disk.discs(d));
+        let (mut images, at) = discs.map_or((Vec::new(), 0), |discs| (discs.images, discs.at));
+        images.extend(self.disk.loaded.iter().cloned());
+        (images, at)
     }
 
-    /// Add the image `path` to the drive of the content's disks, or, without
-    /// one, to a list of its kind. Without that either, put it in the drive
-    /// it suits: A: for a floppy, the CD-ROM drive (or D:) for a CD. Returns
-    /// the drive, and the image's place among those it has.
-    pub fn add_disk_image(&mut self, path: &Path) -> Result<(u8, usize), String> {
-        let control = self.disk_drive();
-        if let Some(drive) = self.disk.drive {
-            return self.add_to_list(drive, path);
+    /// Take the image `path` from the frontend, for the end of the list. One
+    /// for the content's drive joins its images. Another is kept until the
+    /// frontend puts it in, since only then it is known to open.
+    pub fn add_disk_image(&mut self, path: &Path) -> Result<(), String> {
+        if let Some(drive) = self.disk_drive().filter(|_| self.disk.drive.is_some()) {
+            return self.m.cpu.bus.disk.add_image(drive, path);
         }
-        let _opening = rust_dos::beside::Opening::as_around();
-        let kind = rust_dos::diskimage::detect(path, DriveKind::HardDisk)?;
-        let (drive, kind) = match kind {
-            rust_dos::diskimage::ImageKind::Floppy => (0, DriveKind::Floppy),
-            rust_dos::diskimage::ImageKind::Cd => {
-                let cd = self.m.cpu.bus.disk.drives_of_kind(DriveKind::CdRom).first().copied();
-                (cd.unwrap_or(3), DriveKind::CdRom)
+        disk_kind(path)?;
+        let path = fs::canonicalize(path).map_err(|e| format!("{}: {}", path.display(), e))?;
+        self.disk.loaded.push(path);
+        Ok(())
+    }
+
+    /// Take the image at `index` out of the disk control's list, or a place
+    /// that has none yet.
+    pub fn remove_disk_image(&mut self, index: usize) -> Result<(), String> {
+        let count = self.disk_images().0.len();
+        let in_drive = count - self.disk.loaded.len();
+        match self.disk_drive() {
+            Some(drive) if index < in_drive => self.m.cpu.bus.disk.remove_image(drive, index),
+            _ if index < count => {
+                self.disk.loaded.remove(index - in_drive);
+                Ok(())
             }
-            rust_dos::diskimage::ImageKind::HardDisk => return Err("Hard disk images don't change".to_string()),
-        };
-        let lists = control.into_iter().chain(self.list_drives());
-        let disk = &self.m.cpu.bus.disk;
-        let lists: Vec<_> = lists.filter(|&d| disk.drive_kind(d) == Some(kind)).collect();
-        // One that a list has already is only picked.
-        let same = fs::canonicalize(path).ok();
-        let at = |d: u8| disk.images(d)?.0.iter().position(|image| Some(image) == same.as_ref());
-        if let Some(found) = lists.iter().find_map(|&d| Some((d, at(d)?))) {
-            return Ok(found);
+            _ => {
+                self.disk.placeholders = self.disk.placeholders.saturating_sub(1);
+                Ok(())
+            }
         }
-        if let Some(&list) = lists.first() {
-            return self.add_to_list(list, path);
-        }
-        let opts = MountOptions { kind, ..MountOptions::default() };
-        self.m.cpu.bus.mount_drive(drive, path, opts, true)?;
-        // Beside a list of the other kind, the disk control stays with that.
-        if control.is_none() {
-            self.disk.drive = Some(drive);
-            self.disk.path = Some(path.to_path_buf());
-        }
-        Ok((drive, 0))
     }
 
-    fn add_to_list(&mut self, drive: u8, path: &Path) -> Result<(u8, usize), String> {
-        let disk = &mut self.m.cpu.bus.disk;
-        disk.add_image(drive, path)?;
-        Ok((drive, disk.images(drive).map_or(0, |(list, _)| list.len() - 1)))
+    /// Have the frontend pick the disk at `index` for when it closes the
+    /// drive. The list can change until then, so the pick is by its name.
+    pub fn pick_disk(&mut self, index: usize) {
+        self.disk.open = self.disk_drive();
+        self.disk.pending = Some((index, self.disk_images().0.get(index).cloned()));
+    }
+
+    /// The frontend closed the drive: the disk that it picked goes in.
+    /// Returns what changed, if anything.
+    pub fn close_disk_drive(&mut self) -> Result<Option<String>, String> {
+        // The first disk of a machine without any needs no picking.
+        let picks = self.disk.pending.is_some();
+        if !picks && self.disk_drive().is_none() && !self.disk.loaded.is_empty() {
+            self.pick_disk(0);
+        }
+        let open = self.disk.open.take();
+        let Some((index, picked)) = self.disk.pending.take() else { return Ok(None) };
+        if let Some(path) = &picked
+            && let Some(at) = self.disk.loaded.iter().position(|loaded| loaded == path)
+        {
+            self.disk.loaded.remove(at);
+            return self.put_in(open, path).map(Some);
+        }
+        let own = self.disk.drive.is_some();
+        let Some(drive) = (if own { self.disk_drive() } else { open }) else { return Ok(None) };
+        let images = self.m.cpu.bus.disk.discs(drive).map_or(Vec::new(), |discs| discs.images);
+        let at = match &picked {
+            Some(path) if images.get(index) != Some(path) => {
+                images.iter().position(|image| image == path)
+            }
+            _ => Some(index),
+        };
+        match at {
+            Some(at) => self.m.cpu.bus.select_image(drive, at),
+            None => Err("The disk isn't in the drive's list any more".to_string()),
+        }
+    }
+
+    /// Put the image `path`, which the player loaded in the frontend, in a
+    /// drive of its kind: the one that has it among its images, or the disk
+    /// control's drive `open`, or another with images. They stay in the
+    /// drive's list. Without such a drive, a floppy goes in A: and a CD in
+    /// the CD-ROM drive, or D:.
+    fn put_in(&mut self, open: Option<u8>, path: &Path) -> Result<String, String> {
+        let kind = disk_kind(path)?;
+        let bus = &mut self.m.cpu.bus;
+        let mut drives: Vec<_> = open.into_iter().chain(self.disk.followed).collect();
+        drives.extend(bus.disc_drives());
+        drives.retain(|&d| bus.disk.images(d).is_some() && bus.disk.drive_kind(d) == Some(kind));
+        let has = |d: &u8| {
+            bus.disk.discs(*d).is_some_and(|discs| discs.images.iter().any(|image| image == path))
+        };
+        if let Some(drive) = drives.iter().copied().find(has).or(drives.first().copied()) {
+            return bus.insert_disc(drive, path, Picked::Named);
+        }
+        let drive = match kind {
+            DriveKind::Floppy => 0,
+            _ => bus.disk.drives_of_kind(DriveKind::CdRom).first().copied().unwrap_or(3),
+        };
+        let opts = MountOptions { kind, ..MountOptions::default() };
+        bus.mount_drive(drive, path, opts, true)?;
+        Ok(bus.disc_text(drive).0)
+    }
+
+    /// Put the disk `path` in, the frontend's number `index` of a list, if a
+    /// drive of the disk control's has it there.
+    fn put_back(&mut self, index: usize, path: &Path) {
+        let real = fs::canonicalize(path).ok();
+        let drives = self.disk.drive.map_or_else(|| self.drives_with_disks(), |drive| vec![drive]);
+        let bus = &mut self.m.cpu.bus;
+        let has = |drive: &u8| {
+            let discs = bus.disk.discs(*drive);
+            let image = discs.as_ref().and_then(|discs| discs.images.get(index));
+            image.is_some_and(|image| image == path || Some(image) == real.as_ref())
+        };
+        if let Some(drive) = drives.into_iter().find(has) {
+            let _ = bus.select_image(drive, index);
+            // Also where the disk was in already.
+            bus.last_disc_drive = Some(drive);
+        }
+    }
+
+    /// The disk that is in the disk control's drive, for the core that
+    /// starts again in this one's place (`put_back`).
+    pub fn disk_in(&mut self) -> Option<(usize, PathBuf)> {
+        let discs = self.disk_drive().and_then(|d| self.m.cpu.bus.disk.discs(d))?;
+        Some((discs.at, discs.current().to_path_buf()))
+    }
+}
+
+/// The kind of drive that the floppy or CD image `path` goes in.
+fn disk_kind(path: &Path) -> Result<DriveKind, String> {
+    let _opening = rust_dos::beside::Opening::as_around();
+    match rust_dos::diskimage::detect(path, DriveKind::HardDisk)? {
+        rust_dos::diskimage::ImageKind::Floppy => Ok(DriveKind::Floppy),
+        rust_dos::diskimage::ImageKind::Cd => Ok(DriveKind::CdRom),
+        rust_dos::diskimage::ImageKind::HardDisk => {
+            Err("Hard disk images don't change".to_string())
+        }
     }
 }
 

@@ -141,7 +141,7 @@ RetroArch's *Disc Control* (in the Quick Menu while a game runs) changes
 the disc without a keyboard: *Eject Disc*, pick the number under *Current
 Disc Index*, *Insert Disc*. It has the images of
 
-* an `.m3u`, or the image that you loaded as content,
+* an `.m3u`, or the floppy or CD image that you loaded as content,
 * or else of a drive with a list of images, such as one that the game's
   profile mounts:
 
@@ -150,13 +150,16 @@ Disc Index*, *Insert Disc*. It has the images of
   D="Game (Disc 1).cue" "Game (Disc 2).cue"
   ```
 
-  With several such drives, it is the one that was read or changed last.
+  With several such drives, it is the one that was mounted, read or
+  changed last.
 
 A list that you change while the game runs, in the settings window or with
-`MOUNT`, shows up there too. *Load New Disc* adds an image to the list, or
-puts it in the CD-ROM drive, or a floppy in A:, if no drive has a list for
-it. RetroArch remembers the disc that was in, and the game starts with it
-the next time.
+`MOUNT`, shows up there too. *Load New Disc* puts another image in the
+drive, and adds it to the drive's list: a CD in the CD-ROM drive, a floppy
+in the floppy drive. RetroArch remembers the disc that was in, and puts it
+in again as the game starts the next time. That works for the drives of the
+`.m3u` and of the profile's `[drives]`, and not for a list that a command
+mounts later or one of a game that asks how to start it.
 
 ## Windows games
 

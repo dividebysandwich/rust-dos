@@ -534,6 +534,7 @@ mod tests {
         let plan = plan(Some(&dir.join("Win95.img")), &dirs, true, None).unwrap();
         let slug = games::slug("Win95", &[]);
         assert_eq!(plan.mounts[0].opts.overlay, Some(dirs.saves().join(slug).join("2")));
+        assert_eq!(plan.disk_drive, None, "the frontend's disk control has the drives beside it");
     }
 
     #[test]

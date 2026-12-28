@@ -45,14 +45,7 @@ unsafe extern "C" fn set_eject_state(ejected: bool) -> bool {
             core.disk.open = core.disk_drive();
             return true;
         }
-        // Closed with another disk picked: that disk is in.
-        let drive = core.disk_drive();
-        core.disk.open = None;
-        core.disk.added = None;
-        let (Some(drive), Some(index)) = (drive, core.disk.pending.take()) else {
-            return true;
-        };
-        match core.m.cpu.bus.select_image(drive, index) {
+        match core.close_disk_drive() {
             Ok(Some(message)) => {
                 core.m.notices.push(message);
                 true
@@ -72,7 +65,11 @@ unsafe extern "C" fn get_eject_state() -> bool {
 }
 
 unsafe extern "C" fn get_image_index() -> u32 {
-    with_core(|core| core.disk.pending.unwrap_or_else(|| core.disk_images().1) as u32).unwrap_or(0)
+    with_core(|core| {
+        let picked = core.disk.pending.as_ref().map(|&(index, _)| index);
+        picked.unwrap_or_else(|| core.disk_images().1) as u32
+    })
+    .unwrap_or(0)
 }
 
 unsafe extern "C" fn set_image_index(index: u32) -> bool {
@@ -80,13 +77,7 @@ unsafe extern "C" fn set_image_index(index: u32) -> bool {
         if !core.disk.ejected {
             return false;
         }
-        let index = index as usize;
-        // The frontend counts an image that it just added after those of the
-        // drive it saw, and the image can be in another.
-        let added = core.disk.added.filter(|&(place, ..)| place == index);
-        let (drive, index) = added.map_or((core.disk_drive(), index), |(_, d, at)| (Some(d), at));
-        core.disk.open = drive;
-        core.disk.pending = Some(index);
+        core.pick_disk(index as usize);
         true
     })
     .unwrap_or(false)
@@ -108,16 +99,8 @@ unsafe extern "C" fn replace_image_index(index: u32, info: *const retro_game_inf
         let index = index as usize;
         let count = core.disk_images().0.len();
         let result = match (path, index < count) {
-            (None, true) => {
-                let Some(drive) = core.disk_drive() else { return false };
-                core.m.cpu.bus.disk.remove_image(drive, index)
-            }
-            (None, false) => {
-                core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
-                Ok(())
-            }
-            (Some(path), false) => core.add_disk_image(&path).map(|(drive, at)| {
-                core.disk.added = Some((index, drive, at));
+            (None, _) => core.remove_disk_image(index),
+            (Some(path), false) => core.add_disk_image(&path).map(|()| {
                 core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
             }),
             // An image in the list can't change places.
