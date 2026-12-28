@@ -183,7 +183,9 @@ What `bgpal5` adds:
   takes the entries 1 to 10, it gets the 244 left on the screen, while a
   DDB still has 10 to 245. In front it goes back to 10 to 245.
 - A PC_RESERVED entry that has none left in the map has entry 0 there too,
-  behind and in front, and any other the nearest colour's.
+  behind and in front, and any other the nearest colour's. With flags on all
+  256 colours, as Iron Helix (1993) has them, the first 254 get the entries
+  1 to 254 and the last two entry 0.
 - Behind, brushes, pens, text and copies of a DDB go through the map. A
   colour whose entry there is 0 or a static one draws as that, though it
   got another entry on the screen, which DIBs draw with.
@@ -201,8 +203,8 @@ another 8-bit mode; a palette that was never realized draws with the nearest
 colours; AnimatePalette behind, or of a palette that no DC has, shows at
 once; with a palette in front, a DIB's colour can take a static colour too,
 and Windows draws the first DIB after a new map by the old one (`bgpal5`,
-"without bForceBackground"); and brushes, pens, text and
-copies of a DDB drawn with a palette behind go by its own entries while
-these hold, and by the DDB's table after, also when a third one was realized
-behind since. On Windows 98 SE they go by the last realized one's entries
-then ("two behind with the same colours", "second").
+"without bForceBackground"); and brushes, pens, text and copies of a DDB
+drawn with a palette behind go by its own entries while these hold, and by
+the DDB's table after, also when a third one was realized behind since. On
+Windows 98 SE they go by the last realized one's entries then ("two behind
+with the same colours", "second").

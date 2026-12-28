@@ -74,6 +74,9 @@ static void whole(void)
     dac();
 }
 
+/* Whether black and white have the palette's flags too. */
+static int flags_on_all;
+
 /* The colours of `tag` in the entries 1 to 254 of `lp`, with black and
    white at its ends. */
 static void colors256(int tag, BYTE flags)
@@ -85,6 +88,8 @@ static void colors256(int tag, BYTE flags)
     for (i = 1; i < 255; i++)
         color(&lp.e[i], i, tag, flags);
     lp.e[255].peRed = lp.e[255].peGreen = lp.e[255].peBlue = 255;
+    if (flags_on_all)
+        lp.e[0].peFlags = lp.e[255].peFlags = flags;
 }
 
 /* Whether to draw in every way there is. */
@@ -149,10 +154,11 @@ static void animate(HPALETTE p, int tag, BYTE flags, int fore)
    `between`, a palette of 10 colours is realized behind before each
    realization that follows SetSystemPaletteUse. With `once`, UnrealizeObject
    is called only after the first SetSystemPaletteUse, so the palette has a
-   map from SYSPAL_NOSTATIC when the static colours come back. */
+   map from SYSPAL_NOSTATIC when the static colours come back. With `all`,
+   black and white have the flags too, as in Iron Helix. */
 static const struct {
     const char *name;
-    int nostatic, unrealize, fore, flags, other, colors, between, once;
+    int nostatic, unrealize, fore, flags, other, colors, between, once, all;
 } kinds[] = {
     {"as Hell Cab", 1, 1, 0, 1, 0, 1},
     {"no SetSysColors", 1, 1, 0, 1, 0},
@@ -174,6 +180,8 @@ static const struct {
     {"UnrealizeObject once, another between", 1, 1, 0, 1, 0, 0, 1, 1},
     {"in front, UnrealizeObject once", 1, 1, 1, 1, 0, 0, 0, 1},
     {"in front, UnrealizeObject once, another between", 1, 1, 1, 1, 0, 0, 1, 1},
+    {"in front, flags on all 256", 1, 1, 1, 1, 0, 0, 0, 0, 1},
+    {"flags on all 256", 1, 1, 0, 1, 0, 0, 0, 0, 1},
 };
 
 /* Realize 10 colours of `tag` behind, and delete their palette. */
@@ -195,6 +203,7 @@ static void run(int k)
     wsprintfA(buf, "%s, flags %d\r\n", kinds[k].name, f);
     put(buf);
     all_ways = !again;
+    flags_on_all = kinds[k].all;
     mode(16, 640, 480);
     mode(8, 640, 480);
     whole();
