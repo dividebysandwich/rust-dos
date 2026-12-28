@@ -7,7 +7,7 @@ use crate::win16;
 use rust_dos::config::DesktopDepth;
 use rust_dos::cpu::CpuModel;
 use rust_dos::win32::shims::{Shim, Shims};
-use win16::{CODE, Code, program, run, run_with};
+use win16::{CODE, Code, program, run, run_command, run_with};
 
 /// USER's ordinals.
 const CREATE_WINDOW: u16 = 41;
@@ -236,6 +236,74 @@ fn palette_gone_program(palette: bool, gone: Gone) -> Vec<u8> {
         push_memory_dc(code);
         expect_current_at(code, 4, palette as u16, 4);
     })
+}
+
+/// The program of the Hell Cab tests: a window with palette A in the
+/// background, and a second window, active, with palette B realized in
+/// front. The second one is destroyed, so the first, which has a palette,
+/// is active. Exit code 1 when DEFAULT_PALETTE is the foreground palette
+/// then, 4 when B still is.
+fn window_with_a_palette_next_program() -> Vec<u8> {
+    palette_program(|code| {
+        select(code, 2, 1);
+        code.emit(&[0x57]).call("USER", REALIZE_PALETTE); // push di
+        // The second window's class and title, jumped over.
+        code.emit(&[0xEB, 0x08]); // jmp over
+        let class = code.here();
+        code.emit(b"BUTTON\0\0")
+            .push_far(class)
+            .push_far(class + 7)
+            .push((POPUP >> 16) as u16)
+            .push(POPUP as u16);
+        for v in [100, 100, 8, 8, 0, 0, 0, 0, 0] {
+            code.push(v);
+        }
+        code.call("USER", CREATE_WINDOW)
+            .emit(&[0x8B, 0xF0, 0x50]) // mov si,ax; push ax
+            .call("USER", GET_DC)
+            .emit(&[0x8B, 0xF8]); // mov di,ax
+        select(code, 0, 0);
+        code.emit(&[0x57]).call("USER", REALIZE_PALETTE); // push di
+        // A memory DC at [BP-2] holding B.
+        push_memory_dc(code);
+        code.emit(&[0xFF, 0x76, 0xFE, 0xFF, 0x76, 0x00]) // push word [bp-2], [bp]
+            .push(1)
+            .call("GDI", GDI_SELECT_PALETTE);
+        expect_current_at(code, 2, 1, 3);
+        code.emit(&[0x56]).call("USER", DESTROY_WINDOW); // push si
+        expect_current_at(code, 2, 0, 4);
+    })
+}
+
+/// Windows 98 SE leaves the palette of a destroyed window in front when
+/// the next window has a palette too; Windows for Workgroups 3.11 doesn't
+/// (fixtures/probe-close-palette). Hell Cab, made for Windows 3.1, is black
+/// and white after its intro with Windows 98's: its game fix gives its task
+/// the shim, and no other program gets it.
+#[test]
+fn hell_cab_gets_windows_3_1_s_palette_once_a_window_is_destroyed() {
+    let mut game = window_with_a_palette_next_program();
+    game.resize(375_246, 0);
+    let mut other = game.clone();
+    other.push(0);
+    for (test, file, fixes, win31, want) in [
+        ("palette_hell_cab", &game, true, false, 1),
+        ("palette_hell_cab_off", &game, false, false, 4),
+        ("palette_hell_cab_size", &other, true, false, 4),
+        ("palette_hell_cab_win31", &other, true, true, 1),
+    ] {
+        let (exit, log) = run_command(test, file.clone(), "HELLCAB.EXE", "", |cpu, base| {
+            cpu.bus.win32.depth = DesktopDepth::Palette;
+            cpu.bus.game_fixes = fixes;
+            if win31 {
+                cpu.bus.win32.shims = Shims::of(&[Shim::Win31PaletteAtDestroy]);
+            }
+            std::fs::write(base.join("HELLCAB.EXE"), file).unwrap();
+        });
+        assert_eq!(exit, want, "{test}\n{log}");
+        let fixed = log.contains("[game fix] hell-cab-win31-palette");
+        assert_eq!(fixed, test == "palette_hell_cab", "{test}\n{log}");
+    }
 }
 
 /// Run the program of `palette_gone_program` on a desktop of 256 colours

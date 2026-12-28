@@ -217,9 +217,10 @@ pub enum Kind {
     /// shims don't touch its code. A Win16 program's shims are its task's,
     /// and only those checked on the task ([`Shim::Win31Version`],
     /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`],
-    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`]) change what
-    /// it finds: the others are checked on the process, which the 16-bit
-    /// programs share (`win32::shims`).
+    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`],
+    /// [`Shim::Win31PaletteAtDestroy`]) change what it finds: the others are
+    /// checked on the process, which the 16-bit programs share
+    /// (`win32::shims`).
     Shims {
         program: &'static str,
         size: usize,
@@ -2874,6 +2875,19 @@ pub const FIXES: &[Fix] = &[
             program: "VAMPIRE.EXE",
             size: 370_837,
             shims: Shims::of(&[Shim::Win31Ticks]),
+        },
+    },
+    Fix {
+        name: "hell-cab-win31-palette",
+        game: "Hell Cab",
+        reason: "the airport hall after the intro is black and white on a desktop of 256 colours, \
+                 on Windows 98 SE too: its film player closes a window whose palette holds \
+                 254 entries, which Windows 98 leaves on the screen since the game's own \
+                 window has a palette, where Windows 3.1 lets the game's palette have them",
+        kind: Kind::Shims {
+            program: "HELLCAB.EXE",
+            size: 375_246,
+            shims: Shims::of(&[Shim::Win31PaletteAtDestroy]),
         },
     },
     Fix {
