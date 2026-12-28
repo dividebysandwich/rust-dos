@@ -7462,3 +7462,259 @@ fn mfc_rich_edit(test: &str, dll: &[u8], class: &[u8]) -> u8 {
     let base = boot_scratch(test, &[("T.EXE", viewer)]);
     run_in(&base, "T.EXE")
 }
+
+/// Set the bit `bit` of EBX, the checks that failed, unless `jump` goes to
+/// the label it gets.
+fn check_bit(
+    a: &mut CodeAssembler,
+    bit: u32,
+    jump: impl FnOnce(&mut CodeAssembler, CodeLabel) -> Result<(), IcedError>,
+) -> Result<(), IcedError> {
+    let mut good = a.create_label();
+    jump(a, good)?;
+    a.or(ebx, 1 << bit)?;
+    a.set_label(&mut good)?;
+    a.nop()
+}
+
+/// A program that starts as DirectX 1's DXSETUP.EXE does, through
+/// CRTDLL.DLL's own names, as the probe saw them on Windows 98 SE
+/// (fixtures/probe-crtdll-startup): it sets `_fmode_dll` and
+/// `_commode_dll`, reads the version and what a stack overflow runs, and
+/// has `__GetMainArgs` split a command line whose wildcards find two
+/// files, made in the other order. It ends with a bit for each check that
+/// failed.
+#[test]
+fn crtdll_has_its_own_startup_names() {
+    let crt: &[&str] = &[
+        "__GetMainArgs",
+        "_acmdln_dll",
+        "_aexit_rtn_dll",
+        "_baseversion_dll",
+        "_commode_dll",
+        "_environ_dll",
+        "_exit",
+        "_fmode_dll",
+        "_osversion_dll",
+        "strcmp",
+    ];
+    let imports: &[(&str, &[&str])] = &[("CRTDLL.DLL", crt)];
+    const LINE: u32 = 0x10;
+    const EXPECTED: [(u32, u32, &[u8]); 5] = [
+        (1, 0x40, b"q1.qqx\0"),
+        (2, 0x50, b"Q2.QQX\0"),
+        (3, 0x60, b"Q*.QQX\0"),
+        (4, 0x70, b"n*.no\0"),
+        (0, 0x80, b"T.EXE\0"),
+    ];
+    let mut data = vec![0u8; 0x90];
+    let line = b"T.EXE q?.qqx \"Q*.QQX\" n*.no\0";
+    data[LINE as usize..][..line.len()].copy_from_slice(line);
+    for (_, at, text) in EXPECTED {
+        data[at as usize..][..text.len()].copy_from_slice(text);
+    }
+    let exe = program(imports, &data, |a, l| {
+        let c = |name: &str| l.import(crt.iter().position(|n| *n == name).unwrap());
+        a.xor(ebx, ebx)?;
+        a.mov(eax, c("_fmode_dll"))?;
+        a.mov(dword_ptr(eax), 0x8000)?;
+        a.mov(eax, c("_commode_dll"))?;
+        a.mov(dword_ptr(eax), 0x4000)?;
+        a.mov(eax, c("_osversion_dll"))?;
+        a.cmp(dword_ptr(eax), 0x0A04)?;
+        check_bit(a, 0, |a, good| a.je(good))?;
+        a.mov(eax, c("_baseversion_dll"))?;
+        a.cmp(dword_ptr(eax), 0xC000)?;
+        check_bit(a, 1, |a, good| a.je(good))?;
+        a.mov(eax, c("_aexit_rtn_dll"))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.cmp(eax, c("_exit"))?;
+        check_bit(a, 2, |a, good| a.je(good))?;
+        a.mov(eax, c("_acmdln_dll"))?;
+        a.mov(dword_ptr(eax), l.at(LINE) as i32)?;
+        // __GetMainArgs(&argc, &argv, &env, 1).
+        a.push(1)?;
+        for offset in [8, 4, 0] {
+            a.push(l.at(offset) as i32)?;
+        }
+        a.call(c("__GetMainArgs"))?;
+        a.add(esp, 16)?;
+        a.cmp(dword_ptr(l.at(0)), 5)?;
+        check_bit(a, 3, |a, good| a.je(good))?;
+        a.mov(eax, c("_environ_dll"))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.cmp(eax, dword_ptr(l.at(8)))?;
+        check_bit(a, 4, |a, good| a.je(good))?;
+        for (i, at, _) in EXPECTED {
+            a.mov(eax, dword_ptr(l.at(4)))?;
+            a.push(l.at(at) as i32)?;
+            a.push(dword_ptr(eax + 4 * i))?;
+            a.call(c("strcmp"))?;
+            a.add(esp, 8)?;
+            a.test(eax, eax)?;
+            check_bit(a, 5, |a, good| a.je(good))?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [("Q2.QQX", vec![0]), ("q1.qqx", vec![0])];
+    let (code, text) = run_with(Win98Se, "crtdll_startup", exe, &files);
+    assert_eq!(code, 0, "the checks that failed: {code:06b}, {text}");
+}
+
+/// The frame of Visual C++ 2's __try, for CRTDLL.DLL's `_except_handler2`,
+/// as on Windows 98 SE (fixtures/probe-crtdll-startup): the filter, the
+/// `__finally` block inside the __try and the handler get the function's
+/// EBP from the frame's fifth field, the filter finds the exception
+/// through the sixth, and they run in that order. A function that leaves
+/// the __try with `_local_unwind2` has the block run with its own EBP. A
+/// handler that takes the frame for one of `_except_handler3`'s fails at the
+/// filter. The program ends with 50h and the count of blocks run, or with
+/// the count at the check that failed.
+#[test]
+fn crtdll_runs_the_older_try_frames() {
+    let imports: &[(&str, &[&str])] = &[
+        ("CRTDLL.DLL", &["_except_handler2", "_local_unwind2"]),
+        ("KERNEL32.DLL", &["RaiseException", "ExitProcess"]),
+    ];
+    const CODE: u32 = 0xE000_0001;
+    // The count of the blocks run so far, then the scope table.
+    const STEPS: u32 = 0;
+    const SCOPE: u32 = 0x10;
+    let mut data = vec![0u8; 0x40];
+    data[SCOPE as usize..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let exe = program(imports, &data, |a, l| {
+        let mut filter = a.create_label();
+        let mut finally = a.create_label();
+        let mut handler = a.create_label();
+        let mut end = a.create_label();
+        a.push(ebp)?;
+        a.mov(ebp, esp)?;
+        a.sub(esp, 0x60)?;
+        for (at, label) in [(4, filter), (8, handler), (20, finally)] {
+            a.lea(eax, ptr(label))?;
+            a.mov(dword_ptr(l.at(SCOPE + at)), eax)?;
+        }
+        a.mov(dword_ptr(ebp - 4), 0x1234)?;
+        // The frame, at EBP - 38h, in the inner level.
+        a.mov(dword_ptr(ebp - 0x10), esp)?;
+        a.mov(dword_ptr(ebp - 0x28), ebp)?;
+        a.mov(dword_ptr(ebp - 0x2C), 1)?;
+        a.mov(dword_ptr(ebp - 0x30), l.at(SCOPE) as i32)?;
+        a.mov(eax, l.import(0))?;
+        a.mov(dword_ptr(ebp - 0x34), eax)?;
+        a.mov(eax, dword_ptr(0).fs())?;
+        a.mov(dword_ptr(ebp - 0x38), eax)?;
+        a.lea(eax, dword_ptr(ebp - 0x38))?;
+        a.mov(dword_ptr(0).fs(), eax)?;
+        // Out of the inner __try: the block runs, and the level is 0.
+        a.push(0)?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.add(esp, 8)?;
+        a.cmp(dword_ptr(l.at(STEPS)), 1)?;
+        a.jne(end)?;
+        a.cmp(dword_ptr(ebp - 0x2C), 0)?;
+        a.jne(end)?;
+        a.mov(dword_ptr(ebp - 0x2C), 1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(CODE as i32)?;
+        a.call(l.import(2))?;
+        a.int3()?;
+
+        // Step 2: the filter. EBP is the function's.
+        a.set_label(&mut filter)?;
+        a.cmp(dword_ptr(ebp - 4), 0x1234)?;
+        a.jne(end)?;
+        a.cmp(dword_ptr(l.at(STEPS)), 1)?;
+        a.jne(end)?;
+        a.inc(dword_ptr(l.at(STEPS)))?;
+        a.mov(eax, dword_ptr(ebp - 0x24))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.cmp(dword_ptr(eax), CODE as i32)?;
+        a.jne(end)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+
+        // Steps 1 and 3: the __finally block.
+        a.set_label(&mut finally)?;
+        a.cmp(dword_ptr(ebp - 4), 0x1234)?;
+        a.jne(end)?;
+        a.inc(dword_ptr(l.at(STEPS)))?;
+        a.ret()?;
+
+        // Step 4: the handler, with the level of the enclosing __try.
+        a.set_label(&mut handler)?;
+        a.cmp(dword_ptr(ebp - 4), 0x1234)?;
+        a.jne(end)?;
+        a.mov(esp, dword_ptr(ebp - 0x10))?;
+        a.cmp(dword_ptr(ebp - 0x2C), -1)?;
+        a.jne(end)?;
+        a.inc(dword_ptr(l.at(STEPS)))?;
+        a.mov(eax, dword_ptr(ebp - 0x38))?;
+        a.mov(dword_ptr(0).fs(), eax)?;
+        a.mov(esp, ebp)?;
+        a.pop(ebp)?;
+        a.mov(eax, dword_ptr(l.at(STEPS)))?;
+        a.add(eax, 0x50)?;
+        a.ret()?;
+
+        // A check failed: the step it was in.
+        a.set_label(&mut end)?;
+        a.mov(eax, dword_ptr(l.at(STEPS)))?;
+        a.push(eax)?;
+        a.call(l.import(3))
+    });
+    let (code, text) = run(Win98Se, "crtdll_older_try", exe);
+    assert_eq!(code, 0x54, "failed after step {code}, {text}");
+}
+
+/// CRTDLL.DLL's `struct _stat` is 32 bytes with a 16-bit st_rdev, as on
+/// Windows 98 SE (fixtures/probe-crtdll-startup): the size is at 16, and
+/// what follows the structure stays as it was. MSVCRT.DLL's own puts
+/// st_rdev there. The program ends with a bit for each check that failed.
+#[test]
+fn crtdll_stat_fills_its_own_structure() {
+    let imports: &[(&str, &[&str])] = &[("CRTDLL.DLL", &["_stat", "_fstat", "_open"])];
+    const NAME: u32 = 0x40;
+    let mut data = vec![0xCCu8; 0x60];
+    data[NAME as usize..][..6].copy_from_slice(b"F.TXT\0");
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for function in 0..2 {
+            for offset in (0..0x40).step_by(4) {
+                a.mov(dword_ptr(l.at(offset)), 0xCCCC_CCCCu32 as i32)?;
+            }
+            a.push(l.at(0) as i32)?;
+            if function == 0 {
+                a.push(l.at(NAME) as i32)?;
+            } else {
+                a.push(0)?;
+                a.push(l.at(NAME) as i32)?;
+                a.call(l.import(2))?;
+                a.add(esp, 8)?;
+                a.push(eax)?;
+            }
+            a.call(l.import(function))?;
+            a.add(esp, 8)?;
+            a.test(eax, eax)?;
+            check_bit(a, 0, |a, good| a.je(good))?;
+            // st_mode, a file that can be read and written, and st_nlink.
+            a.cmp(dword_ptr(l.at(4)), 0x0001_81B6)?;
+            check_bit(a, 1, |a, good| a.je(good))?;
+            a.cmp(word_ptr(l.at(14)), 0xCCCCu32 as i16 as i32)?;
+            check_bit(a, 2, |a, good| a.je(good))?;
+            a.cmp(dword_ptr(l.at(16)), 5)?;
+            check_bit(a, 3, |a, good| a.je(good))?;
+            a.cmp(dword_ptr(l.at(32)), 0xCCCC_CCCCu32 as i32)?;
+            check_bit(a, 4, |a, good| a.je(good))?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [("F.TXT", b"12345".to_vec())];
+    let (code, text) = run_with(Win98Se, "crtdll_stat", exe, &files);
+    assert_eq!(code, 0, "the checks that failed: {code:05b}, {text}");
+}

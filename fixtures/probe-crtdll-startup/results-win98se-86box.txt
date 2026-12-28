@@ -1,0 +1,1003 @@
+startup, wildcards 0
+ before __GetMainArgs
+  __argc_dll 0, MSVCRT's __argc 0
+  __mb_cur_max_dll 1, MSVCRT's __mb_cur_max 1
+  _basemajor_dll C0
+  _baseminor_dll 0
+  _baseversion_dll C000
+  _commode_dll 0, MSVCRT's _commode 0
+  _cpumode_dll 2
+  _daylight_dll 1, MSVCRT's _daylight 1
+  _fileinfo_dll FFFFFFFF, MSVCRT's _fileinfo FFFFFFFF
+  _fmode_dll 0, MSVCRT's _fmode 0
+  _osmajor_dll 4
+  _osminor_dll A
+  _osmode_dll 2
+  _osver_dll C000, MSVCRT's _osver C000
+  _osversion_dll A04
+  _sys_nerr_dll 2B, MSVCRT's _sys_nerr 2B
+  _timezone_dll 7080, MSVCRT's _timezone 7080
+  _winmajor_dll 4, MSVCRT's _winmajor 4
+  _winminor_dll A, MSVCRT's _winminor A
+  _winver_dll 40A, MSVCRT's _winver 40A
+  _acmdln_dll "C:\PRB\CRTOLD.EXE "a b" C:\PRB\Q*.QQX no*match "C:\PRB\Q*.QQX" x\\"y ~0"
+  _pgmptr_dll NULL
+  __argv_dll NULL
+  _environ_dll 8 entries
+  _aexit_rtn_dll is _exit
+  _pctype_dll ['A'] 81 ['a'] 82 ['0'] 84 [' '] 48 [9] 28 ['f'] 82 ['g'] 2
+  _pwctype_dll ['A'] 81 ['a'] 82 ['0'] 84 [' '] 48 [9] 28 ['f'] 82 ['g'] 2
+  _HUGE_dll 7FF00000 00000000
+ the result is &env
+ __GetMainArgs gives 73FCC4, last error 77, argc 6
+  argv 0 "C:\PRB\CRTOLD.EXE"
+  argv 1 "a b"
+  argv 2 "C:\PRB\Q*.QQX"
+  argv 3 "no*match"
+  argv 4 "C:\PRB\Q*.QQX"
+  argv 5 "x\y ~0"
+  argv[argc] NULL
+  env 8 entries, is _environ_dll's
+ after
+  __argc_dll 6, MSVCRT's __argc 0
+  __mb_cur_max_dll 1, MSVCRT's __mb_cur_max 1
+  _basemajor_dll C0
+  _baseminor_dll 0
+  _baseversion_dll C000
+  _commode_dll 0, MSVCRT's _commode 0
+  _cpumode_dll 2
+  _daylight_dll 1, MSVCRT's _daylight 1
+  _fileinfo_dll FFFFFFFF, MSVCRT's _fileinfo FFFFFFFF
+  _fmode_dll 0, MSVCRT's _fmode 0
+  _osmajor_dll 4
+  _osminor_dll A
+  _osmode_dll 2
+  _osver_dll C000, MSVCRT's _osver C000
+  _osversion_dll A04
+  _sys_nerr_dll 2B, MSVCRT's _sys_nerr 2B
+  _timezone_dll 7080, MSVCRT's _timezone 7080
+  _winmajor_dll 4, MSVCRT's _winmajor 4
+  _winminor_dll A, MSVCRT's _winminor A
+  _winver_dll 40A, MSVCRT's _winver 40A
+  _acmdln_dll "C:\PRB\CRTOLD.EXE "a b" C:\PRB\Q*.QQX no*match "C:\PRB\Q*.QQX" x\\"y ~0"
+  _pgmptr_dll "C:\PRB\CRTOLD.EXE"
+  __argv_dll 6 entries
+  _environ_dll 8 entries
+  _aexit_rtn_dll is _exit
+  _pctype_dll ['A'] 81 ['a'] 82 ['0'] 84 [' '] 48 [9] 28 ['f'] 82 ['g'] 2
+  _pwctype_dll ['A'] 81 ['a'] 82 ['0'] 84 [' '] 48 [9] 28 ['f'] 82 ['g'] 2
+  _HUGE_dll 7FF00000 00000000
+ _fmode_dll 4000: a line of 2 is 3 bytes
+ _fmode_dll 8000: a line of 2 is 2 bytes
+exit code 0
+startup, wildcards 1
+ the result is &env
+ __GetMainArgs gives 73FCC4, last error 3, argc 15
+  argv 0 "C:\PRB\CRTOLD.EXE"
+  argv 1 "a b"
+  argv 2 "C:\PRB\qa long name.qqx"
+  argv 3 "C:\PRB\QA1.QQX"
+  argv 4 "C:\PRB\QA2.QQX"
+  argv 5 "C:\PRB\QA3.QQX"
+  argv 6 "C:\PRB\QA4.QQX"
+  argv 7 "no*match"
+  argv 8 "C:\PRB\Q*.QQX"
+  argv 9 "c:\prb\QA1.QQX"
+  argv 10 "c:\prb\QA2.QQX"
+  argv 11 "c:\prb\QA3.QQX"
+  argv 12 "c:\prb\QA4.QQX"
+  argv 13 "C:\PRB"Q*.QQX *4.QQX x\y"
+  argv 14 "~1"
+  argv[argc] NULL
+  env 8 entries, is _environ_dll's
+exit code 0
+_stat
+ a file gives 0, errno 0: 02000000 FF810100 00000000 0200CCCC 05000000 002F4531 6EC04531 6EC04531 CCCCCCCC CCCCCCCC
+ the file, read-only gives 0, errno 0: 02000000 6D810100 00000000 0200CCCC 05000000 002F4531 6EC04531 6EC04531 CCCCCCCC CCCCCCCC
+ C:\PRB gives 0, errno 0: 02000000 FF410100 00000000 0200CCCC 00000000 0017326B AADF326B AADF326B CCCCCCCC CCCCCCCC
+ C:\ gives 0, errno 0: 02000000 FF410100 00000000 0200CCCC 00000000 FFFFFFFF FFFFFFFF FFFFFFFF CCCCCCCC CCCCCCCC
+ C:\PRB\NONE.X gives -1, errno 2: CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+ _fstat of the file gives 0, errno 0: 00000000 B6810100 00000000 0000CCCC 05000000 002F4531 6EC04531 6EC04531 CCCCCCCC CCCCCCCC
+ _fstat of 99 gives -1, errno 9: CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+exit code 0
+CRTDLL.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnormal_termination yes
+  filter 1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  inner filter 0, outer level's 1
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter 2 (above 1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 2
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  filter -5 (below -1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -5
+    body returned, eax 0
+  filter -1, noncontinuable
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 1 ebp field kept esp field kept others changed 0
+      gives -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+  filter -1, the frame's EBP field 100h higher
+    filter f0: ebp the frame's field ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field changed esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  a fault, the filter moves EIP on
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 7
+  two finally blocks inside
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a finally block outside
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one passes it on
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one at level -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a filter faults
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    body returned, eax 73FC50
+  a finally block faults
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+  a handler raises
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler that raises: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+  _local_unwind2
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to 0 returned
+      frame level 0 pointers unset ebp field kept esp field kept others changed 0
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1 pointers unset ebp field kept esp field kept others changed 0
+    body returned, eax 0
+  longjmp
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  longjmp, the frame's EBP field 100h higher
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  _global_unwind2
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 0
+    body returned, eax 73FC50
+  called itself: filters 0
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    body returned, eax 1
+  called itself: level -1
+    body returned, eax 1
+  called itself: filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  called itself: unwinding
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: unwinding, the frame's EBP field 100h higher
+    finally n2: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: exit unwind
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+exit code 0
+MSVCRT20.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnormal_termination yes
+  _local_unwind2, a frame of _except_handler3
+    finally n2: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level 1
+      _abnormal_termination 1
+    finally n0: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level -1
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1
+    body returned, eax 0
+  longjmp, a frame of _except_handler3
+    finally n2: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level 1
+      _abnormal_termination 1
+    body returned, eax 5
+  filter 1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  inner filter 0, outer level's 1
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter 2 (above 1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 2
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  filter -5 (below -1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -5
+    body returned, eax 0
+  filter -1, noncontinuable
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 1 ebp field kept esp field kept others changed 0
+      gives -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+  filter -1, the frame's EBP field 100h higher
+    filter f0: ebp the frame's field ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field changed esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  a fault, the filter moves EIP on
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 7
+  two finally blocks inside
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a finally block outside
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one passes it on
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one at level -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a filter faults
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    body returned, eax 73FC50
+  a finally block faults
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+  a handler raises
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler that raises: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+  _local_unwind2
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to 0 returned
+      frame level 0 pointers unset ebp field kept esp field kept others changed 0
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1 pointers unset ebp field kept esp field kept others changed 0
+    body returned, eax 0
+  longjmp
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  longjmp, the frame's EBP field 100h higher
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  _global_unwind2
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 0
+    body returned, eax 73FC50
+  called itself: filters 0
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    body returned, eax 1
+  called itself: level -1
+    body returned, eax 1
+  called itself: filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  called itself: unwinding
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: unwinding, the frame's EBP field 100h higher
+    finally n2: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: exit unwind
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+exit code 0
+MSVCRT40.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnormal_termination yes
+  _local_unwind2, a frame of _except_handler3
+    finally n2: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level 1
+      _abnormal_termination 1
+    finally n0: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level -1
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1
+    body returned, eax 0
+  longjmp, a frame of _except_handler3
+    finally n2: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level 1
+      _abnormal_termination 1
+    body returned, eax 5
+  filter 1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  inner filter 0, outer level's 1
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter 2 (above 1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 2
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  filter -5 (below -1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -5
+    body returned, eax 0
+  filter -1, noncontinuable
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 1 ebp field kept esp field kept others changed 0
+      gives -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+  filter -1, the frame's EBP field 100h higher
+    filter f0: ebp the frame's field ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field changed esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  a fault, the filter moves EIP on
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 7
+  two finally blocks inside
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a finally block outside
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one passes it on
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one at level -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a filter faults
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    body returned, eax 73FC50
+  a finally block faults
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+  a handler raises
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler that raises: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+  _local_unwind2
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to 0 returned
+      frame level 0 pointers unset ebp field kept esp field kept others changed 0
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1 pointers unset ebp field kept esp field kept others changed 0
+    body returned, eax 0
+  longjmp
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  longjmp, the frame's EBP field 100h higher
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  _global_unwind2
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 0
+    body returned, eax 73FC50
+  called itself: filters 0
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    body returned, eax 1
+  called itself: level -1
+    body returned, eax 1
+  called itself: filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  called itself: unwinding
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: unwinding, the frame's EBP field 100h higher
+    finally n2: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: exit unwind
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+exit code 0
+MSVCRT.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnormal_termination yes
+  _local_unwind2, a frame of _except_handler3
+    finally n2: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level 1
+      _abnormal_termination 1
+    finally n0: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level -1
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1
+    body returned, eax 0
+  longjmp, a frame of _except_handler3
+    finally n2: ebp outer+10 ebx 0 esi 0 edi 0 esp below
+      outer level 1
+      _abnormal_termination 1
+    body returned, eax 5
+  filter 1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  inner filter 0, outer level's 1
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter 2 (above 1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 2
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  filter -5 (below -1)
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives -5
+    body returned, eax 0
+  filter -1, noncontinuable
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 1 ebp field kept esp field kept others changed 0
+      gives -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000025 flags 1 ebp field kept esp field kept others changed 0
+  filter -1, the frame's EBP field 100h higher
+    filter f0: ebp the frame's field ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field changed esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  a fault, the filter moves EIP on
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 7
+  two finally blocks inside
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a finally block outside
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one passes it on
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 2 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  two frames, the inner one at level -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+  a filter faults
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
+    body returned, eax 73FC50
+  a finally block faults
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    finally that faults: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code C0000005 flags 0 ebp field kept esp field kept others changed 0
+  a handler raises
+    filter f1: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler that raises: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      gives 1
+    handler h0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+      inner level -1 pointers: code E0000002 flags 0 ebp field kept esp field kept others changed 0
+  _local_unwind2
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to 0 returned
+      frame level 0 pointers unset ebp field kept esp field kept others changed 0
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    _local_unwind2 to -1 returned
+      frame level -1 pointers unset ebp field kept esp field kept others changed 0
+    body returned, eax 0
+  longjmp
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  longjmp, the frame's EBP field 100h higher
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 5
+  _global_unwind2
+    finally n2: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp inner ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers unset ebp field kept esp field kept others changed 0
+      inner level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 0
+    body returned, eax 73FC50
+  called itself: filters 0
+    filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives 0
+    body returned, eax 1
+  called itself: level -1
+    body returned, eax 1
+  called itself: filter -1
+    filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
+      outer level 0 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
+      gives -1
+    body returned, eax 0
+  called itself: unwinding
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: unwinding, the frame's EBP field 100h higher
+    finally n2: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp the frame's field ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field changed esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+  called itself: exit unwind
+    finally n2: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level 1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    finally n0: ebp outer ebx 0 esi 0 edi D1 esp below
+      outer level -1 pointers unset ebp field kept esp field kept others changed 0
+      _abnormal_termination 1
+    body returned, eax 1
+exit code 0
+MSVCRT's __getmainargs, wildcards 1: argc 9
+  argv 0 "C:\PRB\CRTOLD.EXE"
+  argv 1 "C:\PRB\qa long name.qqx"
+  argv 2 "C:\PRB\QA1.QQX"
+  argv 3 "C:\PRB\QA2.QQX"
+  argv 4 "C:\PRB\QA3.QQX"
+  argv 5 "C:\PRB\QA4.QQX"
+  argv 6 "no*match"
+  argv 7 "C:\PRB\Q*.QQX"
+  argv 8 "~w"
+exit code 0
+done

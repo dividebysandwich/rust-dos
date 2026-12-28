@@ -135,6 +135,16 @@ const V_CLOG: usize = 62;
 const V_ISTREAM_WITHASSIGN_VTABLE: usize = 63;
 const V_OSTREAM_WITHASSIGN_VTABLE: usize = 64;
 const V_STANDARD_FILEBUFS: usize = 65;
+const V_FILEINFO: usize = 66;
+const V_AEXIT_RTN: usize = 67;
+const V_BASEMAJOR: usize = 68;
+const V_BASEMINOR: usize = 69;
+const V_BASEVERSION: usize = 70;
+const V_CPUMODE: usize = 71;
+const V_OSMAJOR: usize = 72;
+const V_OSMINOR: usize = 73;
+const V_OSMODE: usize = 74;
+const V_OSVERSION: usize = 75;
 
 const fn var(name: &'static str, ordinal: u16, size: u32) -> Var {
     Var {
@@ -238,7 +248,25 @@ static VARS: &[Var] = &[
     var("??_7ostream_withassign@@6B@", 823, 4),
     // The standard streams' four filebufs.
     var("standard_filebufs", 0, 4 * 0x58),
+    var("_fileinfo", 220, 4),
+    // The variables of CRTDLL.DLL's that MSVCRT doesn't have, for its
+    // forwarders alone (forwarders.rs).
+    var("_aexit_rtn_dll", 827, 4),
+    var("_basemajor_dll", 828, 4),
+    var("_baseminor_dll", 829, 4),
+    var("_baseversion_dll", 830, 4),
+    var("_cpumode_dll", 831, 4),
+    var("_osmajor_dll", 832, 4),
+    var("_osminor_dll", 833, 4),
+    var("_osmode_dll", 834, 4),
+    var("_osversion_dll", 835, 4),
 ];
+
+/// Whether the export `name` is there for CRTDLL.DLL's forwarders alone:
+/// Windows' MSVCRT.DLL doesn't have it.
+pub fn is_crtdlls(name: &str) -> bool {
+    name.ends_with("_dll") || name.ends_with("_crtdll") || name == "__GetMainArgs"
+}
 
 /// The places in the `state` variable: the application type, the
 /// `atexit` table (its address, count and room), `_set_new_mode`'s mode,
@@ -979,6 +1007,22 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
     w.u32(var_at(V_WINVER), v.major << 8 | v.minor)?;
     w.u32(var_at(V_WINMAJOR), v.major)?;
     w.u32(var_at(V_WINMINOR), v.minor)?;
+    w.u32(var_at(V_FILEINFO), u32::MAX)?;
+
+    // CRTDLL's: the same two halves of GetVersion's value under other
+    // names, the modes, and what runs when a stack overflow ends the
+    // program. The values are Windows 98 SE's
+    // (fixtures/probe-crtdll-startup).
+    let [major, minor, base_minor, base_major] = v.get_version.to_le_bytes().map(u32::from);
+    w.u32(var_at(V_OSMAJOR), major)?;
+    w.u32(var_at(V_OSMINOR), minor)?;
+    w.u32(var_at(V_OSVERSION), v.get_version & 0xFFFF)?;
+    w.u32(var_at(V_BASEMAJOR), base_major)?;
+    w.u32(var_at(V_BASEMINOR), base_minor)?;
+    w.u32(var_at(V_BASEVERSION), v.get_version >> 16)?;
+    w.u32(var_at(V_CPUMODE), 2)?;
+    w.u32(var_at(V_OSMODE), 2)?;
+    w.u32(var_at(V_AEXIT_RTN), cxx::api_address("_exit"))?;
 
     // The error messages, and the time zone's names: there are no time
     // zones, local time is UTC (kernel32's time.rs).
