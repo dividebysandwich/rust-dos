@@ -335,6 +335,8 @@ static APIS: &[Api16] = &[
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
     register("BootTask", 0, boot_task),
     variable("THHOOK", 332, &[0; super::thhook::SIZE]),
+    // The table of a self-loading module's loader has it, no ordinal.
+    rust("LoaderSetOwner", 0, "ww", loader_set_owner),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -1631,22 +1633,46 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// FarSetOwner(block, owner): the block's owner is the word `owner`, a
 /// PDB, a task's database or a module. It goes with a PDB's task or a
 /// module, and stays when a task ends whose database it was given to
-/// (fixtures/probe-win16-task-psp).
+/// (fixtures/probe-win16-task-psp). It leaves the registers as they are,
+/// and ZF and CF clear (fixtures/probe-win16-loader-registers).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global::give(cpu, args[0] as u16, args[1] as u16);
-    Some(0)
+    set_zf(cpu, false);
+    None
+}
+
+/// The FarSetOwner that the loader of a self-loading module finds in its
+/// table: AX the block's handle and DX its selector, 0 for an empty
+/// block, whose flags CX gets (`global::empty_flags`). ZF and CF are
+/// clear.
+fn loader_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    far_set_owner(cpu, args);
+    let handle = global::handle_of(cpu, args[0] as u16);
+    if let Some(flags) = global::empty_flags(cpu, handle) {
+        cpu.set_cx(flags);
+    }
+    Some((selector_with_memory(cpu, handle) as u32) << 16 | handle as u32)
+}
+
+/// The selector of the block `handle`, or 0 for an empty block or none.
+pub(super) fn selector_with_memory(cpu: &Cpu, handle: u16) -> u16 {
+    match global::get(cpu, handle) {
+        Some(a) if a.base != 0 => global::handle_to_sel(handle),
+        _ => 0,
+    }
 }
 
 /// MyAlloc(segment flags, size, shift), which a self-loading module's
-/// loader allocates its segments with, as Wine's: a block of `size <<
-/// shift` bytes, moveable and discardable as the segment's flags say, a
-/// code segment unless the flags say data. DX:AX the selector and the
-/// handle, or for an empty block 0 and its handle.
+/// loader allocates its segments with: a block of `size << shift` bytes,
+/// moveable and discardable as the segment's flags say, a code segment
+/// unless the flags say data. AX the selector, or 0 for an empty block,
+/// and DX and CX the handle, all 0 without a block. For an empty block CX
+/// has its flags (`global::empty_flags`). ZF and CF are clear. A block can
+/// be larger than 64 KB (fixtures/probe-win16-loader-registers).
 fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (flags, size, shift) = (args[0] as u16, args[1], args[2]);
-    let bytes = (size << shift.min(16)).min(0x1_0000);
-    let moveable = flags & ne::SEG_MOVEABLE != 0
-        || flags & (ne::SEG_DATA | module::SEG_LOADED | module::SEG_ALLOCATED) == 0;
+    let bytes = size << shift.min(16);
+    let moveable = flags & ne::SEG_MOVEABLE != 0;
     let mut mem = global::GMEM_ZEROINIT;
     if flags & ne::SEG_DISCARDABLE != 0 {
         mem |= global::GMEM_DISCARDABLE;
@@ -1655,23 +1681,35 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         mem |= global::GMEM_MOVEABLE;
     }
     let code = !matches!(flags & 7, 1 | 7);
-    let handle = if size != 0 || flags & ne::SEG_MOVEABLE != 0 {
+    let handle = if size != 0 || moveable {
         global::alloc(cpu, mem, bytes, current_handle(cpu), code)
     } else {
         0
     };
-    Some(if bytes != 0 {
-        (global::handle_to_sel(handle) as u32) << 16 | handle as u32
-    } else {
-        (handle as u32) << 16
-    })
+    let selector = selector_with_memory(cpu, handle);
+    let cx = global::empty_flags(cpu, handle).unwrap_or(handle);
+    cpu.set_cx(cx);
+    set_zf(cpu, false);
+    Some((handle as u32) << 16 | selector as u32)
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
 /// entry point, which a self-loading module's loader relocates with
-/// (`module::loader_entry_point`).
+/// (`module::loader_entry_point`). CX is AX OR DX, so 0 only without an
+/// address, and ZF is set then and clear otherwise, as after an OR
+/// (fixtures/probe-win16-loader-registers): the loader of Blinker's
+/// compressed programs tests CX, and gives up on 0.
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+    let a = module::loader_entry_point(cpu, args[0] as u16, args[1] as u16);
+    cpu.set_cx(a as u16 | (a >> 16) as u16);
+    set_zf(cpu, a == 0);
+    Some(a)
+}
+
+/// ZF as `zero` says, and CF clear.
+pub(super) fn set_zf(cpu: &mut Cpu, zero: bool) {
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::ZF, zero);
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, false);
 }
 
 /// Where the task of a program that loads its own segments starts: its
@@ -1855,6 +1893,8 @@ fn ordinal_in_name(name: &str) -> Option<u16> {
 
 /// GetProcAddress(module, name or ordinal): the entry point's 16:16
 /// address, or 0. A name can give the ordinal too (`ordinal_in_name`).
+/// CX and ZF are as after EntryAddrProc, and CF is set after a constant
+/// (fixtures/probe-win16-loader-registers).
 fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let module = if args[0] == 0 {
         super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].module)
@@ -1867,7 +1907,12 @@ fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let name = super::string(cpu, args[1]);
         ordinal_in_name(&name).or_else(|| module::ordinal_of(cpu, module, &name))
     };
-    Some(ordinal.map_or(0, |o| module::entry_point(cpu, module, o)))
+    let a = ordinal.map_or(0, |o| module::entry_point(cpu, module, o));
+    cpu.set_cx(a as u16 | (a >> 16) as u16);
+    set_zf(cpu, a == 0);
+    let constant = a >> 16 == module::CONSTANT_SEL as u32;
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, constant);
+    Some(a)
 }
 
 /// GetExePtr(handle): the module of an instance, a task or a module.

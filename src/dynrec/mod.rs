@@ -38,7 +38,7 @@ mod simd;
 mod translate;
 #[cfg(dynrec)]
 mod uop;
-#[cfg(all(dynrec, target_arch = "aarch64"))]
+#[cfg(dynrec)]
 mod values;
 #[cfg(all(dynrec, target_arch = "x86_64"))]
 mod x64;
@@ -193,7 +193,6 @@ pub struct Env {
     #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
     pub patch: bool,
     /// `DynState::check_fpu_values`.
-    #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
     pub check_values: bool,
 }
 
@@ -406,10 +405,10 @@ impl DynState {
     }
 
     /// Have translated code check, before each instruction, that every host
-    /// register it keeps an FPU register's double in (`values`, ARM64) has
-    /// the double the `Cpu` has, and stop the program where one doesn't.
-    /// The recompiler's tests set it; `RUST_DOS_CHECK_FPU_VALUES=1` does
-    /// for a program. Forgets all translated code.
+    /// register it keeps an FPU register's double in (`values`) has the
+    /// double the `Cpu` has, and stop the program where one doesn't. The
+    /// recompiler's tests set it; `RUST_DOS_CHECK_FPU_VALUES=1` does for a
+    /// program. Forgets all translated code.
     pub fn check_fpu_values(&mut self, check: bool) {
         #[cfg(dynrec)]
         {

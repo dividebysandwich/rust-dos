@@ -8040,6 +8040,7 @@ VddPmApi
 MsDosExtensions
 BootTask
 THHOOK
+LoaderSetOwner
 
 MODULE USER
 MessageBox
