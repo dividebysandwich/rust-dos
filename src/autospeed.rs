@@ -4057,12 +4057,24 @@ impl AutoSpeed {
         // The trial waits for a measurement that can take the speed along:
         // one that kept up, of a program whose frames could use more. In
         // another, the limit would rise away from the speed, and no trial
-        // would come again.
+        // would come again. Nor does one start while the host goes on
+        // losing time (`loses` below), which would fail it unseen.
         let wants = m.polling < WAITING
             && m.fps.is_some_and(|fps| {
                 fps < m.refresh * AT_REFRESH && m.halted < WAITS.max(RETRACES * fps / m.refresh)
             });
-        let waits = short && (m.pace < KEPT_UP || !wants);
+        let losing_time = m.pace < ON_TIME && self.pace < ON_TIME;
+        let waits = short && (m.pace < KEPT_UP || losing_time || !wants);
+        // However the speed got under its limit (a hitch as a trial starts),
+        // the limit comes down to it, or no trial would come. Not where the
+        // estimate takes the speed back up.
+        if short
+            && !lagged
+            && host_max <= current
+            && let Some(limit) = &mut self.lagged
+        {
+            limit.most = limit.most.min(current);
+        }
         // Only the windows the speed ran at the limit count: under it, the
         // host shows nothing of whether it runs it (a search that holds
         // below for its own reasons).
@@ -4075,12 +4087,13 @@ impl AutoSpeed {
                 self.lagged = Some(Limit { left, ..limit });
             } else {
                 // The trial before this one held.
-                if self.tried.is_some() {
-                    let half = if short { 0 } else { self.lag_wait / 2 };
-                    self.lag_wait = half.max(RETEST);
+                let held = self.tried.is_some();
+                if held {
+                    self.lag_wait = (self.lag_wait / 2).max(RETEST);
                 }
+                let whole = self.lag_wait <= RETEST || (short && held);
                 self.calm = 0;
-                if let Some(back) = limit.back.filter(|_| self.lag_wait <= RETEST) {
+                if let Some(back) = limit.back.filter(|_| whole) {
                     // Steps up past `back` still go a `FINE_STEP` at a time
                     // (`fell_at`): cleared, the next step up would go to
                     // the estimate at once.
@@ -4121,7 +4134,10 @@ impl AutoSpeed {
                     } else {
                         (most, top)
                     };
-                    risen = short.then_some(most);
+                    // To what the host has at most, unless the speed is
+                    // there already.
+                    let up_to = if current < top { top } else { most };
+                    risen = short.then_some(most.min(up_to));
                     let left = if short { RETEST } else { self.lag_wait };
                     self.lagged = (most < top).then_some(Limit {
                         most,
@@ -4333,7 +4349,7 @@ impl AutoSpeed {
             && current < self.protected_least
             && host_max.max(have) < self.protected_least
             && m.pace >= KEPT_UP;
-        let loses = scarce && m.pace < ON_TIME && self.pace < ON_TIME;
+        let loses = scarce && losing_time;
         if loses && self.lagged.is_some_and(|limit| ran < limit.most) {
             let (_, tried) = self.trial_failed(current);
             let left = self.lag_wait;
@@ -8525,6 +8541,7 @@ mod tests {
         });
         auto.fell_at = Some(40_000);
         auto.lag_wait = 16;
+        auto.step = Step::Scarce;
         Measurement {
             fps: Some(30.0),
             pace: 1.0,
@@ -8542,6 +8559,36 @@ mod tests {
         assert_eq!(auto.decide(30_000, &hitched, true, 26_000), 30_000);
         assert_eq!(auto.lagged.map(|limit| limit.most), Some(30_000));
         assert_eq!(auto.decide(30_000, &m, true, 26_000), 34_500);
+    }
+
+    /// A hitch in the first measurement of a trial takes the speed down a
+    /// little, and the limit with it. The limit stayed over the speed, and
+    /// no trial came again.
+    #[test]
+    fn a_hitch_as_a_trial_starts_leaves_the_way_back_open() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        let mut speed = auto.decide(30_000, &m, true, 26_000);
+        assert_eq!(speed, 34_500);
+        let hitched = Measurement { pace: 0.94, ..m };
+        speed = auto.decide(speed, &hitched, true, 26_000);
+        assert!((28_000..34_500).contains(&speed), "{speed}");
+        for _ in 0..40 {
+            speed = auto.decide(speed, &m, true, 26_000);
+        }
+        assert_eq!(speed, 40_000, "{:?}", auto.lagged);
+    }
+
+    /// A slow loss at a trial's time fails no trial: none has started.
+    #[test]
+    fn a_trial_waits_for_a_slow_loss_to_end() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        auto.pace = 0.97;
+        let losing = Measurement { pace: 0.96, ..m };
+        let speed = auto.decide(30_000, &losing, true, 26_000);
+        assert!(speed < 30_000, "{speed}");
+        assert_eq!((auto.lag_wait, auto.limit_fails), (16, 0));
     }
 
     /// A program at the display's rate or waiting half of the time gains
