@@ -5357,7 +5357,8 @@ mod tests {
         let loads = |_| plays(0).with_fps(None).with_io(2.0 * LOADS);
         play(&mut auto, 20_000, plays, |_| 14_000, 16);
         play(&mut auto, 20_000, loads, |_| 90_000, 16);
-        play(&mut auto, 20_000, plays, |_| 14_000, 12);
+        // It may be a film for 7 s after.
+        play(&mut auto, 20_000, plays, |_| 14_000, 26);
         assert!(auto.runs_badly.is_some());
     }
 
