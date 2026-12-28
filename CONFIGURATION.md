@@ -5808,7 +5808,8 @@ started from the Games page has ended, the drive has the disc from before
 it again.
 
 In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
-drives mounted from a list.
+drives mounted from a list. The frontend's *Disc Control* changes them too
+([Changing discs](libretro/README.md#changing-discs)).
 
 Files a program has open keep reading the disk they were opened on, and
 INT 13h's disk change line tells the program another disk went in. A CD
