@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 case "${1:-eof}" in
     eof) source=lzeof.c; program=LZEOF.EXE ;;
     window) source=lzwindow.c; program=LZWIN.EXE ;;
-    *) echo "usage: $0 [eof|window]" >&2; exit 2 ;;
+    edge) source=lzedge.c; program=LZEDGE.EXE ;;
+    *) echo "usage: $0 [eof|window|edge]" >&2; exit 2 ;;
 esac
 : "${WATCOM:?Set WATCOM to the Open Watcom installation}"
 ow=$(cygpath -u "$WATCOM")

@@ -126,6 +126,19 @@ impl LzFile {
         let mut failed = false;
         if let Some(truncated) = self.truncated.as_ref() {
             progress = truncated.progress;
+            // A zero-byte call before EOF can start the decoder without
+            // decoding its first token. The next read extends that
+            // empty output window (the LZ edge probe exercises this).
+            if count == 0
+                && end < self.length
+                && (end < progress.restart_before
+                    || (progress.restart_before == 0 && progress.saved.is_none()))
+            {
+                progress = ReadProgress {
+                    saved: Some(OutputWindow::default()),
+                    restart_before: 0,
+                };
+            }
             while end < requested_end {
                 let call_end = end.saturating_add(call_limit).min(requested_end);
                 if !truncated.read(&mut progress, &mut end, call_end, self.length, available) {
@@ -158,11 +171,9 @@ impl LzFile {
 }
 
 impl TruncatedRead {
-    /// Match the partial writes of Windows 98 SE on missing SZDD
-    /// input (fixtures/probe-lzread-end). The decoder publishes
-    /// whole tokens through a 1 KB output buffer, with 16 bytes of
-    /// look-behind. A request can consume earlier complete windows
-    /// before the next decode reports missing input.
+    /// Model the partial writes observed on Windows 98 SE
+    /// (fixtures/probe-lzread-end). Earlier output can reach the
+    /// caller before the next decode reports missing input.
     fn read(
         &self,
         progress: &mut ReadProgress,
@@ -350,8 +361,19 @@ pub(in crate::win32) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(f) = lz_file(cpu, handle) else {
         return file::lread(cpu, args);
     };
-    // LZ32 calls the Win16 decoder in chunks of at most 28 KiB.
-    let plan = f.plan_read((count as i32).max(0) as u32, 0x7000);
+    let signed = count as i32;
+    let (count, call_limit) = if signed < 0 {
+        let narrowed = count as i16;
+        if narrowed < 0 {
+            return Some(LZERROR_BADVALUE as u32);
+        }
+        (narrowed as u32, u32::MAX)
+    } else {
+        // The large and boundary cases of the native probe show which
+        // earlier bytes remain visible if the next group cannot read.
+        (count, 0x7000)
+    };
+    let plan = f.plan_read(count, call_limit);
     if !plan.bytes.is_empty() {
         if !cpu.bus.guest_probe(buffer, plan.bytes.len(), true) {
             return None;
@@ -888,6 +910,21 @@ mod tests {
     }
 
     #[test]
+    fn zero_count_starts_the_truncated_stream_without_delivering_bytes() {
+        let mut file = LzFile::open(0, 5, 5, b"\xffabc");
+        let zero = file.plan_read(0, 0x7000);
+        assert!(zero.bytes.is_empty());
+        assert_eq!(zero.result, 0);
+        file.finish_read(&zero);
+
+        let read = file.plan_read(8, 0x7000);
+        assert!(read.bytes.is_empty());
+        assert_eq!(read.result, LZERROR_READ);
+        file.finish_read(&read);
+        assert_eq!(file.wanted, 0);
+    }
+
+    #[test]
     fn legacy_lz_state_keeps_its_expanded_bytes_and_short_read() {
         use crate::savestate::{Reader, State, Writer};
 
@@ -1000,8 +1037,8 @@ mod tests {
         let buffer = 0x20000usize;
         cpu.bus.load_bytes(buffer, &[b'Z'; 1011]);
 
-        // Windows delivers two completed windows totalling 1009
-        // bytes, then returns an error for the two missing bytes.
+        // Windows delivers 1009 bytes, then returns an error for
+        // the two missing bytes.
         assert_eq!(
             lz_read(&mut cpu, &[FIRST_HANDLE, buffer as u32, 1011]),
             Some(LZERROR_READ as u32)

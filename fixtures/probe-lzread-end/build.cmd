@@ -8,6 +8,10 @@ if /I "%~1"=="window" (
     set "LZ_SOURCE=lzwindow.c"
     set "LZ_PROGRAM=LZWIN32.EXE"
 )
+if /I "%~1"=="edge" (
+    set "LZ_SOURCE=lzedge.c"
+    set "LZ_PROGRAM=LZEDGE32.EXE"
+)
 cl /nologo /Od /GS- /DPROBE_WIN32 "%LZ_SOURCE%" /link /NODEFAULTLIB /ENTRY:start ^
     /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib ^
     /OUT:"%LZ_PROGRAM%"

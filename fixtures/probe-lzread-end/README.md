@@ -18,16 +18,25 @@ slot range.
 references, and mixed tokens. It reads from several offsets and
 repeats the read after either a successful prefix or a failed read.
 For each read it records the return, current seek position, number
-of bytes changed, and a sum of the changed bytes. The Win32 variant
-includes requests spanning its 28 KiB read boundary.
+of bytes changed, and whether the changed prefix matches the known
+bytes and the entire suffix still holds its sentinel. The Win32
+variant includes requests on either side of 28 KiB.
+
+`lzedge.c` opens through LZInit and LZOpenFile. It checks a cold seek
+to declared EOF, zero and negative read counts, seeks and retries
+after a failed read, a missing second reference byte, and a header
+with no payload declaring positive or zero length. It records the
+whole eight-byte buffer. The Win32 probe also records the last error.
 
 Run `build.sh` with Open Watcom to build the Win16 program. Run
 `build.cmd` from the x86 MSVC developer command prompt to build the
-Win32 version. Passing `window` builds the second probe with either
-command. Run each program separately on the standard Windows 98 SE
-machine of `tools/guest_probe.py` in 86Box 6.0. Install the selected
-program under `C:\PRB` with `--put`, run it with `--run`, and collect
-`C:\PRB\LZEOF.TXT` with `--log` and `--done done`.
+Win32 version. Passing `window` builds the window probe and passing
+`edge` builds the edge probe with either command. Run each program
+separately on the standard Windows 98 SE machine of
+`tools/guest_probe.py` in 86Box 6.0. Install the selected program
+under `C:\PRB` with `--put`, run it with `--run`, and collect
+`C:\PRB\LZEOF.TXT` or the edge probe's `C:\PRB\LZEDGE.TXT` with
+`--log` and `--done done`.
 
 ## Windows 98 SE results
 
@@ -48,9 +57,21 @@ program under `C:\PRB` with `--put`, run it with `--run`, and collect
   stream, the initial crossing read delivers one byte. With 1009
   literal bytes, it delivers all 1009. With 2160 bytes from 18-byte
   references, the initial crossing read delivers 18 bytes and a
-  subsequent one-byte read at offset 18 succeeds. The longer Win32
-  request retains the bytes delivered by its earlier successful
-  sub-read.
+  subsequent one-byte read at offset 18 succeeds. With 28,671
+  available literals, a 28,672-byte Win32 request leaves offset
+  28,253. With 28,672 available literals, a 28,673-byte request leaves
+  offset 28,672. Both return -3.
+- A zero-count call at the start of the truncated three-byte stream
+  leaves the buffer intact. The following crossing read returns -3
+  without delivering bytes. On a fresh handle, an invalid signed
+  count returns -7 and a following crossing read delivers one byte
+  before returning -3. Seeking backward to zero after that failure
+  lets a one-byte read start again. Seeking forward and within the
+  previous output returns the corresponding bytes.
+- LZCopy and CopyLZFile use a separate output contract in the edge
+  probe. They write all three present decoded bytes, report -3, and
+  preserve the caller's LZ seek position. Their results are kept in
+  the logs as controls alongside the LZRead observations.
 
 Windows 98 SE exposes the native Win32 interface through LZ32, as
 shown by the repository's Windows 98 SE export tables. The emulator's

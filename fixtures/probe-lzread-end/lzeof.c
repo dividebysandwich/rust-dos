@@ -114,9 +114,12 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     if (file >= 0) {
         result(log, "truncated prefix read", read_lz(file, data, 2));
         result(log, "truncated rewind", (int)seek_lz(file, 0L, 0));
-        data[0] = 'Z';
+        for (i = 0; i < sizeof(data); ++i)
+            data[i] = 'Z';
         result(log, "truncated first read", read_lz(file, data, sizeof(data)));
-        result(log, "truncated buffer unchanged", data[0] == 'Z');
+        result(log, "truncated first byte", (unsigned char)data[0]);
+        result(log, "truncated buffer tail unchanged",
+               untouched(data + 1, sizeof(data) - 1));
         result(log, "truncated position after error", (int)seek_lz(file, 0L, 1));
         result(log, "truncated second read", read_lz(file, data, sizeof(data)));
         result(log, "truncated seek to declared EOF",

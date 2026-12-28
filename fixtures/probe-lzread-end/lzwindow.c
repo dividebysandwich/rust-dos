@@ -32,13 +32,14 @@ static const char packed[] = {
 #define OUTPUT_SIZE 3500
 #endif
 
-static char stream[STREAM_SIZE], output[OUTPUT_SIZE];
+static char stream[STREAM_SIZE], output[OUTPUT_SIZE], expected[OUTPUT_SIZE];
+static int next_offset, available;
 
 static void read_case(HFILE log, int file, ReadLz read_lz, SeekLz seek_lz,
                       int request)
 {
     char line[120];
-    int i, got, position, written = 0;
+    int i, got, position, written = 0, exact = 1;
     unsigned checksum = 0;
     for (i = 0; i < sizeof(output); ++i)
         output[i] = 'Z';
@@ -50,8 +51,17 @@ static void read_case(HFILE log, int file, ReadLz read_lz, SeekLz seek_lz,
             checksum = (checksum + (unsigned char)output[i]) & 0x7fff;
         }
     }
-    i = wsprintf(line, "ask=%d got=%d pos=%d wrote=%d sum=%u\r\n",
-                 request, got, position, written, checksum);
+    for (i = 0; i < sizeof(output); ++i) {
+        if (i < written) {
+            if (next_offset + i >= available ||
+                output[i] != expected[next_offset + i])
+                exact = 0;
+        } else if (output[i] != 'Z')
+            exact = 0;
+    }
+    next_offset = position;
+    i = wsprintf(line, "ask=%d got=%d pos=%d wrote=%d sum=%u exact=%d\r\n",
+                 request, got, position, written, checksum, exact);
     _lwrite(log, line, i);
 }
 
@@ -68,13 +78,13 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
         3, 1008, 1009, 1010, 2018, 2019, 500, 140, 130, 120,
         7, 120, 183, 270,
 #ifdef PROBE_WIN32
-        32400,
+        32400, 28671, 28672,
 #endif
     };
     static const int token_for_case[] = {
         1, 1, 1, 1, 1, 1, 3, 16, 17, 18, 0, 0, 0, 0,
 #ifdef PROBE_WIN32
-        1,
+        1, 1, 1,
 #endif
     };
     static const int mixed[] = {1, 18, 3, 1, 17, 16, 1, 8, 1, 1, 6};
@@ -102,7 +112,7 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
 
 
     for (j = 0; j < sizeof(units_for_case) / sizeof(units_for_case[0]); ++j) {
-        int flag_at = 0, token;
+        int flag_at = 0, token, byte;
         units = units_for_case[j];
         expanded = 0;
         for (i = 0; i < 14; ++i)
@@ -112,19 +122,24 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
             token = token_for_case[j];
             if (token == 0)
                 token = mixed[(i + j - 10) % (sizeof(mixed) / sizeof(mixed[0]))];
-            expanded += token;
             if (i % 8 == 0) {
                 flag_at = size;
                 stream[size++] = 0;
             }
             if (token == 1) {
                 stream[flag_at] |= 1 << (i % 8);
-                stream[size++] = (char)('a' + i % 24);
+                expected[expanded++] = (char)('a' + i % 24);
+                stream[size++] = expected[expanded - 1];
             } else {
+                /* The reference starts at 3072, beyond every write
+                   in the mixed or reference-only test streams. */
                 stream[size++] = 0;
-                stream[size++] = (char)(token - 3);
+                stream[size++] = (char)(0xc0 | (token - 3));
+                for (byte = 0; byte < token; ++byte)
+                    expected[expanded++] = ' ';
             }
         }
+        available = expanded;
         stream[10] = (char)(expanded + 2);
         stream[11] = (char)((expanded + 2) >> 8);
         out = _lcreat("C:\\PRB\\SHORT.DAT", 0);
@@ -136,7 +151,7 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
             char line[100];
             static const int offsets[] = {0, 1, 17, 0, 1007, 1024};
             offset = offsets[report];
-            if (offset > expanded)
+            if (offset > expanded || (j >= 15 && report != 0))
                 continue;
             count = wsprintf(line, "case=%d available=%d offset=%d split=%d\r\n",
                              j, expanded, offset, report == 3);
@@ -149,9 +164,10 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
                 close_lz(file);
                 continue;
             }
+            next_offset = offset;
             if (report == 3)
                 read_case(log, file, read_lz, seek_lz, 2);
-            read_case(log, file, read_lz, seek_lz, expanded + 2);
+            read_case(log, file, read_lz, seek_lz, expanded + (j >= 15 ? 1 : 2));
             read_case(log, file, read_lz, seek_lz, 1);
             close_lz(file);
         }

@@ -1,237 +1,237 @@
 case=0 available=3 offset=0 split=0
-ask=5 got=-3 pos=1 wrote=1 sum=97
-ask=1 got=-3 pos=1 wrote=0 sum=0
+ask=5 got=-3 pos=1 wrote=1 sum=97 exact=1
+ask=1 got=-3 pos=1 wrote=0 sum=0 exact=1
 case=0 available=3 offset=1 split=0
-ask=5 got=-3 pos=1 wrote=0 sum=0
-ask=1 got=-3 pos=1 wrote=0 sum=0
+ask=5 got=-3 pos=1 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1 wrote=0 sum=0 exact=1
 case=0 available=3 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=195
-ask=5 got=-3 pos=3 wrote=1 sum=99
-ask=1 got=-3 pos=3 wrote=0 sum=0
+ask=2 got=2 pos=2 wrote=2 sum=195 exact=1
+ask=5 got=-3 pos=3 wrote=1 sum=99 exact=1
+ask=1 got=-3 pos=3 wrote=0 sum=0 exact=1
 case=1 available=1008 offset=0 split=0
-ask=1010 got=-3 pos=1 wrote=1 sum=97
-ask=1 got=-3 pos=1 wrote=0 sum=0
+ask=1010 got=-3 pos=1 wrote=1 sum=97 exact=1
+ask=1 got=-3 pos=1 wrote=0 sum=0 exact=1
 case=1 available=1008 offset=1 split=0
-ask=1010 got=-3 pos=1 wrote=0 sum=0
-ask=1 got=-3 pos=1 wrote=0 sum=0
+ask=1010 got=-3 pos=1 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1 wrote=0 sum=0 exact=1
 case=1 available=1008 offset=17 split=0
-ask=1010 got=-3 pos=17 wrote=0 sum=0
-ask=1 got=-3 pos=17 wrote=0 sum=0
+ask=1010 got=-3 pos=17 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=17 wrote=0 sum=0 exact=1
 case=1 available=1008 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=195
-ask=1010 got=-3 pos=3 wrote=1 sum=99
-ask=1 got=1 pos=4 wrote=1 sum=100
+ask=2 got=2 pos=2 wrote=2 sum=195 exact=1
+ask=1010 got=-3 pos=3 wrote=1 sum=99 exact=1
+ask=1 got=1 pos=4 wrote=1 sum=100 exact=1
 case=1 available=1008 offset=1007 split=0
-ask=1010 got=-3 pos=1007 wrote=0 sum=0
-ask=1 got=-3 pos=1007 wrote=0 sum=0
+ask=1010 got=-3 pos=1007 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1007 wrote=0 sum=0 exact=1
 case=2 available=1009 offset=0 split=0
-ask=1011 got=-3 pos=1009 wrote=1009 sum=11161
-ask=1 got=-3 pos=1009 wrote=0 sum=0
+ask=1011 got=-3 pos=1009 wrote=1009 sum=11161 exact=1
+ask=1 got=-3 pos=1009 wrote=0 sum=0 exact=1
 case=2 available=1009 offset=1 split=0
-ask=1011 got=-3 pos=1009 wrote=1008 sum=11064
-ask=1 got=-3 pos=1009 wrote=0 sum=0
+ask=1011 got=-3 pos=1009 wrote=1008 sum=11064 exact=1
+ask=1 got=-3 pos=1009 wrote=0 sum=0 exact=1
 case=2 available=1009 offset=17 split=0
-ask=1011 got=-3 pos=17 wrote=0 sum=0
-ask=1 got=-3 pos=17 wrote=0 sum=0
+ask=1011 got=-3 pos=17 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=17 wrote=0 sum=0 exact=1
 case=2 available=1009 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=195
-ask=1011 got=-3 pos=3 wrote=1 sum=99
-ask=1 got=1 pos=4 wrote=1 sum=100
+ask=2 got=2 pos=2 wrote=2 sum=195 exact=1
+ask=1011 got=-3 pos=3 wrote=1 sum=99 exact=1
+ask=1 got=1 pos=4 wrote=1 sum=100 exact=1
 case=2 available=1009 offset=1007 split=0
-ask=1011 got=-3 pos=1007 wrote=0 sum=0
-ask=1 got=-3 pos=1007 wrote=0 sum=0
+ask=1011 got=-3 pos=1007 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1007 wrote=0 sum=0 exact=1
 case=3 available=1010 offset=0 split=0
-ask=1012 got=-3 pos=1010 wrote=1010 sum=11259
-ask=1 got=-3 pos=1010 wrote=0 sum=0
+ask=1012 got=-3 pos=1010 wrote=1010 sum=11259 exact=1
+ask=1 got=-3 pos=1010 wrote=0 sum=0 exact=1
 case=3 available=1010 offset=1 split=0
-ask=1012 got=-3 pos=1010 wrote=1009 sum=11162
-ask=1 got=-3 pos=1010 wrote=0 sum=0
+ask=1012 got=-3 pos=1010 wrote=1009 sum=11162 exact=1
+ask=1 got=-3 pos=1010 wrote=0 sum=0 exact=1
 case=3 available=1010 offset=17 split=0
-ask=1012 got=-3 pos=1010 wrote=993 sum=9474
-ask=1 got=-3 pos=1010 wrote=0 sum=0
+ask=1012 got=-3 pos=1010 wrote=993 sum=9474 exact=1
+ask=1 got=-3 pos=1010 wrote=0 sum=0 exact=1
 case=3 available=1010 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=195
-ask=1012 got=-3 pos=3 wrote=1 sum=99
-ask=1 got=1 pos=4 wrote=1 sum=100
+ask=2 got=2 pos=2 wrote=2 sum=195 exact=1
+ask=1012 got=-3 pos=3 wrote=1 sum=99 exact=1
+ask=1 got=1 pos=4 wrote=1 sum=100 exact=1
 case=3 available=1010 offset=1007 split=0
-ask=1012 got=-3 pos=1007 wrote=0 sum=0
-ask=1 got=-3 pos=1007 wrote=0 sum=0
+ask=1012 got=-3 pos=1007 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1007 wrote=0 sum=0 exact=1
 case=4 available=2018 offset=0 split=0
-ask=2020 got=-3 pos=2018 wrote=2018 sum=22323
-ask=1 got=-3 pos=2018 wrote=0 sum=0
+ask=2020 got=-3 pos=2018 wrote=2018 sum=22323 exact=1
+ask=1 got=-3 pos=2018 wrote=0 sum=0 exact=1
 case=4 available=2018 offset=1 split=0
-ask=2020 got=-3 pos=2018 wrote=2017 sum=22226
-ask=1 got=-3 pos=2018 wrote=0 sum=0
+ask=2020 got=-3 pos=2018 wrote=2017 sum=22226 exact=1
+ask=1 got=-3 pos=2018 wrote=0 sum=0 exact=1
 case=4 available=2018 offset=17 split=0
-ask=2020 got=-3 pos=1011 wrote=994 sum=9573
-ask=1 got=-3 pos=1011 wrote=0 sum=0
+ask=2020 got=-3 pos=1011 wrote=994 sum=9573 exact=1
+ask=1 got=-3 pos=1011 wrote=0 sum=0 exact=1
 case=4 available=2018 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=195
-ask=2020 got=-3 pos=1012 wrote=1010 sum=11263
-ask=1 got=1 pos=1013 wrote=1 sum=101
+ask=2 got=2 pos=2 wrote=2 sum=195 exact=1
+ask=2020 got=-3 pos=1012 wrote=1010 sum=11263 exact=1
+ask=1 got=1 pos=1013 wrote=1 sum=101 exact=1
 case=4 available=2018 offset=1007 split=0
-ask=2020 got=-3 pos=2001 wrote=994 sum=9489
-ask=1 got=-3 pos=2001 wrote=0 sum=0
+ask=2020 got=-3 pos=2001 wrote=994 sum=9489 exact=1
+ask=1 got=-3 pos=2001 wrote=0 sum=0 exact=1
 case=4 available=2018 offset=1024 split=0
-ask=2020 got=-3 pos=2018 wrote=994 sum=9587
-ask=1 got=-3 pos=2018 wrote=0 sum=0
+ask=2020 got=-3 pos=2018 wrote=994 sum=9587 exact=1
+ask=1 got=-3 pos=2018 wrote=0 sum=0 exact=1
 case=5 available=2019 offset=0 split=0
-ask=2021 got=-3 pos=2019 wrote=2019 sum=22422
-ask=1 got=-3 pos=2019 wrote=0 sum=0
+ask=2021 got=-3 pos=2019 wrote=2019 sum=22422 exact=1
+ask=1 got=-3 pos=2019 wrote=0 sum=0 exact=1
 case=5 available=2019 offset=1 split=0
-ask=2021 got=-3 pos=2019 wrote=2018 sum=22325
-ask=1 got=-3 pos=2019 wrote=0 sum=0
+ask=2021 got=-3 pos=2019 wrote=2018 sum=22325 exact=1
+ask=1 got=-3 pos=2019 wrote=0 sum=0 exact=1
 case=5 available=2019 offset=17 split=0
-ask=2021 got=-3 pos=2019 wrote=2002 sum=20637
-ask=1 got=-3 pos=2019 wrote=0 sum=0
+ask=2021 got=-3 pos=2019 wrote=2002 sum=20637 exact=1
+ask=1 got=-3 pos=2019 wrote=0 sum=0 exact=1
 case=5 available=2019 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=195
-ask=2021 got=-3 pos=1012 wrote=1010 sum=11263
-ask=1 got=1 pos=1013 wrote=1 sum=101
+ask=2 got=2 pos=2 wrote=2 sum=195 exact=1
+ask=2021 got=-3 pos=1012 wrote=1010 sum=11263 exact=1
+ask=1 got=1 pos=1013 wrote=1 sum=101 exact=1
 case=5 available=2019 offset=1007 split=0
-ask=2021 got=-3 pos=2001 wrote=994 sum=9489
-ask=1 got=-3 pos=2001 wrote=0 sum=0
+ask=2021 got=-3 pos=2001 wrote=994 sum=9489 exact=1
+ask=1 got=-3 pos=2001 wrote=0 sum=0 exact=1
 case=5 available=2019 offset=1024 split=0
-ask=2021 got=-3 pos=2018 wrote=994 sum=9587
-ask=1 got=-3 pos=2018 wrote=0 sum=0
+ask=2021 got=-3 pos=2018 wrote=994 sum=9587 exact=1
+ask=1 got=-3 pos=2018 wrote=0 sum=0 exact=1
 case=6 available=1500 offset=0 split=0
-ask=1502 got=-3 pos=1014 wrote=1014 sum=32448
-ask=1 got=-3 pos=1014 wrote=0 sum=0
+ask=1502 got=-3 pos=1014 wrote=1014 sum=32448 exact=1
+ask=1 got=-3 pos=1014 wrote=0 sum=0 exact=1
 case=6 available=1500 offset=1 split=0
-ask=1502 got=-3 pos=1014 wrote=1013 sum=32416
-ask=1 got=-3 pos=1014 wrote=0 sum=0
+ask=1502 got=-3 pos=1014 wrote=1013 sum=32416 exact=1
+ask=1 got=-3 pos=1014 wrote=0 sum=0 exact=1
 case=6 available=1500 offset=17 split=0
-ask=1502 got=-3 pos=1014 wrote=997 sum=31904
-ask=1 got=-3 pos=1014 wrote=0 sum=0
+ask=1502 got=-3 pos=1014 wrote=997 sum=31904 exact=1
+ask=1 got=-3 pos=1014 wrote=0 sum=0 exact=1
 case=6 available=1500 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=64
-ask=1502 got=-3 pos=1014 wrote=1012 sum=32384
-ask=1 got=1 pos=1015 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=64 exact=1
+ask=1502 got=-3 pos=1014 wrote=1012 sum=32384 exact=1
+ask=1 got=1 pos=1015 wrote=1 sum=32 exact=1
 case=6 available=1500 offset=1007 split=0
-ask=1502 got=-3 pos=1007 wrote=0 sum=0
-ask=1 got=-3 pos=1007 wrote=0 sum=0
+ask=1502 got=-3 pos=1007 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1007 wrote=0 sum=0 exact=1
 case=6 available=1500 offset=1024 split=0
-ask=1502 got=-3 pos=1024 wrote=0 sum=0
-ask=1 got=-3 pos=1024 wrote=0 sum=0
+ask=1502 got=-3 pos=1024 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1024 wrote=0 sum=0 exact=1
 case=7 available=2240 offset=0 split=0
-ask=2242 got=-3 pos=2064 wrote=2064 sum=512
-ask=1 got=-3 pos=2064 wrote=0 sum=0
+ask=2242 got=-3 pos=2064 wrote=2064 sum=512 exact=1
+ask=1 got=-3 pos=2064 wrote=0 sum=0 exact=1
 case=7 available=2240 offset=1 split=0
-ask=2242 got=-3 pos=2064 wrote=2063 sum=480
-ask=1 got=-3 pos=2064 wrote=0 sum=0
+ask=2242 got=-3 pos=2064 wrote=2063 sum=480 exact=1
+ask=1 got=-3 pos=2064 wrote=0 sum=0 exact=1
 case=7 available=2240 offset=17 split=0
-ask=2242 got=-3 pos=2064 wrote=2047 sum=32736
-ask=1 got=-3 pos=2064 wrote=0 sum=0
+ask=2242 got=-3 pos=2064 wrote=2047 sum=32736 exact=1
+ask=1 got=-3 pos=2064 wrote=0 sum=0 exact=1
 case=7 available=2240 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=64
-ask=2242 got=-3 pos=2064 wrote=2062 sum=448
-ask=1 got=1 pos=2065 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=64 exact=1
+ask=2242 got=-3 pos=2064 wrote=2062 sum=448 exact=1
+ask=1 got=1 pos=2065 wrote=1 sum=32 exact=1
 case=7 available=2240 offset=1007 split=0
-ask=2242 got=-3 pos=2016 wrote=1009 sum=32288
-ask=1 got=-3 pos=2016 wrote=0 sum=0
+ask=2242 got=-3 pos=2016 wrote=1009 sum=32288 exact=1
+ask=1 got=-3 pos=2016 wrote=0 sum=0 exact=1
 case=7 available=2240 offset=1024 split=0
-ask=2242 got=-3 pos=2048 wrote=1024 sum=0
-ask=1 got=-3 pos=2048 wrote=0 sum=0
+ask=2242 got=-3 pos=2048 wrote=1024 sum=0 exact=1
+ask=1 got=-3 pos=2048 wrote=0 sum=0 exact=1
 case=8 available=2210 offset=0 split=0
-ask=2212 got=-3 pos=2057 wrote=2057 sum=288
-ask=1 got=-3 pos=2057 wrote=0 sum=0
+ask=2212 got=-3 pos=2057 wrote=2057 sum=288 exact=1
+ask=1 got=-3 pos=2057 wrote=0 sum=0 exact=1
 case=8 available=2210 offset=1 split=0
-ask=2212 got=-3 pos=2057 wrote=2056 sum=256
-ask=1 got=-3 pos=2057 wrote=0 sum=0
+ask=2212 got=-3 pos=2057 wrote=2056 sum=256 exact=1
+ask=1 got=-3 pos=2057 wrote=0 sum=0 exact=1
 case=8 available=2210 offset=17 split=0
-ask=2212 got=-3 pos=2057 wrote=2040 sum=32512
-ask=1 got=-3 pos=2057 wrote=0 sum=0
+ask=2212 got=-3 pos=2057 wrote=2040 sum=32512 exact=1
+ask=1 got=-3 pos=2057 wrote=0 sum=0 exact=1
 case=8 available=2210 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=64
-ask=2212 got=-3 pos=2057 wrote=2055 sum=224
-ask=1 got=1 pos=2058 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=64 exact=1
+ask=2212 got=-3 pos=2057 wrote=2055 sum=224 exact=1
+ask=1 got=1 pos=2058 wrote=1 sum=32 exact=1
 case=8 available=2210 offset=1007 split=0
-ask=2212 got=-3 pos=2023 wrote=1016 sum=32512
-ask=1 got=-3 pos=2023 wrote=0 sum=0
+ask=2212 got=-3 pos=2023 wrote=1016 sum=32512 exact=1
+ask=1 got=-3 pos=2023 wrote=0 sum=0 exact=1
 case=8 available=2210 offset=1024 split=0
-ask=2212 got=-3 pos=2040 wrote=1016 sum=32512
-ask=1 got=-3 pos=2040 wrote=0 sum=0
+ask=2212 got=-3 pos=2040 wrote=1016 sum=32512 exact=1
+ask=1 got=-3 pos=2040 wrote=0 sum=0 exact=1
 case=9 available=2160 offset=0 split=0
-ask=2162 got=-3 pos=18 wrote=18 sum=576
-ask=1 got=1 pos=19 wrote=1 sum=32
+ask=2162 got=-3 pos=18 wrote=18 sum=576 exact=1
+ask=1 got=1 pos=19 wrote=1 sum=32 exact=1
 case=9 available=2160 offset=1 split=0
-ask=2162 got=-3 pos=18 wrote=17 sum=544
-ask=1 got=1 pos=19 wrote=1 sum=32
+ask=2162 got=-3 pos=18 wrote=17 sum=544 exact=1
+ask=1 got=1 pos=19 wrote=1 sum=32 exact=1
 case=9 available=2160 offset=17 split=0
-ask=2162 got=-3 pos=18 wrote=1 sum=32
-ask=1 got=1 pos=19 wrote=1 sum=32
+ask=2162 got=-3 pos=18 wrote=1 sum=32 exact=1
+ask=1 got=1 pos=19 wrote=1 sum=32 exact=1
 case=9 available=2160 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=64
-ask=2162 got=-3 pos=18 wrote=16 sum=512
-ask=1 got=1 pos=19 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=64 exact=1
+ask=2162 got=-3 pos=18 wrote=16 sum=512 exact=1
+ask=1 got=1 pos=19 wrote=1 sum=32 exact=1
 case=9 available=2160 offset=1007 split=0
-ask=2162 got=-3 pos=1008 wrote=1 sum=32
-ask=1 got=1 pos=1009 wrote=1 sum=32
+ask=2162 got=-3 pos=1008 wrote=1 sum=32 exact=1
+ask=1 got=1 pos=1009 wrote=1 sum=32 exact=1
 case=9 available=2160 offset=1024 split=0
-ask=2162 got=-3 pos=1026 wrote=2 sum=64
-ask=1 got=1 pos=1027 wrote=1 sum=32
+ask=2162 got=-3 pos=1026 wrote=2 sum=64 exact=1
+ask=1 got=1 pos=1027 wrote=1 sum=32 exact=1
 case=10 available=57 offset=0 split=0
-ask=59 got=-3 pos=1 wrote=1 sum=97
-ask=1 got=-3 pos=1 wrote=0 sum=0
+ask=59 got=-3 pos=1 wrote=1 sum=97 exact=1
+ask=1 got=-3 pos=1 wrote=0 sum=0 exact=1
 case=10 available=57 offset=1 split=0
-ask=59 got=-3 pos=1 wrote=0 sum=0
-ask=1 got=-3 pos=1 wrote=0 sum=0
+ask=59 got=-3 pos=1 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1 wrote=0 sum=0 exact=1
 case=10 available=57 offset=17 split=0
-ask=59 got=-3 pos=19 wrote=2 sum=64
-ask=1 got=-3 pos=19 wrote=0 sum=0
+ask=59 got=-3 pos=19 wrote=2 sum=64 exact=1
+ask=1 got=-3 pos=19 wrote=0 sum=0 exact=1
 case=10 available=57 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=129
-ask=59 got=-3 pos=19 wrote=17 sum=544
-ask=1 got=1 pos=20 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=129 exact=1
+ask=59 got=-3 pos=19 wrote=17 sum=544 exact=1
+ask=1 got=1 pos=20 wrote=1 sum=32 exact=1
 case=11 available=802 offset=0 split=0
-ask=804 got=-3 pos=18 wrote=18 sum=576
-ask=1 got=-3 pos=18 wrote=0 sum=0
+ask=804 got=-3 pos=18 wrote=18 sum=576 exact=1
+ask=1 got=-3 pos=18 wrote=0 sum=0 exact=1
 case=11 available=802 offset=1 split=0
-ask=804 got=-3 pos=18 wrote=17 sum=544
-ask=1 got=-3 pos=18 wrote=0 sum=0
+ask=804 got=-3 pos=18 wrote=17 sum=544 exact=1
+ask=1 got=-3 pos=18 wrote=0 sum=0 exact=1
 case=11 available=802 offset=17 split=0
-ask=804 got=-3 pos=18 wrote=1 sum=32
-ask=1 got=-3 pos=18 wrote=0 sum=0
+ask=804 got=-3 pos=18 wrote=1 sum=32 exact=1
+ask=1 got=-3 pos=18 wrote=0 sum=0 exact=1
 case=11 available=802 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=64
-ask=804 got=-3 pos=18 wrote=16 sum=512
-ask=1 got=1 pos=19 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=64 exact=1
+ask=804 got=-3 pos=18 wrote=16 sum=512 exact=1
+ask=1 got=1 pos=19 wrote=1 sum=32 exact=1
 case=12 available=1215 offset=0 split=0
-ask=1217 got=-3 pos=1022 wrote=1022 sum=5261
-ask=1 got=-3 pos=1022 wrote=0 sum=0
+ask=1217 got=-3 pos=1022 wrote=1022 sum=5261 exact=1
+ask=1 got=-3 pos=1022 wrote=0 sum=0 exact=1
 case=12 available=1215 offset=1 split=0
-ask=1217 got=-3 pos=1022 wrote=1021 sum=5229
-ask=1 got=-3 pos=1022 wrote=0 sum=0
+ask=1217 got=-3 pos=1022 wrote=1021 sum=5229 exact=1
+ask=1 got=-3 pos=1022 wrote=0 sum=0 exact=1
 case=12 available=1215 offset=17 split=0
-ask=1217 got=-3 pos=1022 wrote=1005 sum=4651
-ask=1 got=-3 pos=1022 wrote=0 sum=0
+ask=1217 got=-3 pos=1022 wrote=1005 sum=4651 exact=1
+ask=1 got=-3 pos=1022 wrote=0 sum=0 exact=1
 case=12 available=1215 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=64
-ask=1217 got=-3 pos=1022 wrote=1020 sum=5197
-ask=1 got=1 pos=1023 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=64 exact=1
+ask=1217 got=-3 pos=1022 wrote=1020 sum=5197 exact=1
+ask=1 got=1 pos=1023 wrote=1 sum=32 exact=1
 case=12 available=1215 offset=1007 split=0
-ask=1217 got=-3 pos=1007 wrote=0 sum=0
-ask=1 got=-3 pos=1007 wrote=0 sum=0
+ask=1217 got=-3 pos=1007 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1007 wrote=0 sum=0 exact=1
 case=12 available=1215 offset=1024 split=0
-ask=1217 got=-3 pos=1024 wrote=0 sum=0
-ask=1 got=-3 pos=1024 wrote=0 sum=0
+ask=1217 got=-3 pos=1024 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1024 wrote=0 sum=0 exact=1
 case=13 available=1796 offset=0 split=0
-ask=1798 got=-3 pos=1019 wrote=1019 sum=5167
-ask=1 got=-3 pos=1019 wrote=0 sum=0
+ask=1798 got=-3 pos=1019 wrote=1019 sum=5167 exact=1
+ask=1 got=-3 pos=1019 wrote=0 sum=0 exact=1
 case=13 available=1796 offset=1 split=0
-ask=1798 got=-3 pos=1019 wrote=1018 sum=5070
-ask=1 got=-3 pos=1019 wrote=0 sum=0
+ask=1798 got=-3 pos=1019 wrote=1018 sum=5070 exact=1
+ask=1 got=-3 pos=1019 wrote=0 sum=0 exact=1
 case=13 available=1796 offset=17 split=0
-ask=1798 got=-3 pos=1040 wrote=1023 sum=5305
-ask=1 got=-3 pos=1040 wrote=0 sum=0
+ask=1798 got=-3 pos=1040 wrote=1023 sum=5305 exact=1
+ask=1 got=-3 pos=1040 wrote=0 sum=0 exact=1
 case=13 available=1796 offset=0 split=1
-ask=2 got=2 pos=2 wrote=2 sum=129
-ask=1798 got=-3 pos=1040 wrote=1038 sum=5785
-ask=1 got=1 pos=1041 wrote=1 sum=32
+ask=2 got=2 pos=2 wrote=2 sum=129 exact=1
+ask=1798 got=-3 pos=1040 wrote=1038 sum=5785 exact=1
+ask=1 got=1 pos=1041 wrote=1 sum=32 exact=1
 case=13 available=1796 offset=1007 split=0
-ask=1798 got=-3 pos=1007 wrote=0 sum=0
-ask=1 got=-3 pos=1007 wrote=0 sum=0
+ask=1798 got=-3 pos=1007 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1007 wrote=0 sum=0 exact=1
 case=13 available=1796 offset=1024 split=0
-ask=1798 got=-3 pos=1024 wrote=0 sum=0
-ask=1 got=-3 pos=1024 wrote=0 sum=0
+ask=1798 got=-3 pos=1024 wrote=0 sum=0 exact=1
+ask=1 got=-3 pos=1024 wrote=0 sum=0 exact=1
 done

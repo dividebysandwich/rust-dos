@@ -148,14 +148,17 @@ pub(super) fn lz_open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// LZRead(handle, buffer, count): the count read, including zero at
 /// the end of the expanded file, as on Windows 98 SE.
 pub(super) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (handle, buffer, count) = (args[0], args[1], args[2] & 0xFFFF);
+    let (handle, buffer, count) = (args[0], args[1], args[2] as i16);
+    if handle < FIRST_HANDLE + MAX_FILES && count < 0 {
+        return Some(LZERROR_BADVALUE as u32);
+    }
     let Some(f) = lz_file(cpu, handle) else {
         if (FIRST_HANDLE..FIRST_HANDLE + MAX_FILES).contains(&handle) {
             return Some(LZERROR_GLOBLOCK as u32);
         }
         return kernel::lread(cpu, args);
     };
-    let plan = f.plan_read(count, u32::MAX);
+    let plan = f.plan_read(count as u32, u32::MAX);
     f.finish_read(&plan);
     if !plan.bytes.is_empty() {
         super::poke(cpu, buffer, &plan.bytes);
@@ -267,6 +270,10 @@ mod tests {
         let buffer = 0x8000;
         assert!(super::super::poke(&mut cpu, buffer, b"ZZZZZZZZ"));
 
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 0xffff]),
+            Some(LZERROR_BADVALUE as u32)
+        );
         // The native probe reads one literal before the next decode
         // fails. The other bytes in this caller's buffer stay intact.
         assert_eq!(
@@ -276,6 +283,11 @@ mod tests {
         assert_eq!(
             super::super::peek(&cpu, buffer, 8).as_deref(),
             Some(b"aZZZZZZZ".as_slice())
+        );
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 1]),
+            Some(LZERROR_READ as u32)
         );
         assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
     }
