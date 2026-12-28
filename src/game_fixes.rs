@@ -1911,13 +1911,13 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
 /// each run of blocks of 4x4 pixels, six of its loops move their pointer on
 /// with `lea di,[edi+eax*8]`, which changes only the pointer's low 16 bits.
 /// In a row of blocks whose first row of pixels crosses a multiple of 64
-/// KB, the blocks after it are drawn 64 KB too low, over other parts of the
-/// film, and a bar 4 pixels high of the film stays black or keeps older
-/// blocks. Where the film's memory lies decides whether there is one:
-/// QuickTime takes it from the heap with GlobalAlloc, and it lies at any
-/// address there, on Windows 98 SE too. Where the display driver has DCI,
-/// QuickTime draws on the screen itself, whose lines can all lie clear of
-/// it.
+/// KB, the blocks after it are written 64 KB too low: over the film's own
+/// rows, or before the film over other memory of the program's heap. A bar
+/// of the film 4 pixels high stays black or keeps older blocks. Where the
+/// film's memory lies decides whether there is one: QuickTime takes it from
+/// the heap with GlobalAlloc, and it lies at any address there, on Windows
+/// 98 SE too. Where the display driver has DCI, QuickTime draws on the
+/// screen itself, whose lines can all lie clear of it.
 ///
 /// The fix makes the six copies of the instruction change the whole
 /// pointer, as the decoder's loops for other pictures do: a NOP takes the
