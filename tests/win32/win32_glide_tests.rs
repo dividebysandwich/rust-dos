@@ -916,8 +916,8 @@ fn retrace_program() -> (Vec<u8>, u32) {
         for on in [1, 0] {
             let mut again = a.create_label();
             a.set_label(&mut again)?;
-            a.inc(edi)?;
             a.call(dword_ptr(l.iat[l.import("_grSstVRetraceOn@0")] as u64))?;
+            a.inc(edi)?;
             a.cmp(eax, on)?;
             a.jne(again)?;
         }
