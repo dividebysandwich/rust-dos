@@ -82,7 +82,8 @@ static void read_case(const char *label, int file, int count)
 #endif
     position = -1;
     if (file >= 0 && lstrcmp(label, "unused")
-        && lstrcmp(label, "unused negative count") && lstrcmp(label, "closed"))
+        && lstrcmp(label, "unused negative count") && lstrcmp(label, "closed")
+        && lstrcmp(label, "out-of-range negative count"))
         position = (int)seek_lz(file, 0, 1);
     line(label);
     wsprintf(text, " got=%d pos=%d data=%c%c%c%c%c%c%c%c\r\n",
@@ -95,6 +96,7 @@ static void read_case(const char *label, int file, int count)
 #endif
 }
 
+#ifndef PROBE_COLD
 static void copy_case(const char *label, CopyLz copy, int lz_owned)
 {
     char text[160], data[8];
@@ -126,6 +128,8 @@ static void copy_case(const char *label, CopyLz copy, int lz_owned)
     line(text);
 }
 
+#endif
+
 int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
 {
     HMODULE lz;
@@ -147,6 +151,19 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     copy_file = (CopyLz)GetProcAddress(lz, COPY_FILE);
     if (!open_lz || !read_lz || !seek_lz || !close_lz || !init_lz || !copy_lz)
         return 3;
+#ifdef PROBE_COLD
+    if (!reset_input(5, (char)0xff, 4))
+        return 4;
+    file = open_input();
+#ifdef PROBE_WIN32
+    read_case("fresh negative count with low word zero", file, -65536);
+#else
+    seek_lz(file, 1, 0);
+    read_case("fresh zero count at offset 1", file, 0);
+#endif
+    read_case("fresh cross after zero count", file, 8);
+    close_lz(file);
+#else
     read_case("unused", 0x400, 1);
     read_case("unused negative count", 0x400, -1);
 
@@ -182,6 +199,28 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     read_case("cross after zero-count rewind", file, 8);
     close_lz(file);
 
+#ifdef PROBE_COUNTS
+    file = open_input();
+    seek_lz(file, 1, 0);
+    read_case("zero count at cold offset 1", file, 0);
+    read_case("cross after zero count at offset 1", file, 8);
+    close_lz(file);
+#ifdef PROBE_WIN32
+    file = open_input();
+    read_case("negative count with low word 1", file, -65535);
+    close_lz(file);
+    file = open_input();
+    read_case("negative count with low word 0", file, -65536);
+    read_case("cross after low word 0", file, 8);
+    close_lz(file);
+#else
+    file = _lopen(input_name, OF_READ);
+    read_case("raw negative count", file, -1);
+    _lclose(file);
+    read_case("out-of-range negative count", 0x410, -1);
+#endif
+#endif
+
     copy_case("LZCopy raw", copy_lz, 0);
     copy_case("LZCopy LZ handle offset 1", copy_lz, 1);
     if (copy_file) {
@@ -206,6 +245,7 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     file = open_input();
     read_case("zero declared length", file, 8);
     close_lz(file);
+#endif
     line("done\r\n");
     _lclose(log_file);
     FreeLibrary(lz);

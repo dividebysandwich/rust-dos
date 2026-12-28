@@ -84,6 +84,32 @@ A legacy emulator save retains the original short-read behavior for
 an already-open truncated stream. The earlier format saved only
 the expanded bytes. Reopening the file uses the decoder rules above.
 
+## Signed counts and prior decoder activity
+
+Build with `counts` for the extra calls made inside the full edge
+sequence, or `cold` for an isolated pair of reads. Each program writes
+LZEDGE.TXT. Run each on a clean Windows 98 SE image and use the logs
+named results-counts and results-cold. The counts logs select only
+the additional cases. The Win32 log represents one byte as hex.
+
+Win16 returns -7 for a negative count on a valid raw DOS handle
+and -1 for an invalid handle outside the compressed slot range.
+On Win32, a count of -65535 follows the low word 1 and reads one
+byte. A count of -65536 has low word zero and returns zero without
+moving or writing. With a fresh Win32 decoder, the next crossing
+read returns -3 without changing the cursor or the buffer. With a
+fresh Win16 decoder, a zero-byte read at offset 1 likewise leaves
+the next failed read at offset 1 with the buffer intact.
+
+Earlier opens and reads can affect the real decoder's buffer after
+the same calls on an identically truncated input. In the full
+sequence, both guest APIs report an offset of 4 and expose bytes
+from an earlier output window even though only three bytes exist.
+The emulator models each open compressed file independently.
+It returns the -3 for missing input without exposing bytes from a
+previous file or advancing past the decodable input in these cases.
+This difference applies to the malformed-stream controls.
+
 ## Play through setup and start Level 1
 
 Use the original Comet Busters! 1.4 installer files. Put them into an
