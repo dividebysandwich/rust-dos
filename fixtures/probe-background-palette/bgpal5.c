@@ -4,15 +4,47 @@
    in a process of its own, after a mode of 16 bits a pixel and back, so no
    program's palette is in front. Writes C:\PRB\BGPAL5.TXT. */
 #define BGPAL4
+#include <intrin.h>
 #include "bgpal3.c"
 
+/* What the screen shows: the entries of the DAC, 6 bits a channel, that
+   have the probe's colours, as runs of one set. Windows 98 lets a program
+   read ports 3C7h and 3C9h. */
+static void dac(void)
+{
+    static BYTE d[256][3];
+    char buf[80];
+    int i, c, first = 0, count = 0;
+    __outbyte(0x3C7, 0);
+    for (i = 0; i < 256; i++)
+        for (c = 0; c < 3; c++)
+            d[i][c] = __inbyte(0x3C9) & 63;
+    put("    dac  ");
+    for (i = 0; i < 256; i++) {
+        if (i < 255 && d[i][2] == 0x5a >> 2 && d[i + 1][2] == 0x5a >> 2 &&
+            d[i + 1][1] == d[i][1] &&
+            (d[i + 1][0] == d[i][0] || d[i + 1][0] == d[i][0] + 1))
+            continue;
+        if (d[first][2] == 0x5a >> 2 && ++count <= 12) {
+            wsprintfA(buf, " %d-%d=%02x:%d", first, i, d[first][1] << 2,
+                      d[first][0] << 2);
+            put(buf);
+        }
+        first = i + 1;
+    }
+    wsprintfA(buf, " (%d)\r\n", count);
+    put(buf);
+}
+
 /* Whose colours the whole system palette holds: the runs of entries of one
-   set, and how many entries have none of the probe's colours. */
+   set, how many entries have none of the probe's colours, and how many of
+   0 to 9 and 246 to 255 have their static colour. Then the DAC's. */
 static void whole(void)
 {
     char buf[80];
     HDC dc = GetDC(NULL);
-    int i, first = 0, count = 0, others = 0;
+    int i, first = 0, count = 0, others = 0, statics = 0;
+    PALETTEENTRY e[20];
     GetSystemPaletteEntries(dc, 0, 256, sys);
     ReleaseDC(NULL, dc);
     put("    whole");
@@ -30,8 +62,16 @@ static void whole(void)
         }
         first = i + 1;
     }
-    wsprintfA(buf, " (%d), others %d\r\n", count, others);
+    GetPaletteEntries(GetStockObject(DEFAULT_PALETTE), 0, 20, e);
+    for (i = 0; i < 20; i++) {
+        PALETTEENTRY *is = &sys[i < 10 ? i : i + 236];
+        if (is->peRed == e[i].peRed && is->peGreen == e[i].peGreen &&
+            is->peBlue == e[i].peBlue)
+            statics++;
+    }
+    wsprintfA(buf, " (%d), others %d, static %d\r\n", count, others, statics);
     put(buf);
+    dac();
 }
 
 /* The colours of `tag` in the entries 1 to 254 of `lp`, with black and
@@ -46,6 +86,9 @@ static void colors256(int tag, BYTE flags)
         color(&lp.e[i], i, tag, flags);
     lp.e[255].peRed = lp.e[255].peGreen = lp.e[255].peBlue = 255;
 }
+
+/* Whether to draw in every way there is. */
+static int all_ways;
 
 /* Realize `p` with bForceBackground, or without it for `fore`: in a memory
    DC, or in the window's with what it draws as. */
@@ -62,6 +105,8 @@ static void realize(const char *what, HWND w, HPALETTE p, int memory, int fore)
     whole();
     if (!memory) {
         window(w, dc, p, 256);
+        if (all_ways)
+            more(w, dc, p, 256);
         ddb(p, 256);
     }
     SelectPalette(dc, old, TRUE);
@@ -80,11 +125,21 @@ static void use(HWND w, UINT value)
     whole();
 }
 
-static void animate(HPALETTE p, int tag, BYTE flags)
+/* AnimatePalette with `p` in no DC, and again, with its last 20 entries
+   left alone, while the window's DC has it. */
+static void animate(HPALETTE p, int tag, BYTE flags, int fore)
 {
+    HDC dc;
+    HPALETTE old;
     colors256(tag, flags);
     say("AnimatePalette", AnimatePalette(p, 1, 254, &lp.e[1]));
     whole();
+    dc = GetDC(owner);
+    old = SelectPalette(dc, p, !fore);
+    say("AnimatePalette, selected", AnimatePalette(p, 1, 234, &lp.e[1]));
+    whole();
+    SelectPalette(dc, old, TRUE);
+    ReleaseDC(owner, dc);
 }
 
 /* The cases: whether UnrealizeObject and SetSystemPaletteUse are called,
@@ -92,10 +147,12 @@ static void animate(HPALETTE p, int tag, BYTE flags)
    many colours another palette in front has, and whether SetSysColors is
    called, which makes the shell paint, with a palette of its own. With
    `between`, a palette of 10 colours is realized behind before each
-   realization that follows SetSystemPaletteUse. */
+   realization that follows SetSystemPaletteUse. With `once`, UnrealizeObject
+   is called only after the first SetSystemPaletteUse, so the palette has a
+   map from SYSPAL_NOSTATIC when the static colours come back. */
 static const struct {
     const char *name;
-    int nostatic, unrealize, fore, flags, other, colors, between;
+    int nostatic, unrealize, fore, flags, other, colors, between, once;
 } kinds[] = {
     {"as Hell Cab", 1, 1, 0, 1, 0, 1},
     {"no SetSysColors", 1, 1, 0, 1, 0},
@@ -113,6 +170,10 @@ static const struct {
     {"in front, no UnrealizeObject", 1, 0, 1, 1, 0},
     {"in front, no UnrealizeObject, no flags", 1, 0, 1, 0, 0},
     {"in front, no UnrealizeObject, another between", 1, 0, 1, 0, 0, 0, 1},
+    {"UnrealizeObject once", 1, 1, 0, 1, 0, 0, 0, 1},
+    {"UnrealizeObject once, another between", 1, 1, 0, 1, 0, 0, 1, 1},
+    {"in front, UnrealizeObject once", 1, 1, 1, 1, 0, 0, 0, 1},
+    {"in front, UnrealizeObject once, another between", 1, 1, 1, 1, 0, 0, 1, 1},
 };
 
 /* Realize 10 colours of `tag` behind, and delete their palette. */
@@ -130,8 +191,10 @@ static void run(int k)
     HPALETTE p, a = 0;
     INT which = COLOR_BTNFACE;
     COLORREF was;
+    int again = kinds[k].unrealize && !kinds[k].once;
     wsprintfA(buf, "%s, flags %d\r\n", kinds[k].name, f);
     put(buf);
+    all_ways = !again;
     mode(16, 640, 480);
     mode(8, 640, 480);
     whole();
@@ -144,7 +207,7 @@ static void run(int k)
     realize("memory DC", owner, p, 1, kinds[k].fore);
     realize("window", owner, p, 0, kinds[k].fore);
     if (f & PC_RESERVED)
-        animate(p, 0x22, f);
+        animate(p, 0x22, f, kinds[k].fore);
     if (kinds[k].nostatic)
         use(owner, SYSPAL_NOSTATIC);
     if (kinds[k].colors) {
@@ -158,19 +221,29 @@ static void run(int k)
         between(0x44);
     realize("window after that", owner, p, 0, kinds[k].fore);
     if (f & PC_RESERVED)
-        animate(p, 0x33, f);
+        animate(p, 0x33, f, kinds[k].fore);
     realize("window again", owner, p, 0, kinds[k].fore);
-    if (kinds[k].unrealize) {
+    if (again) {
         say("UnrealizeObject", UnrealizeObject(p));
         realize("window, unrealized again", owner, p, 0, kinds[k].fore);
     }
     if (kinds[k].nostatic) {
         use(owner, SYSPAL_STATIC);
-        if (kinds[k].unrealize)
+        if (again)
             say("UnrealizeObject", UnrealizeObject(p));
         if (kinds[k].between)
             between(0x55);
         realize("window, static colours back", owner, p, 0, kinds[k].fore);
+        if (!again) {
+            use(owner, SYSPAL_NOSTATIC);
+            if (kinds[k].between)
+                between(0x66);
+            realize("window, no static colours again", owner, p, 0,
+                    kinds[k].fore);
+            if (f & PC_RESERVED)
+                animate(p, 0x77, f, kinds[k].fore);
+            use(owner, SYSPAL_STATIC);
+        }
     }
     DeleteObject(p);
     if (a)
