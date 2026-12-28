@@ -589,12 +589,14 @@ first instruction in a block that changes them:
   compares with constants.
 - Operands off the same register in the same segment share one lookup in
   the TLB on x86-64 hosts (`group::Plan`), as long as the register holds
-  the same value. The first looks up the page of all their bytes, and if
-  they are in one page of RAM, keeps what the lookup added to the address
-  and sets a mark. The others test the mark and add that. A function that
-  can walk the page tables clears the marks (`JitCtx::forget_pages`), as
-  the walk may push the page out of the TLB. Without the mark, an operand
-  looks its page up by itself.
+  the same value and their bytes are within 1 KB of each other
+  (`group::SPAN`: further apart, they are too often in two pages). The
+  first looks up the page of all their bytes, and if they are in one page
+  of RAM, keeps what the lookup added to the address and sets a mark. The
+  others test the mark and add that. A function that can walk the page
+  tables clears the marks (`JitCtx::forget_pages`), as the walk may push
+  the page out of the TLB. Without the mark, an operand looks its page up
+  by itself.
 - Anything else (a TLB miss, page-crossing operands, a fault) goes
   through `jit_memref`, which runs the real `Cpu::mem_ref`. It returns
   the physical address when the operand turns out to be plain RAM, so the

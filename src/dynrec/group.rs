@@ -18,6 +18,16 @@ use super::helpers::GROUPS;
 use super::uop::*;
 use crate::cpu::Seg;
 
+/// The most bytes a group's operands cover, from the first byte to the
+/// last. The more they cover, the more often a page ends among them. The
+/// first operand's lookup for all of them then fails, and each looks its
+/// page up by itself, with more code run than without a group. At this
+/// size a register that points anywhere in a page has that for a quarter
+/// of its values. From about 2.5 KB on, a group of any number of operands
+/// costs more than it spares, and one far operand would spoil the group of
+/// the near ones.
+const SPAN: i64 = 0x400;
+
 /// What a memory operand does in its group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -78,7 +88,7 @@ pub fn plan(items: &[Option<Vec<Uop>>], targets: &[bool], gprs: impl Fn(&Uop) ->
                     g.base.index == base.index
                         && g.seg == seg
                         && (g.write || !write)
-                        && g.hi.max(hi) - g.lo.min(lo) < 0x1000
+                        && g.hi.max(hi) - g.lo.min(lo) <= SPAN
                 };
                 if let Some(g) = open.iter_mut().find(fits) {
                     (g.lo, g.hi) = (g.lo.min(lo), g.hi.max(hi));
@@ -221,6 +231,19 @@ mod tests {
         // The two reads are more than a page apart.
         assert_eq!((found[0], found[2]), (None, None));
         assert_eq!(found[1], Some(Role::First { slot: 1, lo: 0, hi: 8 }));
+        assert_eq!(found[3], Some(Role::Later { slot: 1 }));
+    }
+
+    #[test]
+    fn a_far_operand_starts_a_group_of_its_own() {
+        // In one page with the near ones only where the register points at
+        // its start.
+        let read = |disp| Some(access(6, disp, false));
+        let items = [read(0), read(0xF00), read(4), read(0xF04)];
+        let found = roles(&items, &[false; 4]);
+        assert_eq!(found[0], Some(Role::First { slot: 0, lo: 0, hi: 8 }));
+        assert_eq!(found[1], Some(Role::First { slot: 1, lo: 0, hi: 8 }));
+        assert_eq!(found[2], Some(Role::Later { slot: 0 }));
         assert_eq!(found[3], Some(Role::Later { slot: 1 }));
     }
 }
