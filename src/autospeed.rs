@@ -4065,6 +4065,21 @@ impl AutoSpeed {
             });
         let losing_time = m.pace < ON_TIME && self.pace < ON_TIME;
         let waits = short && (m.pace < KEPT_UP || losing_time || !wants);
+        // A hitch as a trial that ended the limit starts takes the speed
+        // down with no limit set, and only one brings it back.
+        if short
+            && !lagged
+            && host_max <= current
+            && self.lagged.is_none()
+            && let Some((at, back)) = self.tried
+            && c * 1.01 < at as f64
+        {
+            self.lagged = Some(Limit {
+                most: current,
+                left: self.lag_wait,
+                back,
+            });
+        }
         // However the speed got under its limit (a hitch as a trial starts),
         // the limit comes down to it, or no trial would come. Not where the
         // estimate takes the speed back up.
@@ -4145,7 +4160,7 @@ impl AutoSpeed {
                         ..limit
                     });
                     self.limit_lifts += u64::from(self.lagged.is_none());
-                    self.tried = Some((most, limit.back));
+                    self.tried = Some((risen.unwrap_or(most), limit.back));
                     if trace() {
                         eprintln!(
                             "[auto] limit at {} rises to {}, next in {} windows",
@@ -4343,19 +4358,27 @@ impl AutoSpeed {
         // what the host kept up at before a limit that ended (`restore`),
         // or a limit that rose (`risen`). Where the host goes on losing
         // time (`ON_TIME`), it is what the host ran or its estimate,
-        // whichever is more. A limit goes down with it, or the speed would
-        // stay under the limit, where no trial comes.
+        // whichever is more. A limit goes down with it, or is set there:
+        // without one at the speed, no trial comes.
         let scarce = protected
             && current < self.protected_least
             && host_max.max(have) < self.protected_least
             && m.pace >= KEPT_UP;
         let loses = scarce && losing_time;
-        if loses && self.lagged.is_some_and(|limit| ran < limit.most) {
+        if loses && self.lagged.is_none_or(|limit| ran < limit.most) {
             let (_, tried) = self.trial_failed(current);
-            let left = self.lag_wait;
-            if let Some(limit) = &mut self.lagged {
-                limit.most = ran.max(base);
-                (limit.left, limit.back) = (left, limit.back.max(tried));
+            let most = ran.max(base);
+            let back = match self.lagged {
+                Some(limit) => limit.back.max(tried),
+                None => Some(current),
+            };
+            if most < current {
+                self.limits += u64::from(self.lagged.is_none());
+                self.lagged = Some(Limit {
+                    most,
+                    left: self.lag_wait,
+                    back,
+                });
             }
         }
         let kept = scarce.then(|| {
@@ -8574,6 +8597,43 @@ mod tests {
         speed = auto.decide(speed, &hitched, true, 26_000);
         assert!((28_000..34_500).contains(&speed), "{speed}");
         for _ in 0..40 {
+            speed = auto.decide(speed, &m, true, 26_000);
+        }
+        assert_eq!(speed, 40_000, "{:?}", auto.lagged);
+    }
+
+    /// The same where the trial went the whole way back and ended the limit:
+    /// the speed stayed at what the hitch left.
+    #[test]
+    fn a_hitch_after_the_whole_way_back_leaves_it_open() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        auto.lag_wait = RETEST;
+        let mut speed = auto.decide(30_000, &m, true, 26_000);
+        assert_eq!((speed, auto.lagged), (40_000, None));
+        let hitched = Measurement { pace: 0.94, ..m };
+        speed = auto.decide(speed, &hitched, true, 26_000);
+        assert!((28_000..40_000).contains(&speed), "{speed}");
+        for _ in 0..40 {
+            speed = auto.decide(speed, &m, true, 26_000);
+        }
+        assert_eq!(speed, 40_000, "{:?}", auto.lagged);
+    }
+
+    /// A slow loss with no limit sets one, so that the speed comes back once
+    /// it ends. Test Drive 4's race stayed at 28,946 for 80 s after one.
+    #[test]
+    fn a_slow_loss_without_a_limit_leaves_the_way_back_open() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        (auto.lagged, auto.fell_at) = (None, None);
+        let losing = Measurement { pace: 0.98, ..m };
+        let mut speed = 40_000;
+        for _ in 0..4 {
+            speed = auto.decide(speed, &losing, true, 26_000);
+        }
+        assert!((26_000..39_000).contains(&speed), "{speed}");
+        for _ in 0..80 {
             speed = auto.decide(speed, &m, true, 26_000);
         }
         assert_eq!(speed, 40_000, "{:?}", auto.lagged);
