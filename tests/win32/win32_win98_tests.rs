@@ -7593,7 +7593,12 @@ fn crtdll_runs_the_older_try_frames() {
         a.mov(ebp, esp)?;
         a.sub(esp, 0x60)?;
         for (at, label) in [(4, filter), (8, handler), (20, finally)] {
-            a.lea(eax, ptr(label))?;
+            // The address of a jump to the label, from a call past it.
+            let mut past = a.create_label();
+            a.call(past)?;
+            a.jmp(label)?;
+            a.set_label(&mut past)?;
+            a.pop(eax)?;
             a.mov(dword_ptr(l.at(SCOPE + at)), eax)?;
         }
         a.mov(dword_ptr(ebp - 4), 0x1234)?;
