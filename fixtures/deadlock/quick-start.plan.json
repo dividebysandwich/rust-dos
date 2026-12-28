@@ -1,0 +1,174 @@
+{
+ "cycles": 60000,
+ "start_time": "1996-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "color256": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 31000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "input": [
+    {
+     "type": "key",
+     "key": "Escape",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 47000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 404,
+     "y": 129
+    }
+   ]
+  },
+  {
+   "ms": 59000,
+   "shot": "race",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 374,
+     "y": 408
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "scanning"
+  },
+  {
+   "ms": 87000,
+   "shot": "landing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 230
+    }
+   ]
+  },
+  {
+   "ms": 88500,
+   "shot": "site",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 173,
+     "y": 427
+    }
+   ]
+  },
+  {
+   "ms": 99000,
+   "shot": "colony",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "ms": 113000,
+   "shot": "turn1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 404,
+     "y": 346
+    }
+   ]
+  },
+  {
+   "ms": 115000,
+   "shot": "colony2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "ms": 126000,
+   "shot": "turn2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 404,
+     "y": 346
+    }
+   ]
+  },
+  {
+   "ms": 128000,
+   "shot": "colony3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "ms": 138000,
+   "shot": "turn3"
+  }
+ ]
+}
