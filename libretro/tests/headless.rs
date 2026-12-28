@@ -1703,8 +1703,9 @@ fn the_disks_of_a_profile_change_through_disk_control() {
     let file = dir.join("Marker.conf");
     let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
     fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
-    // Typed keys have no colon.
-    fs::write(dir.join("READA.BAT"), "DIR A:\r\n").unwrap();
+    // Typed keys have no colon. A directory's listing isn't counted as a
+    // read of the drive, as a file's is.
+    fs::write(dir.join("READA.BAT"), "ECHO X>A:\\T.TXT\r\nTYPE A:\\T.TXT\r\n").unwrap();
     let list = [dir.join("b3.img"), dir.join("a1.img")].map(|p| p.display().to_string());
     let mount = format!("MOUNT A \"{}\" \"{}\" -t floppy\r\n", list[0], list[1]);
     fs::write(dir.join("LIST.BAT"), format!("MOUNT -u A\r\nMOUNT -u B\r\n{mount}")).unwrap();
