@@ -401,14 +401,25 @@ const HEAVIER: f64 = 2.0;
 /// second or two in all of them. Chosen: one backlog dropped (`MAX_LAG`) in
 /// a measurement of 2 s reads 0.98, and it takes three of those in a row.
 const ON_TIME: f64 = 0.99;
-/// Under that least speed, the emulated time a measurement may lose before
-/// the speed goes down at once, to what the host ran (`AutoSpeed::losing`).
+/// Under that least speed, the emulated time that a run of dropped backlogs
+/// may lose in a measurement before the speed goes down at once, to what
+/// the host ran (`AutoSpeed::losing`). In a run, each comes within
+/// `WINDOW_NS` of the one before.
 /// A program that draws under `ENOUGH_FRAMES` in a window is measured for up
 /// to `LONG_WINDOW_NS`: Test Drive 4's race on an RG Vita Pro stayed at
 /// 44,753 for 2.5 s, at 0.78 of real time, and the sound broke up 7 times.
 /// A dropped backlog loses what it had past a frame, 33 ms or more
 /// (`MAX_LAG`), so frames that are a little too long drop two or three.
 const LOST_NS: u64 = 100_000_000;
+/// The host's time that such a run takes at least, from its first backlog
+/// on, before its pace is believed. Two frames of 85 ms in a row drop two
+/// backlogs of 68 ms, one frame of emulated time apart: a pace of 0.2,
+/// though the host keeps up again right after them. Where frames on time
+/// leave the host 15 ms behind, they are no stall for `Backlog` either
+/// (`STALL_COST`). Chosen: a scene that runs at 0.78 of real time drops its
+/// third backlog 370 ms after the first, and loses no more for this. One
+/// at half of real time loses 200 ms before the speed goes down, not 100.
+const LOST_OVER_NS: u64 = 250_000_000;
 /// The longest wait, in windows, before a limit is tried (see `KEPT_UP`):
 /// a host that fails every trial meets the speed it can't run every 15 s.
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
@@ -2087,8 +2098,8 @@ impl Frames {
     }
 }
 
-/// The backlogs the pacer dropped for lag in the measurement going on, and
-/// the pace of the host between them (`LOST_NS`).
+/// The last run of backlogs that the pacer dropped for lag in the
+/// measurement going on, and the pace of the host in it (`LOST_NS`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Losses {
     /// Which measurement: its mark's `lost_at`.
@@ -2096,18 +2107,22 @@ struct Losses {
     /// The lag in it so far, and the emulated time of the last of it.
     lost_ns: u64,
     at: Option<u64>,
-    /// From the first backlog dropped on: the emulated time that ran and
-    /// what was dropped.
+    /// When the run's first backlog showed and what it lost, and from there
+    /// on the emulated time that ran and what was dropped.
+    from_ns: u64,
+    first_ns: u64,
     ran_ns: u64,
     dropped_ns: u64,
 }
 
 impl Losses {
     /// The measurement whose mark's `lost_at` is `of` has lost `lost_ns` by
-    /// `now_ns`. The host's pace since the first backlog dropped, at the
-    /// frame that shows another. The time before the first says nothing of
-    /// a scene that has just become heavier. Of a longer time without a
-    /// loss, only `WINDOW_NS` counts, for the same reason.
+    /// `now_ns`. The host's pace since the run's first backlog, at a frame
+    /// that shows another, once the run has lost `LOST_NS` and taken
+    /// `LOST_OVER_NS`. The time before the first says nothing of a scene
+    /// that has just become heavier. A backlog more than `WINDOW_NS` after
+    /// the last starts another run: hitches that far apart are no heavier
+    /// scene, and what they lose over a measurement is for its end to judge.
     fn pace(&mut self, of: u64, now_ns: u64, lost_ns: u64) -> Option<f64> {
         if self.of != of {
             *self = Losses {
@@ -2120,10 +2135,18 @@ impl Losses {
             return None;
         }
         self.lost_ns = lost_ns;
-        let last = self.at.replace(now_ns)?;
-        self.ran_ns += now_ns.saturating_sub(last).min(WINDOW_NS);
+        let last = self.at.replace(now_ns);
+        let ran = last.map(|last| now_ns.saturating_sub(last));
+        let Some(ran) = ran.filter(|&ran| ran <= WINDOW_NS) else {
+            (self.from_ns, self.first_ns) = (now_ns, dropped);
+            (self.ran_ns, self.dropped_ns) = (0, 0);
+            return None;
+        };
+        self.ran_ns += ran;
         self.dropped_ns += dropped;
-        Some(self.ran_ns as f64 / (self.ran_ns + self.dropped_ns) as f64)
+        let took = self.ran_ns + self.dropped_ns;
+        let enough = self.first_ns + self.dropped_ns >= LOST_NS && took >= LOST_OVER_NS;
+        enough.then(|| self.ran_ns as f64 / took as f64)
     }
 }
 
@@ -3540,7 +3563,14 @@ impl AutoSpeed {
     /// Only for a protected-mode program under the least speed for its CPU,
     /// at a speed the search found. A step up being watched ends by its
     /// frames (`falling_behind`), and what a start loses sets no limit
-    /// (`FRESH`).
+    /// (`FRESH`). A speed well under what the host has (`STALLED`), as under
+    /// a limit that a stall set, is left to the measurement's end: late
+    /// frames may be another stall there, which only a whole measurement
+    /// tells from lag, by how many of its frames were on time
+    /// (`Frames::stall_ns`). So is a load, which a measurement has to find
+    /// before it gets all the host has: reads, and no picture since the
+    /// run of backlogs began. The host is slow at a load's own code (Grom's,
+    /// `soundguard`), and the play after it would start at that speed.
     fn losing(
         &mut self,
         current: u32,
@@ -3549,12 +3579,16 @@ impl AutoSpeed {
         lost_ns: u64,
         host_max: u32,
     ) -> Option<u32> {
-        // Stalls well under what the host has are no lag (`Frames`).
+        let pace = self.losses.pace(mark.lost_at, now_ns, lost_ns)?;
+        let from = self.losses.from_ns;
+        let drew = self.drew_at.is_some_and(|at| at > from);
+        if !drew && now_ns.saturating_sub(self.io.1) < WORK_DONE_NS {
+            // What it loses doesn't count for the play after it either.
+            self.losses.at = None;
+            return None;
+        }
         let far_under = current as f64 * STALLED < host_max as f64;
-        let stall = if far_under { self.frames.stall_ns() } else { 0 };
-        let lost = lost_ns.saturating_sub(stall);
-        let pace = self.losses.pace(mark.lost_at, now_ns, lost)?;
-        if lost < LOST_NS
+        if far_under
             || current >= self.protected_least
             || self.range.is_some()
             || self.trying.is_some()
@@ -3598,10 +3632,10 @@ impl AutoSpeed {
         };
         if trace() {
             eprintln!(
-                "[auto] {} -> {}: {:.1}ms lost in {:.1}ms, pace {:.3} since the first, limit={:?}",
+                "[auto] {} -> {}: {:.1}ms lost in {:.1}ms, pace {:.3} in the last run, limit={:?}",
                 current,
                 next,
-                lost as f64 / 1e6,
+                lost_ns as f64 / 1e6,
                 now_ns.saturating_sub(mark.ns) as f64 / 1e6,
                 pace,
                 self.lagged
@@ -8406,6 +8440,89 @@ mod tests {
         assert!(paced.lost > 0.25, "{} s", paced.lost);
         let (_, lost) = heavier_scene(&mut auto, bus, &mut paced);
         assert!(lost < 150.0, "{lost} ms");
+    }
+
+    /// Two frames of 85 ms in a row, on a host that has a tenth to spare.
+    /// Its frames on time leave it 15 ms behind, so these are lag and no
+    /// stall. They lose 137 ms at a fifth of real time, and cost no speed.
+    #[test]
+    fn two_long_frames_in_a_row_take_no_speed() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let mut paced = Paced::default();
+        light_scene(&mut auto, bus, &mut paced);
+        for i in 0..240 {
+            let stall = if matches!(i, 130 | 131) { 0.07 } else { 0.0 };
+            paced.frame(&mut auto, bus, 40_000.0 / 0.9, stall, 40_000);
+            assert_eq!(bus.clock.cycles_per_ms(), 40_000, "frame {i}");
+        }
+        let lag = paced.sorted.lag_ns();
+        assert!(lag > LOST_NS, "{lag} ns");
+    }
+
+    /// Backlogs of 40 ms every 0.7 s are hitches, however many come in a
+    /// measurement. Every 150 ms, they are a scene the host runs at 0.79.
+    #[test]
+    fn only_backlogs_close_together_give_a_pace() {
+        const MS: u64 = 1_000_000;
+        let mut losses = Losses::default();
+        for i in 1..=8 {
+            assert_eq!(losses.pace(0, i * 700 * MS, i * 40 * MS), None);
+        }
+        assert_eq!(losses.pace(0, 5_750 * MS, 360 * MS), None);
+        let pace = losses.pace(0, 5_900 * MS, 400 * MS).unwrap();
+        assert!((pace - 300.0 / 380.0).abs() < 1e-9, "{pace}");
+        // The next measurement starts without them.
+        assert_eq!(losses.pace(1, 6_050 * MS, 40 * MS), None);
+    }
+
+    /// Six frames that each drop 60 ms as a measurement starts: at the most
+    /// the host has, that is a scene too heavy for it. On a host that reads
+    /// two and a half times the speed it may be a stall, and the
+    /// measurement goes on.
+    #[test]
+    fn well_under_what_the_host_has_a_measurement_judges_its_late_frames() {
+        let next = |host_max: u32| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+            bus.set_cycles_per_ms(40_000);
+            assert_eq!(auto.update(bus, true, host_max, 0), None);
+            (1..=6u64).find_map(|i| {
+                bus.clock.icount += 40_000 * 17;
+                bus.activity.swapped(1);
+                auto.update(bus, true, host_max, i * 60_000_000)
+            })
+        };
+        assert_eq!(next(40_000), Some(PROTECTED_LEAST));
+        assert_eq!(next(100_000), None);
+    }
+
+    /// A load that starts while the game is measured: after a last picture,
+    /// each frame reads 20 KB and drops 40 ms. That takes no speed from the
+    /// play after it. The same frames with pictures are a heavier scene.
+    #[test]
+    fn a_load_takes_no_speed_before_the_measurement_ends() {
+        let next = |draws: u64| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+            bus.set_cycles_per_ms(40_000);
+            assert_eq!(auto.update(bus, true, 40_000, 0), None);
+            bus.activity.swapped(1);
+            (1..=12u64).find_map(|i| {
+                bus.clock.icount += 40_000 * 17;
+                bus.activity.io_bytes += 20_000;
+                bus.activity.swapped(draws);
+                auto.update(bus, true, 40_000, i * 40_000_000)
+            })
+        };
+        assert_eq!(next(1), Some(PROTECTED_LEAST));
+        assert_eq!(next(0), None);
     }
 
     /// Only a speed under the CPU model's least goes down before the
