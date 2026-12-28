@@ -4,4 +4,6 @@ disk type 3 ready
 disk type 3 play=1 pixel=0000FF
 disk type 0 ready
 disk type 0 play=1 pixel=0000FF
+disk type 0102 play=1 pixel=00FF00
+disk type FFFF play=1 pixel=FF0000
 done

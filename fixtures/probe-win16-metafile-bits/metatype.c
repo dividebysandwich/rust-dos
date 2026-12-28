@@ -12,11 +12,13 @@ static WORD picture[] = {
 static BOOL write_picture(void)
 {
     FILE *disk = fopen(path, "wb");
+    size_t written;
+    int closed;
     if (!disk)
         return FALSE;
-    fwrite(picture, sizeof picture, 1, disk);
-    fclose(disk);
-    return TRUE;
+    written = fwrite(picture, sizeof picture, 1, disk);
+    closed = fclose(disk);
+    return written == 1 && closed == 0;
 }
 
 static void play(FILE *out, const char *label, HMETAFILE file)
@@ -74,6 +76,17 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd,
     fprintf(out, "disk type 0 ready\n");
     fflush(out);
     play(out, "disk type 0", (HMETAFILE)memory);
+    picture[0] = 0x0102;
+    picture[12] = 0xff00;
+    if (!write_picture())
+        return 1;
+    play(out, "disk type 0102", (HMETAFILE)memory);
+    picture[0] = 0xffff;
+    picture[12] = 0;
+    picture[13] = 0x00ff;
+    if (!write_picture())
+        return 1;
+    play(out, "disk type FFFF", (HMETAFILE)memory);
     remove(path);
     DeleteMetaFile((HMETAFILE)memory);
     fprintf(out, "done\n");
