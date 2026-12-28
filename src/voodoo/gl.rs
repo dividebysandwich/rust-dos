@@ -2221,9 +2221,11 @@ impl VoodooGl {
                 gl.active_texture(glow::TEXTURE3);
                 gl.bind_texture(read_target, Some(read));
             }
-            // At the card's size OpenGL draws a point's triangle as the card
-            // does, except with the Y origin at the bottom: the centre is
-            // on the triangle's lower edge there, which OpenGL leaves out.
+            // At the card's size a point's triangle decides about one place,
+            // the pixel's centre, which is on its edges. OpenGL leaves it to
+            // the driver which side of an edge gets that place. Those tried
+            // draw it on an upper edge, as the card does, and not on a
+            // lower one, where it is with the Y origin at the bottom.
             let larger = self.scale > 1 || self.samples > 1;
             let points = if larger || fbz & (1 << 17) != 0 {
                 fill_points(&draw.vertices, s)
@@ -3118,16 +3120,21 @@ unsafe fn pick(
 /// The triangles `vertices` of a draw with `state`, with a square of the
 /// whole pixel in place of each of Glide's points.
 ///
-/// Every version of 3dfx's Glide draws a point (grDrawPoint) as the same
-/// small triangle: a corner on the pixel's centre, one half a pixel to the
-/// right and one half a pixel below that ("the pixel center that is drawn
-/// is exactly at vertex A", gdraw.c). The card draws the whole pixel, as
-/// its centre is in the triangle. At more than the card's size, or with
-/// samples, OpenGL draws only the eighth of the pixel that the triangle
-/// has. The square has the values at the centre, which are the ones the
-/// card draws the pixel with. The other corners' can differ: the Voodoo2's
-/// and Voodoo3's Glide sends those two without any, and the card takes the
-/// ones of the triangle before.
+/// 3dfx's released Glide for the Voodoo Graphics, Voodoo2 and Voodoo3 draws
+/// a point (grDrawPoint) as the same small triangle: a corner on the
+/// pixel's centre, one half a pixel to the right and one half a pixel below
+/// that ("the pixel center that is drawn is exactly at vertex A", gdraw.c).
+/// So does the built-in Glide (`glide::api::draw_point`), which also draws
+/// the points of the built-in Windows' Direct3D and OpenGL. The card draws
+/// the whole pixel, as its centre is in the triangle. At more than the
+/// card's size, or with samples, OpenGL draws only the places in the pixel
+/// that the triangle covers: with the Y origin at the top one of the four
+/// at 2x, three of the nine at 3x and none of the usual four samples at 1x.
+///
+/// The square has the values at the centre, which are the ones the card
+/// draws the pixel with. The other two corners' mean nothing: the Voodoo
+/// Graphics' Glide and the built-in one leave the gradients as they were,
+/// and the Voodoo2's and Voodoo3's sends those corners without any values.
 fn fill_points<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
     // Rows count up from the bottom with the Y origin there (fbzMode bit
     // 17), and the triangle's lower corner is above the centre.
@@ -3164,7 +3171,9 @@ fn fill_points<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex
 }
 
 /// The corner on the pixel's centre if the triangle is one of Glide's
-/// points (`fill_points`), whose lower corner is `below` the centre.
+/// points (`fill_points`), whose lower corner is `below` the centre. The
+/// places alone tell: the corners' values can't be compared, since the
+/// Voodoo2's and Voodoo3's Glide sends them for the centre only.
 fn point(t: &[Vertex; 3], below: f32) -> Option<&Vertex> {
     // Most triangles are larger, which one look settles.
     if (t[0].pos[0] - t[1].pos[0]).abs() > 0.5 {
@@ -5667,9 +5676,8 @@ pub(crate) mod tests {
     }
 
     /// Glide's points are whole pixels at every scale and with samples,
-    /// opaque and blended, wherever the Y origin is and in the order of
-    /// corners of any version of Glide. Jane's F-15 draws its cockpit's
-    /// text with them.
+    /// opaque and blended, wherever the Y origin is and in whatever order
+    /// their corners come. Jane's F-15 draws its cockpit's text with them.
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn glides_points_are_whole_pixels() {
@@ -5681,8 +5689,8 @@ pub(crate) mod tests {
                     draw_scene(bus, 1 << 8 | y_origin, false);
                     for (row, blend) in [(100, 0), (110, (1 << 4) | (1 << 8) | (5 << 12))] {
                         w(bus, 0x10C, blend);
-                        // The first and last pixels, two side by side, and
-                        // each of these twice.
+                        // The first and last pixels, two pairs side by side,
+                        // and one of each pair again over itself.
                         for (n, x) in [0, 5, 6, 90, 91, 639, 5, 91].into_iter().enumerate() {
                             let (x, y) = (x * 16 + 8, row * 16 + 8);
                             let corners = [(x, y), (x + 8, y), (x + 8, y + 8)];
@@ -5703,8 +5711,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Only Glide's points get a square, with the centre's values; the
-    /// triangles around them stay as they are.
+    /// Only Glide's points get a square of the whole pixel, with the
+    /// centre's values, in whatever order their corners come; the triangles
+    /// around them stay as they are.
     #[test]
     fn only_glides_points_become_squares() {
         use super::fill_points;
@@ -5726,18 +5735,39 @@ pub(crate) mod tests {
             [v(7.5, 9.5), v(8.5, 9.5), v(8.5, 10.5)],
             [v(7.5, 9.5), v(7.5, 9.5), v(7.5, 9.5)],
         ];
+        // The pixel's two halves, on either side of a diagonal.
+        let square = [
+            [7.0, 9.0],
+            [8.0, 9.0],
+            [7.0, 10.0],
+            [7.0, 10.0],
+            [8.0, 9.0],
+            [8.0, 10.0],
+        ];
+        // The Voodoo Graphics' Glide sends them in the first order, the
+        // Voodoo2's and Voodoo3's in the last.
+        let orders = [
+            [0, 1, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [0, 2, 1],
+            [1, 0, 2],
+            [2, 1, 0],
+        ];
         for (flipped, point, not) in [(false, point, upwards), (true, upwards, point)] {
             state.fbz_mode = if flipped { 1 << 17 } else { 0 };
-            for other in others.iter().chain([&not]) {
-                let drawn = [*other, point, *other].concat();
-                let filled = fill_points(&drawn, &state);
-                assert_eq!(filled.len(), 12, "{other:?}");
-                assert_eq!((&filled[..3], &filled[9..]), (&other[..], &other[..]));
-                for v in &filled[3..9] {
-                    assert_eq!(v.color, point[0].color);
-                    assert!([7.0, 8.0].contains(&v.pos[0]) && [9.0, 10.0].contains(&v.pos[1]));
+            for order in orders {
+                let sent = order.map(|i| point[i]);
+                for other in others.iter().chain([&not]) {
+                    let drawn = [*other, sent, *other].concat();
+                    let filled = fill_points(&drawn, &state);
+                    assert_eq!(filled.len(), 12, "{order:?} {other:?}");
+                    assert_eq!((&filled[..3], &filled[9..]), (&other[..], &other[..]));
+                    for (v, pos) in filled[3..9].iter().zip(square) {
+                        assert_eq!((v.pos, v.color), (pos, point[0].color), "{order:?}");
+                    }
+                    assert_eq!(fill_points(other, &state)[..], *other);
                 }
-                assert_eq!(fill_points(other, &state)[..], *other);
             }
         }
     }
