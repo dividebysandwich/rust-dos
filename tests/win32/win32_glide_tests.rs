@@ -8,8 +8,9 @@
 //! programs are PE files made with rust-dos-pe's builder, their code
 //! assembled with iced, as in win32_ddraw_tests.rs.
 
+use crate::dyndiff;
 use iced_x86::code_asm::*;
-use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
@@ -237,6 +238,7 @@ const GLIDE: &[&str] = &[
     "_grSstWinClose@0",
     "_grSstStatus@0",
     "_grLfbWriteRegion@32",
+    "_grSstVRetraceOn@0",
 ];
 
 /// The functions' values the programs use.
@@ -895,6 +897,60 @@ fn gr_sst_status_has_the_memory_fifo_free_on_every_card() {
         let status = idle_status(test, board);
         assert_eq!(status >> 12 & 0xFFFF, 0xFFFF, "{test}: {status:08X}");
         assert_eq!(status >> 28, 0, "{test}: {status:08X}");
+    }
+}
+
+/// A program that opens the card and waits with grSstVRetraceOn for three
+/// retraces to begin and end, counting its calls, as Test Drive 4 does
+/// after its opening film.
+fn retrace_program() -> (Vec<u8>, u32) {
+    let d = vec![0u8; DATA_SIZE];
+    program(&d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        a.mov(esi, 3)?;
+        a.xor(edi, edi)?;
+        let mut round = a.create_label();
+        a.set_label(&mut round)?;
+        for on in [1, 0] {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.inc(edi)?;
+            a.call(dword_ptr(l.iat[l.import("_grSstVRetraceOn@0")] as u64))?;
+            a.cmp(eax, on)?;
+            a.jne(again)?;
+        }
+        a.dec(esi)?;
+        a.jnz(round)?;
+        a.mov(dword_ptr(l.at(RESULTS)), edi)?;
+        finish(a, l)
+    })
+}
+
+/// The passes of a loop that waits with grSstVRetraceOn are skipped up to
+/// the retrace's next edge, and the program counts as many of them as when
+/// they all run. (The count is in a register, which moves on in each pass.)
+#[test]
+fn a_gr_sst_v_retrace_on_poll_loop_is_skipped() {
+    for board in [Board::Voodoo2, Board::Voodoo3] {
+        let (program, data) = retrace_program();
+        let start = |name: &str, core, skip| {
+            let test = format!("retrace-{board:?}-{name}");
+            let mut cpu = machine(&test, Some(board), program.clone());
+            cpu.core = core;
+            cpu.bus.observe.enabled = skip;
+            cpu
+        };
+        let day = chrono::NaiveDate::from_ymd_opt(1998, 4, 11);
+        rust_dos::hosttime::fix(day.and_then(|d| d.and_hms_opt(12, 0, 0)));
+        let mut plain = start("plain", CoreMode::Normal, false);
+        let mut skipping = start("skipping", CoreMode::Dynamic, true);
+        dyndiff::lockstep(&mut plain, &mut skipping, 600, 10_000, |_, _| {})
+            .unwrap_or_else(|e| panic!("{board:?}: {e}"));
+        assert_eq!(peek(&plain, data + DONE), 1, "{board:?}: it didn't finish");
+        assert!(result(&plain, data, 0) > 1000, "{board:?}: hardly any calls");
+        let stats = skipping.bus.observe.stats;
+        assert!(stats.skipped > 100_000, "{board:?}: {stats:?}");
     }
 }
 
