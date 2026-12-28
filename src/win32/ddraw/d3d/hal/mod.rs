@@ -25,7 +25,8 @@ pub mod voodoo;
 
 use super::super::Format;
 use super::device::Device;
-use super::pipeline::{Layout, Rasterizer, ScreenVertex, Setup, Vertex};
+use super::draw::Range;
+use super::pipeline::{Layout, Rasterizer, ScreenVertex, Setup};
 use crate::cpu::Cpu;
 
 pub use toadforce::{Gl, Source};
@@ -286,12 +287,12 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
 /// lights vertices itself. False when the card of `d` doesn't, or
 /// can't for this draw: the pipeline then does, and hands the card
 /// screen vertices.
-pub fn draw_geometry(
+pub(super) fn draw_geometry(
     cpu: &mut Cpu,
     d: &Device,
     setup: &Setup,
     layout: &Layout,
-    vertices: &[Vertex],
+    vertices: Range,
     kind: u32,
     order: Option<&[u32]>,
 ) -> bool {

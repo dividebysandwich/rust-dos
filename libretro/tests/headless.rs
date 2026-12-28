@@ -33,6 +33,18 @@ struct Frontend {
     width: u32,
     height: u32,
     pixels: Vec<u32>,
+    /// The frames that said the picture is still the last one, and
+    /// whether the frontend throws the pictures away now, as run-ahead
+    /// does.
+    dupes: usize,
+    hidden: bool,
+    /// Whether it lacks the call that says so (GET_AUDIO_VIDEO_ENABLE).
+    never_says_hidden: bool,
+    /// Whether it drops what it gets without a word, as RetroArch's
+    /// threaded video does while it draws, and how often it was asked
+    /// whether it takes `dupes`.
+    busy: bool,
+    dupes_asked: usize,
     audio_frames: usize,
     input: HashMap<(u32, u32, u32, u32), i16>,
     /// The folder `test://` paths are in, for a frontend with a VFS, and
@@ -41,6 +53,16 @@ struct Frontend {
     vfs_calls: usize,
     /// The hardware rendering contexts asked for, none of which it has.
     hw_render_requests: Vec<u32>,
+    /// The core's callback for the sound buffer's level.
+    sound_status: Option<retro_audio_buffer_status_callback_t>,
+    /// What it asks for a state for.
+    state_context: i32,
+    /// How much longer the core works in each frame: it counts the time
+    /// that it asks for the input in.
+    work: std::time::Duration,
+    /// The context of the video driver it has, and whether it can switch to
+    /// another for the core, where it answers GET_PREFERRED_HW_RENDER.
+    preferred_hw_render: Option<(u32, bool)>,
 }
 
 thread_local! {
@@ -54,6 +76,18 @@ fn with<R>(f: impl FnOnce(&mut Frontend) -> R) -> R {
 unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
     unsafe {
         match cmd {
+            RETRO_ENVIRONMENT_GET_CAN_DUPE => {
+                with(|fe| fe.dupes_asked += 1);
+                *(data as *mut bool) = true;
+                true
+            }
+            RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE => {
+                if with(|fe| fe.never_says_hidden) {
+                    return false;
+                }
+                *(data as *mut i32) = if with(|fe| fe.hidden) { 2 } else { 3 };
+                true
+            }
             RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.system.as_ptr());
                 true
@@ -134,10 +168,26 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                 info.iface = &raw const vfs::INTERFACE as *mut retro_vfs_interface;
                 true
             }
+            RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK => {
+                let status = &*(data as *const retro_audio_buffer_status_callback);
+                with(|fe| fe.sound_status = status.callback);
+                true
+            }
+            RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT => {
+                *(data as *mut i32) = with(|fe| fe.state_context);
+                true
+            }
             RETRO_ENVIRONMENT_SET_HW_RENDER => {
                 let hw = &*(data as *const retro_hw_render_callback);
                 with(|fe| fe.hw_render_requests.push(hw.context_type));
                 false
+            }
+            RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER => {
+                let Some((own, switches)) = with(|fe| fe.preferred_hw_render) else {
+                    return false;
+                };
+                *(data as *mut u32) = own;
+                switches
             }
             RETRO_ENVIRONMENT_GET_LOG_INTERFACE => false,
             _ => true,
@@ -146,6 +196,18 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
 }
 
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
+    if data.is_null() {
+        with(|fe| {
+            // RetroArch draws the last picture again at the size given here,
+            // for its screenshots.
+            assert_eq!((width, height, pitch), (fe.width, fe.height, fe.width as usize * 4));
+            fe.dupes += 1;
+        });
+        return;
+    }
+    if with(|fe| fe.hidden || fe.busy) {
+        return;
+    }
     assert_eq!(pitch, width as usize * 4);
     let pixels = unsafe { std::slice::from_raw_parts(data as *const u32, (width * height) as usize) };
     with(|fe| {
@@ -162,7 +224,9 @@ unsafe extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
     frames
 }
 
-unsafe extern "C" fn input_poll() {}
+unsafe extern "C" fn input_poll() {
+    std::thread::sleep(with(|fe| fe.work));
+}
 
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     with(|fe| fe.input.get(&(port, device, index, id)).copied().unwrap_or(0))
@@ -358,7 +422,7 @@ fn start(dir: &Path, options: &[(&str, &str)]) {
         let fixed = [
             ("rust_dos_cycles", "3000"),
             ("rust_dos_core", "normal"),
-            ("rust_dos_almanac", "off"),
+            ("rust_dos_almanac_auto_lookup", "off"),
         ];
         for (key, value) in fixed.iter().chain(options) {
             fe.variables.insert(key.to_string(), CString::new(*value).unwrap());
@@ -394,6 +458,110 @@ fn run(frames: usize) {
 fn stop() {
     retro_unload_game();
     retro_deinit();
+}
+
+/// A program in mode 13h that fills one more of its 200 rows with colour
+/// 15 for each key.
+const ROW_A_KEY: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, 0xB8, 0x00, 0xA0, 0x8E, 0xC0, 0x31, 0xFF, // mode, ES:DI
+    0x30, 0xE4, 0xCD, 0x16, 0xB0, 0x0F, 0xB9, 0x40, 0x01, 0xF3, 0xAA, 0xEB, 0xF3,
+];
+
+/// The rows of the frontend's 640x400 picture that are white from side to
+/// side: the first ones.
+fn white_rows() -> usize {
+    with(|fe| {
+        assert_eq!((fe.width, fe.height), (640, 400));
+        let white = |row: &[u32]| row.iter().all(|&p| p & 0xFC_FCFC == 0xFC_FCFC);
+        let rows = fe.pixels.as_chunks::<640>().0.iter().take_while(|row| white(&row[..])).count();
+        let other = fe.pixels.iter().skip(rows * 640).position(|&p| p != 0);
+        assert_eq!(other.map(|at| (at, fe.pixels[rows * 640 + at])), None, "black after {rows} rows");
+        rows
+    })
+}
+
+/// A picture that stands still isn't handed over again but now and then,
+/// and one that changed is, though the frontend threw away the frame that
+/// changed it.
+#[test]
+fn a_still_picture_is_told_as_one_and_a_change_is_never_lost() {
+    let dir = scratch("still");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    // (With the notices over the picture gone.)
+    run(600);
+    assert_eq!(white_rows(), 0);
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    // A frontend that can't say it hides a frame shows them all.
+    with(|fe| (fe.dupes, fe.never_says_hidden) = (0, true));
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames without the call");
+    with(|fe| fe.never_says_hidden = false);
+    type_text("a");
+    assert_eq!(white_rows(), 2);
+    with(|fe| fe.hidden = true);
+    type_text("a");
+    assert_eq!(white_rows(), 2, "the frontend saw none of it");
+    with(|fe| fe.hidden = false);
+    run(1);
+    assert_eq!(white_rows(), 4);
+    assert_eq!(with(|fe| fe.dupes_asked), 1, "RetroArch logs each time it is asked");
+    stop();
+}
+
+/// The frontend isn't left for half a second with the picture from before
+/// one that it dropped.
+#[test]
+fn a_changed_picture_that_the_frontend_dropped_comes_again_soon() {
+    let dir = scratch("dropped");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    run(600);
+    with(|fe| fe.busy = true);
+    type_text("a");
+    assert_eq!(white_rows(), 0, "the frontend dropped it");
+    with(|fe| fe.busy = false);
+    run(12);
+    assert_eq!(white_rows(), 2);
+    stop();
+}
+
+/// A program in mode 13h that shows the mouse driver's pointer and waits
+/// for keys.
+#[rustfmt::skip]
+const SHOW_POINTER: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, // mov ax, 13h; int 10h
+    0x31, 0xC0, 0xCD, 0x33,       // xor ax, ax; int 33h
+    0xB8, 0x01, 0x00, 0xCD, 0x33, // mov ax, 1; int 33h
+    0x30, 0xE4, 0xCD, 0x16,       // key: xor ah, ah; int 16h
+    0xEB, 0xFA,                   // jmp key
+];
+
+/// The rows under a cursor are drawn anew every frame, but a cursor that
+/// stands still changes nothing.
+#[test]
+fn a_still_picture_with_a_pointer_on_it_is_told_as_one() {
+    let dir = scratch("still-pointer");
+    fs::write(dir.join("POINTER.COM"), SHOW_POINTER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("POINTER.COM"))));
+    run(600);
+    assert!(with(|fe| fe.pixels.contains(&0xFF_FFFF)), "the pointer shows");
+    let before = picture_hash();
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    set_input(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X, 9);
+    run(2);
+    assert_ne!(picture_hash(), before, "the pointer moved");
+    stop();
 }
 
 /// Type `text` on the frontend's keyboard, a key a frame.
@@ -502,6 +670,87 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
     stop();
 }
 
+/// RetroArch's setting that lets it switch its video driver is named only
+/// where it is off and would help. Where RetroArch may switch, has an
+/// OpenGL driver that is too old, or doesn't say, the message has no way
+/// out that would do nothing.
+#[test]
+fn a_refused_opengl_names_the_setting_that_kept_it() {
+    let dir = scratch("voodoo_switch");
+    for (preferred, named) in [
+        (Some((RETRO_HW_CONTEXT_VULKAN, false)), true),
+        (Some((RETRO_HW_CONTEXT_NONE, false)), true),
+        (Some((RETRO_HW_CONTEXT_VULKAN, true)), false),
+        (Some((RETRO_HW_CONTEXT_OPENGL, false)), false),
+        (None, false),
+    ] {
+        with(|fe| {
+            fe.messages.clear();
+            fe.preferred_hw_render = preferred;
+        });
+        start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "opengl")]);
+        assert!(load(None));
+        run(2);
+        let messages = with(|fe| fe.messages.clone());
+        assert_eq!(told_of_the_cpu(), 1, "{preferred:?}: {messages:?}");
+        let setting = "RetroArch's Settings > Core > Allow Cores to Switch the Video Driver";
+        let names = |m: &String| m.contains(setting) && m.contains("load the game again");
+        assert_eq!(messages.iter().any(names), named, "{preferred:?}: {messages:?}");
+        // RetroArch cuts off what doesn't fit in two lines.
+        assert!(messages.iter().all(|m| m.len() <= 120), "{messages:?}");
+        stop();
+    }
+}
+
+/// A reset can't ask the frontend for its OpenGL: content loaded with the
+/// software renderer, and reset with the OpenGL one, was refused nothing.
+#[test]
+fn a_reset_with_another_renderer_says_to_load_the_game_again() {
+    for renderer in ["opengl", "auto"] {
+        reset_from_software_to(renderer);
+    }
+}
+
+fn reset_from_software_to(renderer: &str) {
+    let dir = scratch(&format!("voodoo_reset_{renderer}"));
+    with(|fe| fe.messages.clear());
+    start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "software")]);
+    with(|fe| fe.preferred_hw_render = Some((RETRO_HW_CONTEXT_VULKAN, false)));
+    assert!(load(None));
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
+    let renderer = CString::new(renderer).unwrap();
+    with(|fe| fe.variables.insert("rust_dos_voodoo_renderer".into(), renderer));
+    retro_reset();
+    run(2);
+    assert!(with(|fe| fe.hw_render_requests.is_empty()));
+    let messages = with(|fe| fe.messages.clone());
+    assert_eq!(told_of_the_cpu(), 1, "{messages:?}");
+    assert!(messages.iter().any(|m| m.contains("Load the game again")), "{messages:?}");
+    assert!(!messages.iter().any(|m| m.contains("Switch the Video Driver")), "{messages:?}");
+    stop();
+}
+
+/// The note that the player was told is also kept in a save folder that
+/// only the frontend can open, as on Android.
+#[test]
+fn a_refused_opengl_is_noted_in_a_folder_the_frontend_keeps() {
+    let dir = scratch("voodoo_vfs_told");
+    let root = with_vfs(&dir);
+    let note = root.join("saves/rust-dos/opengl-refused");
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    for told in [1, 0] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        with(|fe| fe.save = CString::new("test://saves").unwrap());
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists());
+    }
+}
+
 /// How many messages say that the CPU draws the 3dfx card.
 fn told_of_the_cpu() -> usize {
     let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
@@ -515,10 +764,28 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     assert!(load(None));
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
-    // It settles for the CPU, which only the log says.
-    run(2);
-    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// The default settles for the CPU where the frontend refuses its OpenGL.
+/// The player is told at the first start and not at the next ones, as long
+/// as the core's note of it is there.
+#[test]
+fn a_refused_opengl_is_told_once_at_the_default() {
+    let dir = scratch("voodoo_auto_told");
+    let note = dir.join("saves/rust-dos/opengl-refused");
+    for (told, name) in [(1, "first start"), (0, "second start"), (1, "without the note")] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{name}: {:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists(), "{name}");
+        if name == "second start" {
+            fs::remove_file(&note).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -825,6 +1092,78 @@ fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
         assert!((seen_x - on(x, 640)).abs() <= 8, "tap {tap}: x {seen_x}");
         assert!((seen_y - on(y, 200)).abs() <= 8, "tap {tap}: y {seen_y}");
     }
+    stop();
+}
+
+/// A drag, as a selection box needs it: the program sees the button go
+/// down where the finger did, and the pointer where the finger went.
+/// Without it, the pointer stayed where the finger came down.
+#[test]
+fn a_program_sees_a_finger_drag() {
+    let dir = scratch("direct-touch-drag");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, down: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // The places that the program sees with the button down.
+    let mut seen = Vec::new();
+    for x in (-20000..=19000).step_by(1000) {
+        finger(x, 1);
+        run(1);
+        let (buttons, x, _) = mouse_seen();
+        if buttons != 0 && seen.last() != Some(&x) {
+            seen.push(x);
+        }
+    }
+    finger(0, 0);
+    run(15);
+    let on = |v: i32| (v + 32767) * 640 / 65534;
+    assert!((seen[0] - on(-20000)).abs() <= 8, "{seen:?}");
+    assert!(seen.len() > 5 && seen.is_sorted(), "{seen:?}");
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!((x - on(19000)).abs() <= 8, "ended at {x}");
+    stop();
+}
+
+/// RetroArch on Android reports no press for a finger on the black border,
+/// but counts it, and gives its place as the picture's edge. The drag ended
+/// where the finger left the picture, short of the edge.
+#[test]
+fn a_drag_off_the_picture_goes_on_at_its_edge() {
+    let dir = scratch("direct-touch-drag-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, pressed: i16, count: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, pressed);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_COUNT, count);
+    };
+    for x in [0, 20000] {
+        finger(x, 1, 1);
+        run(15);
+    }
+    finger(32767, 0, 1);
+    run(15);
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!(x >= 639 - 8, "the pointer is at {x}");
+    // Once it lifts, the next tap is a tap of its own.
+    finger(32767, 0, 0);
+    run(15);
+    finger(-20000, 1, 1);
+    run(2);
+    finger(-20000, 0, 0);
+    run(15);
+    let on = (-20000 + 32767) * 640 / 65534;
+    let (_, x, _) = mouse_seen();
+    assert!((x - on).abs() <= 8, "the tap is at {x}");
     stop();
 }
 
@@ -1335,6 +1674,98 @@ fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
     stop();
     let saved = fs::read_to_string(&file).unwrap();
     assert_eq!(saved, profile.replace("voodoo_renderer", "renderer"));
+}
+
+/// Run `frames`, each with its sound buffer `fill` percent full before it
+/// and `wait` spent in the frontend after it.
+fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
+    if with(|fe| fe.sound_status).is_none() {
+        run(1);
+    }
+    let status = with(|fe| fe.sound_status).expect("the core asks for the sound buffer's level");
+    for _ in 0..frames {
+        unsafe { status(true, fill, fill < 25) };
+        retro_run();
+        std::thread::sleep(wait);
+    }
+}
+
+/// Run-ahead's second instance of the core asks for the sound buffer's level
+/// too, and RetroArch tells the one that asked last. The one that plays,
+/// whose state the other gets, asks again.
+#[test]
+fn the_sound_buffer_s_level_comes_back_from_run_ahead_s_second_instance() {
+    let dir = scratch("sound-level");
+    let file = dir.join("Marker.conf");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    assert!(load(Some(&file)));
+    let save = || {
+        let mut state = vec![0u8; retro_serialize_size()];
+        assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, state.len()) });
+    };
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY);
+    run_with_sound(1, 60, std::time::Duration::ZERO);
+    // The frontend has the second instance's from here on.
+    with(|fe| fe.sound_status = None);
+    save();
+    assert!(with(|fe| fe.sound_status).is_none(), "it was told in this frame");
+    run(1);
+    save();
+    assert!(with(|fe| fe.sound_status).is_some());
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_NORMAL);
+    stop();
+}
+
+/// Without a range, nothing goes by the sound buffer's level, and the core
+/// doesn't ask for it: that costs a slow device time in each frame.
+#[test]
+fn plain_auto_does_not_ask_for_the_sound_buffer_s_level() {
+    let dir = scratch("sound-level-auto");
+    start(&dir, &[("rust_dos_cycles", "auto")]);
+    assert!(load(None));
+    run(60);
+    assert!(with(|fe| fe.sound_status).is_none());
+    stop();
+}
+
+/// A profile's speed range counts with the CPU speed option at its
+/// default. The speed held in the game is kept in the save folder, also
+/// when the content starts again, and a frontend that is late lowers it.
+#[test]
+fn a_profile_s_speed_range_holds_what_the_host_does() {
+    let dir = scratch("speed-range");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    let file = dir.join("Marker.conf");
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    let ms = std::time::Duration::from_millis;
+    let held = || {
+        let text = fs::read_to_string(dir.join("saves/rust-dos/held-speeds")).unwrap_or_default();
+        let game = text.lines().find(|line| !line.starts_with('#'))?;
+        let speed = game.split_once('=')?.1.split(' ').next()?;
+        speed.parse::<u32>().ok()
+    };
+    assert!(load(Some(&file)));
+    // Half a minute of play: enough to remember.
+    run_with_sound(2400, 60, ms(0));
+    retro_reset();
+    assert_eq!(held(), Some(8000), "a host that has the time");
+    retro_unload_game();
+    assert_eq!(held(), Some(8000), "a start that was over at once");
+
+    // The frontend's own work leaves the core too little: each takes 10 ms
+    // of a frame, and the speed goes under what was held.
+    assert!(load(Some(&file)));
+    run_with_sound(120, 60, ms(0));
+    with(|fe| fe.work = ms(10));
+    run_with_sound(240, 5, ms(10));
+    let late = speed().expect("a game plays");
+    assert!((2000..8000).contains(&late), "{late}");
+    stop();
 }
 
 #[test]

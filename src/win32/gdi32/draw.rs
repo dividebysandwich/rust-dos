@@ -3441,6 +3441,8 @@ pub fn blit_with(
     // The source pixels each column of a clip rectangle shows.
     let mut columns: Vec<((i32, i32), bool)> = Vec::new();
     let mut dst_values = Vec::new();
+    // The part of a source's row that a stretched copy shows.
+    let mut line = Vec::new();
     for clip in &rects {
         let area = clip.intersect(&dst_rect);
         if let (Some((src, _)), Some((dx, dy)), Some(t)) = (&source, shift, &mut xlat) {
@@ -3638,9 +3640,54 @@ pub fn blit_with(
         }));
         let down = (loaded.top - src.origin.1, loaded.bottom - src.origin.1);
         let rare = xlat.as_ref().is_some_and(Translate::is_rare);
+        // A stretched copy whose columns each show one pixel of the source,
+        // such as a film's picture, goes a row at a time: the source's row
+        // is translated once, for all the rows that show it.
+        let by_rows = rop3 == 0xCC
+            && !rare
+            && src.drawn.is_none()
+            && !columns.is_empty()
+            && columns
+                .iter()
+                .all(|&((l, r), past)| l == r && l != SKIP.0 && !past);
+        let shown = columns
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(lo, hi), &((l, _), _)| {
+                (lo.min(l), hi.max(l))
+            });
+        let mut row_of = None;
         for y in area.top..area.bottom {
             let ((top, bottom), past_y) = pick(y - oy, (y0, y1), (*sy0, *sy1), true, down);
             let (top, bottom) = (top + src.origin.1, bottom + src.origin.1);
+            if by_rows
+                && top == bottom
+                && !past_y
+                && let Some(t) = &mut xlat
+            {
+                if row_of != Some(top) {
+                    row_of = Some(top);
+                    let count = (shown.1 - shown.0 + 1) as usize;
+                    values.clear();
+                    if count <= columns.len() {
+                        line.resize(count, 0);
+                        src.surface.get_row(shown.0 + src.origin.0, top, &mut line);
+                        t.row(&src.surface, &mut line, &c.surface);
+                        let of = |&((l, _), _): &((i32, i32), bool)| line[(l - shown.0) as usize];
+                        values.extend(columns.iter().map(of));
+                    } else {
+                        // Of a row that shrinks, only the pixels shown are
+                        // read.
+                        let of = |&((l, _), _): &((i32, i32), bool)| {
+                            src.surface.get(l + src.origin.0, top)
+                        };
+                        values.extend(columns.iter().map(of));
+                        t.row(&src.surface, &mut values, &c.surface);
+                    }
+                    values.iter_mut().for_each(|v| *v &= mask);
+                }
+                c.surface.put_row(area.left, y, &values);
+                continue;
+            }
             for (x, &((left, right), past_x)) in (area.left..area.right).zip(&columns) {
                 if (left, right) == SKIP {
                     continue;
@@ -4946,6 +4993,53 @@ pub fn sprite_blit_bench_run(b: &mut SpriteBlitBench) -> u32 {
         }
     }
     done
+}
+
+/// A film's picture and the desktop it is drawn on, for the benchmark of a
+/// film shown full screen.
+#[doc(hidden)]
+pub struct FilmBlitBench {
+    cpu: Box<Cpu>,
+    screen: u32,
+    picture: Vec<u8>,
+}
+
+/// A `FilmBlitBench` with a picture of 320 by 240 pixels of 24 bits, on a
+/// desktop of 640 by 480 with 16 bits, its machine's folder `root`.
+#[doc(hidden)]
+pub fn film_blit_bench(root: std::path::PathBuf) -> FilmBlitBench {
+    use crate::win32::user32::paint;
+    let mut cpu = Cpu::new(root);
+    cpu.bus.win32.processes.push(Default::default());
+    cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::HighColor;
+    cpu.bus
+        .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+    paint::ensure_desktop(&mut cpu);
+    let screen = paint::get_dc(&mut cpu, &[0]).expect("the screen's DC");
+    FilmBlitBench {
+        cpu,
+        screen,
+        picture: (0..320 * 240 * 3u32).map(|i| ((i * 7) >> 3) as u8).collect(),
+    }
+}
+
+/// Draw the picture over the whole desktop, as the MCI drivers draw a
+/// film's. Gives whether it was drawn.
+#[doc(hidden)]
+pub fn film_blit_bench_run(b: &mut FilmBlitBench) -> bool {
+    let mut surface = Surface::memory(320, 240, 24, Vec::new(), default_masks(24));
+    surface.data = b.picture.clone();
+    let source = Source {
+        surface,
+        bk_color: 0xFF_FFFF,
+        bk_through: None,
+        origin: (0, 0),
+        drawn: None,
+    };
+    let from = Some((source, (0, 0, 320, 240)));
+    let to = (0, 0, 640, 480);
+    const SRCCOPY: u32 = 0x00CC_0020;
+    blit_from(&mut b.cpu, b.screen, to, from, SRCCOPY)
 }
 
 #[cfg(test)]

@@ -1706,6 +1706,9 @@ struct Gen<'a> {
 /// far behind each instruction the instruction count is (`BlockData::lag`).
 pub struct Code {
     pub bytes: Vec<u8>,
+    /// Where in the code a block goes on once its count fits before the
+    /// deadline (`Engine::run`).
+    pub fits: usize,
     pub stubs: [Option<usize>; LINKS],
     /// The links' jumps, which go to their stubs: the link, and the jump's
     /// offset in the code (see `patch_link`).
@@ -1813,7 +1816,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_doubles: 0,
         osfxsr_checked: false,
     };
-    g.prologue();
+    let fits = g.prologue();
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1969,7 +1972,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag, sum: None }
+    Code { bytes: g.ops.finalize().expect("block"), fits, stubs, sites, lag, sum: None }
 }
 
 impl Gen<'_> {
@@ -1979,14 +1982,24 @@ impl Gen<'_> {
         self.env.bits & super::ENV_CS_4G != 0
     }
 
-    fn prologue(&mut self) {
+    /// Returns `Code::fits`.
+    fn prologue(&mut self) -> usize {
         let data = self.data;
         let n = data.count() as i32;
         let (deadline, revalidate, body) = (self.deadline, self.revalidate, self.body);
         let data_ptr = self.data_ptr;
         let limit = self.limit;
+        dynasm!(self.ops
+            ; .arch x64
+            ; mov rax, QWORD [rbx + ICOUNT]
+            ; add rax, n
+            ; cmp rax, QWORD [rbx + DEADLINE]
+            ; ja =>deadline
+        );
+        let fits = self.ops.offset().0;
         if let Some(word) = self.env.profile {
-            // The profiler's sampler sees the block from here on.
+            // The profiler's sampler sees the block from here on, one
+            // entered at `fits` too.
             let at = &crate::profile::WORD as *const _ as i64;
             dynasm!(self.ops
                 ; .arch x64
@@ -1995,13 +2008,6 @@ impl Gen<'_> {
                 ; mov QWORD [rcx], rax
             );
         }
-        dynasm!(self.ops
-            ; .arch x64
-            ; mov rax, QWORD [rbx + ICOUNT]
-            ; add rax, n
-            ; cmp rax, QWORD [rbx + DEADLINE]
-            ; ja =>deadline
-        );
         if !self.cs_4g() {
             dynasm!(self.ops
                 ; .arch x64
@@ -2028,6 +2034,7 @@ impl Gen<'_> {
             ; jne =>revalidate
             ; =>body
         );
+        fits
     }
 
     /// Where the instruction being translated stops the block, with the
@@ -3411,7 +3418,15 @@ impl Gen<'_> {
                         ; jne >single_inline
                         ; shl eax, 4
                         ; test WORD [rbx + rax + FPU_X80], 0x7FF
-                        ; jz >single_inline
+                        ; jnz >single_call
+                        // Its double is 0, but not the number: one far
+                        // below a double's range.
+                        ; cmp QWORD [rbx + rax + FPU_X80], 0
+                        ; je >single_inline
+                        ; movq rax, Rx(x.0)
+                        ; add rax, rax
+                        ; jnz >single_inline
+                        ; single_call:
                     );
                     self.fpu_op(5 << 13, None);
                     dynasm!(self.ops
@@ -4253,7 +4268,8 @@ impl Gen<'_> {
 
     /// `Uop::FBailPrecise`: the handler runs the instruction where `when`
     /// holds and one of the registers in `regs` isn't stale and has
-    /// significand bits below a double's 53.
+    /// significand bits below a double's 53, or for `Precise::Directed` is
+    /// a number below a double's normal range.
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
         if regs & !self.fpu_doubles == 0 {
             return;
@@ -4288,7 +4304,7 @@ impl Gen<'_> {
             }
         }
         dynasm!(self.ops ; .arch x64 ; precise_regs:);
-        self.fpu_beyond_double(regs, None, at);
+        self.fpu_beyond_double(regs, None, matches!(when, Precise::Directed), at);
         dynasm!(self.ops ; .arch x64 ; precise_done:);
         self.fpu_bail(at);
     }
@@ -4307,7 +4323,7 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch x64 ; pushfq ; pop rax ; shl eax, 8);
         }
         dynasm!(self.ops ; .arch x64 ; and eax, C0_C3 ; mov edx, eax);
-        self.fpu_beyond_double(regs, Some(1 << 14), at);
+        self.fpu_beyond_double(regs, Some(1 << 14), true, at);
         dynasm!(self.ops
             ; .arch x64
             ; movzx eax, WORD [rbx + FPU_FLAGS]
@@ -4319,10 +4335,18 @@ impl Gen<'_> {
     }
 
     /// Go to `at` where one of the registers in `regs` isn't stale and has
-    /// significand bits below a double's 53. For a compare, with the bit
-    /// of EDX that says the doubles are equal: only where it is set, but
-    /// also for a format the FPU doesn't take. EDX stays.
-    fn fpu_beyond_double(&mut self, regs: u8, equal: Option<i32>, at: DynamicLabel) {
+    /// significand bits below a double's 53, or with `tiny` is a number
+    /// below a double's normal range (`FpuRegs::beyond_double`). For a
+    /// compare, with the bit of EDX that says the doubles are equal: only
+    /// where it is set, but also for a format the FPU doesn't take. EDX
+    /// stays.
+    fn fpu_beyond_double(
+        &mut self,
+        regs: u8,
+        equal: Option<i32>,
+        tiny: bool,
+        at: DynamicLabel,
+    ) {
         let regs = regs & !self.fpu_doubles;
         if regs == 0 {
             return;
@@ -4356,8 +4380,19 @@ impl Gen<'_> {
                 ; .arch x64
                 ; test WORD [rbx + rcx + FPU_X80], 0x7FF
                 ; jnz =>at
-                ; precise_next:
             );
+            if tiny {
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp QWORD [rbx + rcx + FPU_X80], 0
+                    ; je >precise_next
+                    ; movzx ecx, WORD [rbx + rcx + FPU_X80 + 8]
+                    ; and ecx, 0x7FFF
+                    ; cmp ecx, crate::f80::LEAST_DOUBLE as i32
+                    ; jb =>at
+                );
+            }
+            dynasm!(self.ops ; .arch x64 ; precise_next:);
         }
     }
 
@@ -4659,7 +4694,8 @@ impl Gen<'_> {
     }
 
     /// `Uop::FToInt`: the conversion inline where the control word rounds
-    /// to nearest or chops and the result fits, else through `jit_fpu_to_int`.
+    /// to nearest or chops and the result fits, else through
+    /// `jit_fpu_to_int`, which takes ST(0) itself.
     fn fpu_to_int(&mut self, t: T, x: X, size: u8) {
         let t_ = r(t);
         dynasm!(self.ops
@@ -4682,9 +4718,6 @@ impl Gen<'_> {
         }
         dynasm!(self.ops ; .arch x64 ; toint_slow:);
         self.save_for_call();
-        if x.0 != 0 {
-            dynasm!(self.ops ; .arch x64 ; movsd xmm0, Rx(x.0));
-        }
         dynasm!(self.ops
             ; .arch x64
             ; mov edx, size as i32

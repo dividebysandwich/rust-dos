@@ -100,6 +100,7 @@ mod win32_radio_group_tests;
 mod win32_rasapi32_tests;
 mod win32_remove_directory_tests;
 mod win32_screen_tests;
+mod win32_scroll_covered_tests;
 mod win32_scrollbar_caret_tests;
 mod win32_shdocvw_tests;
 mod win32_shell_tests;

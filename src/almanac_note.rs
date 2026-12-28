@@ -22,11 +22,13 @@
 //!
 //! `gamepad.` lines are the gamepad mapping that the player took from the
 //! almanac. The game plays with them while its profile has no `[gamepad]`
-//! section of its own.
+//! section of its own. `touch.` lines are its settings for a touchscreen,
+//! below the profile's `[touch]`.
 
 use crate::almanac;
 use crate::config::{self, Settings};
 use crate::speedrange::SpeedRange;
+use crate::touch::Touch;
 use chrono::NaiveDate;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -41,7 +43,8 @@ const REMEMBERED: &str = "almanac-answers";
 /// The most programs it keeps.
 const MOST: usize = 1000;
 
-/// The configuration file's `almanac`: whether a start looks a game up.
+/// The configuration file's `almanac_auto_lookup`: whether a start looks a
+/// game up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
     /// Look it up, and ask before its settings are used.
@@ -63,7 +66,7 @@ impl Setting {
     };
 
     /// Its values, or a switch's words, as `version_check` takes them:
-    /// somebody who writes `almanac=false` wants nothing sent.
+    /// somebody who writes `almanac_auto_lookup=false` wants nothing sent.
     pub fn parse(value: &str) -> Option<Setting> {
         let value = value.trim();
         Some(match value.to_ascii_lowercase().as_str() {
@@ -222,6 +225,16 @@ pub struct Entry {
     pub date: Option<NaiveDate>,
 }
 
+/// What the device has that an answer of the almanac's can be for, so that
+/// it is asked for once that is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Inputs {
+    pub gamepad: bool,
+    /// On a device with a touchscreen, what the player's own settings say
+    /// of a finger: the core's options, over the game's profile.
+    pub touchscreen: Option<Touch>,
+}
+
 /// What is kept for a game.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Note {
@@ -247,6 +260,12 @@ pub struct Note {
     /// The almanac has a mapping, and no gamepad was there to ask about it:
     /// a start with one looks the game up again (`gamepad=later`).
     pub pad_later: bool,
+    /// The settings for a touchscreen that the player took.
+    pub touch: Touch,
+    /// Such settings of the almanac's that did nothing as it was asked, for
+    /// want of a touchscreen or as the player had chosen otherwise: a start
+    /// where they count looks the game up again.
+    pub touch_later: Touch,
 }
 
 fn date(text: &str) -> Option<NaiveDate> {
@@ -279,6 +298,13 @@ impl Note {
                 "program" => note.program = Some(value).filter(|v| !v.is_empty()),
                 "package" => note.package = Some(value).filter(|v| !v.is_empty()),
                 "gamepad" => note.pad_later = value.eq_ignore_ascii_case("later"),
+                // A newer Rust-DOS can have written more of them.
+                _ if key.starts_with("touch.") => {
+                    let _ = note.touch.set(&key["touch.".len()..], &value);
+                }
+                _ if key.starts_with("touch_later.") => {
+                    let _ = note.touch_later.set(&key["touch_later.".len()..], &value);
+                }
                 _ if key.starts_with("gamepad.") => {
                     note.pad.push((key["gamepad.".len()..].to_string(), value));
                 }
@@ -335,6 +361,12 @@ impl Note {
         }
         for (key, value) in &self.pad {
             add(&format!("gamepad.{key}"), value);
+        }
+        for (key, value) in self.touch_later.lines() {
+            add(&format!("touch_later.{key}"), value);
+        }
+        for (key, value) in self.touch.lines() {
+            add(&format!("touch.{key}"), value);
         }
         lines
     }
@@ -471,6 +503,7 @@ impl Note {
             .collect();
         self.set = set;
         self.pad_later = false;
+        self.touch_later = Touch::default();
         self.unknown_until = None;
         self.package = None;
     }
@@ -522,25 +555,30 @@ impl Note {
                 .is_some_and(|until| today < until && until <= last)
     }
 
-    /// Whether a start on the day `today` may ask the almanac, with a
-    /// gamepad there if `pad`. A game that is `known_good` has a
-    /// configuration that somebody validated: it is never asked about, not
-    /// for a mapping that it lacks either.
-    pub fn may_ask(&self, today: NaiveDate, known_good: bool, pad: bool) -> bool {
-        !known_good && (!self.quiet(today) || self.pad_waits(pad))
+    /// Whether a start on the day `today` may ask the almanac, on a device
+    /// with `inputs`. A game that is `known_good` has a configuration that
+    /// somebody validated: it is never asked about, not for a mapping that
+    /// it lacks either.
+    pub fn may_ask(&self, today: NaiveDate, known_good: bool, inputs: Inputs) -> bool {
+        !known_good && (!self.quiet(today) || self.waits_for(inputs))
     }
 
     /// The almanac doesn't know the program.
     pub fn unknown(&mut self, today: NaiveDate) {
         self.unknown_until = Some(today + chrono::Duration::days(UNKNOWN_DAYS));
         self.pad_later = false;
+        self.touch_later = Touch::default();
     }
 
-    /// Whether a mapping that waited for a gamepad (`pad_later`) is to be
-    /// asked about now, with one there if `connected`: also on a day that
-    /// is `quiet` for the settings, but not after "Never for this game".
-    pub fn pad_waits(&self, connected: bool) -> bool {
-        self.pad_later && connected && !self.never
+    /// Whether what waited for a gamepad (`pad_later`) or a touchscreen
+    /// (`touch_later`) is to be asked about now, on a device with `inputs`:
+    /// also on a day that is `quiet` for the settings, but not after "Never
+    /// for this game".
+    pub fn waits_for(&self, inputs: Inputs) -> bool {
+        let pad = self.pad_later && inputs.gamepad;
+        let touch = inputs.touchscreen;
+        let touch = touch.is_some_and(|own| self.touch_later.is_news(own, self.touch));
+        (pad || touch) && !self.never
     }
 }
 
@@ -871,17 +909,51 @@ mod tests {
         let today = day("2026-12-24");
         let mut note = Note::default();
         note.unknown(today);
-        assert!(!note.pad_waits(true));
+        let gamepad = Inputs {
+            gamepad: true,
+            touchscreen: None,
+        };
+        let none = Inputs::default();
+        assert!(!note.waits_for(gamepad));
         note.pad_later = true;
         let text = note.into_profile("[game]\nname=Probe\n");
         assert!(text.contains("\ngamepad=later\n"), "{text}");
         assert_eq!(Note::of_profile(&text), note);
-        assert!(note.quiet(today) && note.pad_waits(true) && !note.pad_waits(false));
+        assert!(note.quiet(today) && note.waits_for(gamepad) && !note.waits_for(none));
         // A game whose configuration was validated is left alone.
-        assert!(note.may_ask(today, false, true) && !note.may_ask(today, true, true));
-        assert!(!Note::default().may_ask(today, true, true));
+        assert!(note.may_ask(today, false, gamepad) && !note.may_ask(today, true, gamepad));
+        assert!(!Note::default().may_ask(today, true, gamepad));
         note.never = true;
-        assert!(!note.pad_waits(true) && !note.may_ask(today, false, true));
+        assert!(!note.waits_for(gamepad) && !note.may_ask(today, false, gamepad));
+    }
+
+    /// Settings for a touchscreen wait for one, not for a gamepad, and the
+    /// ones taken stay in the note with those of a newer Rust-DOS left out.
+    #[test]
+    fn touch_settings_are_kept_and_wait_for_a_touchscreen() {
+        let (mut note, ..) = noted();
+        note.touch_later.set("direct_touch", "on").unwrap();
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ntouch_later.direct_touch=on\n"), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        let on = |gamepad, touchscreen| {
+            note.waits_for(Inputs {
+                gamepad,
+                touchscreen,
+            })
+        };
+        assert!(on(false, Some(Touch::default())) && !on(true, None));
+
+        note.touch_later = Touch::default();
+        note.touch.set("direct_touch", "hidden").unwrap();
+        note.touch.set("touch_hold", "right").unwrap();
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ntouch.touch_hold=right\n"), "{text}");
+        let newer = text.replace("touch.touch_hold", "touch.scroll=two\ntouch.touch_hold");
+        assert_eq!(Note::of_profile(&newer), note);
+        // Somebody else's note brings none.
+        let other = imported(&text, Path::new(""));
+        assert!(Note::of_profile(&other).touch.is_empty());
     }
 
     /// A package's own note says nothing but that it has one: its "never"
@@ -946,29 +1018,88 @@ mod tests {
         assert_eq!(is(&old("false")), Setting::DEFAULT);
         assert_eq!(is(&old("true")), Setting::Apply);
         for word in ["off", "false", "no", "0"] {
-            let text = format!("[emulator]\nalmanac={word}\n");
+            let text = format!("[emulator]\nalmanac_auto_lookup={word}\n");
             assert_eq!(is(&text), Setting::Off, "{word}");
         }
         assert_eq!(
-            is("[emulator]\nalmanac=off\nalmanac_auto=true\n"),
+            is("[emulator]\nalmanac_auto_lookup=off\nalmanac_auto=true\n"),
             Setting::Off
         );
-        for (value, line) in [("true", "almanac=apply"), ("false", "")] {
+        for (value, line) in [("true", "almanac_auto_lookup=apply"), ("false", "")] {
             let text = old(value);
             let now = settings(&text);
             let saved = config::update_text(&text, &now, &now, &[], None);
-            assert!(!saved.contains("almanac_auto"), "{saved}");
+            assert!(!saved.contains("almanac_auto="), "{saved}");
             assert!(saved.contains(line), "{saved}");
             assert_eq!(settings(&saved).almanac, now.almanac);
         }
+    }
+
+    /// Development builds of 1.11.1 wrote the setting as `almanac`: it is
+    /// read as the same one. Beside the current name it doesn't count, and
+    /// a save leaves only the current one. Saving another setting doesn't
+    /// change what it is: an `off` that became `ask` would send lookups
+    /// without a question.
+    #[test]
+    fn a_development_builds_name_is_the_same_setting() {
+        assert_eq!(settings("[emulator]\nalmanac=off\n").almanac, Setting::Off);
+        let dir = crate::test_dir::path("almanac-development-name");
+        // Rust-DOS doesn't rewrite a file in a `fixtures` folder as it
+        // loads it, and a save writes it.
+        let fixtures = dir.join("fixtures");
+        std::fs::create_dir_all(&fixtures).unwrap();
+        for path in [dir.join("rust-dos.conf"), fixtures.join("rust-dos.conf")] {
+            for (text, value) in [
+                ("almanac=off\n", "off"),
+                ("almanac=off\nalmanac_auto=true\n", "off"),
+                ("almanac=ask\nalmanac_auto_lookup=off\n", "off"),
+                ("almanac_auto_lookup=off\nalmanac=ask\n", "off"),
+                ("almanac_auto_lookup=ask\nalmanac=off\n", "ask"),
+            ] {
+                let load = || {
+                    let loaded = config::load(Some(&path), &dir, None, None, None).unwrap();
+                    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+                    Settings::from_config(&loaded)
+                };
+                for saving in [config::Saving::Changes, config::Saving::All] {
+                    std::fs::write(&path, format!("[emulator]\n{text}")).unwrap();
+                    let now = load();
+                    assert_eq!(now.almanac.name(), value, "{text}");
+                    let changed = Settings {
+                        scale: 3,
+                        ..now.clone()
+                    };
+                    config::save(&path, &now, &changed, &[], None, saving).unwrap();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let names = |line: &&str| line.starts_with("almanac");
+                    let lines: Vec<&str> = text.lines().filter(names).collect();
+                    assert_eq!(lines, [format!("almanac_auto_lookup={value}")]);
+                    let saved = load();
+                    assert_eq!((saved.scale, saved.almanac.name()), (3, value), "{text}");
+                }
+            }
+        }
+        let both = "[emulator]\nalmanac_auto_lookup=off\nalmanac=ask\n";
+        let now = settings(both);
+        let changed = Settings {
+            almanac: Setting::Apply,
+            ..now.clone()
+        };
+        let saved = config::update_text(both, &now, &changed, &[], None);
+        assert_eq!(saved, "[emulator]\nalmanac_auto_lookup=apply\n");
+        // A game's profile goes over a configuration with the current name.
+        let base = settings("[emulator]\nalmanac_auto_lookup=ask\n");
+        let text = "[emulator]\nalmanac=off\n[autoexec]\nPROBE\n";
+        let prepared = crate::games::prepare("probe", &base, text, Path::new(""), None);
+        assert_eq!(prepared.unwrap().settings.almanac, Setting::Off);
     }
 
     /// A game's profile turns the almanac off for itself, and never on.
     #[test]
     fn a_profile_only_turns_it_off() {
         let start = |base: &str, own: &str| {
-            let base = settings(&format!("[emulator]\nalmanac={base}\n"));
-            let text = format!("[emulator]\nalmanac={own}\n[autoexec]\nPROBE\n");
+            let base = settings(&format!("[emulator]\nalmanac_auto_lookup={base}\n"));
+            let text = format!("[emulator]\nalmanac_auto_lookup={own}\n[autoexec]\nPROBE\n");
             let prepared = crate::games::prepare("probe", &base, &text, Path::new(""), None);
             prepared.unwrap().settings.almanac
         };

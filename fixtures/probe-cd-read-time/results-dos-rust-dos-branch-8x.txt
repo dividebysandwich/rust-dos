@@ -1,0 +1,31 @@
+DOS 5.00
+MSCDEX 2.23
+59979 cycles a ms, CD drive D:
+A at 0, first read, 4 KB: 53846 us, sector 4120
+A, reads on, 4 KB: 3131 us, sector 4122
+A, reads on, 4 KB: 3225 us, sector 4124
+A, reads on, 4 KB: 3340 us, sector 4126
+A, reads on, 4 KB: 3328 us, sector 4128
+A, reads on, 4 KB: 3337 us, sector 4130
+A, reads on, 4 KB: 3406 us, sector 4132
+A at 0 again: 2 us, sector 4120
+and again: 2 us, sector 4120
+A at 0, 2 KB: 2 us, sector 4120
+the same again: 2 us, sector 4120
+A at 0, 100 bytes: 2 us, sector 4120
+the next 100, in the same sector: 2 us, sector 4120
+B at 0, first read: 109048 us, sector 35864
+A at 0, after B: 109278 us, sector 4120
+B at 0, after A: 119191 us, sector 35864
+S1.BIN: 107845 us, sector 59416
+S2.BIN: 8810 us, sector 59421
+S3.BIN: 8541 us, sector 59426
+the same again: 2 us, sector 59416
+the same again: 2 us, sector 59421
+the same again: 2 us, sector 59426
+D at 0, 2 KB: 60744 us, sector 69671
+D at 0, 25600 bytes: 20988 us, sector 69671
+C, 512 reads of 2 KB one after the other: 961011 us, longest 97412, 511 of 1 ms or more
+8 reads of 32 KB called with interrupts on: 331857 us, 6 ticks during them, IF on after 8
+8 reads of 32 KB called with interrupts off: 239180 us, 4 ticks during them, IF on after 0
+done

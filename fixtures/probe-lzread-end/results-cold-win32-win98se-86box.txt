@@ -1,0 +1,5 @@
+fresh negative count with low word zero got=0 pos=0 data=ZZZZZZZZ
+last-error=48879
+fresh cross after zero count got=-3 pos=0 data=ZZZZZZZZ
+last-error=48879
+done

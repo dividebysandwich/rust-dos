@@ -337,6 +337,46 @@ fn a_report_from_a_profile_has_the_players_gamepad_mapping() {
     }
 }
 
+/// How the player plays the game on a touchscreen goes with the report as
+/// the mapping does.
+#[test]
+fn a_report_from_a_profile_has_the_players_touch_settings() {
+    let own = "[touch]\ndirect_touch=on\ntouch_hold=right\n";
+    let almanacs = "[almanac]\nentry=test\ntouch.direct_touch=on\n";
+    let settings = serde_json::json!({"direct_touch": "on", "touch_hold": "right"});
+    let none = serde_json::Value::Null;
+    for (name, game, touch, args, sent) in [
+        ("own", "", own, &[][..], &settings),
+        ("left_out", "", own, &["--no-touch"], &none),
+        ("imported", "checked=true\n", own, &[], &none),
+        ("almanacs", "", almanacs, &[], &none),
+    ] {
+        let dir = scratch(&format!("touch_{name}"));
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let text = format!("[game]\nname=Test Game\n{game}{touch}[autoexec]\nGAME\n");
+        std::fs::write(dir.join("games").join("test.conf"), text).unwrap();
+        let (api, requests) = almanac();
+        let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .args(["--game", "Test Game", "report"])
+            .arg(dir.join("GAME.EXE"))
+            .args(args)
+            .env("RUST_DOS_ALMANAC_API", &api)
+            .env_remove("RUST_DOS_ALMANAC_TOKEN")
+            .output()
+            .unwrap();
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{name}: {errors}");
+        let shown = String::from_utf8_lossy(&out.stdout);
+        let lines = "[touch]\ndirect_touch=on\ntouch_hold=right\n";
+        assert_eq!(shown.contains(lines), !sent.is_null(), "{name}: {shown}");
+        let report = requests.try_iter().last().unwrap();
+        let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();
+        assert_eq!(&body["touch"], sent, "{name}");
+    }
+}
+
 /// The speeds a player tried go with the report only with `--speed-range`,
 /// and never the almanac's own.
 #[test]

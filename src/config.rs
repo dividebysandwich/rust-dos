@@ -81,7 +81,7 @@ pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingE
         .map(|(section, key, value)| (section.name(), key, value))
         .collect()
 }
-pub(crate) use types::parse_bool;
+pub use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
@@ -417,8 +417,8 @@ pub struct Config {
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
     pub run_lock: Option<RunLockSetting>,
-    /// Whether a start looks the game up in the almanac (`almanac`,
-    /// almanac_note.rs).
+    /// Whether a start looks the game up in the almanac
+    /// (`almanac_auto_lookup`, almanac_note.rs).
     pub almanac: Option<crate::almanac_note::Setting>,
     /// The setting it replaces, `almanac_auto`: the settings window wrote
     /// its `false` into every file it saved, so only `true` counts, but in
@@ -533,6 +533,8 @@ pub struct Config {
     /// A game profile's `[gamepad]` lines, as written (padmap.rs reads
     /// them).
     pub game_pad: Vec<(String, String)>,
+    /// A game profile's `[touch]` settings.
+    pub game_touch: crate::touch::Touch,
     /// Which Windows a game profile runs in (`[game]`'s `windows`, see
     /// games.rs): `builtin` or `image`.
     pub game_windows: Option<String>,
@@ -698,8 +700,10 @@ pub const RENDERER_OLD_NAMES: [&str; 2] = ["voodoo_renderer", "toadforce_rendere
 ///
 /// The `win32` names went in 1.11.0: they read as if the settings were
 /// only for 32-bit programs, while they set up the built-in Windows for
-/// its 16-bit programs too.
-pub const OLD_NAMES: [(&str, &str, &str); 13] = [
+/// its 16-bit programs too. `almanac` was the name in development builds
+/// of 1.11.1 only, and doesn't count beside the new name
+/// (`rename::overridden_almanac`).
+pub const OLD_NAMES: [(&str, &str, &str); 14] = [
     ("emulator", "voodoo_fps_cap", "fps_cap"),
     ("emulator", "win32", "builtin_windows"),
     ("emulator", "win32_version", "windows_version"),
@@ -713,6 +717,7 @@ pub const OLD_NAMES: [(&str, &str, &str); 13] = [
     ("emulator", "win32_indeo3_dither", "windows_indeo3_dither"),
     ("emulator", "win32_setup_list", "open_games_after_setup"),
     ("emulator", "win32_trace", "windows_call_log"),
+    ("emulator", "almanac", "almanac_auto_lookup"),
 ];
 
 /// The current name of the setting `key` (in lower case) of `section`.
@@ -755,6 +760,8 @@ enum Section {
     Game,
     /// A game profile's gamepad mapping (padmap.rs).
     Gamepad,
+    /// A game profile's settings for a touchscreen (touch.rs).
+    Touch,
     /// A game profile's installer archives (install.rs).
     Install,
     /// The game's program and installer (launch.rs).
@@ -785,6 +792,7 @@ impl Section {
             "autoexec" => Section::Autoexec,
             "game" => Section::Game,
             "gamepad" => Section::Gamepad,
+            "touch" => Section::Touch,
             "install" => Section::Install,
             "launch" => Section::Launch,
             "almanac" => Section::Almanac,
@@ -811,6 +819,7 @@ impl Section {
             Section::Autoexec => "autoexec",
             Section::Game => "game",
             Section::Gamepad => "gamepad",
+            Section::Touch => "touch",
             Section::Install => "install",
             Section::Launch => "launch",
             Section::Almanac => "almanac",

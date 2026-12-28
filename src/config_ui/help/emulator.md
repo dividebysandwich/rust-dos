@@ -532,7 +532,7 @@ loads instantly. Slower speeds are for the feel of it, with the
 # CD-ROM speed {#cd-speed}
 
 Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
-second) to **72x**. **max**, the default, reads at once.
+second) to **72x**. **max**, the default, takes 1 ms a read.
 
 A game made for a slow drive can play its videos, sounds or opening too
 fast with **max**: give it the drive it was made for, such as **2x** for
@@ -830,7 +830,7 @@ out before you have agreed once: Rust-DOS asks at its first start. **Off**
 skips the check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
-# Almanac lookups {#almanac-setting}
+# Automatic almanac lookup {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
@@ -841,7 +841,7 @@ yours, Rust-DOS asks whether to use them.
 **ask before using its settings** is the default. **use its settings
 without asking** does so for programs started from the DOS prompt; a game
 on the Games page keeps its own. **off** sends nothing. *Fetch settings
-from Almanac* still works then.
+from Almanac* works either way.
 
 A game on the Games page keeps the settings you accept in its profile. A
 program from the prompt plays with them, and your own come back once it has
@@ -860,7 +860,8 @@ such as the memory size, take effect the next time Rust-DOS starts. Press
 **F2** to save this setting.
 
 The question can offer a player's gamepad mapping too. A game with a
-mapping of your own keeps yours.
+mapping of your own keeps yours. In the libretro core, on a device with a
+touchscreen, it can offer how players use that in the game as well.
 
 # The Almanac {#almanac}
 
@@ -891,8 +892,8 @@ almanac doesn't know of the game, and the notes show with your report.
 If you mapped the gamepad's buttons for the game, the *Gamepad* row says
 whether the mapping is sent. **Left** and **Right** change that, and
 **Enter** shows its lines. The almanac shows them, with your words, to
-everybody. A mapping that may have come with the game isn't sent unless you
-turn it on.
+everybody. The *Touch* row sends the profile's `[touch]` settings or not.
+What may have come with the game isn't sent unless you turn it on.
 
 If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
 it. Turn it on only if you played the game at both speeds.

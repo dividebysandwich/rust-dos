@@ -592,7 +592,7 @@ fn main() -> Result<ExitCode, String> {
     }
     // The game launched from its profile and not ended yet.
     let mut game: Option<ActiveGame> = None;
-    // Games looked up in the almanac as they start (`almanac`).
+    // Games looked up in the almanac as they start (`almanac_auto_lookup`).
     let mut lookups = main_almanac::AutoApply::new();
     let mut look_up: Option<main_almanac::Launch> = None;
     let mut almanac_said: Option<config_ui::AlmanacAnswer> = None;
