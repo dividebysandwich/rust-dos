@@ -306,3 +306,46 @@ fn a_sound_hugo_streams_starts_without_the_last_ones_loop_flag() {
     assert_eq!(hugo_starts_a_stream(false), 0x11);
     assert_eq!(hugo_starts_a_stream(true), 0x10);
 }
+
+/// QuickTime's `rpza` decoder after a run of `blocks` blocks, with its
+/// pointer 8 bytes under a multiple of 64 KB: the 64 KB the pointer is in
+/// then, counted from the one before the multiple. `patch` is which copy
+/// of the code.
+fn rpza_goes_on_in(patch: usize, blocks: u32, fixes: bool) -> u8 {
+    const NAME: &str = "quicktime-rpza-bars";
+    let (name, _, code) = fix(NAME);
+    let at = code.patches[patch].0.at;
+    let run_ends = |a: &mut CodeAssembler| {
+        // What the code pops: the pointer, and the blocks left in the row.
+        a.push(edi)?;
+        a.push(9)?;
+        a.push(0x0100_FFF8)?;
+        a.mov(eax, blocks)?;
+        a.jmp(u64::from(LIBRARY) + at as u64)
+    };
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut end = || {
+        a.mov(eax, edi)?;
+        a.shr(eax, 16)?;
+        a.sub(eax, 0x100)?;
+        a.pop(edi)?;
+        a.ret()
+    };
+    end().unwrap();
+    let end = a.assemble(0).unwrap();
+    let test = format!("quicktime_rpza_{patch}_{blocks}_{fixes}");
+    let file = library(NAME, run_ends, &[(at + 8, &end)]);
+    run(&test, name, file, fixes).0
+}
+
+#[test]
+fn a_quicktime_film_s_row_goes_on_over_a_multiple_of_64_kb() {
+    for patch in 0..fix("quicktime-rpza-bars").2.patches.len() {
+        // In the same 64 KB: no block.
+        assert_eq!(rpza_goes_on_in(patch, 0, false), 0, "copy {patch}");
+        assert_eq!(rpza_goes_on_in(patch, 0, true), 0, "copy {patch}");
+        // Past them: the shipped code starts the same 64 KB again.
+        assert_eq!(rpza_goes_on_in(patch, 2, false), 0, "copy {patch}");
+        assert_eq!(rpza_goes_on_in(patch, 2, true), 1, "copy {patch}");
+    }
+}

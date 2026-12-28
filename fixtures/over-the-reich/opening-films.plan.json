@@ -1,0 +1,112 @@
+{
+ "cycles": 200000,
+ "start_time": "1997-02-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "film-6"
+  },
+  {
+   "ms": 9000,
+   "shot": "film-9"
+  },
+  {
+   "ms": 12000,
+   "shot": "film-12"
+  },
+  {
+   "ms": 15000,
+   "shot": "film-15"
+  },
+  {
+   "ms": 18000,
+   "shot": "film-18"
+  },
+  {
+   "ms": 21000,
+   "shot": "film-21"
+  },
+  {
+   "ms": 24000,
+   "shot": "film-24"
+  },
+  {
+   "ms": 27000,
+   "shot": "film-27"
+  },
+  {
+   "ms": 30000,
+   "shot": "film-30"
+  },
+  {
+   "ms": 33000,
+   "shot": "film-33"
+  },
+  {
+   "ms": 36000,
+   "shot": "film-36"
+  },
+  {
+   "ms": 39000,
+   "shot": "film-39"
+  },
+  {
+   "ms": 42000,
+   "shot": "film-42"
+  },
+  {
+   "ms": 45000,
+   "shot": "film-45"
+  },
+  {
+   "ms": 48000,
+   "shot": "film-48"
+  },
+  {
+   "ms": 51000,
+   "shot": "film-51"
+  },
+  {
+   "ms": 54000,
+   "shot": "film-54"
+  },
+  {
+   "ms": 57000,
+   "shot": "film-57"
+  },
+  {
+   "ms": 60000,
+   "shot": "film-60"
+  }
+ ],
+ "click_settle_ms": 50
+}
