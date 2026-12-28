@@ -3,14 +3,17 @@
 BattleStar 1.4 passes the integer 500 as WNDCLASS.lpszClassName.
 This probe uses its own window procedure and class names to check
 registration, duplicate detection, GetClassInfo, CreateWindow,
-GetClassName, and UnregisterClass through USER.
+FindWindow, GetClassName, and UnregisterClass through USER.
 
 The Windows 98 SE runs in 86Box use the same probe with two NE headers.
 The Windows 3.10 target matches BattleStar. RegisterClass returns the
 integer atom for decimal names 1 through 49151, and a string atom for
 names such as `#+500`. Exact numeric text and integer form find the same
 class. The Windows 3.0 target returns a Boolean from RegisterClass,
-including for a named class. The probe's Windows 3.0 "atom lookup"
+including for a named class. The registered class module determines
+which form is returned. The two-module test registers the same local
+class number with menu IDs 23 and 24. Removing the second class leaves
+the first menu ID intact. The probe's Windows 3.0 "atom lookup"
 lines use that return value, so they look up class 1 after success.
 
 Build with Open Watcom 2.0 beta (2026-10-01) and Python. Set WATCOM

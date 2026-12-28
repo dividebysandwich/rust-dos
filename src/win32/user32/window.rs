@@ -928,6 +928,14 @@ pub(super) fn owner_of(cpu: &Cpu, hwnd: u32) -> u32 {
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
 pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create_window_with_class_name(cpu, args, false)
+}
+
+pub(super) fn create_window_ex16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create_window_with_class_name(cpu, args, true)
+}
+
+fn create_window_with_class_name(cpu: &mut Cpu, args: &[u32], win16_name: bool) -> Option<u32> {
     let &[
         ex,
         class,
@@ -947,7 +955,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     super::init(cpu);
     let parent = owner_of(cpu, parent);
-    let class_name = super::class::read_name(cpu, class)?;
+    let class_name = super::class::read_name(cpu, class, win16_name)?;
     let pid = current_pid(cpu);
     // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
     // for a null instance (fixtures/probe-window-instance). F1 World
@@ -4315,6 +4323,10 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     find_window_ex(cpu, &[0, 0, args[0], args[1]])
 }
 
+pub(super) fn find_window16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_window_by_class_name(cpu, &[0, 0, args[0], args[1]], true)
+}
+
 /// FindWindowExA(parent, after, class, title).
 ///
 /// It reads the window list and the windows' classes and titles, which
@@ -4325,13 +4337,17 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Truck Madness's 16-bit setup waits for its 32-bit ACMSETUP.EXE in a
 /// loop of FindWindow and PeekMessage (#3197).
 pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_window_by_class_name(cpu, args, false)
+}
+
+fn find_window_by_class_name(cpu: &mut Cpu, args: &[u32], win16_name: bool) -> Option<u32> {
     let (parent, after, class, title) = (args[0], args[1], args[2], args[3]);
     let mut made = user(cpu).windows.is_empty();
     super::init(cpu);
     let class = if class == 0 {
         None
     } else {
-        Some(super::class::read_name(cpu, class)?)
+        Some(super::class::read_name(cpu, class, win16_name)?)
     };
     let title = if title == 0 {
         None

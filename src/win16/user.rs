@@ -79,7 +79,7 @@ static APIS: &[Api16] = &[
     win32("IsWindow", 47, "w", U, "IsWindow", b'b'),
     win32("IsChild", 48, "ww", U, "IsChild", b'b'),
     win32("IsWindowVisible", 49, "w", U, "IsWindowVisible", b'b'),
-    win32("FindWindow", 50, "rp", U, "FindWindowA", b'w'),
+    win32("FindWindow", 50, "rp", U, "FindWindow16", b'w'),
     win32("AnyPopup", 52, "", U, "AnyPopup", b'b'),
     win32("DestroyWindow", 53, "w", U, "DestroyWindow", b'b'),
     rust("EnumWindows", 54, "Sl", enum_windows),
@@ -906,6 +906,8 @@ const P_MODULE: u32 = 13;
 const P_CLASS_MENU: u32 = 15;
 const P_EX_STYLE: u32 = 16;
 const P_WAIT_MESSAGE: u32 = 17;
+const P_REGISTER_CLASS: u32 = 18;
+const P_CLASSINFO16: u32 = 19;
 
 /// The extended style USER32 gives captioned windows. GetWindowLong never
 /// shows it to a 16-bit program here, where Windows 98 SE shows it for some
@@ -983,6 +985,15 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 class16(cpu, d(1), d(2), d(3), d(4));
             }
         }
+        P_CLASSINFO16 => {
+            if value != 0 {
+                let menu = r32(cpu, d(1) + 32);
+                class16(cpu, d(1), d(2), menu, d(3));
+            }
+        }
+        P_REGISTER_CLASS => {
+            return Some(if d(1) != 0 { u32::from(value != 0) } else { value });
+        }
         P_EX_STYLE => return Some(value & !WS_EX_WINDOWEDGE),
         // The sent messages were handled: WaitMessage waits on.
         P_WAIT_MESSAGE => {
@@ -1000,15 +1011,9 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                     menus.push((key, d(2)));
                 }
             }
-            // Windows 3.0 callers get a BOOL from RegisterClass. Later
-            // callers get the atom. UnregisterClass always returns a BOOL.
-            let expects_win30 = super::current_tid(cpu)
-                .is_some_and(|tid| super::task_expects_win30(cpu, tid));
-            return Some(if d(3) != 0 || expects_win30 {
-                u32::from(value != 0)
-            } else {
-                value
-            });
+            // Return from a class call in a state saved before USER
+            // passed its Win16 menu name through the 32-bit thunk.
+            return Some(if d(3) == 0 { value } else { u32::from(value != 0) });
         }
         // A class's module: its instance's, USER's for the system's own.
         P_MODULE => {
@@ -1134,11 +1139,14 @@ fn class16(cpu: &mut Cpu, wc: u32, wc16: u32, menu: u32, class: u32) {
 
 // Classes and windows.
 
-/// RegisterClass(WNDCLASS16): USER32's RegisterClassA with the window
-/// procedure's slot, the handles and the names widened.
+/// RegisterClass(WNDCLASS16): widen the window procedure, handles and
+/// names. Windows 3.0 class modules get a BOOL, later modules an atom.
 fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let wc16 = args[0];
     let instance = r16(cpu, wc16 + 10) as u16;
+    let expects_win30 = super::module_index(cpu, instance).is_some_and(|index| {
+        cpu.bus.win32.win16.modules[index].expected_version < 0x030A
+    });
     let proc = r32(cpu, wc16 + 2);
     let proc = proc32_of(cpu, proc, KIND_WNDPROC, instance);
     let menu = r32(cpu, wc16 + 18);
@@ -1173,9 +1181,9 @@ fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go_at(
         cpu,
         wc,
-        "RegisterClassA",
-        &[wc],
-        vec![P_CLASS_MENU, class, menu],
+        "RegisterClass16",
+        &[wc, menu],
+        vec![P_REGISTER_CLASS, u32::from(expects_win30)],
     )
 }
 
@@ -1187,12 +1195,7 @@ fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::linear(cpu, args[0])
     };
     let instance = instance32(cpu, args[1] as u16);
-    go_post(
-        cpu,
-        "UnregisterClassA",
-        &[name, instance],
-        vec![P_CLASS_MENU, args[0], 0, 1],
-    )
+    go(cpu, "UnregisterClass16", &[name, instance])
 }
 
 /// A class's name (a 16:16 pointer, or an atom) as `class_menus` has it.
@@ -1200,11 +1203,7 @@ fn class_key(cpu: &Cpu, class: u32) -> String {
     if class >> 16 == 0 {
         format!("#{}", class)
     } else {
-        let text = super::string(cpu, super::linear(cpu, class));
-        match crate::win32::user32::class::win16_integer_name(&text) {
-            Some(id) => format!("#{id}"),
-            None => text.to_ascii_uppercase(),
-        }
+        super::string(cpu, super::linear(cpu, class)).to_ascii_uppercase()
     }
 }
 
@@ -1215,22 +1214,13 @@ fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         super::linear(cpu, args[1])
     };
-    let key = class_key(cpu, args[1]);
-    let menu = cpu
-        .bus
-        .win32
-        .win16
-        .class_menus
-        .iter()
-        .find(|(k, _)| *k == key)
-        .map_or(0, |&(_, m)| m);
     let wc = thunk::scratch32(cpu, 40);
     go_at(
         cpu,
         wc,
-        "GetClassInfoA",
+        "GetClassInfo16",
         &[instance, name32, wc],
-        vec![P_CLASSINFO, wc, args[2], menu, args[1]],
+        vec![P_CLASSINFO16, wc, args[2], args[1]],
     )
 }
 
@@ -1305,7 +1295,7 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go_at(
         cpu,
         top,
-        "CreateWindowExA",
+        "CreateWindowEx16",
         &[
             args[0],
             args[1],

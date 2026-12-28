@@ -1720,6 +1720,34 @@ fn an_integer_window_class_can_be_created_by_its_decimal_name() {
     assert_eq!(exit, 0, "{log}");
 }
 
+#[test]
+fn windows_30_classes_return_boolean_registration_results() {
+    let mut code = Code::new();
+    let mut probes = [Probe::default(), Probe::default(), Probe::default()];
+    for (index, (probe, (number, expected))) in probes
+        .iter_mut()
+        .zip([(Some(500), 1), (None, 1), (Some(500), 0)])
+        .enumerate()
+    {
+        code.emit(&[0x8B, 0xC7]); // mov ax,di: its instance
+        register_probe_named(&mut code, probe, 0, number);
+        code.emit(&[
+            0x83, 0xF8, expected, // cmp ax,expected
+            0x74, 0x06, // je over the exit
+            0xB0, (index + 1) as u8, 0xB4, 0x4C, 0xCD, 0x21, // exit
+        ]);
+    }
+    code.emit(&[0x31, 0xC0]).exit_al(); // exit 0
+    for probe in probes {
+        finish_probe(&mut code, probe);
+    }
+    let mut exe = program(&code, CODE);
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    exe[ne + 0x3E..ne + 0x40].copy_from_slice(&0x0300_u16.to_le_bytes());
+    let (exit, log) = run("windows_30_class_bool", exe);
+    assert_eq!(exit, 0, "{log}");
+}
+
 /// `mov al,exit`, and the end of the program, if AX is 0.
 fn exit_if_zero(code: &mut Code, exit: u8) {
     code.emit(&[
