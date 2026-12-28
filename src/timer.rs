@@ -2305,12 +2305,19 @@ const FAR_SHORT: f64 = 0.7;
 /// each time. One alone can be a light frame in the hard scene, and the
 /// frames after it would each take up to twice their time. The speed
 /// before stays known however long the scene lasts.
+///
+/// Where the first measurement after the fall adds up several frames and
+/// asks for most of the speed before, two stalls took it down, and it goes
+/// back at once. In a hard scene, the frames at the speed the host just
+/// managed each take long enough to be measured by themselves.
 #[derive(Default)]
 struct Follow {
     /// The last measurement was far below the speed.
     short: bool,
     /// The speed went straight down since the last measurement that wasn't.
     fell: bool,
+    /// It did so at the last measurement.
+    just_fell: bool,
     /// The last measurement was far above the speed.
     over: bool,
     /// The speed before the breakdown, until the speed is back there. 0
@@ -2325,16 +2332,21 @@ impl Follow {
         let gradual = ideal.clamp(current * 0.9, current * 1.1);
         let over = current < ideal * FAR_SHORT;
         let over_again = std::mem::replace(&mut self.over, over) && over;
+        let just_fell = std::mem::take(&mut self.just_fell);
         if ideal < current * FAR_SHORT {
             let falls = self.short && alone && !self.fell;
             self.short = true;
             self.fell |= falls;
+            self.just_fell = falls;
             self.before = self.before.max(current);
             return if falls { ideal } else { gradual };
         }
         self.short = false;
         self.fell = false;
-        let next = if over_again && self.before > current {
+        let stalled = just_fell && !alone && ideal > self.before * FAR_SHORT;
+        let next = if stalled {
+            ideal.min(self.before)
+        } else if over_again && self.before > current {
             ideal.min(self.before).min(current * 2.0)
         } else {
             gradual
@@ -5019,6 +5031,20 @@ mod tests {
         let (speeds, falls) = speeds_at_max(200, host, |_| Duration::ZERO);
         assert!(speeds[12..].iter().all(|&s| s <= 111_000), "{speeds:?}");
         assert_eq!(falls, 1);
+    }
+
+    /// Two stalls in a row take the speed down as a breakdown does, but the
+    /// next measurement takes it back. By doubling, that took 17 frames.
+    #[test]
+    fn two_stalls_in_a_row_leave_max_low_for_a_few_frames_only() {
+        let stalls = |frame| match frame {
+            10 | 11 => Duration::from_millis(100),
+            _ => Duration::ZERO,
+        };
+        let (speeds, falls) = speeds_at_max(40, |_| 800_000.0, stalls);
+        assert_eq!(falls, 1);
+        assert!(speeds[11] < 200_000, "{speeds:?}");
+        assert!(speeds[19..].iter().all(|&s| s > 780_000), "{speeds:?}");
     }
 
     /// Frames that each stall for as long at any speed take it down at once
