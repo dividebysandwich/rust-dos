@@ -6,18 +6,20 @@
 //! to be written back at a fault, a handler's call or an exit. What a host
 //! register holds here is always the double the `Cpu` has for the same
 //! ST(i) (`f80::FpuRegs`), whether or not its 80 bits hold more. Calls into
-//! Rust keep the host registers. Only ARM64's code generator uses this.
+//! Rust keep ARM64's host registers. On x86-64 they lose them, and the code
+//! loads them again after one (`x64::Gen::load_values`).
 //!
 //! A mistake here gives a program wrong results without a crash. After a
-//! change to this file or to a64.rs's FPU operations, run the long version
-//! of the random test once, on ARM64 (two to four hours): "Testing" in
-//! docs/dynrec.md has the command.
+//! change to this file, or to the FPU operations of a64.rs or x64.rs, run
+//! the long version of the random test once on each host whose code changed:
+//! "Testing" in docs/dynrec.md has the command.
 
 use super::uop::{Uop, Vr, X};
 
-/// The host registers for it: D8 to D15, which calls keep.
-const FIRST: u8 = 8;
-const LAST: u8 = 15;
+/// The host registers for it: D8 to D15 on ARM64, which calls keep, and
+/// XMM6 to XMM14 on x86-64.
+const FIRST: u8 = if cfg!(target_arch = "aarch64") { 8 } else { 6 };
+const LAST: u8 = if cfg!(target_arch = "aarch64") { 15 } else { 14 };
 
 /// The host registers that hold ST(i)'s doubles and the operations' `X`s.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -42,7 +44,7 @@ impl Values {
     /// The host register of `x`, which an operation gave a value.
     pub fn x(&self, x: X) -> X {
         let host = self.x[x.0 as usize];
-        // (It would name D0.)
+        // (It would name D0 or XMM0.)
         assert_ne!(host, 0, "{x:?} has no value");
         X(host)
     }
@@ -358,6 +360,10 @@ mod tests {
             v.set_st(i, h, true);
         }
         v.x_from_st(X0, 7);
+        // x86-64 has a register more.
+        for host in FIRST + 8..=LAST {
+            v.set_x(X1, host, false);
+        }
         let six = v.st(6).unwrap();
         assert_eq!(v.free(), six);
         assert_eq!(v.st(6), None);
