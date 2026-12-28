@@ -404,6 +404,15 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_cmd)
         }
     }
     in_flags = 0;
+    /* With CF clear: a constant, and a block that is no segment. */
+    target = (FARPROC)GetProcAddress;
+    in_cx = 0x1234; nargs = 3; arg[0] = (WORD)k; arg[1] = 0; arg[2] = 113;
+    call();
+    show("GetProcAddress(KERNEL, 113)");
+    target = GetProcAddress(k, MAKEINTRESOURCE(110));
+    nargs = 1; arg[0] = (WORD)GlobalAlloc(GMEM_MOVEABLE, 64);
+    call();
+    show("PatchCodeHandle(a block that is no segment)");
     fprintf(f, "done\n");
     fclose(f);
     return 0;

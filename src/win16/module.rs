@@ -493,21 +493,20 @@ fn load_file(
     if parsed.target_os == ne::OS_OS2 {
         return Err(bad(format!("{} is an OS/2 program.", file_name)));
     }
-    // A program's data and stack fit into 64 KB: WinExec gives 8 for one
-    // whose don't on Windows 98 (fixtures/probe-win16-self-loading).
-    if parsed.flags & ne::LIBMODULE == 0
-        && parsed.ss_sp == (parsed.auto_data, 0)
-        && let Some(data) = (parsed.auto_data as usize)
-            .checked_sub(1)
-            .and_then(|i| parsed.segments.get(i))
-        && data.size() + stack_size(&parsed) as u32 > 0x1_0000
-    {
+    let self_loading = parsed.flags & ne::SELFLOAD != 0;
+    // A program's data, stack and heap take less than 64 KB together:
+    // WinExec gives 8 for one whose don't on Windows 98
+    // (fixtures/probe-win16-self-loading). The loader of one that loads
+    // its own segments sizes them itself.
+    if is_program(&parsed) && !self_loading && dgroup_size(&parsed) >= 0x1_0000 {
         return Err(LoadError::new(
             ERROR_NOT_ENOUGH_MEMORY,
-            format!("{} has no memory for its stack in a segment.", file_name),
+            format!(
+                "{} needs more memory for its data, stack and heap than a segment has.",
+                file_name
+            ),
         ));
     }
-    let self_loading = parsed.flags & ne::SELFLOAD != 0;
     if self_loading && parsed.segments.first().is_none_or(|s| s.offset == 0) {
         return Err(bad(format!("{} has no loader segment.", file_name)));
     }
@@ -577,10 +576,7 @@ fn load_file(
             size = (size + added).min(0x1_0000);
         }
         if parsed.auto_data as usize == i + 1 {
-            let mut extra = parsed.heap as u32;
-            if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
-                extra += stack_size(&parsed) as u32;
-            }
+            let extra = dgroup_size(&parsed) - seg.size();
             size = (size + extra).min(0x1_0000);
         }
         let handle = if builtin.is_some() && !seg.is_data() {
@@ -1529,7 +1525,10 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
     let Some(seg) = parsed.segments.get(n - 1) else {
         return 0;
     };
+    // A state saved before a program's stack was at least 5 KB has the
+    // smaller size.
     let size = m.segments[n - 1].size;
+    let size = size.max(dgroup_size(&parsed).min(0x1_0000));
     let mut flags = global::GMEM_ZEROINIT;
     if seg.flags & ne::SEG_MOVEABLE != 0 {
         flags |= global::GMEM_MOVEABLE;
@@ -1575,16 +1574,41 @@ const OFS_MAXPATHNAME: usize = 128;
 /// The least stack that Windows gives a program, 5 KB.
 const MIN_STACK: u16 = 0x1400;
 
+/// Whether `parsed` is a program. The built-in KERNEL, USER and GDI
+/// aren't flagged as libraries, but have no entry point.
+fn is_program(parsed: &ne::Module) -> bool {
+    parsed.flags & ne::LIBMODULE == 0 && parsed.cs_ip.0 != 0
+}
+
 /// The size of the stack of `parsed`: a program's is at least
 /// `MIN_STACK`, whatever its header says, on Windows 98 and Windows for
 /// Workgroups 3.11 (fixtures/probe-win16-self-loading,
 /// tests/win16/data/win31-vmm). A library's is the header's.
 pub fn stack_size(parsed: &ne::Module) -> u16 {
-    if parsed.flags & ne::LIBMODULE != 0 {
-        parsed.stack
-    } else {
+    if is_program(parsed) {
         parsed.stack.max(MIN_STACK)
+    } else {
+        parsed.stack
     }
+}
+
+/// The size of the automatic data segment of `parsed`: its data, the
+/// local heap and the stack, unless the header puts the stack into
+/// another segment. 0 without one.
+fn dgroup_size(parsed: &ne::Module) -> u32 {
+    let n = parsed.auto_data;
+    let Some(seg) = (n as usize)
+        .checked_sub(1)
+        .and_then(|i| parsed.segments.get(i))
+    else {
+        return 0;
+    };
+    let stack = if parsed.ss_sp.0 == n || parsed.ss_sp.0 == 0 {
+        stack_size(parsed) as u32
+    } else {
+        0
+    };
+    seg.size() + parsed.heap as u32 + stack
 }
 
 /// The SP that the program `parsed` starts with: the header's, or for 0
@@ -1649,7 +1673,7 @@ fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     db[0x08..0x0A].copy_from_slice(&(dgroup_entry as u16).to_le_bytes());
     db[0x0A..0x0C].copy_from_slice(&(fileinfo as u16).to_le_bytes());
     db[0x12..0x14].copy_from_slice(&stack_size(parsed).to_le_bytes());
-    if parsed.flags & ne::LIBMODULE == 0 && parsed.auto_data != 0 {
+    if is_program(parsed) && parsed.auto_data != 0 {
         db[0x18..0x1A].copy_from_slice(&initial_sp(parsed).to_le_bytes());
     }
     db[0x22..0x24].copy_from_slice(&(segtab as u16).to_le_bytes());
@@ -2116,15 +2140,14 @@ fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
 /// loader patches the others' (`patch_prologues`). AX what it was given,
 /// a handle or a selector, and DX the segment's selector, or 0 with ZF set
 /// for an empty block and for 0. CX has the number of a segment that its
-/// module owns, or an empty block's flags. CF is clear, but it and CX stay
-/// as they were for a block that no module owns as its segment
+/// module owns, or an empty block's flags, and CF is clear. For a block
+/// that no module owns as its segment CX stays as it was and CF is set
 /// (fixtures/probe-win16-loader-registers).
 pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
     let sel = super::kernel::selector_with_memory(cpu, handle);
     let result = (sel as u32) << 16 | handle as u32;
-    cpu.set_cpu_flag(crate::cpu::CpuFlags::ZF, sel == 0);
+    super::kernel::set_zf(cpu, sel == 0);
     if sel == 0 {
-        cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, false);
         if let Some(flags) = global::empty_flags(cpu, handle) {
             cpu.set_cx(flags);
         }
@@ -2136,13 +2159,14 @@ pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
             .find(|&n| global::handle_to_sel(db_segment(cpu, m.handle, n).1) == sel)?;
         Some((i, n))
     });
+    let db = found.map_or(0, |(i, _)| modules[i].handle);
+    let owned = db != 0 && global::get(cpu, handle).is_some_and(|a| a.owner == db);
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, !owned);
     let Some((index, n)) = found else {
         return result;
     };
-    let db = cpu.bus.win32.win16.modules[index].handle;
-    if global::get(cpu, handle).is_some_and(|a| a.owner == db) {
+    if owned {
         cpu.set_cx(n);
-        cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, false);
     }
     let m = &cpu.bus.win32.win16.modules[index];
     let Some(parsed) = parsed_of(cpu, m) else {
@@ -2228,6 +2252,7 @@ mod tests {
             });
             b.auto_data(data, heap, asked);
             b.initial_stack(data, sp);
+            b.entry_point(data, 0);
             let parsed = ne::Module::parse(&b.build()).unwrap();
             let db = database(&parsed, "C:\\PROG.EXE");
             let word = |at: usize| u16::from_le_bytes([db[at], db[at + 1]]);

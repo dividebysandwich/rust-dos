@@ -88,6 +88,14 @@ the ordinary programs, SELFN:
 | SELFN1, ordinary | 400h | 800h | 0 |
 | SELFN2, ordinary | 400h | 4000h | 0 |
 | SELFN3, ordinary, with EF10h bytes of data | 400h | 800h | 0 |
+| SELFN4, with E000h | 1000h | 800h | 0 |
+| SELFN5, with E700h | 400h | 800h | 0 |
+| SELFN6, with EC00h | 0 | 800h | 0 |
+| SELFN7, with EF10h | 400h | 800h | EF00h |
+| SELFN8, with E800h | 400h | 800h | 0 |
+
+It also gives SELFN3.EXE and SELFN5.EXE to LoadLibrary. `sizes.py` makes
+the programs from SELFN3 on out of SELFN1.
 
 `build.sh` builds everything with fasm and Open Watcom 2.0 (set
 `WATCOM` to its folder).
@@ -131,7 +139,7 @@ SELFOE.EXE, SELFDE.DLL, SELFD2.DLL, SELFL2.DLL and SELFLE.DLL, and
 `--run 'C:\PRB\SELFREI.EXE'`. `results-win98se-86box-stacks.txt` and
 `results-rust-dos-stacks.txt` are those with SELFSTK.EXE, SELFP16.EXE,
 SELFT1.EXE to SELFT4.EXE, SELFT5.DLL, SELFT6.EXE and SELFN1.EXE to
-SELFN3.EXE, and `--run 'C:\PRB\SELFSTK.EXE'`.
+SELFN8.EXE, and `--run 'C:\PRB\SELFSTK.EXE'`.
 
 Handles, selectors and BP differ from run to run.
 
@@ -180,9 +188,12 @@ Handles, selectors and BP differ from run to run.
   of that stack when the header has 0 (`ss:sp=0003:1500`), and else the
   header's (`ss:sp=0003:1100`). A library's stack stays as the header has
   it (SELFT5, `stack=1000`).
-- A program whose data and stack don't fit into 64 KB doesn't start:
-  WinExec gives 8 for SELFN3 (`Parent WinExec SELFN3 = 0008`), which has
-  EF10h bytes of data and would fit with the header's stack.
+- An ordinary program whose data, stack of 1400h at least and heap take
+  64 KB or more together doesn't start: WinExec gives 8 for SELFN3,
+  SELFN4, SELFN6, SELFN7 and SELFN8 (`Parent WinExec SELFN8 = 0008`),
+  which all fit with the header's stack. SELFN5, 100h bytes less than
+  SELFN8, starts.
+- LoadLibrary gives 5 for a program's file, SELFN3's and SELFN5's.
 - With a DGROUP block too small for that stack (SELFP12, 100h bytes),
   WinExec never returns: the log stops after the last LoadAppSeg, and
   SELFP12's entry point never logs.
@@ -245,6 +256,7 @@ differences:
   type of a DGROUP, where Windows gives that of a code segment.
 - A library's entry point gets ES and AX with its DGROUP, and BX and DX 0,
   where Windows 98 has ES 0, AX 1 and DX the DGROUP (#5132).
+- LoadLibrary loads a program's file (#5613).
 - The loaders run with the caller's DS, where Windows 98 has another
   selector (`ds=015F`).
 - SELFLF loads, although its loader's segment is fixed. No library that

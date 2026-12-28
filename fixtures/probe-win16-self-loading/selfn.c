@@ -28,16 +28,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     HFILE f;
 
 #ifdef SELFSTK
-    /* SELFN1.EXE to SELFN3.EXE import nothing from DUNZIP.DLL: they
-     * yield, while their parent logs their stack. SELFN3's data leaves
-     * no room for a stack of 5 KB beside its heap. */
-#ifdef SELFBIG
-    static char __near big[0xEE00];
-#endif
+    /* SELFN1.EXE to SELFN8.EXE import nothing from DUNZIP.DLL: they
+     * yield, while their parent logs their stack. */
     int n;
-#ifdef SELFBIG
-    big[0] = 1;
-#endif
     for (n = 0; n < 100; n++)
         Yield();
     return 0;

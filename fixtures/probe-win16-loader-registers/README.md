@@ -43,8 +43,8 @@ SI, DI, BP, DS and SP stay in all of them.
   clear. A constant has FFFFh in DX, and in CX. BX has an internal
   address where there is an entry point, and ES changes.
 - **GetProcAddress** leaves the same in AX, DX, CX and ZF, for ordinals,
-  names and names such as `#15`, found or not. CF is clear, but stays set
-  after a constant.
+  names and names such as `#15`, found or not. CF is set after a constant
+  and clear otherwise.
 - **MyAlloc** gives a block's selector in AX and its handle in DX and
   CX. The handle is one below the selector for a block that the flags
   call moveable (10h), and the selector for any other. Without a block
@@ -64,8 +64,8 @@ SI, DI, BP, DS and SP stay in all of them.
 - **PatchCodeHandle** gives what it was given in AX and the segment's
   selector in DX, with ZF clear. CX is the segment's number in its module
   and CF is clear if the module owns the block. SELFD's segments 2 and 3
-  belong to the task that loaded it, and CX and CF stay for them, as for
-  a block that is no segment. Once FarSetOwner has given them to the
+  belong to the task that loaded it: for them, as for a block that is no
+  segment, CX stays and CF is set. Once FarSetOwner has given them to the
   module CX is 2 and 3. For an empty block DX is 0 and CX its flags, and
   for 0 AX and DX are 0 and CX stays, with ZF set and CF clear for both.
   BX changes, and ES but for 0.

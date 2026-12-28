@@ -1600,13 +1600,19 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     assert_eq!(exit, 0, "{log}");
 }
 
-/// A program whose data and stack don't fit into a segment, the stack
+/// A program whose data, stack and heap take 64 KB or more, the stack
 /// being at least 5 KB: WinExec gives 8, out of memory, as on Windows 98
-/// SE (fixtures/probe-win16-self-loading, SELFN3), though the header's
-/// stack would fit. With EA00h bytes of data it starts.
+/// SE (fixtures/probe-win16-self-loading, SELFN3 to SELFN8), though the
+/// header's stack would fit.
 #[test]
 fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
-    for (alloc, starts) in [(0xEF10u32, false), (0xEA00, true)] {
+    for (alloc, heap, starts) in [
+        (0xEF10u32, 0x400, false),
+        (0xE000, 0x1000, false),
+        (0xE800, 0x400, false),
+        (0xEC00, 0, false),
+        (0xE700, 0x400, true),
+    ] {
         let mut b = ne::Builder::new("BIG", ne::PROTMODE | ne::MULTIPLEDATA);
         let code = b.segment(ne::SegmentSpec {
             data: vec![0xB8, 0x00, 0x4C, 0xCD, 0x21], // mov ax, 4C00h; int 21h
@@ -1620,7 +1626,7 @@ fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
             alloc,
             relocations: Vec::new(),
         });
-        b.auto_data(data, 0x100, 0x800);
+        b.auto_data(data, heap, 0x800);
         b.entry_point(code, 0);
         b.initial_stack(data, 0);
         let big = b.build();
@@ -1641,7 +1647,7 @@ fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
         let (exit, log) = win16::run_with("no_room_for_stack", program(&code, CODE), |_, dir| {
             std::fs::write(dir.join("BIG.EXE"), &big).unwrap();
         });
-        assert_eq!(exit, if starts { 32 } else { 8 }, "{alloc:04X}\n{log}");
+        assert_eq!(exit, if starts { 32 } else { 8 }, "{alloc:04X} {heap:04X}\n{log}");
     }
 }
 

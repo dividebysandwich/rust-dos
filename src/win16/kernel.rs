@@ -1893,8 +1893,8 @@ fn ordinal_in_name(name: &str) -> Option<u16> {
 
 /// GetProcAddress(module, name or ordinal): the entry point's 16:16
 /// address, or 0. A name can give the ordinal too (`ordinal_in_name`).
-/// CX and ZF are as after EntryAddrProc, and CF is clear but after a
-/// constant, which leaves it (fixtures/probe-win16-loader-registers).
+/// CX and ZF are as after EntryAddrProc, and CF is set after a constant
+/// (fixtures/probe-win16-loader-registers).
 fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let module = if args[0] == 0 {
         super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].module)
@@ -1909,11 +1909,9 @@ fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let a = ordinal.map_or(0, |o| module::entry_point(cpu, module, o));
     cpu.set_cx(a as u16 | (a >> 16) as u16);
-    if a >> 16 == module::CONSTANT_SEL as u32 {
-        cpu.set_cpu_flag(crate::cpu::CpuFlags::ZF, false);
-    } else {
-        set_zf(cpu, a == 0);
-    }
+    set_zf(cpu, a == 0);
+    let constant = a >> 16 == module::CONSTANT_SEL as u32;
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, constant);
     Some(a)
 }
 
