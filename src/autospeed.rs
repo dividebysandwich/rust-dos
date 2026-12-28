@@ -713,9 +713,9 @@ const START_OTHERS: i64 = 5_000_000;
 /// scene is over sooner.
 const TOO_SLOW: u32 = 20;
 const BEHIND: f64 = 0.9;
-/// The windows after one that read `WORKING` a second or more in which a
-/// film may go on from what it read: 4 s, as `STREAM_NS`.
-const FILM: u32 = 8;
+/// A program that read `WORKING` a second or more over these windows, 7 s,
+/// may play a film: Millennia's player reads the next stretch every 6 s.
+const FILM: u32 = 14;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -2165,8 +2165,9 @@ struct Short {
     /// time that they ran at.
     behind: u32,
     pace: f64,
-    /// The windows until what the program shows isn't a film's (`FILM`).
-    film: u32,
+    /// What the last windows read, over `FILM` of them: how many each entry
+    /// has, and their bytes a second times that.
+    reads: VecDeque<(u32, f64)>,
 }
 
 /// Finds the speed for `CpuSpeed::Auto`.
@@ -3940,12 +3941,15 @@ impl AutoSpeed {
             return;
         };
         let n = self.windows;
-        let film = m.io >= WORKING || short.film > 0;
-        short.film = if m.io >= WORKING {
-            FILM
-        } else {
-            short.film.saturating_sub(n)
-        };
+        short.reads.push_back((n, n as f64 * m.io));
+        let mut over: u32 = short.reads.iter().map(|&(n, _)| n).sum();
+        while over - short.reads[0].0 >= FILM {
+            over -= short.reads.remove(0).map_or(0, |(n, _)| n);
+        }
+        // A load says nothing of play.
+        if m.io >= LOADS || (m.fps.is_none() && !self.drawing) {
+            return;
+        }
         if m.pace >= BEHIND || current > range.minimum() {
             short.left = short.left.saturating_sub(n);
             if short.left == 0 {
@@ -3953,8 +3957,9 @@ impl AutoSpeed {
             }
             return;
         }
-        // Loads and films say nothing of play.
-        if film || (m.fps.is_none() && !self.drawing) {
+        // Nor does a film.
+        let read: f64 = short.reads.iter().map(|&(_, bytes)| bytes).sum();
+        if read >= WORKING * over.max(FILM) as f64 {
             return;
         }
         short.left += n;
@@ -5333,10 +5338,27 @@ mod tests {
         let mut auto = ranged(10_000, 60_000);
         play(&mut auto, 10_000, plays, |_| 6_000, 12);
         play(&mut auto, 60_000, plays, |_| 90_000, 6);
-        play(&mut auto, 10_000, plays, |_| 6_000, 14);
+        assert_eq!(auto.runs_badly, None);
+        play(&mut auto, 10_000, plays, |_| 6_000, 20);
         let badly = auto.runs_badly.unwrap();
         assert!((5_900..=6_100).contains(&badly.held), "{badly:?}");
         assert!((0.59..0.61).contains(&badly.pace), "{badly:?}");
+    }
+
+    /// Nor is a game that reads a sound of 16 KB every 2 s a film, and a load
+    /// on time doesn't end the count of the play before it.
+    #[test]
+    fn sounds_and_loads_do_not_hide_play_behind() {
+        let sounds = |i| plays(i).with_io(if i % 4 == 0 { WORKING } else { 0.0 });
+        let mut auto = ranged(20_000, 60_000);
+        play(&mut auto, 20_000, sounds, |_| 14_000, 24);
+        assert!(auto.runs_badly.is_some());
+        let mut auto = ranged(20_000, 60_000);
+        let loads = |_| plays(0).with_fps(None).with_io(2.0 * LOADS);
+        play(&mut auto, 20_000, plays, |_| 14_000, 16);
+        play(&mut auto, 20_000, loads, |_| 90_000, 16);
+        play(&mut auto, 20_000, plays, |_| 14_000, 12);
+        assert!(auto.runs_badly.is_some());
     }
 
     /// A game that only redraws parts of the screen has no frames to count,
@@ -5356,8 +5378,8 @@ mod tests {
         let loads = |_| Measurement { io: LOADS, ..plays(0) };
         let film = |_| Measurement { io: 2.0 * WORKING, ..plays(0).with_fps(Some(12.0)) };
         let unpacks = |_| plays(0).with_fps(None);
-        // One that fills a buffer every 3 s.
-        let buffered = |i| if i % 6 == 0 { film(i) } else { film(i).with_io(0.0) };
+        // One of 150 KB a second that fills a buffer every 6 s.
+        let buffered = |i| film(i).with_io(if i % 12 == 0 { 1_800_000.0 } else { 0.0 });
         for program in [&loads as &dyn Fn(usize) -> Measurement, &film, &unpacks, &buffered] {
             let mut auto = ranged(20_000, 60_000);
             play(&mut auto, 20_000, program, |_| 14_000, 100);
