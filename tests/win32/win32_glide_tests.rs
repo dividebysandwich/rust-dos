@@ -912,6 +912,7 @@ fn retrace_program() -> (Vec<u8>, u32) {
         a.xor(edi, edi)?;
         let mut round = a.create_label();
         a.set_label(&mut round)?;
+        a.nop()?;
         for on in [1, 0] {
             let mut again = a.create_label();
             a.set_label(&mut again)?;
