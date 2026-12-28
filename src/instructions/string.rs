@@ -478,7 +478,7 @@ fn repeated(cpu: &mut Cpu, instr: &Instruction, op: StrOp, size: u8) -> CpuResul
         }
         if yields {
             cpu.bus.charge_video_reads();
-            if cpu.bus.clock.stalled != stalled && cpu.bus.clock.icount >= cpu.bus.clock.deadline {
+            if cpu.bus.clock.stalled != stalled && cpu.bus.clock.icount >= cpu.bus.clock.due() {
                 cpu.set_eip(cpu.eip().wrapping_sub(instr.len() as u32));
                 // As an interrupt between two iterations leaves it in the
                 // flags it saves: the instruction breakpoints at the REP
