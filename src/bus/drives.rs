@@ -275,7 +275,8 @@ impl Bus {
     /// Whether a read of a file's sectors at `max` finds them all in what
     /// the built-in Windows keeps of the files it read (`Kept`), so that
     /// it takes no time. If not, they are kept from now on. DOS keeps
-    /// none.
+    /// none; a DOS program that a Windows program started can get what
+    /// Windows kept.
     fn cd_kept(&mut self, drive: u8, lba: i64, sectors: u32) -> bool {
         if !self.cd_at_max() || crate::win32::thread::current(&self.win32).is_none() {
             return false;

@@ -447,13 +447,14 @@ impl Head {
 
 /// How many sectors `Kept` holds: 1.25 MB, so that a file's start is
 /// still there after 1 MB of another file, as on Windows 98 SE
-/// (`fixtures/probe-cd-read-time`). Windows keeps less of a long read.
+/// (`fixtures/probe-cd-read-time`). Windows reads most of
+/// 1 MB read in a row again; keeping all of it is the emulator's choice.
 const KEPT: i64 = 640;
 
 /// The sectors of files that the built-in Windows read last from a disc
 /// with `cd_speed=max`, which take no time to read again: Windows' CD
-/// file system keeps files' starts and short reads in memory. DOS
-/// without a disk cache reads them again.
+/// file system keeps what single reads gave in memory. DOS without a
+/// disk cache reads it again.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kept {
     /// Runs of sectors, from the first up to the second, oldest first.

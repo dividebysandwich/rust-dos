@@ -44,12 +44,13 @@ take none.
 | three files next to each other, each | 8.6 to 8.8 ms | 8.6 to 8.7 ms | 1 ms |
 | 25600 bytes from a start already read | 34 ms | 22 ms | 1 ms |
 
-- **Windows keeps files' starts and short reads**, and gives them again in
-  some 25 us, also after 1 MB of another file. It keeps less of a long
-  read: that 1 MB, read again, took 0.72 s after 0.89 s the first time.
-  rust-dos keeps the last 1.25 MB of both, which is its own choice.
+- **Windows keeps what single reads gave**, at a file's start or
+  elsewhere, and gives it again in some 25 us, also after 1 MB of another
+  file. Of that 1 MB, read in a row in 2 KB pieces, it read most again:
+  0.72 s after 0.89 s the first time. rust-dos keeps the last 1.25 MB of
+  both, which is its own choice.
 - **DOS reads again**, except for one sector that MSCDEX still has. On
-  rust-dos a DOS program's reads come from the drive's last read only.
+  rust-dos only the drive's last read is free for a DOS program.
 - **Reading on takes time on both.** 512 reads of 2 KB took 0.9 s; 113 of
   them took a millisecond or more on Windows and all of them on DOS.
   rust-dos takes 1 ms in 9 of them, so that copying from a CD at `max`
