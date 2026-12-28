@@ -138,6 +138,7 @@ pub static THENS: &[Then] = &[
     super::freed::then_wep,
     super::gdi::then_packed_driver,
     super::gdi::then_packed_enable,
+    super::ole2::then_read_class,
 ];
 
 // Place 13 is then_block, which no call names now.
@@ -170,6 +171,7 @@ pub const THEN_ICM: u16 = 24;
 pub const THEN_WEP: u16 = 27;
 pub const THEN_PACKED_DRIVER: u16 = 28;
 pub const THEN_PACKED_ENABLE: u16 = 29;
+pub const THEN_OLE_READ_CLASS: u16 = 30;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
