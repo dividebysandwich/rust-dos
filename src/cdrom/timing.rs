@@ -128,7 +128,7 @@ const ACCESS_MS: [(u32, f64); 11] = [
 
 /// How long, in ms, a read from the disc takes with `cd_speed=max`: the
 /// least that a program timing it with a clock of 1 ms sees. Several
-/// divide by the time they measured (#1389).
+/// divide by the time they measured (#1389). It stands for no drive.
 pub const MAX_READ_MS: f64 = 1.0;
 
 /// The fastest speed `cd_speed` takes, as 86Box's drives have it.

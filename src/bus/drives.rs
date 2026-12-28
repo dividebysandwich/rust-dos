@@ -281,8 +281,9 @@ impl Bus {
     /// (MSCDEX's `/M` buffers), so only the sectors after it are read.
     /// At `max` a read of a file's start that carries on from the last
     /// read, as one of the next file on the disc does, waits for the disc
-    /// too: a setup that times small files one after the other sees time
-    /// pass for each. One that reads the same start again doesn't.
+    /// too, and one that reads the same start again doesn't. No drive
+    /// tells files apart: this is the emulator's choice, so that a program
+    /// which times small files one after the other sees time pass for each.
     pub fn cd_file_read(&mut self, drive: u8, sft: u16, bytes: u32) {
         if !self.cd_timed(drive) {
             return;

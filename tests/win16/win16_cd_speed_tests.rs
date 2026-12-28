@@ -150,7 +150,7 @@ fn a_win16_read_from_a_2x_drive_waits_for_the_drive() {
 
 #[test]
 fn a_win16_read_at_max_takes_a_millisecond() {
-    // Sierra's setups and Betrayal in Antara divide by the milliseconds
+    // Programs such as Betrayal in Antara divide by the milliseconds
     // a read took (#1389): it can't take none.
     let (code, log) = run_at("cd_speed_max", CdSpeed::Maximum, 1);
     assert!((1..10).contains(&code), "{code} ms\n{log}");

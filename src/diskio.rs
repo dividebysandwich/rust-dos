@@ -248,7 +248,7 @@ pub struct DiskIo {
     /// Windows is held for the CD (`thread::hold_for_cd`): the time that
     /// passes with no thread to run is the drive's
     /// (`Clock::disk_wait`). Only the measurement of `cycles=auto` uses
-    /// it, so a state doesn't keep it.
+    /// it, so a state doesn't keep it, and loading one sets it to 0.
     pub cd_held_until: u64,
 }
 

@@ -1250,6 +1250,8 @@ impl Bus {
         } else {
             mscdex.load_timing(None)?;
         }
+        // A time of the session's clock before the load.
+        disk_io.cd_held_until = 0;
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
         } else {

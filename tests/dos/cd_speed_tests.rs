@@ -142,8 +142,8 @@ const OPEN_AND_READ_HEADER: [u8; 25] = [
 
 #[test]
 fn a_read_after_a_file_s_header_at_max_takes_a_millisecond() {
-    // What Betrayal in Antara does with its films: a file's first bytes,
-    // then a larger read from there.
+    // Betrayal in Antara reads its files on the CD this way: one sector,
+    // then 17 from the same one on.
     let mut cpu = machine("max_header", CdSpeed::Maximum);
     let data = [
         0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
@@ -160,8 +160,8 @@ fn a_read_after_a_file_s_header_at_max_takes_a_millisecond() {
 
 #[test]
 fn files_next_to_each_other_take_a_millisecond_each_at_max() {
-    // A setup that times several small files (#1389): the third lies in
-    // what the drive would read ahead after the second.
+    // The third lies in what the drive would read ahead after the second,
+    // and a program that divides by each file's time needs some (#1389).
     let dir = cdimage::scratch("cd_speed_neighbours");
     fs::create_dir_all(dir.join("c")).unwrap();
     let data = vec![0x42u8; 5 * 2048];

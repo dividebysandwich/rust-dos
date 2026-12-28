@@ -9314,6 +9314,60 @@ fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
     assert!(waited >= 6, "{waited} ms of disk wait");
 }
 
+/// A Win32 program that times a ReadFile of 25600 bytes from a CD with
+/// timeGetTime at the default `cd_speed` gets at least a millisecond, so
+/// it can divide by it, as Betrayal in Antara does (#1389). It ends with
+/// the milliseconds.
+#[test]
+fn a_timed_read_from_a_cd_at_the_default_speed_takes_a_millisecond() {
+    let names = ["CreateFileA", "ReadFile", "ExitProcess", "timeGetTime"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &names[..3]), ("WINMM.DLL", &names[3..])];
+    // The file's name at 0, the count read at 0x20, the buffer at 0x40.
+    let mut data = b"D:\\DATA.BIN".to_vec();
+    data.resize(0x40 + 25600, 0);
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        for v in [0, 0, 3, 0, 1, i32::MIN, l.at(0) as i32] {
+            a.push(v)?;
+        }
+        a.call(f("CreateFileA"))?;
+        a.mov(ebx, eax)?;
+        a.call(f("timeGetTime"))?;
+        a.mov(esi, eax)?;
+        for v in [0, l.at(0x20) as i32, 25600, l.at(0x40) as i32] {
+            a.push(v)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ReadFile"))?;
+        a.call(f("timeGetTime"))?;
+        a.sub(eax, esi)?;
+        // 200 if the read came short.
+        let mut done = a.create_label();
+        a.cmp(dword_ptr(l.at(0x20)), 25600)?;
+        a.je(done)?;
+        a.mov(eax, 200)?;
+        a.set_label(&mut done)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("cd_read_default_speed", &[("T.EXE", image)]);
+    let dir = cdimage::scratch("cd_read_default_speed");
+    let disc = cdimage::iso("TESTDISC", &[cdimage::file("DATA.BIN", &[7; 25600])]);
+    fs::write(dir.join("DISC.ISO"), disc).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus
+        .mount_drive(3, &dir.join("DISC.ISO"), options, false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert!((1..10).contains(&cpu.errorlevel), "{} ms", cpu.errorlevel);
+}
+
 /// What a Win32 program gets from the handles of its DOS program on
 /// Windows 98 SE (fixtures/probe-dos-child-suspended, `dosmore.c`). Before
 /// the program has run: ResumeThread gives -1 and leaves the last error,
