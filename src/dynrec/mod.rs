@@ -1141,7 +1141,7 @@ mod engine {
                 debug_assert_eq!(target.key.eip, at.eip);
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
-                self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
+                self.returns[i] = Return::new(&guard, p.mode, target.code as usize);
             }
         }
 

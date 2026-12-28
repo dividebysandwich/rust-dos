@@ -92,21 +92,36 @@ pub const RETURN_BITS: u32 = 14;
 /// lead elsewhere (a function called from many places in turn) goes there
 /// without the execution loop where its guard holds as a link's would,
 /// in the same mode (`Key::mode`, which no block has where `mode` is
-/// `u32::MAX`). The ARM64 code looks here before its own links.
-#[repr(C)]
+/// `u32::MAX`). The ARM64 code looks here before its own links, and a call
+/// has the host fetch the entry its return will look at
+/// (`a64::Gen::return_ahead`).
+///
+/// A place is on one of the host's cache lines: the table is larger than
+/// its second-level cache on small hosts, so most looks wait for memory.
+/// It has what a link's guard has but for the A20 gate and paging, which
+/// the mode covers.
+#[repr(C, align(32))]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
-    pub guard: Guard,
+    pub eip: u32,
+    pub cs_base: u32,
+    pub page: u32,
+    pub phys: u32,
     pub mode: u32,
     pub code: usize,
 }
 
+const _: () = assert!(std::mem::size_of::<Return>() == 32);
+
 impl Return {
-    pub const NONE: Return = Return {
-        guard: Guard { eip: 0, cs_base: 0, a20: 0, paging: 0, page: 0, phys: 0, mode: u32::MAX },
-        mode: u32::MAX,
-        code: 0,
-    };
+    pub const NONE: Return = Return { eip: 0, cs_base: 0, page: 0, phys: 0, mode: u32::MAX, code: 0 };
+
+    /// The place `guard` is for, in mode `mode`, whose block has its code
+    /// at `code`.
+    pub fn new(guard: &Guard, mode: u32, code: usize) -> Return {
+        let Guard { eip, cs_base, page, phys, .. } = *guard;
+        Return { eip, cs_base, page, phys, mode, code }
+    }
 }
 
 /// How often the instructions that have the sum in a block's code are

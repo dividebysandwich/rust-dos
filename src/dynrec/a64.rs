@@ -349,15 +349,13 @@ fn operand_routine(ops: &mut Asm) {
 /// level), for the physical page the TLB has now. (The mode has the A20
 /// gate, paging and CPL.) Else it returns past the caller's jump to X16.
 fn return_routine(ops: &mut Asm, set: Option<u32>) {
-    let g = RETURN_GUARD;
-    const _: () = assert!(GUARD_EIP + 4 == GUARD_CS_BASE && GUARD_PAGE + 4 == GUARD_PHYS);
+    const _: () = assert!(RETURN_EIP + 4 == RETURN_CS_BASE && RETURN_PAGE + 4 == RETURN_PHYS);
     dynasm!(ops
         ; .arch aarch64
-        ; and w2, w0, (1 << RETURN_BITS) - 1
         ; ldr x3, [x20, CTX_RETURNS as u32]
-        ; add w2, w2, w2, lsl 2
-        ; add x2, x3, x2, lsl 3
-        ; ldp w4, w5, [x2, g + GUARD_EIP]
+        ; and w2, w0, (1 << RETURN_BITS) - 1
+        ; add x2, x3, x2, lsl RETURN_SHIFT as u32
+        ; ldp w4, w5, [x2, RETURN_EIP]
         ; ldr w7, [x2, RETURN_MODE as u32]
         ; ldr w8, [x20, CTX_MODE as u32]
     );
@@ -372,7 +370,7 @@ fn return_routine(ops: &mut Asm, set: Option<u32>) {
     if let Some(set) = set {
         dynasm!(ops
             ; .arch aarch64
-            ; ldp w4, w5, [x2, g + GUARD_PAGE]
+            ; ldp w4, w5, [x2, RETURN_PAGE]
             ; ldr x6, [x20, set]
             ; and w3, w4, (layout::TLB_SET - 1) as u32
             ; add w4, w4, 1
@@ -3902,8 +3900,12 @@ impl Gen<'_> {
                 self.field(Access::Ldr32, 1, seg_field(Seg::CS, layout::SEG_LIMIT));
                 dynasm!(self.ops ; .arch aarch64 ; cmp w0, w1 ; b.hi =>gp);
             }
-            Uop::Exit { eip: Src::Imm(target) } => self.leave(Some(target), 0, true),
+            Uop::Exit { eip: Src::Imm(target) } => {
+                self.return_ahead();
+                self.leave(Some(target), 0, true);
+            }
             Uop::Exit { eip: Src::T(t) } => {
+                self.return_ahead();
                 self.flags_back();
                 if self.link {
                     // A return or indirect call.
@@ -6048,6 +6050,30 @@ impl Gen<'_> {
         self.field(Access::Ldr32, r(T0), layout::EIP);
         self.counts();
         self.returned(T0);
+    }
+
+    /// Before the block leaves with a near CALL: have the host fetch the
+    /// table's entry for its return address (`Return`). The return waits
+    /// for it otherwise: the table is larger than the caches near the
+    /// processor, and a game returns to thousands of places. This only asks
+    /// for the entry, so it is right whatever the entry holds when the
+    /// return comes, or if that goes elsewhere. X16 is changed.
+    fn return_ahead(&mut self) {
+        let instr = &self.data.instrs[self.ix];
+        if !self.link || !(instr.is_call_near() || instr.is_call_near_indirect()) {
+            return;
+        }
+        let next = instr.next_ip32();
+        let at = (next & ((1 << RETURN_BITS) - 1)) << RETURN_SHIFT;
+        // PRFM PLDL1KEEP, [X16, offset], which dynasm has only without an
+        // offset: that counts in units of 8 bytes, from bit 10 on.
+        let prefetch = 0xF980_0000 | (at & 0xFFF) / 8 << 10 | 16 << 5;
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; ldr x16, [x20, CTX_RETURNS as u32]
+            ; add x16, x16, at >> 12, lsl 12
+            ; .u32 prefetch
+        );
     }
 
     /// Leave for EIP `t`, where a return, an indirect call or a far transfer
