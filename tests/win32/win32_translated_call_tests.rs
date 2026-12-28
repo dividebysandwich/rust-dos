@@ -300,18 +300,20 @@ fn calls_from_translated_code_do_what_they_do_from_the_interpreter() {
 /// Rounds of `decommitting_program`'s loop.
 const FREES: i32 = 50;
 
-/// A program that has a read off EBX before the trap of VirtualFree and one
-/// off it after the trap, in one block: it writes both over the stubs around
-/// it. The call takes the page they read away, so the second read faults,
-/// and the program's handler commits a new page for it, of zeros. It ends
-/// with the number of faults, plus all that the second reads found.
+/// A program with a read off EBX, the trap of VirtualFree and another read
+/// off EBX in one block: it writes them over the stub of WinExec and the
+/// next one, which it doesn't call. The call takes the page that both read
+/// away, so the second read faults, and the program's handler commits a new
+/// page for it, of zeros. It ends with the number of faults, or EEh if a
+/// second read found anything else.
 fn decommitting_program() -> Result<Vec<u8>, IcedError> {
     let mut b = Builder::exe(BASE);
     b.subsystem(pe::SUBSYSTEM_CONSOLE);
-    const KERNEL: [&str; 5] = [
+    const KERNEL: [&str; 6] = [
         "ExitProcess",
         "VirtualAlloc",
         "VirtualFree",
+        "WinExec",
         "GetCurrentProcess",
         "WriteProcessMemory",
     ];
@@ -342,27 +344,25 @@ fn decommitting_program() -> Result<Vec<u8>, IcedError> {
     a.push(handler)?;
     a.push(dword_ptr(0).fs())?;
     a.mov(dword_ptr(0).fs(), esp)?;
-    // MOV EAX, [EBX] and NOPs up to the trap, and after its 5 bytes
-    // MOV ECX, [EBX+4] and RET 12.
-    let patches: [(i32, [u32; 2], i32); 2] = [
-        (-8, [0x9090_038B, 0x9090_9090], 8),
-        (5, [0xC204_4B8B, 0x0000_000C], 6),
-    ];
-    for (at, bytes, len) in patches {
-        a.push(bytes[1])?;
-        a.push(bytes[0])?;
-        a.mov(eax, esp)?;
-        a.push(0)?;
-        a.push(len)?;
-        a.push(eax)?;
-        a.mov(eax, f("VirtualFree"))?;
-        a.add(eax, at)?;
-        a.push(eax)?;
-        a.call(f("GetCurrentProcess"))?;
-        a.push(eax)?;
-        a.call(f("WriteProcessMemory"))?;
-        a.add(esp, 8)?;
-    }
+    // MOV EAX, [EBX], the trap's 5 bytes, MOV ECX, [EBX+4] and RET 12.
+    a.mov(eax, f("VirtualFree"))?;
+    a.mov(ecx, dword_ptr(eax))?;
+    a.mov(dl, byte_ptr(eax + 4))?;
+    a.sub(esp, 16)?;
+    a.mov(word_ptr(esp), 0x038Bu32)?;
+    a.mov(dword_ptr(esp + 2), ecx)?;
+    a.mov(byte_ptr(esp + 6), dl)?;
+    a.mov(dword_ptr(esp + 7), 0xC204_4B8Bu32)?;
+    a.mov(word_ptr(esp + 11), 0x0Cu32)?;
+    a.mov(eax, esp)?;
+    a.push(0)?;
+    a.push(13)?;
+    a.push(eax)?;
+    a.push(f("WinExec"))?;
+    a.call(f("GetCurrentProcess"))?;
+    a.push(eax)?;
+    a.call(f("WriteProcessMemory"))?;
+    a.add(esp, 16)?;
     a.push(4)?;
     a.push(0x2000)?;
     a.push(0x1000)?;
@@ -384,9 +384,7 @@ fn decommitting_program() -> Result<Vec<u8>, IcedError> {
     a.push(0x4000)?;
     a.push(0x1000)?;
     a.push(ebx)?;
-    a.mov(eax, f("VirtualFree"))?;
-    a.sub(eax, 8)?;
-    a.call(eax)?;
+    a.call(f("WinExec"))?;
     a.add(edi, ecx)?;
     a.dec(esi)?;
     a.jnz(round)?;
