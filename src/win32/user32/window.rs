@@ -1832,6 +1832,16 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the owner of a popup hidden so and destroyed is active.
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
+                    // Windows 3.1 first makes the default palette the
+                    // foreground one, whichever window is next.
+                    let state = user(cpu);
+                    if state.foreground_window() == hwnd
+                        && super::palette::destroy_restores(state, hwnd)
+                        && crate::win16::has_task_shim(cpu, Shim::Win31PaletteAtDestroy)
+                    {
+                        let args = [DESKTOP, hwnd];
+                        return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 12);
+                    }
                     let how = super::input::DESTROYED;
                     let first = super::input::first_active(user(cpu), hwnd, how);
                     t.set(D_FIRST, first as u32);
@@ -1839,14 +1849,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
-                        // On Windows 3.1 also when the next window has a
-                        // palette, as if it were the desktop.
-                        let next = if crate::win16::has_task_shim(cpu, Shim::Win31PaletteAtDestroy)
-                        {
-                            DESKTOP
-                        } else {
-                            super::input::other_window(cpu, hwnd, super::input::DESTROYED)
-                        };
+                        let next = super::input::other_window(cpu, hwnd, super::input::DESTROYED);
                         t.set(D_NEXT, next);
                         t.step = 10;
                     }
@@ -1859,6 +1862,17 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.step = 11;
                 let args = [t.var(D_NEXT), hwnd];
                 return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 11);
+            }
+            12 => {
+                // With Windows 3.1's palette: the next window is activated
+                // after it, unless a window's WM_PALETTECHANGED did that.
+                t.step = 9;
+                if user(cpu).is_active(hwnd) {
+                    let how = super::input::DESTROYED;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
+                    t.set(D_FIRST, first as u32);
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd, how], 11);
+                }
             }
             11 => {
                 // The capture ends as it does when the window hides

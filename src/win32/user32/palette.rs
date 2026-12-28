@@ -33,9 +33,12 @@
 //! Otherwise the window it was given keeps its palette, which it
 //! realizes when it gets WM_QUERYNEWPALETTE on its activation.
 //!
-//! Windows 3.1's DestroyWindow realizes the default palette in that case
-//! too, which `Shim::Win31PaletteAtDestroy` gives a program made for it
-//! (fixtures/probe-close-palette).
+//! Windows 3.1's DestroyWindow realizes the default palette and sends
+//! WM_PALETTECHANGED whichever window is next, and before it activates
+//! that one, so a palette the next window realizes on WM_QUERYNEWPALETTE
+//! stays in front. `Shim::Win31PaletteAtDestroy` gives this to a program
+//! made for it, for the foreground window (fixtures/probe-close-palette).
+//! The minimized window and the end of a task keep Windows 98's rule.
 
 use super::window::{HAS_PALETTE, WS_MINIMIZE, WS_POPUP};
 use super::{DESKTOP, State, current_tid, user};
