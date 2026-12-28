@@ -490,7 +490,7 @@ fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     if u16::from_le_bytes([header[0], header[1]]) == 2 {
-        data = disk_meta_file(cpu, &data);
+        data = disk_meta_file(cpu, &data, &header);
         if data.is_empty() {
             return Some(1);
         }
@@ -500,7 +500,7 @@ fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     record::play_meta_file_data(cpu, hdc, &data)
 }
 
-fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8]) -> Vec<u8> {
+fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8], header: &[u8; metafile::HEADER]) -> Vec<u8> {
     // The Windows probe plays a 192-byte disk descriptor with a
     // path at byte 32. Use that layout and keep the path read within
     // the descriptor. A missing file plays no records.
@@ -512,7 +512,7 @@ fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8]) -> Vec<u8> {
         return Vec::new();
     };
     let name = crate::dosstr::from_bytes(name);
-    metafile::read_file(cpu, &name, global::MAX_ALLOC as usize)
+    metafile::read_file(cpu, &name, header, global::MAX_ALLOC as usize)
 }
 
 fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

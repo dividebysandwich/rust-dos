@@ -54,15 +54,18 @@ fn record_header(data: &[u8], at: usize) -> Option<(u16, usize)> {
 }
 
 /// Read the records of a Win16 disk metafile through the guest's DOS
-/// filesystem. Stop at EOF even when the file has trailing bytes. The
-/// caller supplies the byte limit for an unterminated or damaged file.
-pub(crate) fn read_file(cpu: &mut Cpu, name: &str, limit: usize) -> Vec<u8> {
+/// filesystem. The descriptor supplies its header. Windows starts the
+/// file's records at byte 18 even if the file's own header changes.
+/// Stop at EOF or the caller's limit on an unterminated file.
+pub(crate) fn read_file(
+    cpu: &mut Cpu,
+    name: &str,
+    header: &[u8; HEADER],
+    limit: usize,
+) -> Vec<u8> {
     let next = Cell::new(HEADER);
     let Ok(mut data) = files::read_while(cpu, name, |data| {
-        if data.is_empty() {
-            return true;
-        }
-        if data.len() >= limit || !is_metafile(data) {
+        if data.len() >= limit {
             return false;
         }
         while next.get() + 6 <= data.len() {
@@ -81,9 +84,10 @@ pub(crate) fn read_file(cpu: &mut Cpu, name: &str, limit: usize) -> Vec<u8> {
     }) else {
         return Vec::new();
     };
-    if !is_metafile(&data) {
+    let Some(file_header) = data.get_mut(..HEADER) else {
         return Vec::new();
-    }
+    };
+    file_header.copy_from_slice(header);
     data.truncate(limit);
     data
 }

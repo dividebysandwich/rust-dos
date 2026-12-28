@@ -43,7 +43,7 @@ the updated colour, and a missing file yields success with no
 pixels drawn. The built-in reader limits disk data to the maximum
 Win16 global allocation as a host resource limit. Issue #5605 tracks
 the native minimum allocation, filename boundary and existing empty
-or malformed files. The built-in reader supports the tested complete
+files. The built-in reader supports the tested complete
 descriptor layout and paths terminated inside it.
 
 Build with OpenWatcom, its tools on PATH and INCLUDE pointing to its
@@ -68,3 +68,14 @@ built-in Windows because it supplies the descriptor itself.
 Use metaalia.c, METAALIA.EXE and METAALIA.TXT for the alias probe.
 Results-alias-win98se.txt records the zero and nonzero returns from
 both setters and the getter for each low-bit value.
+
+Metabad.c tests an existing file whose header changes to seven words
+while the descriptor keeps its nine-word header. Windows still draws
+the pixel record starting at byte 18. Use METABAD.EXE and METABAD.TXT
+and compare results-metabad-win98se.txt.
+
+Metapath.c tries to make an otherwise valid path whose terminator
+would be at byte 192 of a disk descriptor. The native installation
+could not create the directory chain past 71 characters. The setup
+result is in results-metapath-win98se.txt and #5605 tracks the path
+boundary.
