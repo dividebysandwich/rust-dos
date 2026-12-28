@@ -51,3 +51,10 @@ program under `C:\PRB` with `--put`, run it with `--run`, and collect
   subsequent one-byte read at offset 18 succeeds. The longer Win32
   request retains the bytes delivered by its earlier successful
   sub-read.
+
+Windows 98 SE exposes the native Win32 interface through LZ32, as
+shown by the repository's Windows 98 SE export tables. The emulator's
+KERNEL32 compatibility names dispatch to the same handlers as LZ32.
+A legacy emulator save retains the original short-read behavior for
+an already-open truncated stream. The earlier format saved only
+the expanded bytes. Reopening the file uses the decoder rules above.
