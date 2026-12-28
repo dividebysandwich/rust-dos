@@ -20,16 +20,19 @@ setter in the repeated-lock case on this reference system.
 
 The boundary probe, metacase.c, finds that Win16 accepts the four
 low-bit aliases with the LDT bit set for Set, Get, Play and Delete.
-The setters and getter preserve the supplied alias and the tested
-nonzero GlobalLock and GlobalWire counts. Delete frees the block
-through each accepted alias. The name SetMetaFileBitsBetter resolves
+The setters and getter preserve the supplied alias and the measured
+low byte of GlobalFlags after GlobalLock or GlobalWire. Delete frees
+the block through each accepted alias. The name SetMetaFileBitsBetter resolves
 to ordinal 196.
 
 Play rejects an invalid DC, keeps source object references when
 recording into a DC that already contains an object, and reads
 memory records whose first word follows mtSize. Play stops at EOF.
 A nine-word header with version FFFFh and a ten-word header both
-fail, while the initial probe covers versions 0100h and 0300h.
+fail, while the initial probe covers versions 0100h and 0300h. These are
+the two header versions specified in Microsoft [MS-WMF], sections
+[2.3.2.2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/d169108a-e3fe-436a-bb44-bea61a46ce56)
+and [2.1.1.19](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/a161bbdd-3ca8-477c-a916-13f3bdff881b).
 
 The native probe uses CreateMetaFile, CloseMetaFile and GetMetaFile
 to prepare additional inputs for Play. It also makes full-size disk
@@ -38,7 +41,10 @@ caller block draws nothing. The 192-byte descriptor draws the
 pixel. After the file is overwritten the native descriptor draws
 the updated colour, and a missing file yields success with no
 pixels drawn. The built-in reader limits disk data to the maximum
-Win16 global allocation as a host resource limit.
+Win16 global allocation as a host resource limit. Issue #5605 tracks
+the native minimum allocation, filename boundary and existing empty
+or malformed files. The built-in reader supports the tested complete
+descriptor layout and paths terminated inside it.
 
 Build with OpenWatcom, its tools on PATH and INCLUDE pointing to its
 h and h/win directories.
@@ -58,3 +64,7 @@ Use metadisk.c, METADISK.EXE and METADISK.TXT for the direct disk probe.
 Its results-disk-win98se.txt covers a caller-supplied descriptor before
 and after replacing and removing the file. The same program can run on
 built-in Windows because it supplies the descriptor itself.
+
+Use metaalia.c, METAALIA.EXE and METAALIA.TXT for the alias probe.
+Results-alias-win98se.txt records the zero and nonzero returns from
+both setters and the getter for each low-bit value.
