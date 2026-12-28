@@ -44,6 +44,12 @@ const DROPS_WITHIN: Duration = Duration::from_secs(10);
 /// being dragged, the host asleep), which says nothing of whether the host
 /// keeps up with the speed.
 pub(crate) const GAP: Duration = Duration::from_secs(2);
+/// The frames in a row that ran without the frontend's word on how late the
+/// machine is (`Pacer::set_frontend_lag`) before a range goes by the
+/// estimate: a pause or a loaded state leaves out one or two. With the
+/// sound off, or with run-ahead that loads a state into this machine before
+/// each frame, there is none for any.
+const UNTOLD: u32 = 10;
 
 /// How many frames of emulated time a frame runs while fast forwarding,
 /// as far as the host keeps up.
@@ -909,8 +915,12 @@ pub struct Pacer {
     /// How far behind a machine is that a frontend paces, as its sound
     /// buffer tells (`frontendlag.rs`), if it does.
     told: Option<Duration>,
-    /// What the late frames of such a machine add up to.
+    /// What the late frames of such a machine add up to, and what it has
+    /// lost in all, as the frontend said last.
     owes: Duration,
+    told_lost: Duration,
+    /// In a range, the frames in a row that ran without its word (`UNTOLD`).
+    untold: u32,
     /// What the last frame itself took, without the time it was `blocked`.
     took: Duration,
     /// Wall-clock instant that corresponds to emulated time `anchor_ticks`.
@@ -1065,6 +1075,8 @@ impl Pacer {
             wall_paced: false,
             told: None,
             owes: Duration::ZERO,
+            told_lost: Duration::ZERO,
+            untold: 0,
             took: Duration::ZERO,
             anchor_wall: now,
             anchor_ticks: 0,
@@ -1787,6 +1799,7 @@ impl Pacer {
                     return None;
                 }
                 if self.knows_lag() {
+                    self.untold = 0;
                     let behind_ns = self.behind(bus).as_nanos() as u64;
                     // A frame of a paused machine (the debugger, the
                     // settings window, a rewind) runs nothing and falls
@@ -1795,18 +1808,26 @@ impl Pacer {
                     if self.ran {
                         let lag = self.backlog.frame(behind_ns, self.lost_ns, current);
                         let cut = self.auto.falling_behind(bus, lag);
-                        // A frontend tells of the frames before this one,
-                        // and the program's backlog has this one in it.
+                        // A frontend tells of the frames before this one.
+                        // The program's next batch runs for as long as this
+                        // one took, and waits for a frame's time to pass: it
+                        // is late by what is over that.
                         let took = self.took.as_nanos() as u64;
-                        let owes = match self.told {
-                            Some(_) => self.owes.as_nanos() as u64,
-                            None => behind_ns.saturating_sub(took),
+                        let (behind_ns, late_ns) = match self.told {
+                            Some(_) => {
+                                let owes = self.owes.as_nanos() as u64;
+                                (owes + took, owes)
+                            }
+                            None => {
+                                let frame = self.period.as_nanos() as u64;
+                                (behind_ns, behind_ns.saturating_sub(frame))
+                            }
                         };
                         let start = self.auto.start_too_fast(
                             bus,
                             protected,
-                            owes + took,
-                            owes + self.lost_ns,
+                            behind_ns,
+                            late_ns + self.lost_ns,
                             took,
                             host_max,
                         );
@@ -1820,11 +1841,14 @@ impl Pacer {
                 let next = self
                     .auto
                     .update(bus, protected, host_max, self.backlog.lag_ns());
-                // The sound buffer says nothing of a paused machine, whose
-                // speed in a range may be over the estimate: it kept up
-                // with it.
-                if !self.ran && matches!(self.speed, CpuSpeed::Range(_)) {
-                    return next;
+                // The sound buffer says nothing of a paused machine, nor of
+                // the first frame after a pause or a loaded state. The speed
+                // in a range may be over the estimate: it kept up with it.
+                if matches!(self.speed, CpuSpeed::Range(_)) {
+                    self.untold = self.untold.saturating_add(u32::from(self.ran));
+                    if !self.ran || self.untold <= UNTOLD {
+                        return next;
+                    }
                 }
                 // Nothing tells that the host fell behind, but for its
                 // estimate: a heavier scene than it keeps up with at this
@@ -1845,16 +1869,18 @@ impl Pacer {
     /// where it can't tell, and how much time it has `lost` in all. In a
     /// range, that is the backlog of a machine that runs by the wall clock.
     /// `owes` is what late frames add up to, also while that does no harm.
+    /// What it lost before the range was set isn't the range's.
     ///
     /// Plain `auto` goes by the estimate alone. Its search judges a speed by
     /// the pictures it brings, and without the estimate after each frame, it
     /// kept fewer of them in Doom and Realms of Chaos on an RG35XX Pro.
     pub fn set_frontend_lag(&mut self, late: Option<Duration>, owes: Duration, lost: Duration) {
         let ranged = matches!(self.speed, CpuSpeed::Range(_));
+        let more = lost.saturating_sub(std::mem::replace(&mut self.told_lost, lost));
         self.told = late.filter(|_| ranged);
         if ranged {
             self.owes = owes;
-            self.lost_ns = lost.as_nanos() as u64;
+            self.lost_ns += more.as_nanos() as u64;
         }
     }
 
@@ -3695,22 +3721,77 @@ mod tests {
         assert_eq!(pacer.take_blocked(), Duration::ZERO);
     }
 
+    /// What the machine lost at plain `auto`, which doesn't count it, says
+    /// nothing of a range that the player sets after that.
+    #[test]
+    fn time_lost_before_a_range_is_set_is_not_the_ranges() {
+        let ms = Duration::from_millis;
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, ms(4000));
+        assert_eq!(pacer.lost(), Duration::ZERO);
+        pacer.set_speed(a_range());
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, ms(4060));
+        assert_eq!(pacer.lost(), ms(60));
+    }
+
+    /// The program runs each batch up to the wall clock, so on a host too
+    /// slow, each takes longer than the one before, until the backlog is
+    /// dropped. One that runs two thirds of the speed as a game starts goes
+    /// down in one step, before a measurement is in.
+    #[test]
+    fn a_start_too_fast_in_the_program_goes_down_in_one_step() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(80_000);
+        let mut pacer = Pacer::new(a_range(), None, Instant::now());
+        pacer.host.max = Some(82_000.0);
+        pacer.wall_paced = true;
+        crate::hostio::take();
+        let ms = |ms: f64| Duration::from_secs_f64(ms / 1000.0);
+        let frame = 16.667;
+        let mut runs = frame;
+        let step = (0..10).find_map(|_| {
+            cpu.bus.clock.icount += (runs * 80_000.0) as u64;
+            let takes = runs * 1.5;
+            pacer.anchor_ticks = cpu.bus.clock.now_ticks();
+            pacer.anchor_wall = Instant::now() - ms(takes);
+            let next = pacer.end_cpu_frame(&mut cpu, 0, ms(takes), Duration::ZERO);
+            // As `batch_end` does.
+            runs = if takes > 50.0 {
+                pacer.lose(duration_to_ticks(ms(takes - frame)), Duration::ZERO);
+                frame
+            } else {
+                takes
+            };
+            next
+        });
+        assert!(
+            step.is_some_and(|speed| (40_000..48_000).contains(&speed)),
+            "{step:?}"
+        );
+    }
+
     /// The host kept up with a speed over its estimate, as the frontend's
-    /// sound buffer said. That says nothing of a paused machine, which
-    /// keeps the speed. While one runs, the estimate counts without it.
+    /// sound buffer said. That says nothing of a paused machine, nor of the
+    /// first frames after the pause, which keep the speed. Where it goes on
+    /// saying nothing, the estimate counts.
     #[test]
     fn a_pause_leaves_a_speed_over_the_estimate() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.set_cycles_per_ms(60_000);
         let mut pacer = Pacer::new(a_range(), None, Instant::now());
         pacer.host.max = Some(20_000.0);
-        let mut frame = |cpu: &mut crate::cpu::Cpu| {
+        let mut frame = |runs: u64| {
+            cpu.bus.clock.icount += runs;
             pacer.set_frontend_lag(None, Duration::ZERO, Duration::ZERO);
-            pacer.end_cpu_frame(cpu, 0, Duration::ZERO, Duration::from_millis(1))
+            pacer.end_cpu_frame(&mut cpu, 0, Duration::ZERO, Duration::from_millis(1))
         };
-        assert_eq!(frame(&mut cpu), None);
-        cpu.bus.clock.icount += 1_000_000;
-        assert_eq!(frame(&mut cpu), Some(20_000));
+        for _ in 0..2 * UNTOLD {
+            assert_eq!(frame(0), None);
+        }
+        for _ in 0..UNTOLD {
+            assert_eq!(frame(1_000_000), None);
+        }
+        assert_eq!(frame(1_000_000), Some(20_000));
     }
 
     /// Once slow frames cap a boost, a frame now and then whose other work

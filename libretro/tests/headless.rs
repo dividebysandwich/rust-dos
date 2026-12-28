@@ -55,6 +55,8 @@ struct Frontend {
     hw_render_requests: Vec<u32>,
     /// The core's callback for the sound buffer's level.
     sound_status: Option<retro_audio_buffer_status_callback_t>,
+    /// What it asks for a state for.
+    state_context: i32,
     /// How much longer the core works in each frame: it counts the time
     /// that it asks for the input in.
     work: std::time::Duration,
@@ -169,6 +171,10 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
             RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK => {
                 let status = &*(data as *const retro_audio_buffer_status_callback);
                 with(|fe| fe.sound_status = status.callback);
+                true
+            }
+            RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT => {
+                *(data as *mut i32) = with(|fe| fe.state_context);
                 true
             }
             RETRO_ENVIRONMENT_SET_HW_RENDER => {
@@ -1679,6 +1685,31 @@ fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
         retro_run();
         std::thread::sleep(wait);
     }
+}
+
+/// Run-ahead's second instance of the core asks for the sound buffer's level
+/// too, and RetroArch tells the one that asked last. The one that plays,
+/// whose state the other gets, asks again.
+#[test]
+fn the_sound_buffer_s_level_comes_back_from_run_ahead_s_second_instance() {
+    let dir = scratch("sound-level");
+    start(&dir, &[]);
+    assert!(load(None));
+    let save = || {
+        let mut state = vec![0u8; retro_serialize_size()];
+        assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, state.len()) });
+    };
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY);
+    run_with_sound(1, 60, std::time::Duration::ZERO);
+    // The frontend has the second instance's from here on.
+    with(|fe| fe.sound_status = None);
+    save();
+    assert!(with(|fe| fe.sound_status).is_none(), "it was told in this frame");
+    run(1);
+    save();
+    assert!(with(|fe| fe.sound_status).is_some());
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_NORMAL);
+    stop();
 }
 
 /// A profile's speed range counts with the CPU speed option at its

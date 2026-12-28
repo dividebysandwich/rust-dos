@@ -41,7 +41,7 @@ const RATES: std::ops::RangeInclusive<f32> = 40.0..=60.0;
 const PERIOD: Duration = Duration::from_micros(16_750);
 const LONGEST_PERIOD: Duration = Duration::from_micros(17_050);
 /// The frames that the period is averaged over, two seconds', and how many
-/// of these averages count: the least of them does.
+/// of these averages are kept: the least but one of them counts.
 const AVERAGED: u32 = 120;
 const AVERAGES: usize = 8;
 /// An average under this has frames in it that the frontend ran as fast as
@@ -187,8 +187,19 @@ impl FrontendLag {
         if self.averages.len() > AVERAGES {
             self.averages.pop_front();
         }
-        let least = self.averages.iter().copied().min().unwrap_or(PERIOD);
-        self.period = least.clamp(FRAME, self.longest);
+        // The least can have the frames that caught a hitch up, and the
+        // average before it the hitch: a display of 59 pictures a second
+        // read as 60 then, and each frame on time as late.
+        let mut least: Vec<Duration> = self.averages.iter().copied().collect();
+        least.sort_unstable();
+        let average = least.get(1).copied().unwrap_or(least[0]);
+        self.period = average.clamp(FRAME, self.longest);
+    }
+
+    /// The frontend ran the last frame ahead of its time, as in fast forward.
+    /// An average with such frames in it says nothing of the display.
+    pub fn raced(&mut self) {
+        self.frames = Default::default();
     }
 
     /// The frontend waits for a display of `rate` pictures a second, or
@@ -500,6 +511,42 @@ mod tests {
         }
         let lost = lag.lost();
         assert!(lost > MS * 450 && lost < MS * 700, "{lost:?}");
+    }
+
+    /// A hitch at the end of one average that the frontend catches up in the
+    /// next, which is short by that. The frames after it are on time all the
+    /// same.
+    #[test]
+    fn a_hitch_between_two_averages_leaves_the_displays_period() {
+        let mut lag = FrontendLag::default();
+        let picture = MS * 1000 / 59;
+        for frame in 0..2400 {
+            let took = match frame {
+                360 => picture + MS * 33,
+                361..391 => picture - Duration::from_micros(1100),
+                _ => picture,
+            };
+            lag.shown_at(Some(59.0));
+            lag.frame(took, MS * 12, Some(50));
+        }
+        assert!(lag.lost().is_zero(), "{:?}", lag.lost());
+    }
+
+    /// Fast forward ends in the middle of an average, on a display of 50
+    /// pictures a second.
+    #[test]
+    fn a_fast_forward_leaves_the_displays_period() {
+        let mut lag = FrontendLag::default();
+        lag.shown_at(Some(50.0));
+        for frame in 0..1200 {
+            let races = frame < 20;
+            let (took, worked) = if races { (5, 4) } else { (20, 12) };
+            lag.frame(MS * took, MS * worked, Some(50));
+            if races {
+                lag.raced();
+            }
+        }
+        assert!(lag.lost().is_zero(), "{:?}", lag.lost());
     }
 
     /// The share of `frames` lost that take `takes`, in which the machine
