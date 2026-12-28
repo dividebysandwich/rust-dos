@@ -24,6 +24,7 @@ const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const CD_TIMING_VERSION: u16 = 1;
+const CD_KEPT_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
@@ -38,7 +39,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 248;
+const WIN32_VERSION: u16 = 256;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -179,12 +180,32 @@ const WIN32_VERSION: u16 = 248;
 /// (`dshow::graph::NEWER_SAVED`).
 /// The threads whose window in front closed are missing through 247
 /// (`user32::input::CLOSED_FRONT_SAVED`).
+/// When a window timer's seen message is new again is missing through 248
+/// (`user32::message::TIMER_NEW_AGAIN_SAVED`): with
+/// `window_timers=win98` such a message is new once more after the load.
+/// The window that was active before the active one is missing through 249
+/// (`user32::input::FRONTS_SAVED`).
+/// The memory of the cursors that Win16 programs locked is missing through
+/// 250 (`win16::shapes::SHAPES_SAVED`).
+/// Which blocks have an owner that FarSetOwner gave them is missing
+/// through 251 (`win16::global::OWNER_GIVEN_SAVED`).
+/// Retained Mode's user visuals, the textures it read from files and what a
+/// Render keeps during a call are missing through 252
+/// (`d3drm::scene::USERS_SAVED`).
+/// The system palette's entries that a palette has on the screen, and
+/// whether they still hold, are missing through 253
+/// (`gdi32::palette::SCREEN_SAVED`).
+/// The 16-bit module that a font file added holds is missing through 254
+/// (`gdi32::fnt::MODULE_SAVED`), and so is the height of each window's menu
+/// bar (`user32::window::BAR_ROOM_SAVED`).
+/// The palette that waits for an AVI device's next play is missing through
+/// 255 (`winmm::mci::video::GIVEN_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 107] = [
+const WIN32_LOADS: [u16; 115] = [
     136,
     137,
     138,
@@ -291,6 +312,14 @@ const WIN32_LOADS: [u16; 107] = [
     245,
     246,
     247,
+    248,
+    249,
+    250,
+    251,
+    252,
+    253,
+    254,
+    255,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -500,6 +529,7 @@ impl Bus {
             log_file: _,
             disknoise: _,
             monitor_noise: _,
+            cpu_draws_told: _,
             power_ons: _,
             setup_requested: _,
             drives_active: _,
@@ -687,6 +717,9 @@ impl Bus {
         // so other states are as they were.
         if mscdex.has_timing() {
             w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
+        }
+        if mscdex.kept.iter().any(|kept| !kept.is_empty()) {
+            w.section(b"CDKP", CD_KEPT_VERSION, |w| mscdex.save_kept(w));
         }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
@@ -972,6 +1005,7 @@ impl Bus {
             log_file: _,
             disknoise: _,
             monitor_noise: _,
+            cpu_draws_told: _,
             power_ons: _,
             setup_requested: _,
             drives_active: _,
@@ -1220,6 +1254,13 @@ impl Bus {
         } else {
             mscdex.load_timing(None)?;
         }
+        if r.next_is(b"CDKP") {
+            mscdex.load_kept(Some(&mut r.section(b"CDKP", CD_KEPT_VERSION)?))?;
+        } else {
+            mscdex.load_kept(None)?;
+        }
+        // A time of the session's clock before the load.
+        disk_io.cd_held_until = 0;
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
         } else {
@@ -1411,6 +1452,9 @@ impl Bus {
         crate::win32::stub_tables::mend(self, w32_version)?;
         if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
             crate::win16::resource::restore_legacy(&mut self.win32.win16);
+        }
+        if w32_version.is_some_and(|v| v < crate::win16::global::OWNER_GIVEN_SAVED) {
+            crate::win32::mend_wing_blocks(&mut self.win32);
         }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
@@ -1777,6 +1821,14 @@ mod tests {
         (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
         (247, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
         (248, 0x0D50_1C0F_F4C6_DBAD), // the threads that may come back in front
+        (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
+        (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
+        (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
+        (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
+        (253, 0xEA4C_DEEA_2C2B_7062), // Retained Mode's user visuals and loaded textures
+        (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
+        (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
+        (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

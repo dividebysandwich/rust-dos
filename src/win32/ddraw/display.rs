@@ -363,7 +363,11 @@ pub fn glide_picture(cpu: &Cpu) -> bool {
 /// The modes DirectDraw offers, as width, height and bits a pixel,
 /// using the display driver's list.
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    screen::modes_at_sizes(cpu, &screen::SIZES)
+    if screen::is_voodoo3(cpu) {
+        screen::voodoo3_modes()
+    } else {
+        screen::modes_at_sizes(cpu, &screen::SIZES)
+    }
 }
 
 /// The display's mode as programs see it: width, height, bits a pixel
@@ -433,13 +437,14 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
         crate::win32::gdi32::palette::show_system_palette(cpu);
     }
     display_changed(cpu, old);
-    // A mode DirectDraw changed has every window to paint again, with
-    // its frame and an erase, as Windows 98 SE gives them
-    // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
-    // screen has gives nothing to paint. Glide's picture isn't GDI's, so
-    // after it the windows paint again in a mode like Glide's too.
+    // A mode DirectDraw changed has the windows to paint again that aren't
+    // under a covered screen, with their frames and an erase, as Windows 98
+    // SE gives them (tests/win32/data/win98-ddraw-erase-order.c,
+    // fixtures/probe-mode-set-paint); setting the mode the screen has gives
+    // nothing to paint. Glide's picture isn't GDI's, so after it the
+    // windows paint again in a mode like Glide's too.
     if owner != GLIDE && (from_glide || display_mode(cpu) != old) {
-        crate::win32::user32::paint::redraw_screen(cpu);
+        crate::win32::user32::paint::redraw_after_mode(cpu);
     }
     // `display_changed` moves the mouse's range only while the desktop
     // is on the screen.

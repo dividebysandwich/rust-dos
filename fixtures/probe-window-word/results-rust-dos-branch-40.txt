@@ -1,0 +1,160 @@
+child: style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  get -2: 0
+  get -4: the procedure's offset
+  get -6: the instance
+  get -8: first
+  get -10: 0
+  get -12: 1234
+  get -14: 0
+  get -16: 123
+  get -18: 0
+  get -20: 100
+  get -22: 0
+  get -24: 0
+  set -16 to 511: <7C FFF0> <7D FFF0> gave 123, now 511; style 511 ex 0 id 1234 parent none procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -20 to 24: <7C FFEC> <7D FFEC> gave 100, now 124; style 50C00123 ex 24 id 1234 parent first procedure same instance same
+  set -18 to 0: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -18 to 4: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -12 to 77: gave 1234, now 77; style 50C00123 ex 0 id 77 parent first procedure same instance same
+  set -10 to 55: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -8 to second: <18 0> <46 0> <47 0> <46 0> <22 0> <47 0> gave first, now second; style 50C00123 ex 0 id 1234 parent second procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set 0 to 99: gave 0, now 99; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 50C00123 ex 0 id 1234 parent first procedure same instance same
+owned popup: style 84C00123 ex 0 id 0 parent first procedure same instance same
+  get -2: 0
+  get -4: the procedure's offset
+  get -6: the instance
+  get -8: first
+  get -10: 0
+  get -12: 0
+  get -14: 0
+  get -16: 123
+  get -18: 0
+  get -20: 100
+  get -22: 0
+  get -24: 0
+  set -16 to 511: <7C FFF0> <7D FFF0> gave 123, now 511; style 511 ex 0 id 0 parent none procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -20 to 24: <7C FFEC> <7D FFEC> gave 100, now 124; style 84C00123 ex 24 id 0 parent first procedure same instance same
+  set -18 to 0: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -18 to 4: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -12 to 77: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -10 to 55: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -8 to second: gave first, now second; style 84C00123 ex 0 id 0 parent second procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set 0 to 99: gave 0, now 99; style 84C00123 ex 0 id 0 parent first procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 84C00123 ex 0 id 0 parent first procedure same instance same
+overlapped: style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  get -2: 0
+  get -4: the procedure's offset
+  get -6: the instance
+  get -8: none
+  get -10: 0
+  get -12: 0
+  get -14: 0
+  get -16: 123
+  get -18: 0
+  get -20: 108
+  get -22: 0
+  get -24: 0
+  set -16 to 511: <7C FFF0> <7D FFF0> gave 123, now 511; style 511 ex 8 id 0 parent none procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -20 to 24: <7C FFEC> <7D FFEC> gave 108, now 124; style 4CF0123 ex 24 id 0 parent none procedure same instance same
+  set -18 to 0: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -18 to 4: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -12 to 77: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -10 to 55: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -8 to second: gave none, now second; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set 0 to 99: gave 0, now 99; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 4CF0123 ex 8 id 0 parent none procedure same instance same
+overlapped with a menu: style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  get -2: 0
+  get -4: the procedure's offset
+  get -6: the instance
+  get -8: none
+  get -10: 0
+  get -12: the menu
+  get -14: 0
+  get -16: 123
+  get -18: 0
+  get -20: 100
+  get -22: 0
+  get -24: 0
+  set -16 to 511: <7C FFF0> <7D FFF0> gave 123, now 511; style 511 ex 0 id 0 parent none procedure same instance same
+  set -14 to the kind and WS_BORDER's half: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -20 to 24: <7C FFEC> <7D FFEC> gave 100, now 124; style 4CF0123 ex 24 id 0 parent none procedure same instance same
+  set -18 to 0: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -18 to 4: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -12 to 77: gave not the menu, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -10 to 55: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -8 to second: gave none, now second; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -6 to the instance: gave the instance, now the instance; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -4 to another's offset: gave 0, now the procedure's offset; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -2 to its selector: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set -2 to USER's selector: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set 0 to 99: gave 0, now 99; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+  set 4 to 99, past the extra words: gave 0, now 0; style 4CF0123 ex 0 id 0 parent none procedure same instance same
+SetWindowWord(GWW_ID) of a window with a menu
+  77: GetMenu its menu, word its menu, long its menu; set to 77 gave its menu, high word 0; now GetMenu 0, word 0, long 0; its menu is one 1
+    destroyed: its menu is one 1, the other 1
+  0: GetMenu its menu, word its menu, long its menu; set to 0 gave its menu, high word 0; now GetMenu 0, word 0, long 0; its menu is one 1
+    destroyed: its menu is one 1, the other 1
+  another menu: GetMenu its menu, word its menu, long its menu; set to the other menu gave its menu, high word 0; now GetMenu the other menu, word the other menu, long the other menu; its menu is one 1
+    destroyed: its menu is one 1, the other 0
+  another menu, of a window without one: GetMenu 0, word 0, long 0; set to the other menu gave 0, high word 0; now GetMenu the other menu, word the other menu, long the other menu; its menu is one 0
+    destroyed: its menu is one 0, the other 0
+  77, of a window without one: GetMenu 0, word 0, long 0; set to 77 gave 0, high word 0; now GetMenu 0, word 0, long 0; its menu is one 0
+    destroyed: its menu is one 0, the other 1
+SetWindowLong(GWL_ID) of a window with a menu
+  77: GetMenu its menu, word its menu, long its menu; set to 77 gave its menu, high word 0; now GetMenu 0, word 0, long 0; its menu is one 1
+    destroyed: its menu is one 1, the other 1
+  0: GetMenu its menu, word its menu, long its menu; set to 0 gave its menu, high word 0; now GetMenu 0, word 0, long 0; its menu is one 1
+    destroyed: its menu is one 1, the other 1
+  another menu: GetMenu its menu, word its menu, long its menu; set to the other menu gave its menu, high word 0; now GetMenu the other menu, word the other menu, long the other menu; its menu is one 1
+    destroyed: its menu is one 1, the other 0
+  another menu, of a window without one: GetMenu 0, word 0, long 0; set to the other menu gave 0, high word 0; now GetMenu the other menu, word the other menu, long the other menu; its menu is one 0
+    destroyed: its menu is one 0, the other 0
+  77, of a window without one: GetMenu 0, word 0, long 0; set to 77 gave 0, high word 0; now GetMenu 0, word 0, long 0; its menu is one 0
+    destroyed: its menu is one 0, the other 1
+marked for Windows 400
+  style 40000000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40800000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40400000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40C00000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40040000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40840000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40C40000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80000000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80800000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80400000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80C00000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80040000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80840000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 80C40000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0000000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0800000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0400000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0C00000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0040000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0840000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C0C40000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 0: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 800000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 400000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C00000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 40000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style 840000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+  style C40000: ex 0 gives 0 (thick later 0) ex 1 gives 1 ex 100 gives 0 ex 200 gives 200 ex 20000 gives 20000
+done

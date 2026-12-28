@@ -30,6 +30,8 @@ const WM_ACTIVATEAPP: u32 = 0x001C;
 const WM_GETMINMAXINFO: u32 = 0x0024;
 const WM_DRAWITEM: u32 = 0x002B;
 const WM_MEASUREITEM: u32 = 0x002C;
+/// CtlType of a menu's item in WM_DRAWITEM.
+const ODT_MENU: u32 = 1;
 const WM_DELETEITEM: u32 = 0x002D;
 const WM_VKEYTOITEM: u32 = 0x002E;
 const WM_CHARTOITEM: u32 = 0x002F;
@@ -601,8 +603,12 @@ fn to32(
         WM_DRAWITEM => {
             let d16 = flat(cpu, lp);
             let d = stack.alloc(48);
+            let menu = r16(cpu, d16) == ODT_MENU;
             for i in 0..7 {
-                let v = r16(cpu, d16 + 2 * i);
+                let mut v = r16(cpu, d16 + 2 * i);
+                if menu && i == 5 {
+                    v = super::handles::menu32(v as u16);
+                }
                 w32(cpu, d + 4 * i, v);
             }
             copy_ints(cpu, d16 + 14, d + 28, 4, true);
@@ -780,6 +786,7 @@ fn to32(
         }
         WM_SETICON => {
             data.push(FIX_NONE);
+            super::shapes::changed(cpu, lp as u16);
             (msg, wp, icon32(lp as u16))
         }
         SBM_SETRANGE if msg16 != msg => {
@@ -808,6 +815,7 @@ fn to32(
         }
         STM_SETICON => {
             data.push(FIX_NONE);
+            super::shapes::changed(cpu, wp as u16);
             (msg, icon32(wp as u16), lp)
         }
         MCI_OPEN if is_mciwnd(cpu, hwnd, target) => {
@@ -954,6 +962,15 @@ fn returned16(cpu: &mut Cpu, value: u32, data: &[u32]) -> u32 {
     }
 }
 
+/// The 16-bit form of the word `i` of a DRAWITEMSTRUCT or a
+/// MEASUREITEMSTRUCT. A menu's handle is one there too: hwndItem has the
+/// menu's (5), and itemID a popup's (2), as on Windows 98 SE
+/// (fixtures/probe-menu-template-data). Chessmaster 4000 Turbo asks for the
+/// item's state with them.
+fn item_word16(i: u32, v: u32) -> u32 {
+    if i == 2 || i == 5 { super::handles::menu16(v) as u32 } else { v }
+}
+
 /// A message 32-bit code sends a 16-bit window procedure, as that gets
 /// it: (msg, wParam, lParam), the structures copied to `stack`, what to
 /// write back after (`data` grows).
@@ -1018,7 +1035,7 @@ pub(super) fn to16(
             let (seg, d16) = stack.alloc(26);
             for i in 0..7 {
                 let v = r32(cpu, lp + 4 * i);
-                w16(cpu, d16 + 2 * i, v);
+                w16(cpu, d16 + 2 * i, item_word16(i, v));
             }
             copy_ints(cpu, lp + 28, d16 + 14, 4, false);
             let v = r32(cpu, lp + 44);
@@ -1030,7 +1047,7 @@ pub(super) fn to16(
             let (seg, m16) = stack.alloc(14);
             for i in 0..5 {
                 let v = r32(cpu, lp + 4 * i);
-                w16(cpu, m16 + 2 * i, v);
+                w16(cpu, m16 + 2 * i, item_word16(i, v));
             }
             let v = r32(cpu, lp + 20);
             w32(cpu, m16 + 10, v);

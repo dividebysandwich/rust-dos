@@ -653,7 +653,7 @@ pub(crate) fn update_profile(
     let data = [&unparse(&sections), behind(&old)].concat();
     cpu.bus
         .disk
-        .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
+        .long_name_call(|disk| disk.replace_whole_file(&path, &data))
         .is_ok()
 }
 
@@ -797,8 +797,7 @@ fn store(
             Some(text)
         }
         Err(e) if u32::from(e) == ERROR_FILE_NOT_FOUND => None,
-        // The whole-file writer makes missing directories on FAT images,
-        // but profile writes require the parent to exist.
+        // A profile's folder has to be there: none is made.
         Err(e) if u32::from(e) == ERROR_PATH_NOT_FOUND => {
             set_error(cpu, ERROR_PATH_NOT_FOUND);
             return Some(FALSE);
@@ -822,7 +821,7 @@ fn store(
     let written = cpu
         .bus
         .disk
-        .long_name_call(|disk| disk.write_whole_file(&path, &data, None));
+        .long_name_call(|disk| disk.replace_whole_file(&path, &data));
     match file_trouble::note_dos(cpu, Asked::Create, &path, written) {
         Ok(()) => Some(TRUE),
         Err(code) => {

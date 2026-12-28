@@ -214,7 +214,7 @@ pub struct Back {
 }
 
 /// Run `f` with the process `pid`'s memory and the bus.
-fn with_memory<T>(
+pub(super) fn with_memory<T>(
     cpu: &mut Cpu,
     pid: u32,
     f: impl FnOnce(&mut crate::win32::memory::Memory, &mut crate::bus::Bus) -> T,

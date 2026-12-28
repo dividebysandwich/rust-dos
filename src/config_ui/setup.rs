@@ -222,7 +222,8 @@ impl ConfigUi {
     fn setup_save(&mut self, host: &mut dyn Host) {
         let Some(setup) = self.setup.take() else { return };
         self.settings = setup.settings;
-        host.settings_chosen(&setup.chosen);
+        self.settings.choose(&setup.chosen);
+        host.settings_chosen(&setup.chosen, &self.settings);
         let _ = host.apply(&self.settings);
         if host.save(&self.settings, &self.inherited()).is_ok() {
             self.inherit.clear();

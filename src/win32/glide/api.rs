@@ -689,7 +689,13 @@ pub fn open(
     for buffer in [BUFFER_FRONTBUFFER, BUFFER_BACKBUFFER] {
         render_buffer(cpu, buffer);
         let mask = gc(cpu).fbz_mode;
-        set_fbz_mode(cpu, mask | RGBWRMASK | ZAWRMASK);
+        // A Banshee without an auxiliary buffer would clear other memory.
+        let aux = if auxes > 0 || !hw::banshee(cpu) {
+            ZAWRMASK
+        } else {
+            0
+        };
+        set_fbz_mode(cpu, mask | RGBWRMASK | aux);
         buffer_clear(cpu, 0, 0, 0);
         set_fbz_mode(cpu, mask);
     }

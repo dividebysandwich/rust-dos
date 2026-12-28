@@ -144,7 +144,15 @@ pub(crate) fn dib_section_bits(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)>
     gdi32::init(cpu);
     let bitmap = gdi32::gdi(cpu).bitmap(handle)?;
     let dib = bitmap.dib.as_ref()?;
-    Some((dib.bits, bitmap.stride * bitmap.height as u32))
+    Some((dib.bits, bitmap.row_bytes()))
+}
+
+/// `win16::global::mend_wing_blocks` with GDI's bitmaps.
+pub(crate) fn mend_wing_blocks(win32: &mut super::Win32) {
+    let gdi = &win32.gdi;
+    crate::win16::global::mend_wing_blocks(&mut win32.win16, |bitmap| {
+        Some(gdi.bitmap(bitmap)?.dib.as_ref()?.bits)
+    });
 }
 
 /// WinGCreateHalftonePalette(): a new palette of WinG's halftone colours

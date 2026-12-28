@@ -44,6 +44,9 @@ pub struct Ttf {
     pub full_name: String,
     pub style: String,
     pub weight: i32,
+    /// Whether the font says it is a bold one, which its weight doesn't
+    /// tell: Arial Black's Regular weighs 900.
+    pub bold: bool,
     pub italic: bool,
     /// The font has a symbol cmap (3,0): its characters are bytes, in
     /// SYMBOL_CHARSET.
@@ -214,6 +217,10 @@ impl Ttf {
             style,
             index,
             weight: os2.as_ref().map_or(400, |o| o.us_weight_class() as i32),
+            bold: os2
+                .as_ref()
+                .is_some_and(|o| o.fs_selection().contains(SelectionFlags::BOLD))
+                || head.mac_style().bits() & 1 != 0,
             italic: os2
                 .as_ref()
                 .is_some_and(|o| o.fs_selection().contains(SelectionFlags::ITALIC))

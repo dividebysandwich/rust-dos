@@ -1,0 +1,47 @@
+{
+ "args": {
+  "game": {
+   "MPS/COLWIN/COLDATA0.DLL": "1f3d65201d2a16d9ab3cf38772770a9a",
+   "MPS/COLWIN/COLDATA1.DLL": "5de4931ec680227efad2c45b12689907",
+   "MPS/COLWIN/COLDATA2.DLL": "bfdee1cc0cf1378927cb630958fee291",
+   "MPS/COLWIN/COLDATA3.DLL": "0d7bf2c11d884fa5f38de8c3baa3e4f5",
+   "MPS/COLWIN/COLDATA4.DLL": "90f2d82617eebd04c92c30437fb68ffb",
+   "MPS/COLWIN/COLDATA5.DLL": "5981905d6179a327703e350d3c7c7973",
+   "MPS/COLWIN/COLDATA6.DLL": "38a7c195f368065673f08e81b3b92081",
+   "MPS/COLWIN/COLDATA7.DLL": "6bf1c3a4a8fd6f1795d2254444921783",
+   "MPS/COLWIN/COLDATA8.DLL": "85f30bc94841dd57f90125c764d88533",
+   "MPS/COLWIN/COLONIZE.EXE": "9fe1f38547cde77f5f60e325be9aaea2",
+   "MPS/COLWIN/COLTEXT0.DLL": "84d9719979d84f9276a16e97305a9ebe"
+  },
+  "disc": {
+   ".": "97fb3b66f36e79bbef9a1f05ba22eab3",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 01).bin": "19b18b9666cbf9d34a5095e0275a1d22",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 02).bin": "2d0d803dfb9df9f6ab78cb957abe88af",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 03).bin": "3dd26d2da5839861b7a4fe039274b415",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 04).bin": "674de713235d1825b18402b38a5fab19",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 05).bin": "5a0896b8e65109425657311855418abd",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 06).bin": "8cbd582a27626b0bb66629e8e9e74a32",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 07).bin": "1034cce28a6fa3486e4e33fb5d943eb0",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 08).bin": "036978e88eb7b703567a613992f4e6bb",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 09).bin": "78d79c77d78af80f670a24bd9f4c7cd1",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 10).bin": "1d715db9ccbd9ab790408254d0e96fed",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 11).bin": "614a742f950e8391158d4d8dad1c4c2d",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 12).bin": "ee8b3fc366b2be1edfb65c3a56a90db5",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 13).bin": "9dfb2b01a0aee4654b7a6714e18c3bee",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 14).bin": "1ed01cf52169466624afb560e86d245a",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 15).bin": "de46616cf46e274b386e995e989e1d1e",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 16).bin": "e19557eb342ba337932d12dd703e201e",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 17).bin": "c3fb927a5f64e7f34c444b8026a98b73",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 18).bin": "eda7069a2ae1ab57fdf4c2285cfa171b",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 19).bin": "649ce78bdda05f089570899187c19d98",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 20).bin": "507801c2e665532ba8c89bac0df24a7f",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 21).bin": "b7a494ffc24893a8f18447723c0b4a87",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 22).bin": "3abf07e06f40ea7adf6635b9605b768a",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 23).bin": "af46251f05145f6cb10b9f6079bf3506",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 24).bin": "23f4c047627917176dcc8f39ce7f799a",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 25).bin": "defe3fe3d9b818f83ce105b2e99dfb9f",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 26).bin": "e89d83c70fed5f4070234faabc8b0f2c",
+   "Sid Meier's Colonization (USA) (Rerelease) (Track 27).bin": "eaf78d7eef1afdc08a559beeff424294"
+  }
+ }
+}

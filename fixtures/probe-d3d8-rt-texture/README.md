@@ -142,13 +142,13 @@ specification (`docs/toadforce.md`, "Render target formats"): R5G6B5,
 X8R8G8B8 and A8R8G8B8.
 
 rust-dos still differs from the Voodoo3 in answers the change leaves as
-they were on main (#4850): plain texture formats; the mode list's sizes
-and refresh rates; a windowed `CheckDeviceType`, which takes X8R8G8B8
-and A8R8G8B8 back buffers with an R5G6B5 adapter format
-(`resource::window_format`); `CheckDeviceFormatConversion`
-between X8R8G8B8 and A8R8G8B8; and a Direct3D 9 device. A windowed
-device keeps main's render targets of X8R8G8B8 and A8R8G8B8
+they were on main (#4850): plain texture formats; the modes' refresh
+rates and those above 1600x1200; a windowed `CheckDeviceType`, which
+takes X8R8G8B8 and A8R8G8B8 back buffers with an R5G6B5 adapter format
+(`resource::window_format`); `CheckDeviceFormatConversion` between
+X8R8G8B8 and A8R8G8B8; and a Direct3D 9 device. A windowed device keeps
+main's render targets of X8R8G8B8 and A8R8G8B8
 (`resource::device_target`), which `CheckDeviceFormat` refuses. The
-Banshee, which rust-dos treats as the Voodoo3, cube render targets on
-a card with cube maps, windowed devices and a 32-bit desktop rest on
-no probe (#4847).
+Banshee, which rust-dos treats as the Voodoo3, cube render targets on a
+card with cube maps, windowed devices and a 32-bit desktop rest on no
+probe (#4847).

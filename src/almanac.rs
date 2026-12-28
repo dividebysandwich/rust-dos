@@ -4,10 +4,10 @@
 //!
 //! The settings window asks it for a program's settings and reports the
 //! ones a game played well with (config_ui/almanac.rs). With
-//! `almanac`, a program started from the prompt waits while the
-//! frontend asks it by the program file's name and checksums, and starts
-//! with what it answers (`ask_first`, `ShellWait::Almanac`); the frontend
-//! puts the user's settings back once it has ended.
+//! `almanac_auto_lookup`, a program started from the prompt waits while
+//! the frontend asks it by the program file's name and checksums, and
+//! starts with what it answers (`ask_first`, `ShellWait::Almanac`); the
+//! frontend puts the user's settings back once it has ended.
 //!
 //! Only the settings of the emulated machine go back and forth (`KEYS`):
 //! never drives, commands or paths. With them goes what the game's
@@ -25,6 +25,9 @@
 use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
 use crate::launch::Launch;
+use crate::speedrange::SpeedRange;
+use crate::touch::Touch;
+use crate::timer::CpuSpeed;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -52,7 +55,7 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// pregap (`cd_pregap`), as some games run with only one of the two, and
 /// how fast they read (`cd_speed`), for games that pace themselves by
 /// their reads.
-pub const KEYS: [(&str, &str); 46] = [
+pub const KEYS: [(&str, &str); 47] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -70,6 +73,7 @@ pub const KEYS: [(&str, &str); 46] = [
     ("emulator", "windows_resolution"),
     ("emulator", "windows_locale"),
     ("emulator", "windows_shims"),
+    ("emulator", "window_timers"),
     ("emulator", "voodoo"),
     ("emulator", "voodoo_model"),
     ("emulator", "voodoo_memory"),
@@ -176,6 +180,14 @@ pub struct Program {
     pub name: String,
     /// What the profile of the game playing says of it, if one plays.
     pub about: Option<About>,
+    /// That profile's gamepad mapping.
+    pub pad: Option<OwnPad>,
+    /// That profile's own settings for a touchscreen, and whether they may
+    /// have come with its game, as `OwnPad::imported` says of a mapping.
+    pub touch: Option<(Touch, bool)>,
+    /// The speed ranges that the almanac gave what plays, which aren't the
+    /// player's to report.
+    pub taken_ranges: Vec<SpeedRange>,
 }
 
 /// What a game profile tells the almanac of its game (`[game]`'s `year`,
@@ -188,17 +200,85 @@ pub struct About {
     /// The profile's UUID, the report's key: a report sent with it
     /// replaces the one sent with it on the same game before.
     pub key: Option<String>,
+    /// The lines of the gamepad mapping that goes with the report. No
+    /// profile's text puts them here (`of_profile`): `OwnPad` has them, and
+    /// they are sent once somebody has chosen so.
+    pub gamepad: Vec<String>,
+    /// The two speeds that the player played the game at. Sent once
+    /// somebody has said so, too.
+    pub speed_range: Option<SpeedRange>,
+    /// The game's settings for a touchscreen that go with the report, as
+    /// the mapping does.
+    pub touch: Touch,
+}
+
+/// The gamepad mapping that a profile has of its own, for a report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnPad {
+    /// Its lines, or why a report can't have them.
+    pub lines: Result<Vec<String>, String>,
+    /// The profile came with a game (`games::came_with`), and so may the
+    /// mapping: it isn't sent unless the player says so.
+    pub imported: bool,
+}
+
+impl OwnPad {
+    /// The one in `[gamepad]` of the profile `text`, in the folder `dir`,
+    /// if it has any. The almanac's own, in `[almanac]`, isn't the
+    /// player's to report.
+    pub fn of_profile(text: &str, dir: &Path) -> Option<OwnPad> {
+        let config = read_profile(text);
+        let lines = crate::padmap::write_shared(&config.game_pad);
+        (!config.game_pad.is_empty()).then(|| OwnPad {
+            lines,
+            imported: crate::games::came_with(&config, dir),
+        })
+    }
+
+    /// The mapping in a line (`padmap::summary`), None for one that a
+    /// report can't have.
+    pub fn summary(&self) -> Option<String> {
+        let lines = crate::padmap::read_shared(self.lines.as_ref().ok()?).ok()?;
+        Some(crate::padmap::summary(&lines))
+    }
+}
+
+/// The settings for a touchscreen in `[touch]` of the profile `text`. The
+/// almanac's own, in `[almanac]`, aren't the player's to report.
+pub fn own_touch(text: &str) -> Touch {
+    read_profile(text).game_touch
+}
+
+/// `own_touch` as a report has it (`Touch::reported`), on the game of the profile `text` in the folder
+/// `dir`, None without any: with whether the profile came with a game
+/// (`games::came_with`), and so maybe they too.
+pub fn touch_to_report(text: &str, dir: &Path) -> Option<(Touch, bool)> {
+    let config = read_profile(text);
+    let imported = crate::games::came_with(&config, dir);
+    let touch = config.game_touch.reported();
+    (!touch.is_empty()).then_some((touch, imported))
+}
+
+/// The profile `text`, for what it says of its game. It can name drives
+/// that the player never allowed, and only looking for one on another
+/// computer signs in there, so nothing on those is looked at.
+fn read_profile(text: &str) -> config::Config {
+    let _off = crate::hostfs::keep_off_shares(&[]);
+    config::parse(text, Path::new("/"), None)
 }
 
 impl About {
     /// What the profile `text` says.
     pub fn of_profile(text: &str) -> About {
-        let config = config::parse(text, Path::new("/"), None);
+        let config = read_profile(text);
         About {
             year: config.game_year,
             publisher: config.game_publisher,
             notes: config.game_notes,
             key: config.game_uuid,
+            gamepad: Vec::new(),
+            speed_range: None,
+            touch: Default::default(),
         }
     }
 
@@ -249,6 +329,9 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         platform,
         name,
         about: None,
+        pad: None,
+        touch: None,
+        taken_ranges: Vec::new(),
     })
 }
 
@@ -391,6 +474,10 @@ pub struct Setting {
     pub value: String,
 }
 
+/// `Recommendation::describe` for a game that nobody has reported on. Kept
+/// notes have it (`almanac_note::Entry::source`), so its words stay.
+pub const UNREPORTED: &str = "no settings reported yet";
+
 /// Where the settings recommended come from.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -462,6 +549,54 @@ pub struct Recommendation {
     /// None when nobody entered one, or when the versions differ.
     #[serde(default)]
     pub launch: Option<StoredLaunch>,
+    /// A player's gamepad mapping for the game, the lines of a `[gamepad]`
+    /// section (`mapping`).
+    #[serde(default)]
+    pub gamepad: Option<Vec<String>>,
+    /// The speeds that players played the game at. A field of its own, as
+    /// a Rust-DOS before ranges can't read `cycles=auto 10000-60000`.
+    #[serde(default, deserialize_with = "range_or_none")]
+    pub speed_range: Option<StoredRange>,
+    /// How players play the game on a touchscreen, empty for none.
+    #[serde(default, deserialize_with = "touch_or_none")]
+    pub touch: Touch,
+}
+
+/// The almanac's settings for a touchscreen, without what this Rust-DOS
+/// doesn't know: a newer one can have more keys and values.
+fn touch_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Touch, D::Error> {
+    let stored = Option::<serde_json::Value>::deserialize(from)?;
+    let mut touch = Touch::default();
+    for (key, value) in stored.iter().filter_map(|v| v.as_object()).flatten() {
+        let _ = touch.set(key, value.as_str().unwrap_or_default());
+    }
+    Ok(touch)
+}
+
+/// The least speed a game is worth playing at and the one it runs as it
+/// should at, as the almanac has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredRange {
+    pub minimum: i64,
+    pub ideal: i64,
+}
+
+/// A range that isn't two whole numbers costs a game the range alone, and
+/// not its other settings.
+fn range_or_none<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<StoredRange>, D::Error> {
+    let range = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(range).ok())
+}
+
+/// The setting that a speed range is, and whether `setting` is one.
+const CYCLES: SettingKey = ("emulator", "cycles");
+
+fn is_range(setting: &Setting) -> bool {
+    setting.section.eq_ignore_ascii_case(CYCLES.0)
+        && setting.key.eq_ignore_ascii_case(CYCLES.1)
+        && matches!(CpuSpeed::parse(&setting.value), Ok(CpuSpeed::Range(_)))
 }
 
 /// A version's launch as the almanac keeps it (`launch` in
@@ -519,6 +654,55 @@ impl Recommendation {
             .collect()
     }
 
+    /// With its speed range as the setting `cycles`, unless it recommends
+    /// another speed than `auto`. One that `cycles` doesn't take is left
+    /// out: the game runs at `auto` then.
+    pub fn with_range(mut self) -> Self {
+        let speed = |n: i64| u32::try_from(n).ok();
+        let range = self.speed_range.take();
+        let range = range.and_then(|r| SpeedRange::new(speed(r.minimum)?, speed(r.ideal)?));
+        let is = |s: &Setting| {
+            s.section.eq_ignore_ascii_case(CYCLES.0) && s.key.eq_ignore_ascii_case(CYCLES.1)
+        };
+        let auto = |s: &Setting| !is(s) || s.value.trim().eq_ignore_ascii_case("auto");
+        if let Some(range) = range.filter(|_| self.settings.iter().all(auto)) {
+            self.settings.retain(|s| !is(s));
+            self.settings.push(Setting {
+                section: CYCLES.0.to_string(),
+                key: CYCLES.1.to_string(),
+                value: CpuSpeed::Range(range).to_string(),
+            });
+        }
+        self
+    }
+
+    /// The speed range among its settings (`with_range`).
+    pub fn range(&self) -> Option<SpeedRange> {
+        let setting = self.settings.iter().find(|s| is_range(s))?;
+        range_of(CpuSpeed::parse(&setting.value).ok()?)
+    }
+
+    /// `usable` for a game whose profile is `text`: without the speed range
+    /// where the profile has a speed that the player set.
+    pub fn usable_over(&self, text: &str) -> Vec<&Setting> {
+        let own = has_own_speed(text);
+        self.usable().into_iter().filter(|s| !own || !is_range(s)).collect()
+    }
+
+    /// The gamepad mapping, empty without one; an error if it isn't one
+    /// that may be played with (`padmap::check_shared`).
+    pub fn mapping(&self) -> Result<Vec<(String, String)>, String> {
+        crate::padmap::read_shared(self.gamepad.as_deref().unwrap_or_default())
+            .map_err(|e| format!("its gamepad mapping can't be used: {e}"))
+    }
+
+    /// Whether players have reported on the game: it ran on the default
+    /// machine where they name no other (`machine_of`). For a Windows game
+    /// without reports the almanac still names `builtin_windows`.
+    pub fn reported(&self) -> bool {
+        self.source != Source::None
+    }
+
     /// "blessed by a moderator", "the choice of 4 reports".
     pub fn describe(&self) -> String {
         match &self.source {
@@ -528,7 +712,7 @@ impl Recommendation {
             Source::Blessed { .. } => "blessed by a moderator".to_string(),
             Source::Consensus { reports: 1 } => "from 1 report".to_string(),
             Source::Consensus { reports } => format!("the choice of {} reports", reports),
-            Source::None => "no settings reported yet".to_string(),
+            Source::None => UNREPORTED.to_string(),
         }
     }
 
@@ -555,16 +739,34 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// Whether it has settings to apply.
+    /// Whether it has settings to apply: none are needed where reports say
+    /// that the game runs with the defaults.
     pub fn has_settings(&self) -> bool {
         self.recommendation
             .as_ref()
-            .is_some_and(|r| !r.usable().is_empty())
+            .is_some_and(|r| r.reported() || !r.usable().is_empty())
+    }
+
+    /// Whether it has a gamepad mapping that may be played with, which an
+    /// entry without settings can have too: a report of a mapping alone
+    /// doesn't count as one of its settings.
+    pub fn has_mapping(&self) -> bool {
+        let mapping = self.recommendation.as_ref().map(Recommendation::mapping);
+        matches!(mapping, Some(Ok(lines)) if !lines.is_empty())
+    }
+
+    /// Whether it has settings for a touchscreen, which an entry without
+    /// others can have too.
+    pub fn has_touch(&self) -> bool {
+        let found = self.recommendation.as_ref();
+        found.is_some_and(|found| !found.touch.is_empty())
     }
 }
 
-/// The candidate whose settings a program starts with (`almanac`):
-/// one its file matched by checksum, blessed settings before a consensus.
+/// The candidate whose settings a program starts with
+/// (`almanac_auto_lookup`): one its file matched by checksum, blessed
+/// settings before a consensus, and where none has settings, one with a
+/// gamepad mapping, then one with touch settings.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
         candidates
@@ -576,7 +778,12 @@ pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
             .as_ref()
             .is_some_and(|r| matches!(r.source, Source::Blessed { .. }))
     };
-    usable().find(blessed).or_else(|| usable().next())
+    let having = |has: fn(&Candidate) -> bool| candidates.iter().find(|c| c.hash_match && has(c));
+    let mapped = || having(Candidate::has_mapping).or_else(|| having(Candidate::has_touch));
+    usable()
+        .find(blessed)
+        .or_else(|| usable().next())
+        .or_else(mapped)
 }
 
 /// Where a report from the command line goes (`rust-dos report`), given
@@ -613,32 +820,66 @@ pub fn subject_for(candidates: &[Candidate], name: Option<&str>) -> Option<Subje
     )
 }
 
-/// The settings a report sends: `settings`' values of `KEYS`, by section.
-/// The memory is `memory_mb`, the size the machine runs with, also where
-/// `memsize` isn't set: the default for its CPU and display adapter is what
-/// the game ran with, and whoever takes the report's settings may have
-/// another. (A CPU chosen in the settings window changes the settings'
-/// default at once, the machine's memory at the next start.) The CPU is the
-/// model the machine has, also where `cpu` isn't set and the model follows
-/// the display adapter (`Settings::cpu_model`), and the desktop the size
-/// the built-in Windows has, also where `windows_resolution` isn't set and
-/// the size follows the version (`Settings::win32_desktop`).
+/// Whether the profile `text` has a speed that isn't what the almanac gave
+/// it: the player's own, which a speed range doesn't replace. `auto` is one
+/// only where the almanac gave another: Rust-DOS writes it into the profiles
+/// it makes (`config::windows_profile_settings`).
+pub fn has_own_speed(text: &str) -> bool {
+    let speed = read_profile(text).cycles.unwrap_or_default();
+    let given = taken_speed(text).unwrap_or_default();
+    config::set_keys(text).contains(&CYCLES) && speed != given
+}
+
+/// Whether `settings`, a configuration's, have a speed.
+pub fn names_speed(settings: &[crate::make_config::Setting]) -> bool {
+    settings.iter().any(|s| {
+        s.section.eq_ignore_ascii_case(CYCLES.0) && s.key.eq_ignore_ascii_case(CYCLES.1)
+    })
+}
+
+/// The line of a profile's `[almanac]` that says that the almanac gave it
+/// the speed range `range` (`taken_range`).
+pub fn range_note(range: SpeedRange) -> crate::make_config::Setting {
+    let key = format!("{}.{}", CYCLES.0, CYCLES.1);
+    let value = CpuSpeed::Range(range).to_string();
+    crate::make_config::Setting::new(crate::almanac_note::SECTION, &key, &value)
+}
+
+/// The speed that the almanac gave the profile `text`.
+fn taken_speed(text: &str) -> Option<CpuSpeed> {
+    let note = crate::almanac_note::Note::of_profile(text);
+    let taken = note.set.get("emulator.cycles")?;
+    CpuSpeed::parse(taken).ok()
+}
+
+/// The speed range that the almanac gave the profile `text`.
+pub fn taken_range(text: &str) -> Option<SpeedRange> {
+    range_of(taken_speed(text)?)
+}
+
+/// The range of `speed`, if it is one.
+pub fn range_of(speed: CpuSpeed) -> Option<SpeedRange> {
+    match speed {
+        CpuSpeed::Range(range) => Some(range),
+        _ => None,
+    }
+}
+
+/// The settings a report sends: those of `KEYS` that somebody chose, by
+/// section. The others were at the default of this rust-dos, which a later
+/// one can change, so the report leaves them out and says so (`report`'s
+/// `chosen_only`). A value that equals the default is sent if it was
+/// chosen (`Settings::chosen`). A speed range goes as `cycles=auto`, which
+/// every almanac takes, and has a field of its own (`About::speed_range`).
 pub fn report_settings(
     settings: &Settings,
-    memory_mb: usize,
     home: Option<&Path>,
 ) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    let memory = Settings {
-        memsize: Some(memory_mb),
-        cpu: Some(settings.cpu_model()),
-        win32_desktop: Some(settings.win32_desktop()),
-        ..settings.clone()
-    };
-    for (section, key, value) in config::values(&memory, home) {
-        if let Some(value) = value
-            && known(section, key)
-        {
+    for (section, key, value) in config::chosen_values(settings, home) {
+        if known(section, key) {
+            let ranged = (section, key) == CYCLES && range_of(settings.cycles).is_some();
+            let value = if ranged { "auto".to_string() } else { value };
             map.entry(section.to_string())
                 .or_default()
                 .insert(key.to_string(), value);
@@ -696,6 +937,11 @@ impl Run {
         }
     }
 
+    /// The speed range that the program got from the almanac.
+    pub fn taken_range(&self) -> Option<SpeedRange> {
+        range_of(self.with.cycles).filter(|_| self.with.cycles != self.own.cycles)
+    }
+
     /// The user set the settings `keys`, which saving writes whatever
     /// their value.
     pub fn choose(&mut self, keys: &[SettingKey]) {
@@ -738,101 +984,82 @@ impl Run {
 /// `base` with `settings` over it, those of `KEYS` only, as a profile's
 /// are layered over the configuration's (games.rs's `prepare`). Each
 /// value goes through the configuration's parser, which ignores one it
-/// doesn't take (`fps_cap=500`), leaving `base`'s.
-///
-/// Reports send the memory the game ran with, set or not, so a
-/// recommendation always has a `memsize`. Where `base` doesn't set it and
-/// the recommended size is the default for the recommended CPU, display
-/// adapter and `builtin_windows`, it stays unset: the machine gets the
-/// same size, and saving the settings writes no `memsize` line that would
-/// stop it following a later change of any of them. Any other recommended
-/// size is set, below the default too, as the game is known to run with
-/// it: a report from before the built-in Windows had 64 MB keeps its 16.
-/// The CPU, which reports always send too, stays unset the same way where
-/// `base` doesn't set it and the recommended model is the default for the
-/// recommended display adapter (`default_cpu`), and so does the desktop's
-/// size where it is the recommended version's (`DesktopSize::for_version`).
-///
-/// A recommended 640x480 beside Windows 95 is left out, and the desktop
-/// is `base`'s (`without_old_desktop`). A game that needs 640x480 under
-/// 95 sets it in its profile.
+/// doesn't take (`fps_cap=500`), leaving `base`'s. A setting that the
+/// recommendation doesn't name stays `base`'s; `machine_of` has the
+/// exceptions.
 pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Settings {
     let clean = |t: &str| !t.is_empty() && !t.contains(['\n', '\r', '[', ']', '=']);
-    let taken = settings
-        .iter()
-        .copied()
-        .filter(|s| known(&s.section, &s.key) && clean(&s.value))
-        .collect();
     let mut sections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for s in without_old_desktop(taken, base.win32_version) {
-        sections
-            .entry(s.section.as_str())
-            .or_default()
-            .push(format!("{}={}", s.key, s.value.trim()));
+    for s in settings {
+        if known(&s.section, &s.key) && clean(&s.value) {
+            let lines = sections.entry(s.section.as_str()).or_default();
+            lines.push(format!("{}={}", s.key, s.value.trim()));
+        }
     }
     let mut text = config::update_text("", &Settings::default(), base, &[], home);
     for (section, lines) in sections {
         text.push_str(&format!("\n[{}]\n{}\n", section, lines.join("\n")));
     }
-    let mut layered = Settings::from_config(&config::parse(&text, Path::new("/"), home));
-    if base.cpu.is_none() && layered.cpu == Some(config::default_cpu(layered.machine)) {
-        layered.cpu = None;
-    }
-    if base.memsize.is_none()
-        && layered.memsize
-            == Some(config::default_memsize(layered.cpu_model(), layered.machine, layered.win32))
-    {
-        layered.memsize = None;
-    }
-    let version_size = config::DesktopSize::for_version(layered.win32_version);
-    if base.win32_desktop.is_none() && layered.win32_desktop == Some(version_size) {
-        layered.win32_desktop = None;
-    }
-    layered
+    Settings::from_config(&config::parse(&text, Path::new("/"), home))
 }
 
-/// `settings`, a recommendation's, without their desktop's size where it
-/// is 640x480 beside Windows 95: until 800x600 became Windows 95's
-/// default, after 1.10.2, every report sent the 640x480 it had, so
-/// nearly all of these are that old default, not a size the game needed.
-/// The size and the version are each the last of their lines that the
-/// configuration's parser takes, as in a file; `version` is the one the
-/// game runs under where no line names one. Whatever takes an almanac's
-/// settings goes through this: `layer`, and make-config, which writes
-/// them into a profile, where a 640x480 would pin the old size.
-pub fn without_old_desktop(
-    settings: Vec<&Setting>,
-    version: config::WindowsVersion,
-) -> Vec<&Setting> {
-    fn is(s: &Setting, key: &str) -> bool {
-        s.section.trim().eq_ignore_ascii_case("emulator")
-            && config::renamed(&s.section, s.key.trim()).eq_ignore_ascii_case(key)
+/// The machine that a game with the almanac's settings runs on: where a
+/// recommendation leaves one of these out, the game ran on the default,
+/// and the one in the player's configuration (`machine=tandy`) can keep it
+/// from running. So the game starts with the default, and the start saves
+/// nothing of that.
+const MACHINE: [SettingKey; 3] =
+    [("emulator", "machine"), ("emulator", "cpu"), ("emulator", "memsize")];
+
+/// `settings` with those of `MACHINE` at their default that `named`, the
+/// settings of a recommendation and of the game's profile, leaves out.
+pub fn machine_of(settings: &Settings, named: &[SettingKey], home: Option<&Path>) -> Settings {
+    settings.at_default(&machine_unnamed(named), home)
+}
+
+/// Those of `MACHINE` that `named` leaves out.
+pub fn machine_unnamed(named: &[SettingKey]) -> Vec<SettingKey> {
+    MACHINE.into_iter().filter(|key| !named.contains(key)).collect()
+}
+
+/// Those of `MACHINE` that `settings` has chosen and `named` leaves out, as
+/// a file says them.
+pub fn machine_kept(settings: &Settings, named: &[SettingKey]) -> Vec<String> {
+    let chosen = config::chosen_values(settings, None).into_iter();
+    chosen
+        .filter(|&(section, key, _)| MACHINE.contains(&(section, key)))
+        .filter(|&(section, key, _)| !named.contains(&(section, key)))
+        .map(|(_, key, value)| format!("{key}={value}"))
+        .collect()
+}
+
+/// `machine_of` for a profile that is made from a recommendation: a line
+/// with `default` for each of `MACHINE` that `settings` leaves out.
+pub fn default_machine(settings: &mut Vec<crate::make_config::Setting>) {
+    for (section, key) in MACHINE {
+        let is = |s: &crate::make_config::Setting| {
+            s.section.eq_ignore_ascii_case(section) && s.key.eq_ignore_ascii_case(key)
+        };
+        if !settings.iter().any(is) {
+            settings.push(crate::make_config::Setting::new(section, key, config::DEFAULT));
+        }
     }
-    let version = settings
-        .iter()
-        .rev()
-        .filter(|s| is(s, "windows_version"))
-        .find_map(|s| config::WindowsVersion::parse(&s.value))
-        .unwrap_or(version);
-    // `auto` is a size the parser takes too: the version's.
-    let desktop = settings
-        .iter()
-        .rev()
-        .filter(|s| is(s, "windows_resolution"))
-        .find_map(|s| match config::DesktopSize::parse(&s.value) {
-            Some(size) => Some(Some(size)),
-            None if s.value.trim().eq_ignore_ascii_case("auto") => Some(None),
-            None => None,
-        });
-    let old = desktop == Some(Some(config::DesktopSize::Vga));
-    if old && version == config::WindowsVersion::Win95 {
-        settings
-            .into_iter()
-            .filter(|s| !is(s, "windows_resolution"))
-            .collect()
-    } else {
-        settings
-    }
+}
+
+/// Whether `setting` is a line that `default_machine` writes: nothing named
+/// the machine then, and whatever does later goes over it.
+pub fn is_default_machine(setting: &crate::make_config::Setting) -> bool {
+    setting.value.eq_ignore_ascii_case(config::DEFAULT)
+        && MACHINE.iter().any(|(section, key)| {
+            setting.section.eq_ignore_ascii_case(section) && setting.key.eq_ignore_ascii_case(key)
+        })
+}
+
+/// What `machine_of` puts under the lines of a game's profile that has
+/// the almanac's settings: lines for a configuration, over the player's.
+pub fn machine_lines() -> String {
+    let lines = MACHINE.map(|(section, key)| format!("[{section}]\n{key}={}\n", config::DEFAULT));
+    lines.concat()
 }
 
 /// How long a program waits for the almanac at most, in PIT ticks. The
@@ -840,11 +1067,11 @@ pub fn without_old_desktop(
 /// the machine can run ahead of while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
-/// The prompt's side of `almanac`.
+/// The prompt's side of `almanac_auto_lookup`.
 #[derive(Clone, Debug, Default)]
 pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
-    /// sets it, with `almanac` on and no game profile playing.
+    /// sets it, with `almanac_auto_lookup` on and no game profile playing.
     pub auto: bool,
     /// The game that starts from its profile is being looked up: Esc skips
     /// it, as it does for a program that the prompt waits with.
@@ -864,7 +1091,7 @@ pub struct Shell {
 }
 
 /// Before the command line `line` starts the program `command` from the
-/// top-level prompt: with `almanac`, the prompt waits while the
+/// top-level prompt: with `almanac_auto_lookup`, the prompt waits while the
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {
@@ -962,9 +1189,9 @@ pub fn candidates(
     name: &str,
     with_names: bool,
 ) -> Result<Vec<Candidate>, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::candidates(files, name, with_names);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (files, name, with_names);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -973,9 +1200,9 @@ pub fn candidates(
 
 /// `client::matches`, where this rust-dos asks the almanac.
 pub fn matches(files: &[FileInfo], name: &str, with_names: bool) -> Result<Vec<Candidate>, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::matches(files, name, with_names);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (files, name, with_names);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -996,9 +1223,9 @@ pub struct GameInfo {
 
 /// `client::search`, where this rust-dos asks the almanac.
 pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::search(query);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = query;
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1007,9 +1234,9 @@ pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
 
 /// `client::game`, where this rust-dos asks the almanac.
 pub fn game(slug: &str) -> Result<GameInfo, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::game(slug);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = slug;
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1018,9 +1245,9 @@ pub fn game(slug: &str) -> Result<GameInfo, String> {
 
 /// `client::recommendation`, where this rust-dos asks the almanac.
 pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::recommendation(slug, version);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (slug, version);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1079,9 +1306,9 @@ pub fn report(
     about: &About,
     fixes: &[String],
 ) -> Result<Reported, String> {
-    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
     return client::report(subject, files, platform, rating, settings, about, fixes);
-    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "almanac", not(target_arch = "wasm32"))))]
     {
         let _ = (subject, files, platform, rating, settings, about, fixes);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
@@ -1089,7 +1316,7 @@ pub fn report(
 }
 
 /// Asking the almanac, over HTTPS.
-#[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "almanac", not(target_arch = "wasm32")))]
 pub mod client {
     use super::*;
     use serde::de::DeserializeOwned;
@@ -1234,6 +1461,7 @@ pub mod client {
     pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation, String> {
         let version = version.map_or(String::new(), |v| format!("?version={}", v));
         get(&format!("/games/{}/config{}", escape(slug), version))
+            .map(Recommendation::with_range)
     }
 
     /// The games the almanac has for the program's `files`, the ones they
@@ -1423,11 +1651,12 @@ pub mod client {
                 }
             }
         };
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "game": slug,
             "version_id": version,
             "rating": rating,
             "settings": settings,
+            "chosen_only": true,
             "rust_dos_version": env!("CARGO_PKG_VERSION"),
             "notes": about.notes,
             "key": about.key,
@@ -1435,6 +1664,19 @@ pub mod client {
             "publisher": about.publisher,
             "game_fixes": &fixes[..fixes.len().min(MAX_REPORT_FIXES)],
         });
+        if !about.gamepad.is_empty() {
+            body["gamepad"] = about.gamepad.as_slice().into();
+        }
+        if let Some(range) = about.speed_range {
+            body["speed_range"] = serde_json::json!({
+                "minimum": range.minimum(),
+                "ideal": range.ideal(),
+            });
+        }
+        if !about.touch.is_empty() {
+            let touch: std::collections::BTreeMap<_, _> = about.touch.lines().into_iter().collect();
+            body["touch"] = serde_json::json!(touch);
+        }
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {
             existing,
@@ -1519,6 +1761,9 @@ mod tests {
             publisher: Some("Apogee".into()),
             notes: None,
             key: None,
+            gamepad: Vec::new(),
+            speed_range: None,
+            touch: Default::default(),
         };
         let text = about.into_profile(old);
         let kept = About::of_profile(&text);
@@ -1540,6 +1785,21 @@ mod tests {
         assert_eq!(About::of_profile(&again).key, Some(key));
         assert_eq!(About::of_profile(&again).notes.as_deref(), Some("Needs EMS"));
         assert!(again.ends_with("\n[autoexec]\nKEEN4E\n"), "{}", again);
+    }
+
+    /// Reading a profile for a report, or for whether it has a mapping of
+    /// its own, looks at no drive of it on another computer.
+    #[cfg(windows)]
+    #[test]
+    fn a_profile_s_own_mapping_is_read_off_shares() {
+        let share = r"\\rust-dos.invalid\share";
+        let text = format!("[game]\nyear=1991\n[gamepad]\nx=space\n[drives]\nD={share}\\a.iso\n");
+        let before = crate::hostfs::SHARE_CALLS.get();
+        let pad = OwnPad::of_profile(&text, Path::new("/games")).unwrap();
+        assert_eq!(pad.lines, Ok(vec!["x=space".to_string()]));
+        assert_eq!(About::of_profile(&text).year, Some(1991));
+        assert!(!has_own_speed(&text));
+        assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
     }
 
     #[test]
@@ -1653,254 +1913,86 @@ mod tests {
         assert_eq!(f.md5.as_deref(), Some("5d41402abc4b2a76b9719d911017c592"));
     }
 
-    #[test]
-    fn reports_send_only_the_machines_settings() {
-        let default = Settings::default();
-        let settings = report_settings(&default, default.memory_mb(), None);
-        let count: usize = settings.values().map(BTreeMap::len).sum();
-        assert_eq!(count, KEYS.len(), "every key has a value: {:?}", settings);
-        assert_eq!(settings["emulator"]["memsize"], "16", "the default, though memsize isn't set");
-        assert_eq!(settings["emulator"]["fps_cap"], "auto");
-        assert!(!settings["emulator"].contains_key("voodoo_fps_cap"));
-        assert!(!settings["emulator"].contains_key("scale"));
-        let off = Settings {
-            fps_cap: Cap::Off,
-            ..Settings::default()
-        };
-        assert_eq!(report_settings(&off, 16, None)["emulator"]["fps_cap"], "off");
-        let thirty = Settings {
-            fps_cap: Cap::Fps(30),
-            ..Settings::default()
-        };
-        assert_eq!(report_settings(&thirty, 16, None)["emulator"]["fps_cap"], "30");
-        assert!(!settings.contains_key("drives"));
-        // The size the machine runs with, whatever the settings give now:
-        // a Pentium II chosen after a start with the 486's 16 MB.
-        let pentium_ii =
-            Settings { cpu: Some(crate::cpu::CpuModel::PentiumII), ..Settings::default() };
-        assert_eq!(pentium_ii.memory_mb(), 64);
-        assert_eq!(report_settings(&pentium_ii, 16, None)["emulator"]["memsize"], "16");
-        assert_eq!(report_settings(&pentium_ii, 64, None)["emulator"]["memsize"], "64");
-        // The desktop's size the built-in Windows has, also where
-        // windows_resolution isn't set: 800x600 under 95 and 98 SE.
-        assert_eq!(settings["emulator"]["windows_resolution"], "800x600");
-        let win98se = Settings {
-            win32_version: crate::config::WindowsVersion::Win98Se,
-            ..Settings::default()
-        };
-        let reported = report_settings(&win98se, 16, None);
-        assert_eq!(reported["emulator"]["windows_resolution"], "800x600");
-        let vga = Settings {
-            win32_desktop: Some(crate::config::DesktopSize::Vga),
-            ..Settings::default()
-        };
-        let reported = report_settings(&vga, 16, None);
-        assert_eq!(reported["emulator"]["windows_resolution"], "640x480");
+    fn setting(key: &str, value: &str) -> Setting {
+        Setting { section: "emulator".into(), key: key.into(), value: value.into() }
     }
 
-    /// A recommended desktop size that is the recommended version's leaves
-    /// windows_resolution unset, so the desktop goes on following the
-    /// version. Another size is set, and over a configuration that sets
-    /// one, the recommendation's is set.
     #[test]
-    fn a_recommended_version_desktop_stays_unset() {
-        use crate::config::DesktopSize;
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
+    fn a_report_sends_what_was_chosen() {
+        let reported = |text: &str| {
+            let settings = Settings::from_config(&config::parse(text, Path::new(""), None));
+            let mut sent = Vec::new();
+            for (section, keys) in report_settings(&settings, None) {
+                sent.extend(keys.iter().map(|(key, value)| format!("{section}.{key}={value}")));
+            }
+            sent
         };
-        let win98se = setting("windows_version", "98se");
-        let svga = setting("windows_resolution", "800x600");
-        let vga = setting("windows_resolution", "640x480");
-        let unset = Settings::default();
-        let layered = layer(&unset, &[&win98se, &svga], None);
-        assert_eq!(layered.win32_desktop, None);
-        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
-        // An older report's 640x480 beside 98 SE: what the game ran with.
-        let layered = layer(&unset, &[&win98se, &vga], None);
-        assert_eq!(layered.win32_desktop, Some(DesktopSize::Vga));
-        // Windows 95's 800x600 is its own size and stays unset. A 640x480
-        // beside it is the default it had until after 1.10.2 and is left out:
-        // the desktop is the configuration's, unset or set.
-        let layered = layer(&unset, &[&svga], None);
-        assert_eq!(layered.win32_desktop, None);
-        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
-        let layered = layer(&unset, &[&vga], None);
-        assert_eq!(layered.win32_desktop, None);
-        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
-        let win95 = setting("windows_version", "95");
-        let layered = layer(&unset, &[&win95, &vga], None);
-        assert_eq!(layered.win32_desktop, None);
-        let xga = Settings { win32_desktop: Some(DesktopSize::Xga), ..Settings::default() };
-        assert_eq!(layer(&xga, &[&vga], None).win32_desktop, Some(DesktopSize::Xga));
-        // The configuration's own 640x480 stays when the recommendation
-        // says nothing of the desktop.
-        let own_vga = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
-        assert_eq!(layer(&own_vga, &[&win95], None).win32_desktop, Some(DesktopSize::Vga));
-        // A recommendation of 98 SE over a configuration of 95 keeps
-        // its 640x480 (above), and one of 95 over a configuration of
-        // 98 SE leaves it out.
-        let base98 = Settings {
-            win32_version: crate::config::WindowsVersion::Win98Se,
-            ..Settings::default()
-        };
-        let layered = layer(&base98, &[&win95, &vga], None);
-        assert_eq!(layered.win32_desktop, None);
-        // Spelled in capitals, as the configuration's parser takes it too.
-        let shouted = Setting {
-            section: "Emulator".into(),
-            key: "WIN32_DESKTOP".into(),
-            value: "640x480".into(),
-        };
-        assert_eq!(layer(&unset, &[&shouted], None).win32_desktop, None);
-        // The last line is the one that counts, as in a file.
-        let xga_line = setting("windows_resolution", "1024x768");
-        let layered = layer(&unset, &[&vga, &xga_line], None);
-        assert_eq!(layered.win32_desktop, Some(DesktopSize::Xga));
-        let base = Settings {
-            win32_desktop: Some(DesktopSize::Vga),
-            ..Settings::default()
-        };
-        let layered = layer(&base, &[&win98se, &svga], None);
-        assert_eq!(layered.win32_desktop, Some(DesktopSize::Svga));
-    }
-
-    /// make-config writes an almanac's settings into a profile without
-    /// `layer`: Windows 95's old 640x480 is left out there too, by the
-    /// recommended version, else the one given, and by the last line the
-    /// configuration's parser takes of each.
-    #[test]
-    fn the_old_windows_95_desktop_is_left_out_of_a_recommendation() {
-        use crate::config::WindowsVersion::{Win95, Win98Se};
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
-        };
-        let lines = |settings: Vec<&Setting>| -> Vec<String> {
-            settings
-                .iter()
-                .map(|s| format!("{}={}", s.key, s.value))
-                .collect()
-        };
-        let (win95, win98se) = (
-            setting("windows_version", "95"),
-            setting("windows_version", "98se"),
-        );
-        let vga = setting("windows_resolution", "640x480");
-        let cpu = setting("cpu", "pentium");
-        let kept = without_old_desktop(vec![&win95, &vga, &cpu], Win98Se);
-        assert_eq!(lines(kept), ["windows_version=95", "cpu=pentium"]);
-        assert_eq!(without_old_desktop(vec![&win98se, &vga], Win95).len(), 2);
-        // No version line: the one given.
-        assert!(without_old_desktop(vec![&vga], Win95).is_empty());
-        assert_eq!(without_old_desktop(vec![&vga], Win98Se).len(), 1);
-        // A value the parser doesn't take leaves the line before it.
-        let huge = setting("windows_resolution", "huge");
-        assert!(without_old_desktop(vec![&vga, &huge], Win95).is_empty());
-        let nt = setting("windows_version", "nt");
+        assert!(reported("").is_empty());
+        // The default is a value like any other once somebody chose it.
+        assert_eq!(reported("[emulator]\ncycles=auto\nfpu=default\n"), ["emulator.cycles=auto"]);
         assert_eq!(
-            without_old_desktop(vec![&win98se, &nt, &vga], Win95).len(),
-            3
+            reported("[emulator]\nvoodoo_fps_cap=30\ncpu=pentium_ii\nscale=3\n[drives]\nA=x\n"),
+            ["emulator.cpu=pentium_ii", "emulator.fps_cap=30"]
         );
-        // auto after it is the version's size, not 640x480.
-        let auto = setting("windows_resolution", "auto");
-        assert_eq!(without_old_desktop(vec![&vga, &auto], Win95).len(), 2);
+        // What the machine works out of the others isn't sent.
+        assert_eq!(
+            reported("[emulator]\nmachine=svga_toadforce\nwindows_version=98se\n"),
+            ["emulator.machine=svga_toadforce", "emulator.windows_version=98se"]
+        );
     }
 
-    /// A recommendation that sets the CPU or the display adapter and no
-    /// memsize gets the memory that is their default, unless the
-    /// configuration sets memsize.
+    /// Each setting goes to the almanac by the value it comes back with.
     #[test]
-    fn a_recommended_cpu_brings_its_default_memory() {
-        use crate::cpu::CpuModel;
-        use crate::video::adapter::Adapter;
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
-        };
+    fn a_reported_setting_comes_back_as_it_was() {
+        for (section, key, value) in config::setting_entries(&Settings::default(), None) {
+            let Some(value) = value.filter(|_| known(section, key)) else { continue };
+            let sent = Setting { section: section.into(), key: key.into(), value: value.clone() };
+            let back = layer(&Settings::default(), &[&sent], None);
+            assert_eq!(report_settings(&back, None)[section][key], value, "{key}");
+        }
+    }
+
+    #[test]
+    fn what_a_recommendation_doesnt_name_stays() {
+        use crate::config::DesktopSize;
+        let base = Settings { win32_desktop: Some(DesktopSize::Xga), ..Settings::default() };
         let cpu = setting("cpu", "pentium_ii");
-        let layered = layer(&Settings::default(), &[&cpu], None);
-        assert_eq!(layered.cpu, Some(CpuModel::PentiumII));
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
-        let card = setting("machine", "svga_toadforce");
-        assert_eq!(layer(&Settings::default(), &[&card], None).memory_mb(), 128);
-
-        // A report of a ToadForce machine whose CPU follows the card sends
-        // the Pentium III, which stays unset when it comes back.
-        let toadforce = Settings { machine: Adapter::ToadForce, ..Settings::default() };
-        let reported = report_settings(&toadforce, toadforce.memory_mb(), None);
-        assert_eq!(reported["emulator"]["cpu"], "pentium_iii");
-        let sent: Vec<Setting> = reported
-            .iter()
-            .flat_map(|(section, keys)| {
-                keys.iter().map(|(key, value)| Setting {
-                    section: section.clone(),
-                    key: key.clone(),
-                    value: value.clone(),
-                })
-            })
-            .collect();
-        let sent: Vec<&Setting> = sent.iter().collect();
-        let layered = layer(&Settings::default(), &sent, None);
-        assert_eq!((layered.machine, layered.cpu), (Adapter::ToadForce, None));
-        assert_eq!(layered.cpu_model(), CpuModel::PentiumIII);
-        // A configuration that sets the CPU keeps it set, and a Pentium II
-        // recommended for the card is set.
-        let base = Settings { cpu: Some(CpuModel::PentiumIII), ..Settings::default() };
-        assert_eq!(layer(&base, &sent, None).cpu, Some(CpuModel::PentiumIII));
-        let layered = layer(&Settings::default(), &[&card, &cpu], None);
-        assert_eq!(layered.cpu, Some(CpuModel::PentiumII));
-
-        // The configuration's memsize stays, and so does the
-        // recommendation's own.
+        let with = layer(&base, &[&cpu], None);
+        assert_eq!(with.win32_desktop, Some(DesktopSize::Xga));
+        // A processor brings its default memory, and one that the
+        // configuration sets stays.
+        assert_eq!((with.memsize, with.memory_mb()), (None, 64));
         let base = Settings { memsize: Some(16), ..Settings::default() };
         assert_eq!(layer(&base, &[&cpu], None).memory_mb(), 16);
-        let memsize = setting("memsize", "32");
-        let layered = layer(&Settings::default(), &[&cpu, &memsize], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(32), 32));
+        // A value that somebody chose is used, a default's too.
+        let named = [&setting("windows_version", "95"), &setting("windows_resolution", "640x480")];
+        let with = layer(&Settings::default(), &named, None);
+        assert_eq!(with.win32_desktop, Some(DesktopSize::Vga));
+        let with = layer(&Settings::default(), &[&setting("cpu", "486")], None);
+        assert_eq!(with.cpu, Some(crate::cpu::CpuModel::I486));
     }
 
-    /// A recommended memsize that is the default of the recommended CPU
-    /// and display adapter leaves memsize unset; any other is set, below
-    /// the default too; and over a memsize the user set, the
-    /// recommendation's is set as before.
+    /// The machine a recommendation doesn't name is the default one, over
+    /// the player's configuration, and never over the game's profile.
     #[test]
-    fn a_recommended_default_memory_stays_unset() {
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
+    fn a_game_with_the_almanacs_settings_gets_the_default_machine() {
+        use crate::video::adapter::Adapter;
+        let own = Settings {
+            machine: Adapter::Tandy,
+            memsize: Some(8),
+            scale: 3,
+            ..Settings::default()
         };
-        let cpu = setting("cpu", "pentium_ii");
-        let unset = Settings::default();
-        let layered = layer(&unset, &[&cpu, &setting("memsize", "64")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
-        let card = setting("machine", "svga_toadforce");
-        let layered = layer(&unset, &[&card, &setting("memsize", "128")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 128));
-        // The old reports' 16 MB beside a Pentium II: what the game ran with.
-        let layered = layer(&unset, &[&cpu, &setting("memsize", "16")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
-        let layered = layer(&unset, &[&cpu, &setting("memsize", "128")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(128), 128));
-        // With the built-in Windows on, 64 MB is a Pentium's default too,
-        // and the 16 MB of a report from before that is set.
-        let (pentium, windows) = (setting("cpu", "pentium"), setting("builtin_windows", "true"));
-        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "64")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
-        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "16")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
-
-        // The user's own memsize is replaced by the recommendation's, which
-        // is then set even where it is the default.
-        let own = Settings { memsize: Some(32), ..Settings::default() };
-        let layered = layer(&own, &[&cpu, &setting("memsize", "64")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(64), 64));
-        let layered = layer(&own, &[&cpu], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(32), 32));
+        let slow = setting("cycles", "3000");
+        let with = layer(&own, &[&slow], None);
+        assert_eq!(with.machine, Adapter::Tandy);
+        let with = machine_of(&with, &keys_of(&[&slow]), None);
+        assert_eq!((with.machine, with.memsize, with.scale), (Adapter::default(), None, 3));
+        assert_eq!(machine_kept(&own, &[]), ["machine=tandy", "memsize=8"]);
+        assert_eq!(machine_kept(&own, &[("emulator", "machine")]), ["memsize=8"]);
+        // One that it names, or the profile does, stays.
+        let named = [("emulator", "machine"), ("emulator", "memsize")];
+        assert_eq!(machine_of(&own, &named, None), own);
     }
 
     /// F2 while a program plays with the almanac's settings writes what the
@@ -2015,6 +2107,9 @@ mod tests {
             settings: vec![setting("voodoo_fps_cap", "60")],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
+            speed_range: None,
+            touch: Default::default(),
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -2030,9 +2125,6 @@ mod tests {
             key: "renderer".into(),
             value: value.into(),
         };
-        let default = Settings::default();
-        let reported = report_settings(&default, default.memory_mb(), None);
-        assert_eq!(reported["emulator"]["renderer"], "auto");
         let base = Settings {
             renderer: Renderer::Software,
             ..Settings::default()
@@ -2040,7 +2132,7 @@ mod tests {
         for r in Renderer::ALL {
             let layered = layer(&base, &[&setting(r.name())], None);
             assert_eq!(layered.renderer, r, "{}", r.name());
-            let reported = report_settings(&layered, layered.memory_mb(), None);
+            let reported = report_settings(&layered, None);
             assert_eq!(reported["emulator"]["renderer"], r.name());
         }
         let opengl = setting("OpenGL");
@@ -2053,6 +2145,9 @@ mod tests {
             settings: vec![setting("opengl")],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
+            speed_range: None,
+            touch: Default::default(),
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -2067,15 +2162,13 @@ mod tests {
             value: value.into(),
         };
         let default = Settings::default();
-        let reported = report_settings(&default, default.memory_mb(), None);
-        assert_eq!(reported["emulator"]["cd_pregap"], "zeros");
         for p in [CdPregap::Zeros, CdPregap::Unreadable] {
             let other = if p == CdPregap::Zeros { CdPregap::Unreadable } else { CdPregap::Zeros };
             let mut base = Settings::default();
             base.disk.cd_pregap = other;
             let layered = layer(&base, &[&setting(p.name())], None);
             assert_eq!(layered.disk.cd_pregap, p);
-            let reported = report_settings(&layered, layered.memory_mb(), None);
+            let reported = report_settings(&layered, None);
             assert_eq!(reported["emulator"]["cd_pregap"], p.name());
         }
         let bad = setting("ones");
@@ -2087,7 +2180,7 @@ mod tests {
         };
         let drives = [line(None), line(Some(CdPregap::Unreadable))];
         let with = with_drives_pregap(&default, &drives);
-        let reported = report_settings(&with, with.memory_mb(), None);
+        let reported = report_settings(&with, None);
         assert_eq!(reported["emulator"]["cd_pregap"], "unreadable");
         let drives = [line(None), line(Some(CdPregap::Zeros))];
         assert_eq!(with_drives_pregap(&default, &drives).disk.cd_pregap, CdPregap::Zeros);
@@ -2111,13 +2204,13 @@ mod tests {
         // the configuration file's parser warns and keeps it.
         let thai = locale("th-TH");
         assert_eq!(layer(&base, &[&thai], None).win32_locale, Win32Locale::PlPl);
-        let reported = report_settings(&base, base.memory_mb(), None);
+        let reported = report_settings(&base, None);
         assert_eq!(reported["emulator"]["windows_locale"], "pl-PL");
         // Every locale goes through by its name and is reported by it.
         for l in Win32Locale::ALL {
             let layered = layer(&base, &[&locale(l.name())], None);
             assert_eq!(layered.win32_locale, l);
-            let reported = report_settings(&layered, layered.memory_mb(), None);
+            let reported = report_settings(&layered, None);
             assert_eq!(reported["emulator"]["windows_locale"], l.name());
         }
     }
@@ -2140,6 +2233,9 @@ mod tests {
                 }],
                 notes: Vec::new(),
                 launch: None,
+                gamepad: None,
+                speed_range: None,
+                touch: Default::default(),
             }),
         };
         let list = [
@@ -2156,6 +2252,150 @@ mod tests {
         assert_eq!(best(&list).map(|c| c.slug.as_str()), Some("blessed"));
         assert_eq!(best(&list[..2]).map(|c| c.slug.as_str()), Some("voted"));
         assert_eq!(best(&list[..1]), None);
+
+        // One that nobody reported settings of, with a player's mapping:
+        // after any with settings, and not for one that can't be used.
+        let mapped = |line: &str| {
+            let mut c = candidate("mapped", true, Source::None);
+            let r = c.recommendation.as_mut().unwrap();
+            r.settings.clear();
+            r.gamepad = Some(vec![line.to_string()]);
+            c
+        };
+        let good = [mapped("b=space Fire"), list[1].clone()];
+        assert_eq!(best(&good).map(|c| c.slug.as_str()), Some("voted"));
+        assert_eq!(best(&good[..1]).map(|c| c.slug.as_str()), Some("mapped"));
+        assert!(!good[0].has_settings());
+        assert_eq!(best(&[mapped("b=nosuchkey")]), None);
+        // Touch settings, which not every device can use, come last.
+        let mut touched = mapped("b=nosuchkey");
+        touched.slug = "touched".into();
+        let r = touched.recommendation.as_mut().unwrap();
+        r.touch.set("direct_touch", "on").unwrap();
+        let list = [touched, good[0].clone()];
+        assert_eq!(best(&list).map(|c| c.slug.as_str()), Some("mapped"));
+        assert_eq!(best(&list[..1]).map(|c| c.slug.as_str()), Some("touched"));
+    }
+
+    /// The answer's touch settings are read without what a newer almanac
+    /// adds, and nothing in that field costs the rest of the answer.
+    #[test]
+    fn an_answer_s_touch_settings_are_read_as_far_as_they_are_known() {
+        let read = |touch: &str| {
+            let answer = format!(r#"{{"source":{{"kind":"none"}},"settings":[]{touch}}}"#);
+            serde_json::from_str::<Recommendation>(&answer).unwrap().touch.lines()
+        };
+        let both = vec![("direct_touch", "on"), ("touch_hold", "right")];
+        let sent = r#","touch":{"direct_touch":"on","touch_hold":"right","scroll":{"fingers":2}}"#;
+        assert_eq!(read(sent), both);
+        let newer = r#","touch":{"direct_touch":"on","touch_hold":"middle"}"#;
+        assert_eq!(read(newer), both[..1]);
+        for none in ["", r#","touch":null"#, r#","touch":"on""#, r#","touch":{"direct_touch":1}"#] {
+            assert_eq!(read(none), [], "{none}");
+        }
+    }
+
+    /// A report has the `[touch]` settings of the profile, and not the ones
+    /// that the almanac gave it.
+    #[test]
+    fn only_the_player_s_own_touch_settings_are_reported() {
+        let dir = Path::new("/games");
+        let taken = "[game]\nname=X\n[almanac]\nentry=x\ntouch.direct_touch=on\n";
+        assert_eq!(touch_to_report(taken, dir), None);
+        let own = format!("{taken}[touch]\ndirect_touch=hidden\n");
+        let (touch, imported) = touch_to_report(&own, dir).unwrap();
+        assert_eq!((touch.lines(), imported), (vec![("direct_touch", "hidden")], false));
+    }
+
+    #[test]
+    fn a_speed_range_is_the_setting_cycles_unless_the_player_has_a_speed() {
+        let cycles = |answer: &str| {
+            let text = format!(r#"{{"source":{{"kind":"none"}},{answer}}}"#);
+            let r: Recommendation = serde_json::from_str(&text).unwrap();
+            let r = r.with_range();
+            let values: Vec<String> = r.usable().iter().map(|s| s.value.clone()).collect();
+            values.join(",")
+        };
+        let set = |value: &str| {
+            format!(r#""settings":[{{"section":"emulator","key":"cycles","value":"{value}"}}]"#)
+        };
+        let range = r#""speed_range":{"minimum":10000,"ideal":60000}"#;
+        assert_eq!(cycles(range), "auto 10000-60000");
+        assert_eq!(cycles(&format!("{},{range}", set("auto"))), "auto 10000-60000");
+        assert_eq!(cycles(&format!("{},{range}", set("8000"))), "8000");
+        assert_eq!(cycles(r#""speed_range":null"#), "");
+        for (minimum, ideal) in [(60_000, 10_000), (-1, 10_000), (100, 1i64 << 40)] {
+            let bad = format!(r#""speed_range":{{"minimum":{minimum},"ideal":{ideal}}}"#);
+            assert_eq!(cycles(&bad), "");
+        }
+        // One in a form that nobody knows yet leaves the settings.
+        for bad in [r#"{"minimum":100.5,"ideal":60000}"#, r#"{"ideal":60000}"#, "[1]"] {
+            let answer = format!(r#"{},"speed_range":{bad}"#, set("8000"));
+            assert_eq!(cycles(&answer), "8000", "{bad}");
+        }
+
+        let r = Recommendation {
+            source: Source::Consensus { reports: 1 },
+            rating: Ratings::default(),
+            settings: Vec::new(),
+            notes: Vec::new(),
+            launch: None,
+            gamepad: None,
+            speed_range: Some(StoredRange { minimum: 10_000, ideal: 60_000 }),
+            touch: Default::default(),
+        }
+        .with_range();
+        let note = "[almanac]\nentry=doom\nemulator.cycles=auto 9000-50000\n";
+        for (profile, taken) in [
+            ("[game]\nname=Doom\n".to_string(), 1),
+            ("[emulator]\ncycles=8000\n".to_string(), 0),
+            ("[emulator]\ncycles=auto 9000-50000\n".to_string(), 0),
+            // The almanac's from an earlier yes, and the player's change to it.
+            (format!("[emulator]\ncycles=auto 9000-50000\n{note}"), 1),
+            (format!("[emulator]\ncycles=8000\n{note}"), 0),
+            // Rust-DOS's own line in a profile it made, and the player's
+            // way back from the almanac's.
+            ("[emulator]\ncycles=auto\n".to_string(), 1),
+            (format!("[emulator]\ncycles=auto\n{note}"), 0),
+        ] {
+            assert_eq!(r.usable_over(&profile).len(), taken, "{profile}");
+        }
+    }
+
+    /// A profile that is made with the almanac's settings says that the
+    /// range is the almanac's: it isn't the player's to report, and the
+    /// next one can take its place.
+    #[test]
+    fn a_made_profile_says_that_its_speed_range_is_the_almanacs() {
+        use crate::make_config::{Game, Setting, layer, text};
+        let range = SpeedRange::parse("10000-60000").unwrap();
+        let cycles = Setting::new("emulator", "cycles", "auto 10000-60000");
+        assert!(names_speed(std::slice::from_ref(&cycles)));
+        assert!(!names_speed(&[range_note(range)]));
+        let made = |settings: Vec<Setting>| {
+            let game = Game {
+                settings,
+                ..Game::default()
+            };
+            text(&game, &[], &[])
+        };
+        let own = made(vec![cycles.clone()]);
+        assert!(has_own_speed(&own) && taken_range(&own).is_none());
+        let noted = made(layer(vec![cycles], &[range_note(range)]));
+        assert!(!has_own_speed(&noted), "{noted}");
+        assert_eq!(taken_range(&noted), Some(range));
+    }
+
+    /// A report says `auto` for a range, which every almanac takes.
+    #[test]
+    fn a_report_has_a_speed_range_as_auto() {
+        let of = |cycles: &str| {
+            let text = format!("[emulator]\ncycles={cycles}\n");
+            let settings = Settings::from_config(&config::parse(&text, Path::new("/"), None));
+            report_settings(&settings, None)["emulator"]["cycles"].clone()
+        };
+        assert_eq!(of("auto 10000-60000"), "auto");
+        assert_eq!(of("auto 10000"), "auto 10000");
     }
 
     #[test]
@@ -2178,5 +2418,9 @@ mod tests {
         let none: Recommendation =
             serde_json::from_str(r#"{"source":{"kind":"none"},"settings":[]}"#).unwrap();
         assert_eq!(none.source, Source::None);
+        assert!(!none.reported());
+        assert_eq!(none.describe(), UNREPORTED);
+        let defaults = Recommendation { source: Source::Consensus { reports: 2 }, ..none };
+        assert!(defaults.reported(), "it needs no settings");
     }
 }

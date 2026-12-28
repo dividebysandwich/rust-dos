@@ -4,8 +4,9 @@
 //! as Windows 95's standard driver has them configured: a four-axis
 //! joystick takes stick B's axes as its Z and R and the port's four
 //! buttons, two two-axis ones take the port in halves, and the mouse is
-//! a two-axis one. An axis reads 0 to 65535 over the travel the port's
-//! one-shots time.
+//! a two-axis one. Without any, the calls answer as on a Windows 98 SE PC
+//! that has no joystick (`none`, fixtures/probe-joystick-none). An axis
+//! reads 0 to 65535 over the travel the port's one-shots time.
 //!
 //! joySetCapture has the joystick's messages (MM_JOY1MOVE and the
 //! others) posted to a window every so many milliseconds while it holds
@@ -49,6 +50,13 @@ const PERIOD_MAX: u32 = 1000;
 /// The joysticks there are.
 const JOYSTICKS: u32 = 2;
 
+/// The ids that Windows 98 SE's calls take where there is no joystick.
+pub(crate) const IDS: u32 = 16;
+
+/// What joyGetPosEx leaves in dwReserved1 there, whatever its meaning is.
+const JOYINFOEX_RESERVED1: u32 = 44;
+const NO_JOYSTICK: u32 = 0xA5;
+
 /// A joystick's place: axes (X, Y, Z, R) and buttons.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Position {
@@ -88,9 +96,25 @@ fn axis(count: u32) -> u32 {
     c * 65535 / TRIP_RANGE
 }
 
+/// Whether the game port has no joystick at all, which on Windows is a PC
+/// where none is set up: a program that asks for joystick 1's caps, as
+/// adidas Power Soccer does, then takes the keyboard. A controller
+/// unplugged while Windows runs is a joystick that is set up and not
+/// connected, JOYERR_UNPLUGGED (`GamePort::set_up`).
+pub(crate) fn none(cpu: &Cpu) -> bool {
+    cpu.bus.joystick.present() && !cpu.bus.joystick.set_up()
+}
+
+/// The joystick that a program's `id` means: where there is no joystick
+/// Windows looks at its low 16 bits alone (fixtures/probe-joystick-none).
+/// With one it wasn't measured (#5401).
+fn id_of(cpu: &Cpu, id: u32) -> u32 {
+    if none(cpu) { id & 0xFFFF } else { id }
+}
+
 /// Where the joystick `id` is, or the error.
 fn position(cpu: &mut Cpu, id: u32) -> Result<Position, u32> {
-    if id >= JOYSTICKS {
+    if id >= JOYSTICKS || none(cpu) {
         return Err(JOYERR_PARMS);
     }
     let (counts, buttons) = cpu
@@ -109,7 +133,9 @@ fn position(cpu: &mut Cpu, id: u32) -> Result<Position, u32> {
 /// joyGetNumDevs: the joysticks the driver takes, none without a game
 /// port.
 pub fn joy_get_num_devs(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(if cpu.bus.joystick.present() {
+    Some(if none(cpu) {
+        IDS
+    } else if cpu.bus.joystick.present() {
         JOYSTICKS
     } else {
         0
@@ -138,13 +164,27 @@ pub fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.joystick.present() {
         return Some(MMSYSERR_NODRIVER);
     }
-    if id >= JOYSTICKS {
+    // The id -1 is the driver itself, "whether a device is present or not"
+    // (Microsoft Learn, joyGetDevCaps function, uJoyID). Without a joystick
+    // its low 16 bits do too (fixtures/probe-joystick-none).
+    let minus_one = id == u32::MAX;
+    let id = id_of(cpu, id);
+    let driver = minus_one || none(cpu) && id == 0xFFFF;
+    if none(cpu) {
+        match (at, size) {
+            (_, 0) => return Some(JOYERR_NOERROR),
+            (0, _) => return Some(MMSYSERR_INVALPARAM),
+            _ if driver => {}
+            _ if id >= IDS => return Some(MMSYSERR_NODRIVER),
+            _ => return Some(JOYERR_PARMS),
+        }
+    } else if id >= JOYSTICKS && !driver {
         return Some(JOYERR_PARMS);
     }
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
-    let (axes, buttons, flags) = shape(cpu, id);
+    let (axes, buttons, flags) = shape(cpu, if driver { 0 } else { id });
     let mut caps = Vec::with_capacity(JOYCAPS_SIZE as usize);
     let put = |c: &mut Vec<u8>, v: u32| c.extend_from_slice(&v.to_le_bytes());
     caps.extend_from_slice(&MM_MICROSOFT.to_le_bytes());
@@ -167,8 +207,12 @@ pub fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(&mut caps, 4);
     put(&mut caps, axes);
     put(&mut caps, 4);
-    caps.extend_from_slice(&name_field("DINPUT.DLL", 32));
-    caps.extend_from_slice(&name_field("VJOYD.VXD", 260));
+    let (key, vxd) = match driver {
+        true => ("<FixedKey>", ""),
+        false => ("DINPUT.DLL", "VJOYD.VXD"),
+    };
+    caps.extend_from_slice(&name_field(key, 32));
+    caps.extend_from_slice(&name_field(vxd, 260));
     write_struct(cpu, at, size, &caps)
 }
 
@@ -207,13 +251,19 @@ pub fn joy_get_pos_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(at, JOYINFOEX_SIZE as usize, true) {
         return None;
     }
-    if cpu.bus.guest_read_32(at) != JOYINFOEX_SIZE {
-        return Some(JOYERR_PARMS);
+    let size = cpu.bus.guest_read_32(at);
+    if size < JOYINFOEX_SIZE || size > JOYINFOEX_SIZE && !none(cpu) {
+        return Some(bad_argument(cpu));
     }
     let flags = cpu.bus.guest_read_32(at + 4);
     let p = match position(cpu, id) {
         Ok(p) => p,
-        Err(e) => return Some(e),
+        Err(e) => {
+            if none(cpu) {
+                cpu.bus.guest_write_32(at + JOYINFOEX_RESERVED1, NO_JOYSTICK);
+            }
+            return Some(e);
+        }
     };
     let returns = [JOY_RETURNX, JOY_RETURNY, JOY_RETURNZ, JOY_RETURNR];
     for (k, &bit) in returns.iter().enumerate() {
@@ -230,19 +280,48 @@ pub fn joy_get_pos_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(JOYERR_NOERROR)
 }
 
-/// joyGetThreshold(id, threshold).
+/// The error for a structure of another size or a window that isn't there.
+/// With a joystick set up it wasn't measured (#5401).
+fn bad_argument(cpu: &Cpu) -> u32 {
+    if none(cpu) { MMSYSERR_INVALPARAM } else { JOYERR_PARMS }
+}
+
+/// The joystick of the threshold and capture calls for the id `id`
+/// (`id_of`), or the error if it is none of theirs: without a joystick they
+/// take all of `IDS`.
+fn takes_id(cpu: &Cpu, id: u32) -> Result<u32, u32> {
+    let id = id_of(cpu, id);
+    match none(cpu) {
+        true if id >= IDS => Err(MMSYSERR_INVALPARAM),
+        false if id >= JOYSTICKS => Err(JOYERR_PARMS),
+        _ => Ok(id),
+    }
+}
+
+/// joyGetThreshold(id, threshold). Where there is no joystick, Windows 98
+/// SE clears the upper half of the UINT for an id it refuses
+/// (fixtures/probe-joystick-none).
 pub fn joy_get_threshold(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
-    if id >= JOYSTICKS {
-        return Some(JOYERR_PARMS);
-    }
+    let id = match takes_id(cpu, id) {
+        Ok(id) => id,
+        Err(e) => {
+            if none(cpu) && at != 0 {
+                if !cpu.bus.guest_probe(at, 4, true) {
+                    return None;
+                }
+                cpu.bus.guest_write_16(at + 2, 0);
+            }
+            return Some(e);
+        }
+    };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
     if !cpu.bus.guest_probe(at, 4, true) {
         return None;
     }
-    let t = joy(cpu).thresholds[id as usize];
+    let t = joy(cpu).thresholds.get(id as usize).copied().unwrap_or(0);
     cpu.bus.guest_write_32(at, t);
     Some(JOYERR_NOERROR)
 }
@@ -252,10 +331,15 @@ pub fn joy_set_threshold(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, threshold] = args else {
         unreachable!()
     };
-    if id >= JOYSTICKS {
-        return Some(JOYERR_PARMS);
+    let id = match takes_id(cpu, id) {
+        Ok(id) => id,
+        Err(e) => return Some(e),
+    };
+    // Windows 98 SE keeps one for each of its 16 ids. rust-dos keeps those
+    // of the joysticks that it can have.
+    if let Some(t) = joy(cpu).thresholds.get_mut(id as usize) {
+        *t = threshold & 0xFFFF;
     }
-    joy(cpu).thresholds[id as usize] = threshold & 0xFFFF;
     Some(JOYERR_NOERROR)
 }
 
@@ -265,8 +349,12 @@ pub fn joy_set_capture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     if !cpu.bus.win32.user.is_window(hwnd) {
-        return Some(JOYERR_PARMS);
+        return Some(bad_argument(cpu));
     }
+    let id = match takes_id(cpu, id) {
+        Ok(id) => id,
+        Err(e) => return Some(e),
+    };
     let last = match position(cpu, id) {
         Ok(p) => p,
         Err(e) => return Some(e),
@@ -296,9 +384,10 @@ pub fn joy_set_capture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// joyReleaseCapture(id).
 pub fn joy_release_capture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = args[0];
-    if id >= JOYSTICKS {
-        return Some(JOYERR_PARMS);
-    }
+    let id = match takes_id(cpu, id) {
+        Ok(id) => id,
+        Err(e) => return Some(e),
+    };
     joy(cpu).captures.retain(|c| c.joystick != id);
     super::schedule(cpu);
     Some(JOYERR_NOERROR)
@@ -375,6 +464,15 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     joy(cpu).captures.retain(|c| c.pid != pid);
 }
 
+/// The 16-bit task `tid` ended: the captures for its windows go, and those
+/// for a window that is gone already. The 16-bit programs share a process,
+/// so `process_ended` doesn't come for each.
+pub fn task_ended16(cpu: &mut Cpu, tid: u32) {
+    let user = &cpu.bus.win32.user;
+    let captures = &mut cpu.bus.win32.winmm.joy.captures;
+    captures.retain(|c| user.window(c.hwnd).is_some_and(|w| w.tid != tid));
+}
+
 crate::state_fields!(Position { axes, buttons });
 crate::state_fields!(Capture {
     joystick,
@@ -441,5 +539,106 @@ mod tests {
         assert_eq!((a.axes[0], a.buttons), (0, 0));
         assert_eq!((b.axes[0], b.buttons), (65535, 1));
         assert_eq!((a.axes[2], a.axes[3]), (0, 0), "no Z or R");
+    }
+
+    /// With `auto` and no controller, the calls answer as on a Windows 98
+    /// SE PC without a joystick (the logs of fixtures/probe-joystick-none),
+    /// so that adidas Power Soccer takes the keyboard. A controller makes
+    /// joystick 1 one again.
+    #[test]
+    fn without_a_controller_there_is_no_joystick() {
+        const AT: u32 = 0x2000;
+        let mut cpu = machine(JoystickType::Auto);
+        assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(16));
+        for id in (0..=17).chain([0xFFFE, 0x1_0000, 0x1_000F]) {
+            let past = id & 0xFFFF >= 16;
+            let caps = joy_get_dev_caps(&mut cpu, &[id, AT, JOYCAPS_SIZE]);
+            assert_eq!(caps, Some(if past { 6 } else { 165 }), "caps of {id}");
+            assert_eq!(joy_get_pos(&mut cpu, &[id, AT]), Some(165), "{id}");
+            for i in 0..13 {
+                cpu.bus.guest_write_32(AT + 4 * i, 0x5A5A_5A5A);
+            }
+            cpu.bus.guest_write_32(AT, JOYINFOEX_SIZE);
+            cpu.bus.guest_write_32(AT + 4, 0xFF);
+            assert_eq!(joy_get_pos_ex(&mut cpu, &[id, AT]), Some(165), "{id}");
+            let left: Vec<u32> = (0..13).map(|i| cpu.bus.guest_read_32(AT + 4 * i)).collect();
+            let mut expected = [0x5A5A_5A5A; 13];
+            (expected[0], expected[1], expected[11]) = (JOYINFOEX_SIZE, 0xFF, 0xA5);
+            assert_eq!(left, expected, "JOYINFOEX of {id}");
+            let other = Some(if past { 11 } else { 0 });
+            cpu.bus.guest_write_32(AT, 0x5A5A_5A5A);
+            assert_eq!(joy_get_threshold(&mut cpu, &[id, AT]), other, "{id}");
+            let threshold = cpu.bus.guest_read_32(AT);
+            // 10000h is joystick 0 again, whose threshold is set by now.
+            let kept = if id == 0x1_0000 { 5 } else { 0 };
+            assert_eq!(threshold, if past { 0x5A5A } else { kept }, "{id}");
+            assert_eq!(joy_set_threshold(&mut cpu, &[id, 5]), other, "{id}");
+            assert_eq!(joy_release_capture(&mut cpu, &[id]), other, "{id}");
+            // A window that isn't there, null pointers and odd sizes.
+            assert_eq!(joy_set_capture(&mut cpu, &[0, id, 100, 0]), Some(11), "{id}");
+            let caps = joy_get_dev_caps(&mut cpu, &[id, 0, JOYCAPS_SIZE]);
+            assert_eq!(caps, Some(11), "{id}");
+            assert_eq!(joy_get_dev_caps(&mut cpu, &[id, AT, 0]), Some(0), "{id}");
+            assert_eq!(joy_get_dev_caps(&mut cpu, &[id, 0, 0]), Some(0), "{id}");
+            cpu.bus.guest_write_32(AT, 56);
+            assert_eq!(joy_get_pos_ex(&mut cpu, &[id, AT]), Some(165), "{id}");
+            assert_eq!(joy_get_pos(&mut cpu, &[id, 0]), Some(11), "{id}");
+            assert_eq!(joy_get_pos_ex(&mut cpu, &[id, 0]), Some(11), "{id}");
+            cpu.bus.guest_write_32(AT, 40);
+            assert_eq!(joy_get_pos_ex(&mut cpu, &[id, AT]), Some(11), "{id}");
+        }
+        // The driver's own caps are there all the same.
+        for id in [0xFFFF, 0x1_FFFF, u32::MAX] {
+            let caps = joy_get_dev_caps(&mut cpu, &[id, AT, JOYCAPS_SIZE]);
+            assert_eq!(caps, Some(0), "{id:X}");
+            assert_eq!(cpu.bus.guest_read_32(AT), 0x000C_0001, "{id:X}");
+        }
+        cpu.bus.joystick.set_pad(0, Some(PadState { axes: [0.0; 4], buttons: 0 }));
+        assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(2));
+        assert_eq!(joy_get_dev_caps(&mut cpu, &[0, AT, JOYCAPS_SIZE]), Some(0));
+        // -1 is the driver with a joystick too, and 2 is none.
+        let caps = joy_get_dev_caps(&mut cpu, &[u32::MAX, AT, JOYCAPS_SIZE]);
+        assert_eq!(caps, Some(0));
+        assert_eq!(cpu.bus.guest_read_32(AT + 112), u32::from_le_bytes(*b"<Fix"));
+        assert_eq!(joy_get_dev_caps(&mut cpu, &[2, AT, JOYCAPS_SIZE]), Some(165));
+        assert!(position(&mut cpu, 0).is_ok());
+    }
+
+    /// A 16-bit program that ends without joyReleaseCapture for its window
+    /// leaves the joystick free for the next one.
+    #[test]
+    fn a_16_bit_task_that_ends_lets_the_joystick_go() {
+        let mut cpu = machine(JoystickType::TwoAxis);
+        joy(&mut cpu).captures.push(Capture {
+            joystick: 0,
+            hwnd: 0x1234, // the task's window, gone with it
+            pid: 1,
+            period: 1,
+            next: 0,
+            changed: false,
+            last: Position::default(),
+        });
+        task_ended16(&mut cpu, 1);
+        assert!(joy(&mut cpu).captures.is_empty());
+    }
+
+    /// A controller unplugged while a program runs, or one that went to
+    /// sleep, stays a joystick that is set up, and the program gets
+    /// JOYERR_UNPLUGGED for it. The next start of Windows without the
+    /// controller has no joystick.
+    #[test]
+    fn a_controller_unplugged_in_a_program_is_an_unplugged_joystick() {
+        const AT: u32 = 0x2000;
+        let mut cpu = machine(JoystickType::Auto);
+        cpu.bus.joystick.set_pad(0, Some(PadState::default()));
+        cpu.bus.joystick.windows_starts();
+        cpu.bus.joystick.set_pad(0, None);
+        assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(2));
+        let caps = joy_get_dev_caps(&mut cpu, &[0, AT, JOYCAPS_SIZE]);
+        assert_eq!(caps, Some(JOYERR_NOERROR));
+        assert_eq!(joy_get_pos(&mut cpu, &[0, AT]), Some(JOYERR_UNPLUGGED));
+        cpu.bus.joystick.windows_starts();
+        assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(IDS));
+        assert_eq!(joy_get_pos(&mut cpu, &[0, AT]), Some(JOYERR_PARMS));
     }
 }

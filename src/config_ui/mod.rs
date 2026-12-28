@@ -17,6 +17,7 @@ mod disc_game;
 pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
 use disc_game::{DiscRow, DiscView};
 mod almanac_box;
+mod consent_box;
 pub use almanac_box::{AlmanacAnswer, AlmanacQuestion};
 mod installer_game;
 use installer_game::{InstallerField, InstallerView};
@@ -256,6 +257,9 @@ impl Page {
                 Voodoo,
                 VoodooMemory,
                 VoodooScale,
+                // Above the row it shows from 2x up, so that the rows a
+                // key or a click goes to stay where they are.
+                ToadForceScale,
                 VoodooScaleShader,
                 VoodooMsaa,
                 VoodooDither,
@@ -536,6 +540,8 @@ pub struct ConfigUi {
     outside_box: Option<outside_box::OutsideBox>,
     /// The question about the almanac's settings (almanac_box.rs).
     almanac_box: Option<almanac_box::AlmanacBox>,
+    /// The question before the first request (consent_box.rs).
+    consent_box: Option<consent_box::ConsentBox>,
     /// The known-good settings' revision and how the configuration in
     /// use compares with them (`Host::known_good`), and the question
     /// before they are restored.
@@ -583,6 +589,8 @@ pub struct ConfigUi {
     insert_disc: Option<insert_disc::InsertDisc>,
     /// A game launch awaiting confirmation to close the running program.
     confirm_launch: Option<launch::PendingLaunch>,
+    /// The question about a drive that a running program may need.
+    pull: Option<drives::Pull>,
     /// Where the manuals were left, for opening them there again.
     manual_places: manual::Places,
     pixel_scale: (f32, f32),
@@ -747,6 +755,7 @@ impl ConfigUi {
             chooser: None,
             insert_disc: None,
             confirm_launch: None,
+            pull: None,
             manual_places: manual::Places::default(),
             pixel_scale: (1.0, 1.0),
             zoom: 1,
@@ -795,6 +804,7 @@ impl ConfigUi {
             glide_box: None,
             outside_box: None,
             almanac_box: None,
+            consent_box: None,
             known_good: None,
             confirm_known_good: false,
             glide_download: None,
@@ -820,7 +830,8 @@ impl ConfigUi {
             || self.confirm_launch.is_some()
             || self.outside_box.is_some();
         // The program waits for the box's answer whatever the setting.
-        if self.open && (self.glide_box.is_some() || self.almanac_box.is_some()) {
+        let asks = self.almanac_box.is_some() || self.consent_box.is_some();
+        if self.open && (self.glide_box.is_some() || asks) {
             return true;
         }
         self.open
@@ -858,6 +869,7 @@ impl ConfigUi {
             && self.glide_box.is_none()
             && self.outside_box.is_none()
             && self.almanac_box.is_none()
+            && self.consent_box.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
@@ -1016,6 +1028,7 @@ impl ConfigUi {
         self.insert_disc = None;
         self.confirm_launch = None;
         self.confirm_delete = None;
+        self.pull = None;
         self.confirm_sc55 = None;
         self.confirm_glide = None;
         self.confirm_known_good = false;
@@ -1050,9 +1063,11 @@ impl ConfigUi {
         self.chooser = None;
         self.insert_disc = None;
         self.confirm_launch = None;
+        self.pull = None;
         self.glide_box = None;
         self.outside_box = None;
         self.almanac_box = None;
+        self.consent_box = None;
         self.suggest = None;
         self.layer = None;
     }
@@ -1065,6 +1080,7 @@ impl ConfigUi {
     fn confirm_launch_request(&mut self, id: &str, variant: Option<String>, tool: bool, variant_selected: bool) {
         self.chooser = None;
         self.insert_disc = None;
+        self.pull = None;
         self.status = None;
         self.confirm_launch = Some(launch::PendingLaunch { id: id.to_string(), variant, tool, variant_selected });
     }
@@ -1145,7 +1161,8 @@ impl ConfigUi {
         };
         let rows: Vec<Item> = self.page.items().iter().filter(shown).copied().collect();
         let default = Settings::default();
-        let changed = crate::config::changed_keys(&self.settings, &default, self.home.as_deref());
+        let changed =
+            crate::config::changed_values(&self.settings, &default, self.home.as_deref());
         let differs = |item: &Item| item.keys().iter().any(|key| changed.contains(key));
         (rows.len(), rows.iter().filter(|item| differs(item)).count())
     }

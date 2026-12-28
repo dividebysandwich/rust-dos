@@ -1,0 +1,344 @@
+full
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 2/1/1
+exclusive: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+640x480x16: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+640x480x8: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+640x480x8 again: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+800x600x8: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-248,198
+  game at 0,0-800,600: 0,0-798,598
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 1/1/1
+minimized: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-248,101 141,101-248,131 0,131-248,198
+  game at 3000,3000-3160,3024: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 0/0/0
+back: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-800,600: 0,0-798,598
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+RestoreDisplayMode: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/2/2
+640x480x16 once more: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+DDSCL_NORMAL: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+released: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+small
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/0
+exclusive: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-400,300: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+640x480x16: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 1/0/1 edge 1/1/1 game 1/1/1
+640x480x8: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 1/0/1 edge 1/1/1 game 1/1/1
+640x480x8 again: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-400,300: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+800x600x8: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-248,198
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 1/1/1
+minimized: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: nothing
+  game at 3000,3000-3160,3024: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 0/0/0 game 0/0/0
+back: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+RestoreDisplayMode: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 1/1/1
+640x480x16 once more: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 1/0/1 edge 1/1/1 game 1/1/1
+DDSCL_NORMAL: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-400,300: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+released: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-400,300: 0,0-398,298
+  came (paint/erase/frame): inside 1/0/1 edge 1/1/1 game 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 0/0/0 game 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+gdi
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/1
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 390,252-640,452: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,198
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+halves
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 1/0/0
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-320,480: 0,0-318,478
+  other at 320,0-640,480: 0,0-318,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1 other 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 390,252-640,452: nothing
+  game at 0,0-320,480: 0,0-318,478
+  other at 320,0-640,480: 0,0-318,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1 other 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: nothing
+  other at 320,0-640,480: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 0/0/0 game 0/0/0 other 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 0/0/0
+gap
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 1/0/0
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-320,480: 0,0-318,478
+  other at 340,0-640,480: 0,0-298,478
+  came (paint/erase/frame): inside 1/0/1 edge 1/0/1 game 1/1/1 other 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,198
+  game at 0,0-320,480: 0,0-318,478
+  other at 340,0-640,480: 0,0-298,478
+  came (paint/erase/frame): inside 1/0/1 edge 1/0/1 game 1/1/1 other 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: nothing
+  other at 340,0-640,480: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 0/0/0 game 0/0/0 other 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 0/0/0
+above
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/1
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 1/0/0
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  other at 250,300-450,400: 0,0-198,98
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1 other 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 390,252-640,452: nothing
+  game at 0,0-640,480: 0,0-638,478
+  other at 250,300-450,400: 0,0-198,98
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1 other 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,47 59,47-248,147 0,147-248,198
+  other at 250,300-450,400: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 0/0/0 other 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 0/0/0
+large
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/1
+ChangeDisplaySettings: 00000000, the screen 800x600x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-800,600: 0,0-798,598
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 81,65-281,215: nothing
+  edge at 390,252-640,452: nothing
+  game at 0,0-800,600: 0,0-639,479
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 81,65-281,215: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,198
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+hidden
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/0
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 1/1/1 other 0/0/0
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-400,300: 0,0-398,298
+  other at 0,0-640,480 hidden: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 1/1/1 other 0/0/0
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,198
+  game at 0,0-400,300: 0,0-398,298
+  other at 0,0-640,480 hidden: nothing
+  came (paint/erase/frame): inside 1/0/1 edge 1/2/2 game 1/1/1 other 0/0/0
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-9,47
+  other at 0,0-640,480 hidden: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 0/0/0 other 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 0/0/0
+fits
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/1
+exclusive: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+640x480x16: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+640x480x8: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+640x480x8 again: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+800x600x8: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-248,198
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 1/1/1 edge 1/1/1 game 1/1/1
+minimized: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,101
+  game at 3000,3000-3160,3024: nothing
+  came (paint/erase/frame): inside 1/1/1 edge 1/2/2 game 0/0/0
+back: 00000000, the screen 800x600x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+RestoreDisplayMode: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+640x480x16 once more: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+DDSCL_NORMAL: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+released: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,101
+  came (paint/erase/frame): inside 1/1/1 edge 1/2/2 game 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+shrink
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 1/0/0
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: nothing
+  edge at 500,350-750,550: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 390,252-640,452: nothing
+  game at 0,0-640,480: 0,0-638,478
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,198
+  came (paint/erase/frame): inside 1/1/1 edge 1/2/2 game 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0
+below
+  came (paint/erase/frame): inside 1/0/0 edge 1/0/0 game 2/1/1
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 1/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 1/1/1 game 0/0/0 other 0/0/0
+ChangeDisplaySettings: 00000000, the screen 640x480x16
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 500,350-750,550: 0,0-139,129
+  game at 0,0-640,480: 0,0-638,478
+  other at 0,0-320,480: 0,0-318,478
+  came (paint/erase/frame): inside 1/0/1 edge 1/1/1 game 1/1/1 other 1/1/1
+ChangeDisplaySettings back: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: 0,0-198,148
+  edge at 390,252-640,452: 0,0-248,198
+  game at 0,0-640,480: 0,0-638,478
+  other at 0,0-320,480: 0,0-318,478
+  came (paint/erase/frame): inside 1/0/1 edge 1/2/2 game 1/1/1 other 1/1/1
+the game's window destroyed: 00000000, the screen 640x480x8
+  inside at 100,80-300,230: nothing
+  edge at 390,252-640,452: nothing
+  other at 0,0-320,480: nothing
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 0/0/0
+  came (paint/erase/frame): inside 0/0/0 edge 0/0/0 game 0/0/0 other 0/0/0
+done
