@@ -312,6 +312,9 @@ impl Core {
         // folder of either.
         rust_dos::sc55::rom::add_search_dir(dirs.sys.clone());
         rust_dos::sc55::rom::add_search_dir(dirs.system.clone());
+        // The MT-32's, in a mt32-roms folder of either.
+        rust_dos::mt32::add_search_dir(dirs.sys.clone());
+        rust_dos::mt32::add_search_dir(dirs.system.clone());
         // The user's own Ultrasound software, in an ultrasnd folder.
         rust_dos::ultrasnd::add_search_dir(dirs.sys.clone());
         rust_dos::ultrasnd::add_search_dir(dirs.system.clone());
@@ -696,8 +699,14 @@ impl Core {
         }
         // The machine's notices, such as the built-in Windows starting on
         // demand, as the program's OSD shows them.
-        let machine = rust_dos::sound::take_notices(&mut m.cpu, &m.hardware.sound);
-        m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
+        let (sound, wanted) = (&mut m.hardware.sound, &m.settings.sound);
+        let machine = rust_dos::sound::take_notices(&mut m.cpu, sound, wanted);
+        // Sentences: a long message is shown in parts (`message_parts`).
+        m.notices.extend(
+            machine
+                .into_iter()
+                .map(|(title, detail)| format!("{title}. {detail}")),
+        );
         // A program lacks memory: once for each time the hint shows.
         // Or it uses more than there is, which is told once a session.
         let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
@@ -908,7 +917,8 @@ impl Core {
         // folder.
         let open = self.ui.is_open();
         if std::mem::replace(&mut self.window_was_open, open) && !open {
-            rust_dos::sound::look_for_module(&mut m.cpu, &m.hardware.sound);
+            let sound = &mut m.hardware.sound;
+            rust_dos::sound::look_for_module(&mut m.cpu, sound, &m.settings.sound);
         }
         if self.ui.is_open() {
             self.ui.poll(&mut self.m);

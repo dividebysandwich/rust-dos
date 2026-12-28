@@ -3354,14 +3354,13 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   beside the executable, `mt32-roms` beside it), then in DOSBox Staging's
   `mt32-roms` (in `%LOCALAPPDATA%\DOSBox` on Windows, `~/.config/dosbox`
   on Linux, `~/Library/Preferences/DOSBox` on macOS), and on Linux in
-  `/usr/share/mt32-rom-data`. The settings window's *MT-32 ROMs* row
-  shows whose ROMs it found, or `none found`. The Flatpak finds only the
-  first by itself: for the others, set `mt32roms` to
-  `~/.config/dosbox/mt32-roms` or
-  `/run/host/usr/share/mt32-rom-data`. `mt32model` picks the ROMs to
-  play with: `auto` (the CM-32L's if they are there, else the MT-32's),
-  `mt32` or `cm32l`. What a game shows on the MT-32's display appears over
-  the picture.
+  `/usr/share/mt32-rom-data`. With the MT-32 chosen, the settings window's
+  *MT-32 ROMs* row shows whose ROMs it found, or `none found`. The Flatpak
+  finds only the first by itself: for the others, set `mt32roms` to
+  `~/.config/dosbox/mt32-roms` or `/run/host/usr/share/mt32-rom-data`.
+  `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
+  are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on the
+  MT-32's display appears over the picture.
 * `sc55` plays a Roland Sound Canvas: the SC-55, SC-55mkII, SC-55ST,
   SC-155 (mkII), CM-300/SCC-1, SCB-55 or RLP-3237, built into rust-dos as
   a port of [Nuked-SC55](https://github.com/jcmoyer/Nuked-SC55), which

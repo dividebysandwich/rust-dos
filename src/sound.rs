@@ -103,8 +103,10 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
     if let Some(module) = Module::of(&sound) {
         match module.start(cpu, &sound) {
             Ok(what) => cpu.bus.log_string(&format!("[CONFIG] MIDI on the {}", what)),
+            // Told of at a program's first note (`take_notices`), so it
+            // isn't among the warnings, which a frontend may show too.
             Err(silence) => {
-                warnings.push(format!("midisynth={}: {}", module.setting(), silence.reason));
+                silence.log(cpu, module);
                 cpu.bus.mpu.lack_synth(module.title(), &silence.detail);
             }
         }
@@ -144,6 +146,27 @@ struct Silence {
     detail: String,
 }
 
+impl Silence {
+    /// Of `module`, whose problem is `problem` in a line and `reason` in
+    /// full.
+    fn new(module: Module, problem: &str, reason: String) -> Self {
+        // The browser has no folders to pick.
+        let detail = if cfg!(target_arch = "wasm32") {
+            problem.to_string()
+        } else {
+            let row = module.roms_row();
+            format!("{problem}. See {row} on the settings window's Sound page")
+        };
+        Self { reason, detail }
+    }
+
+    fn log(&self, cpu: &mut Cpu, module: Module) {
+        let (setting, reason) = (module.setting(), &self.reason);
+        let line = format!("[CONFIG] Warning: midisynth={setting}: {reason}");
+        cpu.bus.log_string(&line);
+    }
+}
+
 impl Module {
     /// The one that `sound` asks for.
     fn of(sound: &SoundConfig) -> Option<Self> {
@@ -170,6 +193,14 @@ impl Module {
         }
     }
 
+    /// The settings window's row for its ROMs.
+    fn roms_row(self) -> &'static str {
+        match self {
+            Self::Mt32 => "MT-32 ROMs",
+            Self::Sc55 => "Sound Canvas ROMs",
+        }
+    }
+
     /// Give the MPU-401 the module as `sound` has it, in place of what it
     /// has. Returns what plays, for the log. Where the module can't play,
     /// the MPU-401 stays as it is.
@@ -180,12 +211,9 @@ impl Module {
                 let (roms, model) = (sound.sc55roms.as_deref(), &sound.sc55model);
                 let synth = crate::sc55::Sc55::open(roms, model, crate::opl::RATE);
                 let synth = synth.map_err(|reason| {
-                    let problem = match crate::sc55::rom::find(roms, model) {
-                        Some(_) => "The Sound Canvas ROMs can't be used",
-                        None => "No Sound Canvas ROMs found",
-                    };
-                    let detail = format!("{problem} (F1 on Sound Canvas ROMs in the settings helps)");
-                    Silence { reason, detail }
+                    let problem = sc55_problem(sound);
+                    let problem = problem.unwrap_or("The Sound Canvas ROMs can't be used");
+                    Silence::new(self, problem, reason)
                 })?;
                 cpu.bus.mpu.remove_synth();
                 Ok(format!("Sound Canvas {}", cpu.bus.mpu.load_sc55(synth)))
@@ -194,17 +222,57 @@ impl Module {
     }
 }
 
-/// Try the module `sound` asks for again where it couldn't play, for a
-/// user who has put its ROMs in place since: that changes no setting. A
-/// frontend calls this as the settings window closes, which names their
-/// folders.
-pub fn look_for_module(cpu: &mut Cpu, sound: &SoundConfig) {
-    if let Some(module) = Module::of(sound)
-        && cpu.bus.mpu.synth_name() == "none"
-    {
-        // The reason is in the log already.
-        let _ = start_late(cpu, sound, module);
+/// Why `sound` has no ROMs for the Sound Canvas, in a line, or None where
+/// it has.
+pub fn sc55_problem(sound: &SoundConfig) -> Option<&'static str> {
+    let find = |model: &str| crate::sc55::rom::find_cached(sound.sc55roms.as_deref(), model);
+    if find(&sound.sc55model).is_some() {
+        None
+    } else if find("auto").is_some() {
+        Some("The chosen Sound Canvas model's ROMs are missing")
+    } else {
+        Some("No complete set of Sound Canvas ROMs found")
     }
+}
+
+/// Try the module of `sound`, what the machine has, again where it couldn't
+/// play: with the ROMs of `wanted`, the settings, if those ask for the
+/// same module, though a program runs. A frontend calls this for settings
+/// that change, and as its settings window closes: the user may have put
+/// the ROMs in the folder it named, which changes no setting.
+pub fn look_for_module(cpu: &mut Cpu, sound: &mut SoundConfig, wanted: &SoundConfig) {
+    let Some(module) = silent_module(cpu, sound) else {
+        return;
+    };
+    let other = follow_roms(sound, wanted);
+    if let Err(silence) = start_late(cpu, sound, module)
+        && other
+    {
+        silence.log(cpu, module);
+    }
+}
+
+/// The module `sound` asks for, where it doesn't play.
+fn silent_module(cpu: &Cpu, sound: &SoundConfig) -> Option<Module> {
+    Module::of(sound).filter(|_| cpu.bus.mpu.synth_name() == "none")
+}
+
+/// Take the ROMs that `wanted` names into `sound`, if both ask for the same
+/// module. Whether they are others.
+fn follow_roms(sound: &mut SoundConfig, wanted: &SoundConfig) -> bool {
+    let roms = |s: &SoundConfig| {
+        let models = (s.mt32model, s.sc55model.clone());
+        (s.mt32roms.clone(), s.sc55roms.clone(), models)
+    };
+    if sound.midisynth != wanted.midisynth || roms(sound) == roms(wanted) {
+        return false;
+    }
+    (
+        sound.mt32roms,
+        sound.sc55roms,
+        (sound.mt32model, sound.sc55model),
+    ) = roms(wanted);
+    true
 }
 
 /// Start `module` for a program that may have set it up already.
@@ -298,10 +366,15 @@ fn picked_soundfont(
 /// on a drive mounted since `apply_config` looked there, such as a game's
 /// own C:, and a module's ROMs may have been put in place, so the patches
 /// or the module of `sound` are looked for once more first, and play from
-/// here on if they are there.
-pub fn take_notices(cpu: &mut Cpu, sound: &SoundConfig) -> Vec<(String, String)> {
+/// here on if they are there. `wanted` is as for `look_for_module`.
+pub fn take_notices(
+    cpu: &mut Cpu,
+    sound: &mut SoundConfig,
+    wanted: &SoundConfig,
+) -> Vec<(String, String)> {
     if let Some((title, mut detail)) = cpu.bus.mpu.take_unheard() {
-        let plays = if let Some(module) = Module::of(sound) {
+        let plays = if let Some(module) = silent_module(cpu, sound) {
+            follow_roms(sound, wanted);
             let late = start_late(cpu, sound, module);
             late.map_err(|silence| detail = silence.detail).is_ok()
         } else if let Ok((bank, place)) = patches(cpu, sound) {
@@ -396,18 +469,16 @@ fn start_mt32(cpu: &mut Cpu, sound: &SoundConfig) -> Result<String, Silence> {
     let roms = sound.mt32roms.as_deref();
     let (model, rate) = (sound.mt32model, crate::opl::RATE);
     let synth = crate::mt32::Mt32::open(roms, model, library.as_deref(), rate);
-    let synth = synth.map_err(|problem| Silence {
-        detail: format!("{} (F1 on MT-32 ROMs in the settings helps)", problem.short()),
-        reason: problem.to_string(),
-    })?;
+    let synth = synth
+        .map_err(|problem| Silence::new(Module::Mt32, problem.short(), problem.to_string()))?;
     cpu.bus.mpu.remove_synth();
     Ok(cpu.bus.mpu.load_mt32(synth))
 }
 
 #[cfg(target_arch = "wasm32")]
 fn start_mt32(_: &mut Cpu, _: &SoundConfig) -> Result<String, Silence> {
-    let reason = "the browser has no MT-32".to_string();
-    Err(Silence { detail: "The browser has no MT-32".to_string(), reason })
+    let problem = "The browser has no MT-32";
+    Err(Silence::new(Module::Mt32, problem, problem.to_string()))
 }
 
 /// Send the MPU-401's MIDI out of the configured port of the host. Returns
@@ -457,12 +528,11 @@ mod tests {
         sound.gus.drive = None;
         apply_config(&mut cpu, &sound, None);
         assert_eq!(cpu.bus.mpu.synth_name(), "none");
-        assert!(take_notices(&mut cpu, &sound).is_empty());
-        for byte in [0x90, 0x3C, 0x40] {
-            cpu.bus.mpu.write_data(byte);
-        }
+        let wanted = sound.clone();
+        assert!(take_notices(&mut cpu, &mut sound, &wanted).is_empty());
+        play_a_note(&mut cpu);
         let told = (NO_SYNTH.to_string(), GET_SYNTH.to_string());
-        assert_eq!(take_notices(&mut cpu, &sound), [told]);
+        assert_eq!(take_notices(&mut cpu, &mut sound, &wanted), [told]);
         assert!(!GET_SYNTH.contains("Install"), "{GET_SYNTH}");
     }
 
@@ -474,51 +544,70 @@ mod tests {
 
     /// Where the chosen module has no ROMs, the first note is told of
     /// once, by that module's name, also where General MIDI has no
-    /// instruments either. The folder is empty, so no computer plays,
+    /// instruments either. The folders are empty, so no computer plays,
     /// whether it has munt and ROMs or not.
     #[test]
     fn a_note_for_a_module_without_roms_is_told_of_once() {
-        for (midisynth, name) in [(MidiSynth::Mt32, "MT-32"), (MidiSynth::Sc55, "Sound Canvas")] {
+        for (midisynth, name) in [
+            (MidiSynth::Mt32, "MT-32"),
+            (MidiSynth::Sc55, "Sound Canvas"),
+        ] {
             let root = crate::test_dir::path(&format!("sound-no-{name}"));
-            let roms = root.join("roms");
+            let [roms, picked] = ["roms", "picked"].map(|dir| root.join(dir));
             std::fs::create_dir_all(&roms).unwrap();
+            std::fs::create_dir_all(&picked).unwrap();
             let mut cpu = Cpu::new(root);
             let mut sound = SoundConfig {
                 midisynth,
                 mt32roms: Some(roms.clone()),
-                sc55roms: Some(roms),
+                sc55roms: Some(roms.clone()),
                 ..SoundConfig::default()
             };
             sound.gus.drive = None;
-            let warnings = apply_config(&mut cpu, &sound, None);
-            assert_eq!(warnings.len(), 1, "{warnings:?}");
-            assert!(take_notices(&mut cpu, &sound).is_empty(), "no note yet");
+            // A frontend may show what this returns: a second message.
+            assert!(apply_config(&mut cpu, &sound, None).is_empty());
+            let mut wanted = sound.clone();
+            let mut take =
+                |cpu: &mut Cpu, wanted: &SoundConfig| take_notices(cpu, &mut sound, wanted);
+            assert!(take(&mut cpu, &wanted).is_empty(), "no note yet");
             play_a_note(&mut cpu);
-            let told = take_notices(&mut cpu, &sound);
+            let told = take(&mut cpu, &wanted);
             let [(title, detail)] = &told[..] else {
                 panic!("{told:?}")
             };
             assert!(title.contains(name), "{title}");
-            assert!(detail.contains(&format!("F1 on {name} ROMs")), "{detail}");
-            // Neither the notes after it nor the settings window closing
-            // with the ROMs still missing tell it again.
-            look_for_module(&mut cpu, &sound);
+            assert!(detail.contains(&format!("See {name} ROMs")), "{detail}");
+            // Neither the notes after it tell it again, nor the settings
+            // window, with another folder that has no ROMs.
+            wanted.mt32roms = Some(picked.clone());
+            wanted.sc55roms = Some(picked.clone());
+            look_for_module(&mut cpu, &mut sound, &wanted);
+            assert_eq!(sound.mt32roms.as_ref(), Some(&picked));
+            assert_eq!(sound.sc55roms.as_ref(), Some(&picked));
             play_a_note(&mut cpu);
-            assert!(take_notices(&mut cpu, &sound).is_empty());
+            assert!(take_notices(&mut cpu, &mut sound, &wanted).is_empty());
             // The next program's first note does.
             cpu.bus.mpu.reset();
             play_a_note(&mut cpu);
-            assert_eq!(take_notices(&mut cpu, &sound), told);
+            assert_eq!(take_notices(&mut cpu, &mut sound, &wanted), told);
+            // Another synthesizer waits for the program to end, and its
+            // folders with it.
+            wanted.midisynth = MidiSynth::None;
+            wanted.mt32roms = Some(roms);
+            look_for_module(&mut cpu, &mut sound, &wanted);
+            assert_eq!(sound.mt32roms, Some(picked));
         }
     }
 
-    /// The MT-32's ROMs, put in their folder while rust-dos runs, play
-    /// from the next first note or once the settings window closes, and
-    /// nothing is told of then. Needs munt and the ROMs
-    /// (`RUST_DOS_MT32_ROMS`), and skips itself without them.
+    /// The MT-32's ROMs play from the next first note once they are in
+    /// their folder, and at once for a program that was told of them:
+    /// put there and the settings window closed, or in a folder picked
+    /// while it runs. Needs munt and the ROMs (`RUST_DOS_MT32_ROMS`), and
+    /// skips itself without them.
     #[test]
     fn mt32_roms_put_there_later_play() {
-        let Some(from) = std::env::var_os("RUST_DOS_MT32_ROMS").map(std::path::PathBuf::from) else {
+        let from = std::env::var_os("RUST_DOS_MT32_ROMS").map(std::path::PathBuf::from);
+        let Some(from) = from else {
             eprintln!("skipped: no RUST_DOS_MT32_ROMS");
             return;
         };
@@ -527,39 +616,42 @@ mod tests {
             eprintln!("skipped: {problem}");
             return;
         }
-        for window in [false, true] {
-            let root = crate::test_dir::path(&format!("sound-later-roms-{window}"));
+        for (told, picks) in [(false, false), (true, false), (true, true)] {
+            let root = crate::test_dir::path(&format!("sound-later-roms-{told}-{picks}"));
             let roms = root.join("roms");
             std::fs::create_dir_all(&roms).unwrap();
             let mut cpu = Cpu::new(root);
-            let sound = SoundConfig {
+            let mut sound = SoundConfig {
                 midisynth: MidiSynth::Mt32,
                 mt32roms: Some(roms.clone()),
                 ..SoundConfig::default()
             };
             apply_config(&mut cpu, &sound, None);
             assert_eq!(cpu.bus.mpu.synth_name(), "none");
-            if window {
-                // Told of already in the program that runs.
+            let mut wanted = sound.clone();
+            if told {
                 play_a_note(&mut cpu);
-                assert_eq!(take_notices(&mut cpu, &sound).len(), 1);
+                assert_eq!(take_notices(&mut cpu, &mut sound, &wanted).len(), 1);
             }
-            for file in std::fs::read_dir(&from).unwrap().flatten() {
-                if file.path().is_file() {
+            if picks {
+                wanted.mt32roms = Some(from.clone());
+            } else {
+                for file in std::fs::read_dir(&from).unwrap().flatten() {
                     std::fs::copy(file.path(), roms.join(file.file_name())).unwrap();
                 }
             }
-            if window {
-                look_for_module(&mut cpu, &sound);
+            if told {
+                look_for_module(&mut cpu, &mut sound, &wanted);
             } else {
                 play_a_note(&mut cpu);
-                assert!(take_notices(&mut cpu, &sound).is_empty());
+                assert!(take_notices(&mut cpu, &mut sound, &wanted).is_empty());
             }
             assert_eq!(cpu.bus.mpu.synth_name(), "mt32");
-            // Nor in the next program, which the module plays for.
+            assert_eq!(sound.mt32roms, wanted.mt32roms);
+            // Nor is the next program told, which the module plays for.
             cpu.bus.mpu.reset();
             play_a_note(&mut cpu);
-            assert!(take_notices(&mut cpu, &sound).is_empty());
+            assert!(take_notices(&mut cpu, &mut sound, &wanted).is_empty());
         }
     }
 
@@ -582,10 +674,9 @@ mod tests {
         assert_eq!(cpu.bus.mpu.synth_name(), "none");
         let opts = crate::disk::MountOptions::default();
         cpu.bus.mount_drive(2, &game, opts, true).unwrap();
-        for byte in [0x90, 0x3C, 0x40] {
-            cpu.bus.mpu.write_data(byte);
-        }
-        assert!(take_notices(&mut cpu, &sound).is_empty());
+        play_a_note(&mut cpu);
+        let wanted = sound.clone();
+        assert!(take_notices(&mut cpu, &mut sound, &wanted).is_empty());
         assert_eq!(cpu.bus.mpu.synth_name(), "gus");
     }
 }

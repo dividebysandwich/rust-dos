@@ -3,8 +3,9 @@
 
 use super::Frontend;
 use super::values::{
-    DEADZONE_UNIT, SCREEN_GLOW_UNIT, awe32, bar, describe_blocksize, host_midi, memsize_bar, mt32, mt32_found, on_off,
-    percent_bar, add_on_overlay, ram_size, sc55_found, soundfonts, toadforce_opengl, voodoo_add_on,
+    DEADZONE_UNIT, SCREEN_GLOW_UNIT, awe32, bar, describe_blocksize, host_midi, memsize_bar,
+    mt32, mt32_found, on_off, percent_bar, add_on_overlay, ram_size, sc55_found, soundfonts,
+    toadforce_opengl, voodoo_add_on,
     voodoo_opengl,
 };
 use crate::config::{MidiSynth, Settings};
@@ -1220,11 +1221,17 @@ impl Item {
             .to_string(),
             SoundFont => s.sound.soundfont.as_deref().map_or("none".to_string(), |p| contract_home(p, home)),
             Mt32Roms => {
-                let found = mt32_found(s).unwrap_or_else(|(state, _)| state);
-                match &s.sound.mt32roms {
-                    Some(dir) => format!("{} ({})", contract_home(dir, home), found),
-                    None => format!("default ({})", found),
+                let place = match &s.sound.mt32roms {
+                    Some(dir) => contract_home(dir, home),
+                    None => "default".to_string(),
+                };
+                // munt's library knows the ROMs, and is loaded only for
+                // one who wants the MT-32.
+                if s.sound.midisynth != MidiSynth::Mt32 {
+                    return place;
                 }
+                let found = mt32_found(s).unwrap_or_else(|(state, _)| state);
+                format!("{} ({})", place, found)
             }
             Mt32Model => s.sound.mt32model.describe().to_string(),
             Sc55Roms => {

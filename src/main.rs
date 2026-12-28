@@ -1037,7 +1037,9 @@ fn main() -> Result<ExitCode, String> {
             osd.show(note);
         }
         // And the machine.
-        for (title, detail) in rust_dos::sound::take_notices(&mut cpu, &machine.sound) {
+        for (title, detail) in
+            rust_dos::sound::take_notices(&mut cpu, &mut machine.sound, &settings.sound)
+        {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a
@@ -3219,7 +3221,7 @@ fn main() -> Result<ExitCode, String> {
         // A MIDI module's ROMs, put in place while the window named their
         // folder.
         if std::mem::replace(&mut window_was_open, ui.is_open()) && !ui.is_open() {
-            rust_dos::sound::look_for_module(&mut cpu, &machine.sound);
+            rust_dos::sound::look_for_module(&mut cpu, &mut machine.sound, &settings.sound);
         }
 
         // Update Audio

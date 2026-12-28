@@ -573,8 +573,8 @@ names don't matter, but zip archives and subfolders aren't searched:
   it too
 
 Or pick any folder at *MT-32 ROMs* on the settings window's Sound page.
-That row shows `(MT-32)` or `(CM-32L)` once the ROMs are found, and
-`(none found)` until then.
+With the MT-32 chosen, that row shows `(MT-32)` or `(CM-32L)` once the
+ROMs are found, and `(none found)` until then.
 
 The MT-32 needs munt's library: it comes with the Windows download and
 the Flatpak, and is `munt` on Arch (from the AUR) and `brew install

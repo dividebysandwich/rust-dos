@@ -1,8 +1,10 @@
 //! munt's library and the synthesizer it plays.
 
+use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use libloading::Library;
 
@@ -11,12 +13,26 @@ use crate::Mt32Model;
 /// Frames munt renders at a time.
 const BLOCK: usize = 64;
 
-/// Where the ROMs are looked for without an `mt32roms` setting: rust-dos's
-/// own directory, DOSBox Staging's, and where Linux packages of munt's ROM
-/// data put them. Last comes the folder that rust-dos up to 1.11 took for
-/// Staging's on Windows and macOS: its log named it, so ROMs may be there.
+/// Directories a frontend adds to those looked in for the ROMs.
+static SEARCH_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Look for `mt32-roms` in `dir` too, before the usual places.
+pub fn add_search_dir(dir: PathBuf) {
+    let mut dirs = SEARCH_DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    if !dirs.contains(&dir) {
+        dirs.push(dir);
+    }
+}
+
+/// Where the ROMs are looked for without an `mt32roms` setting: the
+/// frontend's directories, rust-dos's own, DOSBox Staging's, and where
+/// Linux packages of munt's ROM data put them. Last comes the folder that
+/// rust-dos up to 1.11 took for Staging's on Windows and macOS: its log
+/// named it, so ROMs may be there.
 pub fn default_rom_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
+    let frontend = SEARCH_DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut dirs: Vec<PathBuf> = frontend.iter().map(|dir| dir.join("mt32-roms")).collect();
+    drop(frontend);
     if let Some(user) = rust_dos_hostdirs::user_dir() {
         dirs.push(user.join("mt32-roms"));
     }
@@ -254,6 +270,12 @@ struct Rom {
     path: PathBuf,
 }
 
+/// munt's ids for the files looked at, by path, size and time: the
+/// settings window asks often, and a frontend's folder can hold many
+/// other ROMs.
+type Ids = HashMap<PathBuf, (u64, Option<SystemTime>, Vec<String>)>;
+static IDS: Mutex<Option<Ids>> = Mutex::new(None);
+
 /// The ROMs in `dir` that munt knows.
 fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
     let listing = std::fs::read_dir(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
@@ -263,10 +285,22 @@ fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
     let rom_sized = |len: u64| len.is_power_of_two() && (32 << 10..=1 << 20).contains(&len);
     for entry in listing.flatten() {
         let path = entry.path();
-        if !entry
-            .metadata()
-            .is_ok_and(|m| m.is_file() && rom_sized(m.len()))
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !(meta.is_file() && rom_sized(meta.len())) {
+            continue;
+        }
+        let (len, modified) = (meta.len(), meta.modified().ok());
+        let mut known = IDS.lock().unwrap_or_else(|e| e.into_inner());
+        let known = known.get_or_insert_with(HashMap::new);
+        if let Some((l, m, ids)) = known.get(&path)
+            && (*l, *m) == (len, modified)
         {
+            roms.extend(ids.iter().map(|id| Rom {
+                id: id.clone(),
+                path: path.clone(),
+            }));
             continue;
         }
         let Ok(data) = std::fs::read(&path) else {
@@ -285,15 +319,18 @@ fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
         let rc = unsafe {
             (api.identify_rom_data)(&mut info, data.as_ptr(), data.len(), std::ptr::null())
         };
-        if rc < 0 {
-            continue;
-        }
+        let mut ids = Vec::new();
         for id in [info.control_rom_id, info.pcm_rom_id] {
-            if !id.is_null() {
-                let id = unsafe { CStr::from_ptr(id) }.to_string_lossy().into_owned();
-                roms.push(Rom { id, path: path.clone() });
+            if rc >= 0 && !id.is_null() {
+                // SAFETY: a NUL-terminated string of the library's.
+                ids.push(unsafe { CStr::from_ptr(id) }.to_string_lossy().into_owned());
             }
         }
+        roms.extend(ids.iter().map(|id| Rom {
+            id: id.clone(),
+            path: path.clone(),
+        }));
+        known.insert(path, (len, modified, ids));
     }
     roms.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(roms)
@@ -353,7 +390,11 @@ pub struct Found {
 impl Found {
     /// The module the ROMs are of.
     pub fn module(&self) -> &'static str {
-        if self.control_id.starts_with("ctrl_cm32l") { "CM-32L" } else { "MT-32" }
+        if self.control_id.starts_with("ctrl_cm32l") {
+            "CM-32L"
+        } else {
+            "MT-32"
+        }
     }
 }
 
@@ -375,7 +416,7 @@ impl Problem {
     /// One line for the player.
     pub fn short(&self) -> &'static str {
         match self {
-            Problem::Library(_) => "MT-32: munt's library wasn't found",
+            Problem::Library(_) => "MT-32: munt's library is missing or can't be used",
             Problem::NoRoms(_) => "No MT-32 ROMs found",
             Problem::NoPair(_) => "MT-32: a ROM of the chosen model is missing",
             Problem::Refused(_) => "The MT-32 ROMs can't be used",
@@ -449,7 +490,10 @@ fn find_in(
     }
     if problems.is_empty() {
         let tried: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
-        problems.push(format!("no MT-32 ROMs (mt32roms), looked in {}", tried.join(", ")));
+        problems.push(format!(
+            "no MT-32 ROMs (mt32roms), looked in {}",
+            tried.join(", ")
+        ));
     }
     Err(Problem::NoRoms(problems.join("; ")))
 }
@@ -544,7 +588,11 @@ impl Mt32 {
 
         let found = find_with(&api, rom_dir, model)?;
         let name = found.module();
-        let Found { control_id, control, pcm } = found;
+        let Found {
+            control_id,
+            control,
+            pcm,
+        } = found;
         let read = |rom: &Path| {
             std::fs::read(rom).map_err(|e| Problem::Refused(format!("{}: {}", rom.display(), e)))
         };
@@ -703,7 +751,10 @@ mod tests {
             Ok(found) => found,
             Err(e) => return eprintln!("skipped, no MT-32: {}", e),
         };
-        let name = format!("rust-dos-mt32-{}-J\u{f6}rg-\u{418}\u{433}", std::process::id());
+        let name = format!(
+            "rust-dos-mt32-{}-J\u{f6}rg-\u{418}\u{433}",
+            std::process::id()
+        );
         let dir = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy(&found.control, dir.join("control.rom")).unwrap();
@@ -733,11 +784,18 @@ mod tests {
         let libs = ["no-such-munt-1", "no-such-munt-2"].map(Path::new);
         let ask = |lib| find_cached(None, Mt32Model::Auto, Some(lib));
         let first = libs.map(ask);
-        assert!(first.iter().all(|answer| matches!(answer, Err(Problem::Library(_)))));
+        assert!(
+            first
+                .iter()
+                .all(|answer| matches!(answer, Err(Problem::Library(_))))
+        );
         assert_eq!(libs.map(ask), first);
         let kept = LATELY.lock().unwrap();
         for lib in libs {
-            let times = kept.iter().filter(|l| l.lib.as_deref() == Some(lib)).count();
+            let times = kept
+                .iter()
+                .filter(|l| l.lib.as_deref() == Some(lib))
+                .count();
             assert_eq!(times, 1, "{}", lib.display());
         }
     }
@@ -747,7 +805,11 @@ mod tests {
     /// ROMs, or complete those there.
     #[test]
     fn the_folders_are_searched_in_order_and_the_problem_is_named() {
-        let dirs = [PathBuf::from("gone"), PathBuf::from("half"), PathBuf::from("whole")];
+        let dirs = [
+            PathBuf::from("gone"),
+            PathBuf::from("half"),
+            PathBuf::from("whole"),
+        ];
         let identify = |dir: &Path| match dir.to_str().unwrap() {
             "half" => Ok(vec![rom("ctrl_cm32l_1_02")]),
             "whole" => Ok(vec![rom("ctrl_mt32_1_07"), rom("pcm_mt32")]),
@@ -756,11 +818,17 @@ mod tests {
         };
         let find = |dirs: &[PathBuf], named| find_in(dirs, named, Mt32Model::Auto, identify);
         let found = find(&dirs, false).unwrap();
-        assert_eq!((found.module(), found.control_id.as_str()), ("MT-32", "ctrl_mt32_1_07"));
+        assert_eq!(
+            (found.module(), found.control_id.as_str()),
+            ("MT-32", "ctrl_mt32_1_07")
+        );
 
         let half = find(&dirs[..2], false);
         assert!(matches!(half, Err(Problem::NoPair(text)) if text.contains("ctrl_cm32l_1_02")));
-        assert!(matches!(find(&[PathBuf::from("empty")], true), Err(Problem::NoRoms(_))));
+        assert!(matches!(
+            find(&[PathBuf::from("empty")], true),
+            Err(Problem::NoRoms(_))
+        ));
         // The log names a folder that isn't there, default or not.
         for named in [false, true] {
             let gone = find(&dirs[..1], named);

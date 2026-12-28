@@ -4000,11 +4000,32 @@ fn an_mt32_that_cant_play_says_why() {
     let status = ui.status.as_ref().unwrap();
     assert!(status.error);
     let munt = !status.text.contains("munt's library");
-    assert!(!munt || status.text.contains("No MT-32 ROMs"), "{}", status.text);
+    assert!(
+        !munt || status.text.contains("No MT-32 ROMs"),
+        "{}",
+        status.text
+    );
     assert_eq!(fit(&status.text, 72), status.text, "the line shows whole");
     let row = Item::Mt32Roms.value(&ui.settings, None);
-    let state = if munt { "(none found)" } else { "(no munt library)" };
+    let state = if munt {
+        "(none found)"
+    } else {
+        "(no munt library)"
+    };
     assert!(row.ends_with(state), "{row}");
+
+    // The Sound Canvas alike. Its line goes once it isn't true any more.
+    let empty = ui.settings.sound.mt32roms.clone();
+    ui.settings.sound.sc55roms = empty;
+    ui.settings.sound.midisynth = MidiSynth::Sc55;
+    ui.changed(Item::Midi, &mut host);
+    let status = ui.status.as_ref().unwrap();
+    assert!(status.error && status.text.contains("Sound Canvas ROMs"));
+    ui.poll(&mut host);
+    assert!(ui.status.is_some(), "still missing");
+    ui.settings.sound.midisynth = MidiSynth::None;
+    ui.poll(&mut host);
+    assert!(ui.status.is_none());
 }
 
 #[test]

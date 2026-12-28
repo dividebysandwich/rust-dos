@@ -131,7 +131,8 @@ you pick it and at each start. Enter picks the file, Del goes back to none.
 The folder with the Roland MT-32's (or CM-32L's) ROM files, which the
 MT-32 needs and which don't come with Rust-DOS: a control ROM and a PCM
 ROM of the same model. Any file names work, but zip archives and
-subfolders aren't searched. Enter picks the folder; **default** looks in
+subfolders aren't searched, and a ROM split into two files has to be
+joined first. Enter picks the folder; **default** looks in
 `mt32-roms` in Rust-DOS's own folder, then in DOSBox Staging's:
 
 - Windows: `%APPDATA%\rust-dos\mt32-roms`
@@ -141,15 +142,18 @@ subfolders aren't searched. Enter picks the folder; **default** looks in
 - macOS: `~/Library/Application Support/rust-dos/mt32-roms`
 - portable mode: `mt32-roms` in the portable data folder
 - with a `rust-dos.conf` beside the program: `mt32-roms` beside it too
+- in RetroArch: `mt32-roms` in its system folder, before the others
 
-What was found is in brackets:
+With the MT-32 chosen, what was found is in brackets:
 
 - **MT-32** or **CM-32L**: that module plays.
 - **none found**: no file there is an MT-32 ROM.
 - **incomplete**: one of the two ROMs is missing, or they aren't of the
   *MT-32 model* picked.
-- **no munt library**: the program that plays the MT-32 isn't there. The
-  Windows download has it; elsewhere, install munt.
+- **no munt library**: the library that plays the MT-32 isn't there or
+  can't be used. The Rust-DOS program for Windows comes with it
+  (`mt32emu-2.dll`): for RetroArch, copy it beside `retroarch.exe`.
+  Elsewhere, install munt.
 
 # MT-32 model {#mt32-model}
 
