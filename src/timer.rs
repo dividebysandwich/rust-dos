@@ -1812,7 +1812,7 @@ impl Pacer {
         // right after the one before.
         let alone = self.sample.frames == 0 && !self.sample.skipped;
         let blocked = self.sample.blocked;
-        let most = self.follow.most_frames();
+        let most = self.follow.most_frames(current as f64, self.max_most as f64);
         let ideal = if outlier {
             None
         } else {
@@ -1824,7 +1824,11 @@ impl Pacer {
             CpuSpeed::Fixed(_) => None,
             CpuSpeed::Max => {
                 let next = match ideal {
-                    Some(ideal) if blocked => gradual(ideal, current as f64),
+                    Some(ideal) if blocked => {
+                        // The next one far below the speed is the first.
+                        self.follow.short = false;
+                        gradual(ideal, current as f64)
+                    }
                     // No lower than frames can be timed at.
                     Some(ideal) => {
                         let ideal = ideal.max(self.least_timed() as f64);
@@ -2173,7 +2177,8 @@ const FAR_SHORT: f64 = 0.7;
 /// few: the host is then as fast as before.
 const FELL_FRAMES: u32 = 4;
 /// The measurements after a quick way back of `max` in which a fall says
-/// that it came too soon (`Follow`). Chosen: two seconds of frames.
+/// that it came too soon (`Follow`). Chosen: two seconds, where each frame
+/// is a measurement.
 const BACK_WATCH: u32 = 120;
 /// The most such falls in a row that count: 64 measurements in a row
 /// before the speed doubles, in which a tenth at a time makes up any fall.
@@ -2225,8 +2230,8 @@ fn gradual(ideal: f64, current: f64) -> f64 {
 /// Work that turns from light to hard every few frames would take the
 /// speed up and straight down again each time, with two frames that take
 /// far too long at every turn. So where the speed falls soon after a quick
-/// way back (`BACK_WATCH`), the next one takes twice as many measurements
-/// in a row before it doubles, up to `MOST_FAILED` times.
+/// way back (`BACK_WATCH`), the speed next doubles only after twice as many
+/// measurements in a row, up to `MOST_FAILED` times.
 ///
 /// Where the first measurement after the fall that isn't far below the
 /// speed adds up several frames and asks for most of the speed that the
@@ -2234,8 +2239,9 @@ fn gradual(ideal: f64, current: f64) -> f64 {
 /// there at once. That can be well under the speed before, where the stalls
 /// come in a scene that is hard already. The frames of a scene that just
 /// got hard ask for no more than the speed they run at. Four frames are
-/// enough for that measurement (`FELL_FRAMES`), but where a quick way back
-/// just failed: they can be the light ones between two hard ones.
+/// enough for that measurement (`FELL_FRAMES`), and for those on the way
+/// back after it, but where a quick way back just failed: they can be the
+/// light ones between two hard ones.
 #[derive(Default)]
 struct Follow {
     /// The last measurement was far below the speed.
@@ -2258,9 +2264,12 @@ struct Follow {
 }
 
 impl Follow {
-    /// How many frames a measurement adds up at most.
-    fn most_frames(&self) -> u32 {
-        if self.fell && self.failed == 0 {
+    /// How many frames a measurement adds up at most, at the speed
+    /// `current`, which goes no higher than `cap`.
+    fn most_frames(&mut self, current: f64, cap: f64) -> u32 {
+        self.before = self.before.min(cap);
+        let on_its_way = self.over > 0 && self.failed == 0 && current < self.before;
+        if self.fell || on_its_way {
             FELL_FRAMES
         } else {
             u32::MAX
@@ -4969,6 +4978,39 @@ mod tests {
         }
     }
 
+    /// The same again soon after, too. While a second fall was taken for a
+    /// way back that came too soon, it left the speed at a fortieth for 29
+    /// frames, and where the speed is held under what the host has, for 7
+    /// seconds.
+    #[test]
+    fn a_second_pair_of_stalls_soon_after_leaves_max_low_for_a_few_frames_only() {
+        let stalls = |frame| match frame {
+            10 | 11 | 100 | 101 => Duration::from_millis(500),
+            _ => Duration::ZERO,
+        };
+        let (speeds, falls) = speeds_at_max(140, |_| 800_000.0, stalls);
+        assert_eq!(falls, 2);
+        let low = speeds.iter().filter(|&&s| s < 400_000).count();
+        assert!(low <= 10, "{low}: {speeds:?}");
+    }
+
+    /// The first frame after two stalls takes a little longer, as with the
+    /// host's caches cold, so that the measurement doesn't ask for most of
+    /// the speed before. The next ones are short too. With `HOST_SAMPLE` to
+    /// add up, the speed stayed low for 56 frames.
+    #[test]
+    fn a_slow_frame_after_stalls_leaves_max_low_for_a_few_frames_only() {
+        let stalls = |frame| match frame {
+            10 | 11 => Duration::from_millis(500),
+            12 => Duration::from_millis(1),
+            _ => Duration::ZERO,
+        };
+        let (speeds, falls) = speeds_at_max(100, |_| 800_000.0, stalls);
+        assert_eq!(falls, 1);
+        let low = speeds.iter().filter(|&&s| s < 400_000).count();
+        assert!(low <= 25, "{low}: {speeds:?}");
+    }
+
     /// Stalls in a scene that is hard already leave its speed low for a few
     /// frames only, too. Measured against the speed before the scene, they
     /// looked like a breakdown for 18 frames.
@@ -5033,8 +5075,42 @@ mod tests {
         };
         let (speeds, falls) = speeds_at_max(30, |_| 800_000.0, read);
         assert_eq!(falls, 0);
+        assert!((640_000..656_000).contains(&speeds[11]), "{speeds:?}");
         assert!(speeds.iter().all(|&s| s > 640_000), "{speeds:?}");
         assert!(speeds[29] > 780_000, "{speeds:?}");
+    }
+
+    /// Two hiccups with only frames between them that are blocked in file
+    /// reads aren't in a row. Taken so, they took the speed to a ninth.
+    #[test]
+    fn hiccups_with_blocked_frames_between_do_not_take_max_straight_down() {
+        let stall = |frame| match frame {
+            10 | 61 => Duration::from_millis(100),
+            11..=60 => {
+                crate::hostio::add(Duration::from_millis(4));
+                Duration::from_millis(4)
+            }
+            _ => Duration::ZERO,
+        };
+        let (speeds, falls) = speeds_at_max(70, |_| 800_000.0, stall);
+        assert_eq!(falls, 0);
+        assert!(speeds.iter().all(|&s| s > 450_000), "{speeds:?}");
+    }
+
+    /// Four frames after a fall in which the host's clock saw no time pass
+    /// ask for no end of speed, and get the speed before.
+    #[test]
+    fn a_way_back_with_no_time_seen_goes_to_the_speed_before() {
+        let mut sample = HostSample::default();
+        let mut add = || sample.add(50_000, 0, Duration::ZERO, Duration::ZERO, FELL_FRAMES);
+        for _ in 1..FELL_FRAMES {
+            assert_eq!(add(), None);
+        }
+        assert_eq!(add().unwrap().0, 0.0);
+        let mut follow = Follow::default();
+        assert_eq!(follow.next(80_000.0, 800_000.0, true), 720_000.0);
+        assert_eq!(follow.next(80_000.0, 720_000.0, true), 80_000.0);
+        assert_eq!(follow.next(f64::INFINITY, 80_000.0, false), 800_000.0);
     }
 
     #[test]
