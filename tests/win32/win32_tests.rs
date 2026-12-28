@@ -4,6 +4,7 @@
 //! their code assembled with iced.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowTimers;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
@@ -154,8 +155,18 @@ fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
 /// A machine with the built-in Windows on, T.EXE of `files` loaded from
 /// the shell, and what it prints kept.
 fn machine_with(test: &str, files: &[(&str, Vec<u8>)]) -> Box<Cpu> {
+    machine_with_timers(test, files, WindowTimers::default())
+}
+
+/// `machine_with`, with the setting `window_timers` at `timers`.
+fn machine_with_timers(
+    test: &str,
+    files: &[(&str, Vec<u8>)],
+    timers: WindowTimers,
+) -> Box<Cpu> {
     let mut cpu = Cpu::new(scratch(test, files));
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.window_timers = timers;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -194,7 +205,12 @@ fn printed(cpu: &Cpu) -> String {
 
 /// Run `program` to its end; its exit code and what it printed.
 fn run(test: &str, program: Vec<u8>) -> (u8, String) {
-    let mut cpu = machine(test, program);
+    run_with_timers(test, program, WindowTimers::default())
+}
+
+/// `run`, with the setting `window_timers` at `timers`.
+fn run_with_timers(test: &str, program: Vec<u8>, timers: WindowTimers) -> (u8, String) {
+    let mut cpu = machine_with_timers(test, &[("T.EXE", program)], timers);
     assert!(
         run_to_exit(&mut cpu, 200),
         "the program didn't end: {:?}",
@@ -3829,8 +3845,8 @@ fn a_peek_message_loop_that_waits_for_a_timer_is_skipped() {
         a.ret()
     });
     let (stats, ms) = peek_lockstep("peek_timer", image);
-    // The two waits come to 100 ms; the passes run to prove the loops
-    // are a small part of them.
+    // The two waits come to 100 ms or more; the passes run to prove the
+    // loops are a small part of them.
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
@@ -4037,6 +4053,159 @@ fn a_peek_message_loop_finds_the_window_another_thread_makes() {
     let (stats, ms) = peek_lockstep("peek_find_window_made", image);
     // Most of the main thread's 30 ms of sleep is skipped.
     assert!(stats.skipped > 15 * ms, "{stats:?}");
+}
+
+/// A program that times the 20 messages after the first of a timer of 40
+/// ms: its exit code is their time in 10 ms.
+fn times_a_timer() -> Vec<u8> {
+    let names: &[&str] = &["SetTimer", "GetMessageA"];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", names), ("KERNEL32.DLL", &["GetTickCount"])];
+    program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, 21)?;
+        let mut next = a.create_label();
+        let mut later = a.create_label();
+        a.set_label(&mut next)?;
+        for value in [0x113, 0x113, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.call(l.import(2))?;
+        a.cmp(ebx, 21)?;
+        a.jne(later)?;
+        a.mov(esi, eax)?;
+        a.set_label(&mut later)?;
+        a.dec(ebx)?;
+        a.jnz(next)?;
+        a.sub(eax, esi)?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 10)?;
+        a.div(ecx)?;
+        a.ret()
+    })
+}
+
+/// Without a value in `window_timers` a timer of 40 ms gives a message
+/// every 40 ms, as rust-dos 1.11 did, and with `win98` every 55 ms.
+#[test]
+fn window_timers_are_fast_by_default() {
+    let settings = rust_dos::config::Settings::default();
+    assert_eq!(settings.window_timers, WindowTimers::Fast);
+    assert_eq!(rust_dos::win32::Win32::default().window_timers, WindowTimers::Fast);
+    let time = |mut cpu: Box<Cpu>| {
+        // Each wait ends a batch early, so this takes more than `run` has.
+        assert!(run_to_exit(&mut cpu, 2000), "the program didn't end");
+        cpu.errorlevel
+    };
+    let code = time(machine("timer_default", times_a_timer()));
+    assert!((80..=82).contains(&code), "20 messages in {code}0 ms");
+    let files = [("T.EXE", times_a_timer())];
+    let code = time(machine_with_timers("timer_win98", &files, WindowTimers::Win98));
+    assert!((109..=111).contains(&code), "20 messages in {code}0 ms");
+}
+
+/// A state holds no value of `window_timers`: a program in it goes on with
+/// the setting of the machine that loads it, whichever saved it.
+#[test]
+fn a_loaded_state_s_timers_go_by_the_machine_s_setting() {
+    use rust_dos::savestate::machine as snapshot;
+    let both = [WindowTimers::Fast, WindowTimers::Win98];
+    for saved in both {
+        for loaded in both {
+            let test = format!("timer_state_{}_{}", saved.name(), loaded.name());
+            let mut cpu = machine_with_timers(&test, &[("T.EXE", times_a_timer())], saved);
+            // Until the timer is set, before its first message, so that
+            // all the times are the loading machine's.
+            let end = cpu.bus.clock.now_micros() + 5_000_000;
+            while cpu.bus.win32.window_timer_count() == 0 {
+                assert!(cpu.bus.clock.now_micros() < end, "{test}: no timer");
+                cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
+                run_batch(&mut cpu, &mut NoHook, false);
+            }
+            let state = snapshot::save(&cpu);
+            cpu.bus.win32.window_timers = loaded;
+            snapshot::load(&mut cpu, &state).unwrap();
+            assert_eq!(cpu.bus.win32.window_timers, loaded, "{test}");
+            assert!(run_to_exit(&mut cpu, 2000), "{test}: the program didn't end");
+            let want = match loaded {
+                WindowTimers::Fast => 80..=82,
+                WindowTimers::Win98 => 109..=113,
+            };
+            assert!(want.contains(&cpu.errorlevel), "{test}: {}0 ms", cpu.errorlevel);
+        }
+    }
+}
+
+/// With `window_timers=win98` the messages of a timer of 40 ms come 55 ms
+/// apart, as on Windows 98 SE (fixtures/probe-window-timers), while each
+/// one's handler works for 45 ms. Mayday: Conflict Earth draws in such a
+/// handler and moves its game on only when PeekMessage finds nothing. With
+/// 40 ms from one message to the next, as `fast` has it, it never does.
+#[test]
+fn a_window_timer_leaves_time_for_a_program_whose_handler_works_longer_than_its_period() {
+    let names: &[&str] = &["SetTimer", "PeekMessageA"];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", names), ("KERNEL32.DLL", &["GetTickCount"])];
+    // The MSG at 0. EBX counts the messages after the first, ESI is the
+    // first one's time and EBP is 1 once a look found nothing.
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, -1)?;
+        a.xor(ebp, ebp)?;
+        let mut look = a.create_label();
+        let mut found = a.create_label();
+        let mut work = a.create_label();
+        let mut done = a.create_label();
+        a.set_label(&mut look)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jnz(found)?;
+        a.cmp(ebx, 0)?;
+        a.jl(look)?;
+        a.mov(ebp, 1)?;
+        a.jmp(look)?;
+        a.set_label(&mut found)?;
+        a.cmp(dword_ptr(l.at(4)), 0x113)?;
+        a.jne(look)?;
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+        let mut later = a.create_label();
+        a.inc(ebx)?;
+        a.jnz(later)?;
+        a.mov(esi, eax)?;
+        a.set_label(&mut later)?;
+        a.cmp(ebx, 4)?;
+        a.je(done)?;
+        a.set_label(&mut work)?;
+        a.call(l.import(2))?;
+        a.sub(eax, edi)?;
+        a.cmp(eax, 45)?;
+        a.jb(work)?;
+        a.jmp(look)?;
+        // The exit code: the time of four periods, or 0 if every look
+        // found a message.
+        a.set_label(&mut done)?;
+        a.mov(eax, edi)?;
+        a.sub(eax, esi)?;
+        a.imul_2(eax, ebp)?;
+        a.ret()
+    });
+    let (code, _) = run_with_timers("timer_leaves_time", image.clone(), WindowTimers::Win98);
+    assert!((219..=221).contains(&code), "exit code {code}");
+    let (code, _) = run_with_timers("timer_leaves_none", image, WindowTimers::Fast);
+    assert_eq!(code, 0, "every look found a message");
 }
 
 /// A thread sets a timer on a window of the program's main thread, as Age
@@ -4472,6 +4641,177 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
     );
 }
 
+/// The main thread shows, minimizes and hides a window of a second thread,
+/// which minimized it itself first. As on Windows 98 SE
+/// (fixtures/probe-show-other-thread), the window has the focus once it is
+/// restored, also when it stays behind; SW_MINIMIZE brings the main window
+/// in front; and SW_HIDE activates nothing. With the main window hidden,
+/// SW_MINIMIZE still takes the focus from the other one. ShowWindowAsync
+/// hides it as its own thread would, so the main window comes in front.
+/// GTA 2's Manager restores the game's window with ShowWindow, and the game
+/// waits for the focus before it goes on (#4237).
+#[test]
+fn a_window_another_thread_restores_gets_the_focus() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "ShowWindow",
+        "ShowWindowAsync",
+        "SetForegroundWindow",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "GetFocus",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..8]), ("KERNEL32.DLL", &names[8..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const THEIRS: u32 = 0x24;
+    /// What GetFocus gives the second thread.
+    const FOCUS: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    /// 0, for a check that there is no window.
+    const NONE: u32 = 0x38;
+    const SW_HIDE: i32 = 0;
+    const SW_SHOWNORMAL: i32 = 1;
+    const SW_SHOWNOACTIVATE: i32 = 4;
+    const SW_SHOW: i32 = 5;
+    const SW_MINIMIZE: i32 = 6;
+    const SW_SHOWMINNOACTIVE: i32 = 7;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // A visible popup of 100x100, whose handle goes to `at`.
+        let create = |a: &mut CodeAssembler, at: u32| -> Result<(), IcedError> {
+            let (style, class) = (0x9000_0000u32 as i32, l.at(CLASS) as i32);
+            for value in [0, 0, 0, 0, 100, 100, 0, 0, style, 0, class, 0] {
+                a.push(value)?;
+            }
+            a.call(f("CreateWindowExA"))?;
+            a.mov(dword_ptr(l.at(at)), eax)
+        };
+        let show = |a: &mut CodeAssembler, cmd: i32| -> Result<(), IcedError> {
+            a.push(cmd)?;
+            a.push(dword_ptr(l.at(THEIRS)))?;
+            a.call(f("ShowWindow"))
+        };
+        let to_front = |a: &mut CodeAssembler, at: u32| -> Result<(), IcedError> {
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("SetForegroundWindow"))
+        };
+        let look = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for value in [1, 0, 0, 0, l.at(MSG) as i32] {
+                a.push(value)?;
+            }
+            a.call(f("PeekMessageA"))?;
+            a.push(10)?;
+            a.call(f("Sleep"))
+        };
+        // 50 ms, in which both threads look for messages.
+        let settle = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for _ in 0..5 {
+                look(a)?;
+            }
+            Ok(())
+        };
+        // Sets `bit` in ebx when eax is what `at` holds.
+        let check = |a: &mut CodeAssembler, at: u32, bit: i32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.cmp(eax, dword_ptr(l.at(at)))?;
+            a.jne(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        create(a, MAIN)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        for value in [0, 0, 0] {
+            a.push(value)?;
+        }
+        let mut start = a.create_label();
+        a.call(start)?;
+        create(a, THEIRS)?;
+        show(a, SW_SHOWMINNOACTIVE)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        look(a)?;
+        a.call(f("GetFocus"))?;
+        a.mov(dword_ptr(l.at(FOCUS)), eax)?;
+        a.jmp(idle)?;
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.xor(ebx, ebx)?;
+        settle(a)?;
+        to_front(a, MAIN)?;
+        settle(a)?;
+        // Restored in front.
+        to_front(a, THEIRS)?;
+        show(a, SW_SHOWNORMAL)?;
+        settle(a)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, THEIRS, 0x01)?;
+        // Minimized in front.
+        show(a, SW_MINIMIZE)?;
+        settle(a)?;
+        a.call(f("GetForegroundWindow"))?;
+        check(a, MAIN, 0x02)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, NONE, 0x04)?;
+        // Restored behind.
+        show(a, SW_SHOWNOACTIVATE)?;
+        settle(a)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, THEIRS, 0x08)?;
+        a.call(f("GetForegroundWindow"))?;
+        check(a, MAIN, 0x10)?;
+        // Hidden in front.
+        to_front(a, THEIRS)?;
+        settle(a)?;
+        show(a, SW_HIDE)?;
+        settle(a)?;
+        a.call(f("GetActiveWindow"))?;
+        check(a, NONE, 0x20)?;
+        // Shown again, and minimized with no window to take its place.
+        a.push(SW_HIDE)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("ShowWindow"))?;
+        show(a, SW_SHOW)?;
+        show(a, SW_MINIMIZE)?;
+        settle(a)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, NONE, 0x40)?;
+        // Both shown again, and the one in front hidden with
+        // ShowWindowAsync.
+        a.push(SW_SHOW)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("ShowWindow"))?;
+        to_front(a, THEIRS)?;
+        show(a, SW_SHOWNORMAL)?;
+        settle(a)?;
+        a.push(SW_HIDE)?;
+        a.push(dword_ptr(l.at(THEIRS)))?;
+        a.call(f("ShowWindowAsync"))?;
+        settle(a)?;
+        a.call(f("GetForegroundWindow"))?;
+        check(a, MAIN, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))
+    });
+    let mut cpu = machine("restored_by_another_thread", image);
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(
+        cpu.errorlevel, 0xFF,
+        "bits: focus once restored, main window in front and no focus once minimized, \
+         focus and main window still in front once shown behind, nothing activated by \
+         SW_HIDE, no focus once minimized alone, main window in front after ShowWindowAsync"
+    );
+}
+
 /// A second thread makes a window that the main thread's window owns,
 /// activates the main window and its own again, and destroys it. The
 /// main window has handled its WM_ACTIVATE before each of the first three
@@ -4724,6 +5064,240 @@ fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
     });
     let (code, _) = run("second_thread_behind_after_box", image);
     assert_eq!(code, 3, "bits: main still in front, the unowned window active");
+}
+
+/// A window that is hidden keeps the capture. Hiding the program's only
+/// top-level window takes it from a child, through WM_CANCELMODE
+/// (fixtures/probe-capture-hidden).
+#[test]
+fn a_hidden_window_keeps_the_capture() {
+    let names: &[&str] = &["CreateWindowExA", "SetCapture", "ShowWindow", "GetCapture"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x10];
+    data[..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, style | WS_VISIBLE, 0, 0, 50,
+        // 50, esi, NULL, NULL, NULL).
+        let create = |a: &mut CodeAssembler, style: i32| -> Result<(), IcedError> {
+            for _ in 0..3 {
+                a.push(0)?;
+            }
+            a.push(esi)?;
+            for value in [50, 50, 0, 0, style | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        a.xor(esi, esi)?;
+        create(a, WS_POPUP)?;
+        a.mov(esi, eax)?;
+        create(a, WS_CHILD)?;
+        a.mov(edi, eax)?;
+        a.push(edi)?;
+        a.call(f("SetCapture"))?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.call(f("ShowWindow"))?;
+        a.call(f("GetCapture"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(eax, edi)?;
+        a.sete(bl)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.call(f("GetCapture"))?;
+        a.cmp(eax, 1)?;
+        a.adc(ebx, ebx)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run("hidden_window_capture", image);
+    assert_eq!(code, 3, "bits: none after the parent hid, kept by the child");
+}
+
+/// Dispatch the messages that are there, with PeekMessageA and
+/// DispatchMessageA at `peek` and `dispatch` and the MSG at `msg`.
+fn dispatch_all(
+    a: &mut CodeAssembler,
+    peek: AsmMemoryOperand,
+    dispatch: AsmMemoryOperand,
+    msg: i32,
+) -> Result<(), IcedError> {
+    let mut next = a.create_label();
+    let mut done = a.create_label();
+    a.set_label(&mut next)?;
+    for value in [1, 0, 0, 0, msg] {
+        a.push(value)?;
+    }
+    a.call(peek)?;
+    a.test(eax, eax)?;
+    a.je(done)?;
+    a.push(msg)?;
+    a.call(dispatch)?;
+    a.jmp(next)?;
+    a.set_label(&mut done)?;
+    a.nop()
+}
+
+/// A combo box's list gives up the capture before it hides, so the move
+/// that the hide brings doesn't go to it: the item under the pointer would
+/// become the choice after the list had closed.
+#[test]
+fn a_combo_box_closed_with_the_pointer_on_its_list_keeps_its_choice() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "SendMessageA",
+        "SetCursorPos",
+        "PeekMessageA",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const COMBO: u32 = 0x10;
+    const ITEM: u32 = 0x1A;
+    const MSG: u32 = 0x20;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    const CBS_DROPDOWNLIST: i32 = 3;
+    const CB_ADDSTRING: i32 = 0x0143;
+    const CB_GETCURSEL: i32 = 0x0147;
+    const CB_SETCURSEL: i32 = 0x014E;
+    const CB_SHOWDROPDOWN: i32 = 0x014F;
+    let mut data = vec![0u8; 0x40];
+    data[..7].copy_from_slice(b"STATIC\0");
+    data[COMBO as usize..][..9].copy_from_slice(b"COMBOBOX\0");
+    data[ITEM as usize..][..2].copy_from_slice(b"a\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, class, NULL, style | WS_VISIBLE, 0, 0, 200,
+        // 200, esi, NULL, NULL, NULL).
+        let create = |a: &mut CodeAssembler, class: u32, style: i32| -> Result<(), IcedError> {
+            for _ in 0..3 {
+                a.push(0)?;
+            }
+            a.push(esi)?;
+            for value in [200, 200, 0, 0, style | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(class) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        // SendMessageA to the combo box, in edi.
+        let send = |a: &mut CodeAssembler, msg: i32, wp: i32, lp: i32| -> Result<(), IcedError> {
+            for value in [lp, wp, msg] {
+                a.push(value)?;
+            }
+            a.push(edi)?;
+            a.call(f("SendMessageA"))
+        };
+        let pump = |a: &mut CodeAssembler| {
+            let msg = l.at(MSG) as i32;
+            dispatch_all(a, f("PeekMessageA"), f("DispatchMessageA"), msg)
+        };
+        a.xor(esi, esi)?;
+        create(a, 0, WS_POPUP)?;
+        a.mov(esi, eax)?;
+        create(a, COMBO, WS_CHILD | CBS_DROPDOWNLIST)?;
+        a.mov(edi, eax)?;
+        for _ in 0..5 {
+            send(a, CB_ADDSTRING, 0, l.at(ITEM) as i32)?;
+        }
+        send(a, CB_SHOWDROPDOWN, 1, 0)?;
+        // On an item below the first: the list tracks the pointer there.
+        a.push(50)?;
+        a.push(10)?;
+        a.call(f("SetCursorPos"))?;
+        pump(a)?;
+        send(a, CB_GETCURSEL, 0, 0)?;
+        a.xor(ebx, ebx)?;
+        a.cmp(eax, 0)?;
+        a.setg(bl)?;
+        // The first item chosen without the mouse, and the list closed.
+        send(a, CB_SETCURSEL, 0, 0)?;
+        send(a, CB_SHOWDROPDOWN, 0, 0)?;
+        pump(a)?;
+        send(a, CB_GETCURSEL, 0, 0)?;
+        a.cmp(eax, 1)?;
+        a.adc(ebx, ebx)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run("combo_list_closed_under_pointer", image);
+    assert_eq!(
+        code, 3,
+        "bits: the first item kept, the open list tracked the pointer"
+    );
+}
+
+/// As a window with the capture is destroyed, the window under the pointer
+/// gets a WM_MOUSEMOVE, as on Windows 98 SE (fixtures/probe-capture-hidden,
+/// "DestroyWindow"). The move that the hide brings goes to the capture
+/// window, and is lost with it.
+#[test]
+fn the_window_under_a_destroyed_capture_window_gets_a_mouse_move() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "SetCapture",
+        "SetCursorPos",
+        "DestroyWindow",
+        "PeekMessageA",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const MSG: u32 = 0x10;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    const WM_MOUSEMOVE: i32 = 0x0200;
+    let mut data = vec![0u8; 0x30];
+    data[..7].copy_from_slice(b"BUTTON\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "BUTTON", NULL, style | WS_VISIBLE, 0, 0, 50,
+        // 50, esi, NULL, NULL, NULL).
+        let create = |a: &mut CodeAssembler, style: i32| -> Result<(), IcedError> {
+            for _ in 0..3 {
+                a.push(0)?;
+            }
+            a.push(esi)?;
+            for value in [50, 50, 0, 0, style | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        let msg = l.at(MSG) as i32;
+        a.xor(esi, esi)?;
+        create(a, WS_POPUP)?;
+        a.mov(esi, eax)?;
+        create(a, WS_CHILD)?;
+        a.mov(edi, eax)?;
+        a.push(10)?;
+        a.push(10)?;
+        a.call(f("SetCursorPos"))?;
+        a.push(edi)?;
+        a.call(f("SetCapture"))?;
+        dispatch_all(a, f("PeekMessageA"), f("DispatchMessageA"), msg)?;
+        a.push(edi)?;
+        a.call(f("DestroyWindow"))?;
+        for value in [1, WM_MOUSEMOVE, WM_MOUSEMOVE] {
+            a.push(value)?;
+        }
+        a.push(esi)?;
+        a.push(msg)?;
+        a.call(f("PeekMessageA"))?;
+        a.ret()
+    });
+    let (code, _) = run("destroyed_capture_window_move", image);
+    assert_eq!(code, 1, "a move for the window under the pointer");
 }
 
 /// Win32's GlobalCompact and LocalCompact give 0 however much is free, as
@@ -4981,6 +5555,207 @@ fn a_timer_set_again_from_another_thread_never_times_out_msg_wait() {
     });
     let (code, _) = run("timer_other_thread_msg_wait", image);
     assert_eq!(code, 0x30);
+}
+
+/// MsgWaitForMultipleObjects with no time-out ends at the thread's window
+/// timer when it is due, at a tick 55 ms from the last, as on Windows 98
+/// SE (fixtures/probe-window-timers, tmtie.c), and not when something else
+/// next wakes the machine. With `window_timers=fast` it waits for that, as
+/// in rust-dos 1.11: here it is the PC's timer interrupt, so a timer of 40
+/// ms gives a message every 55 ms, not every 40.
+#[test]
+fn msg_wait_ends_as_the_thread_s_timer_is_due() {
+    let names: &[&str] =
+        &["SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA", "GetTickCount"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
+    let image = |time: bool| program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.call(l.import(3))?;
+        a.mov(edi, eax)?;
+        // EBX counts the messages, EDI is the time of SetTimer, and ESI is
+        // the latest message's time after a tick, which are the multiples
+        // of 55 of GetTickCount.
+        a.mov(ebx, 20)?;
+        a.xor(esi, esi)?;
+        let mut again = a.create_label();
+        let mut sooner = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0xFF, -1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(1))?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jz(again)?;
+        a.cmp(dword_ptr(l.at(4)), 0x113)?;
+        a.jne(again)?;
+        a.call(l.import(3))?;
+        a.mov(ebp, eax)?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 55)?;
+        a.div(ecx)?;
+        a.cmp(edx, esi)?;
+        a.jbe(sooner)?;
+        a.mov(esi, edx)?;
+        a.set_label(&mut sooner)?;
+        a.dec(ebx)?;
+        a.jnz(again)?;
+        // The exit code: ESI, or the time all messages took, in 10 ms.
+        if time {
+            a.mov(eax, ebp)?;
+            a.sub(eax, edi)?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 10)?;
+            a.div(ecx)?;
+        } else {
+            a.mov(eax, esi)?;
+        }
+        a.ret()
+    });
+    let run = |test: &str, time, timers| {
+        let mut cpu = machine_with_timers(test, &[("T.EXE", image(time))], timers);
+        // Long batches: the end of one would wake the machine too.
+        let ended = (0..400).any(|_| {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000_000);
+            run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded
+        });
+        assert!(ended, "{test}: the program didn't end");
+        cpu.errorlevel
+    };
+    let late = run("msg_wait_timer", false, WindowTimers::Win98);
+    assert!(late <= 1, "a message came {late} ms after its tick");
+    let took = run("msg_wait_timer_fast", true, WindowTimers::Fast);
+    assert!((105..=115).contains(&took), "20 messages took {took}0 ms");
+}
+
+/// A loop that takes one message for each MsgWaitForMultipleObjects gets
+/// its timer of 40 ms at each tick but those at which one of 220 ms, set
+/// later, comes instead: its message, which such a tick leaves waiting, is
+/// new again at the next, as on Windows 98 SE (fixtures/probe-window-timers,
+/// tmseen.c).
+#[test]
+fn a_timer_s_waiting_message_ends_a_message_wait_at_its_next_period() {
+    let names: &[&str] =
+        &["CreateWindowExA", "SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const MSG: u32 = 0x00;
+    const CLASS: u32 = 0x30;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for (id, elapse) in [(1, 40), (2, 220)] {
+            a.push(0)?;
+            a.push(elapse)?;
+            a.push(id)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+        }
+        // EBX counts the timers' messages, EDI has a bit for each: whether
+        // it was timer 2's.
+        a.mov(ebx, 8)?;
+        a.xor(edi, edi)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0xFF, 700, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(2))?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jz(again)?;
+        a.cmp(dword_ptr(l.at(MSG + 4)), 0x113)?;
+        a.jne(again)?;
+        a.mov(eax, dword_ptr(l.at(MSG + 8)))?;
+        a.dec(eax)?;
+        a.shl(edi, 1)?;
+        a.or(edi, eax)?;
+        a.dec(ebx)?;
+        a.jnz(again)?;
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let (code, _) = run_with_timers("timer_new_again", image, WindowTimers::Win98);
+    // Timer 2's first comes at the fourth or the fifth tick, by where
+    // between two ticks the timers were set, and then at every fourth.
+    assert!([0b0001_0001, 0b0000_1000].contains(&code), "{code:08b}");
+}
+
+/// Of three timers due at one tick, the message of the one set last comes
+/// first, and one that was killed and set has its old place, as on Windows
+/// 98 SE (fixtures/probe-window-timers, tmtie.c and tmagain.c). With
+/// `window_timers=fast` they come in the order of setting, as in rust-dos
+/// 1.11.
+#[test]
+fn of_timers_due_together_the_one_set_last_comes_first() {
+    let names: &[&str] = &["CreateWindowExA", "SetTimer", "GetMessageA", "KillTimer", "Sleep"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    const MSG: u32 = 0x00;
+    const CLASS: u32 = 0x30;
+    const WM_TIMER: i32 = 0x113;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for id in [0, 1, 2, 1] {
+            if id == 1 {
+                a.push(id)?;
+                a.push(esi)?;
+                a.call(l.import(3))?;
+            }
+            a.push(0)?;
+            a.push(40)?;
+            a.push(id)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+        }
+        // All are due by then.
+        a.push(150)?;
+        a.call(l.import(4))?;
+        a.xor(ebx, ebx)?;
+        for _ in 0..3 {
+            for value in [WM_TIMER, WM_TIMER, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(MSG) as i32)?;
+            a.call(l.import(2))?;
+            a.shl(ebx, 2)?;
+            a.or(ebx, dword_ptr(l.at(MSG + 8)))?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run_with_timers("timers_together", image.clone(), WindowTimers::Win98);
+    assert_eq!(code, 0b10_01_00);
+    let (code, _) = run_with_timers("timers_together_fast", image, WindowTimers::Fast);
+    assert_eq!(code, 0b00_10_01);
 }
 
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)
@@ -8531,6 +9306,66 @@ fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
     assert!(run_to_exit(&mut cpu, 3000), "{}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 0x53);
     assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+    // The only thread was held while the drive read: at least the
+    // sector's 6 ms at 2x, which `cycles=auto` doesn't take for the
+    // program being idle.
+    let clock = &cpu.bus.clock;
+    let waited = clock.disk_wait / clock.cycles_per_ms() as u64;
+    assert!(waited >= 6, "{waited} ms of disk wait");
+}
+
+/// A Win32 program that times a ReadFile of 25600 bytes from a CD with
+/// timeGetTime at the default `cd_speed` gets at least a millisecond, so
+/// it can divide by it, as Betrayal in Antara does (#1389). It ends with
+/// the milliseconds.
+#[test]
+fn a_timed_read_from_a_cd_at_the_default_speed_takes_a_millisecond() {
+    let names = ["CreateFileA", "ReadFile", "ExitProcess", "timeGetTime"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &names[..3]), ("WINMM.DLL", &names[3..])];
+    // The file's name at 0, the count read at 0x20, the buffer at 0x40.
+    let mut data = b"D:\\DATA.BIN".to_vec();
+    data.resize(0x40 + 25600, 0);
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        for v in [0, 0, 3, 0, 1, i32::MIN, l.at(0) as i32] {
+            a.push(v)?;
+        }
+        a.call(f("CreateFileA"))?;
+        a.mov(ebx, eax)?;
+        a.call(f("timeGetTime"))?;
+        a.mov(esi, eax)?;
+        for v in [0, l.at(0x20) as i32, 25600, l.at(0x40) as i32] {
+            a.push(v)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ReadFile"))?;
+        a.call(f("timeGetTime"))?;
+        a.sub(eax, esi)?;
+        // 200 if the read came short.
+        let mut done = a.create_label();
+        a.cmp(dword_ptr(l.at(0x20)), 25600)?;
+        a.je(done)?;
+        a.mov(eax, 200)?;
+        a.set_label(&mut done)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("cd_read_default_speed", &[("T.EXE", image)]);
+    let dir = cdimage::scratch("cd_read_default_speed");
+    let disc = cdimage::iso("TESTDISC", &[cdimage::file("DATA.BIN", &[7; 25600])]);
+    fs::write(dir.join("DISC.ISO"), disc).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus
+        .mount_drive(3, &dir.join("DISC.ISO"), options, false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert!((1..10).contains(&cpu.errorlevel), "{} ms", cpu.errorlevel);
 }
 
 /// What a Win32 program gets from the handles of its DOS program on
@@ -9433,6 +10268,10 @@ fn a_windows_program_given_a_missing_current_directory_does_not_start() {
     let code = start_programs_in("child_win32_no_dir", "T.EXE", line, none, files, &[]);
     // ERROR_DIRECTORY's low byte (267, 10Bh).
     assert_eq!(code, 0x0B);
+    // ERROR_BAD_PATHNAME for an empty name (161, win98-path-more.txt).
+    let files = vec![("C.EXE", child_program())];
+    let code = start_programs_in("child_win32_empty_dir", "T.EXE", line, Some(""), files, &[]);
+    assert_eq!(code, 0xA1);
     let mut code = win16::Code::new();
     code.emit(&[0xB0, 0x07]).exit_al(); // mov al,7
     let files = vec![("C.EXE", win16::program(&code, win16::CODE))];
@@ -15278,7 +16117,8 @@ fn a_change_notification_is_signaled_by_a_new_file() {
 /// FILE_NOTIFY_CHANGE_FILE_NAME isn't signaled by an empty directory made
 /// below (bit 0), which is a directory's name, and is by a file made in it
 /// (1). One for a directory in a directory that isn't there isn't made
-/// (2), with ERROR_PATH_NOT_FOUND (3).
+/// (2), with ERROR_FILE_NOT_FOUND (3), as on Windows 98 SE
+/// (data/win98-path-wildcards.md).
 #[test]
 fn a_subtree_change_notification_watches_the_files_below() {
     use Arg::{Esi, I};
@@ -15322,7 +16162,7 @@ fn a_subtree_change_notification_watches_the_files_below() {
             a.cmp(eax, -1)?;
             check(a, false, 2)?;
             a.call(f("GetLastError"))?;
-            a.cmp(eax, 3)?;
+            a.cmp(eax, 2)?;
             check(a, false, 3)?;
             a.mov(eax, ebx)?;
             a.or(eax, 0xF0)?;
@@ -15524,6 +16364,113 @@ fn a_program_finds_its_paths_and_console() {
             call_with(a, f("DeleteFileA"), &[buffer])?;
             a.test(eax, eax)?;
             check(a, true, 7)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+/// A file that is there makes CREATE_NEW fail with ERROR_FILE_EXISTS also
+/// while it is open or a running program's, where the other opens fail
+/// with a sharing violation. So GetTempFileNameA goes on to the next
+/// number past a temporary file that is still open: 32 calls in a row,
+/// each file held open with no sharing, all give a file, as on Windows 98
+/// SE (fixtures/probe-temp-file-name). InstallShield's Windows Installer
+/// setups stop with "Error 1711" when one doesn't.
+#[test]
+fn a_new_file_isnt_made_over_one_that_is_open() {
+    use Arg::I;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const CREATE_NEW: u32 = 1;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_ATTRIBUTE_READONLY: u32 = 1;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const ERROR_FILE_EXISTS: i32 = 80;
+    const CALLS: i32 = 32;
+    let names: &[&str] = &[
+        "GetTempFileNameA",
+        "CreateFileA",
+        "GetLastError",
+        "SetFileAttributesA",
+        "CopyFileA",
+        "CloseHandle",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The directory, the prefix and the program's own file; at 30h the
+    // last handle and at 40h the name GetTempFileNameA gives.
+    let (dir, prefix, own, last, temp) = (0, 8, 0x10, 0x30, 0x40);
+    let mut data = vec![0; 0x200];
+    put(&mut data, dir, b".\0");
+    put(&mut data, prefix, b"pfx\0");
+    put(&mut data, own, b"C:\\T.EXE\0");
+    let (code, _) = run(
+        "new_file_over_open_one",
+        program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let at = |offset: usize| I(l.at(offset as u32) as u32);
+            let open = |a: &mut CodeAssembler, name, access, share, disposition| {
+                let args = [at(name), I(access), I(share), I(0), I(disposition), I(0x80), I(0)];
+                call_with(a, f("CreateFileA"), &args)
+            };
+            // The open of `name` gives no handle, and the error is `error`.
+            // The error alone doesn't show that it failed: OPEN_EXISTING
+            // leaves the one of the call before when it succeeds.
+            let fails = |a: &mut CodeAssembler, name, access, disposition, error: i32, bit| {
+                open(a, name, access, 0, disposition)?;
+                a.mov(esi, eax)?;
+                a.call(f("GetLastError"))?;
+                a.xor(eax, error)?;
+                // 0 for INVALID_HANDLE_VALUE.
+                a.not(esi)?;
+                a.or(eax, esi)?;
+                check(a, false, bit)
+            };
+            a.xor(ebx, ebx)?;
+            // EDI counts the calls that gave a file, held open from then.
+            a.xor(edi, edi)?;
+            a.mov(esi, CALLS)?;
+            let mut next = a.create_label();
+            let mut failed = a.create_label();
+            a.set_label(&mut next)?;
+            let args = [at(dir), at(prefix), I(0), at(temp)];
+            call_with(a, f("GetTempFileNameA"), &args)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            open(a, temp, GENERIC_WRITE, 0, OPEN_EXISTING)?;
+            a.cmp(eax, -1)?;
+            a.je(failed)?;
+            a.mov(dword_ptr(l.at(last)), eax)?;
+            a.inc(edi)?;
+            a.set_label(&mut failed)?;
+            a.dec(esi)?;
+            a.jnz(next)?;
+            a.cmp(edi, CALLS)?;
+            check(a, false, 0)?;
+            // The last one's file, open.
+            fails(a, temp, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 1)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 2)?;
+            // The running program's.
+            fails(a, own, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 3)?;
+            fails(a, own, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 4)?;
+            // Read-only, and open for reading: no open can write to it,
+            // whatever its sharing, and that comes first.
+            a.mov(esi, dword_ptr(l.at(last)))?;
+            call_with(a, f("CloseHandle"), &[Arg::Esi])?;
+            let args = [at(temp), I(FILE_ATTRIBUTE_READONLY)];
+            call_with(a, f("SetFileAttributesA"), &args)?;
+            open(a, temp, GENERIC_READ, 0, OPEN_EXISTING)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_ACCESS_DENIED, 5)?;
+            fails(a, temp, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 6)?;
+            // Nor does CopyFileA copy onto it.
+            call_with(a, f("CopyFileA"), &[at(own), at(temp), I(0)])?;
+            a.mov(esi, eax)?;
+            a.call(f("GetLastError"))?;
+            a.xor(eax, ERROR_ACCESS_DENIED)?;
+            a.or(eax, esi)?;
+            check(a, false, 7)?;
             a.mov(eax, ebx)?;
             a.ret()
         }),

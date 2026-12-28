@@ -337,10 +337,13 @@ fn spawn_in(
     directory: Option<&str>,
 ) -> Result<[u32; 4], u32> {
     const ERROR_DIRECTORY: u32 = 267;
-    if let Some(directory) = directory
-        && !crate::win32::kernel32::is_directory(cpu, directory)
-    {
-        return Err(ERROR_DIRECTORY);
+    match directory {
+        // tests/win32/data/win98-path-more.txt.
+        Some("") => return Err(super::path::ERROR_BAD_PATHNAME),
+        Some(directory) if !crate::win32::kernel32::is_directory(cpu, directory) => {
+            return Err(ERROR_DIRECTORY);
+        }
+        _ => {}
     }
     let given = match app {
         Some(app) => Some((program_given(cpu, app)?, app)),

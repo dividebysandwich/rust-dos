@@ -1,6 +1,6 @@
 //! `cd_speed` on the built-in Windows: a Win16 program's `_lread` from a
 //! CD takes the drive's time, the task waiting for it while its timer's
-//! function is called at interrupt time, and none at `max`.
+//! function is called at interrupt time, and 1 ms at `max`.
 
 use crate::cdimage::{file, iso};
 use crate::win16::{CODE, Code, program, run_with};
@@ -38,9 +38,9 @@ fn hi(v: u16) -> u8 {
 }
 
 /// A program that opens D:\DATA.BIN, reads 61440 bytes of it with
-/// `_lread` and ends with the milliseconds that took (GetTickCount), in
-/// tens, or 255 if the read came short.
-fn timed_read() -> Vec<u8> {
+/// `_lread` and ends with the milliseconds that took (GetTickCount)
+/// divided by `unit`, or 255 if the read came short.
+fn timed_read(unit: u8) -> Vec<u8> {
     let mut code = Code::new();
     code.call("USER", GET_TICK_COUNT);
     code.emit(&[0x8B, 0xF0]); // mov si,ax
@@ -53,7 +53,7 @@ fn timed_read() -> Vec<u8> {
     code.push(0).push(0xF000).call("KERNEL", LREAD);
     code.emit(&[0x3D, 0x00, 0xF0, 0x75, 0x0F]); // cmp ax,F000h; jne short
     code.call("USER", GET_TICK_COUNT);
-    code.emit(&[0x2B, 0xC6, 0xB3, 0x0A, 0xF6, 0xF3]); // sub ax,si; mov bl,10; div bl
+    code.emit(&[0x2B, 0xC6, 0xB3, unit, 0xF6, 0xF3]); // sub ax,si; mov bl,unit; div bl
     code.exit_al();
     code.emit(&[0xB0, 0xFF]); // mov al,255
     code.exit_al();
@@ -126,8 +126,8 @@ fn read_with_timer() -> Vec<u8> {
 
 /// Run `timed_read` with an ISO in D: holding DATA.BIN, its drive at
 /// `speed`: the exit code and the log.
-fn run_at(test: &str, speed: CdSpeed) -> (u8, String) {
-    run_program(test, timed_read(), speed)
+fn run_at(test: &str, speed: CdSpeed, unit: u8) -> (u8, String) {
+    run_program(test, timed_read(unit), speed)
 }
 
 /// Run `program` as `run_at` does.
@@ -142,16 +142,18 @@ fn run_program(test: &str, program: Vec<u8>, speed: CdSpeed) -> (u8, String) {
 
 #[test]
 fn a_win16_read_from_a_2x_drive_waits_for_the_drive() {
-    let (code, log) = run_at("cd_speed_2x", CdSpeed::Rated(2));
+    let (code, log) = run_at("cd_speed_2x", CdSpeed::Rated(2), 10);
     // 30 sectors at 150 a second (200 ms), after a seek near the start of
     // the disc and at most a turn's wait there.
     assert!((20..30).contains(&code), "{code}0 ms\n{log}");
 }
 
 #[test]
-fn a_win16_read_at_max_takes_no_time() {
-    let (code, log) = run_at("cd_speed_max", CdSpeed::Maximum);
-    assert!(code < 2, "{code}0 ms\n{log}");
+fn a_win16_read_at_max_takes_a_millisecond() {
+    // Programs such as Betrayal in Antara divide by the milliseconds
+    // a read took (#1389): it can't take none.
+    let (code, log) = run_at("cd_speed_max", CdSpeed::Maximum, 1);
+    assert!((1..10).contains(&code), "{code} ms\n{log}");
 }
 
 #[test]

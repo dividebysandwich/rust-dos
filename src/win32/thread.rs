@@ -451,7 +451,7 @@ pub fn times(cpu: &mut Cpu) -> Vec<(u32, u64, u64)> {
 }
 
 /// The running thread, if one runs.
-fn current(win32: &Win32) -> Option<At> {
+pub(crate) fn current(win32: &Win32) -> Option<At> {
     let process = win32.processes.get(win32.running)?;
     Some((win32.running, process.current?))
 }
@@ -654,6 +654,18 @@ fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
     next_where(win32, after, |at| can_run(win32, at))
 }
 
+/// The thread that runs after the idle loop: of those that can, the first
+/// in order of the highest priority, as Microsoft's "Scheduling
+/// Priorities" says ("the system assigns time slices in a round-robin
+/// fashion to all threads with the highest priority"). So the multimedia
+/// thread makes a timer's call before a thread that the same moment woke
+/// takes its WM_TIMER.
+fn first_ready(win32: &Win32) -> Option<At> {
+    let first = next_ready(win32, None)?;
+    let mine = win32.processes[first.0].threads[first.1].priority;
+    higher(win32, mine).or(Some(first))
+}
+
 /// Whether the thread `at` can run: it is ready, and the Win16 lock lets
 /// it.
 fn can_run(win32: &Win32, (p, t): At) -> bool {
@@ -845,7 +857,7 @@ fn idle(cpu: &mut Cpu) {
 /// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
-    match next_ready(&cpu.bus.win32, None) {
+    match first_ready(&cpu.bus.win32) {
         Some(at) => enter(cpu, at),
         None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
@@ -868,7 +880,7 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     match current(win32) {
-        None => match next_ready(win32, None) {
+        None => match first_ready(win32) {
             Some(at) => enter(cpu, at),
             None => super::system::enter_user(cpu, &ctx),
         },
@@ -1158,6 +1170,8 @@ pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
     }
     let ns = cpu.bus.disk_io.take_cd_pending();
     let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let held_until = &mut cpu.bus.disk_io.cd_held_until;
+    *held_until = (*held_until).max(deadline);
     let tid = process(cpu).current_thread().map_or(0, |t| t.id);
     if crate::win16::current_task(cpu).is_some() {
         let now = cpu.bus.clock.now_micros();
@@ -1251,16 +1265,38 @@ pub fn block(cpu: &mut Cpu, wait: Wait) {
 }
 
 /// When the first of the threads' timed waits that are still to come
-/// ends, or an ASPI request the drive is still working on is done, by
-/// the clock's microseconds. A wait whose time has passed but that
-/// hasn't ended, while the system runs code of its own, ends at the next
-/// interrupt and gets no event of its own.
+/// ends, a message wait's window timer is due, or an ASPI request the
+/// drive is still working on is done, by the clock's microseconds. A wait
+/// whose time has passed but that hasn't ended, while the system runs code
+/// of its own, ends at the next interrupt and gets no event of its own.
 pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
     win32
         .processes
         .iter()
         .flat_map(|p| &p.threads)
-        .filter_map(|t| t.wait.as_ref()?.deadline)
+        .filter_map(|t| t.wait.as_ref().map(|wait| (t.id, wait)))
+        .flat_map(|(tid, wait)| {
+            // MsgWaitForMultipleObjects ends at a timer, though its own
+            // deadline is only its time-out, and one that waits for all
+            // its objects too (WAITALL) once it has them, as on Windows
+            // 98 SE (fixtures/probe-window-timers, tmtie.c, and tmseen.c
+            // for objects signaled during the wait). They may be signaled
+            // until the timer is due, so only the look for what is overdue
+            // (`now` 0) leaves out one that still lacks them. With fast
+            // window timers a wait looks at the next interrupt, and so
+            // keeps the pace it had in rust-dos 1.11.
+            let timer = wait
+                .queue
+                .as_ref()
+                .filter(|_| !super::has_fast_window_timers(win32, tid))
+                .filter(|_| {
+                    let has = |&o: &u32| signaled(&win32.objects, o, tid);
+                    now != 0 || !wait.all || wait.objects.iter().all(has)
+                })
+                .and_then(|q| super::user32::message::wait_timer(win32, tid, q));
+            [wait.deadline, timer]
+        })
+        .flatten()
         // An ASPI request ends a wait on its event when the drive is done.
         .chain(super::wnaspi32::due(&win32.wnaspi32))
         .filter(|&d| d > now)
@@ -1444,7 +1480,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                     if wait.queue.as_ref().is_some_and(|q| q.wake_result.is_some()) {
                         // WaitMessage has no timeout. A timer may have
                         // been canceled or moved since it blocked.
-                        let due = super::user32::message::next_unseen_timer(&win32.user, tid);
+                        let due = super::user32::message::next_unseen_timer(win32, tid);
                         if let Some(wait) = &mut win32.processes[p].threads[t].wait {
                             wait.deadline = due;
                         }
@@ -1757,6 +1793,62 @@ mod tests {
         crate::win32::memory::exhaust_test_pool(bus);
         assert!(reserve_stack(&mut memory, bus, GRANULARITY, PAGE).is_none());
         assert_eq!(memory.reserve(Some(base), size, PRIVATE, SHARED), Some(base));
+    }
+
+    /// A wait for a message and an event (WAITALL) is looked at again as
+    /// its thread's timer is due while the event isn't set, which another
+    /// thread may do until then. Once the timer is overdue, only the set
+    /// event ends the wait, so that it isn't looked at over and over.
+    #[test]
+    fn a_waitall_s_timer_wakes_it_whether_its_event_is_set_yet_or_not() {
+        use crate::win32::user32::message;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let event = cpu.bus.win32.objects.add(
+            Kind::Event {
+                manual: true,
+                signaled: false,
+            },
+            None,
+        );
+        cpu.bus.win32.user.timers.push(message::Timer {
+            hwnd: 1,
+            id: 1,
+            tid: 42,
+            elapse: 100,
+            due: 110_000,
+            ..Default::default()
+        });
+        cpu.bus.win32.window_timers = crate::config::WindowTimers::Win98;
+        let mut queue = message::QueueWait::default();
+        queue.mask = message::QS_TIMER;
+        let wait = Wait {
+            objects: vec![event],
+            all: true,
+            deadline: Some(2_000_000),
+            queue: Some(queue),
+            ..Wait::default()
+        };
+        cpu.bus.win32.processes.push(super::super::Process {
+            threads: vec![Thread {
+                id: 42,
+                wait: Some(wait),
+                ..Thread::default()
+            }],
+            ..Default::default()
+        });
+        let win32 = &mut cpu.bus.win32;
+        assert_eq!(wait_due(win32, 30_000), Some(110_000));
+        assert_eq!(wait_due(win32, 120_000), Some(2_000_000));
+        assert_eq!(wait_due(win32, 0), Some(2_000_000));
+        win32.objects.get_mut(event).unwrap().kind = Kind::Event {
+            manual: true,
+            signaled: true,
+        };
+        assert_eq!(wait_due(win32, 0), Some(110_000));
+        // With `window_timers=fast` only the time-out ends it by itself.
+        win32.window_timers = crate::config::WindowTimers::Fast;
+        assert_eq!(wait_due(win32, 0), Some(2_000_000));
+        assert_eq!(wait_due(win32, 30_000), Some(2_000_000));
     }
 
     #[test]

@@ -95,7 +95,7 @@ pub fn handle(cpu: &mut Cpu) {
             } else {
                 cpu.hle_wait();
                 let clock = &mut cpu.bus.clock;
-                clock.deadline = clock.deadline.min(clock.icount_at(until));
+                clock.due_by(clock.icount_at(until));
             }
         }
         0xC0 => {

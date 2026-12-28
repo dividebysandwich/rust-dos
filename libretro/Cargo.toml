@@ -4,7 +4,7 @@ description = "rust-dos as a libretro core, for RetroArch and the other libretro
 authors = ["dividebysandwich"]
 repository = "https://github.com/dividebysandwich/rust-dos"
 license = "GPL-2.0-or-later"
-version = "1.11.0"
+version = "1.11.1"
 edition = "2024"
 publish = false
 
@@ -22,6 +22,18 @@ rust-dos = { path = "..", default-features = false, features = ["gravis-patches"
 # The frontend's OpenGL (src/gl.rs), as rust-dos has it.
 glow = "0.18.0"
 
+# To stay in memory once a request went out (src/almanac.rs), as rust-dos
+# has them.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # The core's allocator on musl (src/lib.rs). A frontend loads the core
 # while it runs, and musl then refuses a library whose thread-local
 # variables use the initial-exec model, mimalloc's default on Linux.
@@ -29,7 +41,10 @@ glow = "0.18.0"
 mimalloc = { version = "0.1", features = ["local_dynamic_tls"], optional = true }
 
 [features]
-default = ["cjk-font", "mimalloc"]
+default = ["almanac", "cjk-font", "mimalloc"]
+# Asking almanac.rust-dos.com for a game's settings, over HTTPS (rust-dos's
+# feature of that name).
+almanac = ["rust-dos/almanac"]
 # mimalloc as the core's allocator on musl, as the rust-dos program has
 # it there (rust-dos's feature of that name). Other systems' cores keep
 # the system's.

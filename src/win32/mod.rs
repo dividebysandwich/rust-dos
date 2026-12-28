@@ -77,12 +77,14 @@ mod ntdll;
 pub(crate) mod object;
 #[cfg(test)]
 mod ordinals;
+#[cfg(test)]
+pub(crate) mod test_machine;
 pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
 pub(crate) mod olesvr32;
-mod opengl32;
+pub(crate) mod opengl32;
 mod pace;
 mod pif;
 mod advpack;
@@ -127,7 +129,7 @@ pub(crate) mod vfw;
 mod wing32;
 pub(crate) use wing32::{
     create_halftone_palette16 as wing_create_halftone_palette, dib_section_bits,
-    info_header as wing_info_header, stretch_blt as wing_stretch_blt,
+    info_header as wing_info_header, mend_wing_blocks, stretch_blt as wing_stretch_blt,
 };
 mod wininet;
 pub(crate) mod winmm;
@@ -142,6 +144,8 @@ mod wsock32;
 pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
 #[doc(hidden)]
 pub use heap::churn_bench_run as heap_churn_bench_run;
+#[doc(hidden)]
+pub use gdi32::draw::{FilmBlitBench, film_blit_bench, film_blit_bench_run};
 #[doc(hidden)]
 pub use gdi32::draw::{SpriteBlitBench, sprite_blit_bench, sprite_blit_bench_run};
 #[doc(hidden)]
@@ -734,6 +738,10 @@ pub struct Win32 {
     /// The shims every program gets as it starts (the `windows_shims`
     /// setting).
     pub shims: shims::Shims,
+    /// When window timers come (the `window_timers` setting), for the
+    /// programs that run too: a state doesn't hold it, and one that is
+    /// loaded goes on with the machine's (`has_fast_window_timers`).
+    pub window_timers: crate::config::WindowTimers,
     /// Where Arial, Times New Roman and Courier New are drawn from (the
     /// `windows_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
@@ -941,6 +949,7 @@ impl Win32 {
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
+            window_timers: self.window_timers,
             outlines: self.outlines.for_next_program(),
             indeo3_dither: self.indeo3_dither,
             dll_files: self.dll_files.take(),
@@ -969,6 +978,7 @@ impl Win32 {
         self.d3d8.after_load();
         user32::paint::after_load(&mut self.user);
         self.win16.thhook_table = 0;
+        user32::input::fronts_after_load(&mut self.user);
         for process in &mut self.processes {
             shdocvw::after_load(&mut process.shdocvw.0);
         }
@@ -1454,14 +1464,16 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
 /// A draw that uses few of a long range of transformed vertices, all of
 /// which count in the clip status's extents, as Project IGI makes
 /// thousands of a second. For the instruction-count benchmark of that
-/// count (`ddraw::d3d::draw::clip_codes`, `benches/icount.rs`).
+/// count (`ddraw::d3d::draw::clip_codes_in_place`, `benches/icount.rs`).
 #[doc(hidden)]
 pub struct ClipStatusBench {
     setup: ddraw::d3d::pipeline::Setup,
     layout: ddraw::d3d::pipeline::Layout,
-    bytes: Vec<u8>,
+    /// The vertices, in the RAM that `pages` are of.
+    ram: Vec<u8>,
+    pages: crate::bus::guest::GuestPages,
     kept: Vec<ddraw::d3d::pipeline::Processed>,
-    used: Vec<bool>,
+    count: usize,
 }
 
 /// A `ClipStatusBench` of `count` vertices, the first 64 of them used.
@@ -1470,16 +1482,20 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex};
     let setup = Setup::default();
     let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
-    let bytes: Vec<u8> = (0..count)
+    let ram: Vec<u8> = (0..count)
         .flat_map(|k| {
             let (x, y) = ((k * 37 % 640) as f32, (k * 53 % 480) as f32);
             [x, y, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0].map(f32::to_le_bytes)
         })
         .flatten()
         .collect();
-    let used: Vec<bool> = (0..count).map(|k| k < 64).collect();
+    let pages = crate::bus::guest::GuestPages {
+        first: 0,
+        len: ram.len(),
+        pages: (0..ram.len()).step_by(0x1000).collect(),
+    };
     let size = layout.size as usize;
-    let vertices: Vec<Vertex> = bytes
+    let vertices: Vec<Vertex> = ram
         .chunks(size)
         .take(64)
         .map(|b| layout.read(b))
@@ -1488,16 +1504,17 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     ClipStatusBench {
         setup,
         layout,
-        bytes,
+        ram,
+        pages,
         kept,
-        used,
+        count,
     }
 }
 
 /// Take the vertices of `b` in once. Gives their extents.
 #[doc(hidden)]
 pub fn clip_status_bench_run(b: &ClipStatusBench) -> Option<[f32; 4]> {
-    ddraw::d3d::draw::sparse_clip_codes(&b.setup, &b.bytes, &b.layout, &b.kept, &b.used).1
+    ddraw::d3d::draw::clip_codes_in_place(&b.setup, &b.pages, &b.ram, &b.layout, &b.kept, b.count).1
 }
 
 /// The vtables of the built-in DLL with the most of them, by address,
@@ -1893,6 +1910,7 @@ fn start(cpu: &mut Cpu) {
     nls::start(win32);
     if first {
         screen::log_depth_fallback(cpu);
+        cpu.bus.joystick.windows_starts();
     }
     dll_files::sync(&mut cpu.bus);
     dll_files::show_fonts(&mut cpu.bus);
@@ -2313,7 +2331,38 @@ fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::
         let set = shims::name_of(all).unwrap_or("?");
         cpu.bus.log_string(&format!("[W32] windows_shims={}: {} gets {}", set, path, names));
     }
+    if cpu.bus.win32.window_timers == crate::config::WindowTimers::Win98 {
+        cpu.bus.log_string(&format!(
+            "[W32] window_timers=win98: {path}'s window timers come at Windows 98's ticks"
+        ));
+    }
     all.union(fixed_shims(cpu, path, file.len(), finder))
+}
+
+impl Win32 {
+    /// How many window timers the programs have, for the tests.
+    #[doc(hidden)]
+    pub fn window_timer_count(&self) -> usize {
+        self.user.timers.len()
+    }
+}
+
+/// Whether the window timers of the thread `tid` come each after its own
+/// period, as in rust-dos 1.11: the setting `window_timers` says so, or its
+/// program has the shim `FastWindowTimers`.
+pub(crate) fn has_fast_window_timers(win32: &Win32, tid: u32) -> bool {
+    win32.window_timers == crate::config::WindowTimers::Fast
+        || thread_has_shim(win32, tid, shims::Shim::FastWindowTimers)
+}
+
+/// Whether the thread `tid` finds the shim `shim`: its process has it, or
+/// it is a Win16 task that has it, as a game fix gives it to one task.
+fn thread_has_shim(win32: &Win32, tid: u32, shim: shims::Shim) -> bool {
+    crate::win16::thread_has_task_shim(win32, tid, shim)
+        || win32
+            .processes
+            .iter()
+            .any(|p| p.shims.has(shim) && p.threads.iter().any(|t| t.id == tid))
 }
 
 /// What a set of shims is given to, which decides the shims of it that
@@ -2337,7 +2386,7 @@ impl ShimFinder {
         match self {
             ShimFinder::Win32 => !shim.is_task_only(),
             ShimFinder::Win16Process => true,
-            ShimFinder::Win16Task => shim.is_task_only(),
+            ShimFinder::Win16Task => shim.is_for_tasks(),
         }
     }
 
@@ -2912,6 +2961,11 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if process.id == cpu.bus.win32.win16.pid {
         crate::win16::dos::release(cpu);
         cpu.bus.win32.win16 = crate::win16::State::default();
+        // The font files the programs added stay, without their modules:
+        // the next Win16 process can load one of them at the same handle.
+        for file in &mut cpu.bus.win32.gdi.font_files {
+            file.module = 0;
+        }
     }
     true
 }
@@ -3516,6 +3570,7 @@ crate::state_fields!(Win32 {
     desktop,
     locale,
     shims,
+    window_timers,
     outlines,
     indeo3_dither,
     dll_files,

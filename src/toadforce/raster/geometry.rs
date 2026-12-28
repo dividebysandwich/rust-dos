@@ -262,8 +262,9 @@ pub fn coordinates(
 ) -> [f32; 4] {
     let (from, numbers): ([f32; 4], usize) = match generate {
         0 => {
-            let mut c = [0.0; 4];
-            c[..numbers.min(4)].copy_from_slice(&set[..numbers.min(4)]);
+            // Not a copy of the first `numbers`: with a length that isn't
+            // known, that is a call of the C library's memcpy.
+            let c = std::array::from_fn(|i| if i < numbers { set[i] } else { 0.0 });
             (c, numbers.min(4))
         }
         1 => ([normal[0], normal[1], normal[2], 0.0], 3),
@@ -454,6 +455,11 @@ impl Setup {
             z: [v.min_z, v.max_z - v.min_z],
             local_viewer: on(RS_LOCALVIEWER),
         }
+    }
+
+    /// Whether the card lights the vertices.
+    pub fn lit(&self) -> bool {
+        self.lighting.is_some()
     }
 
     /// Whether a triangle's back has colours of its own.

@@ -109,6 +109,10 @@ impl Imported {
     fn drop_invalid(&mut self) {
         let mut warnings = Vec::new();
         self.settings.retain(|(section, key, value)| {
+            // The folder can be there when the profile is used.
+            if crate::frontend_dirs::holds(value) {
+                return true;
+            }
             let text = format!("[{}]\n{}={}\n", section, key, value);
             // The line's own errors, not those between it and the defaults.
             let config = crate::config::parse(&text, Path::new("/"), None);

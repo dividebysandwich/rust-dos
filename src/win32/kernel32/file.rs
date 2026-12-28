@@ -12,7 +12,7 @@ use super::{
     ERROR_INVALID_PARAMETER, FALSE, INVALID_HANDLE_VALUE, TRUE, set_error, string_at,
 };
 use crate::cpu::Cpu;
-use crate::disk::CharDevice;
+use crate::disk::{CharDevice, DriveKind};
 use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Wait};
@@ -152,13 +152,19 @@ fn open_through_dos(
     if name.starts_with("\\\\") || name.starts_with("//") {
         return Err(ERROR_BAD_NETPATH);
     }
+    if name.is_empty() || path::has_bad_characters(cpu, name) {
+        return Err(ERROR_BAD_PATHNAME);
+    }
+    if path::names_wildcards(cpu, name) {
+        return Err(path::ERROR_FILE_NOT_FOUND);
+    }
     if let [_, b':', b'\\' | b'/'] = name.as_bytes() {
         return Err(ERROR_ACCESS_DENIED);
     }
-    if name.is_empty() || name.ends_with(['\\', '/']) {
+    if name.ends_with(['\\', '/']) {
         return Err(super::ERROR_PATH_NOT_FOUND);
     }
-    let name = path::dos_path(name);
+    let name = path::win32_path(cpu, name);
     let psp = cpu.bus.win32.psp;
     let mut mode = match access & (GENERIC_READ | GENERIC_WRITE) {
         GENERIC_WRITE => 1,
@@ -198,15 +204,21 @@ fn open_through_dos(
     if disk.is_directory(&name) {
         return Err(ERROR_ACCESS_DENIED);
     }
-    if path::has_wildcards(&name) {
-        return Err(path::ERROR_INVALID_NAME);
-    }
     let exists = disk.is_file(&name);
+    // CREATE_NEW fails for the file's being there, open or not, and an open
+    // that would write to a read-only file for that attribute. Only then
+    // does the sharing count (fixtures/probe-temp-file-name).
+    if exists && disposition == CREATE_NEW {
+        return Err(ERROR_FILE_EXISTS);
+    }
     if exists && sharing_violation(cpu, &name, access, share) {
-        return Err(ERROR_SHARING_VIOLATION);
+        return Err(if write_refused(cpu, &name, access, disposition) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_SHARING_VIOLATION
+        });
     }
     let create = match disposition {
-        CREATE_NEW if exists => return Err(ERROR_FILE_EXISTS),
         CREATE_NEW | CREATE_ALWAYS => true,
         OPEN_ALWAYS => !exists,
         OPEN_EXISTING | TRUNCATE_EXISTING => false,
@@ -231,6 +243,23 @@ fn open_through_dos(
     result.map(|sft| (sft, exists)).map_err(|e| e as u32)
 }
 
+/// Whether opening the file `name` with `access` and `disposition` fails
+/// with access denied whoever has it open: it would write to a read-only
+/// file or empty one. On a host folder mounted read-only every file counts
+/// as read-only (`DiskController::get_file_attribute`), but an open to read
+/// and write opens to read alone there (`open_or_create`), so only the
+/// sharing can refuse that one.
+pub(super) fn write_refused(cpu: &Cpu, name: &str, access: u32, disposition: u32) -> bool {
+    let empties = matches!(disposition, CREATE_ALWAYS | TRUNCATE_EXISTING);
+    if access & GENERIC_WRITE == 0 && !empties {
+        return false;
+    }
+    let disk = &cpu.bus.disk;
+    let attributes = u32::from(disk.get_file_attribute(name).unwrap_or(0));
+    let writable = disk.drive_of(name).is_some_and(|d| disk.is_writable(d));
+    attributes & FILE_ATTRIBUTE_READONLY != 0 && (writable || empties || access & GENERIC_READ == 0)
+}
+
 /// A handle of a new file object for the open file `sft`.
 pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 {
     let kind = Kind::File {
@@ -245,11 +274,23 @@ pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 
 /// Whether the file `name` is open with access or sharing that opening it
 /// with `access` and `share` conflicts with: each handle's access must be
 /// what the others share. Windows 95 takes no access as reading. Files on
-/// a CD aren't checked (`DiskController::on_cd`). The file of a
-/// program or DLL a process has loaded can't be opened for writing
-/// (`loaded_module`).
+/// a CD aren't checked (`DiskController::on_cd`). The file of a program
+/// or DLL a process has loaded can't be opened for writing
+/// (`loaded_module`), nor without sharing reading, as Windows has it open
+/// for reading (fixtures/probe-temp-file-name). An open metafile's file
+/// opens without sharing reading: Windows' answer there wasn't probed.
 pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u32) -> bool {
     if access & GENERIC_WRITE != 0 && loaded_module(cpu, name) {
+        return true;
+    }
+    let disk = &cpu.bus.disk;
+    let drive = disk.drive_of(name);
+    let on_cd = drive.and_then(|d| disk.drive_kind(d)) == Some(DriveKind::CdRom);
+    if share & FILE_SHARE_READ == 0
+        && !on_cd
+        && loaded_module(cpu, name)
+        && !metafiles_file(cpu, name)
+    {
         return true;
     }
     let reading = |access: u32| match access & (GENERIC_READ | GENERIC_WRITE) {
@@ -345,10 +386,11 @@ fn one_of<'a>(
 /// CreateFileA(name, access, share, security, disposition, flags,
 /// template): a handle of the file or device, or INVALID_HANDLE_VALUE.
 /// The last error is ERROR_ALREADY_EXISTS when CREATE_ALWAYS or
-/// OPEN_ALWAYS found the file there. OPEN_EXISTING leaves it as it was,
-/// and an empty name gives ERROR_BAD_PATHNAME, as on Windows 98 SE
-/// (`fixtures/probe-shlwapi-url`). Windows 95 does no overlapped I/O
-/// on files; FILE_FLAG_OVERLAPPED is taken and does nothing.
+/// OPEN_ALWAYS found the file there. The other dispositions leave it as
+/// it was (fixtures/probe-temp-file-name), and an empty name gives
+/// ERROR_BAD_PATHNAME, as on Windows 98 SE (`fixtures/probe-shlwapi-url`).
+/// Windows 95 does no overlapped I/O on files; FILE_FLAG_OVERLAPPED is
+/// taken and does nothing.
 pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         set_error(cpu, super::ERROR_PATH_NOT_FOUND);
@@ -389,20 +431,12 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
     match open_file(cpu, name, access, share, disposition) {
         Ok((sft, existed)) => {
             if !existed && flags & FILE_ATTRIBUTE_READONLY != 0 {
-                let name = path::dos_path(name);
+                let name = path::win32_path(cpu, name);
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
             let handle = new_file(cpu, sft, access, share);
-            let reported = matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS);
-            if disposition != OPEN_EXISTING {
-                set_error(
-                    cpu,
-                    if existed && reported {
-                        ERROR_ALREADY_EXISTS
-                    } else {
-                        0
-                    },
-                );
+            if matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS) {
+                set_error(cpu, if existed { ERROR_ALREADY_EXISTS } else { 0 });
             }
             Some(handle)
         }
@@ -1108,9 +1142,15 @@ pub(super) fn lopen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// writing; attribute 1 makes it read-only.
 pub(super) fn lcreat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, args[0])?;
+    let path = path::win32_path(cpu, &name);
+    let existed = cpu.bus.disk.is_file(&path);
     let handle = open_hfile(cpu, &name, 2, CREATE_ALWAYS);
+    if handle != HFILE_ERROR && existed {
+        // As CreateFileA does (fixtures/probe-temp-file-name).
+        set_error(cpu, ERROR_ALREADY_EXISTS);
+    }
     if handle != HFILE_ERROR && args[1] & 1 != 0 {
-        let name = path::dos_path(&name);
+        let name = path::win32_path(cpu, &name);
         let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
     }
     Some(handle)
@@ -1187,12 +1227,17 @@ const OFS_MAXPATHNAME: usize = 128;
 /// file, the full path it has to the OFSTRUCT. A name without a
 /// directory is looked for where SearchPathA looks. A handle; 1 for
 /// OF_EXIST and OF_DELETE, which close the file again; HFILE_ERROR with
-/// the error in the OFSTRUCT too.
+/// the error in the OFSTRUCT too, which stays as it was otherwise.
 pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[name, of, style] = args else {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
+    if name.is_empty() || path::has_bad_characters(cpu, &name) {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        cpu.bus.guest_write_16(of + 2, ERROR_BAD_PATHNAME as u16);
+        return Some(HFILE_ERROR);
+    }
     let found = if style & OF_CREATE == 0 && !name.contains(['\\', '/', ':']) {
         path::search(cpu, None, &name)
     } else {
@@ -1209,10 +1254,7 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let drive = full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
-    let fixed = cpu.bus.disk.drive_kind(drive) == Some(crate::disk::DriveKind::HardDisk);
-    let mut bytes = crate::dosstr::to_bytes(&full);
-    bytes.push(0);
-    cpu.bus.guest_write_bytes(of + 8, &bytes);
+    let fixed = cpu.bus.disk.drive_kind(drive) == Some(DriveKind::HardDisk);
     let mut open_metafile = false;
     let result = if style & OF_PARSE != 0 {
         Ok(0)
@@ -1229,7 +1271,9 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // wasn't found. Its fFixedDisk (223) and reserved words aren't
         // those of a deleted file, and the emulator puts what it does for
         // a deleted file there.
-        if metafiles_file(cpu, &path) {
+        if path::has_wildcards(&path) {
+            Err(path::ERROR_FILE_NOT_FOUND)
+        } else if metafiles_file(cpu, &path) {
             set_error(cpu, ERROR_ACCESS_DENIED);
             open_metafile = true;
             Ok(16)
@@ -1272,10 +1316,14 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu.bus.guest_write_8(of + 1, fixed as u8);
             let code = if open_metafile { ERROR_ACCESS_DENIED } else { 0 };
             cpu.bus.guest_write_16(of + 2, code as u16);
+            let mut bytes = crate::dosstr::to_bytes(&full);
+            bytes.push(0);
+            cpu.bus.guest_write_bytes(of + 8, &bytes);
             Some(handle)
         }
         Err(code) => {
-            // The structure's size and drive stay as they were.
+            // The structure's size, drive and path stay as they were
+            // (tests/win32/data/win98-path-wildcards.txt).
             set_error(cpu, code);
             cpu.bus.guest_write_16(of + 2, code as u16);
             Some(HFILE_ERROR)

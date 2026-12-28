@@ -28,3 +28,7 @@ under the GNU GPL version 2.0 or later like rust-dos. Its 8x14 and 8x16
 glyphs are moved up a row, where their top row is empty, to sit on the
 ROM fonts' baseline. `tools/gen_cpi_glyphs.py` makes the file from those
 fonts and the Unicode Consortium's code page mapping files.
+
+`tools/gen_web_vga_font.py` makes the font of the browser page's Turbo
+Vision theme, `web/www/fonts/vga-8x16.woff`, from `IBM_VGA_8x16.bin` and
+the 8x16 glyphs of `CPIDOS_glyphs.bin`. Run it again when they change.

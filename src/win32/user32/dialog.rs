@@ -290,6 +290,19 @@ fn dlg_long(state: &State, hwnd: u32, at: i32) -> u32 {
     }
 }
 
+/// The dialog procedure of `hwnd`, 0 without one or for no dialog.
+pub(crate) fn procedure(state: &State, hwnd: u32) -> u32 {
+    if is_dialog(state, hwnd) {
+        dlg_long(state, hwnd, DWL_DLGPROC)
+    } else {
+        0
+    }
+}
+
+pub(crate) fn set_procedure(state: &mut State, hwnd: u32, proc: u32) {
+    set_dlg_long(state, hwnd, DWL_DLGPROC, proc);
+}
+
 fn set_dlg_long(state: &mut State, hwnd: u32, at: i32, value: u32) {
     let at = at as usize;
     if let Some(w) = state.window_mut(hwnd)
@@ -1742,6 +1755,15 @@ pub(crate) fn pumped_message(cpu: &Cpu, hwnd: u32) -> Option<[u32; 7]> {
         *word = crate::win32::peek_32(cpu, at)?;
     }
     Some(msg)
+}
+
+/// The parameter the dialog `hwnd` is being made with, for its procedure's
+/// messages before WM_INITDIALOG brings it.
+pub(crate) fn creation_param(cpu: &Cpu, hwnd: u32) -> Option<u32> {
+    let vars = task::current_vars(cpu, TASK_DIALOG, |v| {
+        v.first() == Some(&K_CREATE) && v.get(V_HWND) == Some(&hwnd)
+    })?;
+    vars.get(C_PARAM).copied()
 }
 
 /// DIALOG_DoDialogBox: the modal loop, and the task's end.

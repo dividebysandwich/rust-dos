@@ -1067,7 +1067,10 @@ fn auto_thunk(cpu: &mut Cpu, target: u32, args: &str, raw: &[u32], ret: u8) {
                     super::linear(cpu, v)
                 }
             }
-            b'i' => super::handles::icon32(v as u16),
+            b'i' => {
+                super::shapes::changed(cpu, v as u16);
+                super::handles::icon32(v as u16)
+            }
             b'm' => super::handles::menu32(v as u16),
             b'a' => super::handles::accel32(v as u16),
             b'n' => super::handles::instance32(cpu, v as u16),

@@ -22,9 +22,9 @@ fn invalid_operand(x: F80, unordered: bool) -> bool {
 
 /// How `lhs` and `rhs` order, None where either is a NaN. Where either
 /// register holds more than its double, `precise` has their 80 bits,
-/// which order them (`F80::compare`) where both are normal numbers or
-/// zeros: the doubles are rounded to nearest, so a value just below a
-/// double could compare equal to it.
+/// which order them (`F80::compare`) where both are numbers: the doubles
+/// are rounded to nearest, so a value just below a double could compare
+/// equal to it, and one far below their range to 0.
 fn order(lhs: f64, rhs: f64, precise: Option<(F80, F80)>) -> Option<Ordering> {
     precise.and_then(|(lhs, rhs)| lhs.compare(&rhs)).or_else(|| lhs.partial_cmp(&rhs))
 }
@@ -199,7 +199,8 @@ pub fn fxam(cpu: &mut Cpu) {
 // FTST: Test ST(0) against 0.0
 pub fn ftst(cpu: &mut Cpu) {
     let st0 = cpu.fpu_get(0);
-    let order = order(st0.get_f64(), 0.0, None);
+    let precise = cpu.fpu_beyond_double(0).then(|| (st0, F80::new()));
+    let order = order(st0.get_f64(), 0.0, precise);
     set_condition_codes(cpu, order, cpu.fpu_is_empty(0), invalid_operand(st0, false));
 }
 
@@ -219,20 +220,25 @@ pub fn fcomi_variants(cpu: &mut Cpu, instr: &Instruction) {
 
     // ZF=1 if equal, CF=1 if less, all three if unordered (a NaN, an
     // empty register or an invalid operand). The comparison is of all 80
-    // bits, and +0 equals -0.
+    // bits, where a pseudo-denormal's exponent of 0 stands for 1, and +0
+    // equals -0.
     let (zf, pf, cf) = if underflow || invalid || st0.is_nan() || sti.is_nan() {
         (true, true, true)
-    } else if st0.get() == sti.get() || (st0.is_zero() && sti.is_zero()) {
-        (true, false, false)
     } else {
         const MAGNITUDE: u128 = (1u128 << 79) - 1;
-        let (a, b) = (st0.get() & MAGNITUDE, sti.get() & MAGNITUDE);
-        let less = match (st0.get_sign(), sti.get_sign()) {
-            (false, false) => a < b,
-            (true, true) => a > b,
-            (negative, _) => negative,
+        let magnitude = |f: F80| {
+            let m = f.get() & MAGNITUDE;
+            if m >> 63 == 1 { m | 1 << 64 } else { m }
         };
-        (false, false, less)
+        let (a, b) = (magnitude(st0), magnitude(sti));
+        let order = match (st0.get_sign(), sti.get_sign()) {
+            _ if a == 0 && b == 0 => Ordering::Equal,
+            (false, false) => a.cmp(&b),
+            (true, true) => b.cmp(&a),
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+        };
+        (order.is_eq(), false, order.is_lt())
     };
 
     cpu.set_cpu_flag(CpuFlags::ZF, zf);

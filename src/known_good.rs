@@ -64,6 +64,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "voodoo_texture_sampling"),
     ("emulator", "voodoo_gamma"),
     ("emulator", "powervr_filter"),
+    ("emulator", "toadforce_scale"),
     ("emulator", "toadforce_gamma"),
     // Recordings, logs and the front end's own.
     ("emulator", "capture_dir"),
@@ -72,7 +73,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "windows_call_log"),
     ("emulator", "pause_in_settings"),
     ("emulator", "version_check"),
-    ("emulator", "almanac"),
+    ("emulator", "almanac_auto_lookup"),
     ("emulator", "rewind"),
     ("emulator", "rewind_memory"),
     ("emulator", "rewind_interval"),
@@ -396,6 +397,12 @@ pub fn check_file(conf: &Path) -> Option<(Metadata, Check)> {
     Some((meta, check))
 }
 
+/// Whether somebody validated the configuration file `conf`, and it still
+/// has the settings it had then.
+pub fn validated(conf: &Path) -> bool {
+    check_file(conf).is_some_and(|(meta, check)| meta.known_good && check == Check::Matches)
+}
+
 fn read_text(path: &Path) -> Result<String, String> {
     crate::hostfs::read(path)
         .map(|data| crate::dosstr::decode_cp437(&data))
@@ -495,11 +502,10 @@ pub fn restored_settings(current: &Settings, list: &[(String, String)]) -> Setti
         }
     }
     let good = Settings::from_config(&config::parse(&text, Path::new(""), None));
-    let keys: Vec<config::SettingKey> = config::setting_entries(&Settings::default(), None)
-        .into_iter()
-        .filter(|(section, key, _)| counts(section, key))
-        .map(|(section, key, _)| (section, key))
-        .collect();
+    // The list has no setting at its default, chosen or not: one that is
+    // there still stays as `current` says it.
+    let mut keys = config::changed_values(current, &good, None);
+    keys.retain(|(section, key)| counts(section, key));
     config::with_keys_of(current, &good, &keys, None)
 }
 

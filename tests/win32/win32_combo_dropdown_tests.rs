@@ -5,9 +5,11 @@
 //! the list for the combo box but left it on the screen, where nothing
 //! closed it (Space Empires III's ship design). A press of the mouse button
 //! gives the combo box the capture once the list is open, also when the
-//! owner hid the combo box, which takes the capture away. The program is a
-//! PE file made with rust-dos-pe's builder, its code assembled with iced.
-//! It sets a bit of its exit code for each check that passes.
+//! owner hid the combo box. A combo box hidden while the button is held
+//! closes its list with CBN_CLOSEUP and lets the capture go
+//! (fixtures/probe-capture-hidden). The program is a PE file made with
+//! rust-dos-pe's builder, its code assembled with iced. It sets a bit of
+//! its exit code for each check that passes.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -28,6 +30,7 @@ const USER32: &[&str] = &[
     "FindWindowA",
     "IsWindowVisible",
     "GetCapture",
+    "ShowWindow",
 ];
 
 const WS_POPUP: u32 = 0x8000_0000;
@@ -56,7 +59,9 @@ const LIST: u32 = 0x70;
 /// The bits of the exit code: the list isn't open at CBN_DROPDOWN; it is
 /// once CB_SHOWDROPDOWN has returned; it still is at CBN_SELENDCANCEL; it
 /// isn't at CBN_CLOSEUP, nor afterwards, when it isn't on the screen
-/// either; and the combo box has the capture after a press on its arrow.
+/// either; the combo box has the capture after a press on its arrow; and
+/// nothing has it once the combo box is hidden. CLOSED_UP is cleared before
+/// that, so it is the hide's CBN_CLOSEUP too.
 const NOT_YET: u32 = 1;
 const OPEN: u32 = 2;
 const STILL_OPEN: u32 = 4;
@@ -64,6 +69,7 @@ const CLOSED_UP: u32 = 8;
 const CLOSED: u32 = 16;
 const HIDDEN: u32 = 32;
 const CAPTURED: u32 = 64;
+const RELEASED: u32 = 128;
 
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
@@ -156,6 +162,16 @@ fn program() -> Vec<u8> {
         a.jne(other)?;
         a.or(var(BITS), CAPTURED as i32)?;
         a.set_label(&mut other)?;
+        a.and(var(BITS), !CLOSED_UP as i32)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(import("ShowWindow"))?;
+        a.call(import("GetCapture"))?;
+        let mut held = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(held)?;
+        a.or(var(BITS), RELEASED as i32)?;
+        a.set_label(&mut held)?;
         a.push(var(BITS))?;
         a.call(import("ExitProcess"))?;
 
@@ -222,8 +238,15 @@ fn a_combo_boxs_list_opens_after_cbn_dropdown_and_closes_after_cbn_selendcancel(
     for _ in 0..400 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            let all = NOT_YET | OPEN | STILL_OPEN | CLOSED_UP | CLOSED | HIDDEN | CAPTURED;
-            assert_eq!(cpu.errorlevel as u32, all, "{:#09b}", cpu.errorlevel);
+            let all = NOT_YET
+                | OPEN
+                | STILL_OPEN
+                | CLOSED_UP
+                | CLOSED
+                | HIDDEN
+                | CAPTURED
+                | RELEASED;
+            assert_eq!(cpu.errorlevel as u32, all, "{:#010b}", cpu.errorlevel);
             return;
         }
     }

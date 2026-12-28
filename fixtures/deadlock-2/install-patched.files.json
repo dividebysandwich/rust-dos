@@ -1,0 +1,15 @@
+{
+ "args": {
+  "empty": {
+   "WINDOWS": null,
+   "Program Files": null
+  },
+  "disc": {
+   ".": "26d92f8f85b25e9acb0261aebcd536af",
+   "Deadlock II - Shrine Wars.bin": "ae97d4e14c28db0e253e98c82f5b92ed"
+  },
+  "patches": {
+   "DL2_V120.EXE": "aba79ca3b927355fccca3f50a9fbd17f"
+  }
+ }
+}

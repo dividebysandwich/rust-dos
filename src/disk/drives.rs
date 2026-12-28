@@ -700,16 +700,18 @@ impl DiskController {
     }
 
     /// Return to the fresh-session working directories after a running
-    /// program is closed: every mounted drive at its root, and C: current.
+    /// program is closed: every mounted drive at its root, and C: current,
+    /// or Z: while C: is empty.
     pub fn reset_current_directories(&mut self) {
         for drive in self.drives.iter_mut().flatten() {
             drive.current_dir.clear();
         }
-        self.current_drive = if self.is_mounted(DRIVE_C) {
-            DRIVE_C
-        } else {
-            self.drives.iter().position(Option::is_some).unwrap_or(DRIVE_C as usize) as u8
-        };
+        self.current_drive = self.start_drive();
+    }
+
+    /// The drive that DOS starts on: C:, or Z: while C: is empty.
+    pub fn start_drive(&self) -> u8 {
+        if self.is_free(DRIVE_C) { DRIVE_Z } else { DRIVE_C }
     }
 
     /// The current drive and the current directory of each mounted drive,

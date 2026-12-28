@@ -496,9 +496,11 @@ impl Voodoo {
         // for the whole buffer, and one that reads all of it reads it in
         // a few bands, the GPU idle after the first. A row below the
         // buffer is in another buffer's memory, or none: all of it.
+        let row = offs as usize / 2 + stride.row(scry as usize);
+        let at = (row + stride.col(x)) as u32 * 2;
         if scry as u32 >= self.fbi.height {
             self.catch_up();
-        } else {
+        } else if !self.replay_dword(at) {
             let (top, bottom) = lfb_band(scry as u32, self.fbi.height);
             let (top, bottom) = (
                 super::mirror::span(stride, top) as u32 * 2,
@@ -509,7 +511,6 @@ impl Voodoo {
                 offs.saturating_add(bottom),
             )));
         }
-        let row = offs as usize / 2 + stride.row(scry as usize);
         let ram = &self.fbi.ram;
         let word = |x: usize| {
             let at = row + stride.col(x);

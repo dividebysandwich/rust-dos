@@ -1,0 +1,6 @@
+ShowWindow in WM_NCCREATE
+  CREATESTRUCT style 00CF0000
+  before: style 04CF0000 visible 0 linked 0 clip 1 (0 by 0) update 0
+  sent: 18(1) 09 46/0053 85(1) 14 47/1853 05 03 = 0
+  after: style 14CF0000 visible 1 linked 1 clip 2 (200 by 100) update 1
+  then: 83(0) 01 05 03 | made |

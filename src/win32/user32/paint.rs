@@ -18,11 +18,12 @@
 //! there: the display goes to the VBE mode of the screen's size at 32
 //! bits a pixel, and back to text when the last window goes.
 
-use super::message::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT};
+use super::message::{WM_ERASEBKGND, WM_MOVE, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MAXIMIZE, WS_MINIMIZE, WS_VISIBLE,
+    Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -109,9 +110,10 @@ pub struct SavedBits {
     /// The part of `rect` whose pixels aren't what is under the window,
     /// on the screen: where a window above it covered it as it showed,
     /// where a window under it had an update region then, and where a
-    /// window under it moved, showed, hid or was invalidated since
-    /// (`stale_bits_under`). Real Windows keeps the same region with a
-    /// window's saved bits, and invalidates it as the window hides.
+    /// window under it moved, showed, hid, was invalidated or drew since
+    /// (`stale_bits_under`, `drew_under`). Real Windows keeps the same
+    /// region with a window's saved bits, and invalidates it as the
+    /// window hides.
     pub stale: Region,
     /// The visible top-level windows that were under it as it showed,
     /// whose pixels the kept ones hold. One of them that goes above it
@@ -283,6 +285,55 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
     }
 }
 
+/// Whether any menu or dialog that shows has kept the screen under it.
+pub(crate) fn keeps_bits(cpu: &mut Cpu) -> bool {
+    !user(cpu).saved_bits.is_empty()
+}
+
+/// A DC of the window `hwnd`, with GetDCEx's `flags`, draws within `at`
+/// on the screen. Where a menu or a dialog with saved bits covers it, the
+/// pixels don't get there, so the kept ones are stale. Windows 98 SE goes
+/// by the bounds of what a DC drew, which its clip region doesn't narrow
+/// (fixtures/probe-savebits-drawing).
+pub(crate) fn drew_under(cpu: &mut Cpu, hwnd: u32, flags: u32, at: Rect) {
+    // More rectangles than this in a stale region, as from a line drawn
+    // point by point, become their bounds. Windows keeps a DC's bounds as
+    // one rectangle from the start.
+    const PIECES: usize = 16;
+    let state = user(cpu);
+    if hwnd == 0 || hwnd == DESKTOP || !state.is_visible(hwnd) {
+        return;
+    }
+    // What a DC with DCX_PARENTCLIP draws beside its window doesn't count,
+    // though it is in the parent.
+    let mut at = if flags & DCX_WINDOW != 0 {
+        at.intersect(&state.screen_rect(hwnd))
+    } else {
+        at.intersect(&state.screen_client(hwnd))
+    };
+    let mut h = hwnd;
+    while let Some(w) = state.window(h)
+        && w.style & WS_CHILD != 0
+        && w.parent != 0
+    {
+        h = w.parent;
+        at = at.intersect(&state.screen_client(h));
+    }
+    let before: Vec<usize> = state
+        .saved_bits
+        .iter()
+        .map(|s| s.stale.rects.len())
+        .collect();
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
+    // Only where this drawing added a piece: a region that had more
+    // already, as from a window's shape, stays as it is.
+    for (s, before) in state.saved_bits.iter_mut().zip(before) {
+        if s.stale.rects.len() > PIECES.max(before) {
+            s.stale = Region::from_rect(s.stale.bounds());
+        }
+    }
+}
+
 /// The caret of the window `hwnd` came or went at `r`, in the window's
 /// client coordinates: a menu or a dialog over it kept the pixels as they
 /// were.
@@ -395,9 +446,28 @@ fn within_parent(state: &State, parent: u32, area: &Region) -> Region {
     }
 }
 
+/// Whether the window `hwnd` and the windows it is in can each be drawn,
+/// as they can once their WM_NCCREATE returned and they are in their
+/// parent's list (`window::CREATING`).
+fn in_tree(state: &State, hwnd: u32) -> bool {
+    let mut h = hwnd;
+    while h != DESKTOP && h != 0 {
+        match state.window(h) {
+            Some(w) if w.flags & super::window::CREATING != 0 => return false,
+            Some(w) => h = w.parent,
+            None => break,
+        }
+    }
+    true
+}
+
 /// What of the screen the window `hwnd` may draw on, by GetDCEx's
 /// `flags`: its client area (or whole window with DCX_WINDOW), less what
-/// covers it.
+/// covers it. A window whose WM_NCCREATE hasn't returned isn't in its
+/// parent's list yet, and on Windows 98 SE nothing of it or its children
+/// can be drawn on, though SetWindowLong may have made it WS_VISIBLE
+/// (fixtures/probe-window-creating). SetWindowPos ends that for a visible
+/// child (`window::shown_while_created`).
 pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
     if hwnd == DESKTOP {
         let mut vis = shape(state, DESKTOP);
@@ -410,7 +480,7 @@ pub fn visible_region(state: &State, hwnd: u32, flags: u32) -> Region {
         }
         return vis;
     }
-    if !state.is_visible(hwnd) {
+    if !state.is_visible(hwnd) || !in_tree(state, hwnd) {
         return Region::new();
     }
     if flags & DCX_PARENTCLIP != 0 {
@@ -758,6 +828,16 @@ fn redraw_in(
     let Some(w) = state.window(hwnd) else {
         return;
     };
+    // In WM_NCCREATE only a call that asks for the frame invalidates the
+    // window, on Windows 98 SE RedrawWindow with RDW_FRAME. InvalidateRect
+    // and a change of its place, frame or menu don't
+    // (fixtures/probe-window-creating).
+    if flags & RDW_INVALIDATE != 0
+        && !in_tree(state, hwnd)
+        && (cause != Cause::Program || flags & RDW_FRAME == 0)
+    {
+        return;
+    }
     let style = w.style;
     let children = w.children.clone();
     let wr = state.screen_rect(hwnd);
@@ -1583,7 +1663,7 @@ fn enter_desktop_mode(cpu: &mut Cpu) {
 
 /// Put the desktop back on the screen after a DirectDraw mode or a
 /// Win16 program's own mode: its mode again, the mouse's range over it,
-/// and everything painted.
+/// and what `redraw_after_mode` paints.
 pub fn restore_desktop(cpu: &mut Cpu) {
     if !user(cpu).desktop {
         return;
@@ -1595,7 +1675,7 @@ pub fn restore_desktop(cpu: &mut Cpu) {
     let (w, h) = sysparams::screen_size(cpu);
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
-    redraw_screen(cpu);
+    redraw_after_mode(cpu);
 }
 
 /// Take the desktop off the screen: the display goes back to text.
@@ -1647,6 +1727,43 @@ pub fn redraw_screen(cpu: &mut Cpu) {
     expose(cpu, &Region::from_rect(Rect::new(0, 0, w, h)));
 }
 
+/// Paint the screen again after its mode changed: `redraw_screen`, but for
+/// the windows under others that cover the whole screen.
+pub fn redraw_after_mode(cpu: &mut Cpu) {
+    if !user(cpu).desktop {
+        return;
+    }
+    let (w, h) = sysparams::screen_size(cpu);
+    let screen = Region::from_rect(Rect::new(0, 0, w, h));
+    let state = user(cpu);
+    stale_bits_under(state, DESKTOP, &screen);
+    invalidate_after_mode(state, &screen);
+    paint_background(cpu, &screen);
+    thread::wake(cpu);
+}
+
+/// The windows have the new `screen` to paint, from the top of the Z order
+/// down until they cover all of it together. The ones under those get
+/// nothing. While a part of the screen is left free, a window has all of
+/// itself to paint, also what another covers: so it is on Windows 98 SE,
+/// after DirectDraw's mode sets and ChangeDisplaySettings
+/// (fixtures/probe-mode-set-paint).
+fn invalidate_after_mode(state: &mut State, screen: &Region) {
+    let mut free = screen.clone();
+    for top in state.top_levels() {
+        if state.window(top).is_none_or(|w| w.style & WS_VISIBLE == 0) {
+            continue;
+        }
+        invalidate_screen(state, top, screen);
+        if clips_out(state, top) {
+            free = free.diff(&shape(state, top));
+            if free.is_empty() {
+                break;
+            }
+        }
+    }
+}
+
 // RedrawWindow and the rest, and their task.
 
 const TASK_PAINT: u16 = 10;
@@ -1657,6 +1774,7 @@ const K_REDRAW: u32 = 1;
 const K_UPDATE_RECT: u32 = 2;
 const K_UPDATE_RGN: u32 = 3;
 const K_SCROLL: u32 = 4;
+const K_SCROLLED: u32 = 5;
 
 /// The task's variables: its kind, the window, flags, the place in the
 /// list, the DC, the structure it fills, a result, the window being
@@ -2223,6 +2341,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             })
         }
         K_SCROLL => scroll_step(cpu, t),
+        K_SCROLLED => scrolled_step(cpu, t),
         _ => Next::Done(0),
     }
 }
@@ -2350,8 +2469,13 @@ pub fn pending_erase(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
 
 // Scrolling.
 
-/// Copy `rect` (or the DC's clip box) of the DC by (`dx`, `dy`) within
-/// `clip`: the logical rectangles it copied to and the part it uncovered.
+/// Copy `rect` (or the DC's clip box) of the DC by (`dx`, `dy`) units
+/// within `clip`, and return the part it uncovered. The rectangles and the
+/// answer are in device coordinates. A pixel whose place before was covered
+/// or out of the window has no picture to copy: it keeps what it shows and
+/// is uncovered too, or what covered it would show twice. So is one in
+/// `waiting`, what is still to be painted, or one that comes from there
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
 fn scroll_bits(
     cpu: &mut Cpu,
     hdc: u32,
@@ -2359,60 +2483,144 @@ fn scroll_bits(
     dy: i32,
     rect: Option<Rect>,
     clip: Option<Rect>,
-) -> (Rect, Region) {
+    waiting: &Region,
+) -> Region {
     let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() else {
-        return (Rect::default(), Region::new());
+        return Region::new();
     };
-    let (vis, _) = gdi32::dc::effective_clip(cpu, &dc);
+    let (mut vis, origin) = gdi32::dc::effective_clip(cpu, &dc);
+    if matches!(dc.kind, gdi32::dc::DISPLAY | WINDOW) {
+        let screen = user(cpu).screen_client(DESKTOP);
+        vis = vis.and_rect(&screen.offset(-origin.0, -origin.1));
+    }
     let b = vis.bounds();
-    let (l, t) = dc.to_logical(b.left, b.top);
-    let (r, bt) = dc.to_logical(b.right, b.bottom);
-    let whole = Rect::new(l, t, r, bt).ordered();
-    let src = rect.unwrap_or(whole);
+    let whole = scroll_box(&dc, &b);
     let clip = clip.map_or(whole, |c| c.intersect(&whole));
-    let src = src.intersect(&clip);
-    let dst = src.offset(dx, dy).intersect(&clip);
-    if !dst.is_empty() {
-        let from = dst.offset(-dx, -dy);
+    let rect = rect.unwrap_or(whole);
+    let by = scroll_pixels(&dc, dx, dy);
+    let src = rect.intersect(&clip);
+    // Where the rectangle gets to, also from places the clip leaves out.
+    let reached = rect.offset(by.0, by.1).intersect(&clip);
+    let dst = src.offset(by.0, by.1).intersect(&clip);
+    // All of the place it goes to but what had no picture to give.
+    let shown = vis.diff(waiting);
+    // A scale can round the source to a pixel past the window.
+    let missing = Region::from_rect(src.intersect(&b)).diff(&shown);
+    let copied = shown
+        .and_rect(&dst)
+        .diff(&missing.offset_by(by.0, by.1));
+    if !copied.is_empty() {
+        // The copy itself is in units, which a scale can round to another
+        // number of pixels.
+        let (left, top) = dc.to_logical(dst.left, dst.top);
+        let (right, bottom) = dc.to_logical(dst.right, dst.bottom);
         let args = [
             hdc,
-            dst.left as u32,
-            dst.top as u32,
-            dst.width() as u32,
-            dst.height() as u32,
+            left as u32,
+            top as u32,
+            right.wrapping_sub(left) as u32,
+            bottom.wrapping_sub(top) as u32,
             hdc,
-            from.left as u32,
-            from.top as u32,
+            left.wrapping_sub(dx) as u32,
+            top.wrapping_sub(dy) as u32,
             0x00CC_0020,
         ];
+        let kept = dc.attrs.clip.clone();
+        gdi32::dc::with(cpu, hdc, |d| d.attrs.clip = Some(copied.clone()));
         draw::bit_blt(cpu, &args);
+        gdi32::dc::with(cpu, hdc, |d| d.attrs.clip = kept);
     }
-    let uncovered = Region::from_rect(src).diff_rect(&dst);
-    (dst, uncovered)
+    vis.and_rect(&src)
+        .or(&vis.and_rect(&reached))
+        .diff(&copied)
 }
 
-/// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect).
+/// The furthest a scroll goes and a rectangle for it reaches, in units:
+/// beyond any window, and small enough to add a DC's origins to.
+const SCROLL_REACH: i32 = 1 << 28;
+
+/// The pixels that `dx` and `dy` units are in the DC: between the point
+/// 0, 0 and the one at `dx`, `dy`. A half rounds away from the DC's origin
+/// on Windows 98 SE (fixtures/probe-scroll-covered), so with the origin at
+/// 0, 0 they are as many to the left as to the right and up as down.
+fn scroll_pixels(dc: &gdi32::dc::Dc, dx: i32, dy: i32) -> (i32, i32) {
+    let a = &dc.attrs;
+    let on = |d: i32, org: i32, window: i32, viewport: i32| {
+        if window == viewport {
+            return d;
+        }
+        let at = |v: i32| {
+            let v = (v as f64 - org as f64) * viewport as f64 / window as f64;
+            v.round() as i32
+        };
+        at(d).saturating_sub(at(0))
+    };
+    (
+        on(dx, a.window_org.0, a.window_ext.0, a.viewport_ext.0),
+        on(dy, a.window_org.1, a.window_ext.1, a.viewport_ext.1),
+    )
+}
+
+/// The box `r` as a scroll takes it that is given no rectangle: put in the
+/// DC's units, and back in pixels. At 3 pixels to 2 units 160 pixels are
+/// 107 units, which are 161 (fixtures/probe-scroll-covered on Windows
+/// 98 SE).
+fn scroll_box(dc: &gdi32::dc::Dc, r: &Rect) -> Rect {
+    let (left, top) = dc.to_logical(r.left, r.top);
+    let (right, bottom) = dc.to_logical(r.right, r.bottom);
+    dc.rect_to_device(&Rect::new(left, top, right, bottom))
+}
+
+/// A program's rectangle in the DC's units, for `scroll_bits`. One with its
+/// right side left of its left one on the screen, or its bottom above its
+/// top, is empty: where the y axis points up its top is the greater number
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
+fn scroll_rect(dc: &gdi32::dc::Dc, r: &Rect) -> Rect {
+    let near = |v: i32| v.clamp(-SCROLL_REACH, SCROLL_REACH);
+    let (left, top) = dc.to_device(near(r.left), near(r.top));
+    let (right, bottom) = dc.to_device(near(r.right), near(r.bottom));
+    if left < right && top < bottom {
+        Rect::new(left, top, right, bottom)
+    } else {
+        Rect::default()
+    }
+}
+
+/// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect): the
+/// region is in the client area's pixels, and the rectangle in the DC's
+/// units, its top the greater number where the y axis points up
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
 pub fn scroll_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, dx, dy, scroll, clip, rgn, prc] = args else {
         unreachable!()
     };
-    if gdi32::gdi(cpu).dc(hdc).is_none() {
+    let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() else {
         return Some(FALSE);
-    }
-    let rect = (scroll != 0).then(|| Rect::read(cpu, scroll));
-    let clip = (clip != 0).then(|| Rect::read(cpu, clip));
-    let (_, uncovered) = scroll_bits(cpu, hdc, dx as i32, dy as i32, rect, clip);
+    };
+    let rect = (scroll != 0).then(|| scroll_rect(&dc, &Rect::read(cpu, scroll)));
+    let clip = (clip != 0).then(|| scroll_rect(&dc, &Rect::read(cpu, clip)));
+    let none = Region::new();
+    let uncovered = scroll_bits(cpu, hdc, dx as i32, dy as i32, rect, clip, &none);
     if rgn != 0 {
         gdi32::set_region(cpu, rgn, uncovered.clone());
     }
     if prc != 0 {
-        uncovered.bounds().write(cpu, prc);
+        let b = uncovered.bounds();
+        let units = match gdi32::gdi(cpu).dc(hdc) {
+            Some(dc) if !b.is_empty() => {
+                let (left, top) = dc.to_logical(b.left, b.top);
+                let (right, bottom) = dc.to_logical(b.right, b.bottom);
+                Rect::new(left, top, right, bottom)
+            }
+            _ => b,
+        };
+        units.write(cpu, prc);
     }
     Some(TRUE)
 }
 
 /// ScrollWindow(hwnd, dx, dy, rect, clip): its children move with it when
-/// it scrolls all its client area.
+/// it scrolls all its client area. It answers as ScrollWindowEx does.
 pub fn scroll_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let flags = SW_INVALIDATE | SW_ERASE | if args[3] == 0 { SW_SCROLLCHILDREN } else { 0 };
     let a = [args[0], args[1], args[2], args[3], args[4], 0, 0, flags];
@@ -2425,53 +2633,168 @@ pub fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     scroll(cpu, args, false)
 }
 
-fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
+/// The DC that the window or its class has for good, and GetDCEx's flags
+/// that it has if this window had it last: (0, 0) if it isn't made yet.
+/// None for a window that gets one of the cache.
+fn held_dc(cpu: &mut Cpu, hwnd: u32) -> Option<(u32, u32)> {
+    let state = user(cpu);
+    let w = state.window(hwnd)?;
+    let class = state.classes.get(w.class as usize)?.as_ref()?;
+    let hdc = if class.style & super::class::CS_OWNDC != 0 {
+        w.dc
+    } else if class.style & super::class::CS_CLASSDC != 0 {
+        class.dc
+    } else {
+        return None;
+    };
+    match gdi32::gdi(cpu).dc(hdc) {
+        Some(dc) if dc.hwnd == hwnd => Some((hdc, dc.flags)),
+        _ => Some((0, 0)),
+    }
+}
+
+/// The children of a window that is hidden, or whose clip or client area
+/// is empty, move too, though there is nothing to copy or to paint
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
+///
+/// ScrollWindow (`plain`) of a window with a DC of its own or its class's
+/// scrolls in that DC: its units, origin and clip region count, and the
+/// children move by the pixels that makes. ScrollWindowEx doesn't use it.
+/// The caret is out of the picture that is copied.
+fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
     let &[hwnd, dx, dy, rect, clip, rgn, prc, flags] = args else {
         unreachable!()
     };
     let (dx, dy) = (dx as i32, dy as i32);
     let state = user(cpu);
-    if !state.is_visible(hwnd) {
-        return Some(if boolean { FALSE } else { 0 });
+    if state.window(hwnd).is_none() {
+        return Some(0);
     }
+    let visible = state.is_visible(hwnd);
     let client = state.screen_client(hwnd);
     let whole = Rect::new(0, 0, client.width(), client.height());
+    // The rectangles and the distance in pixels.
     let mut rc = whole;
     let mut cliprc = whole;
-    if clip != 0 {
-        cliprc = cliprc.intersect(&Rect::read(cpu, clip));
-    }
-    if rect != 0 {
-        rc = rc.intersect(&Rect::read(cpu, rect));
-    }
+    let mut by = (dx, dy);
     let mut uncovered = Region::new();
-    if !cliprc.is_empty() && (dx != 0 || dy != 0) {
+    let mut simple = false;
+    let mut moves = Vec::new();
+    let scrolls = dx != 0 || dy != 0;
+    let caret = user(cpu).caret.hwnd;
+    let caret = scrolls && caret != 0 && {
+        let state = user(cpu);
+        caret == hwnd || state.is_descendant(hwnd, caret)
+    };
+    if caret {
+        super::input::hide_caret(cpu, &[0]);
+    }
+    if scrolls {
+        // ScrollWindow of a program for a Windows before 3.10 copies what
+        // waits to be painted, and what was to paint moves with it.
+        let copies_waiting = plain && before_310(cpu, hwnd);
         let state = user(cpu);
         let style = state.window(hwnd).map_or(0, |w| w.style);
-        let mut dcx = DCX_CACHE | DCX_USESTYLE;
-        if flags & SW_SCROLLCHILDREN == 0 && style & WS_CLIPCHILDREN != 0 {
-            dcx |= DCX_CLIPCHILDREN;
+        let waiting = client_update(state, hwnd).offset_by(-client.left, -client.top);
+        // Children that move take their pictures along, also with
+        // WS_CLIPCHILDREN.
+        let mut dcx = if flags & SW_SCROLLCHILDREN == 0 {
+            DCX_USESTYLE
+        } else if style & WS_CLIPSIBLINGS != 0 {
+            DCX_CLIPSIBLINGS
+        } else {
+            0
+        };
+        let held = if plain { held_dc(cpu, hwnd) } else { None };
+        if held.is_none() {
+            dcx |= DCX_CACHE;
         }
         let hdc = window_dc(cpu, hwnd, dcx, None);
-        let (_, gone) = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc));
-        release_dc(cpu, &[hwnd, hdc]);
-        uncovered = gone;
-        // What it scrolled under a window above it doesn't show there.
-        let state = user(cpu);
-        let scrolled = cliprc.offset(client.left, client.top);
-        stale_bits_under(state, hwnd, &Region::from_rect(scrolled));
-        // What was to paint moves with what it covers.
-        if let Some(w) = state.window(hwnd) {
-            let wr = state.screen_rect(hwnd);
-            let off = (client.left - wr.left, client.top - wr.top);
-            let moving = w
-                .update
-                .and_rect(&rc.offset(off.0, off.1))
-                .offset_by(dx, dy)
-                .and_rect(&cliprc.offset(off.0, off.1));
-            if let Some(w) = state.window_mut(hwnd) {
-                w.update = w.update.or(&moving);
+        if let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() {
+            rc = scroll_box(&dc, &whole);
+            cliprc = rc;
+            if clip != 0 {
+                let given = scroll_rect(&dc, &Rect::read(cpu, clip));
+                cliprc = cliprc.intersect(&given);
             }
+            if rect != 0 {
+                rc = scroll_rect(&dc, &Rect::read(cpu, rect));
+            }
+            by = scroll_pixels(&dc, dx, dy);
+            simple = gdi32::dc::effective_clip(cpu, &dc).0.kind() == gdi32::region::SIMPLEREGION;
+        }
+        let none = Region::new();
+        let excluded = if copies_waiting { &none } else { &waiting };
+        if visible && !cliprc.is_empty() {
+            uncovered = scroll_bits(cpu, hdc, dx, dy, Some(rc), Some(cliprc), excluded);
+        }
+        release_dc(cpu, &[hwnd, hdc]);
+        if let Some((own, flags)) = held.filter(|h| h.0 != 0) {
+            // The program goes on with it as it was.
+            gdi32::dc::with(cpu, own, |d| d.flags = flags);
+        }
+        if copies_waiting && visible {
+            // It reaches the children too, where they are before they
+            // move, and moves also where the clip lets nothing be copied.
+            let along = waiting.and_rect(&rc).offset_by(by.0, by.1);
+            let area = along.offset_by(client.left, client.top);
+            let rdw = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
+            redraw_tree(user(cpu), hwnd, &area, rdw);
+        }
+        // What it scrolled under a window above it doesn't show there.
+        let cliprc = cliprc.intersect(&whole);
+        if visible && !cliprc.is_empty() {
+            let scrolled = cliprc.offset(client.left, client.top);
+            stale_bits_under(user(cpu), hwnd, &Region::from_rect(scrolled));
+        }
+    }
+    if scrolls {
+        // The pictures of the children have moved with the rest: only
+        // their places are left to change. They hear of it when all the
+        // client area scrolls.
+        let state = user(cpu);
+        let under = super::input::under_cursor(state);
+        let mut changed = Vec::new();
+        if flags & SW_SCROLLCHILDREN != 0 {
+            let children = state
+                .window(hwnd)
+                .map(|w| w.children.clone())
+                .unwrap_or_default();
+            for child in children {
+                let Some(c) = state.window_mut(child) else {
+                    continue;
+                };
+                if rect == 0 || !c.rect.intersect(&rc).is_empty() {
+                    c.rect = c.rect.offset(by.0, by.1);
+                    c.client = c.client.offset(by.0, by.1);
+                    if c.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
+                        c.normal = c.rect;
+                    }
+                    changed.push(child);
+                }
+            }
+        }
+        if rect == 0 {
+            moves.clone_from(&changed);
+        }
+        if caret {
+            // It goes along where the children do.
+            let c = &mut user(cpu).caret;
+            let at = Rect::new(c.pos.0, c.pos.1, c.pos.0 + c.width, c.pos.1 + c.height);
+            let touched = rect == 0 || !at.intersect(&rc).is_empty();
+            if c.hwnd == hwnd && flags & SW_SCROLLCHILDREN != 0 && touched {
+                c.pos = (c.pos.0 + by.0, c.pos.1 + by.1);
+            }
+            super::input::show_caret(cpu, &[0]);
+        }
+        // The window that is under the cursor now hears of the mouse.
+        let state = user(cpu);
+        let now = super::input::under_cursor(state);
+        let over = changed
+            .iter()
+            .find(|&&c| c == now || state.is_descendant(c, now));
+        if let Some(&child) = over.or(changed.first()) {
+            super::input::window_moved(cpu, child, under, true);
         }
     }
     if flags & SW_INVALIDATE != 0 && !uncovered.is_empty() {
@@ -2487,43 +2810,50 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
         redraw_tree(state, hwnd, &area, rdw);
         thread::wake(cpu);
     }
-    let kind = uncovered.kind();
+    let mut kind = uncovered.kind();
+    if simple && rgn == 0 && prc == 0 && flags & SW_INVALIDATE == 0 {
+        // Nobody wants the region, and Windows doesn't work out its shape.
+        kind = kind.min(gdi32::region::SIMPLEREGION);
+    }
     if rgn != 0 {
         gdi32::set_region(cpu, rgn, uncovered.clone());
     }
     if prc != 0 {
         uncovered.bounds().write(cpu, prc);
     }
-    // The children move by SetWindowPos, then what is uncovered is
-    // erased if asked.
-    let mut moves = Vec::new();
-    if flags & SW_SCROLLCHILDREN != 0 {
-        let state = user(cpu);
-        let children = state
-            .window(hwnd)
-            .map(|w| w.children.clone())
-            .unwrap_or_default();
-        for child in children {
-            let Some(c) = state.window(child) else {
-                continue;
-            };
-            if rect == 0 || c.rect.intersect(&rc).width() > 0 {
-                moves.extend([child, (c.rect.left + dx) as u32, (c.rect.top + dy) as u32]);
-            }
-        }
-    }
-    let result = if boolean { TRUE } else { kind };
     if moves.is_empty() {
-        return Some(result);
+        return Some(kind);
     }
-    let mut vars = vec![K_SCROLL, hwnd, flags, 0, 0, 0, result, 0];
+    let mut vars = vec![K_SCROLLED, hwnd, flags, 0, 0, 0, kind, 0];
     vars.extend(moves);
     task::start(cpu, TASK_PAINT, vars, 0)
 }
 
-/// ScrollWindow and ScrollWindowEx move the children. SW_ERASE sends
-/// nothing: the erase it asks for waits for BeginPaint
-/// (fixtures/probe-erase-again on Windows 98 SE).
+/// After ScrollWindow and ScrollWindowEx: WM_MOVE to each child that they
+/// moved, and nothing else but what the mouse sends if one is under it now
+/// (fixtures/probe-scroll-covered). SW_ERASE sends nothing: the erase it
+/// asks for waits for BeginPaint (fixtures/probe-erase-again on Windows 98
+/// SE).
+fn scrolled_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let at = t.var(V_AT) as usize;
+    let Some(&child) = t.vars.get(V_LIST + at) else {
+        return Next::Done(t.var(V_RESULT));
+    };
+    t.set(V_AT, at as u32 + 1);
+    let client = user(cpu)
+        .window(child)
+        .map(|w| w.client)
+        .unwrap_or_default();
+    let place = super::make_long(client.left, client.top);
+    Next::call(
+        address_of(cpu, "SendMessageA"),
+        &[child, WM_MOVE, 0, place],
+        1,
+    )
+}
+
+/// The step of a scroll in a state of an older version, which moved the
+/// children with SetWindowPos.
 fn scroll_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let at = t.var(V_AT) as usize;
     if let Some(m) = t
@@ -3702,6 +4032,43 @@ mod tests {
         assert_eq!(update(state), rect);
     }
 
+    /// A window that WM_NCCREATE has made WS_VISIBLE can't be drawn on yet,
+    /// nor can its children, and only RedrawWindow with RDW_FRAME
+    /// invalidates it (Windows 98 SE, fixtures/probe-window-creating).
+    /// Chessmaster 4000 Turbo's frame window sets its menu then, and drew
+    /// its frame with a bitmap it didn't have yet.
+    #[test]
+    fn a_window_being_created_is_not_drawn() {
+        use super::super::window::{CREATING, WS_CHILD};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let rect = Rect::new(100, 100, 200, 200);
+        let window = |style: u32, parent: u32, flags: u32| Window {
+            style: style | WS_VISIBLE,
+            parent,
+            rect,
+            client: rect,
+            flags,
+            ..Window::default()
+        };
+        let hwnd = state.new_window(window(0, DESKTOP, CREATING)).expect("a window");
+        let child = state.new_window(window(WS_CHILD, hwnd, 0)).expect("a child");
+        let area = Region::from_rect(rect);
+        let update = |state: &State| state.window(hwnd).unwrap().update.bounds();
+        for h in [hwnd, child] {
+            assert!(visible_region(state, h, DCX_WINDOW).is_empty());
+        }
+        invalidate_screen(state, hwnd, &area);
+        redraw_tree(state, hwnd, &area, RDW_INVALIDATE | RDW_ERASE);
+        assert!(update(state).is_empty());
+        redraw_tree(state, hwnd, &area, RDW_INVALIDATE | RDW_FRAME);
+        assert!(!update(state).is_empty());
+
+        state.window_mut(hwnd).unwrap().flags = 0;
+        assert_eq!(visible_region(state, hwnd, DCX_WINDOW).bounds(), rect);
+    }
+
     /// A window with a region that is shown has all of itself to paint, and
     /// so have its children, one outside that region too (Windows 98 SE,
     /// fixtures/probe-window-region). One whose region lies off the screen
@@ -4126,6 +4493,86 @@ mod tests {
         assert_eq!(area.bounds(), over);
     }
 
+    /// What a window draws where a CS_SAVEBITS window covers it is stale
+    /// in the kept screen, so that the window paints it when the other one
+    /// hides: buttons enabled under a dialog stayed gray (#678). The
+    /// rectangles are Windows 98 SE's (fixtures/probe-savebits-drawing).
+    #[test]
+    fn drawing_under_saved_bits_makes_them_stale() {
+        use super::super::window::{HWND_TOP, link};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::window::create_desktop(&mut cpu);
+        // The first drawing would bring it up and paint the whole screen.
+        ensure_desktop(&mut cpu);
+        let mut window = |style: u32, parent: u32, r: Rect| {
+            let state = user(&mut cpu);
+            let w = Window {
+                style: WS_VISIBLE | style,
+                parent,
+                rect: r,
+                client: r,
+                ..Window::default()
+            };
+            let h = state.new_window(w).expect("a window");
+            link(state, h, HWND_TOP);
+            h
+        };
+        let frame = window(0, DESKTOP, Rect::new(0, 0, 200, 200));
+        let button = window(WS_CHILD, frame, Rect::new(60, 72, 140, 98));
+        let over = Rect::new(50, 50, 150, 130);
+        let popup = window(0, DESKTOP, over);
+        let mut stale = |hwnd: u32, clip: Option<Rect>, at: Rect, read: bool| {
+            user(&mut cpu).saved_bits = vec![SavedBits {
+                hwnd: popup,
+                rect: over,
+                under: vec![frame],
+                ..SavedBits::default()
+            }];
+            let hdc = window_dc(&mut cpu, hwnd, DCX_CACHE, None);
+            gdi32::dc::with(&mut cpu, hdc, |dc| dc.attrs.clip = clip.map(Region::from_rect));
+            let (x, y) = (at.left as u32, at.top as u32);
+            if read {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x, y]);
+            } else {
+                let (w, h) = (at.width() as u32, at.height() as u32);
+                gdi32::draw::pat_blt(&mut cpu, &[hdc, x, y, w, h, 0x42]);
+            }
+            release(&mut cpu, hdc, false);
+            user(&mut cpu).saved_bits[0].stale.bounds()
+        };
+        let small = Rect::new(60, 60, 70, 70);
+        let all = Rect::new(0, 0, 200, 200);
+        assert_eq!(stale(frame, None, small, false), small);
+        let partly = Rect::new(20, 60, 70, 70);
+        assert_eq!(stale(frame, None, partly, false), Rect::new(50, 60, 70, 70));
+        let beside = Rect::new(10, 10, 30, 30);
+        assert!(stale(frame, None, beside, false).is_empty());
+        assert_eq!(stale(frame, Some(small), all, false), over);
+        assert_eq!(stale(button, None, all, false), Rect::new(60, 72, 140, 98));
+        assert!(stale(frame, None, small, true).is_empty());
+        assert!(stale(popup, None, all, false).is_empty());
+        // Nor does SetPixel count, which fails where the popup covers.
+        user(&mut cpu).saved_bits[0].stale = Region::new();
+        let hdc = window_dc(&mut cpu, frame, DCX_CACHE, None);
+        let set = gdi32::draw::set_pixel(&mut cpu, &[hdc, 65, 65, 0]);
+        assert_eq!(set, Some(u32::MAX));
+        release(&mut cpu, hdc, false);
+        assert!(user(&mut cpu).saved_bits[0].stale.is_empty());
+        // A DC with DCX_PARENTCLIP draws beside its window too, which
+        // doesn't count.
+        drew_under(&mut cpu, button, DCX_CACHE | DCX_PARENTCLIP, all);
+        assert_eq!(
+            user(&mut cpu).saved_bits[0].stale.bounds(),
+            Rect::new(60, 72, 140, 98)
+        );
+        // Drawing beside the popup leaves a stale region of many pieces.
+        let spot = |i: i32| Rect::new(52 + 4 * i, 52, 54 + 4 * i, 54);
+        let spots = (0..17).fold(Region::new(), |r, i| r.or_rect(&spot(i)));
+        user(&mut cpu).saved_bits[0].stale = spots;
+        drew_under(&mut cpu, frame, DCX_CACHE, beside);
+        assert_eq!(user(&mut cpu).saved_bits[0].stale.rects.len(), 17);
+    }
+
     /// The glyph `glyph` on a 16 by 14 caption button, a line a row.
     fn grid(glyph: u32) -> Vec<String> {
         let mut g = vec![vec![b'.'; 16]; 14];
@@ -4367,6 +4814,88 @@ mod tests {
                 assert!(w.update.is_empty());
                 assert_eq!(w.paint, if h == top { kept } else { PAINT_DELAYED_ERASE });
             }
+        }
+    }
+
+    /// ScrollWindow by 20 across, with the rectangle 20 20 130 100 and the
+    /// clip rectangle 30 10 140 90, of a window that has 60 50 120 100 to
+    /// paint. In a program for a Windows before 3.10 all of that is to
+    /// paint 20 further too, past the clip rectangle's bottom and in a
+    /// child that stays where it is; in others only what the clip rectangle
+    /// lets through (fixtures/probe-scroll-covered on Windows 98 SE).
+    #[test]
+    fn what_waits_scrolls_past_the_clip_only_before_windows_310() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        // Not one of the system's: a button draws in its parent's place.
+        let class = u16::MAX.into();
+        let all = Rect::new(0, 0, 160, 120);
+        let hwnd = user(&mut cpu)
+            .new_window(Window {
+                class,
+                style: WS_VISIBLE,
+                parent: DESKTOP,
+                rect: all,
+                client: all,
+                tid: 7,
+                ..Window::default()
+            })
+            .expect("a window");
+        let place = Rect::new(50, 40, 90, 80);
+        let child = user(&mut cpu)
+            .new_window(Window {
+                class,
+                style: WS_CHILD | WS_VISIBLE,
+                parent: hwnd,
+                rect: place,
+                client: place,
+                tid: 7,
+                ..Window::default()
+            })
+            .expect("a child");
+        let state = user(&mut cpu);
+        state.window_mut(DESKTOP).unwrap().children.push(hwnd);
+        let window = state.window_mut(hwnd).unwrap();
+        window.style |= WS_CLIPCHILDREN;
+        window.children.push(child);
+        let (rect, clip) = (0x1000, 0x1010);
+        Rect::new(20, 20, 130, 100).write(&mut cpu, rect);
+        Rect::new(30, 10, 140, 90).write(&mut cpu, clip);
+        // The desktop comes on the screen, which paints every window anew.
+        ensure_desktop(&mut cpu);
+        for (expected_version, moved) in [(0x0300, true), (0x030A, false), (0x0400, false)] {
+            let win16 = &mut cpu.bus.win32.win16;
+            win16.modules = vec![crate::win16::Module16 {
+                handle: 5,
+                expected_version,
+                ..Default::default()
+            }];
+            win16.tasks = vec![crate::win16::Task16 {
+                tid: 7,
+                module: 5,
+                ..Default::default()
+            }];
+            let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
+            user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
+            user(&mut cpu).window_mut(child).unwrap().update = Region::new();
+            scroll_window(&mut cpu, &[hwnd, 20, 0, rect, clip]);
+            let update = &user(&mut cpu).window(hwnd).unwrap().update;
+            let to_paint = |x, y| !update.and_rect(&Rect::sized(x, y, 1, 1)).is_empty();
+            assert!(to_paint(135, 60), "{expected_version:#x}");
+            assert_eq!(to_paint(135, 95), moved, "{expected_version:#x}");
+            assert!(to_paint(100, 95), "{expected_version:#x}");
+            assert!(to_paint(45, 60), "{expected_version:#x}");
+            assert!(!to_paint(55, 60), "{expected_version:#x}");
+            let update = user(&mut cpu).window(child).unwrap().update.bounds();
+            let strip = Rect::new(30, 10, 40, 40);
+            let expected = if moved { strip } else { Rect::default() };
+            assert_eq!(update, expected, "{expected_version:#x}");
+            // An empty clip rectangle keeps nothing from moving either.
+            let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
+            user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
+            scroll_window(&mut cpu, &[hwnd, 20, 0, rect, 0x1020]);
+            let right = user(&mut cpu).window(hwnd).unwrap().update.bounds().right;
+            assert_eq!(right, if moved { 140 } else { 120 }, "{expected_version:#x}");
         }
     }
 

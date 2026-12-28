@@ -5,18 +5,23 @@ use std::collections::BTreeMap;
 use rust_dos::hostfs as fs;
 use std::path::{Path, PathBuf};
 
+use rust_dos::almanac_note::{GamePad, Note, Setting as Lookups};
 use rust_dos::config::{self, Settings};
-use rust_dos::config_ui::{self, Host};
+use rust_dos::config_ui::{self, AlmanacAnswer, Host};
+use rust_dos::consent::{self, Consent};
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{self, DriveInfo, DriveKind};
 use rust_dos::games::{self, ActiveGame, GameEntry, NewGame};
 use rust_dos::hardware::Hardware;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
-use rust_dos::timer::{CpuSpeed, Pacer};
+use rust_dos::padmap::PadMapping;
+use rust_dos::timer::Pacer;
+use rust_dos::touch::Touch;
 
 use crate::content::{self, Base, Dirs, Overlay, Profile};
 use crate::options::Values;
+use crate::touchscreen;
 
 /// The machine and what it was set up from.
 pub struct Machine {
@@ -56,6 +61,19 @@ pub struct Machine {
     /// A host request closed the running program, so frontend-held input
     /// sequences must be released too.
     pub program_closed: bool,
+    /// What the player took from the almanac for the program that is the
+    /// content, whose settings go over the others', and its mapping.
+    pub kept: Option<Note>,
+    pub kept_pad: Option<PadMapping>,
+    /// How the game that plays is played on a touchscreen, by its profile
+    /// (`games::Prepared::touch`).
+    pub game_touch: Touch,
+    /// Whether a game's profile keeps which program it ran, for the next
+    /// start to look up.
+    pub names_program: bool,
+    /// The window's answers, for almanac.rs.
+    pub consent_said: Option<Option<consent::Answer>>,
+    pub almanac_said: Option<AlmanacAnswer>,
 }
 
 /// The drives the configuration file can hold, by letter: mounts of host
@@ -91,6 +109,83 @@ impl Machine {
         content::settings(&self.base, &self.options, self.overlay.as_ref())
     }
 
+    /// Play the content's program with the almanac's settings, which the
+    /// player took before: `note` has them, and the machine is set up with
+    /// them.
+    pub fn play_kept(&mut self, note: Note) {
+        if let Some(entry) = &note.entry {
+            let about = format!("With {}'s settings from the almanac", entry.game);
+            let line = format!("[ALMANAC] {about} ({})", entry.source);
+            self.cpu.bus.log_string(&line);
+            self.notices.push(about);
+        }
+        // The file they were kept in can have been changed since.
+        let usable = rust_dos::padmap::check_shared(&note.pad).is_ok();
+        self.kept_pad = usable.then(|| PadMapping::parse(&note.pad).0).flatten();
+        self.kept = Some(note);
+    }
+
+    /// The gamepad mapping of what plays.
+    pub fn pad_mapping(&self) -> Option<&PadMapping> {
+        match &self.game {
+            Some(game) => game.pad.as_ref(),
+            None => self.kept_pad.as_ref(),
+        }
+    }
+
+    /// How a finger on a touchscreen plays: as the core options say, and
+    /// where those leave it open, as what plays has it in its profile or
+    /// from the almanac. That counts on a device with a touchscreen alone.
+    pub fn touch(&self) -> Touch {
+        let of_game = match (&self.game, &self.kept) {
+            _ if !touchscreen::there() => Touch::default(),
+            (Some(_), _) => self.game_touch,
+            (None, kept) => kept.as_ref().map_or(Touch::default(), |note| note.touch),
+        };
+        self.options.touch().over(of_game)
+    }
+
+    /// Keep the player's word on lookups: in rust-dos.conf, if it is their
+    /// own and there, else in `asked` in the core's folder.
+    pub fn keep_consent(
+        &mut self,
+        answer: consent::Answer,
+        consent: &mut Consent,
+    ) -> Result<(), String> {
+        answer.apply(&mut self.settings);
+        answer.apply(&mut self.saved);
+        // It is no change of the game's for its profile.
+        if let Some(game) = &mut self.game {
+            for settings in [&mut game.saved, &mut game.base, &mut game.below] {
+                answer.apply(settings);
+            }
+        }
+        let kept = consent.keep(answer);
+        if let Ok(text) = fs::read_to_string(&self.base.file) {
+            self.base.text = text;
+        }
+        kept
+    }
+
+    /// Keep in the content's profile which program its game ran, if the
+    /// profile starts it with commands of its own.
+    pub fn name_program(&self, id: &str) {
+        let Some(program) = &self.cpu.almanac.last_program else { return };
+        let profile = self.profile.as_ref().filter(|p| p.id == id);
+        let Some(Profile { dir, file, .. }) = profile else { return };
+        if !self.names_program || self.settings.almanac != Lookups::Ask {
+            return;
+        }
+        let Ok(text) = fs::read_to_string(file) else { return };
+        // One started in another way ran another program.
+        if games::launch_choices(dir, &text).is_some() {
+            return;
+        }
+        if let Some(text) = rust_dos::almanac_lookup::with_program(&text, dir, program) {
+            let _ = config::replace_file(file, text.as_bytes());
+        }
+    }
+
     /// The file of the game profile `id`: the content's, or one in the
     /// games folder.
     fn profile_file(&self, id: &str) -> PathBuf {
@@ -119,12 +214,17 @@ impl Machine {
         let sets = |text: &str, file: &Path| {
             let dir = file.parent().unwrap_or(Path::new("."));
             let own = config::parse(text, dir, home.as_deref());
-            own.memsize.is_some() || processor && own.cpu.is_some()
+            let says = |key: &str| own.says_default("emulator", key);
+            own.memsize.is_some()
+                || says("memsize")
+                || processor && (own.cpu.is_some() || says("cpu"))
         };
         if let Some(game) = &self.game {
             let file = self.profile_file(&game.id);
             let text = fs::read_to_string(&file).unwrap_or_default();
-            if sets(&text, &file) {
+            // With the almanac's settings the core options' memory isn't the
+            // game's (`games::prepare`).
+            if sets(&text, &file) || rust_dos::almanac_note::Note::is_in(&text) {
                 return "the settings window (Ctrl+F12 or L3+R3), save with F2".to_string();
             }
         }
@@ -143,6 +243,8 @@ impl Machine {
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
+        self.kept = None;
+        self.kept_pad = None;
         let (base, _) = self.base_settings()?;
         // Display Properties' pick stays under the profile, which only a
         // depth line of its own replaces (`hardware::keep_depth_pick`).
@@ -179,6 +281,7 @@ impl Machine {
             let text = format!("{}.conf: {}", id, failed.join("; "));
             self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
             self.end_game(ActiveGame {
+                to_name: Vec::new(),
                 id: id.to_string(),
                 name: prepared.name,
                 saved: settings,
@@ -223,11 +326,13 @@ impl Machine {
         self.show_metadata(&self.profile_file(id), settings.known_good_notice);
         let message = format!("Starting {}", prepared.name);
         let (pad, pad_warnings) = rust_dos::padmap::PadMapping::parse(&prepared.pad);
-        let (input, warnings) = ActiveGame::input_steps(prepared.input.as_deref());
+        let (input, warnings) =
+            ActiveGame::game_keys(prepared.input.as_deref(), prepared.game_command.as_deref());
         let warnings: Vec<String> = warnings.into_iter().chain(pad_warnings).collect();
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
+        self.game_touch = prepared.touch;
         let saved = rust_dos::hardware::profile_started(
             &mut self.cpu,
             &settings,
@@ -236,6 +341,7 @@ impl Machine {
             prepared.own_win32_depth,
         );
         self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             saved,
@@ -274,6 +380,7 @@ impl Machine {
 
     /// A game has ended: the settings and drives from before it.
     pub fn end_game(&mut self, game: ActiveGame) {
+        self.name_program(&game.id);
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.cpu.bus.config_dir = Some(self.base.dir().to_path_buf());
         let mut base = game.base.clone();
@@ -335,7 +442,10 @@ impl Machine {
                             settings
                         })
                     }
-                    None => Ok(base),
+                    None => Ok(match &self.kept {
+                        Some(note) => content::frontend_settings(note.over(&base)),
+                        None => base,
+                    }),
                 }
             }
             Err(e) => Err(e),
@@ -374,10 +484,8 @@ impl Host for Machine {
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);
-            // At max, the pacer tunes the speed from the current one, and
-            // at auto, it picks the speed at the end of the frame.
-            if let CpuSpeed::Fixed(n) = new.cycles {
-                self.cpu.bus.set_cycles_per_ms(n);
+            if let Some(rate) = new.cycles.switched_from(self.cpu.bus.clock.cycles_per_ms()) {
+                self.cpu.bus.set_cycles_per_ms(rate);
             }
         }
         if new.auto_fps != old.auto_fps {
@@ -402,6 +510,14 @@ impl Host for Machine {
         }
     }
 
+    fn consent_answer(&mut self, answer: Option<consent::Answer>) {
+        self.consent_said = Some(answer);
+    }
+
+    fn almanac_answer(&mut self, answer: AlmanacAnswer) {
+        self.almanac_said = Some(answer);
+    }
+
     fn mount(&mut self, spec: MountSpec, replace: bool) -> Result<PathBuf, String> {
         self.cpu.bus.log_string(&format!(
             "[CONFIG] Settings window: mount {} {}",
@@ -412,7 +528,11 @@ impl Host for Machine {
     }
 
     fn unmount(&mut self, drive: u8) -> Result<(), String> {
-        self.cpu.bus.unmount_drive(drive)
+        rust_dos::command::unmount_in_window(&mut self.cpu, drive)
+    }
+
+    fn remount(&mut self, from: u8, to: u8) -> Result<(), String> {
+        rust_dos::command::remount_in_window(&mut self.cpu, from, to)
     }
 
     fn drives(&self) -> Vec<DriveInfo> {
@@ -533,14 +653,15 @@ impl Host for Machine {
         Ok(message)
     }
 
-    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+    fn game_pad(&self, id: &str) -> Result<GamePad, String> {
         let (text, dir) = self.game_profile(id)?;
-        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+        Ok(GamePad::of_profile(&text, &dir))
     }
 
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
         let path = self.profile_file(id);
         config::save_gamepad(&path, lines)?;
+        Note::drop_pad(&path)?;
         let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
         self.cpu.bus.log_string(&saved);
         // The pad mapper takes the new mapping in the next frame

@@ -498,8 +498,24 @@ pub(crate) struct ReportArgs {
     #[arg(long, value_name = "UUID")]
     pub(crate) key: Option<String>,
 
-    /// Print the game the report would go to and its settings, and send
-    /// nothing
+    /// Leave out the gamepad mapping of --game's profile, which is sent
+    /// if you made it: one of a profile that came with its game never is
+    #[arg(long)]
+    pub(crate) no_gamepad: bool,
+
+    /// Leave out how --game's profile has the game played on a touchscreen
+    /// (`[touch]`), which is sent as the gamepad mapping is
+    #[arg(long)]
+    pub(crate) no_touch: bool,
+
+    /// Send the two speeds of `cycles=auto 10000-60000`: you played the
+    /// game at both, it was worth playing at the first and ran as it
+    /// should at the second
+    #[arg(long)]
+    pub(crate) speed_range: bool,
+
+    /// Print the game the report would go to, its settings, its gamepad
+    /// mapping, its touch settings and its speed range, and send nothing
     #[arg(long)]
     pub(crate) dry_run: bool,
 }

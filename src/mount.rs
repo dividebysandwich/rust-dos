@@ -53,7 +53,7 @@ Usage: MOUNT drive directory|archive [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
                          [-chs C,H,S] [-size 512,S,H,C] [-overlay DIR|-inplace]\r
        MOUNT number image [image ...] [-chs C,H,S] [-ro] [-overlay DIR]\r
        MOUNT -u drive    unmount a drive (MOUNT alone lists drives)\r
-To change C:, run MOUNT -u C, then MOUNT C \"DOS Files\", then C:\r
+To change C:, run MOUNT -u C (or REMOUNT C D), MOUNT C \"DOS Files\", then C:\r
 An image can be on a mounted drive (C:\\GAME\\CD.CUE), and a wildcard\r
 (disk*.img) mounts the images that match. Ctrl+F4 puts the next image of a\r
 list in. -pr takes relative paths from the configuration file's folder.\r
@@ -383,9 +383,13 @@ pub fn home_join(home: &Path, rest: &str) -> PathBuf {
 }
 
 /// Turn a user-supplied host path into a usable one: `~` expands to the
-/// home directory and relative paths are taken relative to `base`, with
-/// `.` and `..` folded away ("../games" from /home/u/dos is /home/u/games).
+/// home directory, `${RETROARCH_SYSTEM}` to that folder (`frontend_dirs`),
+/// and relative paths are taken relative to `base`, with `.` and `..`
+/// folded away ("../games" from /home/u/dos is /home/u/games).
 pub fn expand_host_path(raw: &str, base: &Path, home: Option<&Path>) -> PathBuf {
+    if let Some((dir, rest)) = crate::frontend_dirs::split(raw) {
+        return from_base(rest, &dir);
+    }
     if let Some(home) = home {
         if raw == "~" {
             return home.to_path_buf();
@@ -394,6 +398,11 @@ pub fn expand_host_path(raw: &str, base: &Path, home: Option<&Path>) -> PathBuf 
             return home_join(home, rest);
         }
     }
+    from_base(raw, base)
+}
+
+/// `raw` from `base`, unless it is a whole path itself.
+fn from_base(raw: &str, base: &Path) -> PathBuf {
     let path = Path::new(raw);
     if path.is_absolute() || crate::hostfs::has_scheme(path) {
         return path.to_path_buf();

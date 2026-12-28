@@ -130,25 +130,25 @@ last picture, at 480 s, is the main menu
 (`f94d9907465035862d0cc61f570ba0d4`). Each of its seven quits with
 ECX 0 would have stopped the game on main.
 
-The plan changed after those runs: it presses Down once more to reach 3DFX
-ACCELERATOR (#5201), since main lists one more screen mode on the Voodoo3
-(1280x1024 with 8 bits, #3466). One run of the new plan on a88a36a69
-(XXH3-128 of the program `08d58a3910b58f48eb6ad5bdec08a9dc`), which has the
-fix, is complete, with the truck driving in every race and the main menu 6
-s after every quit. Four of its ten quits have ECX 0:
+The plan changed after those runs: it presses Down 32 times to reach 3DFX
+ACCELERATOR, since a Voodoo3 lists more screen modes ("Scene: race"
+below). One run of the new plan on the branch of #5507 at 80caaeda8
+(XXH3-128 of the program `6a9f2b9d3a72a1f2ac9b49cae7a75a83`), which has
+the fix, is complete, with the truck driving in every race and the main
+menu 6 s after every quit. Seven of its ten quits have ECX 0:
 
 | Quit | Breakpoint (ns) | ECX |
 |---|---|---|
 | 1 | 107800558406 | 0 |
-| 2 | 143901272293 | 4 |
+| 2 | 143917954576 | 4 |
 | 3 | 182837993600 | 4 |
-| 4 | 220273299363 | 0 |
-| 5 | 256991261920 | 0 |
-| 6 | 295527605913 | 4 |
-| 7 | 332562533526 | 4 |
-| 8 | 371983045233 | 4 |
-| 9 | 408400724180 | 0 |
-| 10 | 446520008580 | 4 |
+| 4 | 220306664726 | 0 |
+| 5 | 257041308770 | 0 |
+| 6 | 295577652763 | 4 |
+| 7 | 332629264296 | 0 |
+| 8 | 372033092083 | 0 |
+| 9 | 408450771030 | 0 |
+| 10 | 446570055430 | 0 |
 
 ## Scene: race
 
@@ -181,23 +181,24 @@ options each time, so the race draws through the built-in GLIDE2X.DLL.
 
 ### Results
 
-Build: 15aabb65e (main, XXH3-128 of the program
-`fc324567f5d67c6205db5931132f2c53`). One run. Main since c27b7a15d
-(#3466) lists 1280x1024 with 8 bits on the Voodoo3, which moved 3DFX
-ACCELERATOR one entry down. The two plans that pick it press Down once
-more for it since #5201.
+Build: the branch of #5507 at 80caaeda8 (XXH3-128 of the program
+`6a9f2b9d3a72a1f2ac9b49cae7a75a83`). One run. DirectDraw lists 48 modes
+on the Voodoo3 there, 32 of them with 8 or 16 bits, which the game shows
+before 3DFX ACCELERATOR. The two plans that pick it press Down 32 times
+for it. The four pictures from 95 s on are those of main at 15aabb65e,
+where it took 13.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 20000 | 20000000003 | 592073268 | `52e6d869efa403384bbe3778412b80ae` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 36000 | 36000784436 | 2261047449 | `c589a196a5bf1edde1503a2b8a9c8fdd` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 44000 | 44000113970 | 3039174655 | `a2e9386a490d5b1eed51103be22d658e` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 49000 | 49000000003 | 3541443560 | `067eeb9737210c083883887102793706` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 58000 | 58000000003 | 4467682858 | `add0f7f347f4cbbea82e71a5f47ea36a` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 64000 | 64000000003 | 5035724492 | `7a77b36eea089741355a240ba7f7d67d` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 70000 | 70000000003 | 5714943660 | `c52d29c8d9e80aeb131b7d6a8602a65b` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 78000 | 78000000003 | 6742425472 | `615a578eeb040eebf8bf29327fa75759` | `3e3e0df62fc26b4fc8cd965b541c5469` |
-| 95000 | 95005156723 | 9014692443 | `ac9169878ed87dc4bbf6f2dcd548a648` | `c7a78733d189f1d7561e84d228fdebec` |
-| 100000 | 100000000003 | 9484535434 | `8c9b8d2336c8fa1a238a4c5960e7576d` | `b98f20a4c2a6ac7cb8e88b201a46c039` |
-| 105000 | 105000000003 | 9995208712 | `d6d6df8a821e0617905d3326ed78adea` | `ef6dd6b6a77e07e658029389348f4702` |
-| 110000 | 110002634890 | 10411084390 | `45cb8aa107754e9ad42c171cf6618d07` | `862a50125af419c5890e25f0c6fd556a` |
+| 20000 | 20000000383 | 592075159 | `52e6d869efa403384bbe3778412b80ae` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 36000 | 36000982430 | 2261075643 | `c589a196a5bf1edde1503a2b8a9c8fdd` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 44000 | 44000340390 | 3039207113 | `a2e9386a490d5b1eed51103be22d658e` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 49000 | 49000000003 | 3547772263 | `f916a27921fc6bb5c56a9c8705f8165d` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 58000 | 58001890323 | 4513475683 | `62bc057bdfa5ba1139b1f1d7b221a36c` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 64000 | 64000000003 | 5081201445 | `7a77b36eea089741355a240ba7f7d67d` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 70000 | 70000000003 | 5760024975 | `c651a3691cfdefd75929122b772c4392` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 78000 | 78000000003 | 6788298063 | `134591842cfcc40a709f994886d60c14` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+| 95000 | 95005156723 | 9060567301 | `ac9169878ed87dc4bbf6f2dcd548a648` | `c7a78733d189f1d7561e84d228fdebec` |
+| 100000 | 100000000003 | 9530382854 | `8c9b8d2336c8fa1a238a4c5960e7576d` | `b98f20a4c2a6ac7cb8e88b201a46c039` |
+| 105000 | 105000000003 | 10041005696 | `d6d6df8a821e0617905d3326ed78adea` | `ef6dd6b6a77e07e658029389348f4702` |
+| 110000 | 110002634890 | 10456828274 | `45cb8aa107754e9ad42c171cf6618d07` | `862a50125af419c5890e25f0c6fd556a` |

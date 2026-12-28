@@ -1103,6 +1103,10 @@ class Run(Tools):
         text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
         self.assertIn(f"awe32rom={self.root / 'roms'}\n", text)
 
+    def test_a_launch_section_has_the_machine_s_paths(self):
+        launch = "[launch]\ngame=C:\\GAME\\G.EXE\npatch=D:\\P.EXE /S\n"
+        self.run.check_config(CONFIG + launch, "hidden")
+
     def test_a_configuration_that_is_not_portable_is_refused(self):
         for old, new, why in (
             ("machine=", "screenshots=C:/pictures\nmachine=", "host path"),

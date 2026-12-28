@@ -279,6 +279,9 @@ pub struct Pictures {
     /// top.
     at: Option<u32>,
     shown: Option<Vec<u8>>,
+    /// Whether the pictures are for a YUV output, in which the codec
+    /// leaves transparent pixels as they are (`Codec::whole_picture`).
+    whole: bool,
     /// An RLE8 video's picture as it was decoded last: rows of palette
     /// indexes from the bottom, which the next frame draws onto.
     indexes: Vec<u8>,
@@ -297,6 +300,18 @@ impl std::fmt::Debug for Pictures {
 }
 
 impl Pictures {
+    /// A decoder whose pictures are for a YUV output if `whole`.
+    pub fn new(whole: bool) -> Pictures {
+        Pictures {
+            whole,
+            ..Pictures::default()
+        }
+    }
+
+    pub fn whole(&self) -> bool {
+        self.whole
+    }
+
     /// The frame `n` of `video`, `width` by `height`, as rows of 24-bit
     /// pixels from the top, `stride` bytes each: the nearest one before
     /// it that decodes, for one that doesn't.
@@ -334,10 +349,12 @@ impl Pictures {
         }
         if from <= n {
             let stride = dib_stride(size.0 as i32, 24);
-            self.shown = self
-                .codec
-                .picture(size.0, size.1)
-                .map(|dib| flip(&dib, stride));
+            let dib = if self.whole {
+                self.codec.whole_picture(size.0, size.1)
+            } else {
+                self.codec.picture(size.0, size.1)
+            };
+            self.shown = dib.map(|dib| flip(&dib, stride));
         }
         self.shown.as_deref()
     }

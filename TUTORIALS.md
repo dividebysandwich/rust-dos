@@ -1026,10 +1026,10 @@ the folder. This makes a `windows=builtin` profile that runs the
 program GOG's launcher starts, with the game's folder as C: and the
 Windows settings of step 3 above, plus `memsize=128` and `cycles=auto`.
 Edit the profile (in the `games` folder) when a game wants another
-card, such as `machine=svga_toadforce` on desktop OpenGL 3.2. If the
-game loads a GOG wrapper in place of a built-in component, move the
-wrapper files out of the game's folder. For example, the GOG release of
-Allods needs its DirectDraw wrapper files (`ddraw.dll` and
+card, such as `machine=svga_toadforce` on desktop OpenGL 3.2 or OpenGL
+ES 3.0. If the game loads a GOG wrapper in place of a built-in component,
+move the wrapper files out of the game's folder. For example, the GOG
+release of Allods needs its DirectDraw wrapper files (`ddraw.dll` and
 `aqrit.cfg`) moved out. See [compatibility.md](docs/compatibility.md)
 for what particular GOG games need.
 

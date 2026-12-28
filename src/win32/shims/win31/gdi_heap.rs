@@ -806,6 +806,19 @@ pub fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
     }
 }
 
+/// The entries of the LDT of the blocks that the views are made of.
+pub fn blocks(cpu: &Cpu) -> Vec<u16> {
+    let views = cpu.bus.win32.processes.iter().map(|p| &p.gdi_heap);
+    views
+        .flat_map(|v| {
+            let of_bitmaps = v.bitmaps.iter().flat_map(|b| [b.block, b.bits]);
+            std::iter::once(v.segment).chain(of_bitmaps)
+        })
+        .filter(|&h| h != 0)
+        .map(crate::win16::ldt::index)
+        .collect()
+}
+
 /// The task `task` ended, and its blocks with it: a view they were goes,
 /// and the task's hint with it. The bits of the bitmaps that live in it
 /// go back to GDI32's bitmaps first.

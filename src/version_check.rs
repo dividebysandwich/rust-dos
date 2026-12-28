@@ -12,6 +12,9 @@
 /// What the website says the latest release is: `{"version": "1.6.0",
 /// "published": "..."}`.
 pub const URL: &str = "https://rust-dos.com/version.json";
+/// The environment variable with another address to ask, for tests.
+#[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+const URL_VARIABLE: &str = "RUST_DOS_VERSION_URL";
 /// This rust-dos's version.
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 /// Where to get it, for the messages.
@@ -176,7 +179,9 @@ impl Check {
 #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
 fn fetch() -> Result<String, String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let url = format!("{}?p=rust-dos&t={}", URL, now.as_millis());
+    let own = std::env::var(URL_VARIABLE).ok().filter(|url| !url.is_empty());
+    let url = own.unwrap_or_else(|| URL.to_string());
+    let url = format!("{}?p=rust-dos&t={}", url, now.as_millis());
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(10)))
         .user_agent(format!("rust-dos/{}", CURRENT))

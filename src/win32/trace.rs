@@ -151,11 +151,28 @@ impl std::hash::Hasher for KeyHasher {
     }
 }
 
+/// The slots of `Trace::recent`, a power of two: several times the call
+/// sites a game's drawing has.
+const RECENT: usize = 1 << 10;
+
+/// The slot of the site with the key `key`: the caller's address and the
+/// function both count, as neighbouring calls differ in their low bits.
+#[inline]
+fn recent_slot(key: u64) -> usize {
+    ((key >> 32) ^ (key << 4)) as usize & (RECENT - 1)
+}
+
 /// The trace's level and its call sites' windows.
 #[derive(Debug, Default)]
 pub struct Trace {
     level: Win32Trace,
-    sites: HashMap<u64, Site, BuildHasherDefault<KeyHasher>>,
+    sites: Vec<Site>,
+    /// The place in `sites` of each by its key.
+    places: HashMap<u64, u32, BuildHasherDefault<KeyHasher>>,
+    /// The places of the sites called lately, by `recent_slot`: a call
+    /// from a site that is in its loop only counts, and finds it here.
+    /// What a slot says is checked against the site there.
+    recent: Vec<u32>,
     /// When the next sweep of the sites is due.
     next_sweep: u64,
     /// The summaries waiting for the log.
@@ -186,13 +203,18 @@ impl Trace {
         if now >= self.next_sweep || now + WINDOW < self.next_sweep {
             self.sweep(now);
         }
-        let site = match self.sites.entry(call.key()) {
+        let key = call.key();
+        let place = match self.places.entry(key) {
             std::collections::hash_map::Entry::Vacant(entry) => {
-                entry.insert(Site::new(call, now, FIRST_LINES));
+                entry.insert(self.sites.len() as u32);
+                self.sites.push(Site::new(call, now, FIRST_LINES));
                 return true;
             }
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
         };
+        self.recent.resize(RECENT, 0);
+        self.recent[recent_slot(key)] = place;
+        let site = &mut self.sites[place as usize];
         if !site.ended(now) {
             site.last = now;
             if site.written < site.lines {
@@ -210,12 +232,39 @@ impl Trace {
         true
     }
 
+    /// Count a call from a site whose window goes on and has its lines,
+    /// with the key `key` (`Call::key`): what `record` does with nearly
+    /// all of a busy loop's calls. False, with nothing counted, where
+    /// `record` has to look at it.
+    #[inline]
+    fn count(&mut self, key: u64, now: u64) -> bool {
+        if self.level != Win32Trace::Collapsed
+            || now >= self.next_sweep
+            || now + WINDOW < self.next_sweep
+            || !self.due.is_empty()
+        {
+            return false;
+        }
+        let Some(&place) = self.recent.get(recent_slot(key)) else {
+            return false;
+        };
+        let Some(site) = self.sites.get_mut(place as usize) else {
+            return false;
+        };
+        if site.call.key() != key || site.ended(now) || site.written < site.lines {
+            return false;
+        }
+        site.last = now;
+        site.skipped += 1;
+        true
+    }
+
     /// Queue the summaries of the windows that have ended, and forget
     /// the sites idle for long.
     fn sweep(&mut self, now: u64) {
         self.next_sweep = now + WINDOW;
         let mut due = Vec::new();
-        self.sites.retain(|_, site| {
+        self.sites.retain_mut(|site| {
             if !site.ended(now) {
                 return true;
             }
@@ -223,6 +272,11 @@ impl Trace {
             due.extend(site.summary().map(|line| (order, line)));
             now >= site.last && now - site.last < IDLE
         });
+        // The sites kept have moved up.
+        self.places.clear();
+        for (place, site) in self.sites.iter().enumerate() {
+            self.places.insert(site.call.key(), place as u32);
+        }
         // In the order the windows started, as `flush` writes them: the
         // table's order changes with every site added.
         due.sort_unstable_by_key(|&(order, _)| order);
@@ -231,7 +285,8 @@ impl Trace {
 
     /// Queue every summary, and start the sites again.
     fn flush(&mut self) {
-        let mut sites: Vec<Site> = self.sites.drain().map(|(_, site)| site).collect();
+        let mut sites = std::mem::take(&mut self.sites);
+        self.places.clear();
         // In the order the windows started, the same on every run.
         sites.sort_by_key(|site| (site.start, site.call.key()));
         self.due.extend(sites.iter_mut().filter_map(Site::summary));
@@ -257,6 +312,16 @@ pub fn admit(cpu: &mut Cpu, call: Call) -> bool {
     let write = cpu.bus.win32.trace.record(call, now);
     write_due(cpu);
     write
+}
+
+/// Count the call of the 32-bit function `id` from `caller` for the log,
+/// where a count is all the log takes of it: its site is in a loop and has
+/// had its lines. False, with nothing counted, where `admit` has to look
+/// at it. Only when `on`.
+pub fn count(cpu: &mut Cpu, caller: u32, id: u32) -> bool {
+    let now = cpu.bus.clock.now_ns();
+    let key = (caller as u64) << 32 | id as u64;
+    cpu.bus.win32.trace.count(key, now)
 }
 
 /// Set the trace's level, writing the summaries of the calls so far.
@@ -323,6 +388,44 @@ mod tests {
         let (written, due) = run(&mut trace, &[(poll, 1009)]);
         assert_eq!(written, [true]);
         assert_eq!(due, ["[W32] 004D72B6: WINMM.timeGetTime x7 more in 0.0 s"]);
+    }
+
+    /// `count` before `record`, as `count`'s callers use them, writes the
+    /// same lines and summaries as `record` alone: two busy sites and a
+    /// slow one, through several windows and a pause that forgets them.
+    #[test]
+    fn counting_first_changes_no_line() {
+        let sites = [call(0x0040_1000, "glVertex3fv"), call(0x0040_1005, "glEnd")];
+        let slow = call(0x0040_2000, "glClear");
+        let mut calls = Vec::new();
+        for ms in (0..4000).chain(20_000..23_000) {
+            calls.extend(sites.map(|site| (site, ms * MS)));
+            if ms % 700 == 0 {
+                calls.push((slow, ms * MS));
+            }
+        }
+        let run = |count: bool| {
+            let mut trace = Trace::new(Win32Trace::Collapsed);
+            let (mut lines, mut counted) = (Vec::new(), 0);
+            for (i, &(call, now)) in calls.iter().enumerate() {
+                if count && trace.count(call.key(), now) {
+                    counted += 1;
+                    continue;
+                }
+                let written = trace.record(call, now);
+                lines.append(&mut trace.due);
+                if written {
+                    lines.push(format!("{i}"));
+                }
+            }
+            trace.flush();
+            lines.append(&mut trace.due);
+            (lines, counted)
+        };
+        let (alone, _) = run(false);
+        let (after, counted) = run(true);
+        assert_eq!(alone, after);
+        assert!(counted * 100 > calls.len() * 98, "{counted} of {}", calls.len());
     }
 
     #[test]
