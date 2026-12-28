@@ -1786,7 +1786,7 @@ fn win16_metafile_bits_keep_the_global_handle() {
     const DELETE_META_FILE: u16 = 127;
     const GET_META_FILE_BITS: u16 = 159;
     const PICTURE: [u16; 19] = [
-        1, 9, 0x300, 19, 0, 0, 7, 0, 0, // WMF header
+        1, 9, 0x300, 15, 0, 0, 7, 0, 0, // mtSize ends inside the pixel record
         7, 0, 0x041f, 0xff, 0, 4, 3, // SetPixel(3, 4, red)
         3, 0, 0, // EOF
     ];
@@ -1813,14 +1813,22 @@ fn win16_metafile_bits_keep_the_global_handle() {
             code.emit(&[0x3B, 0x46, 0x00, 0x74, 0x06, 0xB0, fail]) // cmp ax,[bp]; je
                 .exit_al();
         }
+        // The global heap also recognizes other low bits of the same handle.
+        code.emit(&[0x8B, 0x46, 0x00, 0x24, 0xF8, 0x0C, 0x04, 0x50]);
+        // mov ax,[bp]; and al,0xf8; or al,4; push ax
+        code.push(0).emit(&[0xFF, 0x76, 0xFE]).call("GDI", PLAY_META_FILE);
+        expect_ax(&mut code, 0, 11);
+        code.emit(&[0xFF, 0x76, 0xFE]).call("GDI", setter);
+        code.emit(&[0x3B, 0x46, 0xFE, 0x74, 0x06, 0xB0, 12]) // cmp ax,[bp-2]; je
+            .exit_al();
         code.push(0).call("USER", GET_DC);
         expect_nonzero(&mut code, 6);
-        code.emit(&[0x8B, 0xF8, 0x57, 0xFF, 0x76, 0x00]) // mov di,ax; push di; push [bp]
+        code.emit(&[0x8B, 0xF8, 0x57, 0xFF, 0x76, 0xFE]) // mov di,ax; push di; push [bp-2]
             .call("GDI", PLAY_META_FILE);
         expect_ax(&mut code, 1, 7);
         code.emit(&[0x57]).push(3).push(4).call("GDI", GET_PIXEL);
         expect_ax(&mut code, 0xff, 8);
-        code.emit(&[0xFF, 0x76, 0x00]).call("GDI", DELETE_META_FILE);
+        code.emit(&[0xFF, 0x76, 0xFE]).call("GDI", DELETE_META_FILE);
         expect_ax(&mut code, 1, 9);
         code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_SIZE);
         expect_ax(&mut code, 0, 10);

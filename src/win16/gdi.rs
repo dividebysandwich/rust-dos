@@ -10,7 +10,8 @@ use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::gdi32::{font, metafile, print};
+use crate::win32::gdi32::{Kind, font, gdi, metafile, print, record};
+use crate::win32::kernel32::files;
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -450,8 +451,8 @@ fn meta_file_block(cpu: &mut Cpu, handle: u16) -> Option<(global::Arena, [u8; me
 }
 
 /// GetMetaFileBits and both SetMetaFileBits exports give back the
-/// original handle. The data and ownership stay with that block until
-/// DeleteMetaFile frees it (fixtures/probe-win16-metafile-bits).
+/// supplied handle, including aliases of the global block. Ownership
+/// stays with the block until DeleteMetaFile frees it.
 fn meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0] as u16;
     let valid = meta_file_block(cpu, handle).is_some();
@@ -459,34 +460,55 @@ fn meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((block, header)) = meta_file_block(cpu, args[1] as u16) else {
-        if cpu.bus.guest_faulted() {
-            return None;
-        }
-        return metafile::play_meta_file(cpu, args);
+    let &[hdc, handle] = args else { unreachable!() };
+    // A GDI32 metafile from a thunk can share an LDT index with a
+    // global block. Keep the existing path for those GDI objects.
+    if gdi_metafile(cpu, handle) {
+        return record::play_meta_file(cpu, args);
+    }
+    let Some((block, header)) = meta_file_block(cpu, handle as u16) else {
+        return if cpu.bus.guest_faulted() {
+            None
+        } else {
+            record::play_meta_file(cpu, args)
+        };
     };
-    // A type-2 header refers to a file on disk, not records in the block.
-    if u16::from_le_bytes([header[0], header[1]]) != 1 {
-        return Some(0);
-    }
-    let words = u32::from_le_bytes([header[6], header[7], header[8], header[9]]);
-    let size = words.saturating_mul(2).min(block.size) as usize;
-    if size < metafile::HEADER {
-        return Some(0);
-    }
-    if !cpu.bus.guest_probe(block.base, size, false) {
+    if !cpu.bus.guest_probe(block.base, block.size as usize, false) {
         return None;
     }
-    let mut data = vec![0; size];
+    let mut data = vec![0; block.size as usize];
     cpu.bus.guest_read_bytes(block.base, &mut data);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    metafile::play_meta_file_data(cpu, args[0], &data)
+    if u16::from_le_bytes([header[0], header[1]]) == 2 {
+        // A disk descriptor holds an ASCIIZ filename at byte 32. A
+        // missing filename or file plays no records and still succeeds.
+        data = data
+            .get(32..)
+            .and_then(|path| path.iter().position(|&byte| byte == 0).map(|end| &path[..end]))
+            .filter(|path| !path.is_empty())
+            .and_then(|path| {
+                let name = crate::dosstr::from_bytes(path);
+                files::read_while(cpu, &name, |bytes| {
+                    bytes.len() < metafile::HEADER || metafile::is_metafile(bytes)
+                })
+                .ok()
+            })
+            .filter(|data| metafile::is_metafile(data))
+            .unwrap_or_default();
+    }
+    // A memory metafile's records end at EOF or the block boundary.
+    // Windows reads them even when the header's mtSize is inaccurate.
+    record::play_meta_file_data(cpu, hdc, &data)
 }
 
 fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let handle = args[0] as u16;
+    let handle = args[0];
+    if gdi_metafile(cpu, handle) {
+        return metafile::delete_meta_file(cpu, args);
+    }
+    let handle = handle as u16;
     if meta_file_block(cpu, handle).is_some() {
         Some(u32::from(global::free(cpu, handle)))
     } else if cpu.bus.guest_faulted() {
@@ -496,6 +518,12 @@ fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+fn gdi_metafile(cpu: &mut Cpu, handle: u32) -> bool {
+    matches!(
+        gdi(cpu).get(handle).map(|object| &object.kind),
+        Some(Kind::MetaFile { .. })
+    )
+}
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)

@@ -1,0 +1,24 @@
+SetMetaFileBits handle set=1 input=1 canonical=1 get=1 raw_input=1 raw_canonical=1
+SetMetaFileBits selector set=1 input=1 canonical=0 get=1 raw_input=1 raw_canonical=0
+SetMetaFileBits other low bits set=1 input=1 canonical=0 get=1 raw_input=1 raw_canonical=0
+selector playback play=1 pixel=0000FF
+other low bits playback play=1 pixel=0000FF
+other low bits delete=1 freed=1
+SetMetaFileBitsBetter handle set=1 input=1 canonical=1 get=1 raw_input=1 raw_canonical=1
+SetMetaFileBitsBetter selector set=1 input=1 canonical=0 get=1 raw_input=1 raw_canonical=0
+SetMetaFileBitsBetter other low bits set=1 input=1 canonical=0 get=1 raw_input=1 raw_canonical=0
+selector playback play=1 pixel=0000FF
+other low bits playback play=1 pixel=0000FF
+other low bits delete=1 freed=1
+null dc=0 invalid dc=0
+recording created=1 play=1
+recorded copy play=1 pixel=0000FF
+disk type without filename play=1 pixel=FFFFFF
+invalid header play=0 pixel=FFFFFF
+declared inside record play=1 pixel=0000FF
+declared after EOF play=1 pixel=0000FF
+file-backed get=1 same=1 type=2 header=9 words=19 filename_offset=35
+descriptor path=1 path_start=32 size=192
+file-backed play=1 pixel=0000FF
+file-backed after removal play=1 pixel=FFFFFF
+done

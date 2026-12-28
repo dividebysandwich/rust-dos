@@ -18,6 +18,14 @@ Compare the handle relationships, pixel, results and whether a size
 goes to zero. The low byte of GlobalFlags is already zero before the
 setter in the repeated-lock case on this reference system.
 
+The boundary probe, metacase.c, finds that Win16 accepts a selector
+and other low-bit aliases of the global handle for Set, Get, Play
+and Delete. The setters and getter preserve the supplied alias.
+Play rejects an invalid DC, records into a metafile DC and reads
+memory records even if mtSize ends inside a record. In a disk
+descriptor the path starts at byte 32. Play reads the file each
+time and reports success with no drawing when it is missing.
+
 Build with OpenWatcom, its tools on PATH and INCLUDE pointing to its
 h and h/win directories.
 
@@ -28,3 +36,6 @@ rust-dos-lock shared --name win16-metafile-probe -- \
     --put 'metabits.exe=C:\METABITS.EXE' --run 'C:\METABITS.EXE' \
     --log 'C:\METABITS.TXT' --done done --out results-win98se.txt
 ```
+
+For the boundary probe, substitute metacase.c, METACASE.EXE and
+METACASE.TXT in the same commands and use results-boundaries-win98se.txt.
