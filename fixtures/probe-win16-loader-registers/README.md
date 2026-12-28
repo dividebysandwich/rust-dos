@@ -77,6 +77,8 @@ SI, DI, BP, DS and SP stay in all of them.
   EntryAddrProc gives the address of a stub that ends the program when
   it is called, where Windows has the function. An ordinal that Windows
   lacks too, such as KERNEL's 9999, gets the stub as well.
+- SHELL isn't loaded while the probe runs, so EntryAddrProc gets module 0
+  for it. On Windows 98 the desktop has loaded it.
 - GetProcAddress finds the ordinals 667 and 668, and a program can
   import them.
 - GlobalAlloc's fixed blocks and a module's fixed segments have their
