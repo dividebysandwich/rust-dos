@@ -126,6 +126,11 @@ const ACCESS_MS: [(u32, f64); 11] = [
     (72, 100.0),
 ];
 
+/// How long, in ms, a read from the disc takes with `cd_speed=max`: the
+/// least that a program timing it with a clock of 1 ms sees. Several
+/// divide by the time they measured (#1389).
+pub const MAX_READ_MS: f64 = 1.0;
+
 /// The fastest speed `cd_speed` takes, as 86Box's drives have it.
 pub const MAX_RATED: u32 = 72;
 
@@ -404,6 +409,28 @@ impl Head {
         }
         self.start = self.start.max(self.next - READ_AHEAD);
         seconds * 1000.0 * (1.0 + JITTER * jitter(lba, now))
+    }
+
+    /// `read` with `cd_speed=max`: `MAX_READ_MS` for a read that needs
+    /// sectors from the disc, however many, and nothing for one of
+    /// sectors the drive has, which are those it last read. A second read
+    /// that carries on from there takes that time too, and with it the
+    /// drive reads `READ_AHEAD` sectors on. So a program that reads a
+    /// file's header and then times its next read sees some time pass,
+    /// and one that reads a whole file in small pieces waits once every
+    /// `READ_AHEAD` sectors, not once a piece.
+    pub fn read_at_max(&mut self, now: f64, lba: i64, count: u32) -> f64 {
+        let end = lba + count as i64;
+        if lba >= self.start && end <= self.next {
+            return 0.0;
+        }
+        let goes_on = (self.start..=self.next).contains(&lba);
+        *self = Self {
+            start: lba.max(end - READ_AHEAD),
+            next: if goes_on { end + READ_AHEAD } else { end },
+            since: now + MAX_READ_MS / 1000.0,
+        };
+        MAX_READ_MS
     }
 
     /// The drive's work ended by `now` (seconds of emulated time) at the

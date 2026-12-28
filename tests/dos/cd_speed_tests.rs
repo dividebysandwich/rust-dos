@@ -1,7 +1,8 @@
 //! `cd_speed`: with a drive's speed set, DOS's file reads and MSCDEX's
 //! sector reads from a CD take the time a drive of that speed takes
-//! (`cdrom::timing::Drive::rated`), with the machine running on, and
-//! take none at `max`.
+//! (`cdrom::timing::Drive::rated`), with the machine running on. At
+//! `max` a read from the disc takes 1 ms, and one of sectors the drive
+//! has takes none.
 
 use crate::cdimage::{self, file, iso};
 
@@ -122,11 +123,61 @@ fn a_read_from_where_the_last_ended_waits_for_no_seek() {
 }
 
 #[test]
-fn a_drive_at_max_reads_at_once() {
+fn a_read_at_max_takes_a_millisecond() {
+    // Programs divide by the milliseconds a read took (#1389), so it
+    // can't take none. `run` measures in batches of 1 ms.
     let mut cpu = machine("max", CdSpeed::Maximum);
     let took = run(&mut cpu, &OPEN_AND_READ, b"D:\\DATA.BIN\0");
     assert_eq!(cpu.ax(), DATA as u16);
-    assert!(took < 1000, "took {took} us");
+    assert!((1000..4000).contains(&took), "took {took} us");
+}
+
+#[test]
+fn small_reads_at_max_take_time_once_for_what_the_drive_reads_ahead() {
+    let mut cpu = machine("max_small", CdSpeed::Maximum);
+    let ns = |cpu: &mut Cpu, lba: i64, sectors: u32| {
+        cpu.bus.cd_read(3, lba, sectors);
+        cpu.bus.disk_io.take_cd_pending()
+    };
+    // 651 sectors in a row, one at a time: the first, the second and one
+    // in each 65 after it wait for the disc, not every one (651 ms).
+    let total: u64 = (0..651).map(|i| ns(&mut cpu, 1000 + i, 1)).sum();
+    assert_eq!(total, 11_000_000);
+    // The last sector again is in the drive, and one elsewhere isn't.
+    assert_eq!(ns(&mut cpu, 1650, 1), 0);
+    assert_eq!(ns(&mut cpu, 100_000, 1), 1_000_000);
+    // However long a read is, it takes the same.
+    assert_eq!(ns(&mut cpu, 5000, 10_000), 1_000_000);
+    // Its start isn't in the drive any more.
+    assert_eq!(ns(&mut cpu, 5000, 1), 1_000_000);
+}
+
+#[test]
+fn a_read_after_a_file_s_header_at_max_takes_a_millisecond() {
+    // What Betrayal in Antara does with its films: a file's first bytes,
+    // then a larger read from there, which it times.
+    let mut cpu = machine("max_header", CdSpeed::Maximum);
+    let header = [
+        0xB8, 0x00, 0x3D, 0xBA, 0x00, 0x01, 0xCD, 0x21, 0x89, 0xC3, // open
+        0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
+        0xB9, 0x0C, 0x00, 0xB4, 0x3F, 0xCD, 0x21, // read 12 bytes
+        0xF4,
+    ];
+    let data = [
+        0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
+        0xB9, 0x00, 0x64, 0xB4, 0x3F, 0xCD, 0x21, // read 25600 bytes
+        0xF4,
+    ];
+    // Twice: the second time, the drive had read the file's start before,
+    // as it has a file's that lies after the one read last.
+    for _ in 0..2 {
+        let took = run(&mut cpu, &header, b"D:\\DATA.BIN\0");
+        assert_eq!(cpu.ax(), 12);
+        assert!((1000..4000).contains(&took), "the header took {took} us");
+        let took = run(&mut cpu, &data, b"D:\\DATA.BIN\0");
+        assert_eq!(cpu.ax(), 25600);
+        assert!((1000..4000).contains(&took), "the data took {took} us");
+    }
 }
 
 #[test]
@@ -137,7 +188,8 @@ fn mscdex_s_absolute_read_takes_the_drive_s_time() {
     // 30 sectors at 150 a second, after a seek from sector 0.
     assert!((200_000..320_000).contains(&took), "took {took} us");
     let mut max = machine("mscdex_max", CdSpeed::Maximum);
-    assert!(run(&mut max, &READ_SECTORS, &[]) < 1000);
+    let took = run(&mut max, &READ_SECTORS, &[]);
+    assert!((1000..4000).contains(&took), "took {took} us at max");
 }
 
 /// MOV DX,10; MOV CX,FFFFh; LOOP $; DEC DX; JNZ back; HLT: about 655,000
