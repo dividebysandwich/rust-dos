@@ -2230,9 +2230,11 @@ order.
 
   A protected-mode program whose `cpu` model asks for more than the host has
   gets the most the host was seen to have. Rust-DOS lowers that speed when
-  the host falls behind at it, or while the program waits. The RetroArch
-  core can't tell when the host falls behind, and lowers the speed whenever
-  it measures the host as slower.
+  the host falls behind at it, or while the program waits. In a scene that
+  suddenly gets much heavier it usually does so once the game has lost one
+  or two tenths of a second. The RetroArch core can't tell when the host
+  falls behind, and lowers the speed whenever it measures the host as
+  slower.
 
   When the host can't run a protected-mode program at this speed for a
   moment, as in a load, and the sound queued for the host's device runs
