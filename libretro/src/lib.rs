@@ -221,6 +221,9 @@ thread_local! {
     /// How full the frontend's sound buffer is before this frame, in
     /// percent, if it is in use.
     static SOUND_FILL: Cell<Option<u32>> = const { Cell::new(None) };
+    /// Whether the frontend called this instance about its sound buffer
+    /// since `retro_serialize` looked last.
+    static SOUND_TOLD: Cell<bool> = const { Cell::new(false) };
     /// What the frontend set before the content was loaded: the devices
     /// in the ports and the disk to start with.
     static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_DEFAULT; 2]) };
@@ -229,6 +232,7 @@ thread_local! {
 
 unsafe extern "C" fn audio_buffer_status(active: bool, occupancy: c_uint, _underrun_likely: bool) {
     SOUND_FILL.with(|fill| fill.set(active.then_some(occupancy)));
+    SOUND_TOLD.with(|told| told.set(true));
 }
 
 /// The speed the machine runs at, in instructions per millisecond, for the
@@ -259,7 +263,11 @@ pub(crate) struct Pace {
     /// It holds them back itself, in slow motion or frame by frame, or runs
     /// them backwards: how long they take says nothing of the host then.
     pub holds: bool,
+    /// It runs them ahead of their time, as in fast forward.
+    pub races: bool,
     /// The pictures a second of the display that it waits for, if it says.
+    /// While it `holds` the frames or `races`, that says nothing of the
+    /// display.
     pub display: Option<f32>,
 }
 
@@ -271,8 +279,10 @@ pub(crate) fn pace(cb: &Callbacks) -> Pace {
     };
     let holds =
         [RETRO_THROTTLE_FRAME_STEPPING, RETRO_THROTTLE_SLOW_MOTION, RETRO_THROTTLE_REWINDING];
+    let races = [RETRO_THROTTLE_FAST_FORWARD, RETRO_THROTTLE_UNBLOCKED];
     Pace {
         holds: told && holds.contains(&state.mode),
+        races: told && races.contains(&state.mode),
         display: (told && state.mode == RETRO_THROTTLE_VSYNC).then_some(state.rate),
     }
 }
@@ -567,15 +577,21 @@ pub extern "C" fn retro_serialize_size() -> usize {
     .unwrap_or(0)
 }
 
-/// Whether the state that the frontend asks for is for run-ahead or
-/// netplay, which play on from it, and not for the player's slots or for
-/// rewinding.
-fn is_to_play_on_from(cb: &Callbacks) -> bool {
+/// What the state that the frontend asks for is for: a slot of the player's
+/// where it doesn't say.
+fn savestate_context(cb: &Callbacks) -> i32 {
     let mut context = RETRO_SAVESTATE_CONTEXT_NORMAL;
     let data = &mut context as *mut i32 as *mut c_void;
     // SAFETY: GET_SAVESTATE_CONTEXT takes an int to put the context in.
     let known = unsafe { cb.env(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, data) };
-    known && context != RETRO_SAVESTATE_CONTEXT_NORMAL
+    if known { context } else { RETRO_SAVESTATE_CONTEXT_NORMAL }
+}
+
+/// Whether the state that the frontend asks for is for run-ahead or
+/// netplay, which play on from it, and not for the player's slots or for
+/// rewinding.
+fn is_to_play_on_from(cb: &Callbacks) -> bool {
+    savestate_context(cb) != RETRO_SAVESTATE_CONTEXT_NORMAL
 }
 
 #[unsafe(no_mangle)]
@@ -586,6 +602,14 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool
     // SAFETY: the frontend hands over `size` bytes to fill.
     let buf = unsafe { std::slice::from_raw_parts_mut(data as *mut u8, size) };
     let cb = callbacks();
+    // Run-ahead's second instance asked for the sound buffer's level as it
+    // loaded the content, and RetroArch tells the one that asked last. This
+    // one, whose state the other gets, asks again once it isn't told.
+    if !SOUND_TOLD.with(Cell::take)
+        && savestate_context(&cb) == RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY
+    {
+        watch_sound_buffer(&cb);
+    }
     with_core(|core| {
         // The player couldn't answer a question. Run-ahead's second
         // instance hides it behind its own picture, and preemptive frames

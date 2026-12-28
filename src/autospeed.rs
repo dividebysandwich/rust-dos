@@ -3676,8 +3676,10 @@ impl AutoSpeed {
     /// Doom's first scene lost up to 0.6 s on a handheld. The estimate reads
     /// too low right after a load, so it goes no lower than half, and from
     /// there up again as after any fall.
-    /// `late_ns` is what `behind_ns` was before this frame's own work, with
-    /// all that was lost before, and that work took `worked_ns`.
+    /// `late_ns` is how late the frame left the machine, or in a frontend the
+    /// one before it, with all that was lost before. That leaves out what a
+    /// frame on time takes, and `behind_ns` has it. The frame's own work took
+    /// `worked_ns`.
     pub fn start_too_fast(
         &mut self,
         bus: &Bus,
@@ -3690,6 +3692,8 @@ impl AutoSpeed {
         let searched = self.working.is_none() && self.low.at().is_none();
         if !(self.range.is_some() && self.starts() && searched) {
             self.start_adds.clear();
+            // What a load loses isn't the play's after it.
+            self.start_clock = 0;
             return None;
         }
         // What each frame adds to the time that the game ran.
@@ -4053,7 +4057,9 @@ impl AutoSpeed {
         }
         self.load_over();
         let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
-        if !kept_up {
+        // One hitch, which the measurements around it don't show, says
+        // nothing of what the host runs.
+        if self.behind {
             self.start_ran = 0;
         }
         let most = range.clamp(have.max(self.start_ran).min(limit));
@@ -6135,6 +6141,21 @@ mod tests {
         assert!(speeds.iter().all(|&s| s <= 80_000), "{speeds:?}");
     }
 
+    /// A hitch in one measurement after that leaves the speed where it is: it
+    /// doesn't go back to the estimate for good.
+    #[test]
+    fn a_hitch_leaves_a_start_that_came_back_past_the_estimate() {
+        let mut auto = ranged(40_000, 90_000);
+        let step = heavy_scene(&mut auto, 90_000, 62_000, |_| (16, 4, 20)).unwrap();
+        let speed = play_estimated(&mut auto, step.1, 73_000, 62_000, 100)[99];
+        assert!(speed >= 64_000, "{speed}");
+        let hitch = Measurement { pace: 0.91, ..plays(0) };
+        let speed = auto.decide(speed, &hitch, true, 62_000);
+        assert!(speed >= 64_000, "{speed}");
+        let after = play_estimated(&mut auto, speed, 73_000, 62_000, 60);
+        assert!(after.iter().all(|&s| s >= 64_000), "{speed}: {after:?}");
+    }
+
     /// The speeds as a game plays on a host that runs `host` cycles and
     /// estimates `estimate`.
     fn play_estimated(
@@ -6176,6 +6197,27 @@ mod tests {
         let mut auto = ranged(20_000, 80_000);
         play(&mut auto, 80_000, plays, |_| 200_000, STARTS as usize);
         assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
+    }
+
+    /// A load that is over soon after the measurement that found it can leave
+    /// the host behind, in frames that each take twice their time. The play
+    /// after it is on time and keeps its speed.
+    #[test]
+    fn what_a_short_load_loses_is_not_the_starts() {
+        const MS: u64 = 1_000_000;
+        let mut auto = ranged(20_000, 80_000);
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(80_000);
+        let mut late = 0;
+        for frame in 0..20 {
+            auto.working = (4..10).contains(&frame).then_some(80_000);
+            if auto.working.is_some() {
+                late += 16 * MS;
+            }
+            cpu.bus.clock.icount += 16 * 80_000;
+            let step = auto.start_too_fast(&cpu.bus, true, 14 * MS, late, 14 * MS, 56_500);
+            assert_eq!(step, None, "{frame}");
+        }
     }
 
     /// Quake II's second start on an RG Vita Pro, which holds 30,000 of its

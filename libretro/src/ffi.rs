@@ -480,6 +480,8 @@ pub struct retro_throttle_state {
 }
 
 pub const RETRO_THROTTLE_FRAME_STEPPING: c_uint = 1;
+pub const RETRO_THROTTLE_FAST_FORWARD: c_uint = 2;
 pub const RETRO_THROTTLE_SLOW_MOTION: c_uint = 3;
 pub const RETRO_THROTTLE_REWINDING: c_uint = 4;
 pub const RETRO_THROTTLE_VSYNC: c_uint = 5;
+pub const RETRO_THROTTLE_UNBLOCKED: c_uint = 6;

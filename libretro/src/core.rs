@@ -190,8 +190,10 @@ pub struct Core {
     /// speed held in the game, kept for its next start.
     lag: FrontendLag,
     speed: GameSpeed,
-    /// A state was loaded since the last frame (`rebase`).
+    /// A state was loaded since the last frame (`rebase`), and the frontend
+    /// ran the last frame ahead of its time.
     jumped: bool,
+    raced: bool,
     /// The time the frame spent in the frontend, handing over its sound
     /// and picture: with audio sync or vsync, it waits there.
     frontend: std::time::Duration,
@@ -468,6 +470,7 @@ impl Core {
             lag: FrontendLag::default(),
             speed,
             jumped: false,
+            raced: false,
             frontend: std::time::Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
@@ -603,7 +606,10 @@ impl Core {
         let waits = self.ui.pauses_machine() || self.autoinput.is_some();
         let pace = crate::pace(cb);
         let runs = !jumped && !waits && !pace.holds;
-        self.lag.shown_at(pace.display);
+        // The display is the same after a fast forward or slow motion.
+        if !pace.holds && !pace.races {
+            self.lag.shown_at(pace.display);
+        }
         let fill = crate::sound_fill().filter(|_| runs);
         // Nor does it run any slower while it waits for the host's disk.
         let blocked = self.m.pacer.take_blocked();
@@ -611,6 +617,9 @@ impl Core {
             let since = (frame_start - start).saturating_sub(blocked);
             self.lag.frame(since, times.wall.saturating_sub(blocked), fill)
         });
+        if std::mem::replace(&mut self.raced, pace.races) {
+            self.lag.raced();
+        }
         self.m.pacer.set_frontend_lag(late, self.lag.owes(), self.lag.lost());
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
