@@ -92,6 +92,21 @@ fn read(cpu: &Cpu, lin: u32, len: usize) -> Option<&[u8]> {
     cpu.bus.ram().get(at..at + len)
 }
 
+/// Read the arguments after the return address in `stack`: `N` of them,
+/// or as many as there are.
+#[inline(always)]
+fn arguments<const N: usize>(args: &mut [u32; WORDS], stack: &[[u8; 4]]) {
+    if let Some(words) = stack.get(1..).and_then(|s| s.first_chunk::<N>()) {
+        for (arg, word) in args.iter_mut().zip(words) {
+            *arg = u32::from_le_bytes(*word);
+        }
+    } else {
+        for (arg, word) in args.iter_mut().zip(stack.iter().skip(1)) {
+            *arg = u32::from_le_bytes(*word);
+        }
+    }
+}
+
 /// Find out what `Ready` holds for the stubs in the physical page `page`:
 /// nothing where a call has to go the usual way.
 #[cold]
@@ -151,8 +166,15 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
     let stack = stack.as_chunks::<4>().0;
     let caller = u32::from_le_bytes(stack[0]);
     let mut args = [0u32; WORDS];
-    for (arg, word) in args.iter_mut().zip(&stack[1..]) {
-        *arg = u32::from_le_bytes(*word);
+    // Each count of its own: a loop over `words` of them is compiled to a
+    // call of the C library's memcpy, for a few words.
+    match words {
+        1 => arguments::<1>(&mut args, stack),
+        2 => arguments::<2>(&mut args, stack),
+        3 => arguments::<3>(&mut args, stack),
+        4 => arguments::<4>(&mut args, stack),
+        5 => arguments::<5>(&mut args, stack),
+        _ => arguments::<WORDS>(&mut args, stack),
     }
     let args = &args[..words];
     let given = match direct {

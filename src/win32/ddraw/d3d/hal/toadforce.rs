@@ -223,8 +223,8 @@ pub struct Hal {
     /// The `Undrawn` reasons logged so far, one bit each.
     pub logged: u32,
     /// The textures in place the card was last found to take
-    /// (`in_place`), newest last: most draws bind one of them again.
-    pub taken: Vec<Texture>,
+    /// (`in_place`): most draws bind one of them again.
+    pub taken: std::collections::HashSet<Texture>,
     /// The draws of screen vertices that went from the program's
     /// memory to the card (`direct::draw`) and their vertices, and the
     /// batches the pipeline handed the card (`Raster::finish`) and the
@@ -239,13 +239,26 @@ pub struct Hal {
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
     /// The buffers of `direct::draw`.
     pub scratch: direct::Scratch,
+    /// The buffers of `bind_as` and `draw_gl`, empty between their calls:
+    /// a program can change its state thousands of times a second.
+    pub room: Room,
+}
+
+/// `Hal::room`.
+#[derive(Clone, Debug, Default)]
+pub struct Room {
+    /// The commands of a bind, and the states of one of them.
+    words: Vec<u32>,
+    pairs: Vec<(u32, u32)>,
+    /// The places of a draw's vertices, as its command has them.
+    places: Vec<u16>,
 }
 
 crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch });
+} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch, room });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -259,20 +272,22 @@ mod told {
     /// longer has. Neither is saved: after a load there is none.
     #[derive(Clone, Debug, Default)]
     pub struct Told {
-        sent: Option<Sent>,
+        /// In a box, since each bind takes it out and puts it back, and
+        /// it has over 3 KB.
+        sent: Option<Box<Sent>>,
         kept: Option<Kept>,
     }
 
     impl Told {
         /// The card's state, to change and `put` back. None before the
         /// first draw and after a load.
-        pub(super) fn take(&mut self) -> Option<Sent> {
+        pub(super) fn take(&mut self) -> Option<Box<Sent>> {
             self.kept = None;
             self.sent.take()
         }
 
         /// The card has the state `sent`, as a bind left it if `kept`.
-        pub(super) fn put(&mut self, sent: Sent, kept: Option<Kept>) {
+        pub(super) fn put(&mut self, sent: Box<Sent>, kept: Option<Kept>) {
             self.sent = Some(sent);
             self.kept = kept;
         }
@@ -925,13 +940,13 @@ fn submit(cpu: &mut Cpu, words: &[u32]) {
 /// What the HAL knows the card to have, with the card at level 1: a
 /// card at another level, or one the HAL knows nothing of, starts from
 /// the level's defaults.
-fn sent(cpu: &mut Cpu) -> Sent {
+fn sent(cpu: &mut Cpu) -> Box<Sent> {
     let level = cpu.bus.toadforce.as_ref().map_or(0, |card| card.level());
     match hal(cpu).told.take() {
         Some(sent) if level == 1 => sent,
         _ => {
             cpu.bus.toadforce_register_write(regs::LEVEL, 1);
-            Sent::reset()
+            Box::new(Sent::reset())
         }
     }
 }
@@ -1253,7 +1268,7 @@ fn bind_as(
     }
     hal(cpu).clock = hal(cpu).clock.wrapping_add(1);
     let mut sent = sent(cpu);
-    let mut words = Vec::new();
+    let mut words = std::mem::take(&mut hal(cpu).room.words);
     let asked_lit = lit;
     // The numbers OpenGL's ambient light has, sent after the states.
     let mut ambient = None;
@@ -1446,7 +1461,7 @@ fn bind_as(
     drop(profile);
     let profile = crate::profile::zone(crate::profile::Zone::D3dBindStates);
     let depth = target.depth.map(|depth| depth.format);
-    let mut pairs = Vec::new();
+    let mut pairs = std::mem::take(&mut hal(cpu).room.pairs);
     for (have, id) in sent.render.iter_mut().zip(render_states()) {
         let Some(def) = states::render(id) else {
             continue;
@@ -1543,6 +1558,10 @@ fn bind_as(
             words.len(),
         );
     }
+    words.clear();
+    pairs.clear();
+    let room = &mut hal(cpu).room;
+    (room.words, room.pairs) = (words, pairs);
     let bind = Kept {
         device: d.stamp(),
         objects: Stamped::stamp(&state(cpu).objects),
@@ -1573,33 +1592,23 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The faces of the texture `id`: itself, or the six of a cube map,
-/// +x first. None for a cube map made without one of them, which the
-/// card has no texture for.
-fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
-    let cube = state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
-    match cube {
-        true => (0..6)
-            .map(|face| super::super::texture::cube_face(cpu, id, face))
-            .collect(),
-        false => Some(vec![id]),
-    }
-}
-
 /// The surfaces of the texture `id`'s images in the card's order:
 /// level by level, and within a level a cube map's six faces. The
-/// levels are those every face has.
-fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
-    let chains: Vec<Vec<u32>> = faces(cpu, id)?
-        .into_iter()
-        .map(|face| super::super::texture::halving_levels(cpu, face))
+/// levels are those every face has. With them, how many a level has:
+/// one or six. None for a cube map made without one of its faces, which
+/// the card has no texture for.
+fn images_of(cpu: &mut Cpu, id: u32) -> Option<(Vec<u32>, usize)> {
+    use super::super::texture::{cube_face, halving_levels};
+    if state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP == 0 {
+        return Some((halving_levels(cpu, id), 1));
+    }
+    let chains: Option<Vec<Vec<u32>>> = (0..6)
+        .map(|face| cube_face(cpu, id, face).map(|face| halving_levels(cpu, face)))
         .collect();
+    let chains = chains?;
     let levels = chains.iter().map(Vec::len).min()?;
-    Some(
-        (0..levels)
-            .map(|level| chains.iter().map(|chain| chain[level]).collect())
-            .collect(),
-    )
+    let images = (0..levels).flat_map(|level| chains.iter().map(move |chain| chain[level]));
+    Some((images.collect(), chains.len()))
 }
 
 /// The surface `id` as a texture where it is: in card memory, in a
@@ -1631,26 +1640,22 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         (s.width, s.height, cube)
     };
     let block = format.block_bytes();
-    let mut images = Vec::new();
-    let mut levels = 0;
-    let all = images_of(cpu, id)?;
-    let count = all.len();
-    for (n, level) in all.into_iter().enumerate() {
-        let places: Option<Vec<(u32, u32)>> = level.iter().map(|&s| in_card(cpu, s)).collect();
-        let Some(places) = places else {
+    let (all, faces) = images_of(cpu, id)?;
+    let mut images = Vec::with_capacity(all.len());
+    for (i, &s) in all.iter().enumerate() {
+        let Some((offset, pitch)) = in_card(cpu, s) else {
             break;
         };
-        for (offset, pitch) in places {
-            // A block format's surface has its size where the pitch
-            // is.
-            let pitch = match block {
-                Some(_) => format.line_bytes((width >> n).max(1)) as u32,
-                None => pitch,
-            };
-            images.push((offset, pitch));
-        }
-        levels += 1;
+        // A block format's surface has its size where the pitch is.
+        let pitch = match block {
+            Some(_) => format.line_bytes((width >> (i / faces)).max(1)) as u32,
+            None => pitch,
+        };
+        images.push((offset, pitch));
     }
+    // A level is there with all of its faces.
+    let levels = (images.len() / faces) as u32;
+    images.truncate(levels as usize * faces);
     if levels == 0 {
         return None;
     }
@@ -1664,7 +1669,8 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         key: None,
         images,
     };
-    Some((texture, levels as usize == count))
+    let whole = texture.images.len() == all.len();
+    Some((texture, whole))
 }
 
 /// `texture` if the card takes its description, which the card is
@@ -1680,14 +1686,16 @@ fn taken(cpu: &mut Cpu, texture: Texture) -> Option<Texture> {
     }
     let taken = &mut hal(cpu).taken;
     if taken.len() >= TAKEN {
-        taken.remove(0);
+        taken.clear();
     }
-    taken.push(texture.clone());
+    taken.insert(texture.clone());
     Some(texture)
 }
 
-/// The descriptions `Hal::taken` keeps.
-const TAKEN: usize = 64;
+/// The descriptions `Hal::taken` keeps, more than a frame's textures: a
+/// scene that draws with more than there is room for would ask the card
+/// for each one again.
+const TAKEN: usize = 4096;
 
 /// The 8-bit palettized surface `id` as a texture where it is, in card
 /// memory, sampled through a copy of its palette in a block of card
@@ -1725,9 +1733,9 @@ fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // The card keys every level by one index, and a copy (`image`) each
     // level by its own surface's key: levels keyed otherwise are copied.
     if let Some(top) = keys {
-        let levels = images_of(cpu, id)?;
+        let (levels, _) = images_of(cpu, id)?;
         let st = state(cpu);
-        let same = levels.iter().flatten().all(|&level| {
+        let same = levels.iter().all(|&level| {
             st.surface(level)
                 .is_some_and(|l| l.keys[KEY_SRC_BLT] == top)
         });
@@ -1990,12 +1998,12 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let cube = s.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
     // The levels, each the surface of the level, or of the level of
     // each face of a cube map.
-    let mut levels = images_of(cpu, id)?;
+    let (mut levels, faces) = images_of(cpu, id)?;
     let mut data = Vec::new();
     if let Some(format) = texture_format(&s.format).filter(|_| pow2 && fits) {
         // The surface's bytes, each level's rows without padding.
         let mut images = Vec::new();
-        for (n, level) in levels.iter().enumerate() {
+        for (n, level) in levels.chunks(faces).enumerate() {
             for &face in level {
                 let l = state(cpu).surface(face)?.clone();
                 let (w, h) = ((s.width >> n).max(1), (s.height >> n).max(1));
@@ -2020,7 +2028,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
                 format,
                 width: s.width,
                 height: s.height,
-                levels: levels.len() as u32,
+                levels: (levels.len() / faces) as u32,
                 cube,
                 palette: None,
                 key,
@@ -2043,11 +2051,11 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let (w, h) = (size(s.width), size(s.height));
     if !(pow2 && fits) {
         // The top level alone: the levels below it halve another size.
-        levels.truncate(1);
+        levels.truncate(faces);
     }
     let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
-    for (n, level) in levels.iter().enumerate() {
+    for (n, level) in levels.chunks(faces).enumerate() {
         for &face in level {
             let l = state(cpu).surface(face)?.clone();
             let (lw, lh) = ((w >> n).max(1), (h >> n).max(1));
@@ -2074,7 +2082,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
             format: Format::A8R8G8B8,
             width: w,
             height: h,
-            levels: levels.len() as u32,
+            levels: (levels.len() / faces) as u32,
             cube,
             palette: None,
             key: keyed.then_some(0),
@@ -2689,20 +2697,27 @@ pub fn draw_gl(
         2 => pipeline::LINELIST,
         _ => pipeline::TRIANGLELIST,
     };
-    let mut words = Vec::new();
     match lists {
         // One list that fits a command with all the vertices, as most
         // do, is the words as they are and the places: the card
-        // transforms a vertex only if a place names it.
+        // transforms a vertex only if a place names it. They go straight
+        // to the end of the card's queue.
         [(kind, order)]
             if count <= 0x1_0000
                 && 5 + packed.len() + order.len().div_ceil(2) <= COMMAND_WORDS =>
         {
-            let indexed: Vec<u16> = order.iter().map(|&i| i as u16).collect();
-            words.reserve(5 + packed.len() + indexed.len().div_ceil(2));
-            encode::draw_indexed(&mut words, kind_of(*kind), fvf, count as u32, packed, &indexed);
+            let mut places = std::mem::take(&mut hal(cpu).room.places);
+            places.extend(order.iter().map(|&i| i as u16));
+            cpu.bus.toadforce_submit_with(|_, words| {
+                words.reserve(5 + packed.len() + places.len().div_ceil(2));
+                encode::draw_indexed(words, kind_of(*kind), fvf, count as u32, packed, &places);
+            });
+            places.clear();
+            hal(cpu).room.places = places;
+            drew(cpu, &card);
         }
         _ => {
+            let mut words = Vec::new();
             let put = |words: &mut Vec<u32>, i: usize| {
                 words.extend_from_slice(&packed[i * size..][..size])
             };
@@ -2710,11 +2725,11 @@ pub fn draw_gl(
                 let order = Some(order.as_slice());
                 words.extend(words_of(fvf, size, count, &put, kind_of(*kind), order, COMMAND_WORDS));
             }
+            if !words.is_empty() {
+                submit(cpu, &words);
+                drew(cpu, &card);
+            }
         }
-    }
-    if !words.is_empty() {
-        submit(cpu, &words);
-        drew(cpu, &card);
     }
     true
 }
@@ -3037,7 +3052,7 @@ mod tests {
             palettes,
             card: Card::default(),
         };
-        h.told.put(Sent::reset(), Some(kept));
+        h.told.put(Box::new(Sent::reset()), Some(kept));
         used_again(&mut cpu);
         let used: Vec<(u32, u32)> = hal(&mut cpu)
             .textures
