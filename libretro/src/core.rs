@@ -28,6 +28,7 @@ use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::speedrange::{Front, GameSpeed};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
+use rust_dos::touch::{Direct, Hold};
 use rust_dos::video::{self, Frame};
 
 use crate::almanac::{self, Lookup, Start};
@@ -38,6 +39,7 @@ use crate::host::{self, Machine};
 use crate::keys;
 use crate::memmap::Published;
 use crate::options::{self, Values};
+use crate::touchscreen::{Hand, HandInput};
 use crate::{Callbacks, KeyEvent};
 
 /// The frames the core hands over a second.
@@ -233,6 +235,8 @@ pub struct Core {
     window_buttons: u16,
     mouse_buttons: u8,
     touch: Touch,
+    /// Whether it is a finger or the mouse that plays.
+    hand: Hand,
     /// The fingers on the touchscreen in the last frame, those outside
     /// the picture included, where the frontend counts them.
     fingers: i16,
@@ -421,6 +425,7 @@ impl Core {
                 program_closed: false,
                 kept: None,
                 kept_pad: None,
+                game_touch: Default::default(),
                 names_program: start.possible,
                 consent_said: None,
                 almanac_said: None,
@@ -463,6 +468,7 @@ impl Core {
             window_buttons: 0,
             mouse_buttons: 0,
             touch: Touch::default(),
+            hand: Hand::default(),
             fingers: 0,
             pointer_down: false,
             exit_sent: false,
@@ -855,6 +861,7 @@ impl Core {
     /// and the settings window on top, and hand it to the frontend.
     fn render(&mut self, cb: &Callbacks) {
         self.frames += 1;
+        let show_pointer = self.touch_settings().direct != Some(Direct::Hidden) || self.ui.is_open();
         let bus = &mut self.m.cpu.bus;
         if self.frames.is_multiple_of(BLINK_FRAMES) {
             self.cursor_visible = !self.cursor_visible;
@@ -955,7 +962,7 @@ impl Core {
             &mut self.screen,
             bus,
             self.cursor_visible,
-            self.m.options.get("direct_touch") != Some("hidden") || self.ui.is_open(),
+            show_pointer,
         );
         video::mono::apply(&mut self.screen, self.m.settings.monochrome);
         if self.ui.is_open() {
@@ -1359,9 +1366,10 @@ impl Core {
         // A port that presses keys plays with the game's gamepad mapping
         // on the first port, and with the keyboard layout otherwise: the
         // first port's with the right stick as the mouse if `analog_mouse`
-        // says so, unless direct touch replaces that mouse, as in `mouse`.
+        // says so, unless the player turned Direct touch on, which replaces
+        // that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
+        let analog_mouse = self.m.options.analog_mouse() && !self.m.options.touch().taps();
         for (port, &play) in plays.iter().enumerate() {
             let wanted = match (play, port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
@@ -1558,31 +1566,46 @@ impl Core {
         }
     }
 
+    /// How a finger plays now (`Machine::touch`). Where only the game's
+    /// settings say that it is tapped, a mouse that moves goes on as one, or
+    /// the right stick where the player made it the mouse.
+    fn touch_settings(&self) -> rust_dos::touch::Touch {
+        match self.m.options.touch().direct {
+            None if self.hand.is_mouse() => Default::default(),
+            _ => self.m.touch(),
+        }
+    }
+
     /// The mouse, and the right stick as one with `analog_mouse`; in the
     /// settings window, the pointer.
     fn mouse(&mut self, cb: &Callbacks) {
         let speed = self.m.options.mouse_speed();
         let mouse = |id| cb.input(0, RETRO_DEVICE_MOUSE, 0, id);
-        let mut dx = mouse(RETRO_DEVICE_ID_MOUSE_X) as f64 * speed;
-        let mut dy = mouse(RETRO_DEVICE_ID_MOUSE_Y) as f64 * speed;
-        let mut buttons = mouse_buttons(cb);
+        // Read once: some of RetroArch's drivers clear the motion then, and
+        // run-ahead plays the last value read again.
+        let moved = (mouse(RETRO_DEVICE_ID_MOUSE_X), mouse(RETRO_DEVICE_ID_MOUSE_Y));
+        let clicked = mouse_buttons(cb);
+        let mut dx = moved.0 as f64 * speed;
+        let mut dy = moved.1 as f64 * speed;
+        let mut buttons = clicked;
+        let mut stick_used = false;
         // Unless the first port's mapping moves it by the right stick
         // itself, while the settings window is closed.
         let stick_mapped = !self.ui.is_open()
             && self.padmaps[0].as_ref().is_some_and(|m| m.mapping().stick_mouse);
-        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE && !stick_mapped {
+        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE {
             let stick = |id| cb.input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, id) as f64 / 32768.0;
             let (x, y) = (stick(RETRO_DEVICE_ID_ANALOG_X), stick(RETRO_DEVICE_ID_ANALOG_Y));
             // A dead zone, then up to 8 pixels a frame.
             let curve = |v: f64| if v.abs() < 0.15 { 0.0 } else { v * v.abs() * 8.0 };
-            dx += curve(x) * speed;
-            dy += curve(y) * speed;
             let pad = self.pads[0];
-            if pad & (1 << RETRO_DEVICE_ID_JOYPAD_R2) != 0 {
-                buttons |= 1;
-            }
-            if pad & (1 << RETRO_DEVICE_ID_JOYPAD_L2) != 0 {
-                buttons |= 2;
+            let left = pad & (1 << RETRO_DEVICE_ID_JOYPAD_R2) != 0;
+            let right = pad & (1 << RETRO_DEVICE_ID_JOYPAD_L2) != 0;
+            stick_used = curve(x) != 0.0 || curve(y) != 0.0 || left || right;
+            if !stick_mapped {
+                dx += curve(x) * speed;
+                dy += curve(y) * speed;
+                buttons |= left as u8 | (right as u8) << 1;
             }
         }
         // A touch or a click on a key of the on-screen keyboard presses
@@ -1618,7 +1641,16 @@ impl Core {
                 buttons &= !1;
             }
         }
-        if self.m.options.direct_touch() && !self.ui.is_open() {
+        self.hand.step(HandInput {
+            moves: moved != (0, 0),
+            clicks: clicked != 0,
+            stick: stick_used,
+            taps: !self.touch.taps.is_empty(),
+            down: touched || fingers > 0,
+            at: (pointer(RETRO_DEVICE_ID_POINTER_X), pointer(RETRO_DEVICE_ID_POINTER_Y)),
+        });
+        let touch = self.touch_settings();
+        if touch.taps() && !self.ui.is_open() {
             // Ignore delayed mouse clicks synthesized by the frontend.
             dx = 0.0;
             dy = 0.0;
@@ -1643,7 +1675,7 @@ impl Core {
                 (second || fingers > 1).then(|| place(1)),
             ];
             self.touch.fewer = fingers < fingers_before;
-            self.touch.hold_right = self.m.options.touch_hold_right();
+            self.touch.hold_right = touch.hold == Some(Hold::Right);
             buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, pressed);
         } else {
             self.touch = Touch::default();

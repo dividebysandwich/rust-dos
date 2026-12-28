@@ -382,6 +382,12 @@ pub trait Host {
         let _ = lines;
         Ok(None)
     }
+    /// The almanac has the settings `touch` for the game playing, for a
+    /// touchscreen: have a device with one ask about them, as its profile
+    /// starts there.
+    fn almanac_has_touch(&mut self, touch: crate::touch::Touch) {
+        let _ = touch;
+    }
     /// Tell RetroAchievements which version the game playing is: the zip
     /// or .dosz `archive` it came in, whose hash its profile keeps.
     /// Returns what to tell the user.

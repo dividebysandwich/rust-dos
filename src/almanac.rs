@@ -26,6 +26,7 @@ use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
 use crate::launch::Launch;
 use crate::speedrange::SpeedRange;
+use crate::touch::Touch;
 use crate::timer::CpuSpeed;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -181,6 +182,9 @@ pub struct Program {
     pub about: Option<About>,
     /// That profile's gamepad mapping.
     pub pad: Option<OwnPad>,
+    /// That profile's own settings for a touchscreen, and whether they may
+    /// have come with its game, as `OwnPad::imported` says of a mapping.
+    pub touch: Option<(Touch, bool)>,
     /// The speed ranges that the almanac gave what plays, which aren't the
     /// player's to report.
     pub taken_ranges: Vec<SpeedRange>,
@@ -203,6 +207,9 @@ pub struct About {
     /// The two speeds that the player played the game at. Sent once
     /// somebody has said so, too.
     pub speed_range: Option<SpeedRange>,
+    /// The game's settings for a touchscreen that go with the report, as
+    /// the mapping does.
+    pub touch: Touch,
 }
 
 /// The gamepad mapping that a profile has of its own, for a report.
@@ -236,6 +243,22 @@ impl OwnPad {
     }
 }
 
+/// The settings for a touchscreen in `[touch]` of the profile `text`. The
+/// almanac's own, in `[almanac]`, aren't the player's to report.
+pub fn own_touch(text: &str) -> Touch {
+    read_profile(text).game_touch
+}
+
+/// `own_touch` as a report has it (`Touch::reported`), on the game of the profile `text` in the folder
+/// `dir`, None without any: with whether the profile came with a game
+/// (`games::came_with`), and so maybe they too.
+pub fn touch_to_report(text: &str, dir: &Path) -> Option<(Touch, bool)> {
+    let config = read_profile(text);
+    let imported = crate::games::came_with(&config, dir);
+    let touch = config.game_touch.reported();
+    (!touch.is_empty()).then_some((touch, imported))
+}
+
 /// The profile `text`, for what it says of its game. It can name drives
 /// that the player never allowed, and only looking for one on another
 /// computer signs in there, so nothing on those is looked at.
@@ -255,6 +278,7 @@ impl About {
             key: config.game_uuid,
             gamepad: Vec::new(),
             speed_range: None,
+            touch: Default::default(),
         }
     }
 
@@ -306,6 +330,7 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         name,
         about: None,
         pad: None,
+        touch: None,
         taken_ranges: Vec::new(),
     })
 }
@@ -532,6 +557,20 @@ pub struct Recommendation {
     /// a Rust-DOS before ranges can't read `cycles=auto 10000-60000`.
     #[serde(default, deserialize_with = "range_or_none")]
     pub speed_range: Option<StoredRange>,
+    /// How players play the game on a touchscreen, empty for none.
+    #[serde(default, deserialize_with = "touch_or_none")]
+    pub touch: Touch,
+}
+
+/// The almanac's settings for a touchscreen, without what this Rust-DOS
+/// doesn't know: a newer one can have more keys and values.
+fn touch_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Touch, D::Error> {
+    let stored = Option::<serde_json::Value>::deserialize(from)?;
+    let mut touch = Touch::default();
+    for (key, value) in stored.iter().filter_map(|v| v.as_object()).flatten() {
+        let _ = touch.set(key, value.as_str().unwrap_or_default());
+    }
+    Ok(touch)
 }
 
 /// The least speed a game is worth playing at and the one it runs as it
@@ -715,11 +754,19 @@ impl Candidate {
         let mapping = self.recommendation.as_ref().map(Recommendation::mapping);
         matches!(mapping, Some(Ok(lines)) if !lines.is_empty())
     }
+
+    /// Whether it has settings for a touchscreen, which an entry without
+    /// others can have too.
+    pub fn has_touch(&self) -> bool {
+        let found = self.recommendation.as_ref();
+        found.is_some_and(|found| !found.touch.is_empty())
+    }
 }
 
 /// The candidate whose settings a program starts with (`almanac`):
 /// one its file matched by checksum, blessed settings before a consensus,
-/// and one with a gamepad mapping alone where none has settings.
+/// and where none has settings, one with a gamepad mapping, then one with
+/// touch settings.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
         candidates
@@ -731,7 +778,8 @@ pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
             .as_ref()
             .is_some_and(|r| matches!(r.source, Source::Blessed { .. }))
     };
-    let mapped = || candidates.iter().find(|c| c.hash_match && c.has_mapping());
+    let having = |has: fn(&Candidate) -> bool| candidates.iter().find(|c| c.hash_match && has(c));
+    let mapped = || having(Candidate::has_mapping).or_else(|| having(Candidate::has_touch));
     usable()
         .find(blessed)
         .or_else(|| usable().next())
@@ -1625,6 +1673,10 @@ pub mod client {
                 "ideal": range.ideal(),
             });
         }
+        if !about.touch.is_empty() {
+            let touch: std::collections::BTreeMap<_, _> = about.touch.lines().into_iter().collect();
+            body["touch"] = serde_json::json!(touch);
+        }
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {
             existing,
@@ -1711,6 +1763,7 @@ mod tests {
             key: None,
             gamepad: Vec::new(),
             speed_range: None,
+            touch: Default::default(),
         };
         let text = about.into_profile(old);
         let kept = About::of_profile(&text);
@@ -2056,6 +2109,7 @@ mod tests {
             launch: None,
             gamepad: None,
             speed_range: None,
+            touch: Default::default(),
         };
         assert_eq!(r.usable().len(), 1, "the old name is the setting's");
     }
@@ -2093,6 +2147,7 @@ mod tests {
             launch: None,
             gamepad: None,
             speed_range: None,
+            touch: Default::default(),
         };
         assert_eq!(r.usable().len(), 1);
     }
@@ -2180,6 +2235,7 @@ mod tests {
                 launch: None,
                 gamepad: None,
                 speed_range: None,
+                touch: Default::default(),
             }),
         };
         let list = [
@@ -2211,6 +2267,44 @@ mod tests {
         assert_eq!(best(&good[..1]).map(|c| c.slug.as_str()), Some("mapped"));
         assert!(!good[0].has_settings());
         assert_eq!(best(&[mapped("b=nosuchkey")]), None);
+        // Touch settings, which not every device can use, come last.
+        let mut touched = mapped("b=nosuchkey");
+        touched.slug = "touched".into();
+        let r = touched.recommendation.as_mut().unwrap();
+        r.touch.set("direct_touch", "on").unwrap();
+        let list = [touched, good[0].clone()];
+        assert_eq!(best(&list).map(|c| c.slug.as_str()), Some("mapped"));
+        assert_eq!(best(&list[..1]).map(|c| c.slug.as_str()), Some("touched"));
+    }
+
+    /// The answer's touch settings are read without what a newer almanac
+    /// adds, and nothing in that field costs the rest of the answer.
+    #[test]
+    fn an_answer_s_touch_settings_are_read_as_far_as_they_are_known() {
+        let read = |touch: &str| {
+            let answer = format!(r#"{{"source":{{"kind":"none"}},"settings":[]{touch}}}"#);
+            serde_json::from_str::<Recommendation>(&answer).unwrap().touch.lines()
+        };
+        let both = vec![("direct_touch", "on"), ("touch_hold", "right")];
+        let sent = r#","touch":{"direct_touch":"on","touch_hold":"right","scroll":{"fingers":2}}"#;
+        assert_eq!(read(sent), both);
+        let newer = r#","touch":{"direct_touch":"on","touch_hold":"middle"}"#;
+        assert_eq!(read(newer), both[..1]);
+        for none in ["", r#","touch":null"#, r#","touch":"on""#, r#","touch":{"direct_touch":1}"#] {
+            assert_eq!(read(none), [], "{none}");
+        }
+    }
+
+    /// A report has the `[touch]` settings of the profile, and not the ones
+    /// that the almanac gave it.
+    #[test]
+    fn only_the_player_s_own_touch_settings_are_reported() {
+        let dir = Path::new("/games");
+        let taken = "[game]\nname=X\n[almanac]\nentry=x\ntouch.direct_touch=on\n";
+        assert_eq!(touch_to_report(taken, dir), None);
+        let own = format!("{taken}[touch]\ndirect_touch=hidden\n");
+        let (touch, imported) = touch_to_report(&own, dir).unwrap();
+        assert_eq!((touch.lines(), imported), (vec![("direct_touch", "hidden")], false));
     }
 
     #[test]
@@ -2248,6 +2342,7 @@ mod tests {
             launch: None,
             gamepad: None,
             speed_range: Some(StoredRange { minimum: 10_000, ideal: 60_000 }),
+            touch: Default::default(),
         }
         .with_range();
         let note = "[almanac]\nentry=doom\nemulator.cycles=auto 9000-50000\n";
