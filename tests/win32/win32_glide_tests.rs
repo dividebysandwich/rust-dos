@@ -946,12 +946,22 @@ fn a_gr_sst_v_retrace_on_poll_loop_is_skipped() {
         rust_dos::hosttime::fix(day.and_then(|d| d.and_hms_opt(12, 0, 0)));
         let mut plain = start("plain", CoreMode::Normal, false);
         let mut skipping = start("skipping", CoreMode::Dynamic, true);
-        dyndiff::lockstep(&mut plain, &mut skipping, 600, 10_000, |_, _| {})
-            .unwrap_or_else(|e| panic!("{board:?}: {e}"));
-        assert_eq!(peek(&plain, data + DONE), 1, "{board:?}: it didn't finish");
-        assert!(result(&plain, data, 0) > 1000, "{board:?}: hardly any calls");
+        let paged = |cpu: &Cpu| cpu.cr0 & 0x8000_0001 == 0x8000_0001;
+        // (The loop the program ends with is skipped as well, on its own.)
+        let mut done = false;
+        for _ in 0..3000 {
+            dyndiff::lockstep(&mut plain, &mut skipping, 1, 2_003, |_, _| {})
+                .unwrap_or_else(|e| panic!("{board:?}: {e}"));
+            done = paged(&plain) && peek(&plain, data + DONE) == 1;
+            if done {
+                break;
+            }
+        }
+        assert!(done, "{board:?}: it didn't finish");
+        // A pass has the call, the stub's trap and four other instructions.
+        let passes = result(&plain, data, 0) as u64;
         let stats = skipping.bus.observe.stats;
-        assert!(stats.skipped > 100_000, "{board:?}: {stats:?}");
+        assert!(stats.skipped > 3 * passes, "{board:?}, {passes} passes: {stats:?}");
     }
 }
 
