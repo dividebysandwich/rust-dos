@@ -595,6 +595,13 @@ impl Machine {
         if let Some(notice) = self.ui.take_notice() {
             self.osd.show(notice);
         }
+        // What the machine has to say, such as of MIDI that nothing plays.
+        let sound = &mut self.hardware.sound;
+        for (title, detail) in
+            rust_dos::sound::take_notices(&mut self.cpu, sound, &self.settings.sound)
+        {
+            self.osd.notify(title, detail, true);
+        }
         // Processor and sound changes wait for the running program to end.
         if !self.ui.is_open() && self.cpu.shell_idle() && self.hardware.differs(&self.settings) {
             for warning in self.hardware.apply(&mut self.cpu, &self.settings) {

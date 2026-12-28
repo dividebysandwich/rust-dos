@@ -498,6 +498,11 @@ impl Host for Machine {
         if new.keyboard_layout != old.keyboard_layout {
             self.cpu.bus.kbd.layout = new.keyboard_layout.layout(Layout::us());
         }
+        // A MIDI module that can't play takes the ROMs picked for it at once.
+        if new.sound != old.sound {
+            let sound = &mut self.hardware.sound;
+            rust_dos::sound::look_for_module(&mut self.cpu, sound, &new.sound);
+        }
         if !self.hardware.differs(&new) {
             return Ok(None);
         }

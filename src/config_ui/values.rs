@@ -221,6 +221,45 @@ pub(super) fn mt32(frontend: Frontend) -> bool {
     cfg!(not(target_arch = "wasm32")) && frontend.host_files
 }
 
+/// The MT-32 ROMs the settings `s` would play with, by the module they are
+/// of, or why there is no music: what the ROMs' row says, and a line.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn mt32_found(s: &Settings) -> Result<&'static str, (&'static str, &'static str)> {
+    let (roms, model) = (s.sound.mt32roms.as_deref(), s.sound.mt32model);
+    // The library is the one the user's own configuration names.
+    let library = crate::config::host_code().mt32lib;
+    crate::mt32::find_cached(roms, model, library.as_deref())
+        .map(|found| found.module())
+        .map_err(|problem| (problem.state(), problem.short()))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn mt32_found(_: &Settings) -> Result<&'static str, (&'static str, &'static str)> {
+    Err(("none found", "The browser has no MT-32"))
+}
+
+/// Why the MIDI module that the settings `s` ask for can't play, in a line.
+pub(super) fn module_problem(s: &Settings) -> Option<String> {
+    match s.sound.midisynth {
+        MidiSynth::Mt32 => {
+            let (_, problem) = mt32_found(s).err()?;
+            Some(format!("{problem} (see MT-32 ROMs' help)"))
+        }
+        MidiSynth::Sc55 => crate::sound::sc55_problem(&s.sound).map(str::to_string),
+        _ => None,
+    }
+}
+
+/// Whether the MIDI module that the settings `s` ask for has its ROMs, for
+/// one who asks every frame.
+pub(super) fn module_found(s: &Settings) -> bool {
+    match s.sound.midisynth {
+        MidiSynth::Mt32 => mt32_found(s).is_ok(),
+        MidiSynth::Sc55 => sc55_found(s).is_some(),
+        _ => true,
+    }
+}
+
 /// The Sound Canvas ROMs the settings `s` would play with.
 pub(super) fn sc55_found(s: &Settings) -> Option<crate::sc55::rom::Found> {
     crate::sc55::rom::find_cached(s.sound.sc55roms.as_deref(), &s.sound.sc55model)

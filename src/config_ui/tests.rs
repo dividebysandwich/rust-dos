@@ -3975,6 +3975,59 @@ fn the_help_covers_the_pictures_and_graphs_drawn_in_pixels() {
     assert!(frame.rgba.as_chunks::<4>().0.iter().skip(white).any(|px| px[..3] == [0xFF; 3]));
 }
 
+/// An MT-32 that can't play says so on its ROMs' row and in a line that
+/// isn't cut, though the host only notes that the change waits for the
+/// program running. With an empty folder no computer plays, whether it has
+/// munt or not.
+#[test]
+fn an_mt32_that_cant_play_says_why() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    if !values::mt32(ui.frontend) {
+        return;
+    }
+    let empty = crate::test_dir::path("config-ui-no-mt32-roms");
+    std::fs::create_dir_all(&empty).unwrap();
+    ui.settings.sound.mt32roms = Some(empty);
+    ui.settings.sound.midisynth = MidiSynth::Gus;
+    ui.show_page(Page::Sound);
+    ui.changed(Item::Midi, &mut host);
+    let told = ui.status.as_ref().is_some_and(|s| s.text.contains("MT-32"));
+    assert!(!told, "another synthesizer plays");
+
+    ui.settings.sound.midisynth = MidiSynth::Mt32;
+    ui.changed(Item::Midi, &mut host);
+    let status = ui.status.as_ref().unwrap();
+    assert!(status.error);
+    let munt = !status.text.contains("munt's library");
+    assert!(
+        !munt || status.text.contains("No MT-32 ROMs"),
+        "{}",
+        status.text
+    );
+    assert_eq!(fit(&status.text, 72), status.text, "the line shows whole");
+    let row = Item::Mt32Roms.value(&ui.settings, None);
+    let state = if munt {
+        "(none found)"
+    } else {
+        "(no munt library)"
+    };
+    assert!(row.ends_with(state), "{row}");
+
+    // The Sound Canvas alike. Its line goes once it isn't true any more.
+    let empty = ui.settings.sound.mt32roms.clone();
+    ui.settings.sound.sc55roms = empty;
+    ui.settings.sound.midisynth = MidiSynth::Sc55;
+    ui.changed(Item::Midi, &mut host);
+    let status = ui.status.as_ref().unwrap();
+    assert!(status.error && status.text.contains("Sound Canvas ROMs"));
+    ui.poll(&mut host);
+    assert!(ui.status.is_some(), "still missing");
+    ui.settings.sound.midisynth = MidiSynth::None;
+    ui.poll(&mut host);
+    assert!(ui.status.is_none());
+}
+
 #[test]
 fn the_sound_canvas_download_asks_first() {
     let mut host = FakeHost::new();

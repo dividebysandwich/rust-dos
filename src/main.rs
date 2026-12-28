@@ -684,6 +684,8 @@ fn main() -> Result<ExitCode, String> {
     // save is being written, which the message stays up for.
     let mut slot_job: Option<SlotJob> = None;
     let mut slot_writing = false;
+    // Whether the settings window was open in the last frame.
+    let mut window_was_open = false;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -1035,7 +1037,9 @@ fn main() -> Result<ExitCode, String> {
             osd.show(note);
         }
         // And the machine.
-        for (title, detail) in rust_dos::sound::take_notices(&mut cpu, &settings.sound) {
+        for (title, detail) in
+            rust_dos::sound::take_notices(&mut cpu, &mut machine.sound, &settings.sound)
+        {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a
@@ -3212,6 +3216,12 @@ fn main() -> Result<ExitCode, String> {
             for warning in machine.apply(&mut cpu, &settings) {
                 config_warning(&mut cpu, &warning);
             }
+        }
+
+        // A MIDI module's ROMs, put in place while the window named their
+        // folder.
+        if std::mem::replace(&mut window_was_open, ui.is_open()) && !ui.is_open() {
+            rust_dos::sound::look_for_module(&mut cpu, &mut machine.sound, &settings.sound);
         }
 
         // Update Audio

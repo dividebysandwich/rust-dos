@@ -165,7 +165,7 @@ mod tests {
                 let problem = "no depth (error 5)\nline 2";
                 draws_in_software(&mut cpu.bus, card, renderer, problem, shown);
             }
-            crate::sound::take_notices(&mut cpu, &Default::default())
+            std::mem::take(&mut cpu.bus.notices)
         };
         assert!(told(Card::Voodoo, Renderer::Auto, false).is_empty());
         for (card, name) in [(Card::ToadForce, "ToadForce"), (Card::Voodoo, "3dfx")] {
@@ -188,7 +188,7 @@ mod tests {
             let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
             cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo2, 0));
             no_opengl(&mut cpu.bus, Card::Voodoo, Renderer::OpenGl, way_out, false);
-            let mut notices = crate::sound::take_notices(&mut cpu, &Default::default());
+            let mut notices = std::mem::take(&mut cpu.bus.notices);
             assert_eq!(notices.len(), 1, "{notices:?}");
             notices.remove(0).1
         };

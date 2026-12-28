@@ -206,11 +206,14 @@ defaults. The core also gives `rust-dos.conf` and the profiles the new
 names of the settings, as
 [CONFIGURATION.md](../CONFIGURATION.md#the-built-in-windows) says.
 
-A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
-`rust-dos.conf`; relative paths are relative to its folder, so they can be put
-beside it, and a path can start with one of
-[RetroArch's folders](#the-same-configuration-on-windows-and-android). The
-MT-32 also needs munt's library (`libmt32emu`) on the system.
+A SoundFont (`soundfont=`) is set in `rust-dos.conf`; a relative path is
+relative to its folder, so the file can be put beside it, and a path can start
+with one of
+[RetroArch's folders](#the-same-configuration-on-windows-and-android).
+The Roland MT-32 (`midisynth=mt32`) finds its ROMs in a `mt32-roms` folder of
+the system directory or of its `rust-dos` folder, by their contents, or in
+the folder that `mt32roms=` names. It also needs munt's library
+(`libmt32emu`) on the system.
 The Roland Sound Canvas (`midisynth=sc55`) finds its ROMs in a `sc55-roms`
 folder of the system directory or of its `rust-dos` folder, by their contents
 (zip archives too); the core doesn't download them. An `ultrasnd` folder in
@@ -298,8 +301,9 @@ system. Take these folders, the same on both devices:
 system/                    RetroArch's System/BIOS folder
     awe32.raw
     FatBoy-v0.790.sf2
-    MT32_CONTROL.ROM
-    MT32_PCM.ROM
+    mt32-roms/             the MT-32's ROMs
+        MT32_CONTROL.ROM
+        MT32_PCM.ROM
     sc55-roms/             the Sound Canvas's ROMs
     rust-dos/
         rust-dos.conf      your settings for every game
@@ -318,12 +322,13 @@ The games' own configurations then don't have to:
 [sound]
 awe32rom=${RETROARCH_SYSTEM}/awe32.raw
 soundfont=${RETROARCH_SYSTEM}/FatBoy-v0.790.sf2
-mt32roms=${RETROARCH_SYSTEM}
+mt32roms=${RETROARCH_SYSTEM}/mt32-roms
 sc55roms=${RETROARCH_SYSTEM}/sc55-roms
 ```
 
-`awe32rom` and `sc55roms` can be left out here: the core looks for
-`awe32.raw` and a `sc55-roms` folder in the system folder by itself.
+`awe32rom`, `mt32roms` and `sc55roms` can be left out here: the core looks for
+`awe32.raw` and the folders `mt32-roms` and `sc55-roms` in the system folder by
+itself.
 
 **For one game**, a [game profile](../CONFIGURATION.md#game-profiles) such as
 `roms/dos/Monkey Island.conf`, which you load as the content, can pick
