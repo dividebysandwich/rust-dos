@@ -453,7 +453,8 @@ written (`values::live_after`), and only those are kept.
   loaded from the `Cpu` again, on x86-64 also after any other call on a slow
   path (an operand that isn't plain RAM, a store beside code). After a
   handler's call in the block's own path they are forgotten. FCHS, FABS and
-  FRNDINT change ST(0) alone, and only that is forgotten on ARM64.
+  FRNDINT change ST(0) alone, and only that is forgotten on ARM64. On
+  x86-64 that holds for FRNDINT, and FCHS and FABS forget them all.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.
