@@ -259,7 +259,10 @@ static void run(int k)
         DeleteObject(a);
 }
 
-void __stdcall start(void)
+/* Each of `cases` cases in a process of its own, and in that one `run_case`,
+   with the dialog shown where `two` says so. */
+static void entry(const char *log, int cases, void (*run_case)(int),
+                  int (*two)(int))
 {
     WNDCLASSA wc;
     char buf[MAX_PATH + 8], path[MAX_PATH];
@@ -268,14 +271,14 @@ void __stdcall start(void)
 
     if (n > 2 && arg[n - 2] == '-')
         k = arg[n - 1] - 'a';
-    out = CreateFileA("C:\\PRB\\BGPAL5.TXT", GENERIC_WRITE,
+    out = CreateFileA(log, GENERIC_WRITE,
                       FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                       k < 0 ? CREATE_ALWAYS : OPEN_EXISTING, 0, NULL);
     if (k < 0) {
         wsprintfA(buf, "Windows %08lx\r\n", GetVersion());
         put(buf);
         GetModuleFileNameA(NULL, path, MAX_PATH);
-        for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        for (i = 0; i < cases; i++) {
             STARTUPINFOA si;
             PROCESS_INFORMATION pi;
             memset(&si, 0, sizeof(si));
@@ -305,11 +308,23 @@ void __stdcall start(void)
     owner = CreateWindowA("bgpal", "owner", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                           20, 20, 400, 130, NULL, NULL, wc.hInstance, NULL);
     dialog = CreateWindowA("bgpal", "dialog", WS_POPUP | WS_CAPTION |
-                           (kinds[k].other ? WS_VISIBLE : 0),
+                           (two(k) ? WS_VISIBLE : 0),
                            20, 160, 400, 130, owner, NULL, wc.hInstance, NULL);
     other = owner;
     pump();
-    run(k);
+    run_case(k);
     CloseHandle(out);
     ExitProcess(0);
 }
+
+#ifndef BGPAL6
+static int two(int k)
+{
+    return kinds[k].other;
+}
+
+void __stdcall start(void)
+{
+    entry("C:\\PRB\\BGPAL5.TXT", sizeof(kinds) / sizeof(kinds[0]), run, two);
+}
+#endif

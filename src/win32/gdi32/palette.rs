@@ -69,12 +69,12 @@
 //!   those the mapping gave the palette's colors, in the background as in
 //!   the foreground.
 //! - SetSystemPaletteUse with SYSPAL_NOSTATIC frees every entry but black
-//!   and white, those of the palette in front too. The next palette
-//!   realized takes them, in front or behind, but the one realized last
-//!   needs UnrealizeObject first, or realizing it does nothing. Going back
-//!   to SYSPAL_STATIC frees none. Both leave the mappings as they are, and
-//!   an animated palette shows its new colors again only once it has
-//!   entries (Windows 98 SE, the same probe's `bgpal5`).
+//!   and white, those of the palette in front too, at each call. The next
+//!   palette realized takes them, in front or behind, but the one realized
+//!   last needs UnrealizeObject first, or realizing it does nothing. Going
+//!   back to SYSPAL_STATIC frees none. Both leave the mappings as they are,
+//!   and an animated palette shows its new colors again only once it has
+//!   entries (Windows 98 SE, the same probe's `bgpal5` and `bgpal6`).
 //!
 //! These rules map a palette the first time it is realized. Later
 //! realizations keep that mapping, in the foreground and in the
@@ -385,17 +385,23 @@ impl DeviceMap {
         if let Some(behind) = &self.behind {
             // As Windows 98 SE shows it (fixtures/probe-background-palette,
             // "blt"). A static entry stands for itself, whatever maps to it
-            // (`bgpal5`, "UnrealizeObject once, another between").
+            // (`bgpal5`, "UnrealizeObject once, another between"). Where
+            // several colors map to an entry, the last one that has another
+            // entry on the screen counts (`bgpal6`, "no flags, static
+            // colours back").
             if self.statics.iter().any(|&(_, i)| i as u32 == v) {
                 return v;
             }
-            let k = self.map.iter().position(|&m| m as u32 == v);
-            return match k {
-                Some(k) if self.placed && self.explicit.get(k) != Some(&true) => {
-                    behind[k] as u32
-                }
-                _ => v,
+            if !self.placed {
+                return v;
+            }
+            let moved = |&k: &usize| {
+                self.map[k] as u32 == v
+                    && behind[k] as u32 != v
+                    && self.explicit.get(k) != Some(&true)
             };
+            let last = (0..self.map.len()).rev().find(moved);
+            return last.map_or(v, |k| behind[k] as u32);
         }
         let here = shown.get(v as usize).map(|&(c, _)| c);
         let mut first = None;
@@ -1603,12 +1609,13 @@ pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !known {
         return Some(old);
     }
-    if old == new {
+    if old == new && new == SYSPAL_STATIC {
         return Some(old);
     }
     state.static_use = new;
     // SYSPAL_NOSTATIC frees every entry but black and white, also those of
-    // the palette in front, while SYSPAL_STATIC takes only the static ones.
+    // the palette in front and also when it is set already (`bgpal6`), while
+    // SYSPAL_STATIC takes only the static ones.
     // Each palette keeps its mapping until UnrealizeObject, and looks for
     // entries on the screen again at its next realization, except the one
     // realized last: realizing that again does nothing (Windows 98 SE,
@@ -1626,8 +1633,8 @@ pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     displace(state);
-    // DirectDraw's palettes map again (`realize_entries`). No probe covers
-    // them.
+    // DirectDraw's palettes map again at SetEntries (`bgpal6`,
+    // "DirectDraw").
     for hpal in crate::win32::ddraw::palette::gdi_palettes(cpu) {
         forget_mapping(cpu, hpal);
     }
@@ -2950,10 +2957,15 @@ mod tests {
     /// The palette of fixtures/probe-background-palette's `bgpal5`: black,
     /// 254 PC_RESERVED colors of the set 0x11, and white.
     fn hell_cab_palette(cpu: &mut Cpu) -> u32 {
+        bgpal5_palette(cpu, PC_RESERVED)
+    }
+
+    /// The same with `flags` for the 254 colors.
+    fn bgpal5_palette(cpu: &mut Cpu, flags: u8) -> u32 {
         let entries = (0..256).map(|i| match i {
             0 => [0; 4],
             255 => [255, 255, 255, 0],
-            _ => entry_of(probe_color(i, 0x11) | (PC_RESERVED as u32) << 24),
+            _ => entry_of(probe_color(i, 0x11) | (flags as u32) << 24),
         });
         let palette = Palette {
             entries: entries.collect(),
@@ -2967,7 +2979,9 @@ mod tests {
     /// colors are on the screen then, also where the palette in front had
     /// the entries. Unrealized once more it finds none free, and going back
     /// to SYSPAL_STATIC frees none. The counts are Windows 98 SE's
-    /// (`bgpal5`, "behind another palette of 236").
+    /// (`bgpal5`, "behind another palette of 236"). There the shell can take
+    /// the entries first when it repaints, as after the game's SetSysColors
+    /// ("as Hell Cab"); the built-in Windows has no such palette.
     #[test]
     fn syspal_nostatic_frees_the_entries_for_a_palette_behind() {
         let (mut cpu, hdc) = palette_machine();
@@ -2990,6 +3004,49 @@ mod tests {
         assert_eq!(system_colors(cpu)[10..246], own[9..245]);
         forget_mapping(cpu, p);
         assert_eq!(count(cpu, hdc, p, false), 0);
+    }
+
+    /// SYSPAL_NOSTATIC frees the entries at each call, so a program that
+    /// calls it before each picture has all its colors in each. The palette
+    /// gets the entries it had, and counts none (`bgpal6`, "SYSPAL_NOSTATIC
+    /// twice").
+    #[test]
+    fn syspal_nostatic_frees_the_entries_again() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let p = hell_cab_palette(cpu);
+        let all: Vec<u8> = (0..=255).collect();
+        for want in [255, 0] {
+            set_system_palette_use(cpu, &[hdc, SYSPAL_NOSTATIC]);
+            forget_mapping(cpu, p);
+            assert_eq!(count(cpu, hdc, p, false), want);
+            assert_eq!(gdi(cpu).palette(p).unwrap().screen.0, all);
+        }
+    }
+
+    /// Colors without flags that had no entry left in the mapping share
+    /// one, and behind, that entry draws as the last of them that has
+    /// another on the screen: 236 to 254 map to 245, and brushes and pens
+    /// draw them all as 244 (`bgpal6`, "no flags, static colours back,
+    /// whole rows").
+    #[test]
+    fn a_shared_entry_behind_draws_as_its_last_color() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let p = bgpal5_palette(cpu, 0);
+        set_system_palette_use(cpu, &[hdc, SYSPAL_NOSTATIC]);
+        count(cpu, hdc, p, false);
+        set_system_palette_use(cpu, &[hdc, SYSPAL_STATIC]);
+        forget_mapping(cpu, p);
+        assert_eq!(count(cpu, hdc, p, false), 18);
+        let palette = gdi(cpu).palette(p).unwrap();
+        assert_eq!(palette.mapping[236..255], [245; 19]);
+        assert_eq!(palette.screen[236..246], (236..=245).collect::<Vec<u8>>());
+        let map = DeviceMap::new(cpu, p).on_screen(cpu);
+        assert_eq!(map.index_drawn(235), 235);
+        assert!((236..255).all(|i| map.index_drawn(i) == 244));
     }
 
     /// Without UnrealizeObject, SetSystemPaletteUse changes nothing for the
