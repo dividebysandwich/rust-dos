@@ -37,8 +37,8 @@ count, and each stop saves the sound's peak.
   Without that, the race picture, the landing map and the first portrait
   have 16 colors. It doesn't call SetSystemPaletteUse.
 - **Limits:** three turns, in which nothing is built.
-- **Results** (`compare.py --table`), of a build of df3412aff. A build of
-  9f6981052 met the same waits.
+- **Results** (`compare.py --table`), the same of builds of df3412aff and
+  c6599028a. A build of 9f6981052 met the same waits.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
