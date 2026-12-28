@@ -110,6 +110,9 @@ pub struct LowSpeed {
     /// The speed before a step up that hasn't shown yet that it holds, and
     /// how far the next one goes.
     tried: Option<u32>,
+    /// That speed on the way down from a far step up that failed: the way
+    /// ends there.
+    back_to: Option<u32>,
     climb: f64,
     /// Whether it went by the estimate, and the windows before one does.
     hinted: bool,
@@ -155,6 +158,7 @@ impl Default for LowSpeed {
             due: HOLDS,
             retry: HOLDS,
             tried: None,
+            back_to: None,
             climb: CLIMB_STEP,
             hinted: false,
             hint_wait: HINT_WAIT,
@@ -193,6 +197,11 @@ impl LowSpeed {
     /// Whether the game is late, and a lower speed didn't help.
     pub fn rests(&self) -> bool {
         self.rest > 0
+    }
+
+    /// Whether the game is on the way down from a step up that failed.
+    pub fn returns(&self) -> bool {
+        self.back_to.is_some()
     }
 
     /// The speed, while this decides it.
@@ -314,17 +323,24 @@ impl LowSpeed {
             // heavier scene may have come since: halfway, in the logarithm,
             // between what the host just ran and its estimate, which reads
             // too little after a load. Half the speed at most, which is the
-            // one before where the step was a double.
+            // one before where the step was a double. A second such step by
+            // the estimate that fails says that the estimate is wrong.
             let ran = at as f64 * KEEPS / took;
             let halfway = (ran * ran.min(seen.estimate as f64)).sqrt();
-            let next = (halfway.min(at as f64 / CLIMB_MOST) as u32).max(before);
+            let next = if self.hinted && self.hint_wait > HINT_WAIT * 2 {
+                before
+            } else {
+                (halfway.min(at as f64 / CLIMB_MOST) as u32).max(before)
+            };
             // Soon where a speed that held is still to be gone back to.
             self.due = if self.proven > next {
                 RETURNS
             } else {
                 self.retry
             };
-            return self.go(next);
+            self.go(next);
+            self.back_to = (next > before).then_some(before);
+            return self.at;
         }
         if at <= seen.lowest {
             return self.late_at_lowest(seen, windows, took);
@@ -350,11 +366,17 @@ impl LowSpeed {
             at as f64 / 2.0
         };
         let next = (next as u32).max(seen.lowest);
+        let back = self.back_to.filter(|&before| next <= before);
+        let next = back.unwrap_or(next);
         self.due = if self.proven > next {
             RETURNS
         } else {
             self.retry
         };
+        if back.is_some() {
+            self.seemed = 0;
+            return self.go(next);
+        }
         self.step(next)
     }
 
@@ -403,7 +425,7 @@ impl LowSpeed {
             return self.looked(from);
         }
         (self.from, self.last, self.stuck) = (None, None, 0);
-        self.next_rest = REST;
+        (self.next_rest, self.back_to) = (REST, None);
         let at = seen.current;
         self.kept += windows;
         if self.kept >= HOLDS {
@@ -474,6 +496,7 @@ impl LowSpeed {
     /// Goes to `speed`, where the next loss is the first of its kind.
     fn go(&mut self, speed: u32) -> Option<u32> {
         (self.from, self.last, self.looks) = (None, None, false);
+        self.back_to = None;
         self.step(speed)
     }
 
@@ -637,7 +660,7 @@ mod tests {
         assert!(menu.iter().all(|&(speed, _)| speed == 20_000), "{menu:?}");
         assert_eq!(low.at(), Some(100_000));
         let race = low.decide(big_step(100_000, 28_882, 0.81, 4)).unwrap();
-        assert!((45_000..=50_000).contains(&race), "{race}");
+        assert!((46_000..=49_000).contains(&race), "{race}");
         let ran = steps(&mut low, 30, 45_000, |speed| speed / 45_000.0);
         assert!(ran.iter().all(|&(speed, _)| speed >= 35_000), "{ran:?}");
         assert!(mean(&ran).1 >= 0.97, "{ran:?}");
@@ -674,6 +697,69 @@ mod tests {
         assert!(speed >= 24_000.0 && real >= 0.97, "{speed} {real} {ran:?}");
         let late = ran[600..].iter().filter(|&&(_, pace)| pace < 0.9).count();
         assert!(late <= 12, "{late} {ran:?}");
+    }
+
+    /// The way down from a big step up that failed ends at the speed before
+    /// it, also where the estimate says far less, or the drawing takes most
+    /// of a frame's time. It went on to 8,000 and to 12,387.
+    #[test]
+    fn the_way_down_from_a_big_step_ends_where_it_began() {
+        for (drawing, estimate) in [(0.0, 8_000), (0.8, 8_000), (0.8, 60_000)] {
+            let mut low = LowSpeed::starting(Some(20_000));
+            let mut current = 20_000;
+            let ran: Vec<u32> = (0..120)
+                .map(|i| {
+                    let took = match i {
+                        0..4 => 0.5,
+                        4 => 1.25,
+                        _ => drawing + (1.0 - drawing) * current as f64 / 21_000.0,
+                    };
+                    let seen = Seen {
+                        lowest: LOWEST,
+                        ..big_step(
+                            current,
+                            if i < 4 { 177_000 } else { estimate },
+                            1.0 / f64::max(took, 1.0),
+                            1,
+                        )
+                    };
+                    let next = low.decide(seen).unwrap_or(100_000);
+                    std::mem::replace(&mut current, next)
+                })
+                .collect();
+            assert!(ran.contains(&100_000), "{ran:?}");
+            assert!(ran.iter().all(|&speed| speed >= 20_000), "{ran:?}");
+        }
+    }
+
+    /// Late even at the lowest speed after a big step up that failed: it
+    /// stays there, where the least speed is worse still. Judged against the
+    /// speeds on the way down, it went back to that for 17 s.
+    #[test]
+    fn a_failed_big_step_does_not_give_the_lowest_speed_up() {
+        let mut low = LowSpeed::starting(Some(20_000));
+        steps(&mut low, 4, 177_000, |_| 1.0);
+        let took = |speed: f64| 1.2 + 0.04 * speed / 20_000.0;
+        let ran = steps(&mut low, 40, 60_000, took);
+        assert!(
+            ran[10..].iter().all(|&(speed, _)| speed == 20_000),
+            "{ran:?}"
+        );
+    }
+
+    /// The estimate says far too much of a scene in which half of a frame's
+    /// time is the drawing's: only the first step up that fails takes the way
+    /// down through the speeds between.
+    #[test]
+    fn a_wrong_estimate_brings_the_way_down_once() {
+        for estimate in [60_000, 90_000] {
+            let mut low = LowSpeed::starting(Some(20_000));
+            steps(&mut low, 4, 177_000, |_| 1.0);
+            let took = |speed: f64| 0.5 + 0.5 * speed / 21_000.0;
+            let ran = steps(&mut low, 1200, estimate, took);
+            let late = ran.iter().filter(|&&(_, pace)| pace < 0.97).count();
+            assert!(late <= 26, "{late} {ran:?}");
+        }
     }
 
     /// A failed step of a little under a double and one of a little over it

@@ -4122,6 +4122,8 @@ impl AutoSpeed {
                 min.drew = Some(min.drew.map_or(fps, |drew| drew * 0.75 + fps * 0.25));
             }
         } else if !min.told
+            // A step up that failed says nothing of how the game runs.
+            && !self.low.returns()
             && (current < range.minimum()
                 || current == range.minimum() && (late || self.low.rests()))
         {
@@ -6017,6 +6019,31 @@ mod tests {
         for i in 0..400 {
             let pace = if i % 8 == 0 { 0.85 } else { 1.0 };
             auto.watch_minimum(range, 45_000, &Measurement { pace, ..plays(0) });
+        }
+        assert!(auto.runs_badly.is_none(), "{:?}", auto.runs_badly);
+    }
+
+    /// A step up from a menu that the next scene fails, and its way down,
+    /// aren't counted for the warning.
+    #[test]
+    fn the_way_down_from_a_step_up_is_not_told_of() {
+        let mut auto = ranged(100_000, 200_000);
+        auto.low = LowSpeed::starting(Some(20_000));
+        let seen = |current, pace, estimate| Seen {
+            current,
+            least: 100_000,
+            lowest: 20_000,
+            estimate,
+            pace,
+            windows: 4,
+        };
+        assert_eq!(auto.low.decide(seen(20_000, 1.0, 177_000)), Some(100_000));
+        let between = auto.low.decide(seen(100_000, 0.8, 30_000)).unwrap();
+        assert!(auto.low.returns() && between > 20_000, "{between}");
+        let range = auto.range.unwrap();
+        let late = Measurement { pace: 0.8, ..plays(0) };
+        for _ in 0..40 {
+            auto.watch_minimum(range, between, &late);
         }
         assert!(auto.runs_badly.is_none(), "{:?}", auto.runs_badly);
     }
