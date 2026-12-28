@@ -85,3 +85,30 @@ no hashes are given:
 | `race-1` | 61957322443 | 3685902595 | 1011 | 1211980 | 151363 | 23 |
 | `race-2` | 69953000003 | 4516431194 | 1490 | 1976478 | 151363 | 23 |
 | `end` | 70953000003 | 4596883268 | 1550 | 2055963 | 151363 | 23 |
+
+## Scene: after-film
+
+    python fixtures/run.py fixtures/test-drive-4/after-film.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `TD4_3DFX.EXE` from power-on, with no input, through
+  the opening film to the first notice. The screen is black at `black-1` to
+  `black-3`.
+- **What it reaches:** after the film the game calls `grSstVRetraceOn` in a
+  loop for about a second (#5411), before `notice-1`. `/api/stats`'
+  `idle_skip` counts the instructions `idle_skip` leaves out there. The plan
+  doesn't save them, as they differ between builds that show the same.
+
+### Results
+
+Build: main at 6a0aa8613. One run from power-on without the state cache.
+The branch of #5411 gives the same pictures, instructions and flips.
+
+| Stop | Emulated time (ns) | Instructions | Flips |
+|---|---|---|---|
+| `black-1` | 34000000010 | 98112 | 0 |
+| `black-2` | 36500000010 | 102572 | 0 |
+| `black-3` | 37500000003 | 127615062 | 1 |
+| `notice-1` | 39000000003 | 349275290 | 5 |
+| `notice-2` | 42000000003 | 790183897 | 11 |
