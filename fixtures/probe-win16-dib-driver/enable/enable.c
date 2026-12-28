@@ -54,7 +54,8 @@ static void enable_args(void)
     _lwrite(output, line, len);
 }
 
-static void probe(const char *phase, BOOL info)
+static void probe(const char *phase, BOOL info, LPCSTR device,
+                  LPCSTR destination)
 {
     char line[120];
     int written;
@@ -63,8 +64,8 @@ static void probe(const char *phase, BOOL info)
     remove(wep);
     remove(attach);
     remove(enabled);
-    dc = info ? CreateIC("DIB", NULL, NULL, dib)
-              : CreateDC("DIB", NULL, NULL, dib);
+    dc = info ? CreateIC("DIB", device, destination, dib)
+              : CreateDC("DIB", device, destination, dib);
     written = wsprintf(line, "%s context=%u libmain=%u dllentry=%u enable=%u wep-arg=%d loaded=%u\r\n",
                        (LPCSTR)phase, !!dc, has_marker(init), has_marker(attach), has_marker(enabled), read_wep(),
                        !!GetModuleHandle("DIB.DRV"));
@@ -90,8 +91,13 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     output = _lcreat("C:\\PRB\\DIBFAIL.TXT", 0);
     if (output == HFILE_ERROR)
         return 1;
-    probe("CreateDC", FALSE);
-    probe("CreateIC", TRUE);
+#ifdef PROBE_STRINGS
+    probe("CreateDC", FALSE, "Sample device", "Sample port");
+    probe("CreateIC", TRUE, "Sample device", "Sample port");
+#else
+    probe("CreateDC", FALSE, NULL, NULL);
+    probe("CreateIC", TRUE, NULL, NULL);
+#endif
     _lwrite(output, "done\r\n", 6);
     _lclose(output);
     return 0;

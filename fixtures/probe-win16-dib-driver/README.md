@@ -226,6 +226,34 @@ return zero. Windows stops before Enable, unloads the driver,
 and again does not call WEP. A failed LibMain itself is the
 distinct WEP case measured above.
 
+### Strings, initialized imports and the original driver
+
+Build enable.c with PROBE_STRINGS defined and run beside the
+accepted resident Win4 driver. The extra case passes sample
+device and output strings with the same bitmap. Windows forwards
+both strings as nonnull far pointers for DC and IC queries.
+
+In enable/extended, assemble badwin.asm and build BAD.DLL using
+either bad-resident.lnk or bad-nonresident.lnk. Set the synthetic
+DLL's expected version to 0400h as above. Build import4.c as
+IMPORT4.EXE and run it with BAD.DLL and the importing DIB.DRV
+built in the import directory. Each c:PRBDIBFAIL.TXT shows a
+successful imported LibMain. Windows calls the imported
+DllEntryPoint for the resident export and skips the nonresident
+one.
+
+Build realqry.c as REALQRY.EXE and run it beside the genuine
+DIB.DRV from A to Zap. Collect C:PRBREALQRY.TXT. For both
+query styles the original driver returns 110 and gives 32x32,
+8 bits and one plane for the probe's packed bitmap. After the
+capability query accepts the device, the emulator supplies the
+packed bitmap context and its drawing through built-in GDI.
+
+The final emulator's synthetic logs matched the native Enable
+rejection, resident DllEntryPoint rejection, named strings, and
+both imported callback cases. Run the same programs using
+tools/guest_probe.py with --no-86box and --rust-dos.
+
 ## Play the original CD games
 
 For a-to-zap, put the Sunburst CD edition's installed ATOZAP
