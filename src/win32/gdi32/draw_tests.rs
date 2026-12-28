@@ -3,6 +3,8 @@
 //! and how long one takes. And blits onto a DIB section in a Voodoo3's
 //! memory, as Adrenix draws its HUD through its back buffer's DC.
 
+use super::draw::{Source, Stretch};
+use super::surface::{Surface, default_masks};
 use super::*;
 use crate::config::DesktopDepth;
 use crate::video::adapter::Adapter;
@@ -288,8 +290,8 @@ fn a_bitmap_made_in_free_entries_shows_through_a_background_palette() {
     // Each next to one of the other palette's, which has no green.
     let colors: Vec<u32> = (0..63).map(|k| other[200 - k] | 0x100).collect();
     let (_, mem, hpal) = toolbar_bitmap(cpu, screen, &colors);
-    // The palette's colors fill the free entries it maps to.
-    assert_eq!(palette::system_colors(cpu)[11], colors[1]);
+    // The palette's colors fill the free entries, which start at 11.
+    assert_eq!(palette::system_colors(cpu)[11..74], colors);
     let front = logical_palette(cpu, &other);
     palette::gdi_select_palette(cpu, screen, front, false);
     palette::realize(cpu, screen);
@@ -649,12 +651,27 @@ fn fnv(data: &[u8]) -> u64 {
 }
 
 /// The palette is realized in GetDC(NULL)'s DC, in the background, so
-/// the colors of the gray DIB take the nearest of the system palette's
-/// colors (`DeviceMap::on_screen`).
+/// the colors of the gray DIB take the entries that the nearest of the
+/// palette's own colors got on the screen (`DeviceMap::on_screen`,
+/// fixtures/probe-background-palette, "diboff").
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
-    let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0x60fc_f3de_d638_d5e9, "{hash:#018x}");
+    let mut cpu = blit_everything_on(Adapter::Voodoo3, DesktopDepth::Palette);
+    let pixels = screen_pixels(&mut cpu);
+    let state = gdi(&mut cpu);
+    let palette = state.palette(state.last_realized).unwrap();
+    // The part of the gray blit to (300, 20) that no later one covers.
+    for (x, y) in (20..60).flat_map(|y| (300..330).map(move |x| (x, y))) {
+        let gray = (x - 200 + 2 * (y + 80)) % 256;
+        let far = |e: &[u8; 4]| e[..3].iter().map(|&v| (v as i32 - gray).pow(2)).sum::<i32>();
+        let nearest = palette.entries.iter().map(far).min().unwrap();
+        let value = pixels[(y * 640 + x) as usize];
+        let entries = palette.entries.iter().zip(palette.screen.iter());
+        let mut own = entries.filter(|&(e, _)| far(e) == nearest);
+        assert!(own.any(|(_, &i)| i == value), "({x}, {y}): {value}");
+    }
+    let hash = fnv(&pixels);
+    assert_eq!(hash, 0x03bc_e3bc_7f25_f2c4, "{hash:#018x}");
 }
 
 /// The Voodoo3's own desktop is 16 bits a pixel. SRCINVERT and NOTSRCCOPY
@@ -663,7 +680,7 @@ fn blits_to_the_palette_screen_leave_the_same_pixels() {
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x440a_8638_a3c5_b519, "{hash:#018x}");
+    assert_eq!(hash, 0xf7e8_2dbe_59b5_823d, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
@@ -779,12 +796,14 @@ fn a_blit_to_monochrome_matches_an_explicit_entrys_number() {
 }
 
 /// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and
-/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them: indices
-/// 1 (red) and 2 (green) shrunk to one pixel show one of them, not the
+/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them, as it
+/// does from an 8-bit section on a 32-bit desktop, not on one of 8 or 16
+/// bits ("8 to bitmap" in fixtures/probe-stretch-sections): indices 1
+/// (red) and 2 (green) shrunk to one pixel show one of them, not the
 /// white of index 0 that StretchBlt gives, and the DC keeps its mode.
 #[test]
 fn a_wing_shrink_drops_pixels_whatever_the_dcs_mode() {
-    let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
+    let (mut cpu, screen) = machine(DesktopDepth::TrueColor32, &game_colors());
     let cpu = &mut cpu;
     let colors = [0xFF_FFFF, 0xFF_0000, 0x00_FF00];
     let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2 + 1) as u8);
@@ -2239,5 +2258,82 @@ fn failed_uploads_take_the_time_windows_took_to_refuse_them() {
             ns.abs_diff(measured) * 100 <= measured * 8,
             "{bpp} bits, compression {compression}, {bitmap_width} wide, from {start}, {lines} lines: {ns} ns, measured {measured}"
         );
+    }
+}
+
+/// A stretched SRCCOPY goes a row at a time where it can, and leaves the
+/// pixels that the loop for single pixels does. MERGECOPY with a white
+/// brush goes through that one, and gives the source's pixels too.
+#[test]
+fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
+    const MERGECOPY: u32 = 0x00C0_00CA;
+    let (w, h) = (37, 23);
+    let source = |bpp: u32, origin: (i32, i32)| {
+        let mut s = Surface::memory(w, h, bpp, Vec::new(), default_masks(bpp));
+        if bpp <= 8 {
+            s.colors = game_colors();
+            s.colors.truncate(1 << bpp);
+        }
+        // Without a 32-bit pixel's top byte, which the brush hasn't.
+        let mask = s.value_mask() & 0xFF_FFFF;
+        for y in 0..h {
+            for x in 0..w {
+                let v = ((x + y * w) as u32).wrapping_mul(0x9E37_79B1) >> 7;
+                s.put(x, y, v & mask);
+            }
+        }
+        Source {
+            surface: s,
+            bk_color: 0xFF_FFFF,
+            bk_through: None,
+            origin,
+            drawn: None,
+        }
+    };
+    // Larger, as a film full screen, smaller, one way each, mirrored, part
+    // of the source, past its edges and past the screen's.
+    let all = (0, 0, w, h);
+    let rects = [
+        ((0, 0, 640, 480), all),
+        ((10, 20, 10 + 2 * w, 20 + 2 * h), all),
+        ((100, 50, 115, 60), all),
+        ((200, 30, 300, 41), all),
+        ((300, 200, 311, 390), all),
+        ((420, 300, 320, 210), all),
+        ((500, 100, 400, 200), all),
+        ((450, 300, 550, 350), (5, 3, 20, 15)),
+        ((30, 300, 130, 360), (-6, -4, w + 9, h + 7)),
+        ((600, 440, 700, 520), all),
+        ((-50, -40, 60, 70), all),
+        ((560, 10, 564, 15), all),
+    ];
+    // The same source from its corner on, and with its first pixels before
+    // the DC's origin.
+    let origins = [(0, 0), (4, 3)];
+    for depth in [
+        DesktopDepth::Palette,
+        DesktopDepth::HighColor,
+        DesktopDepth::TrueColor32,
+    ] {
+        for (bpp, origin) in [4, 8, 16, 24, 32]
+            .into_iter()
+            .flat_map(|b| origins.map(|o| (b, o)))
+        {
+            for how in [Stretch::Plain, Stretch::Gdi, Stretch::DrawDib] {
+                let pixels = [SRCCOPY, MERGECOPY].map(|rop| {
+                    let (mut cpu, screen) = machine(depth, &game_colors());
+                    // COLORONCOLOR, which merges no pixels.
+                    dc::set_stretch_blt_mode(&mut cpu, &[screen, 3]);
+                    dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
+                    for (to, from) in rects {
+                        let from = Some((source(bpp, origin), from));
+                        assert!(draw::blit_with(&mut cpu, screen, to, from, rop, how));
+                    }
+                    screen_pixels(&mut cpu)
+                });
+                assert!(pixels[0].iter().any(|&b| b != pixels[0][0]));
+                assert!(pixels[0] == pixels[1], "{depth:?}, {bpp} bits, {origin:?}");
+            }
+        }
     }
 }

@@ -4,7 +4,9 @@
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
-use super::{Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, task};
+use super::{
+    Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
+};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
@@ -582,12 +584,14 @@ fn caller_module(cpu: &mut Cpu) -> Option<u16> {
 }
 
 fn global_realloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::realloc(cpu, args[0] as u16, args[1], args[2] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    let new = global::realloc(cpu, h, args[1], args[2] as u16);
+    Some(shapes::moved(cpu, h, new) as u32)
 }
 
 fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = args[0] as u16;
-    Some(if h == 0 || global::free(cpu, h) {
+    Some(if h == 0 || shapes::free(cpu, h) || global::free(cpu, h) {
         0
     } else {
         h as u32
@@ -597,16 +601,25 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. Only a discardable block counts
 /// GlobalLock and GlobalUnlock, where GlobalWire and GlobalFix count for
 /// every block that isn't discarded (fixtures/probe-win16-globalunwire).
+/// A selector that is no block's, a copy AllocSelector made or a WinG
+/// bitmap's, gives itself (fixtures/probe-win16-task-psp).
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    let sel = resource::lock_global(cpu, args[0] as u16);
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    if cpu.bus.win32.win16.ldt.is_allocated(h)
+        && super::selector_base(cpu, h).is_some()
+        && !global::in_block(cpu, h)
+    {
+        return Some(u32::from(h) << 16);
+    }
+    let sel = resource::lock_global(cpu, h);
     Some((sel as u32) << 16)
 }
 
 /// GlobalWire: as GlobalLock's result, but a discarded block gives its
 /// handle for the selector (fixtures/probe-win16-globalunwire).
 fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = args[0] as u16;
+    let h = shapes::block(cpu, args[0] as u16);
     gdi_heap::reached(cpu, h);
     let sel = match discarded(cpu, h) {
         Some(handle) => handle,
@@ -624,7 +637,7 @@ fn discarded(cpu: &Cpu, h: u16) -> Option<u16> {
 
 /// GlobalUnlock: the locks left of a discardable block, and 0 for the rest.
 fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = args[0] as u16;
+    let h = shapes::block(cpu, args[0] as u16);
     Some(match counts_locks(cpu, h) {
         true => global::unlock(cpu, h) as u32,
         false => 0,
@@ -641,7 +654,7 @@ fn counts_locks(cpu: &Cpu, h: u16) -> bool {
 /// isn't. EcoQuest 2 calls it until it gives that. 0 for no block, and the
 /// handle of a discarded one (fixtures/probe-win16-globalunwire).
 fn global_unwire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = args[0] as u16;
+    let h = shapes::block(cpu, args[0] as u16);
     if let Some(handle) = discarded(cpu, h) {
         return Some(handle as u32);
     }
@@ -650,22 +663,25 @@ fn global_unwire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::size(cpu, args[0] as u16))
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::size(cpu, h))
 }
 
 /// GlobalHandle: the handle in AX, the selector in DX.
 fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    let h = global::handle_of(cpu, args[0] as u16);
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    let h = global::handle_of(cpu, h);
     Some(if h == 0 {
         0
     } else {
-        (global::handle_to_sel(h) as u32) << 16 | h as u32
+        (global::handle_to_sel(h) as u32) << 16 | shapes::handle(cpu, h) as u32
     })
 }
 
 fn global_flags(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::flags(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::flags(cpu, h) as u32)
 }
 
 /// LockSegment(selector): the block's handle, or 0 for no block
@@ -681,7 +697,7 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if counts_locks(cpu, h) {
         global::fix(cpu, h);
     }
-    Some(h as u32)
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -694,7 +710,7 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if counts_locks(cpu, h) {
         global::unlock(cpu, h);
     }
-    Some(h as u32)
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 /// What the memory manager says of the machine's memory, in pages, as
@@ -805,36 +821,44 @@ fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(free_space(cpu))
 }
 
+/// GlobalFreeAll(owner): the blocks with that owner go, the running task's
+/// PDB's with 0 (fixtures/probe-win16-task-psp).
 fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let owner = if args[0] == 0 {
-        current_handle(cpu)
+        super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp)
     } else {
         args[0] as u16
     };
-    global::free_owned(cpu, owner);
+    global::free_all(cpu, owner);
     Some(0)
 }
 
 /// GlobalFix and GlobalUnfix have no result, but leave the block's handle in
 /// AX (fixtures/probe-win16-globalunwire).
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    global::fix(cpu, args[0] as u16);
-    Some(global::handle_of(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    global::fix(cpu, h);
+    let h = global::handle_of(cpu, h);
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    global::unlock(cpu, args[0] as u16);
-    Some(global::handle_of(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    global::unlock(cpu, h);
+    let h = global::handle_of(cpu, h);
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 /// GlobalPageLock(selector): the block's page locks, this one included.
 fn global_page_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::page_lock(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::page_lock(cpu, h) as u32)
 }
 
 fn global_page_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::page_unlock(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::page_unlock(cpu, h) as u32)
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,
@@ -1368,7 +1392,12 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         let frames = &mut cpu.bus.win32.win16.tasks[t].frames;
         let inner = frames.iter().position(|f| match f {
             Frame::To32 { ctx, .. } => (ctx.gpr[ESP] as u16) < target,
-            _ => false,
+            // A call of 16-bit code for 16-bit code, as a WEP's.
+            Frame::To16 { ctx, .. } => {
+                ctx.seg[Seg::CS as usize] != crate::win32::system::CODE3
+                    && ctx.seg[Seg::SS as usize] == words[8]
+                    && (ctx.gpr[ESP] as u16) < target
+            }
         });
         if let Some(i) = inner {
             frames.truncate(i);
@@ -1599,10 +1628,12 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // Modules.
 
-/// FarSetOwner(block, owner): the block is the owner's, a task's or a
-/// module's, and goes with it.
+/// FarSetOwner(block, owner): the block's owner is the word `owner`, a
+/// PDB, a task's database or a module. It goes with a PDB's task or a
+/// module, and stays when a task ends whose database it was given to
+/// (fixtures/probe-win16-task-psp).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::set_owner(cpu, args[0] as u16, args[1] as u16);
+    global::give(cpu, args[0] as u16, args[1] as u16);
     Some(0)
 }
 
@@ -1696,12 +1727,7 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let handle = args[0] as u16;
-    if super::icm::closes_on_release(cpu, handle) {
-        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
-    }
-    module::release(cpu, handle);
-    Some(1)
+    super::freed::free_library(cpu, args[0] as u16)
 }
 
 /// GetModuleHandle(name): a module name's module, else the module loaded
@@ -2053,11 +2079,16 @@ fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some((resource::lock(cpu, args[0] as u16) as u32) << 16)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some((resource::lock(cpu, h) as u32) << 16)
 }
 
 fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(resource::free(cpu, args[0] as u16) as u32)
+    let h = args[0] as u16;
+    if shapes::free_resource(cpu, h) {
+        return Some(0);
+    }
+    Some(resource::free(cpu, h) as u32)
 }
 
 fn sizeof_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2599,6 +2630,63 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// GlobalFreeAll(0) and of the caller's PDB free the blocks the task
+    /// allocated and those given to its PDB, and leave what it runs on: its
+    /// database, its environment and its stack.
+    #[test]
+    fn global_free_all_leaves_what_the_task_runs_on() {
+        const PDB: u16 = 0x100F;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        // The environment's selector is read from the PDB in memory.
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let memory = crate::win32::memory::Memory::new(&mut cpu.bus).unwrap();
+        cpu.bus.win32.processes[0].memory = memory;
+        let block = |cpu: &mut Cpu, at: u32, owner| {
+            let base = 0x2_0000 + at * 0x1000;
+            global::create_block(cpu, 0, base, 0x1000, owner, false, true).unwrap()
+        };
+        let database = block(cpu, 0, 0);
+        global::give(cpu, database, database);
+        let environment = block(cpu, 1, database);
+        let stack = block(cpu, 2, database);
+        let at = 0x2_0000 + dos::PDB_OFFSET + 0x2C;
+        super::super::write_16(cpu, at, environment);
+        assert_eq!(super::super::read_16(cpu, at), environment);
+        let task = &mut cpu.bus.win32.win16.tasks[0];
+        (task.handle, task.psp, task.stack16) = (database, PDB, (stack, 0));
+        for owner in [0, PDB] {
+            let plain = block(cpu, 3, database);
+            let to_pdb = block(cpu, 4, database);
+            global::give(cpu, to_pdb, PDB);
+            assert_eq!(global_free_all(cpu, &[owner.into()]), Some(0));
+            let there = |h| global::get(cpu, h).is_some();
+            assert_eq!([plain, to_pdb].map(there), [false; 2]);
+            assert_eq!([database, environment, stack].map(there), [true; 3]);
+        }
+    }
+
+    /// GlobalLock gives back a selector that is no block's, and GlobalFree
+    /// refuses it, as on Windows 98 SE (fixtures/probe-win16-task-psp).
+    #[test]
+    fn a_selector_that_is_no_blocks_locks_and_isnt_freed() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        let sel = u32::from(dpmi::alloc_selectors(cpu, 1));
+        assert_eq!(global_lock(cpu, &[sel]), Some(sel << 16));
+        assert_eq!(global_free(cpu, &[sel]), Some(sel));
+        assert!(dpmi::free_selector(cpu, sel as u16));
+        assert_eq!(global_lock(cpu, &[sel]), Some(0));
+        // A block's second selector is the block's, which GlobalLock finds
+        // by its first one only.
+        let block = global::create_block(cpu, 0, 0x2_0000, 0x1_8000, 0, false, true).unwrap();
+        let first = u32::from(global::handle_to_sel(block));
+        assert_eq!(global_lock(cpu, &[first]), Some(first << 16));
+        assert_eq!(global_lock(cpu, &[first + 8]), Some(0));
+    }
 
     /// AllocSelector copies a segment of more than 64 KB as a run of
     /// selectors, one for each 64 KB, and FreeSelector frees as many as the

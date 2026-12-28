@@ -199,10 +199,9 @@ pub fn run_batch(cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool) -> StopReaso
     let mut fetch = Fetch::new(cpu);
     // Copies of the loop: the one without the per-instruction hook doesn't
     // test for it on every instruction, and the interpreter's doesn't look
-    // for translated code. A program that switches to protected mode
-    // during the batch (`core=auto`) goes on the recompiler in the next.
-    // The copies for a running profile note each interpreted instruction
-    // (`profile::WORD`); the others have no trace of the profiler.
+    // for translated code. The copies for a running profile note each
+    // interpreted instruction (`profile::WORD`); the others have no trace
+    // of the profiler.
     let dynamic = cpu.dynamic_active() && !(hot && hook.per_instruction());
     let reason = match (hot, dynamic, cpu.bus.profile.is_some()) {
         (false, false, false) => run::<false, false, false>(cpu, &mut fetch, hook),
@@ -312,7 +311,15 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
         // interpreter, which raises their debug exceptions. (IRET,
         // which can set TF, ends translated blocks, and POPF stops one
         // where it sets TF.)
-        let watching = !HOT && cpu.bus.observe.watching();
+        let mut watching = !HOT && cpu.bus.observe.watching();
+        // On the way to the head of a loop to look at, an interrupt's
+        // handler for one, the program runs translated.
+        let ahead = if DYN && watching && translates(cpu) {
+            cpu.bus.observe.head_ahead((cpu.cs(), cpu.eip(), cpu.pe()), cpu.bus.clock.icount)
+        } else {
+            None
+        };
+        watching &= ahead.is_none();
         if !HOT && watching != cpu.bus.observe.in_watch() {
             // The host time this takes is kept apart (`Observe::watch_from`).
             let run = cpu.bus.clock.run_count();
@@ -335,13 +342,8 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 continue;
             }
             instruction::<false, false, PROF>(cpu, fetch, hook)
-        } else if DYN
-            && !cpu.irq_shadow
-            && !cpu.get_cpu_flag(CpuFlags::TF)
-            && !cpu.code_breakpoints()
-            && cpu.dynamic_active()
-        {
-            dynamic::<HOT, PROF>(cpu, fetch, hook, false)
+        } else if DYN && (ahead.is_some() || translates(cpu)) {
+            dynamic::<HOT, PROF>(cpu, fetch, hook, Blocks { single: false, ahead })
         } else if !HOT && !DYN {
             instruction::<HOT, true, PROF>(cpu, fetch, hook)
         } else {
@@ -417,8 +419,8 @@ impl Cpu {
             && !self.get_cpu_flag(CpuFlags::TF)
             && !self.code_breakpoints();
         match (translated, self.bus.profile.is_some()) {
-            (true, false) => dynamic::<false, false>(self, &mut fetch, &mut NoHook, true),
-            (true, true) => dynamic::<false, true>(self, &mut fetch, &mut NoHook, true),
+            (true, false) => dynamic::<false, false>(self, &mut fetch, &mut NoHook, Blocks::SINGLE),
+            (true, true) => dynamic::<false, true>(self, &mut fetch, &mut NoHook, Blocks::SINGLE),
             (false, false) => instruction::<false, false, false>(self, &mut fetch, &mut NoHook),
             (false, true) => instruction::<false, false, true>(self, &mut fetch, &mut NoHook),
         };
@@ -640,7 +642,19 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    let (typed, redirect) = split_redirections(cmd);
+    // The command that an IF or FOR runs makes the redirections of the line.
+    // For FOR that is what Windows 98 SE does. For IF it is a chosen
+    // departure: there the file after `>` is made before IF looks, so that
+    // `IF NOT EXIST X ECHO Y > X` finds X and writes nothing, and one whose
+    // condition is false still makes the file (fixtures/probe-quoted-names,
+    // [377] to [380]). Here such a line in a player's batch file does what it
+    // says, and a false condition empties no file.
+    let name = split_command(cmd).0;
+    let inner = ["IF", "FOR"].iter().any(|n| name.eq_ignore_ascii_case(n));
+    let (typed, mut redirect) = match inner {
+        true => (cmd.to_string(), Redirections::default()),
+        false => split_redirections(cmd),
+    };
     let cmd = typed.trim_end().to_string();
     let (command, args) = split_command(&cmd);
     // What a program gets for its command tail has the blanks at the end
@@ -656,14 +670,52 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
         crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
     });
-    if redirect.output.is_some() && !to_console {
-        cpu.stdout_capture = Some(Vec::new());
+    // The output file is the one that the name means now, before a CD or a
+    // change of the drive.
+    let folder = redirect.output.as_ref().and_then(|(path, _)| {
+        by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.qualify_directory(path))
+    });
+    if let Some((path, _)) = &mut redirect.output
+        && crate::disk::char_device(path).is_none()
+        && let Some(folder) = folder
+    {
+        let name = path.rfind(['\\', '/', ':']).map_or(0, |i| i + 1);
+        *path = format!("{}\\{}", folder.trim_end_matches('\\'), &path[name..]);
     }
-    // What a built-in reads (the command line of an IF or FOR passes it
-    // on to the command it runs).
+    // A file to read that isn't there, or one to write that can't be made,
+    // and nothing runs (fixtures/probe-quoted-names).
+    if let Some(path) = &redirect.input
+        && crate::disk::char_device(path).is_none()
+        && by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.file_data(path)).is_none()
+    {
+        crate::video::print_string(cpu, "File not found\r\n");
+        return;
+    }
+    // The output file is made before the command runs and before a program
+    // is looked for, as COMMAND.COM and DOSBox make it: for a program, for
+    // a batch file (whose output still goes to the screen) and for a
+    // command that isn't found, whose message stays on the screen. Wolf
+    // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
+    // whether POWER.EXE was there or not.
+    //
+    // Before a built-in, a file that is there keeps what it has until the
+    // output replaces it. COMMAND.COM empties it first, so that
+    // `SORT <LIST.TXT >LIST.TXT` loses the list, which rust-dos has always
+    // sorted in place.
+    let keeps = crate::command::is_builtin(command);
+    if let Some((path, append)) = &redirect.output
+        && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append || keeps))
+    {
+        crate::video::print_string(cpu, "File creation error\r\n");
+        return;
+    }
+    // What a built-in reads (a CALL passes it on to the command it runs).
     let outer_input = cpu.stdin_redirect.clone();
     if let Some(path) = &redirect.input {
-        cpu.stdin_redirect = redirected_input(cpu, path);
+        cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
+    }
+    if redirect.output.is_some() && !to_console {
+        cpu.stdout_capture = Some(Vec::new());
     }
     // What the command mounts, and what lies beside that, is opened for the
     // player or for what the machine was given (beside.rs).
@@ -685,30 +737,25 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(captured) = cpu.stdout_capture.take()
         && builtin
     {
-        write_redirected(cpu, &redirect, &captured);
+        by_names_of(cpu, &redirect, |cpu| {
+            write_redirected(cpu, &redirect, &captured)
+        });
     }
     if builtin {
         // Built-in command executed. The shell continues.
         return;
     }
 
-    // With `almanac`, the program waits for its settings first.
+    // With `almanac_auto_lookup`, the program waits for its settings first.
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;
     }
-    // The output file is made before the program is looked for, as
-    // COMMAND.COM and DOSBox make it: for a program, for a batch file
-    // (whose output still goes to the screen) and for a command that isn't
-    // found, whose message stays on the screen. Wolf runs
-    // `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
-    // whether POWER.EXE was there or not.
-    if let Some((path, append)) = &redirect.output {
-        create_output(&mut cpu.bus, path, *append);
-    }
     match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
-        Some(Started::Program) => redirect_program(cpu, &redirect),
+        Some(Started::Program) => {
+            by_names_of(cpu, &redirect, |cpu| redirect_program(cpu, &redirect));
+        }
         Some(Started::Batch) => {}
     }
 }
@@ -763,13 +810,16 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
 
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
 /// (or TMP) names, else at the root of the current drive, else of C:.
-/// None if they can't be made.
+/// None if they can't be made. The directory is in 8.3 names, since a
+/// redirection's name ends at a blank (`split_redirections`), as
+/// `SET TEMP=C:/My Temp` has.
 fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     let current = crate::disk::drive_letter(cpu.bus.disk.get_current_drive());
     let directories = [cpu.get_env("TEMP"), cpu.get_env("TMP")]
         .into_iter()
         .flatten()
         .filter(|dir| cpu.bus.disk.is_directory(dir))
+        .map(|dir| crate::win32::kernel32::path::short_path(cpu, dir))
         .map(|dir| dir.trim_end_matches('\\').to_string())
         .chain([format!("{}:", current), "C:".to_string()]);
     for directory in directories.collect::<Vec<_>>() {
@@ -795,9 +845,17 @@ fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     None
 }
 
+/// Run `call`, which opens or makes the files of `redirect`, as a long-name
+/// call if their names are in quotes.
+fn by_names_of<R>(cpu: &mut Cpu, redirect: &Redirections, call: impl FnOnce(&mut Cpu) -> R) -> R {
+    let was = cpu.bus.disk.set_long_name_call(redirect.quoted);
+    let result = call(cpu);
+    cpu.bus.disk.set_long_name_call(was);
+    result
+}
+
 /// What a built-in reads from `<file`: the file, nothing from a device
-/// other than CON (or a file that isn't there), or None, the keyboard,
-/// from CON.
+/// other than CON, or None, the keyboard, from CON.
 fn redirected_input(cpu: &Cpu, path: &str) -> Option<Vec<u8>> {
     match crate::disk::char_device(path) {
         Some(crate::disk::CharDevice::Con) => None,
@@ -813,6 +871,10 @@ pub struct Redirections {
     pub output: Option<(String, bool)>,
     /// `<file`.
     pub input: Option<String>,
+    /// Whether one of the names is in double quotes, which go: the files
+    /// are then found and made by their long names, as COMMAND.COM in
+    /// Windows 98 SE does for `>"My File.txt"`.
+    pub quoted: bool,
 }
 
 /// A command line without its redirections (`>file`, `>>file`, `<file`),
@@ -836,10 +898,28 @@ fn split_redirections(line: &str) -> (String, Redirections) {
             }
             '>' | '<' if !quoted => {
                 let append = c == '>' && chars.next_if_eq(&'>').is_some();
-                while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+                while chars.next_if(|&c| " \t,;=".contains(c)).is_some() {}
+                // The name ends where a command's argument does
+                // (fixtures/probe-quoted-names): `ECHO A>B,C` writes "A,C".
                 let mut name = String::new();
-                while let Some(c) = chars.next_if(|c| !matches!(c, ' ' | '\t' | '<' | '>' | '|')) {
-                    name.push(c);
+                let mut in_quotes = false;
+                let mut name_quoted = false;
+                // COMMAND.COM ends it at a '/' too. Here that separates
+                // folders, as in `ECHO x>C:/GAME/A.TXT`, a line that
+                // players' configurations have.
+                let ends = |c: char| " \t<>|,;=".contains(c);
+                while let Some(c) = chars.next_if(|&c| in_quotes || !ends(c)) {
+                    if c == '"' {
+                        in_quotes = !in_quotes;
+                        name_quoted = true;
+                        redirect.quoted = true;
+                    } else {
+                        name.push(c);
+                    }
+                }
+                // `""` is no name, and redirects nothing.
+                if name.is_empty() && name_quoted {
+                    continue;
                 }
                 if c == '>' {
                     redirect.output = Some((name, append));
@@ -875,36 +955,41 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         }
         None => {}
     }
-    let mut data = Vec::new();
+    let disk = &mut cpu.bus.disk;
     // A file another program made since a read that lacked it keeps what
     // it has (`look_again`).
     if *append {
-        cpu.bus.disk.look_again();
+        disk.look_again();
     }
-    if *append && let Some(file) = cpu.bus.disk.file_data(path) {
-        data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
-        if data.last() == Some(&0x1A) {
-            data.pop();
-        }
-    }
-    data.extend_from_slice(captured);
-    if cpu.bus.disk.write_whole_file(path, &data, None).is_err() {
+    let written = if *append && disk.exists(path) {
+        disk.append_to_file(path, captured)
+    } else {
+        disk.write_whole_file(path, captured, None)
+    };
+    if written.is_err() {
         crate::video::print_string(cpu, "File creation error\r\n");
     }
 }
 
-/// The file a `>` redirection writes to, made empty, or a `>>` one's,
-/// made if it isn't there. A device (NUL, CON) is left alone.
-fn create_output(bus: &mut Bus, path: &str, append: bool) {
-    let is_device = crate::disk::char_device(path).is_some();
+/// The file a `>` redirection writes to, made empty, or with `keep`, for
+/// a `>>` one, made if it isn't there. A device (NUL, CON) is left alone.
+/// Whether the file could be made.
+fn create_output(bus: &mut Bus, path: &str, keep: bool) -> bool {
+    if crate::disk::char_device(path).is_some() {
+        return true;
+    }
+    // A folder's name, and a read-only file, which >> doesn't add to
+    // either.
+    if bus.disk.get_file_attribute(path).is_ok_and(|attribute| attribute & 0x11 != 0) {
+        return false;
+    }
     // A file another program made since a read that lacked it is there,
     // and >> leaves it as it is (`look_again`).
-    if append {
+    if keep {
         bus.disk.look_again();
     }
-    if !is_device && (!append || !bus.disk.exists(path)) {
-        let _ = bus.disk.write_whole_file(path, &[], None);
-    }
+    (keep && bus.disk.exists(path))
+        || bus.disk.write_whole_file(path, &[], None).is_ok()
 }
 
 /// Give a program started from the shell the files its command line
@@ -960,6 +1045,14 @@ pub fn call(cpu: &mut Cpu, line: &str) {
     }
 }
 
+/// `call` for a built-in that has to know whether the program or batch
+/// file `command` started, with `args` as they follow the name on a line.
+/// It runs no built-in and doesn't ask the almanac. False if there is no
+/// such program, or it can't be loaded.
+pub(crate) fn call_program(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    start(cpu, command, args, false, true).is_some()
+}
+
 /// The command tail a program gets for `args`, what follows its name on
 /// the command line: all of it as it was typed, blanks too, as COMMAND.COM
 /// of Windows 98 SE gives it (fixtures/probe-dos-command-line). Arguments
@@ -995,7 +1088,10 @@ pub fn bad_command(cpu: &mut Cpu) {
         console.to_stderr = true;
         console.not_found = true;
     }
+    // On the screen, also for a CALL with its output in a file.
+    let capture = cpu.stdout_capture.take();
     crate::video::print_string(cpu, "Bad command or file name.\r\n");
+    cpu.stdout_capture = capture;
     if let Some(console) = cpu.host_console.as_mut() {
         console.to_stderr = false;
     }
@@ -1153,7 +1249,7 @@ fn dynamic<const HOT: bool, const PROF: bool>(
     cpu: &mut Cpu,
     fetch: &mut Fetch,
     hook: &mut dyn ExecHook,
-    single: bool,
+    Blocks { single, ahead }: Blocks,
 ) -> Option<StopReason> {
     let at = fetch_location(cpu, fetch)?;
     if HOT && hook.before_exec(cpu, at.phys_ip, fetch.ram) {
@@ -1168,17 +1264,25 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         || crate::dynrec::TAIL_STARTS && in_tail(cpu, &at, fetch.ram.len()))
         && at.phys_ip >> 12 != crate::mouse::CALLBACK_STUB >> 12
         && !cpu.in_shell_code()
-        && !is_service_trap(fetch.ram, at.phys_ip);
+        && !crate::dynrec::trap_for_interpreter(cpu, at.phys_ip, at.code32);
     if !translatable {
         return execute_at::<false, false, PROF>(cpu, fetch, hook, at);
     }
     // What the code window depends on, before the blocks run.
     let window = (cpu.tlb.epoch, cpu.cpl, cpu.bus.a20_mask());
-    match fetch.dynrec.run(cpu, &at, single) {
+    let run = match ahead {
+        Some(head) => fetch.dynrec.run_ahead(cpu, &at, head),
+        None => fetch.dynrec.run(cpu, &at, single),
+    };
+    match run {
         // No block runs here (or none fits before the timer event, which
         // the interpreter then runs up to): the interpreter goes on through
         // the simple instructions after this one, as on its own.
-        Run::Interpret if !single => execute_at::<false, true, PROF>(cpu, fetch, hook, at),
+        // (On the way to a loop's head the loop looks before each
+        // instruction.)
+        Run::Interpret if !single && ahead.is_none() => {
+            execute_at::<false, true, PROF>(cpu, fetch, hook, at)
+        }
         Run::Interpret => execute_at::<false, false, PROF>(cpu, fetch, hook, at),
         Run::Ran { page } => {
             fetch.window.moved(page, window);
@@ -1194,6 +1298,28 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         }
         Run::Panic(payload) => std::panic::resume_unwind(payload),
     }
+}
+
+/// Whether the next instruction can run in translated code, as far as the
+/// CPU's state goes. (Whether translated code runs at all is the loop's
+/// `DYN`, which `run_batch` works out once a batch.)
+#[inline(always)]
+fn translates(cpu: &Cpu) -> bool {
+    !cpu.irq_shadow && !cpu.get_cpu_flag(CpuFlags::TF) && !cpu.code_breakpoints()
+}
+
+/// How `dynamic` runs translated blocks.
+#[derive(Clone, Copy)]
+struct Blocks {
+    /// One instruction each.
+    single: bool,
+    /// On the way to a loop's head (`Observe::head_ahead`): one block at a
+    /// time, none with the head in it.
+    ahead: Option<Option<u32>>,
+}
+
+impl Blocks {
+    const SINGLE: Self = Self { single: true, ahead: None };
 }
 
 /// Whether the instruction `locate` found at `at` is in the last 15 bytes
@@ -1616,8 +1742,10 @@ fn locate(cpu: &mut Cpu, fetch: &mut Fetch, eip: u32, lin_ip: u32, cs_limit: u32
 }
 
 /// Whether the bytes at `phys_ip` are those of an emulator service trap
-/// (FE /7 with a register operand), which no block starts with: programs
-/// that poll the keyboard through the BIOS get here millions of times.
+/// (FE /7 with a register operand): programs that poll the keyboard
+/// through the BIOS get here millions of times. No block starts with one,
+/// but for the built-in Windows's in a 32-bit program's code
+/// (`dynrec::trap_for_interpreter`).
 #[inline(always)]
 pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
     matches!(ram.get(phys_ip..phys_ip + 2), Some(&[0xFE, 0x38..=0x3B | crate::win32::TRAP]))
@@ -1892,7 +2020,7 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
+pub(crate) fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }
@@ -1972,9 +2100,15 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
         crate::idle::service_polled(cpu, trap.0, trap.1);
     }
     if cpu.idle {
-        // No thread can run: time passes to the next timer event.
+        // No thread can run: time passes to the next timer event, which
+        // is the drive's time while a thread is held for the CD.
         cpu.idle = false;
-        cpu.bus.clock.skip_to_deadline();
+        let bus = &mut cpu.bus;
+        let held = bus.clock.now_micros() < bus.disk_io.cd_held_until;
+        let skipped = bus.clock.skip_to_deadline();
+        if held {
+            bus.clock.disk_wait += skipped;
+        }
     }
     cpu.bus.refresh_irq();
     true

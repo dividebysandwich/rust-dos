@@ -1176,12 +1176,7 @@ pub fn unlink(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn rename(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let from = dos_path(&cstr(cpu, args[0])?);
     let to = dos_path(&cstr(cpu, args[1])?);
-    let done = if from.is_empty() || to.is_empty() {
-        Err(ERROR_BAD_PATHNAME)
-    } else {
-        kernel32::files::move_file(cpu, &from, &to)
-    };
-    let Err(code) = done else {
+    let Err(code) = kernel32::files::move_file(cpu, &from, &to) else {
         return Some(0);
     };
     crate::win32::set_last_error(cpu, code);

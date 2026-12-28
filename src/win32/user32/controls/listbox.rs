@@ -1587,8 +1587,7 @@ type Listing = (Vec<Vec<u8>>, Vec<Vec<u8>>);
 /// only with DDL_HIDDEN or DDL_SYSTEM. With DDL_EXCLUSIVE a file comes
 /// only if its read-only, hidden, system and archive attributes are the
 /// ones `attrib` asks for, and with DDL_DRIVES | DDL_EXCLUSIVE alone the
-/// folder isn't searched. None when the search fails other than by
-/// finding nothing.
+/// folder isn't searched. None without a mask.
 fn directory(cpu: &Cpu, attrib: u32, spec: Option<&[u8]>, short: bool) -> Option<Listing> {
     const ATTRIBS: u32 = DDL_READONLY | DDL_HIDDEN | DDL_SYSTEM | DDL_ARCHIVE;
     let mut files = Vec::new();
@@ -1596,9 +1595,10 @@ fn directory(cpu: &Cpu, attrib: u32, spec: Option<&[u8]>, short: bool) -> Option
         let spec = crate::dosstr::from_bytes(spec?);
         let entries = match crate::win32::kernel32::files::find_spec(cpu, &spec) {
             Ok(entries) => entries,
-            // ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES: nothing matches.
-            Err(2 | 18) => Vec::new(),
-            Err(_) => return None,
+            // Nothing matches a mask with a bad character either, or one
+            // in a folder or on a drive that isn't there
+            // (tests/win32/data/win98-path-more.txt).
+            Err(_) => Vec::new(),
         };
         let acp = crate::win32::nls::ansi(cpu);
         for e in entries {
@@ -2646,3 +2646,22 @@ crate::state_fields!(ListBox {
     height,
     bars
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// LB_DIR lists the drives whatever keeps its mask from finding a file
+    /// (tests/win32/data/win98-path-more.txt).
+    #[test]
+    fn a_mask_that_finds_nothing_still_lists_the_drives() {
+        let dir = crate::test_dir::path("listbox-directory");
+        std::fs::create_dir(&dir).unwrap();
+        let cpu = Cpu::new(dir);
+        for mask in ["C:\\NO*", "C:\\A|*", "C:\\A|B\\*.*", "C:\\NONE\\*.*", "Q:\\*.*"] {
+            let (files, drives) = directory(&cpu, DDL_DRIVES, Some(mask.as_bytes()), false).unwrap();
+            assert!(files.is_empty(), "{mask}");
+            assert!(!drives.is_empty(), "{mask}");
+        }
+    }
+}

@@ -9,8 +9,8 @@
 //! counted in Direct3D's clip status, the 3D cards' raster threads handing
 //! out a frame's rows, the band of rows the window draws over their
 //! picture, the lookup of a COM interface's vtable, the Win32 heap's
-//! allocations and frees among thousands of blocks, and sprites drawn
-//! through GDI's blits.
+//! allocations and frees among thousands of blocks, and sprites and a
+//! film's picture drawn through GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -54,10 +54,12 @@ mod counted {
 
     // One slice of a loop of x87 products and sums (a 3D program's
     // transform) on the recompiler, under the control words of 24 bits
-    // and of 53 bits, both rounding to nearest.
+    // and of 53 bits, rounding to nearest and chopping.
     #[library_benchmark]
     #[bench::precision_24(guest::running_x87("icount_x87_24", 0x007F))]
     #[bench::precision_53(guest::running_x87("icount_x87_53", 0x027F))]
+    #[bench::precision_24_chop(guest::running_x87("icount_x87_24_chop", 0x0C7F))]
+    #[bench::precision_53_chop(guest::running_x87("icount_x87_53_chop", 0x0E7F))]
     fn x87_slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
         guest::slice(&mut cpu);
         cpu
@@ -281,7 +283,7 @@ mod counted {
 
     // The extents of a draw's 4096 transformed vertices, of which it
     // uses 64, for the clip status, as Project IGI's draws have them
-    // counted (`ddraw::d3d::draw::clip_codes`).
+    // counted (`ddraw::d3d::draw::clip_codes_in_place`).
     #[library_benchmark]
     #[bench::range_4096(rust_dos::win32::clip_status_bench(4096))]
     fn clip_status(b: rust_dos::win32::ClipStatusBench) -> rust_dos::win32::ClipStatusBench {
@@ -357,7 +359,19 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
+    // One picture of a film, 320x240 with 24 bits a pixel, drawn over a
+    // screen of 640x480 with 16 bits (`gdi32::draw::blit_with`).
+    #[library_benchmark]
+    #[bench::to_640x480(rust_dos::win32::film_blit_bench(scratch("icount_film_blit")))]
+    fn film_blit(mut b: rust_dos::win32::FilmBlitBench) -> rust_dos::win32::FilmBlitBench {
+        assert!(black_box(rust_dos::win32::film_blit_bench_run(&mut b)));
+        b
+    }
+
+    library_benchmark_group!(
+        name = win32;
+        benchmarks = heap_churn, sprite_blit, film_blit, dynamic_cast
+    );
 }
 
 #[cfg(target_os = "linux")]

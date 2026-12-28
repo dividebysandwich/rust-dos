@@ -179,6 +179,7 @@ pub static TASKS: &[Step] = &[
     super::d3drm::builder::textures,
     super::vfw::driver::step,
     super::glide::window::step,
+    super::d3drm::render::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -226,6 +227,7 @@ pub const MCI_EXECUTE: u16 = 61;
 pub const RETAINED_TEXTURES: u16 = 62;
 pub const VFW: u16 = 63;
 pub const GLIDE_MODE: u16 = 64;
+pub const RETAINED_RENDER: u16 = 65;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's

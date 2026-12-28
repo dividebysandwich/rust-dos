@@ -1371,6 +1371,16 @@ pub mod files {
         path::dos_path(&path::full_path(cpu, name))
     }
 
+    /// `full_path` for a call that takes a path, or the error of a
+    /// character that none has, as `path::path_arg` gives it to the
+    /// program's own calls.
+    fn path_of(cpu: &Cpu, name: &str) -> Result<String, u32> {
+        if name.is_empty() || path::has_bad_characters(cpu, name) {
+            return Err(path::ERROR_BAD_PATHNAME);
+        }
+        Ok(full_path(cpu, name))
+    }
+
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         let path = path::dos_path(name);
@@ -1393,14 +1403,14 @@ pub mod files {
 
     /// DeleteFileA.
     pub fn delete_file(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         let done = path::delete(cpu, &full);
         file_trouble::note(cpu, Asked::Delete, &full, done)
     }
 
     /// CopyFileA.
     pub fn copy_file(cpu: &mut Cpu, from: &str, to: &str, fail: bool) -> Result<(), u32> {
-        let (from, to) = (full_path(cpu, from), full_path(cpu, to));
+        let (from, to) = (path_of(cpu, from)?, path_of(cpu, to)?);
         let done = path::copy_path(cpu, &from, &to, fail);
         path::note_copy(cpu, &from, &to, done);
         done
@@ -1408,7 +1418,12 @@ pub mod files {
 
     /// MoveFileA.
     pub fn move_file(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
-        let (from, to) = (full_path(cpu, from), full_path(cpu, to));
+        let from = path_of(cpu, from)?;
+        let to = match path_of(cpu, to) {
+            Ok(to) => to,
+            // A name that isn't there comes before a bad new one.
+            Err(code) => return Err(path::missing(cpu, &from).unwrap_or(code)),
+        };
         let done = path::move_path(cpu, &from, &to);
         path::note_move(cpu, &from, &to, done);
         done
@@ -1416,13 +1431,13 @@ pub mod files {
 
     /// GetFileAttributesA.
     pub fn attributes(cpu: &mut Cpu, name: &str) -> Result<u32, u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         path::attributes(cpu, &full)
     }
 
     /// SetFileAttributesA with DOS's attributes.
     pub fn set_attributes(cpu: &mut Cpu, name: &str, attr: u32) -> Result<(), u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         path::set_attributes(cpu, &full, attr)
     }
 
@@ -1437,8 +1452,8 @@ pub mod files {
     /// with a file name or a pattern, all at once; or the error
     /// FindFirstFileA sets.
     pub fn find_spec(cpu: &Cpu, spec: &str) -> Result<Vec<FindEntry>, u32> {
-        if spec.is_empty() {
-            return Err(super::ERROR_PATH_NOT_FOUND);
+        if spec.is_empty() || path::has_bad_characters(cpu, spec) {
+            return Err(path::ERROR_BAD_PATHNAME);
         }
         path::find_path(cpu, &path::dos_path(spec))
     }
@@ -2130,6 +2145,44 @@ mod tests {
         assert_eq!(write_file(&mut cpu, handle, &data), Ok(data.len() as u32));
         crate::win32::object::close(&mut cpu, handle);
         assert_eq!(std::fs::read(root.join("WIDE.DAT")).unwrap(), data);
+    }
+
+    /// On a drive mounted read-only every file counts as read-only, but an
+    /// open to read and write opens to read alone. So while another handle
+    /// is in its way it fails with a sharing violation, which a program
+    /// can wait out (`write_refused`).
+    #[test]
+    fn an_open_file_on_a_read_only_drive_is_a_sharing_violation() {
+        let dir = crate::test_dir::path("kernel32-read-only-drive");
+        let data = dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("A.DAT"), b"data").unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.processes.push(Default::default());
+        let options = crate::disk::MountOptions {
+            read_only: true,
+            ..Default::default()
+        };
+        let disk = &mut cpu.bus.disk;
+        disk.mount(crate::disk::DRIVE_D, &data, options, false)
+            .unwrap();
+        let open = |cpu: &mut Cpu, access: u32, share: u32| {
+            open_handle(cpu, "D:\\A.DAT", access, share, file::OPEN_EXISTING)
+        };
+        let both = file::GENERIC_READ | file::GENERIC_WRITE;
+        let held = open(&mut cpu, file::GENERIC_READ, file::FILE_SHARE_READ).unwrap();
+        assert_eq!(open(&mut cpu, both, 3), Err(file::ERROR_SHARING_VIOLATION));
+        // To write alone it is refused with or without the other handle.
+        assert_eq!(
+            open(&mut cpu, file::GENERIC_WRITE, 3),
+            Err(ERROR_ACCESS_DENIED)
+        );
+        crate::win32::object::close(&mut cpu, held);
+        assert_eq!(
+            open(&mut cpu, file::GENERIC_WRITE, 3),
+            Err(ERROR_ACCESS_DENIED)
+        );
+        assert!(open(&mut cpu, both, 3).is_ok());
     }
 
     /// On a disk image, DOS's 8.3 calls don't find a long name, and a

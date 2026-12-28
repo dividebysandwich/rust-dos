@@ -18,6 +18,9 @@
 // itself, as the card does, with the pixels underneath in u_dst: the
 // buffer being drawn into, behind a texture barrier, or where there is no
 // barrier or the buffer has samples, a copy VoodooGl makes before it draws.
+// With FETCH_EXT or FETCH_ARM defined, OpenGL ES's extension of that name
+// gives the shader the pixel underneath (GL_EXT_shader_framebuffer_fetch,
+// GL_ARM_shader_framebuffer_fetch), and u_dst isn't read.
 //
 // With PER_SAMPLE defined, u_dst is a copy of the buffer's samples, and a
 // draw that blends runs once for each sample, u_sample: the fragment
@@ -53,7 +56,11 @@ flat in vec3 v_dy0;
 flat in vec3 v_dx1;
 flat in vec3 v_dy1;
 
+#ifdef FETCH_EXT
+inout vec4 o_color;
+#else
 out vec4 o_color;
+#endif
 
 // The registers, as their bits.
 uniform int u_fbzcp;
@@ -359,8 +366,8 @@ ivec4 fetch(sampler2D tex, vec3 stw, float lodbase, vec3 dx, vec3 dy, int mode, 
         // a pixel spans, less the levels before the texture's first:
         // scaled to the card's level, less half a level, as OpenGL rounds
         // to the nearest level where the card takes the one below. They are
-        // the triangle's gradients of S and T: the strips of the first
-        // pixels (`fill_first_pixels` in src/voodoo/gl.rs) hold S and T
+        // the triangle's gradients of S and T: the strips of the outermost
+        // pixels (`fill_outer_pixels` in src/voodoo/gl.rs) hold S and T
         // still across them, so dFdx or dFdy would be 0 there.
         bool perspective = bit(mode, 0);
         vec2 across = perspective ? (dx.xy - st * dx.z) / stw.z : dx.xy;
@@ -582,10 +589,16 @@ ivec3 fog(ivec3 c, int itera, ivec2 pixel) {
 
 // The card's alpha blending (`Row::finish` in src/voodoo/raster.rs) of
 // the colour `c` (before fog `prefog`) with the pixel there, read from
-// u_dst: its 5-6-5 bits, less the dither with fbzMode bit 19, and its
-// alpha from the alpha planes or 255 (u_card_blend).
+// u_dst or the buffer: its 5-6-5 bits, less the dither with fbzMode bit
+// 19 or widened by repeating the high ones (our choice, see there), and
+// its alpha from the alpha planes or 255 (u_card_blend, set for dithered
+// draws alone).
 ivec4 cardBlend(ivec4 c, ivec3 prefog, ivec2 pixel) {
-#ifdef PER_SAMPLE
+#if defined(FETCH_EXT)
+    vec4 under = o_color;
+#elif defined(FETCH_ARM)
+    vec4 under = gl_LastFragColorARM;
+#elif defined(PER_SAMPLE)
     vec4 under = texelFetch(u_dst, ivec2(gl_FragCoord.xy), max(u_sample, 0));
 #else
     vec4 under = texelFetch(u_dst, ivec2(gl_FragCoord.xy), 0);
@@ -597,6 +610,8 @@ ivec4 cardBlend(ivec4 c, ivec3 prefog, ivec2 pixel) {
         int i = ditherIndex(pixel);
         int m = bit(u_fbz, 11) ? DITHER2[i] : DITHER4[i];
         d = ivec3(((d.r << 1) + 15 - m) >> 1, ((d.g << 2) + 15 - m) >> 2, ((d.b << 1) + 15 - m) >> 1);
+    } else {
+        d |= d >> ivec3(5, 6, 5);
     }
     int sa = c.a;
     ivec3 s = c.rgb;

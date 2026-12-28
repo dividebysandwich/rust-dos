@@ -7,14 +7,15 @@
 
 use super::builtin::{Def, register, rust, win32};
 use super::global::{HeapItem, HeapPlace};
+use super::ldt;
 use super::lz;
 use super::mcidrv;
 use super::notify;
 use super::thunk;
-use super::user::{P_MISC, P_WORDS};
+use super::user::P_MISC;
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::winmm::{midi as wmidi, wave as wwave};
+use crate::win32::winmm::{joy, midi as wmidi, wave as wwave};
 
 const U: &str = "USER32.DLL";
 const K: &str = "KERNEL32.DLL";
@@ -172,7 +173,7 @@ pub static COMMDLG: Def = Def {
         rust("ChooseColor", 5, "p", choose_color),
         rust("FindText", 11, "p", no_dialog),
         rust("ReplaceText", 12, "p", no_dialog),
-        rust("ChooseFont", 15, "p", no_dialog),
+        win32("ChooseFont", 15, "l", CD, "ChooseFont16", b'b'),
         win32("PrintDlg", 20, "p", CD, "PrintDlg16", b'b'),
         win32(
             "CommDlgExtendedError",
@@ -195,12 +196,12 @@ pub static MMSYSTEM: Def = Def {
         rust("PlaySound", 3, "pwl", play_sound),
         rust("mmsystemGetVersion", 5, "", mmsystem_version),
         win32("joyGetNumDevs", 101, "", MM, "joyGetNumDevs", b'w'),
-        rust("joyGetDevCaps", 102, "wpw", joy_unplugged),
+        rust("joyGetDevCaps", 102, "wpw", joy_get_dev_caps),
         rust("joyGetPos", 103, "wp", joy_get_pos),
-        rust("joyGetThreshold", 104, "wp", joy_unplugged),
-        rust("joyReleaseCapture", 105, "w", joy_unplugged),
-        rust("joySetCapture", 106, "wwww", joy_unplugged),
-        rust("joySetThreshold", 107, "ww", joy_unplugged),
+        rust("joyGetThreshold", 104, "wp", joy_get_threshold),
+        win32("joyReleaseCapture", 105, "w", MM, "joyReleaseCapture", b'w'),
+        win32("joySetCapture", 106, "wwww", MM, "joySetCapture", b'w'),
+        win32("joySetThreshold", 107, "ww", MM, "joySetThreshold", b'w'),
         rust("joySetCalibration", 109, "w", joy_unplugged),
         win32("midiOutGetNumDevs", 201, "", MM, "midiOutGetNumDevs", b'w'),
         rust("midiOutGetDevCaps", 202, "wpw", midi_out_get_dev_caps),
@@ -610,6 +611,8 @@ const P_MIDI_CAPS: u32 = P_MISC + 15;
 const P_HEADER: u32 = P_MISC + 16;
 const P_HEADER_CALLS: u32 = P_MISC + 17;
 const P_DEVICE: u32 = P_MISC + 18;
+const P_JOY_CAPS: u32 = P_MISC + 19;
+const P_JOY_INFO: u32 = P_MISC + 20;
 
 /// The size of Windows 3.1's MMTIME: wType and a union of 6 bytes, its
 /// SMPTE time being hour, minute, second, frame, fps and a pad byte
@@ -701,6 +704,23 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             Some(device_result(value))
         }
         P_DEVICE => Some(device_result(value)),
+        P_JOY_CAPS => {
+            if value == 0 {
+                joy_caps16(cpu, d(1), d(2), d(3));
+            }
+            Some(value)
+        }
+        P_JOY_INFO => {
+            // JOYINFO's three axes and buttons as 16-bit UINTs; nothing
+            // when it failed.
+            if value == 0 {
+                for i in 0..4 {
+                    let v = r32(cpu, d(1) + 4 * i);
+                    super::write_16(cpu, d(2) + 2 * i, v as u16);
+                }
+            }
+            Some(value)
+        }
         P_AUX_CAPS => {
             if value == 0 {
                 aux_caps16(cpu, d(1), d(2), d(3));
@@ -1440,8 +1460,8 @@ fn drive_type(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if args[0] < 2 { 2 } else { 3 })
 }
 
-// COMMDLG: the 16-bit structures as the 32-bit ones; hooks and templates
-// of 16-bit code are left out.
+// COMMDLG: the 16-bit structures as the 32-bit ones; templates of 16-bit
+// code are left out, and so are hooks but for ChooseFont's.
 
 /// OFN_ENABLEHOOK, OFN_ENABLETEMPLATE and OFN_ENABLETEMPLATEHANDLE.
 const HOOK_FLAGS: u32 = 0xE0;
@@ -1546,15 +1566,76 @@ fn joy_unplugged(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(167)
 }
 
+/// Whether there is no joystick and `id` is past the ones that Windows
+/// takes, which gives MMSYSERR_NODRIVER on Windows 98 SE
+/// (fixtures/probe-joystick-none, JOYN16.EXE).
+fn past_joystick_ids(cpu: &Cpu, id: u32) -> bool {
+    joy::none(cpu) && id >= joy::IDS
+}
+
+/// MMSYSERR_NODRIVER.
+const NO_DRIVER: u32 = 6;
+
+/// The bytes of JOYCAPSA that Windows 3.1's structure has too.
+const JOYCAPS31_SIZE: u32 = 72;
+
+/// JOYCAPSA at `caps` as Windows 3.1's JOYCAPS at `caps16`, `size` bytes
+/// of it at most: wMid, wPid, the 32 bytes of szPname, and then 16-bit
+/// UINTs (the least and most of X, Y and Z, the buttons, and the least and
+/// most period). Windows 98 SE writes the same 54 bytes
+/// (fixtures/probe-joystick-none, JOYN16.EXE's id 65535).
+fn joy_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
+    let mut b = super::peek(cpu, caps, 36).unwrap_or(vec![0; 36]);
+    for at in (36..JOYCAPS31_SIZE).step_by(4) {
+        b.extend_from_slice(&(r32(cpu, caps + at) as u16).to_le_bytes());
+    }
+    b.truncate(size as usize);
+    super::poke(cpu, caps16, &b);
+}
+
+/// joyGetDevCaps(id, caps, size).
+fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let caps = thunk::scratch32(cpu, JOYCAPS31_SIZE);
+    let out = if args[1] == 0 { 0 } else { caps };
+    // Without room for any of it the call can succeed.
+    let size = if args[2] == 0 { 0 } else { JOYCAPS31_SIZE };
+    go_at(
+        cpu,
+        caps,
+        MM,
+        "joyGetDevCapsA",
+        &[device32(args[0]), out, size],
+        vec![P_JOY_CAPS, caps, args[1], args[2]],
+    )
+}
+
 fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] != 0 && past_joystick_ids(cpu, args[0]) {
+        return Some(NO_DRIVER);
+    }
     let info = thunk::scratch32(cpu, 16);
+    let out = if args[1] == 0 { 0 } else { info };
     go_at(
         cpu,
         info,
         MM,
         "joyGetPos",
-        &[args[0], info],
-        vec![P_WORDS, info, args[1], 4],
+        &[args[0], out],
+        vec![P_JOY_INFO, info, args[1]],
+    )
+}
+
+/// joyGetThreshold(id, threshold): WINMM's answer, as a 16-bit UINT.
+fn joy_get_threshold(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let threshold = thunk::scratch32(cpu, 4);
+    let out = if args[1] == 0 { 0 } else { threshold };
+    go_at(
+        cpu,
+        threshold,
+        MM,
+        "joyGetThreshold",
+        &[args[0], out],
+        vec![P_UINT, threshold, args[1]],
     )
 }
 
@@ -1574,8 +1655,8 @@ fn wave_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// The 32-bit device id of a 16-bit one: WAVE_MAPPER, MIDI_MAPPER and
-/// AUX_MAPPER, FFFFh, are -1 in Win32. WINMM has no aux mapper, and
+/// The 32-bit device id of a 16-bit one: WAVE_MAPPER, MIDI_MAPPER,
+/// AUX_MAPPER and the joystick driver's, FFFFh, are -1 in Win32. WINMM has no aux mapper, and
 /// answers -1 as a bad id. A device's handle stays as it is: WINMM's
 /// handles are below FFFFh, so that 16-bit programs can hold them.
 fn device32(id: u32) -> u32 {
@@ -2087,8 +2168,17 @@ const CALL_FRAME: usize = 10;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
-/// when there are none.
+/// when there are none, or when the running thread isn't a task's.
+///
+/// USER's GetMessage and PeekMessage start with this, and so do
+/// USER32's: a wait in GetMessageA starts over there as it ends, and
+/// USER32's own loops, which track a menu or a scroll bar or run a
+/// message box, ask there. None of the task's 16-bit code may run in
+/// those loops, so nothing else would make the calls.
 pub fn call_queued16(cpu: &mut Cpu) -> bool {
+    if next_call16(cpu).is_none() {
+        return false;
+    }
     let mut resume = Context::of(cpu);
     resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
     make_call16(cpu, resume)
@@ -2213,8 +2303,10 @@ fn mci_free_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }))
 }
 
-/// A task ended: its multimedia timers and the calls queued for it go.
+/// A task ended: its multimedia timers, its captures of a joystick and the
+/// calls queued for it go.
 pub fn task_ended(cpu: &mut Cpu, tid: u32) {
+    joy::task_ended16(cpu, tid);
     crate::win32::winmm::timer::task_ended16(cpu, tid);
     cpu.bus.win32.win16.mmsystem.calls.retain(|c| c[0] != tid);
 }
@@ -3043,36 +3135,60 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
     let Some((bits, size)) = crate::win32::dib_section_bits(cpu, bitmap) else {
         return 0;
     };
-    let made = cpu.bus.win32.win16.wing_bitmaps.clone();
-    for b in made.into_iter().filter(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
-        if super::linear(cpu, b.1) == bits {
-            return b.1;
-        }
-        // A deleted bitmap's that had this handle: `bitmap_freed` leaves
-        // none, but a state saved before it did can hold one.
-        cpu.bus.win32.win16.wing_bitmaps.retain(|x| *x != b);
+    // The same one each time, also when the program freed the selector with
+    // FreeSelector: GetObject still gives it on Windows 98 SE
+    // (fixtures/probe-win16-task-psp).
+    let made = &cpu.bus.win32.win16.wing_bitmaps;
+    if let Some(b) = made.iter().find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
+        return b.1;
     }
-    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
-    let Some(block) = super::global::create_block(cpu, 0, bits, size, owner, false, true) else {
+    // The selectors aren't a block of the global heap: GlobalSize and
+    // TOOLHELP don't find them on Windows 98 SE, and neither the end of
+    // the task nor WING.DLL's unloading frees them
+    // (fixtures/probe-win16-task-psp).
+    let Some(sel) = cpu.bus.win32.win16.ldt.alloc(ldt::tiles(size)) else {
         return 0;
     };
-    let segptr = u32::from(super::global::handle_to_sel(block)) << 16;
+    // A block whose selector the program freed with FreeSelector is still
+    // in the arena, and its end would free the selector again.
+    for index in ldt::index(sel)..ldt::index(sel) + ldt::tiles(size) {
+        if cpu.bus.win32.win16.arena.remove(&index).is_some() {
+            super::thhook::note(cpu, index);
+        }
+    }
+    let system = super::win16(cpu).system;
+    ldt::set_block(cpu, system, sel, bits, size, ldt::ACCESS_DATA, false);
+    let segptr = u32::from(sel) << 16;
     cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
     segptr
 }
 
-/// GDI freed the bitmap `handle`: the selectors of its bits, if it had
-/// any, go with it, so that a later bitmap with that handle doesn't get
-/// them (#5263). At the end of the Win16 process GDI frees what is left
-/// after the process and its global heap are gone.
-pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
+/// GDI freed the bitmap `handle`, of `size` bytes: the selectors of its
+/// bits, if it had any, go with it, so that a later bitmap with that
+/// handle doesn't get them (#5263). On Windows 98 SE one that the program
+/// freed with FreeSelector, and got again from AllocSelector, went too
+/// (fixtures/probe-win16-task-psp). The size says how many they are, as a
+/// program can change their limits. The system's own of real-mode segments
+/// stay, rust-dos's choice. At the end of the Win16 process GDI frees what
+/// is left after the process and its global heap are gone.
+pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
     let made = &mut cpu.bus.win32.win16.wing_bitmaps;
     let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
         return;
     };
     let (_, bits) = made.remove(i);
     if super::win16_ref(cpu).is_some() {
-        super::global::free(cpu, (bits >> 16) as u16);
+        let sel = (bits >> 16) as u16;
+        // After FreeSelector a block can have the selectors. One that starts
+        // at the first goes as a whole. One that has another of them loses
+        // it, which no probe has tried (#5419).
+        super::global::free(cpu, sel);
+        for i in 0..ldt::tiles(size) {
+            super::dpmi::free_unless_real(cpu, sel + i * ldt::AHINCR);
+        }
+        // It is still in the table in a state saved while the selectors
+        // were a block of the heap (`global::mend_wing_blocks`).
+        super::thhook::note(cpu, ldt::index(sel));
     }
 }
 
@@ -3262,6 +3378,43 @@ mod tests {
     use crate::cpu::CpuFlags;
     use crate::f80::F80;
     use crate::instructions::fpu::control::{fninit, set_status_word, status_word, tag_word};
+    use crate::win32::user32::message::tests::win16_process;
+
+    /// DeleteObject frees every selector of a WinG bitmap of more than 64
+    /// KB, whatever limit the program set, and no other one. A block that
+    /// got the selector after FreeSelector goes whole.
+    #[test]
+    fn a_deleted_wing_bitmaps_selectors_go_by_its_size() {
+        const SIZE: u32 = 640 * 480;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        for limit in [0, SIZE - 1, 0xF_FFFF] {
+            let sel = super::super::dpmi::alloc_selectors(cpu, 5);
+            let next = super::super::dpmi::alloc_selectors(cpu, 1);
+            assert!(super::super::dpmi::set_limit(cpu, sel, limit));
+            cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(sel) << 16)];
+            bitmap_freed(cpu, 0x40, SIZE);
+            let left = |i: u16| cpu.bus.win32.win16.ldt.is_allocated(sel + 8 * i);
+            assert_eq!([0, 1, 2, 3, 4].map(left), [false; 5]);
+            assert!(cpu.bus.win32.win16.ldt.is_allocated(next));
+            super::super::dpmi::free_selector(cpu, next);
+        }
+
+        let block = super::super::global::create_block(cpu, 0, 0x2_0000, 64, 0, false, true);
+        let sel = super::super::global::handle_to_sel(block.unwrap());
+        cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(sel) << 16)];
+        bitmap_freed(cpu, 0x40, 64);
+        assert!(super::super::global::get(cpu, sel).is_none());
+        assert!(!cpu.bus.win32.win16.ldt.is_allocated(sel));
+
+        // The system's selector of a real-mode segment stays.
+        let real = super::super::dpmi::alloc_selectors(cpu, 1);
+        cpu.bus.win32.win16.real_selectors.push((0x1234, real));
+        cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(real) << 16)];
+        bitmap_freed(cpu, 0x40, 64);
+        assert!(cpu.bus.win32.win16.ldt.is_allocated(real));
+    }
 
     /// What Windows 98 SE's WIN87EM did (fixtures/probe-win16-win87em).
     const WINDOWS_98: &str =

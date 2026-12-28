@@ -17,7 +17,8 @@ sheet, then with two pages or two controls, moving the focus before Enter.
 The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
 built, which expect Windows 4.0 and 3.0, and with the version in the header
-changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
+changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. The last four cases of
+`defbtn.c`, with a control that WM_INITDIALOG hides, ran only as built.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
   focus. If it is a push button, it is the default one from then on, also
@@ -25,6 +26,11 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
   look, the focused button gets it, and Enter presses it. A button in a
   child dialog without DS_CONTROL keeps the look. DM_GETDEFID still gives
   the template's button, or IDOK.
+- A control that WM_INITDIALOG hides is passed over, also when it is the
+  one that WM_INITDIALOG got in wParam: the first control with a tab stop
+  that is still visible gets the focus. MechWarrior 4's configuration
+  utility hides its lists there, and opens with Reset Defaults as the
+  default button.
 - With the focus on any other control, the template's default button keeps
   the look, and Enter presses it. A check box and an owner-drawn button
   count as other controls.

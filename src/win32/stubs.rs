@@ -18,8 +18,9 @@
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
 //! it, and the function's stub jumps to it. Called many times a frame, a
-//! trap leaves translated code for the interpreter on every call, where
-//! code of the DLL's own is translated with the program's.
+//! trap runs Rust code that reads its arguments and checks what changed on
+//! every call (`dynrec::helpers::win32_call`), where code of the DLL's own
+//! is translated with the program's.
 
 use super::{API_BITS, MAX_APIS, MAX_DLLS, TRAP_LEN};
 use crate::cpu::Cpu;
@@ -309,6 +310,14 @@ fn takes_system_lock(id: u32) -> bool {
     has_bit(BITS.get_or_init(|| bits(super::ddraw::system_lock::takes)), id)
 }
 
+/// Whether `call` may do something before the function of the id `id`
+/// besides reading its arguments: draw what a ToadForce has queued, or
+/// wait for the system's lock.
+#[cfg(test)]
+pub(crate) fn comes_first(id: u32) -> bool {
+    settles(id) || takes_system_lock(id)
+}
+
 /// A bit for the id of every built-in DLL's function, on where `pick`
 /// holds for the DLL's name and the function's.
 fn bits(pick: impl Fn(&str, &str) -> bool) -> Vec<u64> {
@@ -366,7 +375,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
         // Roots, frames and devices, then viewports, lights and arrays in
-        // the second RX page, and mesh builders in the third.
+        // the second RX page, and mesh builders, user visuals and
+        // faces in the third.
         "D3DRM.DLL" => &[
             (56, 1),
             (64, 3),
@@ -377,6 +387,7 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
             (292, 24),
             (361, 32),
             (385, 39),
+            (459, 44),
         ],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports, and

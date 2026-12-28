@@ -44,7 +44,9 @@ unsafe extern "C" fn set_eject_state(ejected: bool) -> bool {
             return true;
         }
         // Closed with another disk picked: that disk is in.
-        let (Some(drive), Some(index)) = (core.disk.drive, core.disk.pending.take()) else { return true };
+        let (Some(drive), Some(index)) = (core.disk_drive(), core.disk.pending.take()) else {
+            return true;
+        };
         match core.m.cpu.bus.select_image(drive, index) {
             Ok(Some(message)) => {
                 core.m.notices.push(message);
@@ -96,7 +98,7 @@ unsafe extern "C" fn replace_image_index(index: u32, info: *const retro_game_inf
         let count = core.disk_images().0.len();
         let result = match (path, index < count) {
             (None, true) => {
-                let Some(drive) = core.disk.drive else { return false };
+                let Some(drive) = core.disk_drive() else { return false };
                 core.m.cpu.bus.disk.remove_image(drive, index)
             }
             (None, false) => {

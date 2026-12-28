@@ -77,6 +77,8 @@ const MM_MCISIGNAL: u32 = 0x03CB;
 pub const MCI_DGV_SETVIDEO_ITEM: u32 = 0x0010_0000;
 pub const MCI_DGV_SETVIDEO_VALUE: u32 = 0x0100_0000;
 pub const MCI_DGV_SETVIDEO_PALHANDLE: u32 = 0x4007;
+/// MCIAVI's error for a palette handle that is none.
+const MCIERR_AVI_BADPALETTE: u32 = 620;
 /// MCI_SETAUDIO's item.
 pub const MCI_DGV_SETAUDIO_ITEM: u32 = 0x0080_0000;
 
@@ -169,6 +171,8 @@ const SRCCOPY: u32 = 0x00CC_0020;
 const BLACKNESS: u32 = 0x0000_0042;
 
 pub const SIGNAL_SAVED: u16 = 156;
+/// The save format that keeps the palette that waits for the next play.
+pub const GIVEN_SAVED: u16 = 256;
 
 /// MCIAVI has one position mark. It remembers the window that asked
 /// for it, not necessarily the window the device paints.
@@ -224,9 +228,9 @@ pub struct Video {
     pub media: Option<Arc<Media>>,
     pub pictures: Pictures,
     /// On a palette device, the palette the pictures are drawn with:
-    /// the program's, given with MCI_SETVIDEO, or the device's own, made
-    /// once a frame was drawn, realized or asked for by MCI_STATUS
-    /// (`movie_palette`); 0 before.
+    /// the program's, given with MCI_SETVIDEO before a play or a seek, or
+    /// the device's own, made once a frame was drawn, realized or asked for by
+    /// MCI_STATUS (`movie_palette`); 0 before.
     pub palette: u32,
     /// Whether the palette is realized as a background palette: the
     /// last MCI_REALIZE had MCI_DGV_REALIZE_BKGD.
@@ -237,6 +241,9 @@ pub struct Video {
     pub cover: u32,
     pub by_two: bool,
     signal: Since<SIGNAL_SAVED, Option<Signal>>,
+    /// The palette that MCI_SETVIDEO gave and that no play, seek or step
+    /// has taken yet; 0 for the device's own again.
+    given: Since<GIVEN_SAVED, Option<u32>>,
     /// The codec that the program installed for the film (film.rs).
     pub(super) film: Since<{ film::SAVED }, Option<film::Film>>,
 }
@@ -1031,6 +1038,7 @@ fn play(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         0
     };
     halt(cpu, i);
+    take_given_palette(cpu, i);
     // A position at the end plays from the start.
     let from = if from >= to && flags & MCI_FROM == 0 {
         0
@@ -1241,6 +1249,7 @@ fn seek(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         mark.armed = true;
         mark.skip_play = None;
     }
+    take_given_palette(cpu, i);
     draw(cpu, i, None);
     0
 }
@@ -1264,6 +1273,7 @@ fn step(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         at.saturating_add(frames).min(m.frames.saturating_sub(1))
     };
     video(cpu, i).pos = m.frame_shown_ms(n);
+    take_given_palette(cpu, i);
     draw(cpu, i, None);
     0
 }
@@ -1399,10 +1409,15 @@ fn own_palette(cpu: &mut Cpu, hpal: u32) -> bool {
 /// DrawDib. A program that shares one identity palette between its own
 /// pictures and the movie's gives it so: with the device's own palette
 /// realized in its window the program's goes to the background, and its
-/// pictures to the nearest colors of the movie's. The device's own
-/// palette goes. A handle of 0 gives the device a palette of its own
-/// again, as DrawDibSetPalette of NULL does. "on" and "off" are taken
-/// and change nothing.
+/// pictures to the nearest colors of the movie's. The next play, seek or
+/// step takes the palette, and a resume doesn't; until then the device
+/// draws with the one it has. A handle of 0 gives the device a palette of
+/// its own again, as DrawDibSetPalette of NULL does. The device's window is
+/// to paint, and a handle that is no object of GDI's gives MCIAVI's own
+/// error, with the device's id in the high word
+/// (fixtures/probe-mciwnd-palette on Windows 98 SE; its README has where
+/// this differs). MPEGVideo does the same here, and Windows' wasn't probed.
+/// "on" and "off" are taken and change nothing.
 fn set_video(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     if flags & MCI_SET_ON != 0 && flags & MCI_SET_OFF != 0 {
         return MCIERR_FLAGS_NOT_COMPATIBLE;
@@ -1420,18 +1435,51 @@ fn set_video(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     if flags & MCI_DGV_SETVIDEO_VALUE == 0 {
         return MCIERR_MISSING_PARAMETER;
     }
-    if p.value != 0 && crate::win32::gdi32::gdi(cpu).palette(p.value).is_none() {
-        return MCIERR_OUTOFRANGE;
+    let gdi = crate::win32::gdi32::gdi(cpu);
+    let is_palette = gdi.palette(p.value).is_some();
+    if p.value != 0 && !is_palette && gdi.get(p.value).is_none() {
+        return device(cpu, i).id << 16 | MCIERR_AVI_BADPALETTE;
     }
     if flags & MCI_TEST != 0 {
         return 0;
     }
-    let old = std::mem::replace(&mut video(cpu, i).palette, p.value);
-    if old != p.value && own_palette(cpu, old) {
+    let whole = client(cpu, i);
+    to_paint(cpu, i, whole);
+    // Another object of GDI's is taken too, but nothing draws with it.
+    if p.value != 0 && !is_palette {
+        return 0;
+    }
+    video(cpu, i).given.0 = Some(p.value);
+    0
+}
+
+/// A play, a seek or a step: the device takes the palette that MCI_SETVIDEO
+/// gave it.
+fn take_given_palette(cpu: &mut Cpu, i: usize) {
+    let v = video(cpu, i);
+    let Some(given) = v.given.0.take() else {
+        return;
+    };
+    // The frame shown is drawn again, with its colours.
+    v.drawn = None;
+    let old = std::mem::replace(&mut v.palette, given);
+    if old == given || !own_palette(cpu, old) {
+        return;
+    }
+    if given == 0 {
+        // It has its own already.
+        video(cpu, i).palette = old;
+    } else {
         crate::win32::gdi32::delete_object(cpu, &[old]);
     }
-    video(cpu, i).drawn = None;
-    0
+}
+
+/// The rectangle `[x, y, w, h]` of the device's window is to paint, with an
+/// erase.
+fn to_paint(cpu: &mut Cpu, i: usize, [x, y, w, h]: [i32; 4]) {
+    let hwnd = video(cpu, i).hwnd;
+    let area = crate::win32::gdi32::Rect::new(x, y, x + w, y + h);
+    user32::paint::erase_area(cpu, hwnd, area);
 }
 
 /// MCI_SETAUDIO: "on" and "off" do as MCI_SET's audio on and off. Its
@@ -1820,7 +1868,7 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
             .map_or((0, 0), |w| (w.client.width(), w.client.height()));
         draw::blit_from(cpu, hdc, (0, 0, cw, ch), None, BLACKNESS);
     }
-    let old = select_movie_palette(cpu, i, &m, hdc);
+    let old = select_movie_palette(cpu, i, &m, hdc).map(|(old, _)| old);
     draw::blit_from(cpu, hdc, (x0, y0, x1, y1), Some((source, src)), SRCCOPY);
     if let Some(old) = old {
         palette::select_palette(cpu, &[hdc, old, 1]);
@@ -1834,7 +1882,9 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
 /// now, as a program does when its window gets WM_QUERYNEWPALETTE or
 /// WM_PALETTECHANGED. With MCI_DGV_REALIZE_BKGD it is a background
 /// palette, for this and the frames drawn after it, until an
-/// MCI_REALIZE without it.
+/// MCI_REALIZE without it. If the palette's colours went to other entries
+/// of the system palette, the movie's place in the window is to paint
+/// (fixtures/probe-mciwnd-palette on Windows 98 SE).
 fn realize(cpu: &mut Cpu, i: usize, flags: u32) -> u32 {
     if flags & MCI_TEST != 0 {
         return 0;
@@ -1849,10 +1899,16 @@ fn realize(cpu: &mut Cpu, i: usize, flags: u32) -> u32 {
     };
     let flags = crate::win32::gdi32::dc::DCX_USESTYLE | crate::win32::gdi32::dc::DCX_CACHE;
     let hdc = user32::paint::window_dc(cpu, hwnd, flags, None);
-    if let Some(old) = select_movie_palette(cpu, i, &m, hdc) {
+    let selected = select_movie_palette(cpu, i, &m, hdc);
+    if let Some((old, _)) = selected {
         palette::select_palette(cpu, &[hdc, old, 1]);
     }
     user32::paint::release_dc(cpu, &[hwnd, hdc]);
+    if selected.is_some_and(|(_, changed)| changed != 0) {
+        let place = video(cpu, i).dest;
+        let place = place.unwrap_or_else(|| client(cpu, i));
+        to_paint(cpu, i, place);
+    }
     0
 }
 
@@ -1878,7 +1934,7 @@ fn status_palette(cpu: &mut Cpu, i: usize) -> u32 {
 /// 8-bit output for a Cinepak movie, the halftone palette for one of
 /// more bits, unless a program gave its own with MCI_SETVIDEO. It is
 /// made the first time it is asked for and kept in `Video::palette`
-/// until the device closes or MCI_SETVIDEO gives another.
+/// until the device closes or takes another (`take_given_palette`).
 fn movie_palette(cpu: &mut Cpu, i: usize, m: &Media) -> u32 {
     let hpal = video(cpu, i).palette;
     if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
@@ -1903,8 +1959,8 @@ fn movie_palette(cpu: &mut Cpu, i: usize, m: &Media) -> u32 {
 /// is selected as a foreground palette, so in the foreground window or a
 /// child of it, its colours take the system palette's free entries.
 /// Returns the palette it replaced, which goes back in after the
-/// picture is drawn.
-fn select_movie_palette(cpu: &mut Cpu, i: usize, m: &Media, hdc: u32) -> Option<u32> {
+/// picture is drawn, and how many entries the realize moved.
+fn select_movie_palette(cpu: &mut Cpu, i: usize, m: &Media, hdc: u32) -> Option<(u32, u32)> {
     if !palette::palette_device(cpu) {
         return None;
     }
@@ -1923,8 +1979,8 @@ fn select_movie_palette(cpu: &mut Cpu, i: usize, m: &Media, hdc: u32) -> Option<
         palette::select_palette(cpu, &[hdc, hpal, background])
     };
     let old = old.filter(|&o| o != 0)?;
-    palette::realize_posted(cpu, hdc);
-    Some(old)
+    let changed = palette::realize_posted(cpu, hdc);
+    Some((old, changed))
 }
 
 /// The window procedure of the devices' windows (`CLASS`, `AVI_CLASS`),
@@ -2013,6 +2069,7 @@ crate::state_fields!(Video {
     manual_show,
     drawn,
     palette,
+    given,
     background,
     cover,
     by_two,

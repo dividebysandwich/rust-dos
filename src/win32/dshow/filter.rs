@@ -1511,7 +1511,8 @@ fn picture(cpu: &mut Cpu, id: u32, l: &Link, m: &Media) -> Picture {
     let stride = dib_stride(w as i32, 24);
     let mut pictures =
         link(cpu, id).map_or_else(Pictures::default, |l| std::mem::take(&mut l.pictures));
-    let rows = pictures.rows(m, l.next, stride);
+    let yuv = matches!(l.kind as usize, YV12 | YUY2 | UYVY);
+    let rows = pictures.rows_for(m, l.next, stride, yuv);
     if let Some(lk) = link(cpu, id) {
         lk.pictures = pictures;
     }

@@ -635,6 +635,138 @@ fn dpmi_0300h_runs_a_handler_a_task_put_in_the_vector_table() {
     assert_eq!(exit, 0x42, "{log}");
 }
 
+/// The block at BX:CX and SI:DI, whose first byte is to be 5Ah, through the
+/// selector at `RM_SEG`.
+fn block_holds(a: &mut CodeAssembler, bad: CodeLabel) -> Result<(), IcedError> {
+    a.cmp(bx, si)?;
+    a.jne(bad)?;
+    a.cmp(cx, di)?;
+    a.jne(bad)?;
+    a.mov(dx, cx)?;
+    a.mov(cx, bx)?;
+    a.mov(bx, word_ptr(RM_SEG))?;
+    a.mov(ax, 0x0007)?; // the selector's base
+    a.int(0x31)?;
+    a.mov(es, bx)?;
+    a.cmp(byte_ptr(0).es(), 0x5A)?;
+    a.jne(bad)
+}
+
+/// DPMI 0503h, as Windows 98 SE has it (fixtures/probe-dpmi-resize): a
+/// block that needs more pages moves with what it holds, and one that
+/// doesn't stays. A resize to nothing, and one of the handle from before
+/// the move, fail with AX as it was. The 32-bit engine of Chessmaster 4000
+/// Turbo ran out of memory at once, as every resize failed. The block is
+/// where one was freed before it, whose pages the processor mustn't find
+/// there any more: what is written then goes to the block's own.
+#[test]
+fn dpmi_0503h_resizes_a_block() {
+    const OLD: u32 = 0x20;
+    let main = asm16(|a| {
+        let mut bad = a.create_label();
+        a.xor(ax, ax)?;
+        a.mov(cx, 1)?;
+        a.int(0x31)?;
+        a.mov(word_ptr(RM_SEG), ax)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x0008)?; // its limit
+        a.xor(cx, cx)?;
+        a.mov(dx, 0xFFFF)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 1)?;
+        a.mov(byte_ptr(0x1000).es(), 2)?;
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(word_ptr(OLD), si)?;
+        a.mov(word_ptr(OLD + 2), di)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 0x5A)?;
+        // To 3 pages: elsewhere.
+        a.mov(ax, 0x0503)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2001)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, si)?;
+        a.xor(ax, word_ptr(OLD))?;
+        a.mov(dx, di)?;
+        a.xor(dx, word_ptr(OLD + 2))?;
+        a.or(ax, dx)?;
+        a.jz(bad)?;
+        block_holds(a, bad)?;
+        // To fewer bytes and to its 3 pages again: where it is.
+        for size in [100, 0x3000] {
+            a.push(si)?;
+            a.push(di)?;
+            a.mov(ax, 0x0503)?;
+            a.xor(bx, bx)?;
+            a.mov(cx, size)?;
+            a.int(0x31)?;
+            a.pop(dx)?;
+            a.pop(ax)?;
+            a.jc(bad)?;
+            a.cmp(ax, si)?;
+            a.jne(bad)?;
+            a.cmp(dx, di)?;
+            a.jne(bad)?;
+            block_holds(a, bad)?;
+        }
+        // To nothing, and by the old handle.
+        a.mov(ax, 0x0503)?;
+        a.xor(bx, bx)?;
+        a.xor(cx, cx)?;
+        a.int(0x31)?;
+        a.jnc(bad)?;
+        a.cmp(ax, 0x0503)?;
+        a.jne(bad)?;
+        a.push(si)?;
+        a.push(di)?;
+        a.mov(si, word_ptr(OLD))?;
+        a.mov(di, word_ptr(OLD + 2))?;
+        a.mov(cx, 0x1000)?;
+        a.int(0x31)?;
+        a.pop(di)?;
+        a.pop(si)?;
+        a.jnc(bad)?;
+        // The block is there still, and goes by its new handle.
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x4C01)?;
+        a.int(0x21)?;
+        a.set_label(&mut bad)?;
+        a.mov(ax, 0x4C02)?;
+        a.int(0x21)
+    });
+    let mut code = Code::new();
+    code.emit(&main);
+    let (exit, log) = run("dpmi_0503h", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 #[test]
 fn dpmi_0300h_runs_the_bios_for_a_vector_it_has() {
     // INT 12h through the vector table's own handler, the BIOS's: the

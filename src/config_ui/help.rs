@@ -365,6 +365,7 @@ impl Item {
             VeriteRom => "verite-rom",
             VeriteIrq => "verite-irq",
             ToadForceMemory => "toadforce-memory",
+            ToadForceScale => "toadforce-scale",
             ToadForceGamma => "toadforce-gamma",
             ToadForceIdentity => "toadforce-identity",
             Memsize => "memsize",

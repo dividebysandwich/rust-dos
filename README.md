@@ -40,6 +40,7 @@ do:
 |---|---|
 | Try a DOS game I have in a folder | [First DOS game](#first-dos-game) below |
 | Play on an Android phone or tablet, or in RetroArch | [Android and RetroArch](#android-and-retroarch) below |
+| Play on a handheld | [docs/handhelds.md](docs/handhelds.md) |
 | Play a DOS game from a zip, a GOG install or a DOSBox setup | [Tutorial: from a zip](TUTORIALS.md#a-dos-game-from-a-zip-or-7z-archive), [from GOG or DOSBox](TUTORIALS.md#a-game-set-up-for-dosbox-or-gog) |
 | Play a DOS game from its CD or floppy images | [Tutorial: CD image](TUTORIALS.md#a-dos-game-on-a-cd-image), [floppy images](TUTORIALS.md#a-dos-game-on-floppy-images) |
 | Play a DOS game's 3dfx version | [Tutorial: a 3dfx card](TUTORIALS.md#a-dos-game-with-a-3dfx-card) |
@@ -50,6 +51,7 @@ do:
 | Run a game in a real Windows 98 | [Tutorial: a Windows 98 image](TUTORIALS.md#a-windows-game-on-a-windows-98-image-with-its-cd-image), then [docs/win9x-howto.md](docs/win9x-howto.md) |
 | Find out why a game profile looks almost empty, or doesn't start its game | [Tutorial: a profile that looks almost empty](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game) |
 | Find out what a particular game needs | [almanac.rust-dos.com](https://almanac.rust-dos.com), then [docs/compatibility.md](docs/compatibility.md) |
+| Share the settings a game runs well with | [When a game runs well](#when-a-game-runs-well) below |
 | Look up a setting, a command or a key | [Documentation](#documentation) below |
 | Build Rust-DOS from source, for what main has that no release has yet | [docs/building.md](docs/building.md) |
 
@@ -131,7 +133,11 @@ same core runs in RetroArch on Windows, macOS and Linux. It starts games
 from folders, zips, CD and floppy images and game profiles, and its settings
 are RetroArch's core options. With RetroArch's `gl` or `glcore` video driver
 (`gl` is OpenGL ES 3 on Android), it draws the 3dfx card with OpenGL, unless
-the core option *3D renderer* is set to Software.
+the core option *3D renderer* is set to Software. RetroArch switches to one
+of them by itself while its setting *Allow Cores to Switch the Video Driver*
+is on.
+On a handheld, start with [docs/handhelds.md](docs/handhelds.md): which file
+to take, which games suit the device, and what to set.
 [libretro/README.md](libretro/README.md) has the details: which content it
 takes, its options, the keyboard and gamepad, and save states.
 
@@ -205,6 +211,16 @@ there saves them to the file. A game's own settings go in a game profile
 in the `games` folder, so they don't change the others' ([where the files
 go](TUTORIALS.md#where-the-files-go)). The
 [tutorials](TUTORIALS.md) have whole configurations to copy.
+
+### When a game runs well
+
+Send its settings to [almanac.rust-dos.com](https://almanac.rust-dos.com),
+so the next player can fetch them. While the game runs, press
+**Ctrl+F12** and choose *Report settings to Almanac* on the Emulator
+page. There is nothing to copy by hand, and your drives, paths and
+commands stay with you. The settings in a configuration file can be sent
+too, on the website or from the command line: [sharing your
+settings](docs/compatibility.md#sharing-your-settings).
 
 ### When a game doesn't run
 
