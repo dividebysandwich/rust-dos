@@ -1682,7 +1682,6 @@ fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], env: &super::Env) -> super
     // that `Gen::fpu_sum` has no inline code for, such as one for 64 bits.
     let sums = !has_inline_sums((env.fpu_control >> 8) as u8);
     let calls = |uop: &Uop| match uop {
-        Uop::FChs | Uop::FAbs => true,
         Uop::FAddSt { .. } | Uop::FAddValue { .. } => sums,
         _ => false,
     };
@@ -2518,6 +2517,56 @@ impl Gen<'_> {
             ; blr x16
         );
         self.called();
+    }
+
+    /// FCHS (`flip`) or FABS: ST(0)'s sign changed or cleared, in its double
+    /// and, unless they are known to be stale, in its 80 bits, as
+    /// `FpuRegs::neg` and `abs` do it. C1 is cleared. A single stays one.
+    /// X1, X2 and W4 are changed.
+    fn fpu_sign(&mut self, flip: bool) {
+        // The byte of the 80 bits that has the sign.
+        const SIGN: usize = layout::fpu::X80 + 9;
+        const C1: u32 = 0x200;
+        let from = self.value(0);
+        let single = self.values.st_single(0);
+        let host = self.values.free();
+        self.values.set_st(0, host, single);
+        if flip {
+            dynasm!(self.ops ; .arch aarch64 ; fneg D(host), D(from));
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; fabs D(host), D(from));
+        }
+        let top = self.fpu_reg(0);
+        if let Some(p) = top {
+            self.fpu_str(host, p);
+        } else {
+            self.fpu_phys(1, 0);
+            self.cpu_addr(2, layout::fpu::F64);
+            dynasm!(self.ops ; .arch aarch64 ; str D(host), [x2, x1, lsl 3]);
+        }
+        if self.fpu_doubles & 1 == 0 {
+            if let Some(p) = top {
+                self.cpu_addr(2, SIGN + 16 * p);
+            } else {
+                self.cpu_addr(2, SIGN);
+                dynasm!(self.ops ; .arch aarch64 ; add x2, x2, x1, lsl 4);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; ldrb w4, [x2]);
+            if flip {
+                dynasm!(self.ops ; .arch aarch64 ; eor w4, w4, 0x80);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; and w4, w4, 0x7F);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; strb w4, [x2]);
+        }
+        self.cpu_addr(2, layout::fpu::FLAGS);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; ldrh w4, [x2]
+            ; movz w1, C1
+            ; bic w4, w4, w1
+            ; strh w4, [x2]
+        );
     }
 
     /// Call `jit_fpu_reg_op` with `desc` and the handle in `arg`.
@@ -4491,18 +4540,12 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; fdiv_done:);
             }
             Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
-            // These three change ST(0) alone.
-            Uop::FChs => {
-                self.values.set_st(0, 0, false);
-                self.fpu_op(1 << 13, None);
-            }
+            Uop::FChs => self.fpu_sign(true),
+            Uop::FAbs => self.fpu_sign(false),
+            // This changes ST(0) alone.
             Uop::FRndint => {
                 self.values.set_st(0, 0, false);
                 self.fpu_op(6 << 13, None);
-            }
-            Uop::FAbs => {
-                self.values.set_st(0, 0, false);
-                self.fpu_op(7 << 13, None);
             }
             Uop::FTrig { op } => {
                 self.values.forget();
