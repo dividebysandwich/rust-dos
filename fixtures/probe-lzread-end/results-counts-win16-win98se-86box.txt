@@ -1,0 +1,4 @@
+zero count at cold offset 1 got=0 pos=1 data=ZZZZZZZZ
+cross after zero count at offset 1 got=-3 pos=4 data=abcZZZZZ
+raw negative count got=-7 pos=0 data=ZZZZZZZZ
+out-of-range negative count got=-1 pos=-1 data=ZZZZZZZZ

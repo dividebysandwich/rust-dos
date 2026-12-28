@@ -550,6 +550,75 @@ impl Bench {
 
 const WHITE: u32 = 0xFFFF_FFFF;
 
+/// The textures over a surface the host drew into go, however often it
+/// was asked about before, and all of them are looked at only for a
+/// surface that may have one.
+#[test]
+fn textures_over_a_drawn_surface_go_and_the_others_are_looked_at_once() {
+    use super::{Texels, Textures, pipeline, texture::has_key};
+    let surface = |offset, format| Surface {
+        offset,
+        pitch: 128,
+        width: 64,
+        height: 64,
+        format,
+    };
+    let texture = |offset, format| Texture {
+        format,
+        width: 64,
+        height: 64,
+        levels: 1,
+        images: vec![(offset, 128)],
+        ..Texture::default()
+    };
+    let add = |textures: &mut Textures, texture: &Texture| {
+        assert!(has_key(texture.format));
+        let mut ranges = Vec::new();
+        pipeline::texture_reads(texture, |r| {
+            ranges.push(((r.0 as u32, r.1 as u32), Default::default()));
+        });
+        let texels = Texels {
+            gl: glow::NativeTexture(std::num::NonZeroU32::MIN),
+            key: None,
+            ranges,
+            sources: vec![None],
+            seen: 0,
+            sampling: None,
+            key_sampling: None,
+            used: 0,
+        };
+        textures.insert(texture.clone(), texels);
+    };
+    let dropped = |textures: &mut Textures, surface: Surface| {
+        let mut n = 0;
+        textures.drop_over(&[surface], |_| n += 1);
+        n
+    };
+    let mut textures = Textures::default();
+    let target = surface(COLOUR, Format::R5G6B5);
+    add(&mut textures, &texture(TEXTURE, Format::A4R4G4B4));
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!(textures.scans, 1, "nothing over it came since");
+    // Elsewhere, and an image that is the surface itself: both stay.
+    add(&mut textures, &texture(SECOND, Format::A4R4G4B4));
+    add(&mut textures, &texture(COLOUR, Format::R5G6B5));
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!((textures.scans, textures.len()), (1, 3));
+    // Over it, as other pixels: one goes, and only that one.
+    add(&mut textures, &texture(COLOUR + 256, Format::A4R4G4B4));
+    assert_eq!(dropped(&mut textures, target), 1);
+    assert_eq!((textures.scans, textures.len()), (2, 3));
+    // Many other surfaces later it is looked at anew.
+    for i in 0..Textures::APART as u32 {
+        let other = surface(DEPTH + i * 0x2000, Format::D16);
+        assert_eq!(dropped(&mut textures, other), 0);
+    }
+    let scans = textures.scans;
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!(textures.scans, scans + 1);
+}
+
 #[test]
 fn a_read_back_packs_each_pixel_as_the_rasteriser_does() {
     // Every value in each channel, and an odd count of pixels.
@@ -620,6 +689,7 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
         rects: std::slice::from_ref(&all),
         value: 0xFF10_2030,
         mask: 0xFFFF_FFFF,
+        beside: None,
     };
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
     assert!(host.read_back_rows(&surface, (0, 32), &mut memory));
@@ -628,6 +698,53 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
     host.submit();
     assert_eq!(host.flushes, 1);
+}
+
+/// A clear of the colours and one of the depth go into one framebuffer
+/// with both, that of the draws after them: a GPU that draws in tiles
+/// would store and load the buffers again between several. The picture
+/// is that of two clears apart.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn clears_of_a_target_are_in_one_pass() {
+    use crate::toadforce::gpu::{Clear, Host, Pages};
+    bench!(bench, "toadforce clears");
+    let mut host = bench.host();
+    let surface = |offset, format| Surface {
+        offset,
+        pitch: SIZE * 4,
+        width: SIZE,
+        height: SIZE,
+        format,
+    };
+    let colour = surface(0, Format::X8R8G8B8);
+    let depth = surface(SIZE * SIZE * 4, Format::D24X8);
+    let mut memory = vec![0; (SIZE * SIZE * 8) as usize];
+    let pages = Pages::default();
+    let all = rect(0, 0, SIZE, SIZE);
+    let both = |host: &mut super::ToadForceGl, colours: u32, depths: u32| {
+        for (surface, beside, value) in [(colour, depth, colours), (depth, colour, depths)] {
+            let clear = Clear {
+                surface,
+                rects: std::slice::from_ref(&all),
+                value,
+                mask: 0xFFFF_FFFF,
+                beside: Some(beside),
+            };
+            assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
+        }
+    };
+    // The first makes the copies.
+    both(&mut host, 0xFF10_2030, 0);
+    let before = host.target_changes;
+    both(&mut host, 0xFF40_5060, 0xFFFF_FFFF);
+    both(&mut host, 0xFF70_8090, 0xFFFF_FFFF);
+    assert_eq!(host.target_changes, before);
+    assert!(host.read_back(&colour, &mut memory, None));
+    assert!(host.read_back(&depth, &mut memory, None));
+    let (colours, depths) = memory.as_chunks::<4>().0.split_at((SIZE * SIZE) as usize);
+    assert!(colours.iter().all(|&p| u32::from_le_bytes(p) & 0xFF_FFFF == 0x70_8090));
+    assert!(depths.iter().all(|&p| u32::from_le_bytes(p) >> 8 == 0xFF_FFFF));
 }
 
 #[test]
@@ -748,6 +865,29 @@ fn a_draw_looks_its_program_and_textures_up_once() {
     assert_eq!(lookups(&rig, start), [1, 1]);
     rig.draw(&inside);
     assert_eq!(lookups(&rig, start), [1, 2]);
+}
+
+/// A state gets the program it draws with and no other: a compile holds
+/// the program up, for over 100 ms on some hosts.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_state_gets_only_the_program_it_draws_with() {
+    bench!(bench, "toadforce programs");
+    let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D16));
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    let counted = |rig: &Rig| {
+        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+        ["programs", "transforming_programs"].map(|name| counts[name].as_u64().unwrap())
+    };
+    let [screen, transforming] = counted(&rig);
+    rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+    rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1)]);
+    perspective(&mut rig, 0.25, 0.3, 4.0);
+    in_space(&mut rig);
+    assert_eq!(counted(&rig), [screen, transforming + 1]);
+    // Vertices on the screen need the other one.
+    rig.draw(&quad_z(4.0, 4.0, 20.0, 0xFFFF_FFFF, 0.5));
+    assert_eq!(counted(&rig), [screen + 1, transforming + 1]);
 }
 
 /// A texture that goes gives its slot to the next, and the others keep
@@ -1904,6 +2044,59 @@ fn what_the_program_writes_into_a_target_goes_to_the_hosts_copy() {
     }
 }
 
+/// A draw, then depths the program writes into the depth buffer, and a
+/// draw against them on the same target. NVIDIA's OpenGL ES driver tests
+/// the second draw against the depths from before the write where both
+/// draws are in one framebuffer.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_draw_meets_the_depths_written_since_the_last_one() {
+    const RED: u32 = 0xFFFF_0000;
+    const GREEN: u32 = 0xFF00_FF00;
+    bench!(bench, "toadforce written depths");
+    let block = rect(8, 8, 32, 16);
+    for depth in [Format::D16, Format::D24S8, Format::D24X8] {
+        let name = format!("written depths {depth:?}");
+        let bytes = depth.bytes();
+        // The first draw's depths are in front of the second's. The block
+        // has nearer ones in its left half and farther ones in its right.
+        let scene = |rig: &mut Rig| {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+            rig.states(&[(RS_ZENABLE, 1)]);
+            rig.draw(&quad_z(0.0, 0.0, 64.0, RED, 0.25));
+            for y in block.top..block.top + block.height {
+                let row: Vec<u8> = (0..block.width)
+                    .flat_map(|x| {
+                        let z = if x < block.width / 2 { 0x1000u32 } else { 0xF000 };
+                        let z = if bytes == 2 { z } else { z << 16 };
+                        z.to_le_bytes()[..bytes as usize].to_vec()
+                    })
+                    .collect();
+                poke(rig, DEPTH + (y * SIZE + block.left) * bytes, &row);
+            }
+            rig.draw(&quad_z(0.0, 0.0, 64.0, GREEN, 0.5));
+        };
+        let declined = bench.compare(&name, Format::X8R8G8B8, Some(depth), CLOSE, scene);
+        assert_eq!(declined, 0, "{name}");
+        // The second draw is seen where the farther depths are.
+        let mut rig = Rig::new(Format::X8R8G8B8, Some(depth));
+        rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        scene(&mut rig);
+        let status = rig.card.describe(Rig::live());
+        assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
+        rig.card.settle(&mut rig.memory, None);
+        let surface = rig.surface(COLOUR);
+        let places = (8..24).flat_map(|y| (8..40).map(move |x| (x, y)));
+        for (x, y) in places {
+            let far = x >= 24;
+            let at = surface.at(x, y);
+            let pixel = u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap());
+            let want = if far { GREEN } else { RED };
+            assert_eq!(pixel & 0xFF_FFFF, want & 0xFF_FFFF, "{name} at ({x}, {y})");
+        }
+    }
+}
+
 /// The bytes of rows `first` to before `end` of `s`, from its first
 /// pixel's to its last's.
 fn band(s: &Surface, first: u32, end: u32) -> (u32, u32) {
@@ -2794,9 +2987,8 @@ fn lines_agree() {
         ends[1].rhw = 1e-4;
         draw_as(rig, 2, &ends);
     });
-    // A depth bias moves a line's depth as a triangle's (`ZBIAS` is
-    // every fragment's): lines in the plane of a surface, drawn where
-    // only a nearer depth passes, show with a bias and not without.
+    // A depth bias moves no line: lines in the plane of a surface, drawn
+    // where only a nearer depth passes, don't show with it either.
     for bias in [0, 1, 16] {
         bench.exact(&format!("lines with a depth bias of {bias}"), |rig| {
             rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
@@ -3397,6 +3589,7 @@ fn a_depth_fill_passes_over_an_older_copy_of_the_bytes_under_another_format() {
             rects: std::slice::from_ref(&all),
             value: 0xFFFF_FFFF,
             mask: 0xFFFF_FFFF,
+            beside: None,
         };
         assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
         // Before it, a copy of the same bytes under the colour format
@@ -3578,6 +3771,34 @@ fn the_vertices_the_host_transforms_agree() {
             assert_eq!(declined, 0, "{name}");
         }
     }
+    // Flat triangles, whose corners have one colour in the second draw
+    // and not in the first: the host transforms the second only.
+    let flat = |rig: &mut Rig| {
+        rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+        rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1), (RS_SHADEMODE, 1)]);
+        let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
+        rig.texture(0, 1, &t);
+        filter(rig, 0, 2, 2, 0);
+        perspective(rig, 0.25, 0.3, 4.0);
+        for (left, colours) in [(-2.0, [0xFFFF_4020, 0xFF20_FF40]), (0.2, [0xFFC0_A080; 2])] {
+            let words: Vec<u32> = (0..6u32)
+                .flat_map(|i| {
+                    let (x, y) = ((i % 2) as f32, (i / 2) as f32);
+                    let colour = colours[(i % 2) as usize];
+                    unlit([left + 1.6 * x, y - 1.0, 0.4 * x], colour, x, y)
+                })
+                .collect();
+            rig.run(|w| encode::draw(w, 5, FVF_UNLIT, 6, &words));
+        }
+    };
+    let declined = bench.compare("flat", Format::A8R8G8B8, Some(Format::D16), bound, flat);
+    assert_eq!(declined, 0, "flat");
+    let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    flat(&mut rig);
+    rig.card.settle(&mut rig.memory, None);
+    let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+    assert_eq!(counts["transformed_runs"], 1, "{counts}");
     // The host did transform them: the three draws, each in a
     // command list of its own.
     let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));
@@ -4068,6 +4289,244 @@ fn the_ends_of_the_depth_range_agree() {
     }
 }
 
+/// Triangles with a depth bias go nearer by the part of their slope the
+/// card has, whichever renderer draws them: a fan of steep ones, filled and
+/// as their edges and corners, against a surface that cuts through them.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_bias_by_the_slope_agrees() {
+    bench!(bench, "toadforce slope bias");
+    for depth in [Format::D16, Format::D24S8] {
+        // The host works the slope out in its own precision: a quarter of
+        // it is taken `ZBIAS` times.
+        let bound = Bound {
+            outliers: 6,
+            depth: if depth == Format::D16 { 1 } else { 40 },
+            ..CLOSE
+        };
+        // `ZBIAS`, the fill mode, and Direct3D 9's slope scale and steps,
+        // for draws that write depth and that don't.
+        let cases = [
+            (1, 3, 0.0f32, 0.0f32),
+            (2, 3, 0.0, 0.0),
+            (16, 3, 0.0, 0.0),
+            (0, 3, 0.0, 0.0),
+            (2, 2, 0.0, 0.0),
+            (16, 2, 0.0, 0.0),
+            (16, 1, 0.0, 0.0),
+            (0, 3, -1.0, 2.0),
+            (0, 3, 1.0, -2.0),
+            (0, 3, 2.0, 4.0),
+            (0, 3, 0.0, -300.0),
+            (0, 2, 2.0, 4.0),
+            (0, 1, -2.0, -4.0),
+        ];
+        let writing = [0, 1].map(|writes| cases.map(|case| (writes, case)));
+        for (writes, (bias, fill, slopes, steps)) in writing.into_iter().flatten() {
+            let most = if depth == Format::D16 {
+                65535.0
+            } else {
+                16777215.0
+            };
+            let offset = [
+                (RS_SLOPESCALEDEPTHBIAS, slopes.to_bits()),
+                (RS_DEPTHBIAS, (steps / most).to_bits()),
+            ];
+            let name = format!(
+                "slopes {depth:?}, bias {bias} {slopes} {steps}, fill {fill}, writes {writes}"
+            );
+            let scene = |rig: &mut Rig| {
+                rig.clear(3, 0xFF20_2020, 1.0, 0, &[]);
+                rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 4), (RS_CULLMODE, 1)]);
+                rig.draw(&quad_z(-1.0, -1.0, 66.0, 0xFF40_4040, 0.5));
+                rig.states(&[(RS_ZBIAS, bias), (RS_FILLMODE, fill)]);
+                rig.states(&[(RS_ZWRITEENABLE, writes)]);
+                rig.states(&offset);
+                rig.states(&[(RS_POINTSIZE, 5.0f32.to_bits())]);
+                // From the middle of the surface to in front of it and
+                // behind it, each steeper than the one before.
+                for i in 0..8 {
+                    let (sin, cos) = (i as f32 * 0.785 + 0.1).sin_cos();
+                    let (side, up) = ((i as f32 * 0.785 + 0.8).sin_cos(), 0.002 * 1.9f32.powi(i));
+                    let mut fan = vec![
+                        v(32.0, 32.0, 0xFF20_C040 + ((i as u32) << 4), 0.0, 0.0),
+                        v(32.0 + 29.0 * cos, 32.0 + 29.0 * sin, 0xFFC0_2040, 0.0, 0.0),
+                        v(
+                            32.0 + 29.0 * side.1,
+                            32.0 + 29.0 * side.0,
+                            0xFF40_20C0,
+                            0.0,
+                            0.0,
+                        ),
+                    ];
+                    fan[0].z = 0.5;
+                    fan[1].z = 0.5 + up.min(0.4);
+                    fan[2].z = 0.5 - up.min(0.4) * 0.5;
+                    rig.draw(&fan);
+                }
+                rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3), (RS_ZWRITEENABLE, 1)]);
+                rig.states(&offset.map(|(state, _)| (state, 0)));
+            };
+            let declined = bench.compare(&name, Format::X8R8G8B8, Some(depth), bound, scene);
+            assert_eq!(declined, 0, "{name}");
+        }
+    }
+}
+
+/// An edge that ends at the far end of the depth range has its whole bias
+/// from one pixel to the last, though the corners of its square lie past the
+/// range.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn an_edge_to_the_end_of_the_range_keeps_its_bias() {
+    bench!(bench, "toadforce biased edge");
+    for cull in [1, 2, 3] {
+        let bound = Bound { depth: 40, ..CLOSE };
+        let scene = |rig: &mut Rig| {
+            rig.clear(3, 0xFF20_2020, 1.0, 0, &[]);
+            rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_CULLMODE, cull)]);
+            // A part of the slope for a draw that writes depth, whose
+            // depths the comparison sees.
+            rig.states(&[(RS_ZBIAS, 16), (RS_FILLMODE, 2)]);
+            rig.states(&[(RS_SLOPESCALEDEPTHBIAS, (-4.0f32).to_bits())]);
+            for (top, from, to) in [(4.0, 0.9, 1.0), (24.0, 1.0, 1.0)] {
+                let at = |x: f32, y: f32, z: f32| {
+                    let mut v = v(x, y, 0xFF40_C020, 0.0, 0.0);
+                    v.z = z;
+                    v
+                };
+                let across = [
+                    at(8.0, top, from),
+                    at(40.0, top, to),
+                    at(8.0, top + 12.0, from),
+                ];
+                let back = [across[0], across[2], across[1]];
+                rig.draw(&across);
+                rig.draw(&back);
+            }
+            rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3)]);
+            rig.states(&[(RS_SLOPESCALEDEPTHBIAS, 0)]);
+        };
+        let name = format!("edges to the ends of the range, cull {cull}");
+        let depth = Some(Format::D24S8);
+        let declined = bench.compare(&name, Format::X8R8G8B8, depth, bound, scene);
+        assert_eq!(declined, 0, "{name}");
+    }
+}
+
+/// Marks on the ground (shadows, tracks), drawn over it with a `ZBIAS` of 2
+/// and other triangles than the ground's, are seen whole. The eye, the
+/// distances and the sizes are those of a game's (Giants: Citizen Kabuto):
+/// the near plane is 1 from the eye, the far one 12,000, and the ground 10
+/// below it, thousands from the world's origin. There the corners' rounding
+/// to a part of a pixel is worth many steps of depth. The marks nearest the
+/// eye go past the near plane, for which a host without a depth clamp has a
+/// shader that writes the depth.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn marks_on_the_ground_are_seen_whole() {
+    const MARK: u32 = 0xFF20_FF40;
+    const LEVEL: f32 = 154.1176;
+    bench!(bench, "toadforce marks");
+    let scene = |rig: &mut Rig, compare: u32, bias: u32| {
+        rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
+        let projection = [
+            1.25, 0.0, 0.0, 0.0, 0.0, 1.66, 0.0, 0.0, 0.0, 0.0, 1.000_083, 1.0, 0.0, 0.0,
+            -1.000_083, 0.0,
+        ];
+        // The game's axes: z is up, and the eye at (-2700, -1880).
+        let (s, c) = (0.647_053_7f32, 0.762_444_4f32);
+        let (x, y) = (-2700.0f32, -1880.0f32);
+        let view = [
+            c,
+            0.0,
+            -s,
+            0.0,
+            s,
+            0.0,
+            c,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            -(x * c + y * s),
+            -(LEVEL + 10.0),
+            -(y * c - x * s),
+            1.0,
+        ];
+        rig.run(|w| {
+            encode::transform(w, TRANSFORM_PROJECTION, &projection);
+            encode::transform(w, TRANSFORM_VIEW, &view);
+        });
+        rig.states(&[(RS_ZENABLE, 1), (RS_ZWRITEENABLE, 1), (RS_ZFUNC, 4)]);
+        rig.states(&[(RS_LIGHTING, 0), (RS_CULLMODE, 1)]);
+        let squares = |from: (f32, f32), side: f32, count: u32, colour: u32| {
+            let mut words = Vec::new();
+            for i in 0..count * count {
+                let (x, y) = (
+                    from.0 + side * (i % count) as f32,
+                    from.1 + side * (i / count) as f32,
+                );
+                let at =
+                    |a: f32, b: f32| unlit([x + a * side, y + b * side, LEVEL], colour, 0.0, 0.0);
+                for (a, b) in [
+                    (0.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.0, 0.0),
+                    (1.0, 1.0),
+                    (0.0, 1.0),
+                ] {
+                    words.extend(at(a, b));
+                }
+            }
+            words
+        };
+        let draw = |rig: &mut Rig, words: &[u32]| {
+            rig.run(|w| encode::draw(w, 4, FVF_UNLIT, words.len() as u32 / 6, words));
+        };
+        draw(rig, &squares((-3200.0, -2400.0), 50.0, 24, 0xFF80_6040));
+        rig.states(&[(RS_ZWRITEENABLE, 0), (RS_ZFUNC, compare), (RS_ZBIAS, bias)]);
+        draw(rig, &squares((-2763.7, -1897.1), 7.3, 15, MARK));
+        rig.states(&[(RS_ZBIAS, 0)]);
+    };
+    let marks = |host: bool, compare: u32, bias: u32| {
+        let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D24S8));
+        if host {
+            rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        }
+        scene(&mut rig, compare, bias);
+        rig.card.settle(&mut rig.memory, None);
+        if host {
+            let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+            assert_eq!(counts["transformed_runs"], 2, "{counts}");
+            // The ground has no bias, and the whole depth range.
+            if bias != 0 && counts["gles"]["clamp_and_clip"] == false {
+                assert_ne!(counts["gles"]["edge_runs"], 0, "{counts}");
+            }
+        }
+        let surface = rig.surface(COLOUR);
+        let pixels = (0..SIZE).flat_map(|y| (0..SIZE).map(move |x| (x, y)));
+        let marked = |&(x, y): &(u32, u32)| {
+            let at = surface.at(x, y);
+            rig.memory[at..at + 4] == MARK.to_le_bytes()
+        };
+        pixels.filter(marked).count()
+    };
+    for host in [false, true] {
+        // A depth test that always passes shows all there is of them.
+        let [all, without, with] = [(8, 0), (4, 0), (4, 2)].map(|(c, b)| marks(host, c, b));
+        println!("marks, host {host}: {all} pixels, {without} with no bias, {with} with 2");
+        assert!(all > 300, "host {host}: {all}");
+        assert!(
+            without * 10 < all * 9,
+            "host {host}: {without} of {all} with no bias"
+        );
+        assert!(with * 100 >= all * 98, "host {host}: {with} of {all}");
+    }
+}
+
 /// A second pass over a part of the first one's triangles, drawn where the
 /// depths are equal, covers them whole. The first pass has triangles past
 /// the near and the far plane, for which a host without a depth clamp has
@@ -4094,7 +4553,13 @@ fn a_second_pass_over_some_triangles_meets_their_depths() {
             corner(2.5, 6.0, 20.0, colour),
         ]
     };
-    for (min_z, max_z, bias) in [(0.0, 1.0, 0), (0.2, 0.6, 0), (0.0, 1.0, 16)] {
+    // The second pass writes depth or, like a light map, doesn't.
+    for (min_z, max_z, bias, writes) in [
+        (0.0, 1.0, 0, 1),
+        (0.2, 0.6, 0, 1),
+        (0.0, 1.0, 16, 1),
+        (0.0, 1.0, 16, 0),
+    ] {
         let scene = |rig: &mut Rig| {
             rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
             let viewport = Viewport {
@@ -4120,10 +4585,10 @@ fn a_second_pass_over_some_triangles_meets_their_depths() {
                 rig.run(|w| encode::draw(w, 4, FVF_UNLIT, count, &words));
             };
             draw(rig, &[floor, wall(0xFFFF_2020)].concat());
-            rig.states(&[(RS_ZFUNC, 3)]);
+            rig.states(&[(RS_ZFUNC, 3), (RS_ZWRITEENABLE, writes)]);
             draw(rig, &wall(SECOND_PASS));
         };
-        let name = format!("two passes, depths {min_z} to {max_z}, bias {bias}");
+        let name = format!("two passes, depths {min_z} to {max_z}, bias {bias}, writes {writes}");
         let depth = Some(Format::D24S8);
         let declined = bench.compare(&name, Format::A8R8G8B8, depth, bound, scene);
         assert_eq!(declined, 0, "{name}");

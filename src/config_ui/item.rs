@@ -543,7 +543,7 @@ impl Item {
             SaveShellHistory => "Save shell history",
             PortableMode => "Portable mode",
             VersionCheck => "Check for updates",
-            Almanac => "Almanac lookups",
+            Almanac => "Automatic almanac lookup",
             GameFixes => "Game fixes",
             KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",

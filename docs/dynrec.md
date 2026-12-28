@@ -211,7 +211,13 @@ however many of its instructions run.
 Each block's prologue checks three things:
 
 1. **The deadline:** it fits before the next timer event,
-   `icount + n <= deadline`.
+   `icount + n <= deadline`. While the idle skip waits for the CPU to
+   come to a loop's head (`Observe::head_ahead`), blocks run one at a
+   time: `Engine::run` makes this check itself, enters the block past it
+   (`Code::fits`) and puts a stop at the current count
+   (`Clock::stop_here`), so that the next block's check returns to the
+   execution loop. A block with the head in it is left to the
+   interpreter.
 2. **The CS limit:** it is at least what the block needs to be fetched
    through the code window. Code for a CS with a 4 GB limit has no check
    of it (see [Environments](#environments)).
@@ -395,7 +401,7 @@ compute what the handlers' own doubles do there), as their handlers do:
 - FLD, FST and FSTP of a single and of ST(i), FLD1, FLDZ, FXCH;
 - FILD, FIST and FISTP of a word and a dword (converted inline where the
   control word rounds to nearest or chops and the result fits, else by
-  the handler's own `fpu::data::to_int`);
+  `fpu::data::st0_int_bits`, which takes all 80 bits);
 - FILD and FISTP of a qword, so the 8-byte copies MSVC makes with the
   pair stay in translated code: FILD pushes the qword's exact 80 bits
   and the double they round to, as its handler does; FISTP stores the

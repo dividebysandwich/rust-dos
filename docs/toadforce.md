@@ -687,9 +687,10 @@ section covers names that section.
   lights, clips and culls every vertex on the emulator's thread, and so does
   the OpenGL renderer for the draws its vertex shader doesn't take ("The
   OpenGL renderer"): blended vertices, a back lit by itself, point sizes,
-  wrapped texture coordinates, clip planes of the program's, flat shading,
-  lines and points. A draw's setup (matrix products, lights in camera
-  space) is worked out again for every draw.
+  wrapped texture coordinates, clip planes of the program's, flat shading
+  with lighting or with several colours in a triangle, lines and points. A
+  draw's setup (matrix products, lights in camera space) is worked out
+  again for every draw.
 - **The software renderer** is several times slower than the OpenGL
   renderer in most games (Unreal's Direct3D intro: 20.7 frames a second
   against 53), and too slow for some at their usual resolutions ("The
@@ -869,10 +870,10 @@ rounding, so there the two differ.
 | The colour key of a cube map | the host looks the key up at its own nearest texel, from face coordinates it works out itself: a pixel on the edge of a keyed texel may be dropped by one renderer and drawn by the other |
 | Anisotropic filtering, where the host has it | the host GPU's, which reads more texels than the card's stand-in (trilinear at the level of the shorter side); compared by eye and by a mean error. Measured: a mean of 1.5 and at most 29 on the test's square going into the distance; in Giants 12% of the frame's pixels, 0.2% of the frame by more than 8 (the ground's normal map through `DOTPRODUCT3`) |
 | The alpha test and the colour key after a filtered sample | a pixel whose alpha is within the sample's bound of the reference is drawn by one renderer and not by the other. Measured: 0 to 6 pixels a frame of Zanzarah's leaves |
-| Depth | 1 step of a 16-bit buffer, 4 steps of a 24-bit one: the host interpolates depth in single precision and rounds it by itself. A depth half-way between two steps goes either way, and so does a test between two surfaces closer than the bound: Giants' marks on the ground, 2 steps of 24 bits in front of it, differ by more than 8 on 0.06% of the frame's pixels, where one renderer alone drew the mark |
+| Depth | 1 step of a 16-bit buffer, 4 steps of a 24-bit one: the host interpolates depth in single precision and rounds it by itself. A depth half-way between two steps goes either way, and so does a test between two surfaces closer than the bound. A surface laid on another with a `ZBIAS` is seldom that close where it is seen at an angle, since the bias of a draw of marks grows with the slope; a flat one with a small `ZBIAS`, or one that writes depth, still is. In a frame of Giants, with its marks on the ground, 0.002% of the pixels differ by more than 17, on desktop OpenGL and through ANGLE |
 | Blending done by the host GPU | 1 in 255 on a channel |
 | The seams of a cube map on OpenGL ES, which filters across the edges of the faces, where the card stays on the face | the texels along an edge |
-| Lines and points | the same pixels, with the same colours where no texture is sampled: the card works out both. Depth and samples are within the bounds above (measured on lines: samples 1 in 255, depth 1 step of 16 bits and 2 of 24). `ZBIAS` moves a line's depth as a triangle's on both. A pixel of a line within half a pixel of where the line's 1 / w falls to 0, or past it, gets its own values at every corner of its square, so a mip filter picks level 0 for it and fog by w takes w as 1 where the centre has no positive 1 / w |
+| Lines and points | the same pixels, with the same colours where no texture is sampled: the card works out both. Depth and samples are within the bounds above (measured on lines: samples 1 in 255, depth 1 step of 16 bits and 2 of 24). `ZBIAS` moves neither, and moves a triangle's own edges and corners. Their table fog by depth has the slope's part of that bias in it, which the card's hasn't. A pixel of a line within half a pixel of where the line's 1 / w falls to 0, or past it, gets its own values at every corner of its square, so a mip filter picks level 0 for it and fog by w takes w as 1 where the centre has no positive 1 / w |
 | Blended layers on a 16-bit target | they keep 8 bits until they are read back; several steps of the target's |
 
 Tests compare the two renderers on fixed scenes with these bounds (see
@@ -973,10 +974,13 @@ draw them (see "Between the card and the host renderer").
   blend weights, with a back lit by itself (`TWO_SIDED_LIGHTING`), with
   point sizes or with clip planes of the program's
   (`geometry::Setup::hosted`), and wrapped coordinates (`WRAP0` to `WRAP7`),
-  flat shading, lines and points: for those the host gets screen vertices
-  after the card's transform, lighting, clipping and culling. It keeps no
-  copies of the vertex buffers in card memory. Where the software
-  renderer draws, the card transforms everything.
+  lines and points: for those the host gets screen vertices after the
+  card's transform, lighting, clipping and culling. It keeps flat triangles
+  too, unless they are unlit and each has one colour at its corners, where
+  flat shading looks as smooth shading does (`even` in
+  `src/toadforce/raster/mod.rs`). It keeps no copies of the vertex buffers
+  in card memory. Where the software renderer draws, the card transforms
+  everything.
 - **Textures** are host textures decoded once and kept by their
   description (format, size, levels and the offset of each image), with
   the write counters of the pages each image covers. A write to a page
@@ -1054,9 +1058,11 @@ screen vertices the card hands it, and it has:
   coordinates, the specular add, the three fog modes by depth and by
   w, the alpha test and the dither, kept in memory by the steps;
 - the depth and stencil tests, the blend, the write masks and the clip
-  rectangle as the host's fixed state. The depth bias is taken from the
-  depth in the vertex shader, since the unit of the host's polygon
-  offset isn't a step of a 16-bit buffer on every host;
+  rectangle as the host's fixed state. The steps of a depth bias are
+  taken from the depth in the vertex shader, since the unit of the
+  host's polygon offset isn't a step of a 16-bit buffer on every host,
+  and its part of the triangle's slope is the host's polygon offset. A
+  shader that writes the depth takes both off by itself;
 - `CLEAR` on a buffer the host has (`Host::clear`). A depth that is
   neither the nearest nor the farthest is written as pixels, since the
   host's clear converts only those two for certain; with the stencil
@@ -1107,7 +1113,7 @@ compile is declined from its first draw on, since the program is
 compiled when the host is asked whether it takes the state.
 
 The agreement tests (`toadforce::gl::tests`, which need a desktop OpenGL
-context) draw 702 scenes in software and through the host and compare card
+context) draw 758 scenes in software and through the host and compare card
 memory. On a GeForce RTX 4080: untextured triangles, every stage operation
 at each result scale, four stages with four textures, the alpha test, fog,
 the specular add, the stencil operations, the write masks and the blend
@@ -1128,11 +1134,12 @@ the last pixel, shaded and flat, cut by a viewport and by the scissor
 rectangle, blended, alpha-tested and fogged have the same pixels with the
 same colours, and so do points of every size at and between the pixel
 centres, and triangles drawn as their corners. So do lines in the plane of
-a surface with a `ZBIAS` of 0, 1 and 16. Textured lines, lines whose w
-grows 16 times along them with each mip filter, and triangles drawn as
-their edges are within 1, and a line's depth within 1 step of 16 bits and
-2 of 24. The tests assert these figures and no looser ones. A scene for
-each declined state checks that the software renderer draws it.
+a surface with a `ZBIAS` of 0, 1 and 16, none of which moves a line.
+Textured lines, lines whose w grows 16 times along them with each mip
+filter, and triangles drawn as their edges are within 1, and a line's
+depth within 1 step of 16 bits and 2 of 24. The tests assert these figures
+and no looser ones. A scene for each declined state checks that the
+software renderer draws it.
 
 They are run by hand on a host with a GPU.
 
@@ -1436,8 +1443,10 @@ does this once a frame from the main loop:
 - Where the setting asks for OpenGL and the processor draws, the log and a
   message on the screen say why, once for a machine
   (`render::host::draws_in_software`). With `auto` in a window drawn by
-  SDL's renderer, or in a libretro frontend without OpenGL, only the log
-  does (`render::host::no_opengl`).
+  SDL's renderer, only the log does (`render::host::no_opengl`). With
+  `auto` in a libretro frontend that refused the core its OpenGL, the
+  message comes once, until OpenGL has drawn again: the core keeps a note
+  (`RefusalNote` in `libretro/src/gl.rs`).
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,

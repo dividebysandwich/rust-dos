@@ -6,7 +6,7 @@ use crate::opl::Chip;
 use crate::video::{self, ADDR_VGA_GRAPHICS, SIZE_GRAPHICS, VideoMode};
 use video_bus::Path;
 
-mod guest;
+pub(crate) mod guest;
 pub mod port_log;
 mod profile;
 pub mod s3;
@@ -608,6 +608,18 @@ pub struct Bus {
     pub audio_hook: Option<AudioHook>,
 }
 
+/// Copy `from` to the slice `to` of the same length, where most copies are
+/// of a word or a dword: those have a length known to the compiler, so that
+/// they aren't calls of the C library's memcpy.
+#[inline(always)]
+fn copy_small(to: &mut [u8], from: &[u8]) {
+    match to.len() {
+        4 => to[..4].copy_from_slice(&from[..4]),
+        2 => to[..2].copy_from_slice(&from[..2]),
+        _ => to.copy_from_slice(from),
+    }
+}
+
 impl Bus {
     /// Whether the Tandy's and PCjr's sound chip is there: on those
     /// machines, or on any with `tandy=on`.
@@ -768,7 +780,8 @@ impl Bus {
     /// (`read_mapped`).
     pub(crate) fn read_into(&self, addr: usize, data: &mut [u8]) {
         if self.is_plain_run(addr, data.len()) {
-            data.copy_from_slice(&self.ram[addr..addr + data.len()]);
+            let from = &self.ram[addr..addr + data.len()];
+            copy_small(data, from);
         } else {
             self.read_mapped(addr, data);
         }
@@ -1673,7 +1686,7 @@ impl Bus {
         // Where its host renderer has newer pixels, the card notes
         // these bytes as card memory's.
         self.toadforce_writing(offset, bytes.len());
-        self.vbe.vram[offset..offset + bytes.len()].copy_from_slice(bytes);
+        copy_small(&mut self.vbe.vram[offset..offset + bytes.len()], bytes);
         self.vram_written(offset, bytes.len());
     }
 
@@ -1964,14 +1977,14 @@ impl Bus {
     pub fn slow_batch(&mut self, speed: u32) {
         let clock = &self.clock;
         let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
-        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.due()));
         self.set_cycles_per_ms(speed);
         let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
             ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
         };
         self.clock.set_batch_end(count(&self.clock, end));
         self.clock.schedule(self.next_event());
-        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+        self.clock.due_by(count(&self.clock, stop));
     }
 
     /// Recompute when the next timer event is due, after a device's own

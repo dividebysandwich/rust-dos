@@ -400,6 +400,8 @@ pub struct State {
     pub glu_logged: Vec<u16>,
     /// Memory each draw works in (`draw::draw`).
     pub(super) scratch: draw::Scratch,
+    /// Memory for the draws that wait (`draw::Waiting`).
+    pub(super) spare: draw::Spare,
 }
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
@@ -755,7 +757,7 @@ crate::state_fields!(State {
     formats,
     waiting,
     lists
-} skip { logged, glu_logged, scratch });
+} skip { logged, glu_logged, scratch, spare });
 
 /// Whether the draws that wait (`draw::Waiting`) may go on waiting
 /// through a call of the built-in function `id`: the function reads

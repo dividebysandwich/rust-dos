@@ -1013,9 +1013,11 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   `build: {"commit", "commit_short", "dirty"}`: the git commit the program
   was built from, and `dirty: true` when a tracked file differed from it.
   `version` stays the same between releases, so record `build` to tell
-  which source a session ran. All three are null when the program was
-  built outside a git checkout (a crate tarball, a copied tree, no git).
-  `rust-dos --version` prints the same commit.
+  which source a session ran. A build from a source archive (`git
+  archive`, GitHub's source downloads) has the commit the archive was
+  made from, and `dirty` is null, since nothing shows whether a file was
+  changed. All three are null when the program was built from a copied
+  tree or without git. `rust-dos --version` prints the same commit.
 - **Quit:** `POST /api/control/quit` turns the emulator off. The journal
   ends with `shutdown`, which long polls and streams get before the
   connection closes, and the process exits with code 0.
@@ -2176,18 +2178,21 @@ costs and misses:
   drawn), `overlay_rows` (the rows of those frames given to compare
   with the machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
-  `programs` compiled and `failed_programs`,
+  `programs` compiled, `failed_programs` and `compile_ms` (the host time
+  they took, while the program stood still),
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
-  and has a vertex outside the depth range) and `texture_lookups`
-  (one for each stage that samples a texture, in each run), the
-  `surfaces` and `textures` it holds, the `framebuffers` it keeps for
-  its draws, clears and read-backs, `framebuffers_made` (each asked
-  once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end),
-  `target_changes` (a GPU that draws in tiles stores and loads the
-  whole picture at each) and `reads` (of the GPU's pixels).
+  and has a vertex outside the depth range), `texture_lookups` (one
+  for each stage that samples a texture, in each run) and
+  `texture_scans` (times it went through all its textures for those
+  over a surface the GPU drew into), the `surfaces` and `textures` it
+  holds, the `framebuffers` it keeps for its draws, clears and
+  read-backs, `framebuffers_made` (each asked once whether it is
+  complete), `flushes` (runs of the card's commands whose work went to
+  the GPU at the run's end), `target_changes` (a GPU that draws in tiles
+  stores and loads the whole picture at each) and `reads` (of the GPU's
+  pixels).
 - `counts`' `gles`: null on desktop OpenGL. On OpenGL ES, whether the
   driver has depth clamp and clip distances (`clamp_and_clip`), border
   colours (`border`) and anisotropic filtering (`anisotropic`), and what
@@ -2508,11 +2513,12 @@ prompt doesn't start the count over.
 A measurement that fell behind sets a limit on the speed, and the limit
 is tried once the host has kept up for a while: after 2 s of emulated
 time at it at first, and after 4, 8 and then 15 s for each trial that
-failed by falling behind again within 15 s. A trial that holds for 15 s
-halves the wait. When the game drew frames at a speed it kept up at, a
-trial after the shortest wait ends the limit and goes back to that
-speed. Otherwise the limit rises halfway to the speed that fell, and
-ends once it reaches the top of the search.
+failed by falling behind again within 15 s. In a speed range, the wait
+goes on to 30 and 60 s. A trial that holds for 15 s halves the wait. When
+the game drew frames at a speed it kept up at, a trial after the shortest
+wait ends the limit and goes back to that speed. Otherwise the limit rises
+halfway to the speed that fell, and ends once it reaches the top of the
+search.
 
 `/api/stats` → `auto.limits` counts the limits set where none was,
 `auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
