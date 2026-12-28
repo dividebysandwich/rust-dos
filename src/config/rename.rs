@@ -60,6 +60,43 @@ fn new_name(key: &[u8]) -> Option<&'static str> {
         .map(|&(_, _, new)| new)
 }
 
+/// The indices of the lines that set `almanac` in an `[emulator]` section
+/// with a line for `almanac_auto_lookup`: the current name wins there,
+/// whichever comes last, and these lines say nothing. Reading and saving a
+/// file both go by this, so a save never changes what the setting is.
+///
+/// A section ends at the next header, also one of the same name: a game's
+/// profile is read after the configuration's lines, under headers of its
+/// own, and its `almanac` goes over theirs.
+pub(super) fn overridden_almanac(text: &[u8]) -> Vec<usize> {
+    let text = text.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(text);
+    let mut section = Section::None;
+    let (mut overridden, mut old, mut new) = (Vec::new(), Vec::new(), false);
+    for (index, line) in text.split_inclusive(|&b| b == b'\n').enumerate() {
+        let body = line_body(line);
+        match kind(body) {
+            Kind::Header(next) => {
+                section = next;
+                old.clear();
+                new = false;
+            }
+            Kind::Setting(key) if section == Section::Emulator => {
+                let key = &body[key];
+                if key.eq_ignore_ascii_case(b"almanac_auto_lookup") {
+                    new = true;
+                } else if key.eq_ignore_ascii_case(b"almanac") {
+                    old.push(index);
+                }
+                if new {
+                    overridden.append(&mut old);
+                }
+            }
+            _ => {}
+        }
+    }
+    overridden
+}
+
 /// `text` with each line that sets a renamed setting under an old name
 /// (`OLD_NAMES`) under the current name, or None if it has no such line.
 /// Only the key changes, to the current name in lower case: the spaces
@@ -69,6 +106,7 @@ fn new_name(key: &[u8]) -> Option<&'static str> {
 /// A setting that has lines under both names keeps them as they are.
 /// The last line sets it either way (`OLD_NAMES`), so its value is the
 /// same, and the person who wrote both still sees which line is which.
+/// An `almanac` line that doesn't count (`overridden_almanac`) goes.
 /// The keys are ASCII, so the text may be in any encoding that keeps
 /// ASCII as it is: UTF-8 and code page 437 alike.
 pub fn with_current_names(text: &[u8]) -> Option<Vec<u8>> {
@@ -106,7 +144,12 @@ pub fn with_current_names(text: &[u8]) -> Option<Vec<u8>> {
         .collect();
     let mut out = Vec::with_capacity(text.len() + 64);
     let mut changed = false;
-    for (line, kind) in lines.iter().zip(&layout) {
+    let overridden = overridden_almanac(text);
+    for (index, (line, kind)) in lines.iter().zip(&layout).enumerate() {
+        if overridden.contains(&index) {
+            changed = true;
+            continue;
+        }
         let renamed = match kind {
             Kind::Setting(key) => new_name(&line[key.clone()])
                 .filter(|new| !under_new.iter().any(|k| k == new))

@@ -638,10 +638,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Ok(setting) => config.run_lock = setting,
                             Err(e) => warn(e),
                         },
-                        "almanac" => match crate::almanac_note::Setting::parse(value) {
+                        "almanac_auto_lookup" => match crate::almanac_note::Setting::parse(value) {
                             Some(setting) => config.almanac = Some(setting),
                             None => warn(format!(
-                                "invalid almanac '{}' (ask, apply, off or never)",
+                                "invalid {} '{}' (ask, apply, off or never)",
+                                key.to_ascii_lowercase(),
                                 value
                             )),
                         },

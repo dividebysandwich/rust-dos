@@ -742,7 +742,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
         return;
     }
 
-    // With `almanac`, the program waits for its settings first.
+    // With `almanac_auto_lookup`, the program waits for its settings first.
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;

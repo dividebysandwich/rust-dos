@@ -368,7 +368,7 @@ fn start(dir: &Path, options: &[(&str, &str)]) {
         let fixed = [
             ("rust_dos_cycles", "3000"),
             ("rust_dos_core", "normal"),
-            ("rust_dos_almanac", "off"),
+            ("rust_dos_almanac_auto_lookup", "off"),
         ];
         for (key, value) in fixed.iter().chain(options) {
             fe.variables.insert(key.to_string(), CString::new(*value).unwrap());
