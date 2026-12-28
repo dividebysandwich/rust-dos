@@ -53,11 +53,17 @@ realize a third one in between. Each case runs in a process of its own,
 after a mode of 16 bits a pixel and back. "whole" gives the entries of the
 system palette that have the probe's colours, how many have others, and how
 many of the 20 static ones are there. "dac" reads the same from the DAC.
+`bgpal6.c`, which includes it, has what those cases leave out: the use set
+twice to one value, back to SYSPAL_STATIC before any palette took an entry,
+a third palette behind without SetSystemPaletteUse or not deleted, the whole
+rows of what the last colours without flags draw as, AnimatePalette right
+after SetSystemPaletteUse, another palette selected in front and not
+realized, and DirectDraw's palettes below exclusive mode.
 
 Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 
 The logs, `results-win98se-86box.txt` for `bgpal` and
-`results-bgpal2-win98se-86box.txt` to `results-bgpal5-win98se-86box.txt`,
+`results-bgpal2-win98se-86box.txt` to `results-bgpal6-win98se-86box.txt`,
 are from Windows 98 SE (4.10.2222 A) in 86Box 6.0 on the standard machine
 of `tools/guest_probe.py`, with the driver Windows has for the S3 ViRGE.
 
@@ -150,8 +156,9 @@ What `bgpal3` and `bgpal4` add:
   as in front (`bgpal4`).
 - After a mode of 16 bits and back, none of 64 palettes got the old handle
   (`bgpal4`).
-- AnimatePalette of a palette behind shows in the system palette only once
-  it is realized again after a change in front (`bgpal4`, #2137).
+- AnimatePalette of a palette behind that no DC has selected shows in the
+  system palette only once it is realized again after a change in front
+  (`bgpal4`, #2137).
 - Pens, text, its background, PALETTERGB brushes and copies of a DDB go by
   the screen's table like the brushes do. After another palette was realized
   in front, all of these go by the DDB's table, and DIBs still by the
@@ -172,7 +179,10 @@ What `bgpal5` adds:
   also those of the palette in front. The colours stay until a palette
   takes the entries. After UnrealizeObject, all 254 colours of a palette
   behind get an entry, at 1 to 254, where another palette had the entries
-  before.
+  before. That is in the cases where the shell doesn't paint in between.
+  After SetSysColors, which Hell Cab calls too, 249 entries have colours
+  that aren't the probe's, and its palette gets 2 ("as Hell Cab"). They are
+  presumably the shell's, whose desktop repaints then.
 - UnrealizeObject alone frees nothing, with either use: realized once more,
   the PC_RESERVED palette finds none free, and has entry 0 for all.
 - Going back to SYSPAL_STATIC frees nothing. The entries 10 to 245 keep
@@ -190,21 +200,52 @@ What `bgpal5` adds:
   colour whose entry there is 0 or a static one draws as that, though it
   got another entry on the screen, which DIBs draw with.
 - AnimatePalette changes the system palette and the DAC only while a DC has
-  the palette selected. After SYSPAL_NOSTATIC it changes neither, in front
-  too, until the palette is unrealized and realized again.
-- After the front palette is realized with entries free, the shell's
-  palette can take them, as it can after SetSysColors ("as Hell Cab").
-  These are entries of the "others".
+  the palette selected, behind as well. After SYSPAL_NOSTATIC it changes
+  neither, in front too, until the palette has entries again. The one
+  realized last needs UnrealizeObject for that.
+- After the front palette is realized with entries free, entries can go to
+  "others" too, presumably the shell's palette.
+
+What `bgpal6` adds:
+
+- SYSPAL_NOSTATIC frees the entries at each call, also when it is set
+  already. With UnrealizeObject after or before the second call, all 254
+  colours have their entries again, and RealizePalette returns 0.
+- Back to SYSPAL_STATIC with nothing realized in between, the entries are
+  still free: a third palette behind takes the first 10. The palette in
+  front keeps its place then, and realizing it again returns 0 and doesn't
+  put its colours back into those 10.
+- A third palette behind that is deleted doesn't make the first look for
+  entries again without SetSystemPaletteUse, and with it the first does so
+  also when the third stays.
+- Where several colours have one entry in the map, a brush or pen of any of
+  them behind draws the entry that the last of them has on the screen,
+  leaving out those that have the map's own there: 236 to 254 have 245 in
+  the map and draw as 244.
+- AnimatePalette right after SetSystemPaletteUse, before any realization,
+  changes nothing.
+- A palette behind draws as before while another one is selected in front
+  and not realized.
+- A DirectDraw palette on the primary surface below exclusive mode, without
+  flags, with PC_RESERVED and with PC_NOCOLLAPSE: SetSystemPaletteUse leaves
+  its colours, SetEntries after SYSPAL_NOSTATIC puts them at 1 to 254, and
+  after SYSPAL_STATIC at 10 to 245 again. SetPalette of the same one changes
+  nothing.
 
 The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and the
-unit tests there have the logs' numbers. It differs in this: only the next
-palette gets a deleted palette's handle, not another object, also after
-another 8-bit mode; a palette that was never realized draws with the nearest
-colours; AnimatePalette behind, or of a palette that no DC has, shows at
-once; with a palette in front, a DIB's colour can take a static colour too,
-and Windows draws the first DIB after a new map by the old one (`bgpal5`,
-"without bForceBackground"); and brushes, pens, text and copies of a DDB
-drawn with a palette behind go by its own entries while these hold, and by
-the DDB's table after, also when a third one was realized behind since. On
-Windows 98 SE they go by the last realized one's entries then ("two behind
-with the same colours", "second").
+unit tests there have the logs' numbers. It differs in this:
+
+- Only the next palette gets a deleted palette's handle, not another object,
+  also after another 8-bit mode.
+- A palette that was never realized draws with the nearest colours.
+- AnimatePalette of a palette that no DC has selected shows at once (#5461).
+- A palette in front looks for its entries again after SYSPAL_NOSTATIC and
+  SYSPAL_STATIC with nothing realized between (`bgpal6`).
+- With a palette in front, a DIB's colour can take a static colour too.
+- Windows draws the first DIB after a new map by the old one, and a 24-bit
+  one also later (`bgpal5`, "without bForceBackground").
+- Brushes, pens, text and copies of a DDB drawn with a palette behind go by
+  its own entries while these hold, and by the DDB's table after, also when
+  a third one was realized behind since. On Windows 98 SE they go by the
+  last realized one's entries then ("two behind with the same colours",
+  "second").
