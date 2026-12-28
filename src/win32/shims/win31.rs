@@ -146,6 +146,19 @@
 //! Cancel. The shim ([`super::Shim::Win31FileDialog`]) gives a Win16
 //! task Windows 3.1's (`comdlg32::old`).
 //!
+//! When a program destroys the active window, not a popup with an owner,
+//! whose palette is in front on a desktop of 256 colours, Windows for
+//! Workgroups 3.11 sends WM_PALETTECHANGED, then WM_QUERYNEWPALETTE to the
+//! next window, and a palette realized behind afterwards gets its colours.
+//! Windows 98 SE leaves the destroyed window's colours on the screen when
+//! the next window has a palette too, even after DeleteObject of their
+//! palette, so the other palette finds no entries free. Measured with one
+//! program on both in 86Box (fixtures/probe-close-palette). Hell Cab's film
+//! player closes a window that way before the first place, which stays black
+//! and white on Windows 98 SE. The shim
+//! ([`super::Shim::Win31PaletteAtDestroy`]) gives a Win16 task Windows 3.1's
+//! (`user32::palette`).
+//!
 //! Some of Windows 3.1's calls take longer than Windows 98's, and a
 //! program made for it can show more frames than it was made to. The
 //! built-in Windows charges Windows 98 SE's time for converting DIBs
@@ -192,4 +205,5 @@ pub const WIN31: Shims = Shims::of(&[
     Shim::Win31FileDialog,
     Shim::Win31DibCosts,
     Shim::Win31ResourceCosts,
+    Shim::Win31PaletteAtDestroy,
 ]);

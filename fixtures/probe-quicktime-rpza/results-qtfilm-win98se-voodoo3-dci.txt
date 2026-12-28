@@ -1,0 +1,48 @@
+ChangeDisplaySettings 0
+screen 800x600x16
+DCIOpenProvider 00000C0E DCICreatePrimary 0 surface 0052001C: 00000048 00000010 00000003 0000F800 000007E0 0000001F 00000320 00000258 00000800 00000010 CDBA3000 00000000 204E0000 04B7055E 00000000 FFFFFFFF
+CreateProcess 1 error 0
+after 0
+after 1
+  heap 7ECC1643 block 0048AEC8 off AEC8 size 040000 flags 4
+  heap 7ECC1643 block 0050E5CC off E5CC size 021A38 flags 2
+  region 00430000 alloc 00430000 size 04C000 protect 4 type 20000
+  region 0047D000 alloc 00430000 size 092000 protect 4 type 20000
+  region 3D100000 alloc 3D100000 size 054000 protect 2 type 20000
+  region 3D1B0000 alloc 3D1B0000 size 039000 protect 2 type 20000
+  region 70BD1000 alloc 70BD0000 size 03F000 protect 4 type 20000
+  region 7FCB1000 alloc 7FCB0000 size 088000 protect 4 type 20000
+  region 7FD39000 alloc 7FCB0000 size 0CD000 protect 2 type 20000
+  region 7FE11000 alloc 7FE10000 size 020000 protect 4 type 20000
+  region 8001A000 alloc 8001A000 size 098000 protect 4 type 20000
+  region 800B3000 alloc 800B3000 size 206000 protect 4 type 20000
+  region 802B9000 alloc 802B9000 size 030000 protect 4 type 20000
+  region 802E9000 alloc 802E9000 size 11D000 protect 4 type 20000
+  region 804AF000 alloc 802E9000 size 022000 protect 4 type 20000
+  region 804D2000 alloc 802E9000 size 07E000 protect 4 type 20000
+  region 805DF000 alloc 802E9000 size 0B1000 protect 4 type 20000
+  region 8170B000 alloc 8170B000 size 023000 protect 4 type 20000
+  region 81C1D000 alloc 81C1D000 size 02B000 protect 2 type 20000
+  region 826DF000 alloc 826DF000 size 049000 protect 2 type 20000
+  region BAAA2000 alloc BAAA0000 size 052000 protect 2 type 20000
+  region BEAF2000 alloc BEAF0000 size 06E000 protect 2 type 20000
+  region BFE90000 alloc BFE90000 size 068000 protect 2 type 20000
+  region BFEF9000 alloc BFE90000 size 023000 protect 2 type 20000
+  region BFF70000 alloc BFF70000 size 056000 protect 2 type 20000
+after 2
+after 3
+after 4
+QTW.INI: [Video]
+QTW.INI: Optimize=Driver
+QTW.INI: 
+QTW.INI: [Video 32]
+QTW.INI: PreferredComponent=C:\WINDOWS\SYSTEM\DCI32.QTC
+QTW.INI: 
+QTW.INI: [QuickTime for Windows 32]
+QTW.INI: VHDW Component=DCI VHDW Component
+QTW.INI: Video Hardware=16-bit 565 pixels; DCI primary surface internal support
+QTW.INI: Surface Component=None
+QTW.INI: Video Hardware Stretch=Not directly supported
+QTW.INI: 
+
+done

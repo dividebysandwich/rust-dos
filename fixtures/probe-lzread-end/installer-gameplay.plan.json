@@ -1,0 +1,231 @@
+{
+  "cycles": 22000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "copy"
+    }
+  },
+  "setups": {
+    "comet": {
+      "window": "none",
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle",
+          "process_depth"
+        ]
+      },
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "audio_peak": true
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 1000,
+      "shot": "prompt",
+      "input": [
+        {
+          "type": "type",
+          "text": "cd \\CD\n"
+        }
+      ]
+    },
+    {
+      "ms": 1700,
+      "shot": "directory",
+      "input": [
+        {
+          "type": "type",
+          "text": "INSTALL\n"
+        }
+      ]
+    },
+    {
+      "ms": 8500,
+      "shot": "welcome",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 271,
+          "y": 314
+        }
+      ]
+    },
+    {
+      "ms": 10500,
+      "shot": "destination",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 270,
+          "y": 295
+        }
+      ]
+    },
+    {
+      "ms": 12500,
+      "shot": "setup-options",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 225,
+          "y": 372
+        }
+      ]
+    },
+    {
+      "ms": 14500,
+      "shot": "program-group",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 227,
+          "y": 294
+        }
+      ]
+    },
+    {
+      "ms": 16500,
+      "shot": "owner",
+      "input": [
+        {
+          "type": "type",
+          "text": "Player"
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 270,
+          "y": 315
+        }
+      ]
+    },
+    {
+      "ms": 16900,
+      "shot": "initial-copy"
+    },
+    {
+      "shot": "copy-progress",
+      "ms": 19500
+    },
+    {
+      "shot": "after-copy",
+      "ms": 22000
+    },
+    {
+      "shot": "setup-result",
+      "ms": 27000
+    },
+    {
+      "shot": "copy-40",
+      "ms": 40000
+    },
+    {
+      "ms": 50000,
+      "shot": "installed-note",
+      "input": [
+        {
+          "action": "click",
+          "x": 322,
+          "type": "mouse",
+          "y": 324
+        }
+      ]
+    },
+    {
+      "shot": "after-note",
+      "ms": 54000,
+      "input": [
+        {
+          "x": 319,
+          "type": "mouse",
+          "y": 275,
+          "action": "click"
+        }
+      ]
+    },
+    {
+      "ms": 58000,
+      "shot": "ready-to-launch",
+      "input": [
+        {
+          "text": "cd \\COMET\n",
+          "type": "type"
+        }
+      ]
+    },
+    {
+      "ms": 59000,
+      "shot": "installed-directory",
+      "input": [
+        {
+          "text": "COMET\n",
+          "type": "type"
+        }
+      ]
+    },
+    {
+      "shot": "installed-game",
+      "ms": 66000
+    },
+    {
+      "shot": "installed-game-late",
+      "ms": 72000
+    },
+    {
+      "shot": "ready-to-play",
+      "ms": 74000,
+      "input": [
+        {
+          "x": 165,
+          "y": 31,
+          "type": "mouse",
+          "action": "click"
+        }
+      ]
+    },
+    {
+      "ms": 76500,
+      "input": [
+        {
+          "hold_ms": 500,
+          "type": "key",
+          "key": "left"
+        },
+        {
+          "hold_ms": 500,
+          "type": "key",
+          "key": "space"
+        }
+      ],
+      "shot": "game-start"
+    },
+    {
+      "ms": 79200,
+      "input": [
+        {
+          "mods": [
+            "alt"
+          ],
+          "type": "key",
+          "key": "f4"
+        }
+      ],
+      "shot": "gameplay"
+    },
+    {
+      "ms": 81500,
+      "shot": "after-quit"
+    }
+  ]
+}

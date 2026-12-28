@@ -1,0 +1,70 @@
+{
+  "cycles": 80000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "copy"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "barbie": {
+      "window": "none",
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle",
+          "process_depth"
+        ]
+      },
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "audio_peak": true
+    }
+  },
+  "stops": [
+    {
+      "ms": 1000,
+      "shot": "prompt",
+      "input": [
+        {
+          "type": "type",
+          "text": "D:\n"
+        }
+      ]
+    },
+    {
+      "ms": 1700,
+      "shot": "before-start",
+      "input": [
+        {
+          "type": "type",
+          "text": "BARBIE\n"
+        }
+      ]
+    },
+    {
+      "ms": 6000,
+      "shot": "after-start"
+    },
+    {
+      "ms": 12000,
+      "shot": "first-screen"
+    },
+    {
+      "ms": 20000,
+      "shot": "intro"
+    },
+    {
+      "ms": 35000,
+      "shot": "late-intro"
+    }
+  ]
+}

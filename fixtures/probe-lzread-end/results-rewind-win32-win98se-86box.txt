@@ -1,0 +1,6 @@
+cross before zero-count rewind got=-3 pos=1 data=aZZZZZZZ
+last-error=48879
+zero count after rewind got=0 pos=0 data=ZZZZZZZZ
+last-error=48879
+cross after zero-count rewind got=-3 pos=1 data=aZZZZZZZ
+last-error=48879

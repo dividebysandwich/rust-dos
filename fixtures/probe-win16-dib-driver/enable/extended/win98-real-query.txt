@@ -1,0 +1,3 @@
+style=1 result=110 width=32 height=32 bits=8 planes=1
+style=32769 result=110 width=32 height=32 bits=8 planes=1
+done

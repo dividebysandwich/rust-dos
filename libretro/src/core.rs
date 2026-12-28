@@ -360,7 +360,14 @@ impl Core {
         cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
-            let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
+            let level = if line.contains("Warning") {
+                RETRO_LOG_WARN
+            } else if line.starts_with("[SPEED]") {
+                // What a report of a game that runs badly needs.
+                RETRO_LOG_INFO
+            } else {
+                RETRO_LOG_DEBUG
+            };
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);
@@ -711,7 +718,7 @@ impl Core {
         let now = Instant::now();
         let bus = &mut m.cpu.bus;
         let told = self.speed.frame(plays, &m.settings, &m.hardware, &mut m.pacer, bus, now);
-        m.notices.extend(told.map(|text| text.replace('\n', " ")));
+        m.notices.extend(told.map(|(title, text)| format!("{title}. {text}")));
         for notice in m.notices.drain(..) {
             cb.message(&notice);
         }

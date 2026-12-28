@@ -21,9 +21,9 @@ How fast the emulated processor runs, in instructions per millisecond.
   extender get no more than 200000, unless **CPU core** is **dynamic**:
   faster, some of them stop with "Runtime error 200". If **auto** was
   too slow for a game, a range is usually better: it starts at the lower
-  speed at once, and tells you if your computer can't hold that. With a
-  high second number, such as **auto 50000-1000000**, it works much like
-  **max** with a least speed.
+  speed at once, and warns you if the game runs badly on your computer.
+  With a high second number, such as **auto 50000-1000000**, it works much
+  like **max** with a least speed.
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 

@@ -2159,7 +2159,7 @@ order.
     usually better: with `auto 10000-60000` the game runs at 10000 or more
     at once, and at no more than 60000 but while it loads. A game with a
     profile starts the next time from the speed your computer held, and
-    Rust-DOS tells you if your computer is too slow for 10000. With a high
+    Rust-DOS warns you if the game runs badly on your computer. With a high
     second number, such as `auto 50000-1000000`, a range works much like
     `max` with a least speed. Real-mode programs get no more than 200000
     of it, or the first number if that is higher.
@@ -2258,8 +2258,22 @@ order.
   reading ends or its next picture comes.
 
   A host that can't hold the lower speed runs the game slower than real
-  time, as with `auto 10000`, and Rust-DOS says so once in each start of
-  the game.
+  time, as with `auto 10000`. If it stays more than a tenth behind there
+  over 10 seconds of play, Rust-DOS warns you, once in each start of the
+  game, or again after you change its speed or graphics settings. Loads and
+  films don't count, and nor does play in which the game keeps reading 32 KB
+  a second or more from its drives. The browser version doesn't warn you.
+
+  If you see that warning on a computer that runs other games of the same
+  age well, please [open an
+  issue](https://github.com/dividebysandwich/rust-dos/issues) with the line
+  of the [log file](REFERENCE.md#log-file) that starts with `[SPEED]` and
+  says "runs badly", and with your computer's processor and graphics card.
+  In RetroArch, the line is in its own log: turn on *Settings > Logging >
+  Logging Verbosity* and *Log to File*, and play until the warning comes
+  again. Rust-DOS sends nothing by itself. A copy with `version_check=never`
+  or `almanac_auto_lookup=never`, as games are sold with, doesn't ask for a
+  report.
 
   For a game with a profile, Rust-DOS remembers the speed that the heavier
   scenes ran at, and starts from it the next time. It is in the file
@@ -2281,7 +2295,7 @@ order.
   In a range, the core knows that it is late from the time between
   RetroArch's frames, while the sound is on. With the sound off, it goes by
   its estimate of the computer alone, as plain `auto` always does there, and
-  doesn't tell you if that is too slow for the range.
+  doesn't warn you if that is too slow for the range.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
@@ -2771,16 +2785,21 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   to the DC's palette on every call, and for KERNEL's resource functions,
   where it charges LoadResource some 7 ms on a 486 for reading a
   non-discardable resource of 8,100 bytes or more again, as the probe's loop
-  took. A 16-bit program that gets VMM from this setting alone starts
+  took. On a desktop of 256 colours, a palette that a 16-bit program
+  realizes in the background gets its colours once the program has destroyed
+  the window whose palette was in front, unless that was a popup with an
+  owner. A 16-bit program that gets VMM from this setting alone starts
   without it where it can't be given. `win32s` has those, Win32s's
   GlobalFlags, which leaves out the lock count, and Win32s's
   UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
   programs known to need them; the setting is for others. Each shim, by its
   name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`, `Win31Ticks`,
-  `Win31FileDialog`, `GlobalFlagsWithoutLockCount`, `UtRegionSelectors`), is
-  in [docs/compatibility-shims.md](docs/compatibility-shims.md). A change
-  takes effect for the next Win32 program that starts, and for 16-bit
-  programs, which share one process, once none of them runs.
+  `Win31FileDialog`, `Win31DibCosts`, `Win31ResourceCosts`,
+  `Win31PaletteAtDestroy`, `GlobalFlagsWithoutLockCount`,
+  `UtRegionSelectors`), is in
+  [docs/compatibility-shims.md](docs/compatibility-shims.md). A change takes
+  effect for the next Win32 program that starts, and for 16-bit programs,
+  which share one process, once none of them runs.
 * `window_timers` is when the timers that Windows programs set with
   SetTimer come. `fast` (the default) sends each one after the time the
   program asked for, up to 100 a second. `win98` sends them in steps of 55
@@ -5108,6 +5127,7 @@ don't change.
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
 | `lego-island-read-twice` | LEGO Island 1.0 (the English CD with files of 8 August 1997, on the built-in Windows) | Clicking a saved player's name in the registration book as soon as it has opened, about 5 seconds after the click on the book, can stop the game with a page fault | Patches LEGO1.DLL as it loads so that the thread that reads the films from the CD no longer deletes a read that the rest of the game has already taken from it to delete |
 | `hugo-stream-loop` | Hugo: Wild River (the Finnish CD, Hugo Classic 4, on the built-in Windows) | The game stops with a page fault, often within two minutes of play: a short sound that follows a looping one, such as the cart's in the mine, is read as if it looped, past its end; Windows 98 SE does the same | Patches SFX32DIRX.DLL as it loads so that a sound starts without the loop flag of the sound before it |
+| `quicktime-rpza-bars` | QuickTime 2.1.1 and 2.1.2 for Windows, 32-bit (Over the Reich's CD has 2.1.1, on the built-in Windows) | Films in Apple Video (`rpza`), such as Over the Reich's opening films at their full size, can have black bars 4 pixels high in 16-bit color, depending on where Windows puts the film's memory; Windows 98 SE does the same when QuickTime draws through GDI | Patches RPZA32.QTC as it loads so that a row of the picture that crosses a multiple of 64 KB is drawn whole |
 | `mia-skipped-film` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIAREL.EXE | Mission Briefing plays the campaign's film from inside the menu's walk through the mouse events. Esc pressed as the film opens, and again to skip it, frees those events, and the walk goes on with one of them, which can stop the game with a page fault. Windows 98 SE does the same | Patches the program as it loads so that the walk ends when the event it is at has been freed; mouse events from after that wait for the menu's next frame |
 | `mia-skipped-film-sa` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIARELSA.EXE | As `mia-skipped-film` | As `mia-skipped-film` |
 | `mia-skipped-film-sw` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIARELSW.EXE, the software renderer | As `mia-skipped-film` | As `mia-skipped-film` |
@@ -5121,6 +5141,7 @@ don't change.
 | `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `windows_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
 | `bad-mojo-win31-ticks` | Bad Mojo (the 1996 CD, on the built-in Windows) | In most runs the screen stays black, or one colour, after the first films, and the menu never comes. A film ends only when QuickTime's work, which a multimedia timer starts every 35 ms, finds a message of the game's own timer waiting, and that timer of 50 ms can miss the other for ever, with Windows 98's ticks too. On Windows 3.1 it comes at ticks of 54.925 ms, which soon meet it | Gives BADMOJO.EXE's task Windows 3.1's timers, with GetTickCount, GetCurrentTime and GetSystemMSecCount and its messages' times at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
+| `hell-cab-win31-palette` | Hell Cab (the 1993 CD, on the built-in Windows with a desktop of 256 colours) | The airport hall after the intro is black and white, on Windows 98 too: the film player closes a window whose palette holds 254 of the 256 colours, and Windows 98 leaves them on the screen, since the game's own window has a palette, where Windows 3.1 lets the game's palette have them | Gives HELLCAB.EXE's task Windows 3.1's behaviour when a window with a palette is destroyed |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 
 The two Titus games share a sound engine that turns each signed sample
