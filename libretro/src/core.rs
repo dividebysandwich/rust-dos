@@ -5,7 +5,7 @@
 use std::collections::{HashMap, VecDeque};
 use rust_dos::hostfs as fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rust_dos::audio;
 use rust_dos::auto_pad::AutoPad;
@@ -27,7 +27,7 @@ use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::speedrange::{Front, GameSpeed};
 use rust_dos::stats::{FrameTimes, Stats};
-use rust_dos::timer::{PIT_HZ, Pacer};
+use rust_dos::timer::{CpuSpeed, PIT_HZ, Pacer};
 use rust_dos::touch::{Direct, Hold};
 use rust_dos::video::compose::Composition;
 use rust_dos::video::{self, Frame};
@@ -196,7 +196,7 @@ pub struct Core {
     raced: bool,
     /// The time the frame spent in the frontend, handing over its sound
     /// and picture: with audio sync or vsync, it waits there.
-    frontend: std::time::Duration,
+    frontend: Duration,
     /// The video card's picture, rendered where it changed, and with the
     /// cursors and the settings window on top, as handed over.
     picture: Frame,
@@ -421,7 +421,6 @@ impl Core {
         let saved_drives = host::mounted_drives(&cpu);
         options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
-        crate::watch_sound_buffer(cb);
         let speed = GameSpeed::new(Front::Libretro, Some(&dirs.data));
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
@@ -464,7 +463,7 @@ impl Core {
             speed,
             jumped: false,
             raced: false,
-            frontend: std::time::Duration::ZERO,
+            frontend: Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
             composition: Composition::default(),
@@ -591,29 +590,15 @@ impl Core {
     /// its game just got.
     pub fn run_frame(&mut self, cb: &Callbacks) -> bool {
         let frame_start = Instant::now();
-        // A machine that waits, or runs through a game's own keys, isn't
-        // late, whatever the buffer says. Nor is one that a state was
-        // loaded into: with run-ahead, that is before each frame, and only
-        // the estimate holds the speed.
-        let jumped = std::mem::take(&mut self.jumped);
-        let waits = self.ui.pauses_machine() || self.autoinput.is_some();
-        let pace = crate::pace(cb);
-        let runs = !jumped && !waits && !pace.holds;
-        // The display is the same after a fast forward or slow motion.
-        if !pace.holds && !pace.races {
-            self.lag.shown_at(pace.display);
+        // Only a range goes by how late the machine is (`set_frontend_lag`).
+        // Working that out costs a slow device time in each frame.
+        if matches!(self.m.settings.cycles, CpuSpeed::Range(_)) {
+            self.tell_lateness(cb, frame_start);
+        } else if crate::watches_sound_buffer() {
+            crate::watch_sound_buffer(cb, false);
+            self.lag = FrontendLag::default();
+            self.m.pacer.set_frontend_lag(None, Duration::ZERO, Duration::ZERO);
         }
-        let fill = crate::sound_fill().filter(|_| runs);
-        // Nor does it run any slower while it waits for the host's disk.
-        let blocked = self.m.pacer.take_blocked();
-        let late = self.last_frame.and_then(|(start, times)| {
-            let since = (frame_start - start).saturating_sub(blocked);
-            self.lag.frame(since, times.wall.saturating_sub(blocked), fill)
-        });
-        if std::mem::replace(&mut self.raced, pace.races) {
-            self.lag.raced();
-        }
-        self.m.pacer.set_frontend_lag(late, self.lag.owes(), self.lag.lost());
         if let Some((start, times)) = self.last_frame {
             self.stats.record(&self.m.cpu.bus, FrameTimes { wall: frame_start - start, ..times });
         }
@@ -758,6 +743,37 @@ impl Core {
         };
         self.last_frame = Some((frame_start, times));
         false
+    }
+
+    /// Before a frame that starts at `frame_start`: how late the frames
+    /// before it left the machine.
+    fn tell_lateness(&mut self, cb: &Callbacks, frame_start: Instant) {
+        if !crate::watches_sound_buffer() {
+            crate::watch_sound_buffer(cb, true);
+        }
+        // A machine that waits, or runs through a game's own keys, isn't
+        // late, whatever the buffer says. Nor is one that a state was
+        // loaded into: with run-ahead, that is before each frame, and only
+        // the estimate holds the speed.
+        let jumped = std::mem::take(&mut self.jumped);
+        let waits = self.ui.pauses_machine() || self.autoinput.is_some();
+        let pace = crate::pace(cb);
+        let runs = !jumped && !waits && !pace.holds;
+        // The display is the same after a fast forward or slow motion.
+        if !pace.holds && !pace.races {
+            self.lag.shown_at(pace.display);
+        }
+        let fill = crate::sound_fill().filter(|_| runs);
+        // Nor does it run any slower while it waits for the host's disk.
+        let blocked = self.m.pacer.take_blocked();
+        let late = self.last_frame.and_then(|(start, times)| {
+            let since = (frame_start - start).saturating_sub(blocked);
+            self.lag.frame(since, times.wall.saturating_sub(blocked), fill)
+        });
+        if std::mem::replace(&mut self.raced, pace.races) {
+            self.lag.raced();
+        }
+        self.m.pacer.set_frontend_lag(late, self.lag.owes(), self.lag.lost());
     }
 
     /// The content is closed or starts again: keep the speed held in its

@@ -310,6 +310,9 @@ impl GameSpeed {
         bus: &mut Bus,
         now: Instant,
     ) -> Option<String> {
+        if self.playing.is_none() && !matches!(settings.cycles, CpuSpeed::Range(_)) {
+            return None;
+        }
         let told = pacer.take_too_slow().map(|(held, minimum)| {
             let text = too_slow(held, minimum);
             bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));

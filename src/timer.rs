@@ -1536,7 +1536,9 @@ impl Pacer {
             return exec;
         }
         let kept = blocked.min(exec);
-        self.blocked += kept;
+        if self.wall_paced || self.ranged() {
+            self.blocked += kept;
+        }
         cpu.bus.host_blocked.frames += 1;
         cpu.bus.host_blocked.time += kept;
         exec - kept
@@ -1875,7 +1877,7 @@ impl Pacer {
     /// the pictures it brings, and without the estimate after each frame, it
     /// kept fewer of them in Doom and Realms of Chaos on an RG35XX Pro.
     pub fn set_frontend_lag(&mut self, late: Option<Duration>, owes: Duration, lost: Duration) {
-        let ranged = matches!(self.speed, CpuSpeed::Range(_));
+        let ranged = self.ranged();
         let more = lost.saturating_sub(std::mem::replace(&mut self.told_lost, lost));
         self.told = late.filter(|_| ranged);
         if ranged {
@@ -1893,7 +1895,11 @@ impl Pacer {
 
     /// Whether `behind` says how far behind the machine is.
     fn knows_lag(&self) -> bool {
-        self.wall_paced || self.told.is_some()
+        self.wall_paced || (self.told.is_some() && self.ranged())
+    }
+
+    fn ranged(&self) -> bool {
+        matches!(self.speed, CpuSpeed::Range(_))
     }
 
     /// How far the emulated time is behind the wall clock now: what the
