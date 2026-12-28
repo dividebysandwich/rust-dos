@@ -75,3 +75,26 @@ passes included. "Main ran" and "Branch ran" are `instructions` from
   asks `GetExitCodeThread` and `PeekMessageA` in turn while the player
   thinks. The named answers are the intro's.
 - **Limits:** as for the intro.
+
+### Results
+
+Builds: main at b38f7938d, and the branch of pull request #5609 at
+7886cceac. `compare.py` finds the machine's results the same at all 8
+stops: emulated times, instruction counts, pictures and audio peaks.
+The named answers differ from 104 s on: main runs every pass of the wait
+for the player, and the branch skips them.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Main ran | Branch ran |
+|---|---|---|---|---|---|
+| 40000 | 40000000003 | 5663242237 | `b443b3a6697eed0c530fa718173ff9f4` | 3411776615 | 3411776615 |
+| 50000 | 50000000010 | 5930750484 | `70e4569a0cd38f8a1b9abaf82706427a` | 3673987365 | 3673987365 |
+| 80000 | 80000000010 | 5958766522 | `55447b1c5f7e1d939d8786822abe230d` | 3702086215 | 3702086215 |
+| 95000 | 95000000010 | 6067854557 | `7885a2bfcc1f73ebbb2f260575e856d8` | 3811402550 | 3811402550 |
+| 104000 | 104000000003 | 7404369152 | `c79df11081b86917aca0893ac477eb74` | 5148003411 | 3830589157 |
+| 107000 | 107000000003 | 7854362992 | `c79df11081b86917aca0893ac477eb74` | 5597997251 | 3830836817 |
+| 109000 | 109000000003 | 8153924572 | `c0b82f9d9ab5f3c5b6a8daafe8a535b0` | 5897586727 | 3831392649 |
+| 112000 | 112000000003 | 8603918412 | `c0b82f9d9ab5f3c5b6a8daafe8a535b0` | 6347580567 | 3831643429 |
+
+"Instructions" is the guest's instruction count at the stop, skipped
+passes included. "Main ran" and "Branch ran" are `instructions` from
+`/api/stats`. The pictures' hashes are the XXH3-128 of the saved PNGs.

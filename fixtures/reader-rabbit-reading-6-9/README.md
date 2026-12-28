@@ -32,3 +32,26 @@ arguments:
   `shell_idle`.
 - **Limits:** audio goes to the null output, so only the audio peak at
   each stop is compared.
+
+### Results
+
+Builds: main at b38f7938d, and the branch of pull request #5609 at
+7886cceac. `compare.py` finds the machine's results the same at all 8
+stops: emulated times, instruction counts, pictures and audio peaks.
+The named answers differ from the first stop on: main runs every pass of
+the setup's wait, and the branch skips them.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Main ran | Branch ran |
+|---|---|---|---|---|---|
+| 15000 | 15000000003 | 2217933292 | `430146bf5491a084d1cfe129485a9194` | 2218012350 | 3637528 |
+| 20000 | 20000000003 | 2967923100 | `430146bf5491a084d1cfe129485a9194` | 2968002158 | 3998742 |
+| 20300 | 20300000010 | 2984858339 | `fbd4f27afd19c93a4bf9c7da462c5ada` | 2984950911 | 4458847 |
+| 20600 | 20600000010 | 2984859041 | `fbd4f27afd19c93a4bf9c7da462c5ada` | 2984951613 | 4459549 |
+| 21000 | 21000000010 | 2984859960 | `fbd4f27afd19c93a4bf9c7da462c5ada` | 2984952532 | 4460468 |
+| 22000 | 22000000010 | 2984862266 | `fbd4f27afd19c93a4bf9c7da462c5ada` | 2984954838 | 4462774 |
+| 25000 | 25000000010 | 2984869201 | `fbd4f27afd19c93a4bf9c7da462c5ada` | 2984961773 | 4469709 |
+| 35000 | 35000000010 | 2984892293 | `fbd4f27afd19c93a4bf9c7da462c5ada` | 2984984865 | 4492801 |
+
+"Instructions" is the guest's instruction count at the stop, skipped
+passes included. "Main ran" and "Branch ran" are `instructions` from
+`/api/stats`. The pictures' hashes are the XXH3-128 of the saved PNGs.
