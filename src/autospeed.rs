@@ -413,10 +413,11 @@ const HEAVIER: f64 = 2.0;
 /// second or two in all of them. Chosen: one backlog dropped (`MAX_LAG`) in
 /// a measurement of 2 s reads 0.98, and it takes three of those in a row.
 const ON_TIME: f64 = 0.99;
-/// Under that least speed, the emulated time that a run of dropped backlogs
-/// may lose in a measurement before the speed goes down at once, to what
-/// the host ran (`AutoSpeed::losing`). In a run, each comes within
-/// `WINDOW_NS` of the one before.
+/// Under that least speed, while the host's estimate is under it too, the
+/// emulated time that a run of dropped backlogs may lose in a measurement
+/// before the speed goes down at once, to what the host ran
+/// (`AutoSpeed::losing`). In a run, each comes within `WINDOW_NS` of the
+/// one before.
 /// A program that draws under `ENOUGH_FRAMES` in a window is measured for up
 /// to `LONG_WINDOW_NS`: Test Drive 4's race on an RG Vita Pro stayed at
 /// 44,753 for 2.5 s, at 0.78 of real time, and the sound broke up 7 times.
@@ -3872,19 +3873,22 @@ impl AutoSpeed {
         (next != current).then_some(next)
     }
 
-    /// The measurement from `mark` has lost `lost_ns` by `now`: the
-    /// speed to go down to, if the host doesn't run `current` (`LOST_NS`).
-    /// Only for a protected-mode program under the least speed for its CPU,
-    /// at a speed the search found. A step up being watched ends by its
-    /// frames (`falling_behind`), and what a start loses sets no limit
-    /// (`FRESH`). A speed well under what the host has (`STALLED`), as under
-    /// a limit that a stall set, is left to the measurement's end: late
-    /// frames may be another stall there, which only a whole measurement
-    /// tells from lag, by how many of its frames were on time
-    /// (`Frames::stall_ns`). So is a load, which a measurement has to find
-    /// before it gets all the host has: reads, and no picture since the
-    /// run of backlogs began. The host is slow at a load's own code (Grom's,
-    /// `soundguard`), and the play after it would start at that speed.
+    /// The measurement from `mark` has lost `lost_ns` by `now`: the speed
+    /// to go down to, if the host doesn't run `current` (`LOST_NS`). Only
+    /// for a protected-mode program under the least speed for its CPU while
+    /// the host's estimate is under that too, at a speed the search found.
+    /// A limit can be under the least on a faster host as well, whose loss
+    /// the measurement's end judges as long as its estimate stays up. A
+    /// step up being watched ends by its frames (`falling_behind`), and
+    /// what a start loses sets no limit (`FRESH`). A speed well under what
+    /// the host has (`STALLED`), as under a limit that a stall set, is left
+    /// to the measurement's end: late frames may be another stall there,
+    /// which only a whole measurement tells from lag, by how many of its
+    /// frames were on time (`Frames::stall_ns`). So is a load, which a
+    /// measurement has to find before it gets all the host has: reads, and
+    /// no picture since the run of backlogs began. The host is slow at a
+    /// load's own code (Grom's, `soundguard`), and the play after it would
+    /// start at that speed.
     fn losing(
         &mut self,
         current: u32,
@@ -3906,6 +3910,7 @@ impl AutoSpeed {
         let far_under = current as f64 * STALLED < host_max as f64;
         if far_under
             || current >= self.protected_least
+            || host_max >= self.protected_least
             || self.range.is_some()
             || self.trying.is_some()
             || self.flat_out
@@ -9432,9 +9437,19 @@ mod tests {
     /// From there, a scene of which the host runs 31,200: the speed that
     /// follows, and the ms lost until then.
     fn heavier_scene(auto: &mut AutoSpeed, bus: &mut Bus, paced: &mut Paced) -> (u32, f64) {
+        heavier_scene_read_as(26_000, auto, bus, paced)
+    }
+
+    /// The same with an estimate of `host_max`.
+    fn heavier_scene_read_as(
+        host_max: u32,
+        auto: &mut AutoSpeed,
+        bus: &mut Bus,
+        paced: &mut Paced,
+    ) -> (u32, f64) {
         let lost = paced.lost;
         for _ in 0..600 {
-            paced.frame(auto, bus, 31_200.0, 0.0, 26_000);
+            paced.frame(auto, bus, 31_200.0, 0.0, host_max);
             let speed = bus.clock.cycles_per_ms();
             if speed != 40_000 {
                 return (speed, (paced.lost - lost) * 1e3);
@@ -9823,25 +9838,30 @@ mod tests {
     }
 
     /// Only a speed under the CPU model's least goes down before the
-    /// measurement ends: one at it or over it, and one in a range, lose more
+    /// measurement ends, on a host that has less: one at it or over it, one
+    /// in a range, and one under it whose host reads as much, lose more
     /// first.
     #[test]
     fn only_a_speed_under_the_least_goes_down_before_the_measurement_ends() {
-        let lost = |mut auto: AutoSpeed, least: u32| {
+        let lost_at = |mut auto: AutoSpeed, least: u32, host_max: u32| {
             let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
             let bus = &mut cpu.bus;
             auto.set_protected_least(least);
             let mut paced = Paced::default();
             light_scene(&mut auto, bus, &mut paced);
-            heavier_scene(&mut auto, bus, &mut paced).1
+            heavier_scene_read_as(host_max, &mut auto, bus, &mut paced).1
         };
+        let lost = |auto, least| lost_at(auto, least, 26_000);
         let auto = || past_start(AutoSpeed::new(3000, None));
-        let under = lost(auto(), 40_001);
+        let under = lost(auto(), 40_500);
+        assert!(under < 150.0, "{under} ms");
+        let under = lost_at(auto(), 40_500, 40_499);
         assert!(under < 150.0, "{under} ms");
         let others = [
             lost(auto(), 40_000),
             lost(auto(), 30_000),
             lost(past_start(ranged(20_000, 40_000)), 112_500),
+            lost_at(auto(), 40_500, 40_500),
         ];
         assert!(others.iter().all(|&ms| ms > 200.0), "{others:?} ms");
     }
