@@ -9076,11 +9076,11 @@ fn fpu_registers_known_as_doubles_are_forgotten_by_faults_tasks_and_entries() {
 #[test]
 fn fpu_code_runs_under_every_stack_top() {
     // A function of x87 code for each stack top, always called with that
-    // one: its translation for one top (ARM64) stays, and runs each way
-    // through it. Another is called with all of them in turn, so it has
-    // to leave its translation for the first. In each, two ways to one
-    // place leave different stack tops, and one way goes through handlers
-    // that move the top.
+    // one: its translation for one top stays, and runs each way through it.
+    // Another is called with all of them in turn, so it has to leave its
+    // translation for the first. In each, two ways to one place leave
+    // different stack tops, and one way goes through handlers that move the
+    // top.
     let (input, output) = (DATA, DATA + 0x1000);
     let (mut a, mut b) = twins(|rig| {
         for (i, v) in [1.5f64, -2.25, 1e10, 0.1].into_iter().enumerate() {
@@ -9170,7 +9170,7 @@ fn fpu_code_runs_under_every_stack_top() {
     let tops: Vec<u32> = (0..16).map(|i| b.read32(output + 64 * i + 8) >> 11 & 7).collect();
     let expected: Vec<u32> = (0..16).map(|i| (14 - i / 2) & 7).collect();
     assert_eq!(tops, expected);
-    if AVAILABLE && cfg!(target_arch = "aarch64") {
+    if AVAILABLE {
         // `EXIT_TOP`: the function called with all of them left the
         // translation for its first.
         assert!(stats.exits[16] > 0, "{:?}", stats);
@@ -11284,7 +11284,9 @@ fn memory_operands_take_little_host_code() {
     // inline where `Thunk::Dev` is the slow path (paging off, or the A20
     // gate closed): the handle of an operand at 1 MB or above that isn't
     // RAM, 36 bytes for a dword, which spares a software renderer's
-    // stores into the VESA frame buffer a call each.
+    // stores into the VESA frame buffer a call each. With paging on, an
+    // operand that shares another's page lookup has one of its own out of
+    // line too, for where the TLB may have lost the page.
     if !AVAILABLE || !cfg!(target_arch = "x86_64") {
         return;
     }
@@ -11348,6 +11350,250 @@ fn video_memory_is_written_and_read_from_ring_3_through_the_tlb() {
     assert!(b.cpu.bus.vga.vram_graphics.iter().any(|&p| p != 0));
     assert_eq!(a.cpu.bus.vga.vram_graphics, b.cpu.bus.vga.vram_graphics);
     assert_ne!(b.cpu.ebx(), 0);
+}
+
+/// Reads and writes of 1 to 8 bytes in RAM whose linear pages 300h to 303h
+/// are four pages elsewhere, no two of them neighbours, at ring 0 or 3:
+/// through a flat segment (DS) and one with a base (ES), within a page and
+/// across two.
+fn remapped_ram_program(ring3: bool) {
+    let (mut a, mut b) = twins(|rig| {
+        let (dir, table) = (0x80000u32, 0x81000u32);
+        rig.write32(dir, table | 7);
+        for i in 0..1024u32 {
+            let page = match i {
+                0x300 => 0x50,
+                0x301 => 0x58,
+                0x302 => 0x54,
+                0x303 => 0x5C,
+                _ => i,
+            };
+            rig.write32(table + 4 * i, (page << 12) | 7);
+        }
+        for i in 0..0x400u32 {
+            for page in [0x50000, 0x54000, 0x58000, 0x5C000] {
+                rig.write32(page + 4 * i, (page + i).wrapping_mul(0x9E37_79B1));
+            }
+        }
+        rig.set_gdt(FREE, seg_desc(0x1000, 0xFFFFF, DATA_R3, G32));
+        let body = |a: &mut CodeAssembler| {
+            a.mov(ax, (FREE | 3) as u32)?;
+            a.mov(es, ax)?;
+            a.xor(ebx, ebx)?;
+            a.mov(esi, 0x30_0000u32)?;
+            let mut top = a.create_label();
+            a.set_label(&mut top)?;
+            a.add(ebx, dword_ptr(esi))?;
+            a.mov(word_ptr(esi + 5), bx)?;
+            a.add(bl, byte_ptr(esi + 0x7FF))?;
+            a.add(dword_ptr(esi + 0x7FD), ebx)?;
+            a.xor(byte_ptr(esi + 3), bl)?;
+            a.fild(qword_ptr(esi + 0x10))?;
+            a.fistp(qword_ptr(esi + 0x803))?;
+            // (ES starts at 1000h.)
+            a.add(ebx, dword_ptr(esi - 0x1000 + 9).es())?;
+            a.mov(dword_ptr(esi - 0x1000 + 0x401).es(), ebx)?;
+            a.add(esi, 7)?;
+            a.cmp(esi, 0x30_3000u32)?;
+            a.jb(top)?;
+            a.mov(dword_ptr(0x30_1010), 0x1234_5678u32)?;
+            a.hlt()
+        };
+        let enter = asm32(CODE, |a| {
+            a.mov(eax, dir)?;
+            a.mov(cr3, eax)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 0x8000_0000u32)?;
+            a.mov(cr0, eax)?;
+            if ring3 { to_ring3(a) } else { a.jmp(CODE as u64 + 0x100) }
+        });
+        rig.load(CODE, &enter);
+        if ring3 {
+            rig.ring3(|a| {
+                a.mov(ax, DATA32_R3 as u32)?;
+                a.mov(ds, ax)?;
+                body(a)
+            });
+        } else {
+            rig.load(CODE + 0x100, &asm32(CODE + 0x100, body));
+        }
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.esi(), 0x30_3004, "the loop ran to the end");
+    assert_eq!(b.cpu.bus.read_32(0x5_8010), 0x1234_5678, "linear 301010h is RAM at 58010h");
+}
+
+#[test]
+fn ram_whose_pages_are_elsewhere_is_read_and_written_through_the_tlb() {
+    remapped_ram_program(false);
+    remapped_ram_program(true);
+}
+
+/// Operands off one register share a page lookup in translated code: runs
+/// of them, in one page and across two, with what ends or changes a run
+/// among them, at ring 0 or 3.
+fn operands_off_one_register(ring3: bool) {
+    let (mut a, mut b) = twins(|rig| {
+        let (dir, table) = (0x80000u32, 0x81000u32);
+        rig.write32(dir, table | 7);
+        for i in 0..1024u32 {
+            // Linear 300000h is RAM at 50000h, its page 1 at 58000h.
+            let page = match i {
+                0x300 => 0x50,
+                0x301 => 0x58,
+                0x302 => 0x54,
+                _ => i,
+            };
+            rig.write32(table + 4 * i, (page << 12) | 7);
+        }
+        for i in 0..0x400u32 {
+            for page in [0x50000, 0x54000, 0x58000] {
+                rig.write32(page + 4 * i, (page + i).wrapping_mul(0x9E37_79B1));
+            }
+        }
+        rig.set_gdt(FREE, seg_desc(0x1000, 0xFFFFF, DATA_R3, G32));
+        rig.set_gdt(FREE + 8, seg_desc(0x800, 0xFFFFF, DATA_R3, G32));
+        let body = |a: &mut CodeAssembler| {
+            a.mov(ax, (FREE | 3) as u32)?;
+            a.mov(es, ax)?;
+            a.xor(ebx, ebx)?;
+            a.mov(esi, 0x30_0040u32)?;
+            let (mut top, mut inside) = (a.create_label(), a.create_label());
+            a.set_label(&mut top)?;
+            // A read first, then writes (a group of their own) and reads.
+            a.add(ebx, dword_ptr(esi + 8))?;
+            a.mov(dword_ptr(esi - 0x40), ebx)?;
+            a.add(dword_ptr(esi + 0x24), ebx)?;
+            a.xor(ebx, dword_ptr(esi - 4))?;
+            a.mov(byte_ptr(esi + 1), bl)?;
+            a.add(bx, word_ptr(esi + 0x7F))?;
+            // The register changes: by an instruction, and by a handler.
+            a.mov(edi, esi)?;
+            a.mov(edi, dword_ptr(edi + 4))?;
+            a.and(edi, 0x1FFC)?;
+            a.add(ebx, dword_ptr(edi + 0x30_0000))?;
+            a.add(ebx, dword_ptr(edi + 0x30_0004))?;
+            a.push(esi)?;
+            a.add(ebx, dword_ptr(esi + 0x10))?;
+            a.lodsd()?;
+            a.add(ebx, dword_ptr(esi + 0x10))?;
+            a.add(esi, 0x600)?;
+            a.add(ebx, dword_ptr(esi + 0x14))?;
+            a.pop(esi)?;
+            // A jump passes the first operand of a run by.
+            a.mov(ecx, esi)?;
+            a.test(ebx, 4)?;
+            a.jz(inside)?;
+            a.add(ebx, dword_ptr(ecx + 0x20))?;
+            a.set_label(&mut inside)?;
+            a.add(ebx, dword_ptr(ecx + 0x24))?;
+            a.add(dword_ptr(ecx + 0x28), ebx)?;
+            // Bits by a register, some in the next page.
+            a.mov(edx, ebx)?;
+            a.and(edx, 0x7FFF)?;
+            a.bts(dword_ptr(esi + 0x30), edx)?;
+            a.fld(qword_ptr(esi + 0x38))?;
+            a.fstp(qword_ptr(esi + 0x48))?;
+            // A segment with a base, and another one.
+            a.add(ebx, dword_ptr(esi - 0x1000 + 9).es())?;
+            a.mov(dword_ptr(esi - 0x1000 + 0x31).es(), ebx)?;
+            a.mov(ax, ((FREE + 8) | 3) as u32)?;
+            a.mov(es, ax)?;
+            a.add(ebx, dword_ptr(esi - 0x1000 + 0x11).es())?;
+            a.mov(dword_ptr(esi - 0x1000 + 0x35).es(), ebx)?;
+            a.mov(ax, (FREE | 3) as u32)?;
+            a.mov(es, ax)?;
+            a.add(esi, 0x1D)?;
+            a.cmp(esi, 0x30_1F00u32)?;
+            a.jb(top)?;
+            a.hlt()
+        };
+        let enter = asm32(CODE, |a| {
+            a.mov(eax, dir)?;
+            a.mov(cr3, eax)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 0x8000_0000u32)?;
+            a.mov(cr0, eax)?;
+            if ring3 { to_ring3(a) } else { a.jmp(CODE as u64 + 0x100) }
+        });
+        rig.load(CODE, &enter);
+        if ring3 {
+            rig.ring3(|a| {
+                a.mov(ax, DATA32_R3 as u32)?;
+                a.mov(ds, ax)?;
+                body(a)
+            });
+        } else {
+            rig.load(CODE + 0x100, &asm32(CODE + 0x100, body));
+        }
+    });
+    run_both(&mut a, &mut b);
+    assert!(b.cpu.esi() >= 0x30_1F00, "the loop ran to the end");
+}
+
+#[test]
+fn operands_off_one_register_are_each_their_own() {
+    operands_off_one_register(false);
+    operands_off_one_register(true);
+}
+
+#[test]
+fn a_shared_page_lookup_ends_where_a_walk_pushes_the_page_out() {
+    // Two reads off one register, and between them its page's entry in the
+    // table changes without a flush. The second read is the old page's as
+    // long as the TLB holds that, and the new one's where an operand in a
+    // page with the same place in the TLB came before it: a 386's TLB may
+    // do either, and both cores have to do the same.
+    // (The TLB's 1024 entries go by the page's number, and the second 4 MB
+    // have the first's page table.)
+    let (mut a, mut b) = twins(|rig| {
+        let (dir, table) = (0x80000u32, 0x81000u32);
+        rig.write32(dir, table | 7);
+        rig.write32(dir + 4, table | 7);
+        for i in 0..1024u32 {
+            rig.write32(table + 4 * i, (i << 12) | 7);
+        }
+        for (page, v) in [(0x50000, 0x5050_5050), (0x58000, 0x5858_5858)] {
+            rig.write32(page + 0x10, v);
+            rig.write32(page + 0x20, v);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(eax, dir)?;
+            a.mov(cr3, eax)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 0x8000_0000u32)?;
+            a.mov(cr0, eax)?;
+            a.mov(edi, DATA)?;
+            a.mov(ecx, 16u32)?;
+            a.mov(ebp, 0x70_0000u32)?;
+            a.mov(esi, 0x30_0000u32)?;
+            let mut top = a.create_label();
+            a.set_label(&mut top)?;
+            // The page as it was, fresh in the TLB.
+            a.mov(dword_ptr(table + 4 * 0x300), 0x50007u32)?;
+            a.mov(eax, cr3)?;
+            a.mov(cr3, eax)?;
+            // (By its address, so that the TLB holds the page for the
+            // first read off ESI, whose lookup the others share.)
+            a.mov(eax, dword_ptr(0x30_0010))?;
+            a.mov(eax, dword_ptr(esi + 0x10))?;
+            a.mov(dword_ptr(table + 4 * 0x300), 0x58007u32)?;
+            a.mov(ebx, dword_ptr(esi + 0x20))?;
+            a.add(eax, dword_ptr(ebp))?;
+            a.mov(edx, dword_ptr(esi + 0x20))?;
+            a.mov(dword_ptr(edi), ebx)?;
+            a.mov(dword_ptr(edi + 4), edx)?;
+            a.add(edi, 8)?;
+            a.dec(ecx)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    for i in 0..16 {
+        let at = DATA + 8 * i;
+        assert_eq!((b.read32(at), b.read32(at + 4)), (0x5050_5050, 0x5858_5858), "round {i}");
+    }
 }
 
 /// A loop storing to DATA's block 100 times: the run on each of `a` and
