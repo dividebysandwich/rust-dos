@@ -1244,7 +1244,7 @@ pub mod encode {
     }
 
     /// 16-bit indices, two to a word.
-    fn indices(out: &mut Vec<u32>, indices: &[u16]) {
+    pub fn indices(out: &mut Vec<u32>, indices: &[u16]) {
         out.extend(
             indices
                 .chunks(2)

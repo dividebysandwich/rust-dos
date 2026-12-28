@@ -1425,6 +1425,9 @@ enum Step {
     /// transformed, laid out as the FVF: the words of all of them, and
     /// how many they are.
     World(u32, Vec<u32>, u32),
+    /// DrawIndexedPrimitive of such a triangle list (Direct3D 7), with
+    /// its indices.
+    IndexedWorld(u32, Vec<u32>, u32, Vec<u16>),
     /// 256x256 textures made in video memory until there is no more
     /// room (Direct3D 7), as Unreal does.
     Fill,
@@ -1717,6 +1720,18 @@ fn scene_program_with(
                 put32(&mut d, at, *word);
                 at += 4;
             }
+        }
+        if let Step::IndexedWorld(_, words, _, indices) = step {
+            draws.push(at);
+            for word in words {
+                put32(&mut d, at, *word);
+                at += 4;
+            }
+            for index in indices {
+                put(&mut d, at, &index.to_le_bytes());
+                at += 2;
+            }
+            at = at.next_multiple_of(4);
         }
         if let Step::Draw(verts) | Step::Prims(_, verts) | Step::Indexed(verts, _) = step {
             draws.push(at);
@@ -2035,6 +2050,19 @@ fn scene_program_with(
                     ];
                     c.com(a, l, DEVICE, draw, &args)?;
                 }
+                Step::IndexedWorld(fvf, words, count, indices) => {
+                    let at = *draws.next().unwrap();
+                    let args = [
+                        Arg::I(D3DPT_TRIANGLELIST),
+                        Arg::I(*fvf),
+                        Arg::At(at),
+                        Arg::I(*count),
+                        Arg::At(at + 4 * words.len() as u32),
+                        Arg::I(indices.len() as u32),
+                        Arg::I(0),
+                    ];
+                    c.com(a, l, DEVICE, DEV7_DRAW_INDEXED_PRIMITIVE, &args)?;
+                }
                 Step::Indexed(verts, indices) => {
                     let at = *draws.next().unwrap();
                     let count = verts.len() as u32;
@@ -2166,14 +2194,21 @@ fn drew_on_the_card(cpu: &Cpu, scene: &Scene) {
         .filter(|step| {
             matches!(
                 step,
-                Step::Draw(_) | Step::Prims(..) | Step::World(..) | Step::Indexed(..)
+                Step::Draw(_)
+                    | Step::Prims(..)
+                    | Step::World(..)
+                    | Step::Indexed(..)
+                    | Step::IndexedWorld(..)
             )
         })
         .count() as u64;
     let transformed = scene
         .steps
         .iter()
-        .filter(|step| matches!(step, Step::World(fvf, ..) if fvf & 0xE != D3DFVF_XYZRHW))
+        .filter(|step| match step {
+            Step::World(fvf, ..) | Step::IndexedWorld(fvf, ..) => fvf & 0xE != D3DFVF_XYZRHW,
+            _ => false,
+        })
         .count() as u64;
     // The card transforms the vertices that aren't transformed.
     assert_eq!(counts.transformed, transformed, "{counts:?}");
@@ -5731,6 +5766,40 @@ fn four_texture_scene(transformed: bool, sets: [[f32; 2]; 4]) -> Scene {
     Scene {
         texture: Some(texels),
         ..scene
+    }
+}
+
+/// Two indexed draws of vertices the device transforms: the window's
+/// quarters at the left in red, from eight vertices, and then the one at
+/// the top right in green, from four, which have the memory of the first
+/// draw's. Each has a vertex in the middle that no index names. The card
+/// that transforms them draws what the pipeline does for a Voodoo3.
+#[test]
+fn an_indexed_draw_of_vertices_to_transform_draws_its_own_triangles() {
+    let quarter = |[x, y]: [f32; 2], color: u32| -> Vec<u32> {
+        [[x, y], [x + 1.0, y], [x, y - 1.0], [x + 1.0, y - 1.0]]
+            .iter()
+            .flat_map(|&[x, y]| [&bits(&[x, y, 0.5])[..], &[color]].concat())
+            .collect()
+    };
+    let fvf = D3DFVF_XYZ | D3DFVF_DIFFUSE;
+    let unused = [&bits(&[0.0, 0.0, 0.5])[..], &[BLUE]].concat();
+    let left = [quarter([-1.0, 1.0], RED), unused.clone(), quarter([-1.0, 0.0], RED)].concat();
+    let right = [unused, quarter([0.0, 1.0], GREEN)].concat();
+    let scene = toadforce_scene(vec![
+        Step::State(RS_LIGHTING, 0),
+        Step::State(RS_CULLMODE, 1),
+        Step::IndexedWorld(fvf, left, 9, vec![0, 1, 2, 1, 3, 2, 5, 6, 7, 6, 8, 7]),
+        Step::IndexedWorld(fvf, right, 5, vec![1, 2, 3, 2, 4, 3]),
+    ]);
+    for p in [
+        draw_scene_toadforce("toadforce_indexed", &scene),
+        draw_scene("voodoo3_indexed", &scene),
+    ] {
+        assert_rgb(&p, 16, 16, [255, 0, 0], 8);
+        assert_rgb(&p, 16, 48, [255, 0, 0], 8);
+        assert_rgb(&p, 48, 16, [0, 255, 0], 8);
+        assert_rgb(&p, 48, 48, [0, 0, 0], 0);
     }
 }
 
