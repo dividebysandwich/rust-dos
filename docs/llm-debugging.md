@@ -2538,6 +2538,12 @@ lost. `/api/stats` → `host_blocked` counts such frames since start
 (`frames`) and the time left out (`ms`). A program whose count stays at 0
 never met it.
 
+At `max`, `/api/stats` → `max_speed` counts since start how often the
+speed went straight down to what the host just managed (`falls`), at the
+second measurement in a row more than 30% below it, and how many
+measurements left it where it was, as the program seemed to measure the
+processor (`held`).
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which

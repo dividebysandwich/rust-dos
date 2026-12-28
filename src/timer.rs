@@ -1031,6 +1031,8 @@ pub struct Pacer {
     measuring: Measuring,
     /// Takes the speed at `max` to what the host's measurements say.
     follow: Follow,
+    /// What `max` did with them since start (`Bus::max_counts`).
+    max_counts: MaxCounts,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -1167,6 +1169,7 @@ impl Pacer {
             max_most: MAX_CYCLES,
             measuring: Measuring::default(),
             follow: Follow::default(),
+            max_counts: MaxCounts::default(),
         }
     }
 
@@ -1586,6 +1589,7 @@ impl Pacer {
             _ => (exec, overhead),
         };
         let next = self.end_frame(&cpu.bus, cpu.pm_latched, executed, exec, overhead);
+        cpu.bus.max_counts = self.max_counts;
         self.hint_real_most(cpu, next);
         cpu.os_idles = self.auto.idles();
         // What a device may go back to in the middle of the next frame
@@ -1842,7 +1846,11 @@ impl Pacer {
                     Some(ideal) => {
                         let ideal = ideal.max(self.least_timed() as f64);
                         let ideal = self.measuring.steady(ideal, current as f64, ns);
-                        self.follow.next(ideal, current as f64, alone)
+                        self.max_counts.held += u64::from(self.measuring.samples > 0);
+                        let fell = self.follow.fell;
+                        let next = self.follow.next(ideal, current as f64, alone);
+                        self.max_counts.falls += u64::from(self.follow.fell && !fell);
+                        next
                     }
                     // A frame that ran something (not one paused in the
                     // settings window), too little for a measurement to
@@ -2161,6 +2169,17 @@ pub fn test_stall(now_ns: u64) -> Option<Duration> {
     }
     stalls.pop();
     Some(Duration::from_millis(length_ms))
+}
+
+/// What `max` did with the host's measurements since start, for the debug
+/// server.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MaxCounts {
+    /// The times the speed went straight down (`Follow`).
+    pub falls: u64,
+    /// The measurements that left the speed where it was, held for a
+    /// program that measures the processor (`Measuring`).
+    pub held: u64,
 }
 
 /// The emulated time in which a program that draws nothing shows whether
@@ -4795,8 +4814,13 @@ mod tests {
     /// The speeds `max` ran at in 10 s on a host whose measurements are up
     /// to 6% off, one frame after the other, with a program that waits
     /// `idle` of its counts and draws a picture a frame or none. `sort`
-    /// gets each frame's waited counts, to say what they were for.
-    fn speeds_while_waiting(idle: f64, draws: bool, sort: fn(&mut Clock, u64)) -> Vec<u32> {
+    /// gets each frame's waited counts, to say what they were for. And the
+    /// measurements the speed was held at.
+    fn speeds_while_waiting(
+        idle: f64,
+        draws: bool,
+        sort: fn(&mut Clock, u64),
+    ) -> (Vec<u32>, u64) {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
         let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
@@ -4817,7 +4841,7 @@ mod tests {
             }
             speeds.push(cpu.bus.clock.cycles_per_ms());
         }
-        speeds
+        (speeds, cpu.bus.max_counts.held)
     }
 
     /// Virtual Chess Platinum times a loop until two results are the same,
@@ -4825,7 +4849,8 @@ mod tests {
     #[test]
     fn max_holds_the_speed_for_a_program_that_measures_the_processor() {
         let changes = |speeds: &[u32]| speeds.windows(2).filter(|w| w[0] != w[1]).count();
-        let measuring = speeds_while_waiting(0.2, false, |_, _| ());
+        let (measuring, held) = speeds_while_waiting(0.2, false, |_, _| ());
+        assert!(held > 500, "{held}");
         // About one change a second once the first half second is over.
         assert!(changes(&measuring[60..]) <= 10, "{measuring:?}");
         // At the speed the host has: 85% of 941,000 a ms.
@@ -4835,7 +4860,8 @@ mod tests {
         // go on as the host's measurements say: one a frame, or where it
         // waits 95% of the time, one every 15 frames (`HOST_SAMPLE`).
         for (idle, draws, least) in [(0.2, true, 400), (0.0, false, 400), (0.95, false, 30)] {
-            let speeds = speeds_while_waiting(idle, draws, |_, _| ());
+            let (speeds, held) = speeds_while_waiting(idle, draws, |_, _| ());
+            assert_eq!(held, 0, "{idle} {draws}");
             assert!(changes(&speeds[60..]) > least, "{idle} {draws}: {speeds:?}");
         }
     }
@@ -4850,7 +4876,8 @@ mod tests {
             ("thread", |clock, waited| clock.handed_over += waited),
         ];
         for (name, sort) in sorts {
-            let speeds = speeds_while_waiting(0.2, false, sort);
+            let (speeds, held) = speeds_while_waiting(0.2, false, sort);
+            assert_eq!(held, 0, "{name}");
             let changes = speeds[60..].windows(2).filter(|w| w[0] != w[1]).count();
             assert!(changes > 400, "{name}: {speeds:?}");
         }
@@ -4872,18 +4899,19 @@ mod tests {
 
     /// The speeds after each frame at `max`, from 800,000, of a program
     /// that keeps the processor busy on a host that has room for `host(n)`
-    /// instructions a ms in frame n, and stalls for `stall(n)` in it.
+    /// instructions a ms in frame n, and stalls for `stall(n)` in it, and
+    /// how often the speed went straight down.
     fn speeds_at_max(
         frames: u32,
         host: impl Fn(u32) -> f64,
         stall: impl Fn(u32) -> Duration,
-    ) -> Vec<u32> {
+    ) -> (Vec<u32>, u64) {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
         let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
         cpu.bus.clock.set_cycles_per_ms(800_000);
         crate::hostio::take();
-        (0..frames)
+        let speeds = (0..frames)
             .map(|frame| {
                 let speed = cpu.bus.clock.cycles_per_ms();
                 let ran = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
@@ -4895,7 +4923,8 @@ mod tests {
                 }
                 cpu.bus.clock.cycles_per_ms()
             })
-            .collect()
+            .collect();
+        (speeds, cpu.bus.max_counts.falls)
     }
 
     /// Stalls of 100 ms for `speeds_at_max`, in the frames from 10 to 19.
@@ -4920,13 +4949,14 @@ mod tests {
                 800_000.0
             }
         };
-        let speeds = speeds_at_max(120, scene, |_| Duration::ZERO);
+        let (speeds, falls) = speeds_at_max(120, scene, |_| Duration::ZERO);
         assert!(near(speeds[9], 800_000.0), "{speeds:?}");
         assert!(near(speeds[11], 100_000.0), "{speeds:?}");
         assert!(near(speeds[99], 100_000.0), "{speeds:?}");
         // Frames as short as the first ones after it are measured several at
         // a time (`HOST_SAMPLE`). A tenth a measurement gets to 133,100.
         assert!(near(speeds[118], 800_000.0), "{speeds:?}");
+        assert_eq!(falls, 1);
     }
 
     /// One slow frame, as from another program that wakes up, lowers the
@@ -4935,10 +4965,11 @@ mod tests {
     #[test]
     fn one_slow_frame_does_not_take_max_far_down() {
         let host = |frame| if frame == 10 { 80_000.0 } else { 800_000.0 };
-        let speeds = speeds_at_max(30, host, |_| Duration::ZERO);
+        let (speeds, falls) = speeds_at_max(30, host, |_| Duration::ZERO);
         let least = *speeds.iter().min().unwrap();
         assert!(least >= 719_000, "{speeds:?}");
         assert!(speeds[11..].iter().all(|&s| s > 780_000), "{speeds:?}");
+        assert_eq!(falls, 0);
     }
 
     /// Two slow frames with quick ones between them, in a program that waits
@@ -4985,8 +5016,9 @@ mod tests {
                 100_000.0
             }
         };
-        let speeds = speeds_at_max(200, host, |_| Duration::ZERO);
+        let (speeds, falls) = speeds_at_max(200, host, |_| Duration::ZERO);
         assert!(speeds[12..].iter().all(|&s| s <= 111_000), "{speeds:?}");
+        assert_eq!(falls, 1);
     }
 
     /// Frames that each stall for as long at any speed take it down at once
@@ -4995,10 +5027,11 @@ mod tests {
     /// back.
     #[test]
     fn frames_that_stall_in_a_row_do_not_take_max_to_the_bottom() {
-        let speeds = speeds_at_max(100, |_| 800_000.0, ten_stalls);
+        let (speeds, falls) = speeds_at_max(100, |_| 800_000.0, ten_stalls);
         let least = *speeds.iter().min().unwrap();
         assert!(least > 30_000, "{speeds:?}");
         assert!(speeds[99] > 780_000, "{speeds:?}");
+        assert_eq!(falls, 1);
     }
 
     /// Time blocked in the host's file reads, as when a program loads from
@@ -5011,8 +5044,9 @@ mod tests {
             crate::hostio::add(blocked);
             blocked
         };
-        let speeds = speeds_at_max(30, |_| 800_000.0, read);
+        let (speeds, falls) = speeds_at_max(30, |_| 800_000.0, read);
         assert!(speeds.iter().all(|&s| s > 780_000), "{speeds:?}");
+        assert_eq!(falls, 0);
     }
 
     /// A waiting program's read in a function of the built-in Windows is

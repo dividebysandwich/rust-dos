@@ -689,6 +689,12 @@ impl DebugHub {
                 "frames": cpu.bus.host_blocked.frames,
                 "ms": (cpu.bus.host_blocked.time.as_secs_f64() * 1e4).round() / 10.0,
             },
+            // What `cycles=max` did with the host's measurements since
+            // start (`timer::MaxCounts`).
+            "max_speed": {
+                "falls": cpu.bus.max_counts.falls,
+                "held": cpu.bus.max_counts.held,
+            },
             "instructions": st.total_executed,
             "fps": (self.fps * 10.0).round() / 10.0,
             // The Stats page's numbers over the last quarter second, and
