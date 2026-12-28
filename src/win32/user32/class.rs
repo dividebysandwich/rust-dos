@@ -334,6 +334,27 @@ pub fn register_class_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     register(cpu, &w[1..11], w[11])
 }
 
+/// A Win16 decimal class name. Zero also represents an out-of-range
+/// decimal name, which cannot name a class.
+pub(crate) fn win16_integer_name(text: &str) -> Option<u16> {
+    let digits = text.strip_prefix('#')?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(digits.parse().ok().filter(|id| *id < 0xC000).unwrap_or(0))
+}
+
+pub(super) fn read_name(cpu: &mut Cpu, at: u32) -> Option<Name> {
+    if at < 0x1_0000 || !crate::win16::in_win16(cpu) {
+        return Name::read(cpu, at);
+    }
+    let text = string_at(cpu, at)?;
+    Some(match win16_integer_name(&text) {
+        Some(id) => Name::Id(id),
+        None => Name::Text(text),
+    })
+}
+
 /// Register the class WNDCLASSA `w` describes, with the small icon
 /// `icon_small`.
 fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
@@ -353,12 +374,18 @@ fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
     else {
         unreachable!()
     };
-    let name = match Name::read(cpu, name)? {
-        Name::Text(text) => text,
+    let win16 = crate::win16::in_win16(cpu);
+    let (name, integer_atom) = match read_name(cpu, name)? {
+        Name::Text(text) => (text, None),
+        Name::Id(id @ 1..=0xBFFF) if win16 => (format!("#{id}"), Some(id)),
+        Name::Id(_) if win16 => {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+            return Some(0);
+        }
         Name::Id(id) => {
             // A class may be registered under an atom it has already.
             match user(cpu).registered.get(id.wrapping_sub(0xC000) as usize) {
-                Some(n) => n.clone(),
+                Some(n) => (n.clone(), None),
                 None => {
                     set_error(cpu, ERROR_INVALID_PARAMETER);
                     return Some(0);
@@ -398,7 +425,7 @@ fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
         set_error(cpu, ERROR_CLASS_ALREADY_EXISTS);
         return Some(0);
     }
-    let atom = atom(state, &name);
+    let atom = integer_atom.unwrap_or_else(|| atom(state, &name));
     let class = Class {
         atom,
         name,
@@ -426,7 +453,7 @@ fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
 /// The class an Unregister or GetClassInfo call names: the module's
 /// local one, or a global or system one.
 fn named(cpu: &mut Cpu, name: u32, instance: u32) -> Option<Option<u32>> {
-    let name = Name::read(cpu, name)?;
+    let name = read_name(cpu, name)?;
     let pid = current_pid(cpu);
     let instance = if instance == 0 {
         crate::win32::running(cpu).map_or(0, |p| p.image_base)

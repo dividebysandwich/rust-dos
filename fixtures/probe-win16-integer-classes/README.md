@@ -1,0 +1,23 @@
+# Win16 integer window classes
+
+BattleStar 1.4 passes the integer 500 as WNDCLASS.lpszClassName.
+This probe uses its own window procedure and class names to check
+registration, duplicate detection, GetClassInfo, CreateWindow,
+GetClassName, and UnregisterClass through USER.
+
+The Windows 98 SE runs in 86Box use the same probe with two NE headers.
+The Windows 3.10 target matches BattleStar. RegisterClass returns the
+integer atom for decimal names 1 through 49151, and a string atom for
+names such as `#+500`. Exact numeric text and integer form find the same
+class. The Windows 3.0 target returns a Boolean from RegisterClass,
+including for a named class. The probe's Windows 3.0 "atom lookup"
+lines use that return value, so they look up class 1 after success.
+
+Build with Open Watcom 2.0 beta (2026-10-01) and Python. Set WATCOM
+to its install directory and run `sh build.sh` in Git Bash on Windows.
+The second executable changes only the NE expected Windows version.
+
+Use the installed Windows 98 SE image with `tools/guest_probe.py
+--kind windows`. Copy the selected CLASS30.EXE or CLASS31.EXE to
+C:\PRB\CLASS.EXE, use C:\PRB\CLASS.EXE as the command line, and read
+C:\PRB\CLSFIX.TXT with `--done done`.

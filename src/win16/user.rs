@@ -1000,11 +1000,14 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                     menus.push((key, d(2)));
                 }
             }
-            // RegisterClass's atom, or UnregisterClass's BOOL.
-            return Some(if d(3) == 0 {
-                value
+            // Windows 3.0 callers get a BOOL from RegisterClass. Later
+            // callers get the atom. UnregisterClass always returns a BOOL.
+            let expects_win30 = super::current_tid(cpu)
+                .is_some_and(|tid| super::task_expects_win30(cpu, tid));
+            return Some(if d(3) != 0 || expects_win30 {
+                u32::from(value != 0)
             } else {
-                (value != 0) as u32
+                value
             });
         }
         // A class's module: its instance's, USER's for the system's own.
@@ -1197,7 +1200,11 @@ fn class_key(cpu: &Cpu, class: u32) -> String {
     if class >> 16 == 0 {
         format!("#{}", class)
     } else {
-        super::string(cpu, super::linear(cpu, class)).to_ascii_uppercase()
+        let text = super::string(cpu, super::linear(cpu, class));
+        match crate::win32::user32::class::win16_integer_name(&text) {
+            Some(id) => format!("#{id}"),
+            None => text.to_ascii_uppercase(),
+        }
     }
 }
 

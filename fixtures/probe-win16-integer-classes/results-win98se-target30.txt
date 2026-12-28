@@ -1,0 +1,46 @@
+register integer 500=0001
+integer 500 info=1 create=1 name=#500
+text #500 info=1 create=1 name=#500
+duplicate #500=0000
+unregister integer 500=1
+integer 500 removed info=0 create=0 name=
+register text #501=0001
+integer 501 info=1 create=1 name=#501
+text #501 info=1 create=1 name=#501
+unregister text #501=1
+register named class=0001
+returned class atom info=0 create=0 name=
+global atom=C145 registration=0000
+global atom lookup info=0 create=0 name=
+global text lookup info=0 create=0 name=
+register #000500=0001
+text lookup info=1 create=1 name=#500
+atom lookup info=0 create=0 name=
+register #+500=0001
+text lookup info=1 create=1 name=#+500
+atom lookup info=0 create=0 name=
+register #500x=0001
+text lookup info=1 create=1 name=#500x
+atom lookup info=0 create=0 name=
+register # 500=0001
+text lookup info=1 create=1 name=# 500
+atom lookup info=0 create=0 name=
+register #-1=0001
+text lookup info=1 create=1 name=#-1
+atom lookup info=0 create=0 name=
+register #0=0000
+register #1=0001
+text lookup info=1 create=1 name=#1
+atom lookup info=1 create=1 name=#1
+register #32768=0001
+text lookup info=1 create=1 name=#32768
+atom lookup info=0 create=0 name=
+register #49151=0001
+text lookup info=1 create=1 name=#49151
+atom lookup info=0 create=0 name=
+register #49152=0000
+register #65535=0000
+register #65536=0000
+register integer 49151=0001
+register integer 49152=0000
+done

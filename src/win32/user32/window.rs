@@ -947,7 +947,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     super::init(cpu);
     let parent = owner_of(cpu, parent);
-    let class_name = Name::read(cpu, class)?;
+    let class_name = super::class::read_name(cpu, class)?;
     let pid = current_pid(cpu);
     // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
     // for a null instance (fixtures/probe-window-instance). F1 World
@@ -4331,7 +4331,7 @@ pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let class = if class == 0 {
         None
     } else {
-        Some(Name::read(cpu, class)?)
+        Some(super::class::read_name(cpu, class)?)
     };
     let title = if title == 0 {
         None
