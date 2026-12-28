@@ -57,7 +57,8 @@ const CATCHES_UP: usize = 30;
 /// lost at once, so a machine far too slow is seen within a measurement.
 const EMPTIES: Duration = Duration::from_millis(75);
 /// What a machine that is late all the time adds in `CATCHES_UP` frames at
-/// least: a fiftieth, more than an unknown display does.
+/// least, while the display's period is a guess (`learned`): a fiftieth. A
+/// display of 59 pictures a second reads as 1.2 % late by the guess.
 const GROWS: Duration = Duration::from_millis(10);
 /// A hitch over `MAX_LAG` that comes this many frames after another one, or
 /// sooner, is lost at once: the buffer ran dry in both, and that it is full
@@ -79,7 +80,8 @@ pub struct FrontendLag {
     /// least of them is what wasn't caught up.
     after: VecDeque<Duration>,
     /// What wasn't, until it is over `MAX_LAG`: the program's pacer drops a
-    /// backlog in one piece too, and `auto` counts the pieces.
+    /// backlog in one piece too, and `auto` counts the pieces. Frames sooner
+    /// than the period take it off again.
     owed: Duration,
     /// The frames since the last hitch over `MAX_LAG`.
     since_hitch: u32,
@@ -135,7 +137,11 @@ impl FrontendLag {
         self.learn_period(since, worked);
         let before = self.late;
         if since <= self.period {
-            self.late = self.late.saturating_sub(self.period - since);
+            let sooner = self.period - since;
+            if self.learned() {
+                self.owed = self.owed.saturating_sub(sooner.saturating_sub(self.late));
+            }
+            self.late = self.late.saturating_sub(sooner);
         } else if worked * 4 >= self.period {
             self.late += since - self.period;
         }
@@ -152,6 +158,12 @@ impl FrontendLag {
         }
         let harmless = since <= self.period.mul_f64(ON_TIME) || fill >= ENOUGH;
         Some(if harmless { Duration::ZERO } else { self.late })
+    }
+
+    /// Whether `period` is the display's, as its frames showed. What the
+    /// frontend says of it doesn't do: that can be the game's 60.
+    fn learned(&self) -> bool {
+        !self.averages.is_empty()
     }
 
     /// The time between the display's pictures shows in frames that leave
@@ -195,8 +207,11 @@ impl FrontendLag {
         }
     }
 
-    /// What the frontend hasn't caught up for `CATCHES_UP` frames is over:
-    /// lost, or a short hitch that nothing was added to.
+    /// What the frontend hasn't caught up for `CATCHES_UP` frames is over.
+    /// With the display's period known, all of it is lost: Doom on an RG35XX
+    /// Pro ran 1.2 % too slow in single pictures that came late, and four
+    /// fifths of that didn't count. With a guess, a short hitch that nothing
+    /// was added to isn't.
     fn catch_up(&mut self) {
         self.after.push_back(self.late);
         if self.after.len() <= CATCHES_UP {
@@ -206,7 +221,7 @@ impl FrontendLag {
         let first = self.after.front().copied().unwrap_or_default();
         let left = self.after.iter().copied().min().unwrap_or_default();
         let grows = self.late.saturating_sub(first) >= GROWS;
-        if grows || left > MAX_LAG {
+        if self.learned() || grows || left > MAX_LAG {
             self.owed += left;
         } else if left.is_zero() {
             // It was on time in between: uneven frames.
@@ -326,24 +341,60 @@ mod tests {
         assert!(lost > MS * 63 * 70, "{lost:?}");
     }
 
-    /// A display that shows each picture a moment sooner or later than the
-    /// last, at 59 a second and after a fast forward, and a frame of 30 ms
-    /// now and then: nothing is lost.
+    /// A display of 59 pictures a second that shows each up to 4 ms late,
+    /// after a fast forward: it loses less than a five hundredth, which is
+    /// too little for `auto` to act on.
     #[test]
-    fn an_uneven_display_loses_nothing() {
+    fn an_uneven_display_loses_next_to_nothing() {
         let mut lag = FrontendLag::default();
         for _ in 0..100 {
             lag.frame(MS * 4, MS * 4, Some(100));
         }
-        let mut seed = 1u32;
-        for frame in 0..6000 {
+        let (mut seed, mut before) = (1u32, 0);
+        for _ in 0..6000 {
             seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            let uneven = Duration::from_micros((seed >> 16) as u64 % 4000);
-            let hitch = MS * if frame % 100 == 99 { 13 } else { 0 };
-            let since = Duration::from_micros(14_949) + uneven + hitch;
-            lag.frame(since, MS * 10 + hitch, Some(20));
+            let shown = (seed >> 16) as u64 % 4000;
+            let since = Duration::from_micros(16_949 + shown - before);
+            before = shown;
+            lag.frame(since, MS * 10, Some(20));
         }
-        assert!(lag.lost().is_zero(), "{:?}", lag.lost());
+        assert!(lag.lost() < MS * 200, "{:?}", lag.lost());
+    }
+
+    /// Frames as far apart as the pictures of a display of 59 a second, on
+    /// a machine that never has time to spare. By the guess of its period
+    /// they are 1.2 % too long, which isn't taken for lateness, nor once
+    /// the period is learned.
+    #[test]
+    fn a_display_of_59_is_not_late_by_a_guess() {
+        for learns in [false, true] {
+            let mut lag = FrontendLag::default();
+            if learns {
+                for _ in 0..240 {
+                    lag.frame(MS * 1000 / 59, MS * 11, Some(50));
+                }
+            }
+            assert_eq!(lag.learned(), learns);
+            for _ in 0..6000 {
+                lag.frame(MS * 1000 / 59, MS * 16, Some(20));
+            }
+            assert!(lag.lost().is_zero(), "{learns}: {:?}", lag.lost());
+        }
+    }
+
+    /// As Doom does on an RG35XX Pro: every 40th picture comes 8 ms late, 1.2
+    /// %, and nothing makes up for it. With the display known, that counts.
+    #[test]
+    fn single_late_pictures_add_up() {
+        let mut lag = FrontendLag::default();
+        for _ in 0..240 {
+            lag.frame(MS * 1000 / 59, MS * 11, Some(50));
+        }
+        for frame in 0..2400 {
+            let hitch = MS * if frame % 40 == 39 { 8 } else { 0 };
+            lag.frame(MS * 1000 / 59 + hitch, MS * 16 + hitch, Some(20));
+        }
+        assert!(lag.lost() > MS * 400 && lag.lost() <= MS * 480, "{:?}", lag.lost());
     }
 
     /// A machine that is always a little too slow loses that share of the
