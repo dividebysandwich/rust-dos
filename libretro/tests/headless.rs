@@ -53,6 +53,13 @@ struct Frontend {
     vfs_calls: usize,
     /// The hardware rendering contexts asked for, none of which it has.
     hw_render_requests: Vec<u32>,
+    /// The core's callback for the sound buffer's level.
+    sound_status: Option<retro_audio_buffer_status_callback_t>,
+    /// What it asks for a state for.
+    state_context: i32,
+    /// How much longer the core works in each frame: it counts the time
+    /// that it asks for the input in.
+    work: std::time::Duration,
     /// The context of the video driver it has, and whether it can switch to
     /// another for the core, where it answers GET_PREFERRED_HW_RENDER.
     preferred_hw_render: Option<(u32, bool)>,
@@ -161,6 +168,15 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                 info.iface = &raw const vfs::INTERFACE as *mut retro_vfs_interface;
                 true
             }
+            RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK => {
+                let status = &*(data as *const retro_audio_buffer_status_callback);
+                with(|fe| fe.sound_status = status.callback);
+                true
+            }
+            RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT => {
+                *(data as *mut i32) = with(|fe| fe.state_context);
+                true
+            }
             RETRO_ENVIRONMENT_SET_HW_RENDER => {
                 let hw = &*(data as *const retro_hw_render_callback);
                 with(|fe| fe.hw_render_requests.push(hw.context_type));
@@ -208,7 +224,9 @@ unsafe extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
     frames
 }
 
-unsafe extern "C" fn input_poll() {}
+unsafe extern "C" fn input_poll() {
+    std::thread::sleep(with(|fe| fe.work));
+}
 
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     with(|fe| fe.input.get(&(port, device, index, id)).copied().unwrap_or(0))
@@ -1656,6 +1674,98 @@ fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
     stop();
     let saved = fs::read_to_string(&file).unwrap();
     assert_eq!(saved, profile.replace("voodoo_renderer", "renderer"));
+}
+
+/// Run `frames`, each with its sound buffer `fill` percent full before it
+/// and `wait` spent in the frontend after it.
+fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
+    if with(|fe| fe.sound_status).is_none() {
+        run(1);
+    }
+    let status = with(|fe| fe.sound_status).expect("the core asks for the sound buffer's level");
+    for _ in 0..frames {
+        unsafe { status(true, fill, fill < 25) };
+        retro_run();
+        std::thread::sleep(wait);
+    }
+}
+
+/// Run-ahead's second instance of the core asks for the sound buffer's level
+/// too, and RetroArch tells the one that asked last. The one that plays,
+/// whose state the other gets, asks again.
+#[test]
+fn the_sound_buffer_s_level_comes_back_from_run_ahead_s_second_instance() {
+    let dir = scratch("sound-level");
+    let file = dir.join("Marker.conf");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    assert!(load(Some(&file)));
+    let save = || {
+        let mut state = vec![0u8; retro_serialize_size()];
+        assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, state.len()) });
+    };
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY);
+    run_with_sound(1, 60, std::time::Duration::ZERO);
+    // The frontend has the second instance's from here on.
+    with(|fe| fe.sound_status = None);
+    save();
+    assert!(with(|fe| fe.sound_status).is_none(), "it was told in this frame");
+    run(1);
+    save();
+    assert!(with(|fe| fe.sound_status).is_some());
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_NORMAL);
+    stop();
+}
+
+/// Without a range, nothing goes by the sound buffer's level, and the core
+/// doesn't ask for it: that costs a slow device time in each frame.
+#[test]
+fn plain_auto_does_not_ask_for_the_sound_buffer_s_level() {
+    let dir = scratch("sound-level-auto");
+    start(&dir, &[("rust_dos_cycles", "auto")]);
+    assert!(load(None));
+    run(60);
+    assert!(with(|fe| fe.sound_status).is_none());
+    stop();
+}
+
+/// A profile's speed range counts with the CPU speed option at its
+/// default. The speed held in the game is kept in the save folder, also
+/// when the content starts again, and a frontend that is late lowers it.
+#[test]
+fn a_profile_s_speed_range_holds_what_the_host_does() {
+    let dir = scratch("speed-range");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    let file = dir.join("Marker.conf");
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    let ms = std::time::Duration::from_millis;
+    let held = || {
+        let text = fs::read_to_string(dir.join("saves/rust-dos/held-speeds")).unwrap_or_default();
+        let game = text.lines().find(|line| !line.starts_with('#'))?;
+        let speed = game.split_once('=')?.1.split(' ').next()?;
+        speed.parse::<u32>().ok()
+    };
+    assert!(load(Some(&file)));
+    // Half a minute of play: enough to remember.
+    run_with_sound(2400, 60, ms(0));
+    retro_reset();
+    assert_eq!(held(), Some(8000), "a host that has the time");
+    retro_unload_game();
+    assert_eq!(held(), Some(8000), "a start that was over at once");
+
+    // The frontend's own work leaves the core too little: each takes 10 ms
+    // of a frame, and the speed goes under what was held.
+    assert!(load(Some(&file)));
+    run_with_sound(120, 60, ms(0));
+    with(|fe| fe.work = ms(10));
+    run_with_sound(240, 5, ms(10));
+    let late = speed().expect("a game plays");
+    assert!((2000..8000).contains(&late), "{late}");
+    stop();
 }
 
 #[test]

@@ -658,7 +658,7 @@ pub(super) fn wait_for_retrace(cpu: &mut Cpu) -> bool {
     }
     cpu.hle_wait();
     let clock = &mut cpu.bus.clock;
-    clock.deadline = clock.deadline.min(clock.icount_at(until));
+    clock.due_by(clock.icount_at(until));
     false
 }
 

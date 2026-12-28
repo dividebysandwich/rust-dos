@@ -269,7 +269,12 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "cycles",
             desc: "CPU speed",
-            info: "Instructions a millisecond. Max runs as fast as the host goes; auto gives a game as much as makes its frames come faster, up to the display's refresh rate.",
+            info: "Instructions a millisecond. Max runs as fast as the host goes; auto gives a \
+                   game as much as makes its frames come faster, up to the display's refresh rate. \
+                   A speed or a range (such as auto 10000-60000) in a game's profile goes before \
+                   this: type it in the settings window (Ctrl+F12 or L3+R3) while the game plays, \
+                   and save it with F2. For content without a profile, such as a program or a \
+                   disk image, it counts only with this option at its default.",
             category: "system",
             target: config("emulator", "cycles"),
             values: cycles,
