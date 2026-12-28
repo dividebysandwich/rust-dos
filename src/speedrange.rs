@@ -12,6 +12,7 @@
 use crate::bus::Bus;
 use crate::config::Settings;
 use crate::hardware::Hardware;
+use crate::hostfs;
 use crate::timer::{CpuSpeed, MAX_CYCLES, MIN_CYCLES, Pacer};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -234,7 +235,7 @@ impl HeldSpeeds {
             text.push_str(&format!("{game}={value}\n"));
         }
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+            hostfs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         crate::config::replace_file(file, text.as_bytes())
     }
@@ -245,7 +246,7 @@ impl HeldSpeeds {
 /// the top is told by having none. Bytes that aren't UTF-8, as an editor may
 /// leave, cost only the line they are in.
 fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
-    let bytes = std::fs::read(file)?;
+    let bytes = hostfs::read(file)?;
     let games = String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| line.rsplit_once('='))
@@ -309,6 +310,9 @@ impl GameSpeed {
         bus: &mut Bus,
         now: Instant,
     ) -> Option<String> {
+        if self.playing.is_none() && !matches!(settings.cycles, CpuSpeed::Range(_)) {
+            return None;
+        }
         let told = pacer.take_too_slow().map(|(held, minimum)| {
             let text = too_slow(held, minimum);
             bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));
@@ -358,6 +362,15 @@ impl GameSpeed {
             }
         }
         told
+    }
+
+    /// The game ends with the machine, which `pacer` paced: write the speed
+    /// held until now, and not only until the last look.
+    pub fn end(&mut self, pacer: &Pacer, bus: &mut Bus) {
+        if let Some(p) = &mut self.playing {
+            p.held = pacer.held_speed().or(p.held);
+        }
+        self.write(bus);
     }
 
     /// Write the speed held, if the file has another. Where that fails, the
@@ -502,6 +515,52 @@ mod tests {
         std::fs::create_dir(dir.join(FILE)).unwrap();
         assert!(kept.keep("two", &setup(), 32_000).is_err());
         assert_eq!(kept.of("one", &setup()), Some(26_000));
+    }
+
+    /// The libretro core's folder can be the frontend's, at a path that
+    /// `std::fs` can't open: Android's `saf://`.
+    #[test]
+    fn speeds_are_kept_in_a_folder_of_the_frontends() {
+        let dir = hostfs::tests::mapped("held-speeds");
+        let ours = Path::new("mem://saves/rust-dos");
+        for (game, speed) in [("one", 26_000), ("two", 31_000)] {
+            let mut kept = HeldSpeeds::open(Some(ours));
+            kept.keep(game, &setup(), speed).unwrap();
+        }
+        let kept = HeldSpeeds::open(Some(ours));
+        hostfs::set_backend(None);
+        assert!(dir.join("saves/rust-dos").join(FILE).is_file());
+        assert_eq!(kept.of("one", &setup()), Some(26_000));
+        assert_eq!(kept.of("two", &setup()), Some(31_000));
+    }
+
+    /// A game that ends within a second of the last look keeps what it
+    /// held until then.
+    #[test]
+    fn a_game_that_ends_keeps_the_speed_held_since_the_last_look() {
+        let dir = crate::test_dir::path("game-speed-end");
+        let _ = std::fs::remove_file(dir.join(FILE));
+        let settings = Settings {
+            cycles: CpuSpeed::Range(range()),
+            ..Settings::default()
+        };
+        let hardware = Hardware::of(&settings);
+        let start = Instant::now();
+        let mut bus = Bus::new(".".into());
+        let mut pacer = Pacer::for_settings(&settings, start);
+        let mut speed = GameSpeed::new(Front::Libretro, Some(&dir));
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            start,
+        );
+        pacer.played().add(26_000, ENOUGH);
+        speed.end(&pacer, &mut bus);
+        let on = Setup::of(Front::Libretro, &settings, &hardware, range());
+        assert_eq!(HeldSpeeds::open(Some(&dir)).of("doom", &on), Some(26_000));
     }
 
     /// The disk is full, or another program has the file: the speed is
