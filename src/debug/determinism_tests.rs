@@ -1589,6 +1589,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),
     ("W32", "the built-in Windows runs Win32 programs, which the run doesn't start"),
+    ("CDKP", "the built-in Windows keeps CD file sectors: the run uses DOS"),
     ("RTCA", "the clock's alarm, which the run's program never enables"),
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
     ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
