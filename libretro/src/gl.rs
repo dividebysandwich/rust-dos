@@ -13,6 +13,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
 use std::num::NonZeroU32;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -21,6 +22,7 @@ use rust_dos::hostfs as fs;
 use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::ToadForcePicture;
 use rust_dos::video::Frame;
+use rust_dos::video::compose::union;
 use rust_dos::video::shader::{self, Glsl, Shader};
 use rust_dos::voodoo::gl::TextureBarrier;
 
@@ -228,8 +230,13 @@ pub struct Screen {
     /// The plain look: a texture over the whole viewport.
     program: glow::Program,
     vao: glow::VertexArray,
-    /// The machine's picture when the card's isn't shown.
+    /// The machine's picture when the card's isn't shown, its size, and
+    /// the rows of the picture that changed since it was filled.
     texture: glow::Texture,
+    texture_size: (u32, u32),
+    changed: Range<usize>,
+    /// The pixels of a doubled picture at half its size, for the upload.
+    half: Vec<u8>,
 }
 
 impl Screen {
@@ -269,6 +276,9 @@ impl Screen {
                 program,
                 vao,
                 texture,
+                texture_size: (0, 0),
+                changed: 0..0,
+                half: Vec::new(),
             })
         }
     }
@@ -285,47 +295,84 @@ impl Screen {
         }
     }
 
+    /// Bring the texture up to date with `screen`: the rows that changed,
+    /// or all of it at another size. A doubled picture's texture has its
+    /// own pixels, half the size, which cover twice the pixels each.
+    fn upload(&mut self, screen: &Frame) {
+        let scale = if screen.doubled { 2 } else { 1 };
+        let size = (screen.width / scale as u32, screen.height / scale as u32);
+        let resized = self.texture_size != size;
+        let changed = std::mem::replace(&mut self.changed, 0..0);
+        let rows = if resized {
+            0..size.1 as usize
+        } else {
+            changed.start / scale..changed.end.div_ceil(scale).min(size.1 as usize)
+        };
+        if rows.is_empty() {
+            return;
+        }
+        let row_bytes = screen.width as usize * 4;
+        let pixels = if screen.doubled {
+            self.half.resize(rows.len() * row_bytes / 2, 0);
+            for (y, out) in rows.clone().zip(self.half.chunks_exact_mut(row_bytes / 2)) {
+                let row = &screen.rgba[2 * y * row_bytes..(2 * y + 1) * row_bytes];
+                let pairs = row.as_chunks::<8>().0;
+                for (pixel, pair) in out.as_chunks_mut::<4>().0.iter_mut().zip(pairs) {
+                    pixel.copy_from_slice(&pair[..4]);
+                }
+            }
+            &self.half[..]
+        } else {
+            &screen.rgba[rows.start * row_bytes..rows.end * row_bytes]
+        };
+        let gl = &self.gl;
+        let (w, h) = (size.0 as i32, size.1 as i32);
+        let (y, count) = (rows.start as i32, rows.len() as i32);
+        // SAFETY: the frontend's context is current while the core runs.
+        unsafe {
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
+            // Frame rows are packed RGBA, four bytes a pixel.
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+            let (target, format, kind) = (glow::TEXTURE_2D, glow::RGBA, glow::UNSIGNED_BYTE);
+            if resized {
+                let none = glow::PixelUnpackData::Slice(None);
+                gl.tex_image_2d(target, 0, glow::RGBA8 as i32, w, h, 0, format, kind, none);
+            }
+            let pixels = glow::PixelUnpackData::Slice(Some(pixels));
+            gl.tex_sub_image_2d(target, 0, 0, y, w, count, format, kind, pixels);
+        }
+        self.texture_size = size;
+    }
+
     /// Draw the picture into the frontend's framebuffer: with `base`, the
     /// machine's picture without what is drawn over it, the card's
     /// picture (`CardsGl::composite`: the ToadForce's `toadforce`, or the
-    /// 3dfx card's) with what `screen` has over it; else `screen`.
-    /// Returns the size drawn.
+    /// 3dfx card's) with what `screen` has over it; else `screen`, whose
+    /// rows outside `changed` are as they were last frame. Returns the
+    /// size drawn.
     pub fn present(
         &mut self,
         screen: &Frame,
+        changed: Range<usize>,
         base: Option<&Frame>,
         toadforce: Option<&ToadForcePicture>,
     ) -> (u32, u32) {
-        // The core copies the whole picture into `screen` each frame and
-        // tints all of it (`Core::render`), so any row may differ.
+        self.changed = union(self.changed.clone(), changed);
+        // Over a card's picture the core composes all of `screen` each
+        // frame (`Core::render`), so any row may differ from `base`.
         let rows = 0..screen.height as usize;
         let composite = base
             .and_then(|base| self.cards.composite(screen, base, toadforce, rows))
             .map(|(texture, size, _)| (texture, size));
+        if composite.is_none() {
+            self.upload(screen);
+        }
         let Screen { gl, framebuffer, program, vao, texture: own, .. } = self;
         // SAFETY: the frontend's context is current while the core runs.
         unsafe {
             let (texture, (w, h)) = match composite {
                 Some(picture) => picture,
-                None => {
-                    gl.bind_texture(glow::TEXTURE_2D, Some(*own));
-                    // Frame rows are packed RGBA, four bytes a pixel.
-                    gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
-                    let pixels = glow::PixelUnpackData::Slice(Some(&screen.rgba));
-                    let (w, h) = (screen.width as i32, screen.height as i32);
-                    gl.tex_image_2d(
-                        glow::TEXTURE_2D,
-                        0,
-                        glow::RGBA8 as i32,
-                        w,
-                        h,
-                        0,
-                        glow::RGBA,
-                        glow::UNSIGNED_BYTE,
-                        pixels,
-                    );
-                    (*own, (screen.width, screen.height))
-                }
+                None => (*own, (screen.width, screen.height)),
             };
             let target = NonZeroU32::new(framebuffer() as u32).map(glow::NativeFramebuffer);
             gl.bind_framebuffer(glow::FRAMEBUFFER, target);
