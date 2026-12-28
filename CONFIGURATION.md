@@ -5566,13 +5566,13 @@ sectors are.
 `cd_speed` in `[emulator]` gives the CD-ROM drives a real drive's speed:
 `max`, the default, or `1x` to `72x` (`2x` or `2`), every speed 86Box
 offers. At `max` the IDE drive is the 40x drive above, and DOS's, MSCDEX's
-and the built-in Windows' reads take 1 ms of emulated time, however much
-they read, or none if the drive has the sectors: those it last read, and the
-64 after them once a program reads on. Some programs time a read and divide
-by the milliseconds it took, such as Betrayal in Antara for its films and
-Sierra's setups. With a speed, these take the time a drive of that speed
-takes, from where its head last was, and once the drive is done with what it
-was reading before:
+and the built-in Windows' reads take 1 ms of emulated time each, or none if
+the drive has the sectors: those it last read, and the 64 after them once a
+program reads on. A Windows program's long read is made in pieces of 16 or
+32 KB. Some programs time a read and divide by the milliseconds it took,
+such as Betrayal in Antara for its films and Sierra's setups. With a speed,
+these take the time a drive of that speed takes, from where its head last
+was, and once the drive is done with what it was reading before:
 
 - DOS's reads, by handle and by FCB, MSCDEX's sector reads and seeks, and
   the built-in Windows' file calls, CopyFileA included. A read that goes
@@ -5811,7 +5811,7 @@ on meanwhile, so music and animations don't stop. These settings don't apply
 to CD-ROMs, which `cd_speed` slows (see [CD-ROM speed](#cd-rom-speed)): at
 its default the IDE CD-ROM drive takes a real drive's time of its own (see
 [CD images](#cd-images)), and CD reads through MSCDEX or the built-in
-Windows' file functions take 1 ms at most.
+Windows' file functions take 1 ms each at most.
 
 `hard_disk_noise` and `floppy_disk_noise` in `[sound]` add the drives'
 noises, with DOSBox Staging's recordings: `seek-only` plays the heads

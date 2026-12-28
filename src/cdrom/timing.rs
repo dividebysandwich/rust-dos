@@ -413,12 +413,14 @@ impl Head {
 
     /// `read` with `cd_speed=max`: `MAX_READ_MS` for a read that needs
     /// sectors from the disc, however many, and nothing for one of
-    /// sectors the drive has, which are those it last read. A second read
-    /// that carries on from there takes that time too, and with it the
-    /// drive reads `READ_AHEAD` sectors on. So a program that reads a
-    /// file's header and then times its next read sees some time pass,
-    /// and one that reads a whole file in small pieces waits once every
-    /// `READ_AHEAD` sectors, not once a piece.
+    /// sectors the drive has, which are those it last read. A read that
+    /// carries on from there takes that time too, and with it the drive
+    /// reads `READ_AHEAD` sectors on, which then take nothing. So a
+    /// program that reads a file's header and then times its next read of
+    /// the disc sees some time pass, and one that reads a whole file in
+    /// small pieces waits once every `READ_AHEAD` sectors, not once a
+    /// piece. Reads that go back and forth between two places wait each
+    /// time.
     pub fn read_at_max(&mut self, now: f64, lba: i64, count: u32) -> f64 {
         let end = lba + count as i64;
         if lba >= self.start && end <= self.next {
@@ -446,6 +448,23 @@ impl Head {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_reads_at_max_wait_once_for_what_the_drive_reads_ahead() {
+        let mut head = Head::default();
+        let mut read = |lba, count| head.read_at_max(0.0, lba, count);
+        // 651 sectors in a row, one at a time: the first, the second and
+        // one in each 65 after it wait for the disc, not every one.
+        let total: f64 = (0..651).map(|i| read(1000 + i, 1)).sum();
+        assert_eq!(total, 11.0 * MAX_READ_MS);
+        // The last sector again is in the drive, and one elsewhere isn't.
+        assert_eq!(read(1650, 1), 0.0);
+        assert_eq!(read(100_000, 1), MAX_READ_MS);
+        // A long read takes no more, and pushes its start out of the
+        // drive.
+        assert_eq!(read(5000, 10_000), MAX_READ_MS);
+        assert_eq!(read(5000, 1), MAX_READ_MS);
+    }
 
     #[test]
     fn the_spiral_holds_9_to_22_sectors_a_turn() {

@@ -2066,9 +2066,15 @@ pub(crate) fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
         crate::idle::service_polled(cpu, trap.0, trap.1);
     }
     if cpu.idle {
-        // No thread can run: time passes to the next timer event.
+        // No thread can run: time passes to the next timer event, which
+        // is the drive's time while a thread is held for the CD.
         cpu.idle = false;
-        cpu.bus.clock.skip_to_deadline();
+        let bus = &mut cpu.bus;
+        let held = bus.clock.now_micros() < bus.disk_io.cd_held_until;
+        let skipped = bus.clock.skip_to_deadline();
+        if held {
+            bus.clock.disk_wait += skipped;
+        }
     }
     cpu.bus.refresh_irq();
     true

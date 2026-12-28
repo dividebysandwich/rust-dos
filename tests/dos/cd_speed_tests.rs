@@ -132,52 +132,52 @@ fn a_read_at_max_takes_a_millisecond() {
     assert!((1000..4000).contains(&took), "took {took} us");
 }
 
-#[test]
-fn small_reads_at_max_take_time_once_for_what_the_drive_reads_ahead() {
-    let mut cpu = machine("max_small", CdSpeed::Maximum);
-    let ns = |cpu: &mut Cpu, lba: i64, sectors: u32| {
-        cpu.bus.cd_read(3, lba, sectors);
-        cpu.bus.disk_io.take_cd_pending()
-    };
-    // 651 sectors in a row, one at a time: the first, the second and one
-    // in each 65 after it wait for the disc, not every one (651 ms).
-    let total: u64 = (0..651).map(|i| ns(&mut cpu, 1000 + i, 1)).sum();
-    assert_eq!(total, 11_000_000);
-    // The last sector again is in the drive, and one elsewhere isn't.
-    assert_eq!(ns(&mut cpu, 1650, 1), 0);
-    assert_eq!(ns(&mut cpu, 100_000, 1), 1_000_000);
-    // However long a read is, it takes the same.
-    assert_eq!(ns(&mut cpu, 5000, 10_000), 1_000_000);
-    // Its start isn't in the drive any more.
-    assert_eq!(ns(&mut cpu, 5000, 1), 1_000_000);
-}
+/// Open the file named at DS:0100h and read its first 12 bytes; HLT.
+const OPEN_AND_READ_HEADER: [u8; 25] = [
+    0xB8, 0x00, 0x3D, 0xBA, 0x00, 0x01, 0xCD, 0x21, 0x89, 0xC3, // open
+    0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
+    0xB9, 0x0C, 0x00, 0xB4, 0x3F, 0xCD, 0x21, // read 12 bytes
+    0xF4,
+];
 
 #[test]
 fn a_read_after_a_file_s_header_at_max_takes_a_millisecond() {
     // What Betrayal in Antara does with its films: a file's first bytes,
-    // then a larger read from there, which it times.
+    // then a larger read from there.
     let mut cpu = machine("max_header", CdSpeed::Maximum);
-    let header = [
-        0xB8, 0x00, 0x3D, 0xBA, 0x00, 0x01, 0xCD, 0x21, 0x89, 0xC3, // open
-        0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
-        0xB9, 0x0C, 0x00, 0xB4, 0x3F, 0xCD, 0x21, // read 12 bytes
-        0xF4,
-    ];
     let data = [
         0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
         0xB9, 0x00, 0x64, 0xB4, 0x3F, 0xCD, 0x21, // read 25600 bytes
         0xF4,
     ];
-    // Twice: the second time, the drive had read the file's start before,
-    // as it has a file's that lies after the one read last.
-    for _ in 0..2 {
-        let took = run(&mut cpu, &header, b"D:\\DATA.BIN\0");
-        assert_eq!(cpu.ax(), 12);
-        assert!((1000..4000).contains(&took), "the header took {took} us");
-        let took = run(&mut cpu, &data, b"D:\\DATA.BIN\0");
-        assert_eq!(cpu.ax(), 25600);
-        assert!((1000..4000).contains(&took), "the data took {took} us");
+    let took = run(&mut cpu, &OPEN_AND_READ_HEADER, b"D:\\DATA.BIN\0");
+    assert_eq!(cpu.ax(), 12);
+    assert!((1000..4000).contains(&took), "the header took {took} us");
+    let took = run(&mut cpu, &data, b"D:\\DATA.BIN\0");
+    assert_eq!(cpu.ax(), 25600);
+    assert!((1000..4000).contains(&took), "the data took {took} us");
+}
+
+#[test]
+fn files_next_to_each_other_take_a_millisecond_each_at_max() {
+    // A setup that times several small files (#1389): the third lies in
+    // what the drive would read ahead after the second.
+    let dir = cdimage::scratch("cd_speed_neighbours");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    let data = vec![0x42u8; 5 * 2048];
+    let files = [file("A.BIN", &data), file("B.BIN", &data), file("C.BIN", &data)];
+    fs::write(dir.join("DISC.ISO"), iso("TESTDISC", &files)).unwrap();
+    let mut cpu = Cpu::new(dir.join("c"));
+    cpu.bus.set_cycles_per_ms(1000);
+    cpu.bus.mount_drive(3, &dir.join("DISC.ISO"), MountOptions::default(), false).unwrap();
+    for name in [b"D:\\A.BIN\0", b"D:\\B.BIN\0", b"D:\\C.BIN\0"] {
+        let took = run(&mut cpu, &OPEN_AND_READ, name);
+        assert_eq!(cpu.ax(), 5 * 2048);
+        assert!((1000..4000).contains(&took), "took {took} us");
     }
+    // The start of the same file again is in the drive.
+    let took = run(&mut cpu, &OPEN_AND_READ, b"D:\\C.BIN\0");
+    assert!(took < 1000, "took {took} us again");
 }
 
 #[test]

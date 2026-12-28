@@ -279,9 +279,10 @@ impl Bus {
     /// one ended in the middle of a sector does: MSCDEX and Windows'
     /// CD file system read whole sectors and keep the last in a buffer
     /// (MSCDEX's `/M` buffers), so only the sectors after it are read.
-    /// At `max` a read of the file's start always waits for the disc: a
-    /// setup that times small files one after the other, which may lie
-    /// next to each other, sees time pass for each.
+    /// At `max` a read of a file's start that carries on from the last
+    /// read, as one of the next file on the disc does, waits for the disc
+    /// too: a setup that times small files one after the other sees time
+    /// pass for each. One that reads the same start again doesn't.
     pub fn cd_file_read(&mut self, drive: u8, sft: u16, bytes: u32) {
         if !self.cd_timed(drive) {
             return;
@@ -289,13 +290,15 @@ impl Bus {
         let Some((mut lba, mut sectors)) = self.disk.cd_sectors(sft, bytes) else {
             return;
         };
+        let mut head = self.mscdex.timing.get(drive as usize).copied().unwrap_or_default();
         if self.cd_at_max()
+            && lba > head.start
+            && lba <= head.next
             && self.disk.position(sft) == Some(bytes as u64)
-            && let Some(head) = self.mscdex.timing.get_mut(drive as usize)
         {
-            *head = crate::cdrom::timing::Head { since: head.since, ..Default::default() };
+            head = crate::cdrom::timing::Head { since: head.since, ..Default::default() };
+            self.mscdex.timing[drive as usize] = head;
         }
-        let head = self.mscdex.timing.get(drive as usize).copied().unwrap_or_default();
         if lba == head.next - 1 && head.start < head.next {
             lba += 1;
             sectors -= 1;

@@ -532,7 +532,7 @@ loads instantly. Slower speeds are for the feel of it, with the
 # CD-ROM speed {#cd-speed}
 
 Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
-second) to **72x**. **max**, the default, reads at once.
+second) to **72x**. **max**, the default, takes 1 ms a read.
 
 A game made for a slow drive can play its videos, sounds or opening too
 fast with **max**: give it the drive it was made for, such as **2x** for

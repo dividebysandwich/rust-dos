@@ -9306,6 +9306,12 @@ fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
     assert!(run_to_exit(&mut cpu, 3000), "{}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 0x53);
     assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+    // The only thread was held while the drive read: at least the
+    // sector's 6 ms at 2x, which `cycles=auto` doesn't take for the
+    // program being idle.
+    let clock = &cpu.bus.clock;
+    let waited = clock.disk_wait / clock.cycles_per_ms() as u64;
+    assert!(waited >= 6, "{waited} ms of disk wait");
 }
 
 /// What a Win32 program gets from the handles of its DOS program on
