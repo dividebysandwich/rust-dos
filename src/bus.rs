@@ -1977,14 +1977,14 @@ impl Bus {
     pub fn slow_batch(&mut self, speed: u32) {
         let clock = &self.clock;
         let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
-        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.due()));
         self.set_cycles_per_ms(speed);
         let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
             ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
         };
         self.clock.set_batch_end(count(&self.clock, end));
         self.clock.schedule(self.next_event());
-        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+        self.clock.due_by(count(&self.clock, stop));
     }
 
     /// Recompute when the next timer event is due, after a device's own

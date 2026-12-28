@@ -13,10 +13,12 @@
 use crate::autospeed::{AutoSpeed, Backlog, REAL_HOST_MOST};
 use crate::bus::Bus;
 use crate::cpu::CoreMode;
+use crate::savestate::{Reader, State, Writer};
 use crate::soundguard::SoundGuard;
 use crate::speedrange::SpeedRange;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
+use std::num::NonZeroU64;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -180,6 +182,9 @@ pub struct Clock {
     /// (`waited`). Only differences between two points count, so a save
     /// state leaves it out.
     pub handed_over: u64,
+    /// The deadline, while `deadline` stops translated code earlier
+    /// (`stop_here`). Never 0, as a stop comes before it.
+    held: Option<NonZeroU64>,
     batch_end: u64,
     cycles_per_ms: u32,
     /// The fraction of an instruction count, in 1/65536ths, that the
@@ -206,7 +211,24 @@ pub struct Tsc {
     pub base: u64,
     pub icount: u64,
     /// Counts a second, or None for one an instruction.
-    pub hz: Option<u64>,
+    pub hz: Option<NonZeroU64>,
+}
+
+impl State for Tsc {
+    fn save(&self, w: &mut Writer) {
+        self.base.save(w);
+        self.icount.save(w);
+        self.hz.map(NonZeroU64::get).save(w);
+    }
+
+    fn load(&mut self, r: &mut Reader) -> crate::savestate::Result<()> {
+        self.base.load(r)?;
+        self.icount.load(r)?;
+        let mut hz: Option<u64> = None;
+        hz.load(r)?;
+        self.hz = hz.and_then(NonZeroU64::new);
+        Ok(())
+    }
 }
 
 /// Of the `idle` counts skipped while `ran` counts passed, those the
@@ -232,6 +254,7 @@ impl Clock {
             offloaded: 0,
             disk_wait: 0,
             handed_over: 0,
+            held: None,
             batch_end: u64::MAX,
             cycles_per_ms: cycles_per_ms.clamp(MIN_CYCLES, MAX_CYCLES),
             video_frac: 0,
@@ -344,7 +367,7 @@ impl Clock {
         let delta = self.icount.saturating_sub(self.tsc.icount);
         let counts = match self.tsc.hz {
             None => delta,
-            Some(hz) => mul_div(delta, hz, self.instructions_per_second()),
+            Some(hz) => mul_div(delta, hz.get(), self.instructions_per_second()),
         };
         self.tsc.base.wrapping_add(counts)
     }
@@ -352,6 +375,7 @@ impl Clock {
     /// Make the time stamp counter count `hz` a second of emulated time
     /// from now on, or the instructions (None), going on from where it is.
     pub fn set_tsc_hz(&mut self, hz: Option<u64>) {
+        let hz = hz.and_then(NonZeroU64::new);
         if hz != self.tsc.hz {
             self.rebase_tsc();
             self.tsc.hz = hz;
@@ -374,7 +398,48 @@ impl Clock {
     /// Recompute `deadline` from the next timer event (in PIT ticks).
     pub fn schedule(&mut self, next_event: Option<u64>) {
         let event = next_event.map_or(u64::MAX, |t| self.icount_at(t));
-        self.deadline = event.min(self.batch_end);
+        let due = event.min(self.batch_end);
+        if self.held.is_some() {
+            // The stop stays: a write to a card's memory (a Voodoo's swap)
+            // schedules the events anew without ending the block, whose
+            // links would then run on past the loop's head.
+            self.held = NonZeroU64::new(due);
+            self.deadline = self.deadline.min(due);
+        } else {
+            self.deadline = due;
+        }
+    }
+
+    /// Have translated code come back to the execution loop before the
+    /// next block that checks the deadline, until `release_stop`. Nothing
+    /// is due then, so whatever the program could notice goes by `due`.
+    pub fn stop_here(&mut self) {
+        self.held = NonZeroU64::new(self.deadline);
+        self.deadline = self.deadline.min(self.icount);
+    }
+
+    /// The end of `stop_here`: the deadline is the next timer event's.
+    pub fn release_stop(&mut self) {
+        if let Some(deadline) = self.held.take() {
+            self.deadline = deadline.get();
+        }
+    }
+
+    /// Whether `stop_here` has translated code stop before the deadline.
+    pub fn stops(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// Bring the deadline forward to instruction count `at`, if it is
+    /// later: for a service or a device with something to do then.
+    pub fn due_by(&mut self, at: u64) {
+        self.deadline = self.deadline.min(at);
+        self.held = self.held.and_then(|due| NonZeroU64::new(due.get().min(at)));
+    }
+
+    /// The deadline, whether or not `stop_here` put a stop before it.
+    pub fn due(&self) -> u64 {
+        self.held.map_or(self.deadline, NonZeroU64::get)
     }
 
     /// Let `ns` nanoseconds of emulated time pass without executing
@@ -420,7 +485,7 @@ impl Clock {
     /// Fast-forward to the deadline, for a CPU that is waiting for an
     /// interrupt. Returns the number of instructions skipped.
     pub fn skip_to_deadline(&mut self) -> u64 {
-        let target = self.deadline.min(self.batch_end);
+        let target = self.due().min(self.batch_end);
         let skipped = target.saturating_sub(self.icount);
         self.icount += skipped;
         self.idle += skipped;
@@ -2767,8 +2832,7 @@ crate::state_fields!(PitPort {
     latched,
     status
 });
-crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, video_frac });
-crate::state_fields!(Tsc { base, icount, hz });
+crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, held, video_frac });
 
 #[cfg(test)]
 mod tests {

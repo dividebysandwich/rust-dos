@@ -59,7 +59,9 @@
 //! skipped is armed again at the next event, as its loop usually goes on
 //! after it, and whenever an event finds the CPU there later, as a game
 //! comes back to its frame limiter every frame. Failed proofs at a head
-//! make the next tries at it rarer.
+//! make the next tries at it rarer. Until the CPU comes to an armed head,
+//! the program runs in translated code as it would unwatched
+//! (`Observe::head_ahead`).
 
 mod count;
 mod time;
@@ -73,7 +75,8 @@ use crate::cpu::Cpu;
 const CHUNK: usize = 1 << GEN_SHIFT;
 /// Instructions a proof may run before it gives up.
 const PROOF_LIMIT: u64 = 50_000;
-/// Instructions the CPU may take to come to an armed head.
+/// Instructions the CPU may take to come to an armed head. No other head
+/// is armed meanwhile.
 const ARM_LIMIT: u64 = 20_000;
 /// Visits of the head a proof looks back over for the same registers.
 const VISITS: usize = 64;
@@ -614,6 +617,27 @@ impl Observe {
     #[inline(always)]
     pub fn watching(&self) -> bool {
         !matches!(self.phase, Phase::Off)
+    }
+
+    /// The EIP of the armed head, while the CPU has yet to come to it: up
+    /// to there the program runs as it would unwatched. None at the head,
+    /// once `ARM_LIMIT` has run out, and in every other phase. The head
+    /// in another segment, which the code at `here` can't be, is
+    /// `Some(None)`.
+    #[inline]
+    pub fn head_ahead(&self, cpu: (u16, u32, bool), now: u64) -> Option<Option<u32>> {
+        let (cs, eip, pe) = cpu;
+        match &self.phase {
+            Phase::Armed { head, until }
+                if now <= *until
+                    && *head != (Head { cs, eip, pe })
+                    && self.failed.get().is_none()
+                    && self.latch_head.is_none() =>
+            {
+                Some((head.cs == cs && head.pe == pe).then_some(head.eip))
+            }
+            _ => None,
+        }
     }
 
     /// The execution loop watches from here, with the clock's run count
