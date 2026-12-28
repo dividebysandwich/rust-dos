@@ -1487,9 +1487,13 @@ fn seg_field(seg: Seg, field: usize) -> i32 {
     (layout::SEG + seg as usize * layout::SEG_SIZE + field) as i32
 }
 
+/// Host registers that hold FPU registers, and the stack top there, if it is
+/// known.
+type Kept = (Values, Option<u8>);
+
 /// Code emitted after the block's instructions, reached from them. Where it
 /// calls into Rust and goes on in the block, it loads the host registers
-/// that hold FPU registers there again (`values`, `Gen::load_values`).
+/// that hold FPU registers there again (`values`, `Gen::keep_values`).
 enum Slow {
     /// A memory operand the inline checks didn't take: from `at`, through
     /// `jit_memref`; from `dev`, an operand that isn't plain RAM, with its
@@ -1506,7 +1510,7 @@ enum Slow {
         fail: DynamicLabel,
         addr: u8,
         thunk: Thunk,
-        values: Values,
+        values: u32,
     },
     /// An operand of a group (`group::Plan`) that looks its page up by
     /// itself: the first where the group's bytes aren't in one page that
@@ -1515,7 +1519,7 @@ enum Slow {
     /// `size` is 0 for a first operand whose bytes are the group's: its
     /// lookup has just missed.
     Lookup { at: DynamicLabel, back: DynamicLabel, dev: DynamicLabel, addr: u8, size: u8, write: bool, clear: Option<i32> },
-    Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8, values: Values },
+    Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8, values: u32 },
     /// Where a memory reference's slow paths come back to before a load or
     /// store that takes its handle as RAM's (`Gen::ram_back`): to `slow`
     /// with one that isn't, else to the RAM access at `ram`.
@@ -1531,7 +1535,7 @@ enum Slow {
         thunk: Thunk,
         lo: u32,
         hi: u32,
-        values: Values,
+        values: u32,
     },
     /// `Uop::VStore` of XMM`x`'s low `size` bytes at a handle with
     /// `DEV_BIT`: into the VESA linear frame buffer or a 3dfx card's
@@ -1545,7 +1549,7 @@ enum Slow {
         size: u8,
         lo: u32,
         hi: u32,
-        values: Values,
+        values: u32,
     },
     /// An instruction's fault with an exit code of its own (#GP(0), #DE).
     Fault { at: DynamicLabel, code: u32, fail: DynamicLabel },
@@ -1562,7 +1566,7 @@ enum Slow {
         dirty: bool,
         lazy: bool,
         join: DynamicLabel,
-        values: Values,
+        values: u32,
     },
     /// Link `slot`'s guard didn't find its page in the TLB: if the link is
     /// made, `jit_fetch` looks the page up and the guard checks again from
@@ -1605,7 +1609,7 @@ enum Slow {
         regs: [u8; 3],
         sub: bool,
         value: Option<(X, u32)>,
-        values: Values,
+        values: u32,
     },
 }
 
@@ -1752,8 +1756,10 @@ struct Gen<'a> {
     /// The host registers that hold FPU registers' doubles, per instruction
     /// those as it ends, and per operation the registers read after it.
     values: Values,
-    values_end: Vec<Values>,
-    values_live: Vec<Vec<u8>>,
+    values_end: Vec<Kept>,
+    values_live: Vec<u8>,
+    /// What `keep_values` gave numbers.
+    kept: Vec<Kept>,
     /// `values_live` after the operation being translated.
     values_after: u8,
 }
@@ -1828,6 +1834,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let targets = data.targets();
     let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
     let plan = super::flags::plan(items, &targets, &next_page_exits);
+    let values_live = super::values::live_after(items, |ix| targets[ix]);
     // (Only operands looked up in the TLB, see `Gen::memref`.)
     let looks_up = super::ENV_PAGING | super::ENV_A20;
     let groups = if env.bits & looks_up == looks_up {
@@ -1885,12 +1892,15 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_top: data.fpu_top,
         osfxsr_checked: false,
         values: Values::default(),
-        values_end: vec![Values::default(); n],
-        values_live: super::values::live_after(items, |ix| targets[ix]),
+        values_end: if values_live.is_empty() { Vec::new() } else { vec![(Values::default(), None); n] },
+        values_live,
+        kept: Vec::new(),
         values_after: 0,
     };
     let fits = g.prologue();
     let mut synced = 0;
+    // Where the FPU instruction's operations start in `values_live`.
+    let mut live_at = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
         g.merge_here(synced);
@@ -1959,22 +1969,32 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         order.swap(k, k + 1);
                     }
                 }
+                let fpu = super::values::is_fpu(uops);
                 for k in order {
                     let uop = &uops[k];
                     g.live_after = g.live[ix][k];
                     g.record_now = g.record[ix][k];
                     g.role = g.groups.role(ix, k);
-                    g.values_after = g.values_live[ix][k];
+                    if fpu {
+                        g.values_after = g.values_live[live_at + k];
+                    }
                     if !matches!(*uop, Uop::Load { m, .. } | Uop::Store { m, .. } if g.ram_back.is_some_and(|(t, _)| t == m)) {
                         g.settle_ram();
                     }
                     g.uop(uop);
                     g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
-                    g.values.keep(g.values_after);
+                    if fpu {
+                        g.values.keep(g.values_after);
+                    }
+                }
+                if fpu {
+                    live_at += uops.len();
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
-                g.values_end[ix] = g.values;
+                if let Some(end) = g.values_end.get_mut(ix) {
+                    *end = (g.values, g.fpu_top);
+                }
                 if let Some(end) = g.end.take() {
                     dynasm!(g.ops ; .arch x64 ; =>end);
                 }
@@ -2007,6 +2027,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     let join = *g.join[ix].get_or_insert_with(|| g.ops.new_dynamic_label());
                     dynasm!(g.ops ; .arch x64 ; cmp BYTE [r12 + CTX_SMC], 0 ; jne =>at ; =>back);
                     let (dirty, lazy) = (g.dirty, g.lazy_end[ix]);
+                    let values = g.keep_values();
                     g.slow.push(Slow::Smc {
                         at,
                         back,
@@ -2015,7 +2036,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         dirty,
                         lazy,
                         join,
-                        values: g.values,
+                        values,
                     });
                 }
             }
@@ -2396,7 +2417,7 @@ impl Gen<'_> {
                         ; js >fault
                         ; mov Rq(r(t)), rax
                     );
-                    self.load_values(values);
+                    self.load_again(values);
                     dynasm!(self.ops
                         ; .arch x64
                         ; jmp =>back
@@ -2435,7 +2456,7 @@ impl Gen<'_> {
                         ; call QWORD [BYTE r12 + Thunk::Load.slot()]
                         ; mov Rd(r(dst)), eax
                     );
-                    self.load_values(values);
+                    self.load_again(values);
                     dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::Fetch { at, back, go, stub, slot } => {
@@ -2487,11 +2508,11 @@ impl Gen<'_> {
                         ; call QWORD [BYTE r12 + Thunk::SmcCheck.slot()]
                         ; test eax, eax
                     );
-                    if values.reloads().next().is_none() {
+                    if values == 0 {
                         dynasm!(self.ops ; .arch x64 ; jz =>back);
                     } else {
                         dynasm!(self.ops ; .arch x64 ; jnz >leave);
-                        self.load_values(values);
+                        self.load_again(values);
                         dynasm!(self.ops ; .arch x64 ; jmp =>back ; leave:);
                     }
                     dynasm!(self.ops ; .arch x64 ; mov DWORD [rbx + EIP], next as i32);
@@ -2555,7 +2576,7 @@ impl Gen<'_> {
                 Slow::FpuSum { at, back, regs, sub, value, values } => {
                     dynasm!(self.ops ; .arch x64 ; =>at);
                     self.fpu_sum_call(regs, sub, value);
-                    self.load_values(values);
+                    self.load_again(values);
                     dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::Bail { at, end, ix, dirty, wb, reload, leave } => {
@@ -2591,8 +2612,8 @@ impl Gen<'_> {
                         dynasm!(self.ops ; .arch x64 ; mov ebp, DWORD [rbx + FLAGS]);
                     }
                     self.load_cached(reload);
-                    if !leave {
-                        self.load_values(self.values_end[ix]);
+                    if !leave && let Some(&end) = self.values_end.get(ix) {
+                        self.load_kept(end);
                     }
                     let fail_tail = self.fail_tail;
                     dynasm!(self.ops
@@ -2606,7 +2627,7 @@ impl Gen<'_> {
                 Slow::Store { at, back, m, src, thunk, lo, hi, values } => {
                     dynasm!(self.ops ; .arch x64 ; =>at);
                     self.thunk_store(thunk, m, src, lo, hi);
-                    self.load_values(values);
+                    self.load_again(values);
                     dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::VStore {
@@ -2654,7 +2675,7 @@ impl Gen<'_> {
                         ; done:
                         ; add rsp, 16
                     );
-                    self.load_values(values);
+                    self.load_again(values);
                     dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
             }
@@ -2928,7 +2949,8 @@ impl Gen<'_> {
                     _ => dynasm!(self.ops ; .arch x64 ; mov Rd(d), DWORD [r13 + Rq(m_)]),
                 }
                 dynasm!(self.ops ; .arch x64 ; =>back);
-                self.slow.push(Slow::Load { at, back, dst, m, size, values: self.values });
+                let values = self.keep_values();
+                self.slow.push(Slow::Load { at, back, dst, m, size, values });
             }
             Uop::Store { m, src, size } => {
                 let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
@@ -2949,7 +2971,7 @@ impl Gen<'_> {
                 self.store_ram(m, src, size);
                 dynasm!(self.ops ; .arch x64 ; =>back);
                 let (lo, hi) = self.rest();
-                let (thunk, values) = (Thunk::store(size), self.values);
+                let (thunk, values) = (Thunk::store(size), self.keep_values());
                 self.slow.push(Slow::Store { at, back, m, src, thunk, lo, hi, values });
             }
             Uop::Alu { op, size, a, b } => self.alu(op, size, a, b),
@@ -4062,6 +4084,7 @@ impl Gen<'_> {
                 }
                 dynasm!(self.ops ; .arch x64 ; =>back);
                 let (lo, hi) = self.rest();
+                let values = self.keep_values();
                 self.slow.push(Slow::VStore {
                     at,
                     back,
@@ -4070,7 +4093,7 @@ impl Gen<'_> {
                     size,
                     lo,
                     hi,
-                    values: self.values,
+                    values,
                 });
             }
             Uop::EnterMmx => {
@@ -5103,7 +5126,8 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch x64 ; =>back);
         self.values.set_st(dst, host, false);
         self.values.keep(self.values_after);
-        self.slow.push(Slow::FpuSum { at, back, regs, sub, value, values: self.values });
+        let values = self.keep_values();
+        self.slow.push(Slow::FpuSum { at, back, regs, sub, value, values });
     }
 
     /// The host register of `fpu_sum`'s operand ST(i), if it is in one.
@@ -5372,6 +5396,34 @@ impl Gen<'_> {
             ; shr Rq(h), 32
             ; mov Rd(l), Rd(l)
         );
+    }
+
+    /// The host registers that hold FPU registers now, for a slow path that
+    /// loads them again: their place in `kept` and 1, or 0 for none.
+    fn keep_values(&mut self) -> u32 {
+        if self.values.is_empty() {
+            return 0;
+        }
+        let now = (self.values, self.fpu_top);
+        if self.kept.last() != Some(&now) {
+            self.kept.push(now);
+        }
+        self.kept.len() as u32
+    }
+
+    /// Load the host registers of `keep_values` again.
+    fn load_again(&mut self, values: u32) {
+        if values != 0 {
+            self.load_kept(self.kept[values as usize - 1]);
+        }
+    }
+
+    /// Load host registers again in a slow path, where the stack top was
+    /// known or not as the block's code left for it.
+    fn load_kept(&mut self, (values, top): Kept) {
+        let now = std::mem::replace(&mut self.fpu_top, top);
+        self.load_values(values);
+        self.fpu_top = now;
     }
 
     /// Load the host registers in `values` that hold FPU registers again,
@@ -5668,7 +5720,7 @@ impl Gen<'_> {
             let desc = memref_desc(seg, size, write, slot);
             let fail = self.fail();
             let thunk = Thunk::dev_tlb(set != 0, write);
-            let values = self.values;
+            let values = self.keep_values();
             self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk, values });
             return;
         }
@@ -5746,7 +5798,7 @@ impl Gen<'_> {
         self.ram_back = Some((t, back));
         let desc = memref_desc(seg, size, write, slot);
         let fail = self.fail();
-        let (thunk, values) = (Thunk::Dev, self.values);
+        let (thunk, values) = (Thunk::Dev, self.keep_values());
         self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk, values });
     }
 
