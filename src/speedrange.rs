@@ -372,6 +372,9 @@ impl GameSpeed {
         bus: &mut Bus,
         now: Instant,
     ) -> Option<(String, String)> {
+        if self.playing.is_none() && !matches!(settings.cycles, CpuSpeed::Range(_)) {
+            return None;
+        }
         let told = pacer.take_runs_badly().map(|badly| {
             if let CpuSpeed::Range(range) = settings.cycles {
                 let setup = Setup::of(self.front, settings, hardware, range);

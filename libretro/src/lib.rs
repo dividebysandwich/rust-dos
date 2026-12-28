@@ -221,6 +221,8 @@ thread_local! {
     /// How full the frontend's sound buffer is before this frame, in
     /// percent, if it is in use.
     static SOUND_FILL: Cell<Option<u32>> = const { Cell::new(None) };
+    /// Whether the frontend was asked for that level.
+    static SOUND_WATCHED: Cell<bool> = const { Cell::new(false) };
     /// Whether the frontend called this instance about its sound buffer
     /// since `retro_serialize` looked last.
     static SOUND_TOLD: Cell<bool> = const { Cell::new(false) };
@@ -241,15 +243,21 @@ pub fn speed() -> Option<u32> {
     with_core(|core| core.m.cpu.bus.clock.cycles_per_ms())
 }
 
-/// Ask the frontend for its sound buffer's level before each frame. One
-/// that has none leaves `sound_fill` without a value.
-pub(crate) fn watch_sound_buffer(cb: &Callbacks) {
+/// Ask the frontend for its sound buffer's level before each frame, or no
+/// longer. One that has none leaves `sound_fill` without a value.
+pub(crate) fn watch_sound_buffer(cb: &Callbacks, watch: bool) {
     SOUND_FILL.with(|fill| fill.set(None));
-    let status = retro_audio_buffer_status_callback { callback: Some(audio_buffer_status) };
+    SOUND_WATCHED.with(|watched| watched.set(watch));
+    let callback = watch.then_some(audio_buffer_status as retro_audio_buffer_status_callback_t);
+    let status = retro_audio_buffer_status_callback { callback };
     // SAFETY: it takes this struct, which the frontend copies.
     unsafe {
         cb.env(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, &status as *const _ as *mut c_void);
     }
+}
+
+pub(crate) fn watches_sound_buffer() -> bool {
+    SOUND_WATCHED.with(Cell::get)
 }
 
 /// The level it gave before this frame, each of them once: a frontend that
@@ -605,10 +613,11 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool
     // Run-ahead's second instance asked for the sound buffer's level as it
     // loaded the content, and RetroArch tells the one that asked last. This
     // one, whose state the other gets, asks again once it isn't told.
-    if !SOUND_TOLD.with(Cell::take)
+    if watches_sound_buffer()
+        && !SOUND_TOLD.with(Cell::take)
         && savestate_context(&cb) == RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY
     {
-        watch_sound_buffer(&cb);
+        watch_sound_buffer(&cb, true);
     }
     with_core(|core| {
         // The player couldn't answer a question. Run-ahead's second
@@ -786,6 +795,9 @@ pub extern "C" fn retro_unload_game() {
         }
     });
     CORE.with(|cell| cell.borrow_mut().take());
+    if watches_sound_buffer() {
+        watch_sound_buffer(&callbacks(), false);
+    }
 }
 
 #[unsafe(no_mangle)]

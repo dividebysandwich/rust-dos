@@ -1679,6 +1679,9 @@ fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
 /// Run `frames`, each with its sound buffer `fill` percent full before it
 /// and `wait` spent in the frontend after it.
 fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
+    if with(|fe| fe.sound_status).is_none() {
+        run(1);
+    }
     let status = with(|fe| fe.sound_status).expect("the core asks for the sound buffer's level");
     for _ in 0..frames {
         unsafe { status(true, fill, fill < 25) };
@@ -1693,8 +1696,12 @@ fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
 #[test]
 fn the_sound_buffer_s_level_comes_back_from_run_ahead_s_second_instance() {
     let dir = scratch("sound-level");
-    start(&dir, &[]);
-    assert!(load(None));
+    let file = dir.join("Marker.conf");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    assert!(load(Some(&file)));
     let save = || {
         let mut state = vec![0u8; retro_serialize_size()];
         assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, state.len()) });
@@ -1709,6 +1716,18 @@ fn the_sound_buffer_s_level_comes_back_from_run_ahead_s_second_instance() {
     save();
     assert!(with(|fe| fe.sound_status).is_some());
     with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_NORMAL);
+    stop();
+}
+
+/// Without a range, nothing goes by the sound buffer's level, and the core
+/// doesn't ask for it: that costs a slow device time in each frame.
+#[test]
+fn plain_auto_does_not_ask_for_the_sound_buffer_s_level() {
+    let dir = scratch("sound-level-auto");
+    start(&dir, &[("rust_dos_cycles", "auto")]);
+    assert!(load(None));
+    run(60);
+    assert!(with(|fe| fe.sound_status).is_none());
     stop();
 }
 
