@@ -2,6 +2,7 @@
 # Builds ENTRYREG.EXE with Open Watcom, WATCOM having its folder, and
 # SELFD.DLL with fasm (on PATH) from ../probe-win16-self-loading.
 set -e
+cd "$(dirname "$0")"
 ow=$(cygpath -u "$WATCOM"); WATCOM=$(cygpath -w "$ow"); PATH="$ow/binnt64:$ow/binnt:$PATH"
 INCLUDE="$(cygpath -w "$ow/h");$(cygpath -w "$ow/h/win")"; export WATCOM PATH INCLUDE
 rm -f entryreg.obj ENTRYREG.EXE

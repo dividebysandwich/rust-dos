@@ -1553,8 +1553,9 @@ fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks(
 /// EntryAddrProc leaves AX OR DX in CX, as on Windows 98 SE
 /// (fixtures/probe-win16-loader-registers): the loader of a program that
 /// Blinker compressed takes 0 there for a missing function, whatever AX
-/// and DX are. The exit code has bit 0 for a wrong CX with an address and
-/// bit 1 for anything but 0 in AX, DX and CX without one.
+/// and DX are. ZF is set only without an address. The exit code has bit 0
+/// for a wrong CX or ZF with an address, and bit 1 for a clear ZF or
+/// anything but 0 in AX, DX and CX without one.
 #[test]
 fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     let mut code = Code::new();
@@ -1565,8 +1566,13 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
     code.call("KERNEL", 667); // EntryAddrProc(USER, 1)
     code.emit(&[
+        0x75, 0x02, // jnz +2
+        0x33, 0xC9, // xor cx, cx
         0x0B, 0xC2, // or ax, dx
         0x33, 0xC1, // xor ax, cx
+        0xE3, 0x02, // jcxz +2
+        0xEB, 0x03, // jmp +3
+        0xB8, 0x01, 0x00, // mov ax, 1: no address
         0xF7, 0xD8, // neg ax: CF for a CX other than AX OR DX
         0x1B, 0xC0, // sbb ax, ax
         0x25, 0x01, 0x00, // and ax, 1
@@ -1576,6 +1582,8 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     code.push(0).emit(&[0xB9, 0x34, 0x12]); // push 0; mov cx, 1234h
     code.call("KERNEL", 667); // EntryAddrProc(USER, 0)
     code.emit(&[
+        0x74, 0x02, // jz +2
+        0xB1, 0x01, // mov cl, 1
         0x0B, 0xC2, // or ax, dx
         0x0B, 0xC1, // or ax, cx
         0xF7, 0xD8, // neg ax: CF for anything but 0
@@ -1630,6 +1638,53 @@ fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
     ]);
     code.exit_al();
     let (exit, log) = win16::run("my_alloc_registers", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// MyAlloc and FarSetOwner for the blocks whose handle and selector don't
+/// differ in bit 0, as on Windows 98 SE
+/// (fixtures/probe-win16-loader-registers): a fixed block, an empty fixed
+/// one, one there is no memory for, and an empty moveable one. The exit
+/// code is the number of the first check that fails.
+#[test]
+fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
+    const JE: u8 = 0x74;
+    const JNE: u8 = 0x75;
+    // Over "mov al, n; mov ah, 4Ch; int 21h" when the jump is taken.
+    fn check(code: &mut Code, jump: u8, n: u8) {
+        code.emit(&[jump, 0x06, 0xB0, n, 0xB4, 0x4C, 0xCD, 0x21]);
+    }
+    fn my_alloc(code: &mut Code, flags: u16, size: u16, shift: u16) {
+        code.push(flags).push(size).push(shift);
+        code.emit(&[0xB9, 0x34, 0x12]); // mov cx, 1234h
+        code.call("KERNEL", 668);
+    }
+    let mut code = Code::new();
+    my_alloc(&mut code, 0x0C40, 0x120, 0);
+    code.emit(&[0x3B, 0xC2]); // cmp ax, dx
+    check(&mut code, JE, 1);
+    code.emit(&[0x3B, 0xC1]); // cmp ax, cx
+    check(&mut code, JE, 2);
+    code.emit(&[0x0B, 0xC0]); // or ax, ax
+    check(&mut code, JNE, 3);
+    for (n, flags, size, shift) in [(4, 0x0C40, 0, 0), (5, 0x0D50, 0xFFFF, 15)] {
+        my_alloc(&mut code, flags, size, shift);
+        code.emit(&[0x0B, 0xC2, 0x0B, 0xC1]); // or ax, dx; or ax, cx
+        check(&mut code, JE, n);
+    }
+    my_alloc(&mut code, 0x1D50, 0, 0);
+    code.emit(&[0x0B, 0xC0]); // or ax, ax
+    check(&mut code, JE, 6);
+    code.emit(&[0x0B, 0xD2]); // or dx, dx
+    check(&mut code, JNE, 7);
+    code.emit(&[0x8B, 0xFA, 0x57, 0x57]); // mov di, dx; push di; push di
+    code.call("KERNEL", 403); // FarSetOwner(the block, its handle)
+    code.emit(&[0x3B, 0xC7]); // cmp ax, di
+    check(&mut code, JE, 8);
+    code.emit(&[0x0B, 0xD2]); // or dx, dx
+    check(&mut code, JE, 9);
+    code.emit(&[0xB0, 0x00]).exit_al(); // mov al, 0
+    let (exit, log) = win16::run("my_alloc_fixed_and_empty", program(&code, CODE));
     assert_eq!(exit, 0, "{log}");
 }
 

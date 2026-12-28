@@ -2061,8 +2061,9 @@ fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
 
 /// PatchCodeHandle(segment): the prologues of the exported functions of
 /// a module's code segment, which its own loader loaded, patched as the
-/// loader patches the others' (`patch_prologues`). As Wine's, it returns
-/// the segment's selector and handle in DX:AX.
+/// loader patches the others' (`patch_prologues`). AX what it was given,
+/// a handle or a selector, and DX the segment's selector
+/// (fixtures/probe-win16-loader-registers).
 pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
     let sel = global::handle_to_sel(handle);
     let result = (sel as u32) << 16 | handle as u32;
