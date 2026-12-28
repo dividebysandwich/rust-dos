@@ -27,6 +27,21 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     char line[80];
     HFILE f;
 
+#ifdef SELFSTK
+    /* SELFN1.EXE to SELFN3.EXE import nothing from DUNZIP.DLL: they
+     * yield, while their parent logs their stack. SELFN3's data leaves
+     * no room for a stack of 5 KB beside its heap. */
+#ifdef SELFBIG
+    static char __near big[0xEE00];
+#endif
+    int n;
+#ifdef SELFBIG
+    big[0] = 1;
+#endif
+    for (n = 0; n < 100; n++)
+        Yield();
+    return 0;
+#else
 #ifdef SELFO
     /* SELFO.EXE imports ordinal 1 of SELFD.DLL, which has no exports, and
      * SELFOE.EXE that of SELFLE.DLL. SELFD's loader leaves its blocks to
@@ -51,5 +66,6 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     _lwrite(f, line, strlen(line));
     _lclose(f);
     return 0;
+#endif
 }
 #endif

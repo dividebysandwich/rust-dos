@@ -38,11 +38,12 @@ use rust_dos_ne as ne;
 
 /// A module's segment's selector, and the entry points' addresses: a
 /// constant's selector.
-const CONSTANT_SEL: u16 = 0xFFFF;
+pub const CONSTANT_SEL: u16 = 0xFFFF;
 
 /// The loader's errors LoadLibrary returns, below 32: the file (or one
 /// it imports from) wasn't found, or isn't a Windows module it can load.
 pub const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 pub const ERROR_BAD_FORMAT: u32 = 11;
 
 /// Why a module didn't load: the error LoadLibrary returns for it, and
@@ -492,6 +493,20 @@ fn load_file(
     if parsed.target_os == ne::OS_OS2 {
         return Err(bad(format!("{} is an OS/2 program.", file_name)));
     }
+    // A program's data and stack fit into 64 KB: WinExec gives 8 for one
+    // whose don't on Windows 98 (fixtures/probe-win16-self-loading).
+    if parsed.flags & ne::LIBMODULE == 0
+        && parsed.ss_sp == (parsed.auto_data, 0)
+        && let Some(data) = (parsed.auto_data as usize)
+            .checked_sub(1)
+            .and_then(|i| parsed.segments.get(i))
+        && data.size() + stack_size(&parsed) as u32 > 0x1_0000
+    {
+        return Err(LoadError::new(
+            ERROR_NOT_ENOUGH_MEMORY,
+            format!("{} has no room for its stack.", file_name),
+        ));
+    }
     let self_loading = parsed.flags & ne::SELFLOAD != 0;
     if self_loading && parsed.segments.first().is_none_or(|s| s.offset == 0) {
         return Err(bad(format!("{} has no loader segment.", file_name)));
@@ -564,7 +579,7 @@ fn load_file(
         if parsed.auto_data as usize == i + 1 {
             let mut extra = parsed.heap as u32;
             if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
-                extra += parsed.stack as u32;
+                extra += stack_size(&parsed) as u32;
             }
             size = (size + extra).min(0x1_0000);
         }
@@ -1557,19 +1572,44 @@ const SEGMENT_ENTRY: u32 = 10;
 const OFSTRUCT_HEAD: usize = 8;
 const OFS_MAXPATHNAME: usize = 128;
 
+/// The least stack that Windows gives a program, 5 KB.
+const MIN_STACK: u16 = 0x1400;
+
+/// The size of the stack of `parsed`: a program's is at least
+/// `MIN_STACK`, whatever its header says, on Windows 98 and Windows for
+/// Workgroups 3.11 (fixtures/probe-win16-self-loading,
+/// tests/win16/data/win31-vmm). A library's is the header's.
+pub fn stack_size(parsed: &ne::Module) -> u16 {
+    if parsed.flags & ne::LIBMODULE != 0 {
+        parsed.stack
+    } else {
+        parsed.stack.max(MIN_STACK)
+    }
+}
+
+/// The SP that the program `parsed` starts with: the header's, or for 0
+/// the end of the stack, which lies after the automatic data segment's
+/// minimum allocation.
+pub fn initial_sp(parsed: &ne::Module) -> u16 {
+    match parsed.ss_sp.1 {
+        0 => {
+            let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
+            (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(stack_size(parsed))
+        }
+        sp => sp,
+    }
+}
+
 /// The module database of `parsed`, loaded from `path`: the file's header
 /// and tables, then the segment table with a handle in each entry and
 /// the file's OFSTRUCT, which the header points to as KRNL386's does.
 /// The handles and the module references are written once the module
 /// has its segments and the modules it imports from (`write_tables`).
 ///
-/// The stack's size at 12h has the local heap's added for a program that
-/// loads its own segments, as on Windows 98: a loader that gives the
-/// automatic data segment its minimum allocation and both sizes makes it
-/// 1900h bytes for 100h, a heap of 400h and a stack of 1000h, and a
-/// library's, without a stack, 500h (fixtures/probe-win16-self-loading).
-/// The program's SP is at 1500h (`task::entry_context`), and InitTask's
-/// local heap goes after it.
+/// The stack's size at 12h is the one that a program gets (`stack_size`),
+/// from which a self-loading program's loader sizes its automatic data
+/// segment, and an SP of 0 at 18h becomes the one it starts with
+/// (`initial_sp`), as on Windows 98 (fixtures/probe-win16-self-loading).
 fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     let mut db = parsed.tables.clone();
     db.resize(db.len().max(0x40), 0);
@@ -1608,9 +1648,9 @@ fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     db.push(0);
     db[0x08..0x0A].copy_from_slice(&(dgroup_entry as u16).to_le_bytes());
     db[0x0A..0x0C].copy_from_slice(&(fileinfo as u16).to_le_bytes());
-    if parsed.flags & (ne::SELFLOAD | ne::LIBMODULE) == ne::SELFLOAD {
-        let stack = parsed.stack.wrapping_add(parsed.heap);
-        db[0x12..0x14].copy_from_slice(&stack.to_le_bytes());
+    db[0x12..0x14].copy_from_slice(&stack_size(parsed).to_le_bytes());
+    if parsed.flags & ne::LIBMODULE == 0 && parsed.auto_data != 0 {
+        db[0x18..0x1A].copy_from_slice(&initial_sp(parsed).to_le_bytes());
     }
     db[0x22..0x24].copy_from_slice(&(segtab as u16).to_le_bytes());
     db
@@ -1671,7 +1711,7 @@ fn fill_loader_table(cpu: &mut Cpu, sel: u16) {
     for (offset, name) in [
         (0x10, "MyAlloc"),
         (0x14, "EntryAddrProc"),
-        (0x24, "FarSetOwner"),
+        (0x24, "LoaderSetOwner"),
     ] {
         let address = builtin::stub_address(cpu, 0, name).unwrap_or(0);
         super::write_32(cpu, at + offset, address);
@@ -2074,14 +2114,17 @@ fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
 /// PatchCodeHandle(segment): the prologues of the exported functions of
 /// a module's code segment, which its own loader loaded, patched as the
 /// loader patches the others' (`patch_prologues`). AX what it was given,
-/// a handle or a selector, DX the segment's selector, or 0 with ZF set for
-/// an empty block and for 0, and CX the segment's number, or an empty
-/// block's flags (fixtures/probe-win16-loader-registers).
+/// a handle or a selector, and DX the segment's selector, or 0 with ZF set
+/// for an empty block and for 0. CX has the number of a segment that its
+/// module owns, or an empty block's flags. CF is clear, but it and CX stay
+/// as they were for a block that no module owns as its segment
+/// (fixtures/probe-win16-loader-registers).
 pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
     let sel = super::kernel::selector_with_memory(cpu, handle);
     let result = (sel as u32) << 16 | handle as u32;
-    super::kernel::set_zf(cpu, sel == 0);
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::ZF, sel == 0);
     if sel == 0 {
+        cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, false);
         if let Some(flags) = global::empty_flags(cpu, handle) {
             cpu.set_cx(flags);
         }
@@ -2096,9 +2139,12 @@ pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
     let Some((index, n)) = found else {
         return result;
     };
-    cpu.set_cx(n);
+    let db = cpu.bus.win32.win16.modules[index].handle;
+    if global::get(cpu, handle).is_some_and(|a| a.owner == db) {
+        cpu.set_cx(n);
+        cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, false);
+    }
     let m = &cpu.bus.win32.win16.modules[index];
-    let db = m.handle;
     let Some(parsed) = parsed_of(cpu, m) else {
         return result;
     };
@@ -2150,19 +2196,29 @@ mod tests {
         assert_eq!(counts, [1, 1, 1, 1, 0, 0]);
     }
 
-    /// The loader of a program sizes its data segment with the stack's
-    /// size from the database, which has the heap's added on Windows 98
-    /// (fixtures/probe-win16-self-loading). Without it, the local heap
-    /// lies over the stack, and Wages of War's patch 1.8 overwrites its
-    /// own variables. A library's and an ordinary program's stay as the
-    /// file has them.
+    /// The database has the heap, the stack and SP that Windows 98 gives
+    /// a program (fixtures/probe-win16-self-loading): 5 KB of stack at
+    /// least, whatever the heap, and SP at its end unless the header has
+    /// one. The loader of Wages of War's patch 1.8 sizes its data segment
+    /// with them, and with a stack that has the heap added in SP alone the
+    /// local heap lies over the stack.
     #[test]
-    fn a_self_loading_programs_stack_includes_its_heap() {
-        for (flags, stack) in [
-            (ne::SELFLOAD | ne::PROTMODE, 0x1400),
-            (ne::SELFLOAD | ne::LIBMODULE | ne::PROTMODE, 0x1000),
-            (ne::PROTMODE, 0x1000),
+    fn a_programs_stack_is_at_least_5_kb() {
+        const PROGRAM: u16 = ne::PROTMODE;
+        const SELF: u16 = ne::SELFLOAD | ne::PROTMODE;
+        const LIBRARY: u16 = ne::SELFLOAD | ne::LIBMODULE | ne::PROTMODE;
+        for (flags, heap, asked, sp, stack, initial) in [
+            (SELF, 0x400, 0x1000, 0, 0x1400, 0x1500),
+            (SELF, 0x400, 0x4000, 0, 0x4000, 0x4100),
+            (SELF, 0x200, 0x0800, 0, 0x1400, 0x1500),
+            (SELF, 0x2000, 0x1000, 0, 0x1400, 0x1500),
+            (SELF, 0x400, 0x1000, 0x1100, 0x1400, 0x1100),
+            (SELF, 0x400, 0, 0, 0x1400, 0x1500),
+            (LIBRARY, 0x400, 0x1000, 0, 0x1000, 0),
+            (PROGRAM, 0x400, 0x0800, 0, 0x1400, 0x1500),
+            (PROGRAM, 0x400, 0x4000, 0, 0x4000, 0x4100),
         ] {
+            let case = format!("{flags:04X} {heap:04X} {asked:04X} {sp:04X}");
             let mut b = ne::Builder::new("PROG", flags);
             let data = b.segment(ne::SegmentSpec {
                 data: vec![0; 0x20],
@@ -2170,11 +2226,16 @@ mod tests {
                 alloc: 0x100,
                 relocations: Vec::new(),
             });
-            b.auto_data(data, 0x400, 0x1000);
+            b.auto_data(data, heap, asked);
+            b.initial_stack(data, sp);
             let parsed = ne::Module::parse(&b.build()).unwrap();
             let db = database(&parsed, "C:\\PROG.EXE");
-            assert_eq!(db[0x10..0x12], 0x400u16.to_le_bytes(), "{flags:04X}");
-            assert_eq!(db[0x12..0x14], (stack as u16).to_le_bytes(), "{flags:04X}");
+            let word = |at: usize| u16::from_le_bytes([db[at], db[at + 1]]);
+            assert_eq!(
+                (word(0x10), word(0x12), word(0x18)),
+                (heap, stack, initial),
+                "{case}"
+            );
         }
     }
 

@@ -21,7 +21,9 @@
  * blocks' owner as MyAlloc made it. It logs those libraries' segments
  * too. Last, it loads SELFD.DLL itself. As SELFRES.EXE and SELFREI.EXE
  * it starts and loads modules that import from libraries whose BootApp
- * gives 0 or 1 (README.md). (WIN.INI's run= line takes no arguments.)
+ * gives 0 or 1 (README.md). As SELFSTK.EXE it starts programs with
+ * other stacks and heaps, and logs those sizes in their module database.
+ * (WIN.INI's run= line takes no arguments.)
  */
 #include <windows.h>
 #include <toolhelp.h>
@@ -42,6 +44,7 @@ static void log_line(const char *text)
 }
 
 static char line[160];
+static BOOL sizes;
 
 static void segments(HMODULE module)
 {
@@ -49,6 +52,12 @@ static void segments(HMODULE module)
     WORD count = db[0x1C / 2];
     BYTE FAR *table = (BYTE FAR *)MAKELP(module, db[0x22 / 2]);
     WORD n;
+    if (sizes) {
+        sprintf(line, "Database flags=%04X heap=%04X stack=%04X ss:sp=%04X:%04X",
+                db[0x0C / 2], db[0x10 / 2], db[0x12 / 2], db[0x1A / 2],
+                db[0x18 / 2]);
+        log_line(line);
+    }
     for (n = 1; n <= count; n++) {
         WORD FAR *e = (WORD FAR *)(table + 10 * (n - 1));
         GLOBALENTRY ge;
@@ -239,6 +248,18 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         library("SELFLF");
         run("SELFM2", 0, 1);
         run("SELFME", 0, 1);
+    } else if (strstr(path, "SELFSTK") != NULL) {
+        sizes = TRUE;
+        run("SELFP16", 0, 1);
+        run("SELFT1", 0, 1);
+        run("SELFT2", 0, 1);
+        run("SELFT3", 0, 1);
+        run("SELFT4", 0, 1);
+        library("SELFT5");
+        run("SELFN1", 0, 1);
+        run("SELFN2", 0, 1);
+        run("SELFT6", 0, 1);
+        run("SELFN3", 0, 1);
     } else if (strstr(path, "SELFREI") != NULL) {
         run("SELFM2", 0, 1);
         library("SELFDE");

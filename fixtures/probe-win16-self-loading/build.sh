@@ -4,7 +4,9 @@
 # this folder; SELFI.EXE, SELFM.EXE, SELFN.EXE and SELFD.DLL, which
 # SELFLIB starts and loads; SELFO.EXE, SELFM2.EXE, SELFME.EXE, SELFL2.DLL,
 # SELFLE.DLL and SELFLF.DLL, which SELFRES does; and SELFOE.EXE, SELFDE.DLL
-# and SELFD2.DLL, which SELFREI does. The segments of the self-loading
+# and SELFD2.DLL, which SELFREI does; and SELFSTK.EXE, SELFPAR's copy that
+# starts SELFT1.EXE to SELFT4.EXE, SELFT6.EXE and SELFN1.EXE to SELFN3.EXE
+# and loads SELFT5.DLL, which have other stacks and heaps. The segments of the self-loading
 # modules are assembled with fasm (on PATH) and put into NE files by
 # mkself.py, the x of SELFPx being, in hex, the loader's options
 # (loader.asm, boot_loads). SELFPAR and the modules made from selfn.c are
@@ -26,6 +28,13 @@ python mkself.py loader.bin libcode.bin SELFLE 14 SELFLE.DLL library
 python mkself.py loader.bin libcode.bin SELFLF 22 SELFLF.DLL fixed
 python mkself.py loader.bin code.bin SELFM2 22 SELFM2.EXE SELFL2
 python mkself.py loader.bin code.bin SELFME 22 SELFME.EXE SELFLE
+python mkself.py loader.bin code.bin SELFT1 22 SELFT1.EXE STACK=4000
+python mkself.py loader.bin code.bin SELFT2 22 SELFT2.EXE HEAP=200 STACK=800
+python mkself.py loader.bin code.bin SELFT3 22 SELFT3.EXE HEAP=2000
+python mkself.py loader.bin code.bin SELFT4 22 SELFT4.EXE SP=1100
+python mkself.py loader.bin libcode.bin SELFT5 22 SELFT5.DLL library \
+    STACK=1000
+python mkself.py loader.bin code.bin SELFT6 22 SELFT6.EXE STACK=0
 rm -f loader.bin code.bin libcode.bin
 ow=$(cygpath -u "$WATCOM")
 WATCOM=$(cygpath -w "$ow")
@@ -40,6 +49,7 @@ cp SELFPAR.EXE SELFSML.EXE
 cp SELFPAR.EXE SELFLIB.EXE
 cp SELFPAR.EXE SELFRES.EXE
 cp SELFPAR.EXE SELFREI.EXE
+cp SELFPAR.EXE SELFSTK.EXE
 wcc -q -2 -bt=windows -ml -zW selfn.c
 wlink option quiet system windows name SELFN.EXE file selfn \
     import DUNZIP DUNZIP.DUNZIP
@@ -58,5 +68,16 @@ wlink option quiet system windows_dll name SELFD2.DLL file selfn \
     import DUNZIP SELFL2.1
 wrc -q -31 -t SELFDE.DLL
 wrc -q -31 -t SELFD2.DLL
+wcc -q -2 -bt=windows -ml -zW -dSELFSTK selfn.c
+wlink option quiet system windows option stack=2048, heapsize=1024 \
+    name SELFN1.EXE file selfn
+wlink option quiet system windows option stack=16384, heapsize=1024 \
+    name SELFN2.EXE file selfn
+wrc -q -31 -t SELFN1.EXE
+wrc -q -31 -t SELFN2.EXE
+wcc -q -2 -bt=windows -ml -zW -dSELFSTK -dSELFBIG selfn.c
+wlink option quiet system windows option stack=2048, heapsize=1024 \
+    name SELFN3.EXE file selfn
+wrc -q -31 -t SELFN3.EXE
 rm -f selfn.obj
 ls -l SELF*.EXE SELF*.DLL

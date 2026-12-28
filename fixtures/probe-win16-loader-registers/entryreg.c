@@ -299,6 +299,110 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_cmd)
     nargs = 1; arg[0] = r_dx;
     call();
     show("PatchCodeHandle(empty block)");
+
+    /* SELFD.DLL's other segments: 2, of code, and 3, of data. */
+    self = GetModuleHandle("SELFD");
+    for (i = 2; i < 4; i++) {
+        WORD FAR *db = (WORD FAR *)MAKELP(self, 0);
+        arg[0] = *(WORD FAR *)MAKELP(self, db[0x22 / 2] + 10 * (i - 1) + 8);
+        call();
+        fprintf(f, "segment %d of SELFD: ", i);
+        show("PatchCodeHandle(handle)");
+        /* Once more as the module's: the loader leaves them to the
+           task. */
+        first = arg[0];
+        target = (FARPROC)table[0x24 / 4];
+        nargs = 2; arg[1] = (WORD)self;
+        call();
+        target = GetProcAddress(k, MAKEINTRESOURCE(110));
+        nargs = 1; arg[0] = first;
+        call();
+        fprintf(f, "segment %d of SELFD, now its own: ", i);
+        show("PatchCodeHandle(handle)");
+    }
+    arg[0] = 0;
+    call();
+    show("PatchCodeHandle(0)");
+    arg[0] = (WORD)GlobalAlloc(GMEM_MOVEABLE, 64);
+    call();
+    show("PatchCodeHandle(a block that is no segment)");
+    /* MyAlloc with ZF and CF set: moveable, fixed, empty and fixed, too
+       large. */
+    target = (FARPROC)table[0x10 / 4];
+    for (i = 0; i < 4; i++) {
+        static WORD of[4][3] = { { 0x0D50, 0x120, 0 }, { 0x0C40, 0x120, 0 },
+            { 0x0C40, 0, 0 }, { 0x0D50, 0xFFFF, 15 } };
+        nargs = 3; arg[0] = of[i][0]; arg[1] = of[i][1]; arg[2] = of[i][2];
+        call();
+        fprintf(f, "MyAlloc(%04X, %04X, %u): ", arg[0], arg[1], arg[2]);
+        show("the block");
+    }
+    /* EntryAddrProc's other calls without an address, with ZF and CF
+       set. */
+    target = (FARPROC)table[0x14 / 4];
+    entry("missing: KERNEL", k, 0);
+    entry("module 0", 0, 1);
+    /* GetProcAddress by name and for no module. */
+    target = (FARPROC)GetProcAddress;
+    for (i = 0; i < 5; i++) {
+        static char FAR *names[5] = { "GlobalAlloc", "NoSuchFunction", "#15",
+            "#9999", "GlobalAlloc" };
+        in_cx = 0x1234; nargs = 3; arg[0] = i == 4 ? 0 : (WORD)k;
+        arg[1] = SELECTOROF(names[i]); arg[2] = OFFSETOF(names[i]);
+        call();
+        fprintf(f, "%s of module %s: ", names[i], i == 4 ? "0" : "KERNEL");
+        show("GetProcAddress");
+    }
+    /* Empty blocks: MyAlloc's, GlobalAlloc's and a discarded one. */
+    for (i = 0; i < 6; i++) {
+        static WORD types[4] = { 0x1D50, 0x0D50, 0x1D51, 0x1D57 };
+        target = (FARPROC)table[0x10 / 4];
+        in_cx = 0x1234; nargs = 3; arg[1] = arg[2] = 0;
+        if (i < 4) {
+            arg[0] = types[i];
+            call();
+            fprintf(f, "MyAlloc(%04X, 0, 0): ", types[i]);
+            show("the block");
+            first = r_dx;
+        } else if (i == 4) {
+            first = (WORD)GlobalAlloc(GMEM_MOVEABLE, 0);
+            fprintf(f, "GlobalAlloc(GMEM_MOVEABLE, 0) %04X\n", first);
+        } else {
+            first = (WORD)GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 64);
+            GlobalDiscard((HGLOBAL)first);
+            fprintf(f, "a discarded block %04X\n", first);
+        }
+        fprintf(f, "    its flags %04X\n", GlobalFlags((HGLOBAL)first));
+        target = GetProcAddress(k, MAKEINTRESOURCE(110));
+        in_cx = 0x1234; nargs = 1; arg[0] = first;
+        call();
+        show("PatchCodeHandle(it)");
+        target = (FARPROC)table[0x24 / 4];
+        in_cx = 0x1234; nargs = 2; arg[0] = first;
+        arg[1] = (WORD)GetModuleHandle("ENTRYREG");
+        call();
+        show("FarSetOwner(it, this module)");
+    }
+    /* The exported FarSetOwner, whose address isn't the table's. */
+    for (i = 0; i < 2; i++) {
+        int n;
+        for (n = 0; n < 5; n++) {
+            static char *what[5] = { "moveable", "fixed", "selector of a",
+                "empty", "no" };
+            first = n == 4 ? 0 : (WORD)GlobalAlloc(n == 1 ? GMEM_FIXED
+                : GMEM_MOVEABLE, n == 3 ? 0 : 64);
+            if (n == 2)
+                first = SELECTOROF(GlobalLock((HGLOBAL)first));
+            target = i ? GetProcAddress(k, MAKEINTRESOURCE(403))
+                : (FARPROC)table[0x24 / 4];
+            in_cx = 0x1234; nargs = 2; arg[0] = first;
+            arg[1] = (WORD)GetModuleHandle("ENTRYREG");
+            call();
+            fprintf(f, "%s block %04X, %s: ", what[n], first,
+                i ? "KERNEL.403" : "the table's");
+            show("FarSetOwner");
+        }
+    }
     in_flags = 0;
     fprintf(f, "done\n");
     fclose(f);

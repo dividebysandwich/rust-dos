@@ -1600,6 +1600,41 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     assert_eq!(exit, 0, "{log}");
 }
 
+/// call far [es:24h] with ES from SI: FarSetOwner from a loader's table.
+const CALL_SET_OWNER: &[u8] = &[0x8E, 0xC6, 0x26, 0xFF, 0x1E, 0x24, 0x00];
+
+/// Load SELF.DLL and put the selector of its loader's segment into SI,
+/// where KERNEL has written the functions for loaders. Gives what writes
+/// the names it uses, for after the code.
+fn loader_table_in_si(code: &mut Code) -> impl FnOnce(&mut Code) + use<> {
+    let file = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 95); // LoadLibrary
+    let module = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[
+        0x8E, 0xC0, // mov es, ax
+        0x26, 0x8B, 0x1E, 0x22, 0x00, // mov bx, es:[22h]: the segment table
+        0x26, 0x8B, 0x77, 0x08, // mov si, es:[bx+8]: segment 1's handle
+        0x83, 0xCE, 0x01, // or si, 1
+    ]);
+    move |code| {
+        for (at, name) in [(file, "SELF.DLL\0"), (module, "SELF\0")] {
+            let here = code.here();
+            code.patch(at, here);
+            code.emit(name.as_bytes());
+        }
+    }
+}
+
+/// Run `code` with SELF.DLL beside it.
+fn run_with_self_dll(name: &str, code: &Code) -> (u8, String) {
+    win16::run_with(name, program(code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    })
+}
+
 /// MyAlloc gives a moveable block's selector in AX and its handle in DX
 /// and CX, and FarSetOwner the handle in AX and the selector in DX, as on
 /// Windows 98 SE (fixtures/probe-win16-loader-registers). The exit code
@@ -1608,6 +1643,7 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
 #[test]
 fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
     let mut code = Code::new();
+    let names = loader_table_in_si(&mut code);
     code.push(0x1D50).push(0x120).push(0);
     code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
     code.call("KERNEL", 668); // MyAlloc
@@ -1624,7 +1660,7 @@ fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
         0x50, // push ax
         0x57, 0x57, // push di; push di
     ]);
-    code.call("KERNEL", 403); // FarSetOwner(the block, its handle)
+    code.emit(CALL_SET_OWNER); // FarSetOwner(the block, its handle)
     code.emit(&[
         0x33, 0xC7, // xor ax, di: 0 for the handle
         0x83, 0xCF, 0x01, // or di, 1
@@ -1637,7 +1673,8 @@ fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
         0x0B, 0xC1, // or ax, cx
     ]);
     code.exit_al();
-    let (exit, log) = win16::run("my_alloc_registers", program(&code, CODE));
+    names(&mut code);
+    let (exit, log) = run_with_self_dll("my_alloc_registers", &code);
     assert_eq!(exit, 0, "{log}");
 }
 
@@ -1661,6 +1698,7 @@ fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
         code.call("KERNEL", 668);
     }
     let mut code = Code::new();
+    let names = loader_table_in_si(&mut code);
     my_alloc(&mut code, 0x0C40, 0x120, 0);
     code.emit(&[0x3B, 0xC2]); // cmp ax, dx
     check(&mut code, JE, 1);
@@ -1681,13 +1719,22 @@ fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
     code.emit(&[0x83, 0xF9, 0x49]); // cmp cx, 49h
     check(&mut code, JE, 10);
     code.emit(&[0x8B, 0xFA, 0x57, 0x57]); // mov di, dx; push di; push di
-    code.call("KERNEL", 403); // FarSetOwner(the block, its handle)
+    code.emit(CALL_SET_OWNER); // FarSetOwner(the block, its handle)
     code.emit(&[0x3B, 0xC7]); // cmp ax, di
     check(&mut code, JE, 8);
     code.emit(&[0x0B, 0xD2]); // or dx, dx
     check(&mut code, JE, 9);
+    // KERNEL's own FarSetOwner leaves the registers.
+    code.emit(&[0x57, 0x57]); // push di; push di
+    code.emit(&[0xB8, 0x78, 0x56, 0xBA, 0x78, 0x56]); // mov ax, 5678h; mov dx, 5678h
+    code.call("KERNEL", 403);
+    code.emit(&[0x3D, 0x78, 0x56]); // cmp ax, 5678h
+    check(&mut code, JE, 11);
+    code.emit(&[0x3B, 0xC2]); // cmp ax, dx
+    check(&mut code, JE, 12);
     code.emit(&[0xB0, 0x00]).exit_al(); // mov al, 0
-    let (exit, log) = win16::run("my_alloc_fixed_and_empty", program(&code, CODE));
+    names(&mut code);
+    let (exit, log) = run_with_self_dll("my_alloc_fixed_and_empty", &code);
     assert_eq!(exit, 0, "{log}");
 }
 

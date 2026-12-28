@@ -335,6 +335,8 @@ static APIS: &[Api16] = &[
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
     register("BootTask", 0, boot_task),
     variable("THHOOK", 332, &[0; super::thhook::SIZE]),
+    // The table of a self-loading module's loader has it, no ordinal.
+    rust("LoaderSetOwner", 0, "ww", loader_set_owner),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -1631,11 +1633,20 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// FarSetOwner(block, owner): the block's owner is the word `owner`, a
 /// PDB, a task's database or a module. It goes with a PDB's task or a
 /// module, and stays when a task ends whose database it was given to
-/// (fixtures/probe-win16-task-psp). AX the block's handle and DX its
-/// selector, 0 for an empty block, whose flags CX gets
-/// (`global::empty_flags`).
+/// (fixtures/probe-win16-task-psp). It leaves the registers as they are,
+/// and ZF and CF clear (fixtures/probe-win16-loader-registers).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global::give(cpu, args[0] as u16, args[1] as u16);
+    set_zf(cpu, false);
+    None
+}
+
+/// The FarSetOwner that the loader of a self-loading module finds in its
+/// table: AX the block's handle and DX its selector, 0 for an empty
+/// block, whose flags CX gets (`global::empty_flags`). ZF and CF are
+/// clear.
+fn loader_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    far_set_owner(cpu, args);
     let handle = global::handle_of(cpu, args[0] as u16);
     if let Some(flags) = global::empty_flags(cpu, handle) {
         cpu.set_cx(flags);
@@ -1656,8 +1667,8 @@ pub(super) fn selector_with_memory(cpu: &Cpu, handle: u16) -> u16 {
 /// moveable and discardable as the segment's flags say, a code segment
 /// unless the flags say data. AX the selector, or 0 for an empty block,
 /// and DX and CX the handle, all 0 without a block. For an empty block CX
-/// has its flags (`global::empty_flags`). A block can be larger than
-/// 64 KB (fixtures/probe-win16-loader-registers).
+/// has its flags (`global::empty_flags`). ZF and CF are clear. A block can
+/// be larger than 64 KB (fixtures/probe-win16-loader-registers).
 fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (flags, size, shift) = (args[0] as u16, args[1], args[2]);
     let bytes = size << shift.min(16);
@@ -1678,6 +1689,7 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let selector = selector_with_memory(cpu, handle);
     let cx = global::empty_flags(cpu, handle).unwrap_or(handle);
     cpu.set_cx(cx);
+    set_zf(cpu, false);
     Some((handle as u32) << 16 | selector as u32)
 }
 
@@ -1881,7 +1893,8 @@ fn ordinal_in_name(name: &str) -> Option<u16> {
 
 /// GetProcAddress(module, name or ordinal): the entry point's 16:16
 /// address, or 0. A name can give the ordinal too (`ordinal_in_name`).
-/// CX is AX OR DX, as after EntryAddrProc.
+/// CX and ZF are as after EntryAddrProc, and CF is clear but after a
+/// constant, which leaves it (fixtures/probe-win16-loader-registers).
 fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let module = if args[0] == 0 {
         super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].module)
@@ -1896,6 +1909,11 @@ fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let a = ordinal.map_or(0, |o| module::entry_point(cpu, module, o));
     cpu.set_cx(a as u16 | (a >> 16) as u16);
+    if a >> 16 == module::CONSTANT_SEL as u32 {
+        cpu.set_cpu_flag(crate::cpu::CpuFlags::ZF, false);
+    } else {
+        set_zf(cpu, a == 0);
+    }
     Some(a)
 }
 

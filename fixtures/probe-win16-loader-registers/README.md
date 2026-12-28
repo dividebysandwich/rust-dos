@@ -76,7 +76,7 @@ SI, DI, BP, DS and SP stay in all of them.
   Windows' handle is one below it
   ([probe-win16-globalunwire](../probe-win16-globalunwire)), so
   FarSetOwner gives the same in AX and DX. GlobalHandle of an empty
-  block has a selector, where Windows has 0.
+  empty block has a selector, where Windows has 0.
 - GlobalFlags lacks Windows' bits 0800h, of a discardable code segment,
   and 0400h, of a data segment.
 
