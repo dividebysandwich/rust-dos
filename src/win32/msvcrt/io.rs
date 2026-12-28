@@ -45,7 +45,8 @@ const S_IEXEC: u32 = 0x0040;
 const EOF: u32 = u32::MAX;
 
 /// Win32's errors.
-const ERROR_FILE_NOT_FOUND: u32 = 2;
+pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+pub(super) const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 pub(super) const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_BUFFER_OVERFLOW: u32 = 111;
@@ -985,13 +986,17 @@ fn stat_path(cpu: &mut Cpu, args: &[u32], layout: Layout) -> Option<u32> {
         }
     };
     let drive = drive_of(cpu, &path);
-    write_stat(cpu, args[1], &entry_stat(&entry, drive, &path), layout)?;
+    let mut stat = entry_stat(&entry, drive, &path);
+    if root && layout == Layout::Crtdll {
+        stat.time = u32::MAX;
+    }
+    write_stat(cpu, args[1], &stat, layout)?;
     Some(0)
 }
 
 /// Write `stat` as CRTDLL.DLL's `struct _stat`, 32 bytes with a 16-bit
-/// st_dev and st_rdev. The two bytes before st_size keep what they had
-/// (fixtures/probe-crtdll-startup).
+/// st_dev and st_rdev. The two bytes before st_size keep what they had,
+/// and a root's times are FFFFFFFFh (fixtures/probe-crtdll-startup).
 fn write_crtdll_stat(cpu: &mut Cpu, at: u32, stat: &Stat) -> Option<()> {
     if !cpu.bus.guest_probe(at, 32, true) {
         return None;

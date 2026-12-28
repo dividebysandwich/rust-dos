@@ -607,12 +607,11 @@ pub fn towupper(_: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn class(cpu: &mut Cpu, c: u32) -> u16 {
     if c <= 0xFF {
         let b = c as u8;
-        let lead = if conv(cpu).0.is_some_and(|p| p.is_lead(b)) {
-            LEADBYTE
-        } else {
-            0
-        };
-        ctype_of(b) | lead
+        match conv(cpu).0 {
+            None => c_ctype_of(b),
+            Some(p) if p.is_lead(b) => ctype_of(b) | LEADBYTE,
+            Some(_) => ctype_of(b),
+        }
     } else {
         0
     }

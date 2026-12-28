@@ -749,8 +749,7 @@ pub fn returned(cpu: &mut Cpu, value: u32, mut call: Call) {
     }
 }
 
-/// The classes of the characters 0 to 255 in the "C" locale, as `_ctype`
-/// has them after its entry for EOF.
+/// The classes of a character, as in the entries of `_ctype`.
 const UPPER: u16 = 0x01;
 const LOWER: u16 = 0x02;
 const DIGIT: u16 = 0x04;
@@ -794,6 +793,16 @@ fn update_ctype_for_locale(cpu: &mut Cpu, page: Option<super::nls::CodePage>) ->
     Some(())
 }
 
+/// What `_pctype` and `_pwctype` hold in the "C" locale, on Windows 98 SE
+/// (fixtures/probe-crtdll-startup): letters have no `ALPHA` there, and a
+/// tab no `BLANK`.
+fn c_ctype_of(c: u8) -> u16 {
+    match c {
+        b'\t' => SPACE | CONTROL,
+        _ => ctype_of(c) & !ALPHA,
+    }
+}
+
 fn ctype_of(c: u8) -> u16 {
     match c {
         b'\t' => SPACE | CONTROL | BLANK,
@@ -810,8 +819,8 @@ fn ctype_of(c: u8) -> u16 {
     }
 }
 
-/// The classes of the wide characters 0 to 255: the "C" locale's below
-/// 128, Latin-1's above, as `_pwctype` has them.
+/// The classes of the wide characters 0 to 255 that the `isw` functions
+/// test: `ctype_of`'s below 128, Latin-1's above.
 fn wctype_of(c: u16) -> u16 {
     match c {
         0..=0x7F => ctype_of(c as u8),
@@ -977,13 +986,13 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 
     // The character classes, and the case map of the multibyte code page.
     let ctype: Vec<u8> = std::iter::once(0)
-        .chain((0..=255u8).map(ctype_of))
+        .chain((0..=255u8).map(c_ctype_of))
         .flat_map(u16::to_le_bytes)
         .collect();
     w.bytes(var_at(V_CTYPE), &ctype)?;
     w.u32(var_at(V_PCTYPE), var_at(V_CTYPE) + 2)?;
-    let wctype: Vec<u8> = (0..=255u16)
-        .map(wctype_of)
+    let wctype: Vec<u8> = (0..=255u8)
+        .map(c_ctype_of)
         .flat_map(u16::to_le_bytes)
         .collect();
     w.bytes(var_at(V_WCTYPE), &wctype)?;
@@ -1010,9 +1019,8 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
     w.u32(var_at(V_FILEINFO), u32::MAX)?;
 
     // CRTDLL's: the same two halves of GetVersion's value under other
-    // names, the modes, and what runs when a stack overflow ends the
-    // program. The values are Windows 98 SE's
-    // (fixtures/probe-crtdll-startup).
+    // names, the modes, and what _amsg_exit ends the program with. The
+    // values are Windows 98 SE's (fixtures/probe-crtdll-startup).
     let [major, minor, base_minor, base_major] = v.get_version.to_le_bytes().map(u32::from);
     w.u32(var_at(V_OSMAJOR), major)?;
     w.u32(var_at(V_OSMINOR), minor)?;

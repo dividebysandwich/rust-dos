@@ -7480,25 +7480,31 @@ fn check_bit(
 /// A program that starts as DirectX 1's DXSETUP.EXE does, through
 /// CRTDLL.DLL's own names, as the probe saw them on Windows 98 SE
 /// (fixtures/probe-crtdll-startup): it sets `_fmode_dll` and
-/// `_commode_dll`, reads the version and what a stack overflow runs, and
-/// has `__GetMainArgs` split a command line whose wildcards find two
-/// files, made in the other order. It ends with a bit for each check that
-/// failed.
+/// `_commode_dll`, reads the version, and has `__GetMainArgs` split a
+/// command line whose wildcards find two files, made in the other order.
+/// Quotes after an argument's start don't keep its wildcards. A second
+/// call without wildcards gives the line's own arguments. The character
+/// table has 81h for A and 28h for a tab. The program ends in the
+/// function that it has put into `_aexit_rtn_dll`, which `_amsg_exit`
+/// calls with 255, and with a bit for each check that failed.
 #[test]
 fn crtdll_has_its_own_startup_names() {
     let crt: &[&str] = &[
         "__GetMainArgs",
         "_acmdln_dll",
         "_aexit_rtn_dll",
+        "_amsg_exit",
         "_baseversion_dll",
         "_commode_dll",
         "_environ_dll",
         "_exit",
         "_fmode_dll",
         "_osversion_dll",
+        "_pctype_dll",
         "strcmp",
     ];
-    let imports: &[(&str, &[&str])] = &[("CRTDLL.DLL", crt)];
+    let imports: &[(&str, &[&str])] =
+        &[("CRTDLL.DLL", crt), ("KERNEL32.DLL", &["ExitProcess"])];
     const LINE: u32 = 0x10;
     const EXPECTED: [(u32, u32, &[u8]); 5] = [
         (1, 0x40, b"q1.qqx\0"),
@@ -7508,7 +7514,7 @@ fn crtdll_has_its_own_startup_names() {
         (0, 0x80, b"T.EXE\0"),
     ];
     let mut data = vec![0u8; 0x90];
-    let line = b"T.EXE q?.qqx \"Q*.QQX\" n*.no\0";
+    let line = b"T.EXE q\"?\".qqx \"Q*.QQX\" n*.no\0";
     data[LINE as usize..][..line.len()].copy_from_slice(line);
     for (_, at, text) in EXPECTED {
         data[at as usize..][..text.len()].copy_from_slice(text);
@@ -7554,8 +7560,35 @@ fn crtdll_has_its_own_startup_names() {
             a.test(eax, eax)?;
             check_bit(a, 5, |a, good| a.je(good))?;
         }
-        a.mov(eax, ebx)?;
-        a.ret()
+        a.push(0)?;
+        for offset in [8, 4, 0] {
+            a.push(l.at(offset) as i32)?;
+        }
+        a.call(c("__GetMainArgs"))?;
+        a.add(esp, 16)?;
+        a.cmp(dword_ptr(l.at(0)), 4)?;
+        check_bit(a, 6, |a, good| a.je(good))?;
+        a.mov(eax, c("_pctype_dll"))?;
+        a.mov(eax, dword_ptr(eax))?;
+        for (character, class) in [(b'A', 0x81), (b'\t', 0x28)] {
+            a.cmp(word_ptr(eax + 2 * u32::from(character)), class)?;
+            check_bit(a, 7, |a, good| a.je(good))?;
+        }
+        // The address of the function that ends the program, from a call
+        // past it.
+        let mut past = a.create_label();
+        a.call(past)?;
+        a.cmp(dword_ptr(esp + 4), 255)?;
+        check_bit(a, 8, |a, good| a.je(good))?;
+        a.push(ebx)?;
+        a.call(l.import(crt.len()))?;
+        a.set_label(&mut past)?;
+        a.pop(eax)?;
+        a.mov(ecx, c("_aexit_rtn_dll"))?;
+        a.mov(dword_ptr(ecx), eax)?;
+        a.push(9)?;
+        a.call(c("_amsg_exit"))?;
+        a.int3()
     });
     let files = [("Q2.QQX", vec![0]), ("q1.qqx", vec![0])];
     let (code, text) = run_with(Win98Se, "crtdll_startup", exe, &files);
@@ -7689,9 +7722,11 @@ fn crtdll_stat_fills_its_own_structure() {
     let imports: &[(&str, &[&str])] = &[("CRTDLL.DLL", &["_stat", "_fstat", "_open"])];
     const NAME: u32 = 0x40;
     const FOLDER: u32 = 0x48;
+    const ROOT: u32 = 0x50;
     let mut data = vec![0xCCu8; 0x60];
     data[NAME as usize..][..6].copy_from_slice(b"F.TXT\0");
     data[FOLDER as usize..][..4].copy_from_slice(b"SUB\0");
+    data[ROOT as usize..][..2].copy_from_slice(b"\\\0");
     let exe = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
         for function in 0..2 {
@@ -7728,6 +7763,15 @@ fn crtdll_stat_fills_its_own_structure() {
         a.add(esp, 8)?;
         a.or(eax, dword_ptr(l.at(16)))?;
         check_bit(a, 5, |a, good| a.je(good))?;
+        // A root's three times.
+        a.push(l.at(0) as i32)?;
+        a.push(l.at(ROOT) as i32)?;
+        a.call(l.import(0))?;
+        a.add(esp, 8)?;
+        for offset in [20, 24, 28] {
+            a.cmp(dword_ptr(l.at(offset)), -1)?;
+            check_bit(a, 6, |a, good| a.je(good))?;
+        }
         a.mov(eax, ebx)?;
         a.ret()
     });

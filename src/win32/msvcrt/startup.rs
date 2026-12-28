@@ -37,7 +37,8 @@ pub fn split_command_line(line: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// The same, each argument with whether its wildcards stay as they are:
-/// the program's name's, and those of an argument with a part in quotes.
+/// the program's name's, and those of an argument that starts with a
+/// quote.
 fn split_quoted(line: &[u8]) -> Vec<(Vec<u8>, bool)> {
     let mut args = Vec::new();
     let mut i = 0;
@@ -69,7 +70,7 @@ fn split_quoted(line: &[u8]) -> Vec<(Vec<u8>, bool)> {
         }
         let mut arg = Vec::new();
         let mut quoted = false;
-        let mut quotes = false;
+        let literal = line[i] == b'"';
         while i < line.len() && (quoted || !blank(line[i])) {
             let mut slashes = 0;
             while i < line.len() && line[i] == b'\\' {
@@ -85,7 +86,6 @@ fn split_quoted(line: &[u8]) -> Vec<(Vec<u8>, bool)> {
                     i += 1;
                 } else {
                     quoted = !quoted;
-                    quotes = true;
                 }
                 i += 1;
             } else {
@@ -96,7 +96,7 @@ fn split_quoted(line: &[u8]) -> Vec<(Vec<u8>, bool)> {
                 }
             }
         }
-        args.push((arg, quotes));
+        args.push((arg, literal));
     }
     args
 }
@@ -297,11 +297,10 @@ fn wide_copy(cpu: &mut Cpu, s: &[u8]) -> Option<u32> {
     Some(at)
 }
 
-/// The NULL-ended array of strings at `at`, copied with `wide_copy`.
-fn wide_array(cpu: &mut Cpu, at: u32) -> Option<u32> {
-    let strings = string_array(cpu, at)?;
+/// A NULL-ended array of `strings`, copied with `wide_copy`.
+fn wide_array(cpu: &mut Cpu, strings: &[Vec<u8>]) -> Option<u32> {
     let array = heap_alloc(cpu, 4 * (strings.len() as u32 + 1))?;
-    for (i, (_, s)) in strings.iter().enumerate() {
+    for (i, s) in strings.iter().enumerate() {
         let copy = wide_copy(cpu, s)?;
         write32(cpu, array + 4 * i as u32, copy)?;
     }
@@ -310,17 +309,21 @@ fn wide_array(cpu: &mut Cpu, at: u32) -> Option<u32> {
 }
 
 /// The wide copies of the arguments, environment, command line and
-/// path, made the first time a wide function asks.
+/// path, made the first time a wide function asks. The arguments keep
+/// their wildcards: Windows 9x's FindFirstFileW finds nothing.
 fn make_wide(cpu: &mut Cpu) -> Option<()> {
     if read32(cpu, var_at(V_WARGV))? != 0 {
         return Some(());
     }
-    let argv = read32(cpu, var_at(V_ARGV))?;
-    let wargv = wide_array(cpu, argv)?;
-    let environ = read32(cpu, var_at(V_ENVIRON))?;
-    let wenviron = wide_array(cpu, environ)?;
     let line = read32(cpu, var_at(V_ACMDLN))?;
     let line = cstr(cpu, line)?;
+    let wargv = wide_array(cpu, &split_command_line(&line))?;
+    let environ = read32(cpu, var_at(V_ENVIRON))?;
+    let environ: Vec<_> = string_array(cpu, environ)?
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect();
+    let wenviron = wide_array(cpu, &environ)?;
     let wline = wide_copy(cpu, &line)?;
     let path = read32(cpu, var_at(V_PGMPTR))?;
     let path = cstr(cpu, path)?;
@@ -332,26 +335,32 @@ fn make_wide(cpu: &mut Cpu) -> Option<()> {
     write32(cpu, var_at(V_WPGMPTR), wpath)
 }
 
-/// Put the files that an argument's * and ? find in the argument's place,
-/// for `__argc` and `__argv`, as setargv.obj asks for: sorted by name
-/// without regard to case, directories and hidden files too, each after
-/// the argument's own path. One that finds nothing stays, and so does one
-/// with quotes (fixtures/probe-crtdll-startup).
-fn expand_wildcards(cpu: &mut Cpu) -> Option<()> {
+/// Set `__argc` and `__argv` from the command line `_acmdln` points to,
+/// which the program may have changed. With `wildcards`, as setargv.obj
+/// asks for, the files that an argument's * and ? find take its place:
+/// sorted by name without regard to case, directories and hidden files
+/// too, each after the argument's own path. One that finds nothing stays,
+/// and so does one that starts with a quote. The search leaves its last
+/// error (fixtures/probe-crtdll-startup).
+fn set_arguments(cpu: &mut Cpu, wildcards: bool) -> Option<()> {
     let line = read32(cpu, var_at(V_ACMDLN))?;
     let line = cstr(cpu, line)?;
     let mut args = Vec::new();
-    let mut expanded = false;
     for (arg, literal) in split_quoted(&line) {
-        if literal || !arg.iter().any(|b| matches!(b, b'*' | b'?')) {
+        if !wildcards || literal || !arg.iter().any(|b| matches!(b, b'*' | b'?')) {
             args.push(arg);
             continue;
         }
         let spec = crate::dosstr::from_bytes(&arg);
         let found = crate::win32::kernel32::files::find_spec(cpu, &spec);
         cpu.bus.log_listing_notes();
+        let (found, error) = match found {
+            Ok(found) if found.is_empty() => (found, super::io::ERROR_FILE_NOT_FOUND),
+            Ok(found) => (found, super::io::ERROR_NO_MORE_FILES),
+            Err(error) => (Vec::new(), error),
+        };
+        crate::win32::set_last_error(cpu, error);
         let mut names: Vec<String> = found
-            .unwrap_or_default()
             .into_iter()
             .map(|e| e.name)
             .filter(|name| name != "." && name != "..")
@@ -360,7 +369,6 @@ fn expand_wildcards(cpu: &mut Cpu) -> Option<()> {
             args.push(arg);
             continue;
         }
-        expanded = true;
         names.sort_by_key(|name| name.to_ascii_lowercase());
         let path = arg
             .iter()
@@ -370,7 +378,9 @@ fn expand_wildcards(cpu: &mut Cpu) -> Option<()> {
             args.push([&arg[..path], &crate::dosstr::to_bytes(&name)].concat());
         }
     }
-    if !expanded {
+    // The array of the start, or of the last call, serves the same ones.
+    let old = read32(cpu, var_at(V_ARGV))?;
+    if string_array(cpu, old)?.iter().map(|(_, s)| s).eq(&args) {
         return Some(());
     }
     // Without the memory for them the arguments stay as they were.
@@ -392,9 +402,7 @@ fn expand_wildcards(cpu: &mut Cpu) -> Option<()> {
 
 /// __getmainargs(&argc, &argv, &env, wildcards, &startinfo): 0.
 pub fn getmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if args[3] != 0 {
-        expand_wildcards(cpu)?;
-    }
+    set_arguments(cpu, args[3] != 0)?;
     let argc = read32(cpu, var_at(V_ARGC))?;
     let argv = read32(cpu, var_at(V_ARGV))?;
     let environ = read32(cpu, var_at(V_ENVIRON))?;
@@ -409,15 +417,16 @@ pub fn getmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// CRTDLL's __GetMainArgs(&argc, &argv, &env, wildcards), which has no
-/// result.
+/// result: EAX holds `env`.
 pub fn crtdll_get_main_args(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[argc, argv, env, wildcards] = args else {
         unreachable!()
     };
-    getmainargs(cpu, &[argc, argv, env, wildcards, 0])
+    getmainargs(cpu, &[argc, argv, env, wildcards, 0])?;
+    Some(env)
 }
 
-/// __wgetmainargs: the same, wide.
+/// __wgetmainargs: the same, wide, and without wildcards.
 pub fn wgetmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if make_wide(cpu).is_none() {
         if cpu.bus.guest_faulted() {
@@ -425,8 +434,12 @@ pub fn wgetmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(EOF);
     }
-    let argc = read32(cpu, var_at(V_ARGC))?;
     let argv = read32(cpu, var_at(V_WARGV))?;
+    let mut argc = 0;
+    while read32(cpu, argv + 4 * argc)? != 0 {
+        argc += 1;
+    }
+    write32(cpu, var_at(V_ARGC), argc)?;
     let environ = read32(cpu, var_at(V_WENVIRON))?;
     write32(cpu, args[0], argc)?;
     write32(cpu, args[1], argv)?;
@@ -664,11 +677,19 @@ pub fn exit_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     None
 }
 
-/// _amsg_exit(number): "runtime error R60nn" and the end, with 255.
+/// _amsg_exit(number): "runtime error R60nn" and the end, with 255,
+/// through the function `_aexit_rtn` points to.
 pub fn amsg_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = format!("\r\nruntime error R60{:02}\r\n", args[0] % 100);
     let _ = super::stdio::flush_all(cpu);
     super::io::write_fd(cpu, 2, text.as_bytes());
+    let exit = read32(cpu, var_at(V_AEXIT_RTN))?;
+    if exit != super::cxx::api_address("_exit") {
+        let resume = call::here(cpu);
+        if call_program(cpu, exit, &[255], C_SIGNAL, resume, &[0, 0]) {
+            return None;
+        }
+    }
     end_process(cpu, 255);
     None
 }
@@ -846,7 +867,7 @@ pub fn xcpt_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 // Structured exception handling: _except_handler3, and _except_handler2
-// of the code Visual C++ 2 and older compilers made.
+// of the code older compilers made.
 //
 // The frame a function with __try makes for _except_handler3, at
 // EBP - 10h, as `frame`:
