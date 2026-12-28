@@ -552,9 +552,9 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "midisynth",
             desc: "MIDI synthesizer",
-            info: "What plays the music sent to the MPU-401. A SoundFont and MT-32 ROMs are set in rust-dos.conf, \
-                   in the rust-dos folder of the frontend's system directory. The Sound Canvas's ROMs go in a \
-                   sc55-roms folder there.",
+            info: "What plays the music sent to the MPU-401. A SoundFont is set in rust-dos.conf, \
+                   in the rust-dos folder of the frontend's system directory. The MT-32's ROMs go in a \
+                   mt32-roms folder there, the Sound Canvas's in a sc55-roms folder.",
             category: "audio",
             target: config("sound", "midisynth"),
             values: configured(&[

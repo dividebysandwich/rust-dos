@@ -301,8 +301,9 @@ system. Take these folders, the same on both devices:
 system/                    RetroArch's System/BIOS folder
     awe32.raw
     FatBoy-v0.790.sf2
-    MT32_CONTROL.ROM
-    MT32_PCM.ROM
+    mt32-roms/             the MT-32's ROMs
+        MT32_CONTROL.ROM
+        MT32_PCM.ROM
     sc55-roms/             the Sound Canvas's ROMs
     rust-dos/
         rust-dos.conf      your settings for every game

@@ -1038,8 +1038,10 @@ impl Host for MainHost<'_, '_> {
             self.cpu.bus.audio_feed.restart();
         }
         // A MIDI module that can't play takes the ROMs picked for it at once.
-        let sound = &mut self.machine.sound;
-        rust_dos::sound::look_for_module(self.cpu, sound, &new.sound);
+        if new.sound != old.sound {
+            let sound = &mut self.machine.sound;
+            rust_dos::sound::look_for_module(self.cpu, sound, &new.sound);
+        }
         if !self.machine.differs(new) {
             return Ok(vr_note);
         }

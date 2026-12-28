@@ -225,7 +225,8 @@ impl Module {
 /// Why `sound` has no ROMs for the Sound Canvas, in a line, or None where
 /// it has.
 pub fn sc55_problem(sound: &SoundConfig) -> Option<&'static str> {
-    let find = |model: &str| crate::sc55::rom::find_cached(sound.sc55roms.as_deref(), model);
+    // Not `find_cached`, whose clock the browser doesn't have.
+    let find = |model: &str| crate::sc55::rom::find(sound.sc55roms.as_deref(), model);
     if find(&sound.sc55model).is_some() {
         None
     } else if find("auto").is_some() {
@@ -287,8 +288,11 @@ fn start_late(cpu: &mut Cpu, sound: &SoundConfig, module: Module) -> Result<(), 
 const NO_SYNTH: &str = "This game plays MIDI music, and there are no instruments for it";
 
 /// And what to do about it. Only a build without the Gravis patches looks
-/// for the system's SoundFont, when it starts (`system_soundfont`).
-const GET_SYNTH: &str = if cfg!(feature = "gravis-patches") {
+/// for the system's SoundFont, when it starts (`system_soundfont`). The
+/// browser has no files to pick one from.
+const GET_SYNTH: &str = if cfg!(target_arch = "wasm32") {
+    "The configuration's Ultrasound settings leave out the built-in ones"
+} else if cfg!(feature = "gravis-patches") {
     "Pick a SoundFont in the settings"
 } else {
     "Install a General MIDI SoundFont (on Debian the package timgm6mb-soundfont) and start \
