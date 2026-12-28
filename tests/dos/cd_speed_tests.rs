@@ -176,11 +176,11 @@ fn files_next_to_each_other_take_a_millisecond_each_at_max() {
         assert_eq!(cpu.ax(), 5 * 2048);
         assert!((1000..4000).contains(&took), "took {took} us");
     }
-    // Read again, in any order, they take none.
-    for name in names {
-        let took = run(&mut cpu, &OPEN_AND_READ, name);
-        assert!(took < 1000, "took {took} us again");
-    }
+    // The last one again is in the drive, and DOS keeps no others.
+    let took = run(&mut cpu, &OPEN_AND_READ, names[2]);
+    assert!(took < 1000, "took {took} us again");
+    let took = run(&mut cpu, &OPEN_AND_READ, names[0]);
+    assert!((1000..4000).contains(&took), "took {took} us for the first again");
 }
 
 #[test]

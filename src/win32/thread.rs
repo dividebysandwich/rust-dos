@@ -451,7 +451,7 @@ pub fn times(cpu: &mut Cpu) -> Vec<(u32, u64, u64)> {
 }
 
 /// The running thread, if one runs.
-fn current(win32: &Win32) -> Option<At> {
+pub(crate) fn current(win32: &Win32) -> Option<At> {
     let process = win32.processes.get(win32.running)?;
     Some((win32.running, process.current?))
 }

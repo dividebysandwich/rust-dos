@@ -78,8 +78,9 @@ pub struct MscdexState {
     /// Windows' reads all go through it. A state keeps them in a section
     /// of their own, only when one has read (`save_timing`).
     pub(crate) timing: [crate::cdrom::timing::Head; 26],
-    /// The sectors each drive read last with `cd_speed=max`. A state keeps
-    /// them in a section of their own, only when there are some.
+    /// The sectors the built-in Windows keeps of each drive's files with
+    /// `cd_speed=max`. A state keeps them in a section of their own, only
+    /// when there are some.
     pub(crate) kept: [crate::cdrom::timing::Kept; 26],
     /// The Win16 tasks' threads held for the CD (`thread::hold_for_cd`),
     /// with when each hold ends, by the clock's microseconds: one that
@@ -135,7 +136,7 @@ impl MscdexState {
         Ok(())
     }
 
-    /// Save the sectors the drives read last with `cd_speed=max`.
+    /// Save the sectors the built-in Windows keeps (`kept`).
     pub(crate) fn save_kept(&self, w: &mut Writer) {
         for kept in &self.kept {
             kept.save(w);

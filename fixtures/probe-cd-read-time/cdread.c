@@ -118,6 +118,10 @@ void start(void)
     put("C, 512 reads of 2 KB one after the other: %lu us, longest %lu, %lu of 1 ms or more, timeGetTime %lu ms\r\n",
         total, longest, slow, timeGetTime() - t);
     timed(a, 0, 4096); show("A at 0, after 1 MB of C");
+    total = 0;
+    SetFilePointer(c, 0, 0, FILE_BEGIN);
+    for (n = 0; n < 512; n++) { timed(c, -1, 2048); total += us; }
+    put("C, the 512 reads again: %lu us\r\n", total);
 
     th = CreateThread(0, 0, spinner, 0, 0, &id);
     Sleep(200);
