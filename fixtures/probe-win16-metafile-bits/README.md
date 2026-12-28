@@ -74,9 +74,10 @@ the descriptor keeps its nine-word header. Windows still draws the
 pixel record starting at byte 18 in both cases. Build with the
 normal flags for results-metabad-win98se.txt, and add
 `-dHEADER_WORDS=10` for results-metaten-win98se.txt. Both runs use
-METABAD.EXE and METABAD.TXT. The built-in reader keeps the two file
-types specified by Microsoft [MS-WMF], section
-[2.1.1.18](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/2d09c51e-062b-4d9b-94c4-6ffd0e12dfb6).
+METABAD.EXE and METABAD.TXT. Metatype.c keeps the descriptor and
+changes only the on-disk file type. Windows plays the same pixel
+for types 1, 2, 3 and 0. Use METATYPE.EXE and METATYPE.TXT and
+compare results-metatype-win98se.txt.
 
 Metapath.c tries to make an otherwise valid path whose terminator
 would be at byte 192 of a disk descriptor. The native installation

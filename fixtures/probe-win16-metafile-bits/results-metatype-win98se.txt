@@ -1,0 +1,7 @@
+disk type 1 play=1 pixel=0000FF
+disk type 2 play=1 pixel=0000FF
+disk type 3 ready
+disk type 3 play=1 pixel=0000FF
+disk type 0 ready
+disk type 0 play=1 pixel=0000FF
+done
