@@ -222,8 +222,11 @@ fn vertex(cpu: &mut Cpu, at: u32) -> Option<Vertex> {
     let mut word = |p: usize, k: u32| -> Option<u32> {
         let offset = layout[p];
         (offset != OFF).then(|| {
-            cpu.bus
-                .guest_read_32(at.wrapping_add(offset).wrapping_add(4 * k))
+            let lin = at.wrapping_add(offset).wrapping_add(4 * k);
+            match cpu.program_bytes(lin) {
+                Some(&bytes) => u32::from_le_bytes(bytes),
+                None => cpu.bus.guest_read_32(lin),
+            }
         })
     };
     let (x, y) = (word(XY, 0).map(f), word(XY, 1).map(f));
