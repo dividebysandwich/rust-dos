@@ -255,13 +255,62 @@ fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
     Ok(games)
 }
 
-/// What is told once when the host can't hold the minimum: it held `held`
-/// of the `minimum`.
-pub fn too_slow(held: u32, minimum: u32) -> String {
-    format!(
-        "This computer is too slow for this game: it holds {held} of the {minimum} it needs.\n\
-         Lower details in the game may help."
-    )
+/// A game that runs badly on this host, which can't hold the range's minimum.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RunsBadly {
+    /// The speed that the host ran, and the minimum.
+    pub held: u32,
+    pub minimum: u32,
+    /// How much of its speed the game reaches.
+    pub pace: f64,
+}
+
+/// Where a player reports a game.
+const REPORT_TO: &str = "github.com/dividebysandwich/rust-dos/issues";
+
+impl RunsBadly {
+    /// What the player is told, a title and the text. `reports` is false
+    /// where they should ask the game's seller instead (`asks_for_reports`).
+    pub fn told(&self, reports: bool) -> (String, String) {
+        let mut text = format!(
+            "This computer is too slow for it, or busy with other programs: it only reaches \
+             {:.0}% of its speed.",
+            self.pace * 100.0
+        );
+        if reports {
+            text.push_str(&format!(
+                " If other games of its time run well here, please report it: {REPORT_TO}"
+            ));
+        }
+        ("This game will probably not run well".to_string(), text)
+    }
+
+    /// The line for the log, with what a report needs.
+    fn logged(&self, game: Option<&str>, setup: &Setup) -> String {
+        format!(
+            "[SPEED] {} runs badly: this computer runs {} of the {} cycles it needs, at {:.0}% \
+             of its speed. Range {}, processor {}, core {}, card {}, renderer {}, Rust-DOS {} \
+             ({})",
+            game.unwrap_or("A program without a profile"),
+            self.held,
+            self.minimum,
+            self.pace * 100.0,
+            setup.range,
+            setup.cpu,
+            setup.core,
+            setup.card,
+            setup.renderer,
+            setup.version,
+            setup.front.name(),
+        )
+    }
+}
+
+/// Whether a player may be asked to report a game: not in a copy sold with
+/// it, whose settings end the questions to other sites for good.
+fn asks_for_reports(settings: &Settings) -> bool {
+    settings.version_check != crate::version_check::Setting::Never
+        && settings.almanac != crate::almanac_note::Setting::Never
 }
 
 /// How often the speed is looked at, and how often it is written at most:
@@ -300,7 +349,8 @@ impl GameSpeed {
     }
 
     /// Before each frame's `Pacer::end_cpu_frame`: `game` is the id of the
-    /// game that plays from its profile. Returns what to tell the player.
+    /// game that plays from its profile. Returns what to tell the player, a
+    /// title and the text.
     pub fn frame(
         &mut self,
         game: Option<&str>,
@@ -309,14 +359,16 @@ impl GameSpeed {
         pacer: &mut Pacer,
         bus: &mut Bus,
         now: Instant,
-    ) -> Option<String> {
+    ) -> Option<(String, String)> {
         if self.playing.is_none() && !matches!(settings.cycles, CpuSpeed::Range(_)) {
             return None;
         }
-        let told = pacer.take_too_slow().map(|(held, minimum)| {
-            let text = too_slow(held, minimum);
-            bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));
-            text
+        let told = pacer.take_runs_badly().map(|badly| {
+            if let CpuSpeed::Range(range) = settings.cycles {
+                let setup = Setup::of(self.front, settings, hardware, range);
+                bus.log_string(&badly.logged(game, &setup));
+            }
+            badly.told(asks_for_reports(settings))
         });
         let looked = |p: &Playing| now.saturating_duration_since(p.looked) < LOOK;
         if self
@@ -396,6 +448,49 @@ impl GameSpeed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_that_runs_badly_is_told_of_by_what_the_player_sees() {
+        let late = RunsBadly {
+            held: 31_000,
+            minimum: 45_000,
+            pace: 0.7,
+        };
+        let (title, text) = late.told(true);
+        assert_eq!(title, "This game will probably not run well");
+        assert_eq!(
+            text,
+            "This computer is too slow for it, or busy with other programs: it only reaches 70% \
+             of its speed. If other games of its time run well here, please report it: \
+             github.com/dividebysandwich/rust-dos/issues"
+        );
+        assert_eq!(
+            late.told(false).1,
+            "This computer is too slow for it, or busy with other programs: it only reaches 70% \
+             of its speed."
+        );
+        assert_eq!(
+            late.logged(Some("quake2"), &setup()),
+            "[SPEED] quake2 runs badly: this computer runs 31000 of the 45000 cycles it needs, at \
+             70% of its speed. Range 10000-60000, processor Pentium, core auto, card svga true \
+             voodoo1 off, renderer opengl, Rust-DOS 1.2.3 (program)"
+        );
+    }
+
+    /// A copy sold with its game doesn't send its players to other sites.
+    #[test]
+    fn a_copy_sold_with_a_game_does_not_ask_for_reports() {
+        let no_almanac = Settings {
+            almanac: crate::almanac_note::Setting::Never,
+            ..Settings::default()
+        };
+        let no_updates = Settings {
+            version_check: crate::version_check::Setting::Never,
+            ..Settings::default()
+        };
+        assert!(asks_for_reports(&Settings::default()));
+        assert!(!asks_for_reports(&no_almanac) && !asks_for_reports(&no_updates));
+    }
 
     fn range() -> SpeedRange {
         SpeedRange::parse("10000-60000").unwrap()

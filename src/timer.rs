@@ -1341,10 +1341,10 @@ impl Pacer {
         &mut self.auto.played
     }
 
-    /// In a range whose minimum the host doesn't hold: the speed it held,
-    /// and the minimum. Once for each range set and each `start_from`.
-    pub fn take_too_slow(&mut self) -> Option<(u32, u32)> {
-        self.auto.too_slow.take()
+    /// The game runs badly, in a range whose minimum the host doesn't hold.
+    /// Once for each range set and each `start_from`.
+    pub fn take_runs_badly(&mut self) -> Option<crate::speedrange::RunsBadly> {
+        self.auto.runs_badly.take()
     }
 
     /// A pacer for `settings`' speed, `auto_fps` and `auto_busy_os`.
