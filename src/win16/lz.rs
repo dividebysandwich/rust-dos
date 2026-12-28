@@ -11,13 +11,14 @@
 
 use super::{dos, global, kernel};
 use crate::cpu::Cpu;
-use crate::win32::kernel32::lz::{LzFile, expand, expanded_name, header};
+use crate::win32::kernel32::lz::{LzFile, expanded_name, header};
 
 /// LZERROR_*: what the functions return when they fail.
 const LZERROR_BADINHANDLE: i32 = -1;
 const LZERROR_READ: i32 = -3;
 const LZERROR_WRITE: i32 = -4;
 const LZERROR_GLOBALLOC: i32 = -5;
+const LZERROR_GLOBLOCK: i32 = -6;
 const LZERROR_BADVALUE: i32 = -7;
 const LZERROR_UNKNOWNALG: i32 = -8;
 
@@ -124,13 +125,7 @@ fn init_handle(cpu: &mut Cpu, file: u32) -> i32 {
     let Some(slot) = (0..MAX_FILES).find(|s| files.iter().all(|f| f.slot != *s)) else {
         return LZERROR_GLOBALLOC;
     };
-    files.push(LzFile {
-        slot,
-        file,
-        length,
-        wanted: 0,
-        data: expand(&packed),
-    });
+    files.push(LzFile::open(slot, file, length, &packed));
     (FIRST_HANDLE + slot) as i32
 }
 
@@ -150,23 +145,25 @@ pub(super) fn lz_open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if lz <= 0 { handle } else { lz as u32 })
 }
 
-/// LZRead(handle, buffer, count): the count read, LZERROR_READ past the
-/// expanded end.
+/// LZRead(handle, buffer, count): the count read, including zero at
+/// the end of the expanded file, as on Windows 98 SE.
 pub(super) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (handle, buffer, count) = (args[0], args[1], args[2] & 0xFFFF);
+    let (handle, buffer, count) = (args[0], args[1], args[2] as i16);
+    if handle < FIRST_HANDLE + MAX_FILES && count < 0 {
+        return Some(LZERROR_BADVALUE as u32);
+    }
     let Some(f) = lz_file(cpu, handle) else {
+        if (FIRST_HANDLE..FIRST_HANDLE + MAX_FILES).contains(&handle) {
+            return Some(LZERROR_GLOBLOCK as u32);
+        }
         return kernel::lread(cpu, args);
     };
-    let end = (f.length as usize).min(f.data.len());
-    let from = (f.wanted as usize).min(end);
-    let n = count as usize;
-    if n > 0 && from == end {
-        return Some(LZERROR_READ as u32);
+    let plan = f.plan_read(count as u32, u32::MAX);
+    f.finish_read(&plan);
+    if !plan.bytes.is_empty() {
+        super::poke(cpu, buffer, &plan.bytes);
     }
-    let bytes = f.data[from..end.min(from + n)].to_vec();
-    f.wanted += bytes.len() as u32;
-    super::poke(cpu, buffer, &bytes);
-    Some(bytes.len() as u32)
+    Some(plan.result as u32)
 }
 
 /// LZSeek(handle, offset, origin): the new place, which can't be past
@@ -258,4 +255,84 @@ pub(super) fn get_expanded_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     name.push(0);
     super::poke(cpu, args[1], &name);
     Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win16::flat::tests::alias_machine;
+
+    #[test]
+    fn truncated_read_reports_error_after_writing_the_available_window() {
+        let mut cpu = alias_machine();
+        let file = LzFile::open(0, 0, 5, b"\xffabc");
+        cpu.bus.win32.win16.lz_files.push(file);
+        let buffer = 0x8000;
+        assert!(super::super::poke(&mut cpu, buffer, b"ZZZZZZZZ"));
+
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 0xffff]),
+            Some(LZERROR_BADVALUE as u32)
+        );
+        // The native probe reads one literal before the next decode
+        // fails. The other bytes in this caller's buffer stay intact.
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 8]),
+            Some(LZERROR_READ as u32)
+        );
+        assert_eq!(
+            super::super::peek(&cpu, buffer, 8).as_deref(),
+            Some(b"aZZZZZZZ".as_slice())
+        );
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 1]),
+            Some(LZERROR_READ as u32)
+        );
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
+
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 0]), Some(0));
+        assert!(super::super::poke(&mut cpu, buffer, b"ZZZZZZZZ"));
+        assert_eq!(lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 0]), Some(0));
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(0));
+        assert_eq!(
+            super::super::peek(&cpu, buffer, 8).as_deref(),
+            Some(b"ZZZZZZZZ".as_slice())
+        );
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 8]),
+            Some(LZERROR_READ as u32)
+        );
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
+        assert_eq!(
+            super::super::peek(&cpu, buffer, 8).as_deref(),
+            Some(b"aZZZZZZZ".as_slice())
+        );
+    }
+
+    #[test]
+    fn read_at_expanded_eof_returns_zero() {
+        let mut cpu = alias_machine();
+        let mut file = LzFile::open(0, 0, 1, b"\x01a");
+        file.wanted = 1;
+        cpu.bus.win32.win16.lz_files.push(file);
+        let sentinel = b"sentinel";
+        let buffer = 0x8000;
+        let args = [FIRST_HANDLE, buffer, sentinel.len() as u32];
+        assert!(super::super::poke(&mut cpu, buffer, sentinel));
+        for _ in 0..2 {
+            assert_eq!(lz_read(&mut cpu, &args), Some(0));
+            assert_eq!(
+                super::super::peek(&cpu, buffer, sentinel.len()).as_deref(),
+                Some(sentinel.as_slice())
+            );
+        }
+
+        lz_file(&mut cpu, FIRST_HANDLE).unwrap().data.clear();
+        // Seeking to the declared end need not decode a truncated file.
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 2]), Some(1));
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
+        cpu.bus.win32.win16.lz_files.clear();
+        assert_eq!(lz_read(&mut cpu, &args), Some(LZERROR_GLOBLOCK as u32));
+    }
 }

@@ -39,7 +39,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 256;
+const WIN32_VERSION: u16 = 257;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -200,12 +200,14 @@ const WIN32_VERSION: u16 = 256;
 /// bar (`user32::window::BAR_ROOM_SAVED`).
 /// The palette that waits for an AVI device's next play is missing through
 /// 255 (`winmm::mci::video::GIVEN_SAVED`).
+/// Decoder progress for a truncated SZDD stream is missing through 256
+/// (`win32::kernel32::lz::TRUNCATED_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 115] = [
+const WIN32_LOADS: [u16; 116] = [
     136,
     137,
     138,
@@ -320,6 +322,7 @@ const WIN32_LOADS: [u16; 115] = [
     253,
     254,
     255,
+    256,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1829,6 +1832,7 @@ mod tests {
         (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
         (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
         (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
+        (257, 0x975C_2A7D_0904_4DC9), // truncated LZRead output windows
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
