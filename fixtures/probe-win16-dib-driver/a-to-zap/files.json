@@ -1,0 +1,15 @@
+{
+  "args": {
+    "game": {
+      "ATOZAP/ATOZAP.EXE": "ca98ce16bcc744fcdae7b691e5827db2",
+      "ATOZAP/DIB.DRV": "5cdd7b701a12046db99bb0ff72ba0108",
+      "ATOZAP/A2Z.DAT": "615538f2f1b041dc6c2c46843c9dcae9",
+      "WINDOWS/ATOZAP.INI": "017c39559f43b4e6bc256db132b33351"
+    },
+    "disc": {
+      ".": "c8f55c7414659e34f7d2b338bc2377ab",
+      "cd.BIN": "a83f8854391a9993098a4d5b5c0d28ca"
+    }
+  },
+  "glide": {}
+}

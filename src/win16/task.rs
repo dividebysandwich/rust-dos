@@ -1409,12 +1409,16 @@ pub fn call_lib_init(cpu: &mut Cpu, module: u16, resume: Context, then: u16, dat
 
 /// A library's entry point returned (`call_lib_init`): its DllEntryPoint
 /// runs next, if it has one, and then the `then` it was given.
-pub fn then_dll_entry(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+pub fn then_dll_entry(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let then = data.first().copied().unwrap_or(0) as u16;
     let module = data.get(1).copied().unwrap_or(0) as u16;
     let rest = data.get(2..).map(<[u32]>::to_vec).unwrap_or_default();
-    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module) else {
-        return thunk::THENS[then as usize](cpu, 0, &rest, ctx);
+    let packed_driver = then == thunk::THEN_PACKED_DRIVER;
+    if packed_driver && value as u16 == 0 {
+        return super::gdi::packed_lib_main_failed(cpu, &rest, ctx);
+    }
+    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module, packed_driver) else {
+        return thunk::THENS[then as usize](cpu, u32::from(packed_driver), &rest, ctx);
     };
     cpu.bus.log_string(&format!(
         "[W16] Calling DllEntryPoint at {:04X}:{:04X}",
@@ -1436,17 +1440,25 @@ pub fn then_dll_entry(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) ->
 /// The DllEntryPoint of the library `module`, if it is one made for
 /// Windows 4.0 that exports one: its 16:16 address, the library's
 /// instance, its data segment's selector and its local heap's size.
-fn dll_entry_point(cpu: &Cpu, module: u16) -> Option<(u32, u16, u16, u16)> {
+fn dll_entry_point(cpu: &Cpu, module: u16, packed_driver: bool) -> Option<(u32, u16, u16, u16)> {
     let m = &cpu.bus.win32.win16.modules[super::module_index(cpu, module)?];
     if m.builtin.is_some() || m.flags & ne::LIBMODULE == 0 || m.expected_version < 0x0400 {
         return None;
     }
-    let ordinal = module::ordinal_of(cpu, m.handle, "DllEntryPoint")?;
+    let parsed = module::parsed_of(cpu, m)?;
+    let ordinal = if packed_driver {
+        // The packed driver load looks up the callback in resident names.
+        parsed.resident_names.iter().find_map(|(name, ordinal)| {
+            name.eq_ignore_ascii_case("DllEntryPoint").then_some(*ordinal)
+        })?
+    } else {
+        module::ordinal_of(cpu, m.handle, "DllEntryPoint")?
+    };
     let target = module::entry_point(cpu, m.handle, ordinal);
     if target == 0 {
         return None;
     }
-    let heap = module::parsed_of(cpu, m)?.heap;
+    let heap = parsed.heap;
     let instance = if m.dgroup != 0 { m.dgroup } else { m.handle };
     Some((target, instance, global::handle_to_sel(m.dgroup), heap))
 }
@@ -1458,7 +1470,8 @@ fn dll_entry_point(cpu: &Cpu, module: u16) -> Option<(u32, u16, u16, u16)> {
 /// at once.
 pub fn call_lib_main(cpu: &mut Cpu, module: u16, mut resume: Context, then: u16, data: Vec<u32>) {
     let skip = |cpu: &mut Cpu, resume: &mut Context, data: &[u32]| {
-        if let Some(value) = thunk::THENS[then as usize](cpu, 0, data, resume) {
+        // A DLL without LibMain has no initialization failure to report.
+        if let Some(value) = thunk::THENS[then as usize](cpu, 1, data, resume) {
             resume.gpr[EAX] = resume.gpr[EAX] & 0xFFFF_0000 | value & 0xFFFF;
             crate::win32::system::load_context(cpu, resume);
         }

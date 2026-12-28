@@ -565,8 +565,8 @@ pub fn free_dib_bits(cpu: &mut Cpu, bits: u32, section: u32, offset: u32) {
     }
 }
 
-/// Win16 DIRDIB takes a packed DIB. Its rows follow the colour table
-/// in the caller's own block, so drawing must update them in place.
+/// Win16 DIB and DIRDIB take a packed DIB. Its rows follow the colour
+/// table in the caller's own block, so drawing updates them in place.
 /// See fixtures/probe-win16-dib-driver.
 pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool, driver: u16) -> u32 {
     use super::dc;
