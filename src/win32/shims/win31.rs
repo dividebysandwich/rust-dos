@@ -146,15 +146,16 @@
 //! Cancel. The shim ([`super::Shim::Win31FileDialog`]) gives a Win16
 //! task Windows 3.1's (`comdlg32::old`).
 //!
-//! Once a program destroys the active window, whose palette was in front,
-//! a palette realized behind it on a desktop of 256 colours gets its
-//! colours on Windows for Workgroups 3.11, also when the window that is
-//! active then has a palette of its own. Windows 98 SE leaves the destroyed
-//! window's colours on the screen in that case, even after DeleteObject of
-//! their palette, so the other palette finds no entries free. Measured
-//! with one program on both in 86Box (fixtures/probe-close-palette). Hell
-//! Cab's film player closes a window that way before the first place, which
-//! stays black and white on Windows 98 SE. The shim
+//! When a program destroys the active window, whose palette is in front on
+//! a desktop of 256 colours, Windows for Workgroups 3.11 makes the default
+//! palette the foreground one and sends WM_PALETTECHANGED, then activates
+//! the next window. A palette realized behind afterwards gets its colours.
+//! Windows 98 SE leaves the destroyed window's colours on the screen when
+//! the next window has a palette too, even after DeleteObject of their
+//! palette, so the other palette finds no entries free. Measured with one
+//! program on both in 86Box (fixtures/probe-close-palette). Hell Cab's film
+//! player closes a window that way before the first place, which stays black
+//! and white on Windows 98 SE. The shim
 //! ([`super::Shim::Win31PaletteAtDestroy`]) gives a Win16 task Windows 3.1's
 //! (`user32::palette`).
 //!

@@ -15,7 +15,6 @@ const SHOW_WINDOW: u16 = 42;
 const DESTROY_WINDOW: u16 = 53;
 const GET_DC: u16 = 66;
 const SELECT_PALETTE: u16 = 282;
-const REALIZE_PALETTE: u16 = 283;
 
 /// KERNEL's ordinals.
 const GET_MODULE_USAGE: u16 = 48;

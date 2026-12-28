@@ -7,13 +7,18 @@ window, the film's, realizes another in front. Then the second window is
 destroyed, or its palette deleted, or both, and the first window realizes
 its palette in the background again and animates it. These are the calls of
 Hell Cab (1993) and its film player, in their order; the other cases leave
-one of them out or change it. Each case runs in an instance of its own.
+one of them out or change it: among them the film's window owned by the
+game's, minimized in place of destroyed, and a game that realizes its
+palette in front when WM_QUERYNEWPALETTE asks it to. Each case runs in an
+instance of its own, and the first one once more later.
 
 `sh build.sh` builds `CLOSEPAL.EXE` with Open Watcom, whose folder is in
 `WATCOM`. The program writes `C:\CLOSEPAL.LOG`, and `done` as its last
 line. Each `game`, `film` and `after` line gives the system palette as runs
 of entries: G for the game's colours, F for the film's, N for those the game
-animates to, with the number of the first one, and "other" for the rest.
+animates to, with the number of the first one, and "other" for the rest. The
+messages are WM_QUERYNEWPALETTE (30F), WM_PALETTEISCHANGING (310) and
+WM_PALETTECHANGED (311), with the window that got it.
 
 | Log | System |
 |---|---|
@@ -22,19 +27,24 @@ animates to, with the number of the first one, and "other" for the rest.
 
 ## What it shows
 
-- Once the film's window is destroyed, Windows 3.11 gives the game's
-  palette its entries: "game again" is all G, with SYSPAL_STATIC and
-  SYSPAL_NOSTATIC, whether or not the film's palette was deleted. Every
-  top-level window gets WM_PALETTECHANGED (311h) before.
-- Windows 98 SE leaves the film's colours on the screen in each of those
-  cases, and the game's palette gets no entry: "game again" is all F, also
-  when the film's palette was deleted before. The game's window, active
-  after the film's, has a palette, so USER doesn't realize the default one
-  (`src/win32/user32/palette.rs`).
+- When the film's window, an unowned popup, is destroyed, Windows 3.11 sends
+  both windows WM_PALETTECHANGED with the film's window as wParam, then
+  WM_QUERYNEWPALETTE to the game's, and the game's palette gets its entries:
+  "game again" is all G, with SYSPAL_STATIC and SYSPAL_NOSTATIC, whether or
+  not the film's palette was deleted.
+- Windows 98 SE sends only WM_QUERYNEWPALETTE in those cases and leaves the
+  film's colours on the screen, also when the film's palette was deleted
+  before: the entries that the film took stay F in "game again". The game's
+  window, active after the film's, has a palette, so USER doesn't realize
+  the default one (`src/win32/user32/palette.rs`). After a film palette of
+  100 colours the other entries are neither's there. With SYSPAL_STATIC the
+  game had no entries before the film either.
 - With the film's window still open, both leave the film's colours, whether
   or not its palette was deleted.
-- Once the game realizes its palette in front instead, it gets its entries on
-  both.
+- With the film's window owned by the game's, or minimized, Windows 3.11
+  does what Windows 98 SE does.
+- Once the game realizes its palette in front, also when WM_QUERYNEWPALETTE
+  asks it to, it gets its entries on both.
 
 rust-dos has Windows 98 SE's behaviour, and Windows 3.1's for a 16-bit
 program with the shim `Win31PaletteAtDestroy`

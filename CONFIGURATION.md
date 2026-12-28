@@ -2769,15 +2769,17 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   to the DC's palette on every call, and for KERNEL's resource functions,
   where it charges LoadResource some 7 ms on a 486 for reading a
   non-discardable resource of 8,100 bytes or more again, as the probe's loop
-  took. A 16-bit program's palette in the background gets its colours once
-  the window whose palette was in front is destroyed. A 16-bit program that
-  gets VMM from this setting alone starts without it where it can't be
-  given. `win32s` has those, Win32s's GlobalFlags, which leaves out the lock
-  count, and Win32s's UTLinearToSelectorOffset. The [game
-  fixes](#game-fixes) give them to the programs known to need them; the
-  setting is for others. Each shim, by its name (`Win31GdiHeap`,
-  `Win31Version`, `Win31Vmm`, `Win31Ticks`, `Win31FileDialog`,
-  `GlobalFlagsWithoutLockCount`, `UtRegionSelectors`), is in
+  took. On a desktop of 256 colours, a palette that a 16-bit program
+  realizes in the background gets its colours once the program has destroyed
+  the window whose palette was in front. A 16-bit program that gets VMM from
+  this setting alone starts without it where it can't be given. `win32s` has
+  those, Win32s's GlobalFlags, which leaves out the lock count, and Win32s's
+  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
+  programs known to need them; the setting is for others. Each shim, by its
+  name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`, `Win31Ticks`,
+  `Win31FileDialog`, `Win31DibCosts`, `Win31ResourceCosts`,
+  `Win31PaletteAtDestroy`, `GlobalFlagsWithoutLockCount`,
+  `UtRegionSelectors`), is in
   [docs/compatibility-shims.md](docs/compatibility-shims.md). A change takes
   effect for the next Win32 program that starts, and for 16-bit programs,
   which share one process, once none of them runs.

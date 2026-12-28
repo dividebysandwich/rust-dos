@@ -38,7 +38,9 @@
 //! that one, so a palette the next window realizes on WM_QUERYNEWPALETTE
 //! stays in front. `Shim::Win31PaletteAtDestroy` gives this to a program
 //! made for it, for the foreground window (fixtures/probe-close-palette).
-//! The minimized window and the end of a task keep Windows 98's rule.
+//! A minimized window and a popup with an owner change nothing on Windows
+//! 3.1 when the next window has a palette, as here. What the end of a task
+//! does there wasn't probed, and the shim leaves it at Windows 98's rule.
 
 use super::window::{HAS_PALETTE, WS_MINIMIZE, WS_POPUP};
 use super::{DESKTOP, State, current_tid, user};

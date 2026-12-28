@@ -14,6 +14,9 @@
 #define SMALL 64     /* the film player's palette has 100 colours */
 #define PLAIN 128    /* the game's palette has no flags */
 #define FRONT 256    /* the game realizes again without bForceBackground */
+#define OWNED 512    /* the film's window is owned by the game's */
+#define MINIMIZED 1024 /* and minimized, not destroyed */
+#define ANSWERS 2048 /* the game realizes in front on WM_QUERYNEWPALETTE */
 static const struct { const char *name; int how; } cases[] = {
     {"as the game", DELETED | DESTROYED | NOSTATIC | THIRD},
     {"no third palette", DELETED | DESTROYED | NOSTATIC},
@@ -29,6 +32,11 @@ static const struct { const char *name; int how; } cases[] = {
     {"game's palette without flags", DELETED | DESTROYED | NOSTATIC | PLAIN},
     {"without flags, both stay", NOSTATIC | PLAIN},
     {"game in front again", DELETED | DESTROYED | NOSTATIC | FRONT},
+    {"as the game, again", DELETED | DESTROYED | NOSTATIC | THIRD},
+    {"SYSPAL_STATIC, palette stays", DESTROYED},
+    {"owned film window", DELETED | DESTROYED | NOSTATIC | OWNED},
+    {"minimized film window", NOSTATIC | MINIMIZED},
+    {"game realizes when asked", DELETED | DESTROYED | NOSTATIC | ANSWERS},
 };
 static HFILE out;
 static char text[200];
@@ -85,10 +93,27 @@ static void drawn(HDC dc) {
     }
     put("\r\n");
 }
-static BOOL logging;
+static BOOL logging, answers;
+static HWND game_window, film_window;
+static HPALETTE game_palette;
+static const char *who(HWND w) {
+    return !w ? "none" : w == game_window ? "game" : w == film_window ? "film" : w == GetDesktopWindow() ? "desktop" : "another";
+}
 long FAR PASCAL __export proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     if (logging && (m == WM_PALETTECHANGED || m == WM_QUERYNEWPALETTE || m == WM_PALETTEISCHANGING))
-        wsprintf(text, "  message %X\r\n", m), put(text);
+        {
+        wsprintf(text, "  message %X to %s", m, (LPSTR)who(w)), put(text);
+        wsprintf(text, ", wParam %s\r\n", (LPSTR)(m == WM_QUERYNEWPALETTE ? "-" : who((HWND)a))), put(text);
+    }
+    if (answers && m == WM_QUERYNEWPALETTE && w == game_window) {
+        HDC dc = GetDC(w);
+        HPALETTE old = SelectPalette(dc, game_palette, FALSE);
+        UINT n = RealizePalette(dc);
+        wsprintf(text, "  game realizes when asked: %u\r\n", n), put(text);
+        SelectPalette(dc, old, TRUE);
+        ReleaseDC(w, dc);
+        return n;
+    }
     return DefWindowProc(w, m, a, b);
 }
 static void pump(int ms) {
@@ -110,6 +135,7 @@ static void run(HINSTANCE inst, int how) {
     HDC dc, d;
     HPALETTE game, film, third = 0;
     w = CreateWindow("closepal", "game", WS_POPUP, 0, 0, 640, 480, 0, 0, inst, 0);
+    game_window = w;
     ShowWindow(w, SW_SHOW), UpdateWindow(w), SetActiveWindow(w), pump(300);
     logging = TRUE;
     dc = GetDC(w);
@@ -129,7 +155,8 @@ static void run(HINSTANCE inst, int how) {
         saved = SaveDC(dc);
         SelectPalette(dc, third, FALSE);
     }
-    f = CreateWindow("closepal", "film", 0x80400000, 632, 472, 8, 8, 0, 0, inst, 0);
+    f = CreateWindow("closepal", "film", 0x80400000, 632, 472, 8, 8, how & OWNED ? w : 0, 0, inst, 0);
+    film_window = f;
     ShowWindow(f, SW_SHOWNORMAL), UpdateWindow(f);
     d = GetDC(f);
     colours(0xC0, flags, how & SMALL ? 100 : 256);
@@ -139,9 +166,11 @@ static void run(HINSTANCE inst, int how) {
     wsprintf(text, "  film realizes: %u\r\n", RealizePalette(d)), put(text);
     dump("film", d);
     RestoreDC(d, -1);
+    game_palette = game, answers = (how & ANSWERS) != 0;
     ReleaseDC(f, d);
     if (how & DELETED) DeleteObject(film);
     if (how & DESTROYED) DestroyWindow(f);
+    if (how & MINIMIZED) ShowWindow(f, SW_MINIMIZE);
     if (third) RestoreDC(dc, saved), DeleteObject(third);
     pump(300);
     dump("after the film", dc);
@@ -158,7 +187,7 @@ static void run(HINSTANCE inst, int how) {
     }
     wsprintf(text, "  game realizes once more: %u\r\n", RealizePalette(dc)), put(text);
     dump("at the end", dc);
-    logging = FALSE;
+    logging = answers = FALSE;
     SelectPalette(dc, GetStockObject(DEFAULT_PALETTE), TRUE);
     SetSystemPaletteUse(dc, SYSPAL_STATIC);
     ReleaseDC(w, dc);
