@@ -71,6 +71,24 @@ a library, before it is loaded for the first two:
 - SELFD2.DLL, SELFDE with SELFL2 in SELFLE's place, which SELFM2 left
   loaded.
 
+SELFSTK.EXE, another copy, starts programs with other sizes in the
+header and logs the heap, the stack and SS:SP that Windows has in their
+module databases. All but these numbers is as in SELFP16, SELFD or, for
+the ordinary programs, SELFN:
+
+| Module | Heap | Stack | SP |
+|---|---|---|---|
+| SELFP16 | 400h | 1000h | 0 |
+| SELFT1 | 400h | 4000h | 0 |
+| SELFT2 | 200h | 800h | 0 |
+| SELFT3 | 2000h | 1000h | 0 |
+| SELFT4 | 400h | 1000h | 1100h |
+| SELFT5, a library | 400h | 1000h | 0 |
+| SELFT6 | 400h | 0 | 0 |
+| SELFN1, ordinary | 400h | 800h | 0 |
+| SELFN2, ordinary | 400h | 4000h | 0 |
+| SELFN3, ordinary, with EF10h bytes of data | 400h | 800h | 0 |
+
 `build.sh` builds everything with fasm and Open Watcom 2.0 (set
 `WATCOM` to its folder).
 
@@ -110,7 +128,10 @@ SELFM2.EXE, SELFME.EXE, SELFD.DLL, SELFL2.DLL, SELFLE.DLL and SELFLF.DLL,
 and `--run 'C:\PRB\SELFRES.EXE'`. `results-win98se-86box-importers.txt` and
 `results-rust-dos-importers.txt` are those with SELFREI.EXE, SELFM2.EXE,
 SELFOE.EXE, SELFDE.DLL, SELFD2.DLL, SELFL2.DLL and SELFLE.DLL, and
-`--run 'C:\PRB\SELFREI.EXE'`.
+`--run 'C:\PRB\SELFREI.EXE'`. `results-win98se-86box-stacks.txt` and
+`results-rust-dos-stacks.txt` are those with SELFSTK.EXE, SELFP16.EXE,
+SELFT1.EXE to SELFT4.EXE, SELFT5.DLL, SELFT6.EXE and SELFN1.EXE to
+SELFN3.EXE, and `--run 'C:\PRB\SELFSTK.EXE'`.
 
 Handles, selectors and BP differ from run to run.
 
@@ -148,14 +169,20 @@ Handles, selectors and BP differ from run to run.
   the previous instance or 0, DI the instance, DS and SS the DGROUP, ES
   the PDB, and SP 1500h:
   `Entry ... ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=24CE bp=0000`,
-  `Entry2 sp0=1500 ... ss=24CF ds=24CF ... es=2657`. BX is the header's
-  stack and heap added, and SP the minimum allocation and both.
-- The module database's stack size (at 12h) has the heap added too: the
-  loader, which adds the minimum allocation and the database's heap and
-  stack, makes the DGROUP 1900h bytes (`lim=18FF`), 100h + 400h + 1400h.
-  The local heap that InitTask puts at the segment's end is then above
-  the stack. A library's DGROUP, with no stack in the header, is 500h
-  bytes (`lim=04FF`).
+  `Entry2 sp0=1500 ... ss=24CF ds=24CF ... es=2657`. BX is the stack's
+  size, and SP the minimum allocation and that.
+- A program's stack is at least 1400h bytes (5 KB), whatever its heap,
+  and whether Windows or its own loader loads it. The module database has
+  that size at 12h: 1400h for 0, 800h and 1000h in the header, and 4000h
+  for 4000h. The loaders, which add the minimum allocation and the
+  database's heap and stack, make the DGROUP that much bigger (`lim=18FF`,
+  `lim=44FF`, `lim=16FF`, `lim=34FF`). The database's SP (18h) is the end
+  of that stack when the header has 0 (`ss:sp=0003:1500`), and else the
+  header's (`ss:sp=0003:1100`). A library's stack stays as the header has
+  it (SELFT5, `stack=1000`).
+- A program whose data and stack don't fit into 64 KB doesn't start:
+  WinExec gives 8 for SELFN3 (`Parent WinExec SELFN3 = 0008`), which has
+  EF10h bytes of data and would fit with the header's stack.
 - With a DGROUP block too small for that stack (SELFP12, 100h bytes),
   WinExec never returns: the log stops after the last LoadAppSeg, and
   SELFP12's entry point never logs.
