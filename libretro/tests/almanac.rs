@@ -407,7 +407,7 @@ fn a_program_gets_the_almanac_s_settings_after_two_questions() {
     assert!(told("With Known Game's settings"));
     stop();
     let asked = fs::read_to_string(dir.join("saves/rust-dos/asked")).unwrap();
-    assert!(asked.contains("almanac=ask"), "{asked}");
+    assert!(asked.contains("almanac_auto_lookup=ask"), "{asked}");
     let kept = fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
     assert!(kept.contains("emulator.cpu=386"), "{kept}");
     assert!(kept.contains("gamepad.x=space Jump"), "{kept}");
@@ -446,7 +446,7 @@ fn a_program_is_played_by_touch_as_the_almanac_says() {
         // SAFETY: the machine's memory is a megabyte and more.
         unsafe { *ram.add(0x4F0) }
     };
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     question_shows("TOUCH1");
     press(YES);
     assert_eq!(tapped(3), 1);
@@ -472,7 +472,7 @@ fn a_program_is_played_by_touch_as_the_almanac_says() {
 fn touch_settings_that_waited_dont_cost_the_others() {
     let (dir, file) = scratch("BOTH1");
     set_option("rust_dos_direct_touch", "off");
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     question_shows("BOTH1");
     press(YES);
     assert!(runs());
@@ -505,7 +505,7 @@ fn touch_settings_that_waited_dont_cost_the_others() {
 fn never_keeps_the_settings_taken_before() {
     let (dir, file) = scratch("BOTH2");
     set_option("rust_dos_direct_touch", "off");
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     question_shows("BOTH2");
     press(YES);
     stop();
@@ -555,7 +555,7 @@ fn play_a_tapped_game(name: &str) {
          [autoexec]\nC:\n{name}\n"
     );
     fs::write(&profile, text).unwrap();
-    load(&dir, &profile, Some("almanac=off"));
+    load(&dir, &profile, Some("almanac_auto_lookup=off"));
     run(180);
 }
 
@@ -644,7 +644,7 @@ fn without_a_yes_nothing_is_sent() {
         assert!(runs(), "no");
         stop();
         let conf = fs::read_to_string(own_conf(&dir)).unwrap();
-        assert!(conf.contains("almanac=off"), "{conf}");
+        assert!(conf.contains("almanac_auto_lookup=off"), "{conf}");
         load(&dir, &file, None);
         assert!(runs());
         assert_eq!(
@@ -668,7 +668,7 @@ fn a_profile_gets_the_almanac_s_settings() {
     let profile = dir.join("game/Known.conf");
     let text = "[game]\nname=Known\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nKNOWN3\n";
     fs::write(&profile, text).unwrap();
-    load(&dir, &profile, Some("almanac=ask"));
+    load(&dir, &profile, Some("almanac_auto_lookup=ask"));
     run(120);
     assert!(runs());
     stop();
@@ -698,7 +698,7 @@ fn a_game_with_saves_starts_with_the_settings() {
     let text = "[game]\nname=Saves\noverlay=true\n\n[drives]\nC=\".\"\n\n\
                 [launch]\ngame=C:\\KNOWN7.COM\n\n[autoexec]\nC:\nKNOWN7\n";
     fs::write(&profile, text).unwrap();
-    load(&dir, &profile, Some("almanac=ask"));
+    load(&dir, &profile, Some("almanac_auto_lookup=ask"));
     question_shows("KNOWN7");
     press(YES);
     assert!(runs());
@@ -722,7 +722,7 @@ fn not_now_is_for_one_game() {
              [launch]\ngame=C:\\{name}.COM\n\n[autoexec]\nC:\n{name}\n"
         );
         fs::write(&profile, text).unwrap();
-        load(&dir, &profile, Some("almanac=ask"));
+        load(&dir, &profile, Some("almanac_auto_lookup=ask"));
         question_shows(name);
         press(BACK);
         assert!(runs());
@@ -732,12 +732,12 @@ fn not_now_is_for_one_game() {
     starts("KNOWN9");
 }
 
-/// "Turn off Almanac lookups" holds where the player had switched them on
-/// with the core option, which goes before rust-dos.conf.
+/// "Turn off automatic almanac lookup" holds where the player had switched
+/// it on with the core option, which goes before rust-dos.conf.
 #[test]
 fn lookups_are_turned_off_in_the_core_option_too() {
     let (dir, file) = scratch("KNOWNA");
-    set_option("rust_dos_almanac", "ask");
+    set_option("rust_dos_almanac_auto_lookup", "ask");
     load(&dir, &file, Some("scale=2"));
     question_shows("KNOWNA");
     for _ in 0..3 {
@@ -746,7 +746,7 @@ fn lookups_are_turned_off_in_the_core_option_too() {
     press(YES);
     assert!(runs());
     stop();
-    let option = with(|fe| fe.variables["rust_dos_almanac"].clone());
+    let option = with(|fe| fe.variables["rust_dos_almanac_auto_lookup"].clone());
     assert_eq!(option.as_c_str(), c"off");
     load(&dir, &file, None);
     assert!(runs());
@@ -762,7 +762,7 @@ fn the_core_option_ends_the_question() {
     load(&dir, &file, None);
     run(30);
     assert!(!runs());
-    set_option("rust_dos_almanac", "off");
+    set_option("rust_dos_almanac_auto_lookup", "off");
     assert!(runs());
     agree();
     assert_eq!(lookups("KNOWNB"), 0);
@@ -773,7 +773,7 @@ fn the_core_option_ends_the_question() {
 #[test]
 fn the_player_turns_the_settings_down() {
     let (dir, file) = scratch("KNOWN4");
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     question_shows("KNOWN4");
     press(BACK);
     assert!(runs(), "not now");
@@ -805,7 +805,7 @@ fn the_player_turns_the_settings_down() {
 #[test]
 fn an_unknown_program_plays() {
     let (dir, file) = scratch("OTHER");
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     wait_for("the game", runs);
     stop();
     load(&dir, &file, None);
@@ -820,7 +820,7 @@ fn an_unknown_program_plays() {
 fn a_button_ends_the_wait() {
     let (dir, file) = scratch("SLOW1");
     with(|fe| fe.buttons = 1 << YES);
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     let since = std::time::Instant::now();
     run(5);
     assert!(told("any button skips"));
@@ -838,7 +838,7 @@ fn a_button_ends_the_wait() {
 #[test]
 fn a_click_ends_the_wait() {
     let (dir, file) = scratch("SLOW3");
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     run(5);
     assert!(!runs());
     with(|fe| fe.clicks = true);
@@ -853,7 +853,7 @@ fn a_click_ends_the_wait() {
 #[test]
 fn a_slow_almanac_holds_one_start_for_three_seconds() {
     let (dir, file) = scratch("SLOW2");
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     wait_for("the game", runs);
     stop();
     load(&dir, &file, None);
@@ -888,7 +888,7 @@ fn run_ahead_s_second_instance_ends_the_wait() {
     let state = saved_state(RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY);
     assert!(runs());
     stop();
-    load(&dir, &file, Some("almanac=ask"));
+    load(&dir, &file, Some("almanac_auto_lookup=ask"));
     load_state(&state);
     assert!(runs());
     std::thread::sleep(std::time::Duration::from_millis(500));
@@ -917,9 +917,9 @@ fn preemptive_frames_end_the_wait() {
 fn a_validated_or_a_sold_game_is_not_asked_about() {
     let (dir, file) = scratch("KNOWN6");
     let conf = dir.join("game/rust-dos.conf");
-    for line in ["version_check=never", "almanac=never"] {
+    for line in ["version_check=never", "almanac_auto_lookup=never"] {
         fs::write(&conf, format!("[emulator]\n{line}\n")).unwrap();
-        load(&dir, &file, Some("almanac=ask"));
+        load(&dir, &file, Some("almanac_auto_lookup=ask"));
         assert!(runs(), "{line}");
         stop();
     }

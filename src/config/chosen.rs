@@ -127,7 +127,7 @@ fn setting(section: Section, key: &str) -> Option<SettingKey> {
     let old = |&&(s, old, _): &&(&str, &str, &str)| s == section.name() && old == key;
     let name = match (section, key.as_str()) {
         (Section::Emulator, "voodoo_renderer" | "toadforce_renderer") => "renderer",
-        (Section::Emulator, "almanac_auto") => "almanac",
+        (Section::Emulator, "almanac_auto") => "almanac_auto_lookup",
         _ => OLD_NAMES.iter().find(old).map_or(key.as_str(), |&(_, _, new)| new),
     };
     names.iter().find(|&&(s, key)| s == section.name() && key == name).copied()

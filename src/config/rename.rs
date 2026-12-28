@@ -69,6 +69,8 @@ fn new_name(key: &[u8]) -> Option<&'static str> {
 /// A setting that has lines under both names keeps them as they are.
 /// The last line sets it either way (`OLD_NAMES`), so its value is the
 /// same, and the person who wrote both still sees which line is which.
+/// Only `almanac`, a development build's name, goes from a text that has
+/// `almanac_auto_lookup`: the new name wins, wherever the two lines are.
 /// The keys are ASCII, so the text may be in any encoding that keeps
 /// ASCII as it is: UTF-8 and code page 437 alike.
 pub fn with_current_names(text: &[u8]) -> Option<Vec<u8>> {
@@ -108,9 +110,16 @@ pub fn with_current_names(text: &[u8]) -> Option<Vec<u8>> {
     let mut changed = false;
     for (line, kind) in lines.iter().zip(&layout) {
         let renamed = match kind {
-            Kind::Setting(key) => new_name(&line[key.clone()])
-                .filter(|new| !under_new.iter().any(|k| k == new))
-                .map(|new| (key, new)),
+            Kind::Setting(key) => match new_name(&line[key.clone()]) {
+                Some(new) if under_new.iter().any(|k| k == new) => {
+                    if new == "almanac_auto_lookup" {
+                        changed = true;
+                        continue;
+                    }
+                    None
+                }
+                new => new.map(|new| (key, new)),
+            },
             _ => None,
         };
         match renamed {

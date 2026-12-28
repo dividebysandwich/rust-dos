@@ -195,7 +195,7 @@ pub struct Start {
 /// files say.
 fn is_option_set(options: &Values) -> bool {
     options
-        .get("almanac")
+        .get("almanac_auto_lookup")
         .is_some_and(|value| value != "default")
 }
 
@@ -553,8 +553,9 @@ impl Lookup {
         }
         // The core option goes before what was kept.
         let off = answer.lookups == Some(false) && is_option_set(&core.m.options);
-        if off && !options::set(crate::callbacks().env, "almanac", "off") {
-            let told = "Turn off the core option Almanac lookups too: it goes before your answer";
+        if off && !options::set(crate::callbacks().env, "almanac_auto_lookup", "off") {
+            let told = "Turn off the core option Automatic almanac lookup too: \
+                        it goes before your answer";
             core.m.notices.push(told.to_string());
         }
     }

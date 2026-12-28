@@ -417,8 +417,8 @@ pub struct Config {
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
     pub run_lock: Option<RunLockSetting>,
-    /// Whether a start looks the game up in the almanac (`almanac`,
-    /// almanac_note.rs).
+    /// Whether a start looks the game up in the almanac
+    /// (`almanac_auto_lookup`, almanac_note.rs).
     pub almanac: Option<crate::almanac_note::Setting>,
     /// The setting it replaces, `almanac_auto`: the settings window wrote
     /// its `false` into every file it saved, so only `true` counts, but in
@@ -700,8 +700,10 @@ pub const RENDERER_OLD_NAMES: [&str; 2] = ["voodoo_renderer", "toadforce_rendere
 ///
 /// The `win32` names went in 1.11.0: they read as if the settings were
 /// only for 32-bit programs, while they set up the built-in Windows for
-/// its 16-bit programs too.
-pub const OLD_NAMES: [(&str, &str, &str); 13] = [
+/// its 16-bit programs too. `almanac` was the name in development builds
+/// of 1.11.1 only, and is taken out of a file that has the new name too
+/// (`with_current_names`).
+pub const OLD_NAMES: [(&str, &str, &str); 14] = [
     ("emulator", "voodoo_fps_cap", "fps_cap"),
     ("emulator", "win32", "builtin_windows"),
     ("emulator", "win32_version", "windows_version"),
@@ -715,6 +717,7 @@ pub const OLD_NAMES: [(&str, &str, &str); 13] = [
     ("emulator", "win32_indeo3_dither", "windows_indeo3_dither"),
     ("emulator", "win32_setup_list", "open_games_after_setup"),
     ("emulator", "win32_trace", "windows_call_log"),
+    ("emulator", "almanac", "almanac_auto_lookup"),
 ];
 
 /// The current name of the setting `key` (in lower case) of `section`.

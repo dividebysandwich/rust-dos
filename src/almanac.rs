@@ -4,10 +4,10 @@
 //!
 //! The settings window asks it for a program's settings and reports the
 //! ones a game played well with (config_ui/almanac.rs). With
-//! `almanac`, a program started from the prompt waits while the
-//! frontend asks it by the program file's name and checksums, and starts
-//! with what it answers (`ask_first`, `ShellWait::Almanac`); the frontend
-//! puts the user's settings back once it has ended.
+//! `almanac_auto_lookup`, a program started from the prompt waits while
+//! the frontend asks it by the program file's name and checksums, and
+//! starts with what it answers (`ask_first`, `ShellWait::Almanac`); the
+//! frontend puts the user's settings back once it has ended.
 //!
 //! Only the settings of the emulated machine go back and forth (`KEYS`):
 //! never drives, commands or paths. With them goes what the game's
@@ -763,10 +763,10 @@ impl Candidate {
     }
 }
 
-/// The candidate whose settings a program starts with (`almanac`):
-/// one its file matched by checksum, blessed settings before a consensus,
-/// and where none has settings, one with a gamepad mapping, then one with
-/// touch settings.
+/// The candidate whose settings a program starts with
+/// (`almanac_auto_lookup`): one its file matched by checksum, blessed
+/// settings before a consensus, and where none has settings, one with a
+/// gamepad mapping, then one with touch settings.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
         candidates
@@ -1067,11 +1067,11 @@ pub fn machine_lines() -> String {
 /// the machine can run ahead of while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
-/// The prompt's side of `almanac`.
+/// The prompt's side of `almanac_auto_lookup`.
 #[derive(Clone, Debug, Default)]
 pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
-    /// sets it, with `almanac` on and no game profile playing.
+    /// sets it, with `almanac_auto_lookup` on and no game profile playing.
     pub auto: bool,
     /// The game that starts from its profile is being looked up: Esc skips
     /// it, as it does for a program that the prompt waits with.
@@ -1091,7 +1091,7 @@ pub struct Shell {
 }
 
 /// Before the command line `line` starts the program `command` from the
-/// top-level prompt: with `almanac`, the prompt waits while the
+/// top-level prompt: with `almanac_auto_lookup`, the prompt waits while the
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {

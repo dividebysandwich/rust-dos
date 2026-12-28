@@ -13,9 +13,9 @@ ways:
 * As a game starts, from the prompt or from its [game
   profile](../CONFIGURATION.md#game-profiles), Rust-DOS looks it up, and
   asks whether to use the almanac's settings if they differ from yours.
-  [`almanac=off`](../CONFIGURATION.md#emulator) turns that off, and
-  `almanac=apply` gives programs from the prompt the settings without a
-  question.
+  [`almanac_auto_lookup=off`](../CONFIGURATION.md#emulator) turns that off,
+  and `almanac_auto_lookup=apply` gives programs from the prompt the
+  settings without a question.
 
 To tell it how a game runs for you, see [Sharing your
 settings](#sharing-your-settings).
@@ -52,9 +52,9 @@ A version a report adds is filed under its program's platform: DOS, Windows
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
 with a Windows 3.1 setup. For a Windows version the almanac recommends
 `builtin_windows=true` even before anyone has reported on it, so with
-`almanac=apply` a Windows game started at the prompt runs on the built-in
-Windows rather than as its DOS stub, which only says it needs Windows. A
-report that sets `builtin_windows` itself wins.
+`almanac_auto_lookup=apply` a Windows game started at the prompt runs on the
+built-in Windows rather than as its DOS stub, which only says it needs
+Windows. A report that sets `builtin_windows` itself wins.
 
 Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its

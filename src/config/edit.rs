@@ -223,25 +223,27 @@ fn split_xbrz_shader(lines: &mut Vec<String>) {
     }
 }
 
-/// The configuration `text` of a package, with `almanac=off` in place of an
-/// `almanac_auto=false`: the package's maker wants no lookup, where a
-/// player's file has that line from any save (`Config::almanac_auto`).
+/// The configuration `text` of a package, with `almanac_auto_lookup=off`
+/// in place of an `almanac_auto=false`: the package's maker wants no
+/// lookup, where a player's file has that line from any save
+/// (`Config::almanac_auto`).
 pub(crate) fn keep_package_almanac(text: &str) -> String {
     let config = parse_settings(text, Path::new("."), None);
     if config.almanac_auto != Some(false) || config.almanac.is_some() {
         return text.to_string();
     }
     edit_text(text, &[], None, |lines| {
-        set_key(lines, Section::Emulator, "almanac", Some("off"));
+        set_key(lines, Section::Emulator, "almanac_auto_lookup", Some("off"));
     })
 }
 
-/// Take out `almanac_auto`, which `almanac` replaces: `true` becomes
-/// `almanac=apply`, and `false` doesn't count (`Config::almanac_auto`).
+/// Take out `almanac_auto`, which `almanac_auto_lookup` replaces: `true`
+/// becomes `almanac_auto_lookup=apply`, and `false` doesn't count
+/// (`Config::almanac_auto`).
 fn replace_almanac_auto(lines: &mut Vec<String>) {
     let config = parse_settings(&lines.join("\n"), Path::new("."), None);
     if config.almanac_auto == Some(true) && config.almanac.is_none() {
-        set_key(lines, Section::Emulator, "almanac", Some("apply"));
+        set_key(lines, Section::Emulator, "almanac_auto_lookup", Some("apply"));
     }
     let layout = classify(lines);
     let old = |(section, line): &(Section, Line)| {
