@@ -53,8 +53,8 @@ realize a third one in between. Each case runs in a process of its own,
 after a mode of 16 bits a pixel and back. "whole" gives the entries of the
 system palette that have the probe's colours, how many have others, and how
 many of the 20 static ones are there. "dac" reads the same from the DAC.
-`bgpal6.c`, which includes it, has what those cases leave out: the use set
-twice to one value, back to SYSPAL_STATIC before any palette took an entry,
+`bgpal6.c`, which includes it, has what those cases leave out: SYSPAL_NOSTATIC
+set twice, back to SYSPAL_STATIC before any palette took an entry,
 a third palette behind without SetSystemPaletteUse or not deleted, the whole
 rows of what the last colours without flags draw as, AnimatePalette right
 after SetSystemPaletteUse, another palette selected in front and not
@@ -212,14 +212,18 @@ What `bgpal6` adds:
 
 - SYSPAL_NOSTATIC frees the entries at each call, also when it is set
   already. With UnrealizeObject after or before the second call, all 254
-  colours have their entries again, and RealizePalette returns 0.
-- Back to SYSPAL_STATIC with nothing realized in between, the entries are
-  still free: a third palette behind takes the first 10. The palette in
-  front keeps its place then, and realizing it again returns 0 and doesn't
-  put its colours back into those 10.
+  colours have their entries again, and RealizePalette returns 0. Without
+  it, once a third palette took 10 of them, a palette behind moves to the
+  244 left.
+- A palette in front keeps its place where the use is the one it was
+  realized with: after a second SYSPAL_NOSTATIC, and after SYSPAL_NOSTATIC
+  and SYSPAL_STATIC with nothing realized in between. The entries are free
+  then, and a third palette behind takes 10, but realizing the one in front
+  again returns 0 and doesn't put its colours back. A palette behind looks
+  for entries again then too.
 - A third palette behind that is deleted doesn't make the first look for
-  entries again without SetSystemPaletteUse, and with it the first does so
-  also when the third stays.
+  entries again without SetSystemPaletteUse. With it the first does so also
+  when the third stays.
 - Where several colours have one entry in the map, a brush or pen of any of
   them behind draws the entry that the last of them has on the screen,
   leaving out those that have the map's own there: 236 to 254 have 245 in
@@ -230,9 +234,9 @@ What `bgpal6` adds:
   and not realized.
 - A DirectDraw palette on the primary surface below exclusive mode, without
   flags, with PC_RESERVED and with PC_NOCOLLAPSE: SetSystemPaletteUse leaves
-  its colours, SetEntries after SYSPAL_NOSTATIC puts them at 1 to 254, and
-  after SYSPAL_STATIC at 10 to 245 again. SetPalette of the same one changes
-  nothing.
+  its colours, and SetPalette of the same one changes nothing. SetEntries
+  after SYSPAL_NOSTATIC puts the colours at 1 to 254, and after
+  SYSPAL_STATIC at 10 to 245 again.
 
 The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and the
 unit tests there have the logs' numbers. It differs in this:
@@ -243,9 +247,12 @@ unit tests there have the logs' numbers. It differs in this:
 - AnimatePalette of a palette that no DC has selected shows at once (#5461).
 - A palette in front looks for its entries again after SYSPAL_NOSTATIC and
   SYSPAL_STATIC with nothing realized between (`bgpal6`).
+- A DirectDraw palette maps again at SetPalette after SetSystemPaletteUse,
+  before any SetEntries (`bgpal6`).
 - With a palette in front, a DIB's colour can take a static colour too.
-- Windows draws the first DIB after a new map by the old one, and a 24-bit
-  one also later (`bgpal5`, "without bForceBackground").
+- Windows draws the first DIB after a new map by the old one (`bgpal5`,
+  "without bForceBackground"), and a 24-bit one also later ("in front,
+  UnrealizeObject once").
 - Brushes, pens, text and copies of a DDB drawn with a palette behind go by
   its own entries while these hold, and by the DDB's table after, also when
   a third one was realized behind since. On Windows 98 SE they go by the

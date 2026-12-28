@@ -131,6 +131,8 @@ static void directdraw(BYTE flags)
     say("SetPalette", IDirectDrawSurface_SetPalette(s, p));
     whole();
     use(owner, SYSPAL_NOSTATIC);
+    say("SetPalette", IDirectDrawSurface_SetPalette(s, p));
+    whole();
     dd_colors(e, 0x22, flags);
     say("SetEntries of 1 to 100", IDirectDrawPalette_SetEntries(p, 0, 1, 100, &e[1]));
     whole();
@@ -158,14 +160,14 @@ static void directdraw(BYTE flags)
 /* Whether another palette is in front, in the dialog. */
 static int two(int k)
 {
-    return k < 6 && k != 2;
+    return (k < 6 && k != 2) || k == 11 || k == 13;
 }
 
 static void six(int k)
 {
     static const char *names[] = {
         "SYSPAL_NOSTATIC twice, UnrealizeObject after each",
-        "SYSPAL_NOSTATIC twice, UnrealizeObject before the first",
+        "SYSPAL_NOSTATIC twice, UnrealizeObject before the second",
         "in front, SYSPAL_NOSTATIC and SYSPAL_STATIC with nothing between",
         "a third palette behind, without SetSystemPaletteUse",
         "a third palette behind that isn't deleted",
@@ -175,15 +177,21 @@ static void six(int k)
         "DirectDraw, no flags",
         "DirectDraw, PC_RESERVED",
         "DirectDraw, PC_NOCOLLAPSE",
+        "SYSPAL_NOSTATIC twice, no UnrealizeObject",
+        "in front, SYSPAL_NOSTATIC twice, no UnrealizeObject",
+        "SYSPAL_NOSTATIC and SYSPAL_STATIC with nothing between",
     };
+    static const BYTE flags[] = {1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 4, 1, 1, 1};
+    char buf[20];
     HPALETTE a = 0, p, q;
     HDC dc;
     put(names[k]);
-    put(", flags 0\r\n");
+    wsprintfA(buf, ", flags %d\r\n", flags[k]);
+    put(buf);
     mode(16, 640, 480);
     mode(8, 640, 480);
     if (two(k))
-        a = begin("the other one", 236, 0);
+        a = begin("the other one", k == 3 || k == 13 ? 100 : 236, 0);
     else
         front(owner);
     switch (k) {
@@ -265,8 +273,31 @@ static void six(int k)
         rows(p);
         ReleaseDC(owner, dc);
         break;
+    case 11:
+    case 12:
+        p = of256(0x11, PC_RESERVED);
+        realize("window", owner, p, 0, k == 12);
+        use(owner, SYSPAL_NOSTATIC);
+        UnrealizeObject(p);
+        realize("window after that", owner, p, 0, k == 12);
+        use(owner, SYSPAL_NOSTATIC);
+        q = make(10, 0x44, 0, 0);
+        realize("another", owner, q, 1, 0);
+        realize("window after another", owner, p, 0, k == 12);
+        animate_one(p, 0x22, k == 12);
+        use(owner, SYSPAL_STATIC);
+        break;
+    case 13:
+        p = of256(0x11, PC_RESERVED);
+        realize("window", owner, p, 0, 0);
+        use(owner, SYSPAL_NOSTATIC);
+        use(owner, SYSPAL_STATIC);
+        q = make(10, 0x44, 0, 0);
+        realize("another", owner, q, 1, 0);
+        realize("window after another", owner, p, 0, 0);
+        break;
     default:
-        directdraw((BYTE)(k == 9 ? PC_RESERVED : k == 10 ? PC_NOCOLLAPSE : 0));
+        directdraw(flags[k]);
     }
     if (a)
         DeleteObject(a);
@@ -274,5 +305,5 @@ static void six(int k)
 
 void __stdcall start(void)
 {
-    entry("C:\\PRB\\BGPAL6.TXT", 11, six, two);
+    entry("C:\\PRB\\BGPAL6.TXT", 14, six, two);
 }

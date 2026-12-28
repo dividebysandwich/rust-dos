@@ -1619,7 +1619,9 @@ pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Each palette keeps its mapping until UnrealizeObject, and looks for
     // entries on the screen again at its next realization, except the one
     // realized last: realizing that again does nothing (Windows 98 SE,
-    // fixtures/probe-background-palette, `bgpal5`).
+    // fixtures/probe-background-palette, `bgpal5`). The one in front keeps
+    // its place too where the use was set already (`bgpal6`, "in front,
+    // SYSPAL_NOSTATIC twice, no UnrealizeObject").
     for i in 0..256 {
         let (was, now) = (is_static(old, i), is_static(new, i));
         if new == SYSPAL_NOSTATIC && !now {
@@ -1632,9 +1634,19 @@ pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             state.system_owner[i] = 0;
         }
     }
+    let front = state.primary_palette;
+    let stays = old == new && state.palette(front).is_some_and(|p| *p.placed);
     displace(state);
+    if stays
+        && let Some(super::Object {
+            kind: Kind::Palette { palette },
+            ..
+        }) = state.get_mut(front)
+    {
+        palette.placed.0 = true;
+    }
     // DirectDraw's palettes map again at SetEntries (`bgpal6`,
-    // "DirectDraw").
+    // "DirectDraw"). They do at SetPalette here too, on Windows 98 SE not.
     for hpal in crate::win32::ddraw::palette::gdi_palettes(cpu) {
         forget_mapping(cpu, hpal);
     }
@@ -3022,6 +3034,33 @@ mod tests {
             forget_mapping(cpu, p);
             assert_eq!(count(cpu, hdc, p, false), want);
             assert_eq!(gdi(cpu).palette(p).unwrap().screen.0, all);
+        }
+    }
+
+    /// Without UnrealizeObject, once another palette took 10 of the entries
+    /// that a second SYSPAL_NOSTATIC freed, a palette behind moves to those
+    /// left. One in front does nothing, and has those 10 no more (`bgpal6`,
+    /// "SYSPAL_NOSTATIC twice, no UnrealizeObject", and in front).
+    #[test]
+    fn syspal_nostatic_again_moves_only_a_palette_behind() {
+        for front in [false, true] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            if !front {
+                realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+            }
+            set_system_palette_use(cpu, &[hdc, SYSPAL_NOSTATIC]);
+            let p = hell_cab_palette(cpu);
+            count(cpu, hdc, p, front);
+            set_system_palette_use(cpu, &[hdc, SYSPAL_NOSTATIC]);
+            let between: Vec<u32> = (0..10).map(|i| probe_color(i, 0x44)).collect();
+            let other = add(cpu, palette_of(&between));
+            assert_eq!(count(cpu, hdc, other, false), 10);
+            assert_eq!(count(cpu, hdc, p, front), if front { 0 } else { 254 });
+            let system = system_colors(cpu);
+            assert_eq!(system[1..11], between);
+            let first = if front { 11 } else { 1 };
+            assert_eq!(system[11], probe_color(first, 0x11));
         }
     }
 
