@@ -63,7 +63,10 @@ pub struct Invalid;
 
 /// Whether `d` has a start code at `i`.
 fn code_at(d: &[u8], i: usize) -> Option<u8> {
-    (d.get(i..i + 3)? == [0, 0, 1]).then(|| d[i + 3])
+    match *d.get(i..i + 4)? {
+        [0, 0, 1, code] => Some(code),
+        _ => None,
+    }
 }
 
 /// The next start code from `i`, and where it is.
@@ -478,16 +481,17 @@ fn next_boundary(v: &[u8], i: usize) -> Option<usize> {
     None
 }
 
-/// A frame as rows of 24-bit pixels from the top, `stride` bytes each,
-/// in a DIB's order: blue, green, red.
-pub fn bgr_rows(frame: &FrameBuffer, stride: usize) -> Vec<u8> {
-    let (w, h) = (frame.width, frame.height);
+/// A frame as the `h` rows of `w` 24-bit pixels of its film from the top,
+/// `stride` bytes each, in a DIB's order: blue, green, red. A later
+/// sequence header can give a picture another size than the film's, which
+/// the first one gave: it is cut off, or has black beside it.
+pub fn bgr_rows(frame: &FrameBuffer, (w, h): (usize, usize), stride: usize) -> Vec<u8> {
     let (yw, cw) = (frame.y.width(), frame.cb.width());
     let (y, cb, cr) = (frame.y.samples(), frame.cb.samples(), frame.cr.samples());
     let mut out = vec![0; stride * h];
-    for row in 0..h {
+    for row in 0..h.min(frame.height) {
         let line = &mut out[row * stride..];
-        for col in 0..w {
+        for col in 0..w.min(frame.width) {
             let c = (row / 2) * cw + col / 2;
             let px = crate::win32::vfw::codec::bgr(y[row * yw + col], cb[c], cr[c]);
             line[col * 3..col * 3 + 3].copy_from_slice(&px);
@@ -523,12 +527,17 @@ pub(super) mod tests {
     /// 12 frames of 32 by 32 at 25 a second, 6 red and 6 blue, in two
     /// groups of I, P and B pictures.
     fn video() -> Vec<u8> {
+        video_of(32, 32)
+    }
+
+    /// `video` in another size.
+    fn video_of(w: usize, h: usize) -> Vec<u8> {
         let frames: Vec<FrameBuffer> = (0..12)
-            .map(|n| flat(32, 32, if n < 6 { RED } else { BLUE }))
+            .map(|n| flat(w, h, if n < 6 { RED } else { BLUE }))
             .collect();
         let seq = Mpeg1SequenceParams {
-            horizontal_size: 32,
-            vertical_size: 32,
+            horizontal_size: w as _,
+            vertical_size: h as _,
             picture_rate_code: 3,
             ..Default::default()
         };
@@ -627,6 +636,54 @@ pub(super) mod tests {
             .max()
             .unwrap();
         assert!((6000..10000).contains(&loud), "{loud}");
+    }
+
+    /// A damaged or cut-off stream gives the pictures it can, or none, and
+    /// the decoder neither panics nor goes on for ever.
+    #[test]
+    fn a_damaged_stream_doesnt_stop_the_program() {
+        let whole = video();
+        let play = |d: &[u8]| {
+            let Ok(m) = parse(d) else { return };
+            if let Kind::Mpeg(v) = &m.video {
+                let mut p = Pictures::default();
+                for n in 0..m.frames + 1 {
+                    p.frame(v, n);
+                }
+            }
+        };
+        for cut in 0..whole.len() {
+            play(&whole[..cut]);
+        }
+        let mut seed = 0x1234_5678u32;
+        for _ in 0..3000 {
+            let mut d = whole.clone();
+            for _ in 0..1 + seed % 4 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // Past the sequence header, whose sizes are checked.
+                let at = 12 + (seed >> 8) as usize % (d.len() - 12);
+                d[at] = seed as u8;
+            }
+            play(&d);
+        }
+    }
+
+    /// A film whose later pictures have another size gives rows of its
+    /// first size: what is past them is cut off, and what they lack black.
+    #[test]
+    fn a_film_that_changes_its_size_keeps_its_first() {
+        for (w, h) in [(64, 48), (64, 16), (16, 48), (16, 16)] {
+            let m = parse(&[video(), video_of(w, h)].concat()).unwrap();
+            assert_eq!((m.width, m.height, m.frames), (32, 32, 24));
+            let mut p = super::super::media::Pictures::default();
+            for n in 0..24 {
+                let rows = p.rows(&m, n, 32 * 3).unwrap();
+                assert_eq!(rows.len(), 32 * 3 * 32, "{w} by {h}, frame {n}");
+                let at = |x: usize, y: usize| rows[(y * 32 + x) * 3..][..3].iter().any(|&b| b != 0);
+                assert!(at(8, 8), "{w} by {h}, frame {n}");
+                assert!(n < 12 || at(24, 8) == (w > 24) && at(8, 24) == (h > 24));
+            }
+        }
     }
 
     #[test]
