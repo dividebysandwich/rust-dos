@@ -169,8 +169,8 @@ pub(in crate::win32) fn lz_done(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// LZRead(handle, buffer, count): the count read, LZERROR_READ past the
-/// expanded end.
+/// LZRead(handle, buffer, count): the count read, including zero at
+/// the end of the expanded file, as on Windows 98 SE.
 pub(in crate::win32) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, buffer, count] = args else {
         unreachable!()
@@ -178,6 +178,9 @@ pub(in crate::win32) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(f) = lz_file(cpu, handle) else {
         return file::lread(cpu, args);
     };
+    if f.wanted >= f.length {
+        return Some(0);
+    }
     let end = (f.length as usize).min(f.data.len());
     let from = (f.wanted as usize).min(end);
     let n = (count as i32).max(0) as usize;
@@ -706,6 +709,30 @@ mod tests {
         let result = std::fs::read(path).unwrap();
         assert_eq!(&result[..COPY_BLOCK], &data[..COPY_BLOCK]);
         assert_eq!(&result[COPY_BLOCK..], data);
+    }
+
+    #[test]
+    fn read_at_expanded_eof_returns_zero() {
+        let mut cpu = Cpu::new(crate::test_dir::path("win32-lz-eof"));
+        cpu.bus.win32.processes.push(Default::default());
+        process(&mut cpu).lz_files.push(LzFile {
+            slot: 0,
+            file: 0,
+            length: 1,
+            wanted: 1,
+            data: vec![b'a'],
+        });
+        let buffer = 0x20000;
+        let args = [FIRST_HANDLE, buffer as u32, 8];
+        cpu.bus.load_bytes(buffer, b"unchanged");
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
+        assert_eq!(cpu.bus.read_8(buffer), b'u');
+
+        lz_file(&mut cpu, FIRST_HANDLE).unwrap().data.clear();
+        // Seeking to the declared end need not decode a truncated file.
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 2]), Some(1));
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
     }
 
     #[test]

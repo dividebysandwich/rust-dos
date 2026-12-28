@@ -1,0 +1,25 @@
+read unused compressed slot=-6
+read last compressed slot=-6
+read outside compressed slots=-1
+read invalid raw handle=-1
+short read=5
+position after short read=5
+read at EOF=0
+buffer unchanged=1
+repeated read at EOF=0
+zero count at EOF=0
+seek to EOF=5
+read after seek to EOF=0
+seek to start=0
+read after rewind=1
+read after close=-6
+truncated open succeeded=1
+truncated prefix read=2
+truncated rewind=0
+truncated first read=-3
+truncated buffer unchanged=0
+truncated position after error=1
+truncated second read=-3
+truncated seek to declared EOF=5
+truncated read at declared EOF=0
+done

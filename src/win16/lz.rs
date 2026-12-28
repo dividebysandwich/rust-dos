@@ -18,6 +18,7 @@ const LZERROR_BADINHANDLE: i32 = -1;
 const LZERROR_READ: i32 = -3;
 const LZERROR_WRITE: i32 = -4;
 const LZERROR_GLOBALLOC: i32 = -5;
+const LZERROR_GLOBLOCK: i32 = -6;
 const LZERROR_BADVALUE: i32 = -7;
 const LZERROR_UNKNOWNALG: i32 = -8;
 
@@ -150,13 +151,19 @@ pub(super) fn lz_open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if lz <= 0 { handle } else { lz as u32 })
 }
 
-/// LZRead(handle, buffer, count): the count read, LZERROR_READ past the
-/// expanded end.
+/// LZRead(handle, buffer, count): the count read, including zero at
+/// the end of the expanded file, as on Windows 98 SE.
 pub(super) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, buffer, count) = (args[0], args[1], args[2] & 0xFFFF);
     let Some(f) = lz_file(cpu, handle) else {
+        if (FIRST_HANDLE..FIRST_HANDLE + MAX_FILES).contains(&handle) {
+            return Some(LZERROR_GLOBLOCK as u32);
+        }
         return kernel::lread(cpu, args);
     };
+    if f.wanted >= f.length {
+        return Some(0);
+    }
     let end = (f.length as usize).min(f.data.len());
     let from = (f.wanted as usize).min(end);
     let n = count as usize;
@@ -258,4 +265,34 @@ pub(super) fn get_expanded_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     name.push(0);
     super::poke(cpu, args[1], &name);
     Some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_at_expanded_eof_returns_zero() {
+        let mut cpu = Cpu::new(crate::test_dir::path("win16-lz-eof"));
+        cpu.bus.win32.win16.lz_files.push(LzFile {
+            slot: 0,
+            file: 0,
+            length: 1,
+            wanted: 1,
+            data: vec![b'a'],
+        });
+        let buffer = 0x20000;
+        let args = [FIRST_HANDLE, buffer as u32, 8];
+        cpu.bus.load_bytes(buffer, b"unchanged");
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
+        assert_eq!(cpu.bus.read_8(buffer), b'u');
+
+        lz_file(&mut cpu, FIRST_HANDLE).unwrap().data.clear();
+        // Seeking to the declared end need not decode a truncated file.
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 2]), Some(1));
+        assert_eq!(lz_read(&mut cpu, &args), Some(0));
+        cpu.bus.win32.win16.lz_files.clear();
+        assert_eq!(lz_read(&mut cpu, &args), Some(LZERROR_GLOBLOCK as u32));
+    }
 }
