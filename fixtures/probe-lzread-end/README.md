@@ -101,14 +101,15 @@ read returns -3 without changing the cursor or the buffer. With a
 fresh Win16 decoder, a zero-byte read at offset 1 likewise leaves
 the next failed read at offset 1 with the buffer intact.
 
-Earlier opens and reads can affect the real decoder's buffer after
-the same calls on an identically truncated input. In the full
-sequence, both guest APIs report an offset of 4 and expose bytes
-from an earlier output window even though only three bytes exist.
-The emulator models each open compressed file independently.
-It returns the -3 for missing input without exposing bytes from a
-previous file or advancing past the decodable input in these cases.
-This difference applies to the malformed-stream controls.
+Earlier opens and reads affect the observed Windows result on the
+same truncated input. In the full sequence both APIs return -3
+after writing abc from offset 1 and leaving the cursor at 4. In the
+Win32 low-word-zero case Windows also returns -3 and leaves offset
+4 after writing FF followed by abc. The probe does not establish
+where Windows obtained those bytes. The emulator handles each
+open file independently and gives the isolated results above
+in both sequences. This difference is limited to the malformed
+controls.
 
 ## Play through setup and start Level 1
 
