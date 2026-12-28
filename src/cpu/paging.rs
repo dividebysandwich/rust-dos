@@ -325,23 +325,35 @@ impl Cpu {
         (e.read_tag == page + 1).then(|| self.translate(e.phys | (lin & 0xFFF)))
     }
 
-    /// The `N` bytes a program at privilege level 3 has at the linear
+    /// The `len` bytes a program at privilege level 3 has at the linear
     /// address `lin`, where they are in one page that it has read already
     /// (the TLB has it) and in plain RAM: the bytes the bus's guest reads
     /// (`Bus::guest_read_bytes`) give, without a walk of the page tables.
-    /// None where those have to look. Only for a built-in function's
-    /// first reads, before it changes any memory: the TLB says nothing of
-    /// pages it takes away itself.
+    /// None where those have to look. Only as a trap begins, while the TLB
+    /// is as the program left it: see `program_bytes`.
     #[inline(always)]
-    pub(crate) fn program_bytes<const N: usize>(&self, lin: u32) -> Option<&[u8; N]> {
-        if (lin & 0xFFF) as usize + N > 0x1000 {
+    pub(crate) fn program_slice(&self, lin: u32, len: usize) -> Option<&[u8]> {
+        if (lin & 0xFFF) as usize + len > 0x1000 {
             return None;
         }
         let at = self.translated(lin, true)? as usize;
-        if !self.bus.is_plain_ram(at, N) {
+        if !self.bus.is_plain_ram(at, len) {
             return None;
         }
-        self.bus.ram().get(at..at + N)?.first_chunk()
+        self.bus.ram().get(at..at + len)
+    }
+
+    /// `program_slice` for the reads of a built-in function, one after
+    /// another. None too once the function took pages away
+    /// (`Win32::tlb_stale`), as a read of one in the page file does when it
+    /// sends another out to make room: the TLB has that one until the
+    /// function returns.
+    #[inline(always)]
+    pub(crate) fn program_bytes<const N: usize>(&self, lin: u32) -> Option<&[u8; N]> {
+        if self.bus.win32.tlb_stale {
+            return None;
+        }
+        self.program_slice(lin, N)?.first_chunk()
     }
 
     /// As `translated`, for a read or a write (`write`), whose TLB tags
@@ -523,6 +535,10 @@ mod tests {
         // Video memory, and bytes that go on in the next page.
         assert_eq!(cpu.program_bytes::<4>(LIN + 0x1000), None);
         assert_eq!(cpu.program_bytes::<4>(LIN + 0x2FFE), None);
+        // After the function took a page away, which the TLB still has.
+        cpu.bus.win32.tlb_stale = true;
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
+        cpu.bus.win32.tlb_stale = false;
         cpu.tlb.flush();
         assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
     }

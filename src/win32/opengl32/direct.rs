@@ -83,18 +83,11 @@ pub struct Ready {
 /// The most argument words of a call here: glMultiTexCoord4dARB's.
 const WORDS: usize = 9;
 
-/// The `len` bytes at the linear address `lin`, where they are in one page
-/// that the program has read already (the TLB has it) and in plain RAM.
+/// The `len` bytes at the linear address `lin`, where the TLB has them in
+/// plain RAM (`Cpu::program_slice`). No call here takes pages away.
 #[inline(always)]
 fn read(cpu: &Cpu, lin: u32, len: usize) -> Option<&[u8]> {
-    if (lin & 0xFFF) as usize + len > 0x1000 {
-        return None;
-    }
-    let at = cpu.translated(lin, true)? as usize;
-    if !cpu.bus.is_plain_ram(at, len) {
-        return None;
-    }
-    cpu.bus.ram().get(at..at + len)
+    cpu.program_slice(lin, len)
 }
 
 /// Read the arguments after the return address in `stack`: `N` of them,

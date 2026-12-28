@@ -5999,8 +5999,9 @@ fn single_triangles_from_translated_code_draw_as_from_the_interpreter() {
         assert_eq!(peek(&a, data + RESULTS + 0x100), 0x502 * rounds);
         assert_ne!(pixel(&a, data, 1, 2), [0, 0, 0], "nothing was drawn");
         let calls = b.dynrec.calls().expect("translated code ran").clone();
-        // A round has 17 glEnds, 12 of which follow a triangle with their
-        // state. The usual way has the other 5, and 3 calls more.
-        assert!(calls.win32 < (8 + SINGLES as u64 / 2) * rounds as u64, "{calls:?}");
+        // A round has 18 glEnds. Those after glEnable and glDisable and the
+        // one without a glBegin go the usual way, as those two and
+        // glGetError do. Without glEnd's short way it would be 21 calls.
+        assert!(calls.win32 < 10 * rounds as u64, "{calls:?}");
     }
 }
