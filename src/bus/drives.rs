@@ -173,10 +173,9 @@ impl Bus {
     }
 
     /// Whether reads from `drive` take time: it is a CD-ROM drive, and
-    /// `cd_speed` isn't `max`.
+    /// what reads it isn't a player's file kept whole (`cd_quiet`).
     pub fn cd_timed(&self, drive: u8) -> bool {
-        self.disk_io.settings.cd_speed != crate::diskio::CdSpeed::Maximum
-            && !self.disk_io.cd_quiet
+        !self.disk_io.cd_quiet
             && self.disk.drive_kind(drive) == Some(crate::disk::DriveKind::CdRom)
     }
 
@@ -184,19 +183,29 @@ impl Bus {
     /// sector `lba` of the disc in CD-ROM drive `drive`, at once: with
     /// `cd_speed`, the service charges the time a drive of that speed
     /// takes (`timing::Head::read`), from where the drive's head is after
-    /// what the service read before. A drive that isn't a CD-ROM drive
-    /// takes none.
+    /// what the service read before. At `max` it charges the least a read
+    /// from the disc takes (`timing::Head::read_at_max`). A drive that
+    /// isn't a CD-ROM drive takes none.
     pub fn cd_read(&mut self, drive: u8, lba: i64, sectors: u32) {
         self.disc_used(drive);
+        let sectors = sectors.max(1);
+        let at_max = self.cd_at_max();
         self.cd_head(drive, |head, model, disc, at| {
-            head.read(model, disc, at, lba, sectors.max(1))
+            if at_max {
+                head.read_at_max(at, lba, sectors)
+            } else {
+                head.read(model, disc, at, lba, sectors)
+            }
         });
     }
 
     /// MSCDEX moved the head of CD-ROM drive `drive` to sector `lba`:
     /// with `cd_speed`, the service charges the seek's time, as
-    /// `cd_read` does a read's.
+    /// `cd_read` does a read's. At `max` a seek takes none.
     pub fn cd_seek(&mut self, drive: u8, lba: i64) {
+        if self.cd_at_max() {
+            return;
+        }
         self.cd_head(drive, |head, model, disc, at| head.seek(model, disc, at, lba));
     }
 
@@ -258,6 +267,30 @@ impl Bus {
         self.drop_cd_time();
     }
 
+    /// Whether CD reads take the least time there is, `cd_speed=max`.
+    fn cd_at_max(&self) -> bool {
+        self.disk_io.settings.cd_speed == crate::diskio::CdSpeed::Maximum
+    }
+
+    /// Whether a read of a file's sectors at `max` finds them all in what
+    /// the built-in Windows keeps of the files it read (`Kept`), so that
+    /// it takes no time. If not, they are kept from now on. DOS keeps
+    /// none; a DOS program that a Windows program started can get what
+    /// Windows kept.
+    fn cd_kept(&mut self, drive: u8, lba: i64, sectors: u32) -> bool {
+        if !self.cd_at_max() || crate::win32::thread::current(&self.win32).is_none() {
+            return false;
+        }
+        let Some(kept) = self.mscdex.kept.get_mut(drive as usize) else {
+            return false;
+        };
+        if kept.has(lba, sectors) {
+            return true;
+        }
+        kept.add(lba, sectors);
+        false
+    }
+
     /// `cd_read` of the sectors the last `bytes` read from the open file
     /// `sft` on `drive` came from (`DiskController::cd_sectors`). The
     /// first of them is in the CD driver's buffer if the drive's last
@@ -265,6 +298,10 @@ impl Bus {
     /// one ended in the middle of a sector does: MSCDEX and Windows'
     /// CD file system read whole sectors and keep the last in a buffer
     /// (MSCDEX's `/M` buffers), so only the sectors after it are read.
+    /// At `max` a read of a file's start that carries on from the last
+    /// read, as one of the next file on the disc does, waits for the disc
+    /// too: small files one after the other each take time on Windows 98
+    /// SE and DOS (`fixtures/probe-cd-read-time`).
     pub fn cd_file_read(&mut self, drive: u8, sft: u16, bytes: u32) {
         if !self.cd_timed(drive) {
             return;
@@ -272,8 +309,19 @@ impl Bus {
         let Some((mut lba, mut sectors)) = self.disk.cd_sectors(sft, bytes) else {
             return;
         };
-        let head = self.mscdex.timing.get(drive as usize).copied().unwrap_or_default();
-        if lba == head.next - 1 && head.start < head.next {
+        if self.cd_kept(drive, lba, sectors) {
+            return;
+        }
+        let mut head = self.mscdex.timing.get(drive as usize).copied().unwrap_or_default();
+        if self.cd_at_max()
+            && lba > head.start
+            && lba <= head.next
+            && self.disk.position(sft) == Some(bytes as u64)
+        {
+            head = crate::cdrom::timing::Head { since: head.since, ..Default::default() };
+            self.mscdex.timing[drive as usize] = head;
+        }
+        if !self.cd_at_max() && lba == head.next - 1 && head.start < head.next {
             lba += 1;
             sectors -= 1;
         }
@@ -291,7 +339,9 @@ impl Bus {
         if !self.cd_timed(drive) || bytes == 0 {
             return;
         }
-        if let Some((lba, sectors)) = self.disk.cd_open_sectors(handle, offset, bytes) {
+        if let Some((lba, sectors)) = self.disk.cd_open_sectors(handle, offset, bytes)
+            && !self.cd_kept(drive, lba, sectors)
+        {
             self.cd_read(drive, lba, sectors);
         }
     }
@@ -310,7 +360,9 @@ impl Bus {
         if !self.cd_timed(drive) || bytes == 0 {
             return;
         }
-        if let Some((lba, sectors)) = self.disk.cd_file_sectors(dos_path, offset, bytes) {
+        if let Some((lba, sectors)) = self.disk.cd_file_sectors(dos_path, offset, bytes)
+            && !self.cd_kept(drive, lba, sectors)
+        {
             self.cd_read(drive, lba, sectors);
         }
     }

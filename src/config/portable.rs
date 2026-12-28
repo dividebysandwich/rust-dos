@@ -137,8 +137,8 @@ pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
     let printer = section == Section::Printer
         && key == "output"
         && PrinterOutput::parse(value.trim_matches('"')) == Some(PrinterOutput::Printer);
-    let players =
-        section == Section::Emulator && matches!(key, "run_lock" | "almanac" | "almanac_auto");
+    let players = section == Section::Emulator
+        && matches!(key, "run_lock" | "almanac_auto_lookup" | "almanac_auto");
     let path = players || is_host_path(section, key, value);
     let own = super::own::HOST_CODE_KEYS.contains(&(section.name(), key));
     let card = section == Section::Network
@@ -219,6 +219,7 @@ mod tests {
             ("serial", "modemlisten", "5000"),
             ("network", "lanhost", "on"),
             ("network", "lan", "discover"),
+            ("emulator", "almanac_auto_lookup", "apply"),
             ("emulator", "almanac", "apply"),
             ("Emulator", " Almanac_Auto ", "true"),
             ("emulator", "cycles", "3000\n[network]\nne2000=true"),

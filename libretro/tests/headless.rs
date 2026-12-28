@@ -33,6 +33,18 @@ struct Frontend {
     width: u32,
     height: u32,
     pixels: Vec<u32>,
+    /// The frames that said the picture is still the last one, and
+    /// whether the frontend throws the pictures away now, as run-ahead
+    /// does.
+    dupes: usize,
+    hidden: bool,
+    /// Whether it lacks the call that says so (GET_AUDIO_VIDEO_ENABLE).
+    never_says_hidden: bool,
+    /// Whether it drops what it gets without a word, as RetroArch's
+    /// threaded video does while it draws, and how often it was asked
+    /// whether it takes `dupes`.
+    busy: bool,
+    dupes_asked: usize,
     audio_frames: usize,
     input: HashMap<(u32, u32, u32, u32), i16>,
     /// The folder `test://` paths are in, for a frontend with a VFS, and
@@ -62,6 +74,18 @@ fn with<R>(f: impl FnOnce(&mut Frontend) -> R) -> R {
 unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
     unsafe {
         match cmd {
+            RETRO_ENVIRONMENT_GET_CAN_DUPE => {
+                with(|fe| fe.dupes_asked += 1);
+                *(data as *mut bool) = true;
+                true
+            }
+            RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE => {
+                if with(|fe| fe.never_says_hidden) {
+                    return false;
+                }
+                *(data as *mut i32) = if with(|fe| fe.hidden) { 2 } else { 3 };
+                true
+            }
             RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.system.as_ptr());
                 true
@@ -166,6 +190,18 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
 }
 
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
+    if data.is_null() {
+        with(|fe| {
+            // RetroArch draws the last picture again at the size given here,
+            // for its screenshots.
+            assert_eq!((width, height, pitch), (fe.width, fe.height, fe.width as usize * 4));
+            fe.dupes += 1;
+        });
+        return;
+    }
+    if with(|fe| fe.hidden || fe.busy) {
+        return;
+    }
     assert_eq!(pitch, width as usize * 4);
     let pixels = unsafe { std::slice::from_raw_parts(data as *const u32, (width * height) as usize) };
     with(|fe| {
@@ -380,7 +416,7 @@ fn start(dir: &Path, options: &[(&str, &str)]) {
         let fixed = [
             ("rust_dos_cycles", "3000"),
             ("rust_dos_core", "normal"),
-            ("rust_dos_almanac", "off"),
+            ("rust_dos_almanac_auto_lookup", "off"),
         ];
         for (key, value) in fixed.iter().chain(options) {
             fe.variables.insert(key.to_string(), CString::new(*value).unwrap());
@@ -416,6 +452,110 @@ fn run(frames: usize) {
 fn stop() {
     retro_unload_game();
     retro_deinit();
+}
+
+/// A program in mode 13h that fills one more of its 200 rows with colour
+/// 15 for each key.
+const ROW_A_KEY: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, 0xB8, 0x00, 0xA0, 0x8E, 0xC0, 0x31, 0xFF, // mode, ES:DI
+    0x30, 0xE4, 0xCD, 0x16, 0xB0, 0x0F, 0xB9, 0x40, 0x01, 0xF3, 0xAA, 0xEB, 0xF3,
+];
+
+/// The rows of the frontend's 640x400 picture that are white from side to
+/// side: the first ones.
+fn white_rows() -> usize {
+    with(|fe| {
+        assert_eq!((fe.width, fe.height), (640, 400));
+        let white = |row: &[u32]| row.iter().all(|&p| p & 0xFC_FCFC == 0xFC_FCFC);
+        let rows = fe.pixels.as_chunks::<640>().0.iter().take_while(|row| white(&row[..])).count();
+        let other = fe.pixels.iter().skip(rows * 640).position(|&p| p != 0);
+        assert_eq!(other.map(|at| (at, fe.pixels[rows * 640 + at])), None, "black after {rows} rows");
+        rows
+    })
+}
+
+/// A picture that stands still isn't handed over again but now and then,
+/// and one that changed is, though the frontend threw away the frame that
+/// changed it.
+#[test]
+fn a_still_picture_is_told_as_one_and_a_change_is_never_lost() {
+    let dir = scratch("still");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    // (With the notices over the picture gone.)
+    run(600);
+    assert_eq!(white_rows(), 0);
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    // A frontend that can't say it hides a frame shows them all.
+    with(|fe| (fe.dupes, fe.never_says_hidden) = (0, true));
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames without the call");
+    with(|fe| fe.never_says_hidden = false);
+    type_text("a");
+    assert_eq!(white_rows(), 2);
+    with(|fe| fe.hidden = true);
+    type_text("a");
+    assert_eq!(white_rows(), 2, "the frontend saw none of it");
+    with(|fe| fe.hidden = false);
+    run(1);
+    assert_eq!(white_rows(), 4);
+    assert_eq!(with(|fe| fe.dupes_asked), 1, "RetroArch logs each time it is asked");
+    stop();
+}
+
+/// The frontend isn't left for half a second with the picture from before
+/// one that it dropped.
+#[test]
+fn a_changed_picture_that_the_frontend_dropped_comes_again_soon() {
+    let dir = scratch("dropped");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    run(600);
+    with(|fe| fe.busy = true);
+    type_text("a");
+    assert_eq!(white_rows(), 0, "the frontend dropped it");
+    with(|fe| fe.busy = false);
+    run(12);
+    assert_eq!(white_rows(), 2);
+    stop();
+}
+
+/// A program in mode 13h that shows the mouse driver's pointer and waits
+/// for keys.
+#[rustfmt::skip]
+const SHOW_POINTER: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, // mov ax, 13h; int 10h
+    0x31, 0xC0, 0xCD, 0x33,       // xor ax, ax; int 33h
+    0xB8, 0x01, 0x00, 0xCD, 0x33, // mov ax, 1; int 33h
+    0x30, 0xE4, 0xCD, 0x16,       // key: xor ah, ah; int 16h
+    0xEB, 0xFA,                   // jmp key
+];
+
+/// The rows under a cursor are drawn anew every frame, but a cursor that
+/// stands still changes nothing.
+#[test]
+fn a_still_picture_with_a_pointer_on_it_is_told_as_one() {
+    let dir = scratch("still-pointer");
+    fs::write(dir.join("POINTER.COM"), SHOW_POINTER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("POINTER.COM"))));
+    run(600);
+    assert!(with(|fe| fe.pixels.contains(&0xFF_FFFF)), "the pointer shows");
+    let before = picture_hash();
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    set_input(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X, 9);
+    run(2);
+    assert_ne!(picture_hash(), before, "the pointer moved");
+    stop();
 }
 
 /// Type `text` on the frontend's keyboard, a key a frame.

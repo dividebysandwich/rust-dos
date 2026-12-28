@@ -50,17 +50,19 @@ const CATEGORIES: [(&str, &str, &str); 5] = [
 /// The prefix of the options' keys, as the frontend keeps them.
 const PREFIX: &str = "rust_dos_";
 
-/// The keys the built-in Windows' options had before 1.11.0, and the keys
-/// that took their place, as the settings did (`config::OLD_NAMES`). A
+/// The keys the built-in Windows' options had before 1.11.0, and the one
+/// the almanac's had in development builds of 1.11.1, with the keys that
+/// took their place, as the settings did (`config::OLD_NAMES`). A
 /// frontend keeps an option's value under its key, so the core declares
 /// the old keys too, hidden from the menu, and moves a value the player
 /// chose under one to the new key (`read`).
-const OLD_KEYS: [(&str, &str); 5] = [
+const OLD_KEYS: [(&str, &str); 6] = [
     ("win32", "builtin_windows"),
     ("win32_version", "windows_version"),
     ("win32_locale", "windows_locale"),
     ("win32_desktop", "windows_resolution"),
     ("win32_depth", "windows_color_depth"),
+    ("almanac", "almanac_auto_lookup"),
 ];
 
 fn values(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -257,11 +259,11 @@ fn definitions() -> Vec<Definition> {
             values: toadforce_identities,
         },
         Definition {
-            key: "almanac",
-            desc: "Almanac lookups",
+            key: "almanac_auto_lookup",
+            desc: "Automatic almanac lookup",
             info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings, a gamepad mapping and touch settings that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
             category: "system",
-            target: config("emulator", "almanac"),
+            target: config("emulator", "almanac_auto_lookup"),
             values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),
         },
         Definition {
@@ -1421,10 +1423,11 @@ mod tests {
         (FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut())), first, again)
     }
 
-    /// The options file of a player who chose the built-in Windows'
-    /// options under their old keys: the frontend has them under the new
-    /// keys once the core has read them, and the old keys back at their
-    /// defaults, hidden. A choice under a new key stays over an old one.
+    /// The options file of a player who chose the built-in Windows' and
+    /// the almanac's options under their old keys: the frontend has them
+    /// under the new keys once the core has read them, and the old keys
+    /// back at their defaults, hidden. A choice under a new key stays over
+    /// an old one.
     #[test]
     fn values_under_the_old_keys_move_to_the_new_ones() {
         let file = [
@@ -1432,6 +1435,7 @@ mod tests {
             ("win32_version", "95"),
             ("win32_depth", "8"),
             ("win32_desktop", "1024x768"),
+            ("almanac", "off"),
             ("win32_locale", "ru-RU"),
             ("windows_locale", "ja-JP"),
         ];
@@ -1441,6 +1445,7 @@ mod tests {
             ("windows_version", "95"),
             ("windows_color_depth", "8"),
             ("windows_resolution", "1024x768"),
+            ("almanac_auto_lookup", "off"),
             ("windows_locale", "ja-JP"),
         ] {
             assert_eq!(first.get(key), Some(value), "{key}");

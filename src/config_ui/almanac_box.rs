@@ -127,7 +127,7 @@ impl ConfigUi {
             (apply, draw::BRIGHT, Some(Target::Row(0))),
             ("Not now", draw::BRIGHT, Some(Target::Row(1))),
             ("Never for this game", draw::BRIGHT, Some(Target::Row(2))),
-            ("Turn off Almanac lookups", draw::BRIGHT, Some(Target::Row(3))),
+            ("Turn off automatic almanac lookup", draw::BRIGHT, Some(Target::Row(3))),
             ("Up/Down: select   Enter: choose", draw::KEY, None),
         ]);
         // The mapping or the touch settings first, which have a line

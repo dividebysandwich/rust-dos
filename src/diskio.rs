@@ -132,13 +132,14 @@ pub struct DiskSettings {
     pub cd_speed: CdSpeed,
 }
 
-/// How fast the CD-ROM drives read (`cd_speed`): at once, as they always
-/// have, or as a drive of a rated speed from 1x to 72x does
+/// How fast the CD-ROM drives read (`cd_speed`): almost at once, or as a
+/// drive of a rated speed from 1x to 72x does
 /// (`cdrom::timing::Drive::rated`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CdSpeed {
-    /// DOS's and Windows' reads take no time, and the emulated IDE drive
-    /// is the 40x drive it always was (`timing::Drive::default`).
+    /// DOS's and Windows' reads from the disc take 1 ms each, whatever
+    /// their length (`timing::Head::read_at_max`), and the emulated IDE
+    /// drive is the 40x drive it always was (`timing::Drive::default`).
     #[default]
     Maximum,
     /// A drive of this speed, 1 to `timing::MAX_RATED`.
@@ -174,7 +175,7 @@ impl CdSpeed {
     /// The setting as the settings window shows it.
     pub fn describe(self) -> String {
         match self {
-            CdSpeed::Maximum => "max (at once)".to_string(),
+            CdSpeed::Maximum => "max (1 ms a read)".to_string(),
             CdSpeed::Rated(n) => format!("{n}x ({} KB/s)", 150 * n as u32),
         }
     }
@@ -243,6 +244,12 @@ pub struct DiskIo {
     /// a whole media file for its player, which charges what a player
     /// reads itself (`media::open_file`).
     pub cd_quiet: bool,
+    /// Until when, by the clock's microseconds, a thread of the built-in
+    /// Windows is held for the CD (`thread::hold_for_cd`): the time that
+    /// passes with no thread to run is the drive's
+    /// (`Clock::disk_wait`). Only the measurement of `cycles=auto` uses
+    /// it, so a state doesn't keep it, and loading one sets it to 0.
+    pub cd_held_until: u64,
 }
 
 impl DiskIo {
@@ -447,7 +454,7 @@ pub fn headers_len(file: &[u8]) -> usize {
     file.len().min(new_header.saturating_add(0x40).max(0x40))
 }
 
-crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns, cd_heads, cd_quiet });
+crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns, cd_heads, cd_quiet, cd_held_until });
 
 
 #[cfg(test)]
