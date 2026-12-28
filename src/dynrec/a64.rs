@@ -1478,7 +1478,7 @@ struct Gen<'a> {
     /// in.
     values: Values,
     values_end: Vec<Values>,
-    values_live: Vec<Vec<u8>>,
+    values_live: Vec<u8>,
     values_after: u8,
     /// The segment registers (bit `Seg`) instructions in the block loaded
     /// so far: their accesses are checked as if they weren't flat.
@@ -1698,6 +1698,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
     let targets = data.targets();
     let plan = super::flags::plan(items, &targets, &next_page_exits);
+    let values_live = super::values::live_after(items, |ix| targets[ix]);
     let runs = runs(data, items, &env);
     let mut g = Gen {
         ops,
@@ -1744,8 +1745,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_top: data.fpu_top,
         fpu_rounding: data.fpu_rounding,
         values: Values::default(),
-        values_end: vec![Values::default(); n],
-        values_live: super::values::live_after(items, |ix| targets[ix]),
+        values_end: if values_live.is_empty() { Vec::new() } else { vec![Values::default(); n] },
+        values_live,
         values_after: 0,
         loaded_segs: 0,
         rep_top: None,
@@ -1753,6 +1754,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     };
     let (fits, sum) = g.prologue(items);
     let mut synced = 0;
+    // Where the FPU instruction's operations start in `values_live`.
+    let mut live_at = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
         g.slow.ix = ix;
@@ -1811,11 +1814,14 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         order.swap(k, k + 1);
                     }
                 }
+                let fpu = super::values::is_fpu(uops);
                 for k in order {
                     let uop = &uops[k];
                     g.live_after = g.live[ix][k];
                     g.record_now = g.record[ix][k];
-                    g.values_after = g.values_live[ix][k];
+                    if fpu {
+                        g.values_after = g.values_live[live_at + k];
+                    }
                     g.operand = g.runs.operands[ix][k];
                     if let (Uop::Ea { t, .. }, Some(Uop::MemRef { t: m, .. })) =
                         (*uop, uops.get(k + 1))
@@ -1832,11 +1838,18 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     }
                     g.uop(uop);
                     g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
-                    g.values.keep(g.values_after);
+                    if fpu {
+                        g.values.keep(g.values_after);
+                    }
+                }
+                if fpu {
+                    live_at += uops.len();
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
-                g.values_end[ix] = g.values;
+                if let Some(end) = g.values_end.get_mut(ix) {
+                    *end = g.values;
+                }
                 if let Some(end) = g.end.take() {
                     dynasm!(g.ops ; .arch aarch64 ; =>end);
                 }
@@ -3383,7 +3396,7 @@ impl Gen<'_> {
                             self.field(Access::Ldr32, 28, layout::FLAGS);
                         }
                         // The handler may have changed the FPU registers.
-                        let values = self.values_end[ix];
+                        let values = self.values_end.get(ix).copied().unwrap_or_default();
                         for (i, host) in values.reloads() {
                             self.fpu_load(host, i);
                         }

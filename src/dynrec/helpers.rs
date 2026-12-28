@@ -73,40 +73,9 @@ pub const EXIT_FLAGS: u32 = 1 << 16;
 pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 
 /// What `Gen::check_values` found wrong (`value_differs`).
-#[cfg(target_arch = "aarch64")]
 pub const DIFFERS: u32 = 0;
-#[cfg(target_arch = "aarch64")]
 pub const NOT_A_SINGLE: u32 = 1;
-#[cfg(target_arch = "aarch64")]
 pub const NOT_STALE: u32 = 2;
-
-/// `Gen::check_values`: before the instruction at `eip`, `what` is wrong
-/// for ST(`i`), whose host register holds `host`. The panic goes on where
-/// the code returns to Rust, as a handler's does.
-#[cfg(target_arch = "aarch64")]
-pub extern "C" fn value_differs(
-    ctx: *mut JitCtx,
-    eip: u32,
-    i: u32,
-    what: u32,
-    host: u64,
-    cpu: u64,
-) {
-    // SAFETY: as in `jit_fallback`.
-    let ctx = unsafe { &mut *ctx };
-    if ctx.panic.is_some() {
-        return;
-    }
-    ctx.panic = catch_unwind(|| {
-        let what = match what {
-            DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
-            NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
-            _ => "is known to be a double, but has 80 bits of its own".to_string(),
-        };
-        panic!("x87 values: before {eip:08X}, ST({i}) {what}")
-    })
-    .err();
-}
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -911,6 +880,28 @@ macro_rules! jit_fn {
     ($(#[$m:meta])* fn $name:ident($($arg:ident: $ty:ty),*) -> $ret:ty $body:block) => {
         $(#[$m])* pub extern "C" fn $name($($arg: $ty),*) -> $ret $body
     };
+}
+
+jit_fn! {
+    /// `Gen::check_values`: before the instruction at `eip`, `what` is
+    /// wrong for ST(`i`), whose host register holds `host`. The panic goes
+    /// on where the code returns to Rust, as a handler's does.
+    fn value_differs(ctx: *mut JitCtx, eip: u32, i: u32, what: u32, host: u64, cpu: u64) -> () {
+        // SAFETY: as in `jit_fallback`.
+        let ctx = unsafe { &mut *ctx };
+        if ctx.panic.is_some() {
+            return;
+        }
+        ctx.panic = catch_unwind(|| {
+            let what = match what {
+                DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
+                NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
+                _ => "is known to be a double, but has 80 bits of its own".to_string(),
+            };
+            panic!("x87 values: before {eip:08X}, ST({i}) {what}")
+        })
+        .err();
+    }
 }
 
 jit_fn! {

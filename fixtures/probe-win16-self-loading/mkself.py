@@ -6,6 +6,9 @@ from loader.asm and code.asm.
     python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT library
     python mkself.py LOADER.BIN CODE.BIN NAME BOOT_LOADS OUT fixed
 
+Words such as HEAP=200, STACK=4000 and SP=1100 (in hex) at the end change
+those numbers in the header.
+
 BOOT_LOADS, a number, goes into the loader at 3Fh: the options of
 loader.asm's boot_loads, which say what its BootApp loads itself and
 returns. MODULE is a second module that the program refers to, after
@@ -46,6 +49,11 @@ def relocation_import(offset, module, ordinal):
 
 
 def main():
+    numbers = {"HEAP": 0x400, "STACK": None, "SP": 0}
+    for word in sys.argv[6:]:
+        if "=" in word:
+            numbers[word.split("=")[0]] = int(word.split("=")[1], 16)
+            sys.argv.remove(word)
     loader = bytearray(open(sys.argv[1], "rb").read())
     name = sys.argv[3].encode()
     loader[0x3F] = int(sys.argv[4])
@@ -107,9 +115,9 @@ def main():
     header[2] = 5
     header[3] = 10
     struct.pack_into("<HH", header, 0x04, entry, len(entry_table))
-    struct.pack_into("<HHHH", header, 0x0C, 0x8B09 if library else 0x0B0A, 3, 0x400,
-                     0 if library else 0x1000)
-    struct.pack_into("<HHHH", header, 0x14, 0, 2, 0, 0 if library else 3)
+    struct.pack_into("<HHHH", header, 0x0C, 0x8B09 if library else 0x0B0A, 3, numbers["HEAP"],
+                     (0 if library else 0x1000) if numbers["STACK"] is None else numbers["STACK"])
+    struct.pack_into("<HHHH", header, 0x14, 0, 2, numbers["SP"], 0 if library else 3)
     struct.pack_into("<HHH", header, 0x1C, len(segments), len(modules), len(nonresident))
     struct.pack_into(
         "<HHHHH", header, 0x22, seg_table, res_table, res_names, mod_refs, imp_names
