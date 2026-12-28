@@ -1,0 +1,484 @@
+EntryAddrProc at 04670678, module KERNEL 045F USER 047F GDI 0497
+GetProcAddress(KERNEL, 667) 04670678, 668 04670670
+EntryAddrProc(KERNEL, 1) [cx 0000 bx 0B0B]: ax 0018 dx 0467 cx 047F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 1) [cx 0004 bx 0000]: ax 0018 dx 0467 cx 047F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 1) [cx 1234 bx 0B0B]: ax 0018 dx 0467 cx 047F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 01FFF handle 0467
+EntryAddrProc(KERNEL, 3) [cx 0000 bx 0B0B]: ax 0028 dx 0467 cx 046F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 3) [cx 0004 bx 0000]: ax 0028 dx 0467 cx 046F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 3) [cx 1234 bx 0B0B]: ax 0028 dx 0467 cx 046F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 01FFF handle 0467
+EntryAddrProc(KERNEL, 15) [cx 0000 bx 0B0B]: ax 0088 dx 0467 cx 04EF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 15) [cx 0004 bx 0000]: ax 0088 dx 0467 cx 04EF bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 15) [cx 1234 bx 0B0B]: ax 0088 dx 0467 cx 04EF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 01FFF handle 0467
+EntryAddrProc(KERNEL, 91) [cx 0000 bx 0B0B]: ax 0258 dx 0467 cx 067F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 91) [cx 0004 bx 0000]: ax 0258 dx 0467 cx 067F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 91) [cx 1234 bx 0B0B]: ax 0258 dx 0467 cx 067F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 01FFF handle 0467
+EntryAddrProc(KERNEL, 102) [cx 0000 bx 0B0B]: ax 0298 dx 0467 cx 06FF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 102) [cx 0004 bx 0000]: ax 0298 dx 0467 cx 06FF bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 102) [cx 1234 bx 0B0B]: ax 0298 dx 0467 cx 06FF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 01FFF handle 0467
+EntryAddrProc(KERNEL, 113) [cx 0000 bx 0B0B]: ax 0003 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 113) [cx 0004 bx 0000]: ax 0003 dx FFFF cx FFFF bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 113) [cx 1234 bx 0B0B]: ax 0003 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+    segment: rights 0000 limit 00000 handle 0000
+EntryAddrProc(KERNEL, 178) [cx 0000 bx 0B0B]: ax 0C29 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 178) [cx 0004 bx 0000]: ax 0C29 dx FFFF cx FFFF bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 178) [cx 1234 bx 0B0B]: ax 0C29 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+    segment: rights 0000 limit 00000 handle 0000
+EntryAddrProc(KERNEL, 183) [cx 0000 bx 0B0B]: ax 0417 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 183) [cx 0004 bx 0000]: ax 0417 dx FFFF cx FFFF bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 183) [cx 1234 bx 0B0B]: ax 0417 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+    segment: rights 0000 limit 00000 handle 0000
+EntryAddrProc(USER, 1) [cx 0000 bx 0B0B]: ax 0000 dx 0487 cx 0487 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(USER, 1) [cx 0004 bx 0000]: ax 0000 dx 0487 cx 0487 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(USER, 1) [cx 1234 bx 0B0B]: ax 0000 dx 0487 cx 0487 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+    segment: rights FB00 limit 00A0F handle 0487
+EntryAddrProc(USER, 5) [cx 0000 bx 0B0B]: ax 0008 dx 0487 cx 048F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 5) [cx 0004 bx 0000]: ax 0008 dx 0487 cx 048F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 5) [cx 1234 bx 0B0B]: ax 0008 dx 0487 cx 048F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 00A0F handle 0487
+EntryAddrProc(USER, 89) [cx 0000 bx 0B0B]: ax 0280 dx 0487 cx 0687 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 89) [cx 0004 bx 0000]: ax 0280 dx 0487 cx 0687 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 89) [cx 1234 bx 0B0B]: ax 0280 dx 0487 cx 0687 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 00A0F handle 0487
+EntryAddrProc(USER, 91) [cx 0000 bx 0B0B]: ax 0290 dx 0487 cx 0697 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 91) [cx 0004 bx 0000]: ax 0290 dx 0487 cx 0697 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 91) [cx 1234 bx 0B0B]: ax 0290 dx 0487 cx 0697 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 00A0F handle 0487
+EntryAddrProc(USER, 111) [cx 0000 bx 0B0B]: ax 0340 dx 0487 cx 07C7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 111) [cx 0004 bx 0000]: ax 0340 dx 0487 cx 07C7 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(USER, 111) [cx 1234 bx 0B0B]: ax 0340 dx 0487 cx 07C7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 00A0F handle 0487
+EntryAddrProc(GDI, 1) [cx 0000 bx 0B0B]: ax 0000 dx 049F cx 049F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(GDI, 1) [cx 0004 bx 0000]: ax 0000 dx 049F cx 049F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(GDI, 1) [cx 1234 bx 0B0B]: ax 0000 dx 049F cx 049F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+    segment: rights FB00 limit 006EF handle 049F
+EntryAddrProc(COMMDLG, 1) [cx 0000 bx 0B0B]: ax 0000 dx 05A7 cx 05A7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(COMMDLG, 1) [cx 0004 bx 0000]: ax 0000 dx 05A7 cx 05A7 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(COMMDLG, 1) [cx 1234 bx 0B0B]: ax 0000 dx 05A7 cx 05A7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+    segment: rights FB00 limit 00047 handle 05A7
+EntryAddrProc(COMMDLG, 20) [cx 0000 bx 0B0B]: ax 0030 dx 05A7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(COMMDLG, 20) [cx 0004 bx 0000]: ax 0030 dx 05A7 cx 05B7 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(COMMDLG, 20) [cx 1234 bx 0B0B]: ax 0030 dx 05A7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+    segment: rights FB00 limit 00047 handle 05A7
+EntryAddrProc(SHELL, loaded or not, 1) [cx 0000 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+EntryAddrProc(SHELL, loaded or not, 1) [cx 0004 bx 0000]: ax 0000 dx 0000 cx 0000 bx 0000 si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(SHELL, loaded or not, 1) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+    segment: rights 0000 limit 00000 handle 0000
+EntryAddrProc(missing: KERNEL, 9999) [cx 0000 bx 0B0B]: ax 1E00 dx 0467 cx 1E67 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: KERNEL, 9999) [cx 0004 bx 0000]: ax 1E00 dx 0467 cx 1E67 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: KERNEL, 9999) [cx 1234 bx 0B0B]: ax 1E00 dx 0467 cx 1E67 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: KERNEL, 0) [cx 0000 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+EntryAddrProc(missing: KERNEL, 0) [cx 0004 bx 0000]: ax 0000 dx 0000 cx 0000 bx 0000 si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(missing: KERNEL, 0) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(missing: COMMDLG, 999) [cx 0000 bx 0B0B]: ax 1E08 dx 0467 cx 1E6F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: COMMDLG, 999) [cx 0004 bx 0000]: ax 1E08 dx 0467 cx 1E6F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: COMMDLG, 999) [cx 1234 bx 0B0B]: ax 1E08 dx 0467 cx 1E6F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(module 0, 1) [cx 0000 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+EntryAddrProc(module 0, 1) [cx 0004 bx 0000]: ax 0000 dx 0000 cx 0000 bx 0000 si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(module 0, 1) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(this program, 1) [cx 0000 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+EntryAddrProc(this program, 1) [cx 0004 bx 0000]: ax 0000 dx 0000 cx 0000 bx 0000 si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(this program, 1) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(KERNEL, 1) [cx 0000 bx 0B0B zf cf]: ax 0018 dx 0467 cx 047F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 1) [cx 0004 bx 0000 zf cf]: ax 0018 dx 0467 cx 047F bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 1) [cx 1234 bx 0B0B zf cf]: ax 0018 dx 0467 cx 047F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(KERNEL, 113) [cx 0000 bx 0B0B zf cf]: ax 0003 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 113) [cx 0004 bx 0000 zf cf]: ax 0003 dx FFFF cx FFFF bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(KERNEL, 113) [cx 1234 bx 0B0B zf cf]: ax 0003 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx:
+EntryAddrProc(missing: KERNEL, 9999) [cx 0000 bx 0B0B zf cf]: ax 1E00 dx 0467 cx 1E67 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: KERNEL, 9999) [cx 0004 bx 0000 zf cf]: ax 1E00 dx 0467 cx 1E67 bx 0000 si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+EntryAddrProc(missing: KERNEL, 9999) [cx 1234 bx 0B0B zf cf]: ax 1E00 dx 0467 cx 1E67 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+ordinal 1: GetProcAddress(KERNEL, ordinal) [cx 1234 bx 0B0B zf cf]: ax 0018 dx 0467 cx 047F bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+ordinal 113: GetProcAddress(KERNEL, ordinal) [cx 1234 bx 0B0B zf cf]: ax 0003 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 1 sp 0
+    cx: dx ax|dx  dx:
+ordinal 9999: GetProcAddress(KERNEL, ordinal) [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+MyAlloc at 04670670
+MyAlloc(0D50, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D50, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D51, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights F300 limit 0011F handle 05B6
+MyAlloc(0D51, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights F300 limit 0011F handle 05B6
+MyAlloc(1D50, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0100
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(1D50, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0100
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0C40, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+    of dx: GlobalHandle 05B705B7 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B7
+MyAlloc(0C40, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+    of dx: GlobalHandle 05B705B7 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B7
+MyAlloc(1C40, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+    of dx: GlobalHandle 05B705B7 size 288 flags 0100
+    segment: rights FB00 limit 0011F handle 05B7
+MyAlloc(1C40, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+    of dx: GlobalHandle 05B705B7 size 288 flags 0100
+    segment: rights FB00 limit 0011F handle 05B7
+MyAlloc(1D50, 0012, 4) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0100
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(1D50, 0012, 4) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0100
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0C41, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+    of dx: GlobalHandle 05B705B7 size 288 flags 0000
+    segment: rights F300 limit 0011F handle 05B7
+MyAlloc(0C41, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B7 cx 05B7 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+    of dx: GlobalHandle 05B705B7 size 288 flags 0000
+    segment: rights F300 limit 0011F handle 05B7
+MyAlloc(0D53, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D53, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D55, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D55, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D57, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights F300 limit 0011F handle 05B6
+MyAlloc(0D57, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights F300 limit 0011F handle 05B6
+MyAlloc(0D52, 0120, 0) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(0D52, 0120, 0) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 288 flags 0000
+    segment: rights FB00 limit 0011F handle 05B6
+MyAlloc(1D50, 0000, 0) [cx 0000 bx 0B0B]: ax 0000 dx 05B6 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4100
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(1D50, 0000, 0) [cx 1234 bx 0B0B]: ax 0000 dx 05B6 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4100
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0D50, 0000, 0) [cx 0000 bx 0B0B]: ax 0000 dx 05B6 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0D50, 0000, 0) [cx 1234 bx 0B0B]: ax 0000 dx 05B6 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0D51, 0000, 0) [cx 0000 bx 0B0B]: ax 0000 dx 05B6 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0D51, 0000, 0) [cx 1234 bx 0B0B]: ax 0000 dx 05B6 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(1D51, 0000, 0) [cx 0000 bx 0B0B]: ax 0000 dx 05B6 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4100
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(1D51, 0000, 0) [cx 1234 bx 0B0B]: ax 0000 dx 05B6 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    of dx: GlobalHandle 05B705B6 size 0 flags 4100
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0C40, 0000, 0) [cx 0000 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+    of dx: GlobalHandle 00000000 size 0 flags 0000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0C40, 0000, 0) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+    of dx: GlobalHandle 00000000 size 0 flags 0000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0D50, 1000, 4) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 65536 flags 0000
+    segment: rights FB00 limit 0FFFF handle 05B6
+MyAlloc(0D50, 1000, 4) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 65536 flags 0000
+    segment: rights FB00 limit 0FFFF handle 05B6
+MyAlloc(0D50, 1001, 4) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 65568 flags 0000
+    segment: rights FB00 limit 1001F handle 05B6
+MyAlloc(0D50, 1001, 4) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 65568 flags 0000
+    segment: rights FB00 limit 1001F handle 05B6
+MyAlloc(0D50, 2000, 4) [cx 0000 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 131072 flags 0000
+    segment: rights FB00 limit 1FFFF handle 05B6
+MyAlloc(0D50, 2000, 4) [cx 1234 bx 0B0B]: ax 05B7 dx 05B6 cx 05B6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+    of dx: GlobalHandle 05B705B6 size 131072 flags 0000
+    segment: rights FB00 limit 1FFFF handle 05B6
+MyAlloc(0D50, FFFF, 15) [cx 0000 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+    of dx: GlobalHandle 00000000 size 0 flags 0000
+    segment: rights 0000 limit 00000 handle 0000
+MyAlloc(0D50, FFFF, 15) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+    of dx: GlobalHandle 00000000 size 0 flags 0000
+    segment: rights 0000 limit 00000 handle 0000
+FarSetOwner at 046706F8, by GetProcAddress 046705D8
+GlobalAlloc(0002, 64) 05BE, GlobalHandle 05BF05BE
+FarSetOwner(block, this module) [cx 0000 bx 0B0B]: ax 05BE dx 05BF cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 kept  dx: ax+1
+FarSetOwner(block, this module) [cx 1234 bx 0B0B]: ax 05BE dx 05BF cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax+1
+GlobalAlloc(0000, 64) 05B7, GlobalHandle 05B705B7
+FarSetOwner(block, this module) [cx 0000 bx 0B0B]: ax 05B7 dx 05B7 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 kept  dx: ax
+FarSetOwner(block, this module) [cx 1234 bx 0B0B]: ax 05B7 dx 05B7 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax
+MyAlloc's fixed block 05C7
+FarSetOwner(fixed block, this module) [cx 1234 bx 0B0B zf cf]: ax 05C7 dx 05C7 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax
+MyAlloc's fixed block 05CF
+FarSetOwner(fixed block, this module) [cx 1234 bx 0B0B zf cf]: ax 05CF dx 05CF cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax
+empty block 05D6
+FarSetOwner(empty block, this module) [cx 1234 bx 0B0B]: ax 05D6 dx 0000 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+block 05DE, its selector 05DF
+FarSetOwner(selector, this module) [cx 1234 bx 0B0B]: ax 05DE dx 05DF cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax+1
+FarSetOwner(0, this module) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: 0 ax
+PatchCodeHandle at 04670680
+code segment 052F, its handle 052F
+PatchCodeHandle(handle) [cx 1234 bx 0B0B]: ax 052F dx 052F cx 0001 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax
+PatchCodeHandle(selector) [cx 1234 bx 0B0B]: ax 052F dx 052F cx 0001 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax
+PatchCodeHandle(0) [cx 1234 bx 0B0B]: ax 0000 dx 0000 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: kept  dx: 0 ax
+PatchCodeHandle(handle) [cx 1234 bx 0B0B zf cf]: ax 052F dx 052F cx 0001 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax
+PatchCodeHandle(another code segment) [cx 1234 bx 0B0B zf cf]: ax 0586 dx 0587 cx 0001 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax+1
+PatchCodeHandle(data segment) [cx 1234 bx 0B0B zf cf]: ax 0537 dx 0537 cx 0002 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax
+PatchCodeHandle(empty block) [cx 1234 bx 0B0B zf cf]: ax 05E6 dx 0000 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+segment 2 of SELFD: PatchCodeHandle(handle) [cx 1234 bx 0B0B zf cf]: ax 058E dx 058F cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 1 sp 0
+    cx: kept  dx: ax+1
+segment 2 of SELFD, now its own: PatchCodeHandle(handle) [cx 1234 bx 0B0B zf cf]: ax 058E dx 058F cx 0002 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax+1
+segment 3 of SELFD: PatchCodeHandle(handle) [cx 1234 bx 0B0B zf cf]: ax 0596 dx 0597 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 1 sp 0
+    cx: kept  dx: ax+1
+segment 3 of SELFD, now its own: PatchCodeHandle(handle) [cx 1234 bx 0B0B zf cf]: ax 0596 dx 0597 cx 0003 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: ax+1
+PatchCodeHandle(0) [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: kept  dx: 0 ax
+PatchCodeHandle(a block that is no segment) [cx 1234 bx 0B0B zf cf]: ax 05EE dx 05EF cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 1 sp 0
+    cx: kept  dx: ax+1
+MyAlloc(0D50, 0120, 0): the block [cx 1234 bx 0B0B zf cf]: ax 05F7 dx 05F6 cx 05F6 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx  dx: ax-1
+MyAlloc(0C40, 0120, 0): the block [cx 1234 bx 0B0B zf cf]: ax 05FF dx 05FF cx 05FF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: dx ax|dx  dx: ax
+MyAlloc(0C40, 0000, 0): the block [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+MyAlloc(0D50, FFFF, 15): the block [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(missing: KERNEL, 0) [cx 0000 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+EntryAddrProc(missing: KERNEL, 0) [cx 0004 bx 0000 zf cf]: ax 0000 dx 0000 cx 0000 bx 0000 si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(missing: KERNEL, 0) [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(module 0, 1) [cx 0000 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 kept dx ax|dx  dx: 0 ax
+EntryAddrProc(module 0, 1) [cx 0004 bx 0000 zf cf]: ax 0000 dx 0000 cx 0000 bx 0000 si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+EntryAddrProc(module 0, 1) [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+GlobalAlloc of module KERNEL: GetProcAddress [cx 1234 bx 0B0B zf cf]: ax 0088 dx 0467 cx 04EF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+NoSuchFunction of module KERNEL: GetProcAddress [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+#15 of module KERNEL: GetProcAddress [cx 1234 bx 0B0B zf cf]: ax 0088 dx 0467 cx 04EF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: ax|dx  dx:
+#9999 of module KERNEL: GetProcAddress [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+GlobalAlloc of module 0: GetProcAddress [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 0000 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx: 0 dx ax|dx  dx: 0 ax
+MyAlloc(1D50, 0, 0): the block [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0606 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    its flags 4100
+PatchCodeHandle(it) [cx 1234 bx 0B0B zf cf]: ax 0606 dx 0000 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+FarSetOwner(it, this module) [cx 1234 bx 0B0B zf cf]: ax 0606 dx 0000 cx 0049 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+MyAlloc(0D50, 0, 0): the block [cx 1234 bx 0B0B zf cf]: ax 0000 dx 060E cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    its flags 4000
+PatchCodeHandle(it) [cx 1234 bx 0B0B zf cf]: ax 060E dx 0000 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+FarSetOwner(it, this module) [cx 1234 bx 0B0B zf cf]: ax 060E dx 0000 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+MyAlloc(1D51, 0, 0): the block [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0616 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    its flags 4100
+PatchCodeHandle(it) [cx 1234 bx 0B0B zf cf]: ax 0616 dx 0000 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+FarSetOwner(it, this module) [cx 1234 bx 0B0B zf cf]: ax 0616 dx 0000 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+MyAlloc(1D57, 0, 0): the block [cx 1234 bx 0B0B zf cf]: ax 0000 dx 061E cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx:
+    its flags 4100
+PatchCodeHandle(it) [cx 1234 bx 0B0B zf cf]: ax 061E dx 0000 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+FarSetOwner(it, this module) [cx 1234 bx 0B0B zf cf]: ax 061E dx 0000 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+GlobalAlloc(GMEM_MOVEABLE, 0) 0626
+    its flags 4000
+PatchCodeHandle(it) [cx 1234 bx 0B0B zf cf]: ax 0626 dx 0000 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+FarSetOwner(it, this module) [cx 1234 bx 0B0B zf cf]: ax 0626 dx 0000 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+a discarded block 062E
+    its flags 4100
+PatchCodeHandle(it) [cx 1234 bx 0B0B zf cf]: ax 062E dx 0000 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 1 cf 0 sp 0
+    cx:  dx: 0
+FarSetOwner(it, this module) [cx 1234 bx 0B0B zf cf]: ax 062E dx 0000 cx 0041 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+moveable block 0636, the table's: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax 0636 dx 0637 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax+1
+fixed block 063F, the table's: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax 063F dx 063F cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax
+selector of a block 0647, the table's: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax 0646 dx 0647 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: ax+1
+empty block 064E, the table's: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax 064E dx 0000 cx 0040 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx:  dx: 0
+no block 0000, the table's: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax 0000 dx 0000 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx: 0 ax
+moveable block 0656, KERNEL.403: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax A1A1 dx D2D2 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx:
+fixed block 065F, KERNEL.403: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax A1A1 dx D2D2 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx:
+selector of a block 0667, KERNEL.403: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax A1A1 dx D2D2 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx:
+empty block 066E, KERNEL.403: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax A1A1 dx D2D2 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx:
+no block 0000, KERNEL.403: FarSetOwner [cx 1234 bx 0B0B zf cf]: ax A1A1 dx D2D2 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 0 sp 0
+    cx: kept  dx:
+GetProcAddress(KERNEL, 113) [cx 1234 bx 0B0B]: ax 0003 dx FFFF cx FFFF bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 1 sp 0
+    cx: dx ax|dx  dx:
+PatchCodeHandle(a block that is no segment) [cx 1234 bx 0B0B]: ax 0676 dx 0677 cx 1234 bx 0B0B si kept di kept bp kept es kept ds kept zf 0 cf 1 sp 0
+    cx: kept  dx: ax+1
+done
