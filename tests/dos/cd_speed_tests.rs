@@ -31,7 +31,8 @@ fn machine(name: &str, speed: CdSpeed) -> Box<Cpu> {
 
 /// Run `code` at 2000:0000 (with data at 2000:0100 on) until it halts at
 /// its end, with interrupts on. Returns the emulated time it took, in
-/// microseconds.
+/// microseconds. The 100 us batches keep the final HLT's idle time
+/// below the 1 ms wait the max-speed tests need to distinguish.
 fn run(cpu: &mut Cpu, code: &[u8], data: &[u8]) -> u64 {
     cpu.bus.load_bytes(0x20000, code);
     cpu.bus.load_bytes(0x20100, data);
@@ -46,7 +47,7 @@ fn run(cpu: &mut Cpu, code: &[u8], data: &[u8]) -> u64 {
     cpu.state = rust_dos::cpu::CpuState::Running;
     let start = cpu.bus.clock.now_micros();
     while cpu.ip() != code.len() as u16 || cpu.cs() != 0x2000 {
-        let end = cpu.bus.clock.icount + 1000;
+        let end = cpu.bus.clock.icount + 100;
         cpu.bus.start_batch(end);
         exec::run_batch(cpu, &mut NoHook, false);
         assert!(cpu.bus.clock.now_micros() - start < 5_000_000, "the code ends");
@@ -125,7 +126,7 @@ fn a_read_from_where_the_last_ended_waits_for_no_seek() {
 #[test]
 fn a_read_at_max_takes_a_millisecond() {
     // Programs divide by the milliseconds a read took (#1389), so it
-    // can't take none. `run` measures in batches of 1 ms.
+    // can't take none.
     let mut cpu = machine("max", CdSpeed::Maximum);
     let took = run(&mut cpu, &OPEN_AND_READ, b"D:\\DATA.BIN\0");
     assert_eq!(cpu.ax(), DATA as u16);
@@ -326,7 +327,7 @@ fn a_read_of_a_sector_the_disc_doesn_t_have_takes_no_time() {
     // An absolute read (1508h) of sector 7FFFFF00h, which fails at once:
     // no seek to it, no turn's wait, and no head left there for the next
     // read to come back from. Each read below takes less than one
-    // sector's time at 2x (6.7 ms); `run` measures in batches of 1 ms.
+    // sector's time at 2x (6.7 ms).
     let mut code = READ_SECTORS[..10].to_vec();
     code.extend([0xBE, 0xFF, 0x7F]); // MOV SI,7FFFh
     code.extend([0xBF, 0x00, 0xFF]); // MOV DI,FF00h
