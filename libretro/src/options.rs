@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::ffi::*;
 use rust_dos::config::Win32Locale;
 use rust_dos::keylayout::LAYOUTS;
+use rust_dos::touch::Touch;
 use rust_dos::win32::identity::ToadForceIdentity;
 
 /// Where an option's value goes.
@@ -258,7 +259,7 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "almanac",
             desc: "Almanac lookups",
-            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings and a gamepad mapping that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
+            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings, a gamepad mapping and touch settings that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
             category: "system",
             target: config("emulator", "almanac"),
             values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),
@@ -598,11 +599,36 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "direct_touch",
             desc: "Direct touch",
-            info: "Tap to left-click, hold for a left press or tap with two fingers to \
-                   right-click. Replaces relative mouse input. No dragging.",
+            info: "For a touchscreen: the pointer goes where you tap. Good for adventures, \
+                   strategy and management games. Tap to left-click, move the finger to drag, tap \
+                   with two fingers to right-click. Leave it off for games that steer by the \
+                   mouse's motion, such as shooters, and for a booted Windows. Replaces relative \
+                   mouse input. Automatic does what the game's profile says or what you took from \
+                   the almanac, and is off otherwise.",
             category: "input",
             target: Target::Core,
-            values: values(&[("off", "Off"), ("on", "On"), ("hidden", "On, hide pointer")]),
+            values: values(&[
+                ("auto", "Automatic"),
+                ("off", "Off"),
+                ("on", "On"),
+                ("hidden", "On, hide pointer"),
+            ]),
+        },
+        Definition {
+            key: "touch_hold",
+            desc: "Direct touch: long press",
+            info: "What a finger that stays in its place does with Direct touch on. Right click \
+                   presses the right button after half a second, for games that give orders with \
+                   it. The left button then goes down only when the finger moves or lifts. \
+                   Automatic does what the game's profile or the almanac says, and holds the left \
+                   button otherwise.",
+            category: "input",
+            target: Target::Core,
+            values: values(&[
+                ("auto", "Automatic"),
+                ("left", "Hold the left button"),
+                ("right", "Right click"),
+            ]),
         },
         Definition {
             key: "analog_mouse",
@@ -692,10 +718,14 @@ impl Values {
         self.get("analog_mouse") == Some("true")
     }
 
-    /// Whether a touch puts the pointer under the finger and clicks, in
-    /// place of the frontend's mouse and the right stick's.
-    pub fn direct_touch(&self) -> bool {
-        matches!(self.get("direct_touch"), Some("on" | "hidden"))
+    /// What the player chose for a touchscreen. An option on *Automatic*
+    /// leaves its setting open.
+    pub fn touch(&self) -> Touch {
+        let mut touch = Touch::default();
+        for key in ["direct_touch", "touch_hold"] {
+            let _ = touch.set(key, self.get(key).unwrap_or_default());
+        }
+        touch
     }
 
     /// The OS image to start games in.
