@@ -2299,7 +2299,8 @@ pub struct AutoSpeed {
     /// speed or under it before `AGAIN_WINDOWS` at it pass fails it, and in
     /// a range also a step past it.
     tried: Option<(u32, Option<u32>)>,
-    /// The play's limit before that trial, which a range goes back to.
+    /// What held before that trial in play, which a range goes back to: the
+    /// limit, or the speed that the game went back to when one ended.
     tried_from: u32,
     /// Windows without a fall since the last trial, fall or halving of
     /// `lag_wait`, counted while the speed runs at what a trial under
@@ -4374,10 +4375,12 @@ impl AutoSpeed {
                     self.lag_wait = (self.lag_wait / 2).max(RETEST);
                 }
                 self.calm = 0;
+                let back = limit.back.filter(|_| self.lag_wait <= RETEST);
                 if self.play_limits.is_none() {
-                    self.tried_from = limit.most;
+                    // A stall's limit is far under the speed before it.
+                    self.tried_from = back.unwrap_or(limit.most);
                 }
-                if let Some(back) = limit.back.filter(|_| self.lag_wait <= RETEST) {
+                if let Some(back) = back {
                     // Steps up past `back` still go a `FINE_STEP` at a time
                     // (`fell_at`): cleared, the next step up would go to
                     // the estimate at once.
@@ -6028,6 +6031,58 @@ mod tests {
         for _ in 0..100 {
             assert_eq!(auto.decide(PROTECTED_LEAST, &late, true, 3_500), PROTECTED_LEAST);
             auto.reset();
+        }
+    }
+
+    /// A game at 60,000, which the host holds, right after a stall of about
+    /// a second and the return to that speed.
+    fn back_after_a_stall() -> AutoSpeed {
+        let mut auto = ranged(20_000, 60_000);
+        let mut speed = play_estimated(&mut auto, 60_000, 60_000, 60_000, 60)[59];
+        assert_eq!(speed, 60_000);
+        for _ in 0..2 {
+            let m = Measurement { pace: 0.4, ..plays(0) };
+            speed = auto.decide(speed, &m, true, 60_000);
+        }
+        assert!(speed < 30_000, "{speed}");
+        for _ in 0..12 {
+            speed = play_estimated(&mut auto, speed, 60_000, 60_000, 1)[0];
+            if speed == 60_000 {
+                return auto;
+            }
+        }
+        panic!("still at {speed}");
+    }
+
+    /// A small hitch then is judged by its own loss. It took the speed to the
+    /// stall's limit again, under half, for half a minute.
+    #[test]
+    fn a_hitch_after_a_stall_does_not_bring_the_stalls_limit_back() {
+        let mut auto = back_after_a_stall();
+        let mut speed = 60_000;
+        let mut window = |pace| {
+            let m = Measurement { pace, ..plays(0) };
+            speed = auto.decide(speed, &m, true, 60_000);
+            speed
+        };
+        window(1.0);
+        let after = window(0.82);
+        assert!((50_000..60_000).contains(&after), "{after}");
+        for _ in 0..12 {
+            let speed = window(1.0);
+            assert!(speed >= 50_000, "{speed}");
+        }
+    }
+
+    /// Where the scene is too heavy for the speed that is back, it still
+    /// comes down in a few measurements, whatever the estimate says.
+    #[test]
+    fn a_heavier_scene_after_a_stall_brings_the_speed_down() {
+        for estimate in [35_000, 60_000] {
+            let mut auto = back_after_a_stall();
+            let speeds = play_estimated(&mut auto, 60_000, 35_000, estimate, 9);
+            let down = speeds[3..].iter().all(|&speed| speed <= 36_000);
+            assert!(down, "{estimate}: {speeds:?}");
         }
     }
 
