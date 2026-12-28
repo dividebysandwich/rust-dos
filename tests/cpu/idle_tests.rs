@@ -321,6 +321,112 @@ fn a_loop_is_met_as_soon_as_a_short_handler_returns_to_it() {
     }
 }
 
+/// A stop for translated code stays where it is while the events are
+/// scheduled anew or brought forward, and leaves the deadline they
+/// have by then.
+#[test]
+fn a_stop_outlasts_the_events_scheduled_under_it() {
+    use rust_dos::timer::{Clock, PIT_HZ};
+
+    let mut clock = Clock::new(1000);
+    clock.icount = 500;
+    clock.schedule(Some(2 * PIT_HZ / 1000));
+    assert_eq!(clock.deadline, clock.icount_at(2 * PIT_HZ / 1000));
+    for ms in [1, 3] {
+        clock.stop_here();
+        clock.schedule(Some(ms * PIT_HZ / 1000));
+        let due = clock.icount_at(ms * PIT_HZ / 1000);
+        assert_eq!((clock.deadline, clock.due(), clock.stops()), (500, due, true));
+        clock.release_stop();
+        assert_eq!((clock.deadline, clock.due(), clock.stops()), (due, due, false));
+    }
+    clock.stop_here();
+    clock.due_by(700);
+    assert_eq!((clock.deadline, clock.due()), (500, 700));
+    clock.release_stop();
+    assert_eq!(clock.deadline, 700);
+}
+
+/// A timer interrupt's handler swaps a Voodoo's buffers, a write to memory
+/// that schedules the timer events anew and doesn't end its block. The
+/// handler returns into the loop that waits for its count, which is met
+/// there all the same.
+#[test]
+fn a_loop_is_met_after_a_handler_that_writes_to_a_card() {
+    const SWAPBUFFER_CMD: u32 = rust_dos::voodoo::INITIAL_BASE + 0x128;
+    /// A GDT with a data segment of 4 GB at 8, and its pointer.
+    const GDT: u64 = DATA + 0x10;
+    const GDTR: u64 = DATA + 0x20;
+    let code = assemble(|a| {
+        let [mut start, mut wait, mut done] = std::array::from_fn(|_| a.create_label());
+        // The call's return address is the handler's, which follows it.
+        a.call(start)?;
+        a.push(ax)?;
+        a.mov(dword_ptr(ebx).fs(), 1u32)?;
+        a.inc(word_ptr(DATA))?;
+        a.mov(al, 0x20)?;
+        a.out(0x20, al)?;
+        a.pop(ax)?;
+        a.iret()?;
+        a.set_label(&mut start)?;
+        a.pop(dx)?;
+        a.cli()?;
+        a.xor(si, si)?;
+        a.mov(es, si)?;
+        a.mov(word_ptr(0x20).es(), dx)?;
+        a.mov(word_ptr(0x22).es(), cs)?;
+        // FS gets a limit of 4 GB in protected mode, and keeps it.
+        a.mov(dword_ptr(GDT + 8), 0x0000_FFFFu32)?;
+        a.mov(dword_ptr(GDT + 12), 0x00CF_9200u32)?;
+        a.xor(eax, eax)?;
+        a.mov(ax, cs)?;
+        a.shl(eax, 4)?;
+        a.add(eax, GDT as i32)?;
+        a.mov(word_ptr(GDTR), 15u32)?;
+        a.mov(dword_ptr(GDTR + 2), eax)?;
+        a.lgdt(ptr(GDTR))?;
+        a.mov(eax, cr0)?;
+        a.or(al, 1)?;
+        a.mov(cr0, eax)?;
+        a.mov(cx, 8)?;
+        a.mov(fs, cx)?;
+        a.and(al, 0xFE)?;
+        a.mov(cr0, eax)?;
+        a.mov(fs, si)?;
+        a.mov(ebx, SWAPBUFFER_CMD)?;
+        // 24 ms, longer than the frame the swap waits for.
+        a.mov(al, 0x34)?;
+        a.out(0x43, al)?;
+        a.mov(al, 0)?;
+        a.out(0x40, al)?;
+        a.mov(al, 0x70)?;
+        a.out(0x40, al)?;
+        a.sti()?;
+        a.set_label(&mut wait)?;
+        a.cmp(word_ptr(DATA), 0xF000)?;
+        a.je(done)?;
+        a.jmp(wait)?;
+        a.set_label(&mut done)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)
+    });
+    let mut a = machine("card", "a", &code, CoreMode::Normal, false);
+    let mut b = machine("card", "b", &code, CoreMode::Dynamic, true);
+    for cpu in [&mut a, &mut b] {
+        cpu.bus.configure_voodoo(Some(rust_dos::voodoo::Board::Max));
+        cpu.bus.clock.set_cycles_per_ms(3000);
+    }
+    let mut swaps = 0;
+    lockstep(&mut a, &mut b, BATCHES, 100_000, |_, cpu| {
+        swaps += cpu.bus.voodoo.as_ref().unwrap().next_event().is_some() as u32;
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let stats = b.bus.observe.stats;
+    let skipped = stats.skipped as f64 / a.executed as f64;
+    assert!(swaps > 0, "no swap waited for its retrace");
+    assert!(skipped > 0.9, "{skipped} skipped: {stats:?}");
+}
+
 #[test]
 fn a_load_ends_what_was_armed_before_it() {
     // A head armed or a proof running when an older state is loaded

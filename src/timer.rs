@@ -177,7 +177,7 @@ pub struct Clock {
     /// state leaves it out.
     pub handed_over: u64,
     /// The deadline, while `deadline` stops translated code earlier
-    /// (`stop_after`). Never 0, as a stop comes before it.
+    /// (`stop_here`). Never 0, as a stop comes before it.
     held: Option<NonZeroU64>,
     batch_end: u64,
     cycles_per_ms: u32,
@@ -394,8 +394,9 @@ impl Clock {
         let event = next_event.map_or(u64::MAX, |t| self.icount_at(t));
         let due = event.min(self.batch_end);
         if self.held.is_some() {
-            // The stop stays: a handler that reads its sound card's ports
-            // schedules the events anew, and then returns to the loop.
+            // The stop stays: a write to a card's memory (a Voodoo's swap)
+            // schedules the events anew without ending the block, whose
+            // links would then run on past the loop's head.
             self.held = NonZeroU64::new(due);
             self.deadline = self.deadline.min(due);
         } else {
@@ -403,23 +404,22 @@ impl Clock {
         }
     }
 
-    /// Have translated code come back to the execution loop once `n`
-    /// instructions ran, until `release_stop`. Nothing is due then, so
-    /// whatever the program could notice goes by `due`.
-    pub fn stop_after(&mut self, n: u64) {
+    /// Have translated code come back to the execution loop before the
+    /// next block that checks the deadline, until `release_stop`. Nothing
+    /// is due then, so whatever the program could notice goes by `due`.
+    pub fn stop_here(&mut self) {
         self.held = NonZeroU64::new(self.deadline);
-        self.deadline = self.deadline.min(self.icount + n);
+        self.deadline = self.deadline.min(self.icount);
     }
 
-    /// The end of `stop_after`: the deadline is the next timer event's.
+    /// The end of `stop_here`: the deadline is the next timer event's.
     pub fn release_stop(&mut self) {
         if let Some(deadline) = self.held.take() {
             self.deadline = deadline.get();
         }
     }
 
-    /// Whether translated code runs until a stop of `stop_after`, or an
-    /// event before it.
+    /// Whether `stop_here` has translated code stop before the deadline.
     pub fn stops(&self) -> bool {
         self.held.is_some()
     }
@@ -431,7 +431,7 @@ impl Clock {
         self.held = self.held.and_then(|due| NonZeroU64::new(due.get().min(at)));
     }
 
-    /// The deadline, whether or not `stop_after` put a stop before it.
+    /// The deadline, whether or not `stop_here` put a stop before it.
     pub fn due(&self) -> u64 {
         self.held.map_or(self.deadline, NonZeroU64::get)
     }

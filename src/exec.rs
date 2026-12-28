@@ -1301,13 +1301,11 @@ fn dynamic<const HOT: bool, const PROF: bool>(
 }
 
 /// Whether the next instruction can run in translated code, as far as the
-/// CPU's state goes.
+/// CPU's state goes. (Whether translated code runs at all is the loop's
+/// `DYN`, which `run_batch` works out once a batch.)
 #[inline(always)]
 fn translates(cpu: &Cpu) -> bool {
-    !cpu.irq_shadow
-        && !cpu.get_cpu_flag(CpuFlags::TF)
-        && !cpu.code_breakpoints()
-        && cpu.dynamic_active()
+    !cpu.irq_shadow && !cpu.get_cpu_flag(CpuFlags::TF) && !cpu.code_breakpoints()
 }
 
 /// How `dynamic` runs translated blocks.

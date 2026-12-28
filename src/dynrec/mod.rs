@@ -1239,7 +1239,7 @@ mod engine {
                 // after it runs. (With the deadline too near for it, it
                 // stops itself.)
                 if cpu.bus.clock.icount + data.count() as u64 <= cpu.bus.clock.deadline {
-                    cpu.bus.clock.stop_after(0);
+                    cpu.bus.clock.stop_here();
                     code = code.wrapping_add(block.fits);
                 }
             }

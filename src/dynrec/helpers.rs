@@ -1456,7 +1456,7 @@ jit_fn! {
 /// instructions of the block from this one on must still fit), the A20 gate
 /// (the code window), a reset, or a CPU no longer running. `time` is the
 /// timer deadline and A20 mask before it. (A block goes on past a stop of
-/// `Clock::stop_after`, which is for the blocks after it.)
+/// `Clock::stop_here`, which is for the blocks after it.)
 fn loop_would_act(cpu: &Cpu, time: (u64, u32), left: u64) -> bool {
     (cpu.bus.irq_ready && cpu.get_cpu_flag(crate::cpu::CpuFlags::IF))
         || (cpu.bus.clock.deadline, cpu.bus.a20_mask()) != time

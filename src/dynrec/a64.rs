@@ -2801,12 +2801,6 @@ impl Gen<'_> {
         let data = self.data;
         let n = data.count() as u32;
         let (deadline, revalidate, limit, body) = (self.deadline, self.revalidate, self.limit, self.body);
-        if let Some(word) = self.env.profile {
-            // The profiler's sampler sees the block from here on.
-            mov64(&mut self.ops, 0, word);
-            mov64(&mut self.ops, 1, &crate::profile::WORD as *const _ as u64);
-            dynasm!(self.ops ; .arch aarch64 ; str x0, [x1]);
-        }
         const _: () = assert!(layout::DEADLINE == layout::ICOUNT + 8 && layout::ICOUNT - HI <= 504);
         dynasm!(self.ops
             ; .arch aarch64
@@ -2816,6 +2810,13 @@ impl Gen<'_> {
             ; b.hi =>deadline
         );
         let fits = self.ops.offset().0;
+        if let Some(word) = self.env.profile {
+            // The profiler's sampler sees the block from here on, one
+            // entered at `fits` too.
+            mov64(&mut self.ops, 0, word);
+            mov64(&mut self.ops, 1, &crate::profile::WORD as *const _ as u64);
+            dynasm!(self.ops ; .arch aarch64 ; str x0, [x1]);
+        }
         if !self.cs_4g() {
             self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_LIMIT));
             self.mov32(1, data.limit_need);
