@@ -8636,7 +8636,9 @@ mod tests {
         for _ in 0..80 {
             speed = auto.decide(speed, &m, true, 26_000);
         }
-        assert_eq!(speed, 40_000, "{:?}", auto.lagged);
+        // A last step of 1% or less isn't taken.
+        let back = (39_604..=40_000).contains(&speed);
+        assert!(back, "{speed} {:?}", auto.lagged);
     }
 
     /// A slow loss at a trial's time fails no trial: none has started.
