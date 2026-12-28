@@ -77,6 +77,7 @@ use crate::toadforce::level1::{
     self, CLIP_PLANES, Depth, LIGHTS, Light, Material, TRANSFORMS, Target, Texture, Viewport,
     encode,
 };
+use crate::toadforce::raster::pipeline::{Bias, depth_steps, is_mark, slope_share};
 use crate::toadforce::{caps, regs};
 use crate::win32::screen;
 use std::collections::HashMap;
@@ -223,8 +224,8 @@ pub struct Hal {
     /// The `Undrawn` reasons logged so far, one bit each.
     pub logged: u32,
     /// The textures in place the card was last found to take
-    /// (`in_place`), newest last: most draws bind one of them again.
-    pub taken: Vec<Texture>,
+    /// (`in_place`): most draws bind one of them again.
+    pub taken: std::collections::HashSet<Texture>,
     /// The draws of screen vertices that went from the program's
     /// memory to the card (`direct::draw`) and their vertices, and the
     /// batches the pipeline handed the card (`Raster::finish`) and the
@@ -239,13 +240,26 @@ pub struct Hal {
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
     /// The buffers of `direct::draw`.
     pub scratch: direct::Scratch,
+    /// The buffers of `bind_as` and `draw_gl`, empty between their calls:
+    /// a program can change its state thousands of times a second.
+    pub room: Room,
+}
+
+/// `Hal::room`.
+#[derive(Clone, Debug, Default)]
+pub struct Room {
+    /// The commands of a bind, and the states of one of them.
+    words: Vec<u32>,
+    pairs: Vec<(u32, u32)>,
+    /// The places of a draw's vertices, as its command has them.
+    places: Vec<u16>,
 }
 
 crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch });
+} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch, room });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -259,20 +273,22 @@ mod told {
     /// longer has. Neither is saved: after a load there is none.
     #[derive(Clone, Debug, Default)]
     pub struct Told {
-        sent: Option<Sent>,
+        /// In a box, since each bind takes it out and puts it back, and
+        /// it has over 3 KB.
+        sent: Option<Box<Sent>>,
         kept: Option<Kept>,
     }
 
     impl Told {
         /// The card's state, to change and `put` back. None before the
         /// first draw and after a load.
-        pub(super) fn take(&mut self) -> Option<Sent> {
+        pub(super) fn take(&mut self) -> Option<Box<Sent>> {
             self.kept = None;
             self.sent.take()
         }
 
         /// The card has the state `sent`, as a bind left it if `kept`.
-        pub(super) fn put(&mut self, sent: Sent, kept: Option<Kept>) {
+        pub(super) fn put(&mut self, sent: Box<Sent>, kept: Option<Kept>) {
             self.sent = Some(sent);
             self.kept = kept;
         }
@@ -581,7 +597,7 @@ fn render_states() -> impl Iterator<Item = u32> {
 }
 
 /// The rasteriser's render states the HAL sets.
-const RASTER: [u32; 39] = [
+const RASTER: [u32; 41] = [
     states::RS_ZENABLE,
     states::RS_FILLMODE,
     states::RS_SHADEMODE,
@@ -619,6 +635,8 @@ const RASTER: [u32; 39] = [
     states::RS_POINTSIZE_MAX,
     states::RS_COLORWRITEENABLE,
     states::RS_BLENDOP,
+    states::RS_SLOPESCALEDEPTHBIAS,
+    states::RS_DEPTHBIAS,
     states::RS_PIXEL_CENTRE,
     states::RS_FOG_BY_W,
 ];
@@ -925,13 +943,13 @@ fn submit(cpu: &mut Cpu, words: &[u32]) {
 /// What the HAL knows the card to have, with the card at level 1: a
 /// card at another level, or one the HAL knows nothing of, starts from
 /// the level's defaults.
-fn sent(cpu: &mut Cpu) -> Sent {
+fn sent(cpu: &mut Cpu) -> Box<Sent> {
     let level = cpu.bus.toadforce.as_ref().map_or(0, |card| card.level());
     match hal(cpu).told.take() {
         Some(sent) if level == 1 => sent,
         _ => {
             cpu.bus.toadforce_register_write(regs::LEVEL, 1);
-            Sent::reset()
+            Box::new(Sent::reset())
         }
     }
 }
@@ -940,6 +958,57 @@ fn sent(cpu: &mut Cpu) -> Sent {
 fn in_card(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
     let s = state(cpu).surface(id)?;
     (s.memory == MEM_VIDEO && !s.lost.get()).then_some((s.bits, s.pitch))
+}
+
+/// What `ZBIAS` takes from the depth of a triangle's edges and corners, for
+/// a device that draws into a depth buffer (`Setup::edge_bias`): the steps
+/// of the buffer and the share of the slope that the card takes from a
+/// filled triangle (`DrawState::bias`).
+pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
+    let depth = super::super::device::depth_buffer(cpu, d)
+        .and_then(|z| depth_format(&state(cpu).surface(z)?.format));
+    if depth.is_none() {
+        return (0.0, 0.0);
+    }
+    let (z_bias, [slopes, range]) = depth_biases(d, depth);
+    let bias = Bias::new(z_bias, slopes, range, depth, draws_marks(d));
+    (bias.range as f32, bias.slopes)
+}
+
+/// Whether the device's draws are of marks on a surface (`is_mark`), where
+/// it has a depth buffer.
+fn draws_marks(d: &Device) -> bool {
+    let writes = d.state(states::RS_ZENABLE) != 0 && d.state(states::RS_ZWRITEENABLE) != 0;
+    is_mark(writes, d.state(states::RS_ZFUNC))
+}
+
+/// The card's `ZBIAS`, and its `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, for
+/// the device `d` with a depth buffer of `depth`.
+///
+/// OpenGL's polygon offset goes to the last two, with its units as steps of
+/// the buffer. What a Direct3D program writes to their numbers does
+/// nothing: Direct3D 7 has neither state (`fixtures/probe-d3d7-zbias`), and
+/// the device of version 9 has no capability for them. A `ZBIAS` past 16
+/// counts on there, and goes to them too, by the rule of one up to 16 on
+/// this card. FFFFFFFFh hides every triangle there, as the largest bias
+/// would, since that GPU drops what goes past the near end. 3dfx's driver
+/// takes FFFFFFFEh for -2, away from the eye
+/// (`fixtures/probe-voodoo3-zbias`), and so is every value with the top bit
+/// set taken here, which is the card's own choice.
+fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {
+    let range = |steps: f64| (steps / depth_steps(depth)) as f32;
+    if d.opengl {
+        let [factor, units] = [states::RS_SLOPESCALEDEPTHBIAS, states::RS_DEPTHBIAS]
+            .map(|s| f32::from_bits(d.state(s)));
+        return (0, [factor, range(units as f64)]);
+    }
+    let z_bias = d.state(states::RS_ZBIAS);
+    if z_bias <= 16 {
+        return (z_bias, [0.0; 2]);
+    }
+    let nearer = z_bias as i32;
+    let slopes = slope_share(nearer as f32, draws_marks(d));
+    (0, [0.0 - slopes, range(-(nearer as f64))])
 }
 
 /// The device's render target as the card takes it, with the depth
@@ -1093,8 +1162,9 @@ fn render_value(
         RS_ZENABLE => (d.state(RS_ZENABLE) != 0 && depth.is_some()) as u32,
         RS_STENCILENABLE => (d.state(def.id) != 0 && depth == Some(Format::D24S8)) as u32,
         RS_ALPHAREF | RS_STENCILREF => d.state(def.id) & 0xFF,
-        // OpenGL's depth bias is in steps of a 16-bit depth buffer.
-        RS_ZBIAS => (d.state(def.id) as i64 + d.depth_bias as i64).clamp(0, 16) as u32,
+        RS_ZBIAS => depth_biases(d, depth).0,
+        RS_SLOPESCALEDEPTHBIAS => depth_biases(d, depth).1[0].to_bits(),
+        RS_DEPTHBIAS => depth_biases(d, depth).1[1].to_bits(),
         // Direct3D 7 has neither state. A device of version 8 has both:
         // Direct3D 8 sets them, and OpenGL puts its color mask, a
         // channel at a time, and the blend operation it always has
@@ -1253,7 +1323,7 @@ fn bind_as(
     }
     hal(cpu).clock = hal(cpu).clock.wrapping_add(1);
     let mut sent = sent(cpu);
-    let mut words = Vec::new();
+    let mut words = std::mem::take(&mut hal(cpu).room.words);
     let asked_lit = lit;
     // The numbers OpenGL's ambient light has, sent after the states.
     let mut ambient = None;
@@ -1446,7 +1516,7 @@ fn bind_as(
     drop(profile);
     let profile = crate::profile::zone(crate::profile::Zone::D3dBindStates);
     let depth = target.depth.map(|depth| depth.format);
-    let mut pairs = Vec::new();
+    let mut pairs = std::mem::take(&mut hal(cpu).room.pairs);
     for (have, id) in sent.render.iter_mut().zip(render_states()) {
         let Some(def) = states::render(id) else {
             continue;
@@ -1543,6 +1613,10 @@ fn bind_as(
             words.len(),
         );
     }
+    words.clear();
+    pairs.clear();
+    let room = &mut hal(cpu).room;
+    (room.words, room.pairs) = (words, pairs);
     let bind = Kept {
         device: d.stamp(),
         objects: Stamped::stamp(&state(cpu).objects),
@@ -1573,33 +1647,23 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The faces of the texture `id`: itself, or the six of a cube map,
-/// +x first. None for a cube map made without one of them, which the
-/// card has no texture for.
-fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
-    let cube = state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
-    match cube {
-        true => (0..6)
-            .map(|face| super::super::texture::cube_face(cpu, id, face))
-            .collect(),
-        false => Some(vec![id]),
-    }
-}
-
 /// The surfaces of the texture `id`'s images in the card's order:
 /// level by level, and within a level a cube map's six faces. The
-/// levels are those every face has.
-fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
-    let chains: Vec<Vec<u32>> = faces(cpu, id)?
-        .into_iter()
-        .map(|face| super::super::texture::halving_levels(cpu, face))
+/// levels are those every face has. With them, how many a level has:
+/// one or six. None for a cube map made without one of its faces, which
+/// the card has no texture for.
+fn images_of(cpu: &mut Cpu, id: u32) -> Option<(Vec<u32>, usize)> {
+    use super::super::texture::{cube_face, halving_levels};
+    if state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP == 0 {
+        return Some((halving_levels(cpu, id), 1));
+    }
+    let chains: Option<Vec<Vec<u32>>> = (0..6)
+        .map(|face| cube_face(cpu, id, face).map(|face| halving_levels(cpu, face)))
         .collect();
+    let chains = chains?;
     let levels = chains.iter().map(Vec::len).min()?;
-    Some(
-        (0..levels)
-            .map(|level| chains.iter().map(|chain| chain[level]).collect())
-            .collect(),
-    )
+    let images = (0..levels).flat_map(|level| chains.iter().map(move |chain| chain[level]));
+    Some((images.collect(), chains.len()))
 }
 
 /// The surface `id` as a texture where it is: in card memory, in a
@@ -1631,26 +1695,22 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         (s.width, s.height, cube)
     };
     let block = format.block_bytes();
-    let mut images = Vec::new();
-    let mut levels = 0;
-    let all = images_of(cpu, id)?;
-    let count = all.len();
-    for (n, level) in all.into_iter().enumerate() {
-        let places: Option<Vec<(u32, u32)>> = level.iter().map(|&s| in_card(cpu, s)).collect();
-        let Some(places) = places else {
+    let (all, faces) = images_of(cpu, id)?;
+    let mut images = Vec::with_capacity(all.len());
+    for (i, &s) in all.iter().enumerate() {
+        let Some((offset, pitch)) = in_card(cpu, s) else {
             break;
         };
-        for (offset, pitch) in places {
-            // A block format's surface has its size where the pitch
-            // is.
-            let pitch = match block {
-                Some(_) => format.line_bytes((width >> n).max(1)) as u32,
-                None => pitch,
-            };
-            images.push((offset, pitch));
-        }
-        levels += 1;
+        // A block format's surface has its size where the pitch is.
+        let pitch = match block {
+            Some(_) => format.line_bytes((width >> (i / faces)).max(1)) as u32,
+            None => pitch,
+        };
+        images.push((offset, pitch));
     }
+    // A level is there with all of its faces.
+    let levels = (images.len() / faces) as u32;
+    images.truncate(levels as usize * faces);
     if levels == 0 {
         return None;
     }
@@ -1664,7 +1724,8 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         key: None,
         images,
     };
-    Some((texture, levels as usize == count))
+    let whole = texture.images.len() == all.len();
+    Some((texture, whole))
 }
 
 /// `texture` if the card takes its description, which the card is
@@ -1680,14 +1741,16 @@ fn taken(cpu: &mut Cpu, texture: Texture) -> Option<Texture> {
     }
     let taken = &mut hal(cpu).taken;
     if taken.len() >= TAKEN {
-        taken.remove(0);
+        taken.clear();
     }
-    taken.push(texture.clone());
+    taken.insert(texture.clone());
     Some(texture)
 }
 
-/// The descriptions `Hal::taken` keeps.
-const TAKEN: usize = 64;
+/// The descriptions `Hal::taken` keeps, more than a frame's textures: a
+/// scene that draws with more than there is room for would ask the card
+/// for each one again.
+const TAKEN: usize = 4096;
 
 /// The 8-bit palettized surface `id` as a texture where it is, in card
 /// memory, sampled through a copy of its palette in a block of card
@@ -1725,9 +1788,9 @@ fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // The card keys every level by one index, and a copy (`image`) each
     // level by its own surface's key: levels keyed otherwise are copied.
     if let Some(top) = keys {
-        let levels = images_of(cpu, id)?;
+        let (levels, _) = images_of(cpu, id)?;
         let st = state(cpu);
-        let same = levels.iter().flatten().all(|&level| {
+        let same = levels.iter().all(|&level| {
             st.surface(level)
                 .is_some_and(|l| l.keys[KEY_SRC_BLT] == top)
         });
@@ -1990,12 +2053,12 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let cube = s.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
     // The levels, each the surface of the level, or of the level of
     // each face of a cube map.
-    let mut levels = images_of(cpu, id)?;
+    let (mut levels, faces) = images_of(cpu, id)?;
     let mut data = Vec::new();
     if let Some(format) = texture_format(&s.format).filter(|_| pow2 && fits) {
         // The surface's bytes, each level's rows without padding.
         let mut images = Vec::new();
-        for (n, level) in levels.iter().enumerate() {
+        for (n, level) in levels.chunks(faces).enumerate() {
             for &face in level {
                 let l = state(cpu).surface(face)?.clone();
                 let (w, h) = ((s.width >> n).max(1), (s.height >> n).max(1));
@@ -2020,7 +2083,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
                 format,
                 width: s.width,
                 height: s.height,
-                levels: levels.len() as u32,
+                levels: (levels.len() / faces) as u32,
                 cube,
                 palette: None,
                 key,
@@ -2043,11 +2106,11 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let (w, h) = (size(s.width), size(s.height));
     if !(pow2 && fits) {
         // The top level alone: the levels below it halve another size.
-        levels.truncate(1);
+        levels.truncate(faces);
     }
     let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
-    for (n, level) in levels.iter().enumerate() {
+    for (n, level) in levels.chunks(faces).enumerate() {
         for &face in level {
             let l = state(cpu).surface(face)?.clone();
             let (lw, lh) = ((w >> n).max(1), (h >> n).max(1));
@@ -2074,7 +2137,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
             format: Format::A8R8G8B8,
             width: w,
             height: h,
-            levels: levels.len() as u32,
+            levels: (levels.len() / faces) as u32,
             cube,
             palette: None,
             key: keyed.then_some(0),
@@ -2689,20 +2752,27 @@ pub fn draw_gl(
         2 => pipeline::LINELIST,
         _ => pipeline::TRIANGLELIST,
     };
-    let mut words = Vec::new();
     match lists {
         // One list that fits a command with all the vertices, as most
         // do, is the words as they are and the places: the card
-        // transforms a vertex only if a place names it.
+        // transforms a vertex only if a place names it. They go straight
+        // to the end of the card's queue.
         [(kind, order)]
             if count <= 0x1_0000
                 && 5 + packed.len() + order.len().div_ceil(2) <= COMMAND_WORDS =>
         {
-            let indexed: Vec<u16> = order.iter().map(|&i| i as u16).collect();
-            words.reserve(5 + packed.len() + indexed.len().div_ceil(2));
-            encode::draw_indexed(&mut words, kind_of(*kind), fvf, count as u32, packed, &indexed);
+            let mut places = std::mem::take(&mut hal(cpu).room.places);
+            places.extend(order.iter().map(|&i| i as u16));
+            cpu.bus.toadforce_submit_with(|_, words| {
+                words.reserve(5 + packed.len() + places.len().div_ceil(2));
+                encode::draw_indexed(words, kind_of(*kind), fvf, count as u32, packed, &places);
+            });
+            places.clear();
+            hal(cpu).room.places = places;
+            drew(cpu, &card);
         }
         _ => {
+            let mut words = Vec::new();
             let put = |words: &mut Vec<u32>, i: usize| {
                 words.extend_from_slice(&packed[i * size..][..size])
             };
@@ -2710,11 +2780,11 @@ pub fn draw_gl(
                 let order = Some(order.as_slice());
                 words.extend(words_of(fvf, size, count, &put, kind_of(*kind), order, COMMAND_WORDS));
             }
+            if !words.is_empty() {
+                submit(cpu, &words);
+                drew(cpu, &card);
+            }
         }
-    }
-    if !words.is_empty() {
-        submit(cpu, &words);
-        drew(cpu, &card);
     }
     true
 }
@@ -3037,7 +3107,7 @@ mod tests {
             palettes,
             card: Card::default(),
         };
-        h.told.put(Sent::reset(), Some(kept));
+        h.told.put(Box::new(Sent::reset()), Some(kept));
         used_again(&mut cpu);
         let used: Vec<(u32, u32)> = hal(&mut cpu)
             .textures
@@ -3091,6 +3161,60 @@ mod tests {
         }
         assert_eq!(checked(src_blend, 5), 5);
         assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
+    }
+
+    /// The card gets the factor and the units of OpenGL's polygon offset
+    /// as they are, with their signs, and what Direct3D 7 has no state for
+    /// stays off the card.
+    #[test]
+    fn a_polygon_offset_keeps_its_factor_and_units_apart() {
+        let numbers = [
+            states::RS_ZBIAS,
+            states::RS_SLOPESCALEDEPTHBIAS,
+            states::RS_DEPTHBIAS,
+        ];
+        let card = |d: &Device, depth| {
+            numbers.map(|s| {
+                let def = states::render(s).unwrap();
+                render_value(d, def, &Setup::default(), Some(depth), false, None)
+            })
+        };
+        for (factor, units) in [
+            (-1.0f32, 2.0f32),
+            (1.0, -2.0),
+            (0.0, -16.0),
+            (-1.5, -4000.0),
+        ] {
+            let mut d = Device::new(7, 0, 0, 0, 2);
+            d.set_state(states::RS_SLOPESCALEDEPTHBIAS, factor.to_bits());
+            d.set_state(states::RS_DEPTHBIAS, units.to_bits());
+            assert_eq!(card(&d, Format::D16), [0; 3]);
+            d.opengl = true;
+            for (depth, steps) in [(Format::D16, 65535.0f32), (Format::D24S8, 16777215.0)] {
+                let want = [0, factor.to_bits(), (units / steps).to_bits()];
+                assert_eq!(card(&d, depth), want, "{factor} {units} {depth:?}");
+            }
+        }
+        let mut d = Device::new(7, 0, 0, 0, 2);
+        for (state, want) in [(0, [0; 3]), (2, [2, 0, 0]), (16, [16, 0, 0])] {
+            d.set_state(states::RS_ZBIAS, state);
+            assert_eq!(card(&d, Format::D16), want);
+        }
+        // Past 16, the same rule in the other two states: a part of the
+        // slope only for marks, which write no depth and don't ask for
+        // an equal one.
+        for (state, nearer) in [(17, 17.0f32), (32, 32.0), (u32::MAX, -1.0)] {
+            d.set_state(states::RS_ZBIAS, state);
+            for (writes, func) in [(0, 4), (1, 4), (0, 3)] {
+                d.set_state(states::RS_ZWRITEENABLE, writes);
+                d.set_state(states::RS_ZFUNC, func);
+                d.set_state(states::RS_ZENABLE, 1);
+                let slopes = if (writes, func) == (0, 4) { -nearer / 4.0 } else { 0.0 };
+                let [z_bias, scale, range] = card(&d, Format::D16);
+                assert_eq!((z_bias, f32::from_bits(scale)), (0, slopes));
+                assert_eq!(range, (-nearer / 65535.0).to_bits());
+            }
+        }
     }
 
     /// The triangles the commands in `words` draw, each as its

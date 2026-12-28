@@ -109,6 +109,8 @@ struct FakeHost {
     /// The profile's mapping is the almanac's, and those it was given.
     pad_is_almanacs: bool,
     almanac_pads: Vec<Vec<(String, String)>>,
+    /// The almanac's touch settings that wait for a touchscreen.
+    almanac_touches: Vec<crate::touch::Touch>,
     /// The almanac's launches the game's profile was given.
     launches: Vec<crate::launch::Launch>,
     /// The note `apply` returns, as the real host's while a program runs.
@@ -225,6 +227,7 @@ impl FakeHost {
             pad_saves: vec![],
             pad_is_almanacs: false,
             almanac_pads: vec![],
+            almanac_touches: vec![],
             states_take_time: false,
             inserted: vec![],
         }
@@ -636,6 +639,10 @@ impl Host for FakeHost {
             lines: self.pad.clone(),
             almanac: self.pad_is_almanacs,
         })
+    }
+
+    fn almanac_has_touch(&mut self, touch: crate::touch::Touch) {
+        self.almanac_touches.push(touch);
     }
 
     fn almanac_save_pad(&mut self, lines: &[(String, String)]) -> Result<Option<String>, String> {
@@ -2455,6 +2462,7 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             launch: None,
             gamepad: None,
             speed_range: None,
+            touch: Default::default(),
         }),
     };
     let needs_nothing = Candidate {
@@ -4067,6 +4075,7 @@ fn the_almanacs_settings_are_asked_about() {
         source: "the choice of 4 reports".to_string(),
         changes: (0..changes).map(change).collect(),
         pad: Some("2 buttons (B Fire, START Menu)".to_string()),
+        touch: None,
         profile: false,
     };
     let mut host = FakeHost::new();
@@ -4600,6 +4609,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
             key: Some(key.clone()),
             gamepad: Vec::new(),
             speed_range: None,
+            touch: Default::default(),
         }),
         ..Program::default()
     });
@@ -4619,6 +4629,7 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
         key: Some(key),
         gamepad: Vec::new(),
         speed_range: None,
+        touch: Default::default(),
     };
     assert_eq!(about, Ok(expected));
     // Enter goes on to the next field.
@@ -4693,6 +4704,7 @@ fn a_speed_range_is_sent_once_the_player_says_so() {
     ] {
         let mut host = FakeHost::new();
         host.almanac = Some(Program {
+            touch: None,
             taken_ranges: taken.into_iter().collect(),
             ..Program::default()
         });
@@ -4706,6 +4718,63 @@ fn a_speed_range_is_sent_once_the_player_says_so() {
         keys(&mut ui, &mut host, &[Right]);
         assert_eq!(sent(&ui), range.filter(|_| offered));
         ui.draw(&mut Frame::new(320, 200));
+    }
+}
+
+/// The report window has a row for the profile's touch settings, which are
+/// sent unless the player says otherwise, or they came with the game.
+#[test]
+fn touch_settings_are_sent_unless_they_came_with_the_game() {
+    use crate::almanac::Program;
+    use crate::touch::{Direct, Touch};
+    use UiKey::*;
+    let own = Touch { direct: Some(Direct::On), hold: None };
+    for imported in [false, true] {
+        let mut host = FakeHost::new();
+        host.almanac = Some(Program { touch: Some((own, imported)), ..Program::default() });
+        let mut ui = opened(&host);
+        ui.open_almanac(true, &mut host);
+        // Search, Rating, Year, Publisher, Notes, Touch.
+        keys(&mut ui, &mut host, &[Down; 5]);
+        let sent = |ui: &ConfigUi| !ui.almanac.as_ref().unwrap().touch_to_send().is_empty();
+        assert_eq!(sent(&ui), !imported);
+        ui.draw(&mut Frame::new(320, 200));
+        keys(&mut ui, &mut host, &[Right]);
+        assert_eq!(sent(&ui), imported);
+    }
+}
+
+/// A game's touch settings wait for a device that has a touchscreen, if a
+/// start there finds the game again: by its file.
+#[test]
+fn a_fetched_game_s_touch_settings_wait_for_a_touchscreen() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Source};
+    use crate::touch::{Direct, Touch};
+    let touch = Touch { direct: Some(Direct::On), hold: None };
+    for hash_match in [true, false] {
+        let candidate = Candidate {
+            slug: "game".into(),
+            name: "Game".into(),
+            version: None,
+            hash_match,
+            ratings: Ratings::default(),
+            recommendation: Some(Recommendation {
+                source: Source::Consensus { reports: 1 },
+                rating: Ratings::default(),
+                settings: Vec::new(),
+                notes: Vec::new(),
+                launch: None,
+                gamepad: None,
+                speed_range: None,
+                touch,
+            }),
+        };
+        let mut host = FakeHost::new();
+        let mut ui = opened(&host);
+        ui.open_almanac(false, &mut host);
+        ui.almanac.as_mut().unwrap().found(vec![candidate]);
+        ui.key(UiKey::Enter, &mut host);
+        assert_eq!(host.almanac_touches, Vec::from_iter(hash_match.then_some(touch)));
     }
 }
 
@@ -4733,6 +4802,7 @@ fn a_fetched_speed_range_is_the_almanacs() {
             launch: None,
             gamepad: None,
             speed_range: None,
+            touch: Default::default(),
         }),
     };
     let set = CpuSpeed::parse("auto 10000-60000").unwrap();
@@ -4768,6 +4838,7 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
             launch: Some(launch),
             gamepad: Some(vec!["b=space Fire".to_string()]),
             speed_range: None,
+            touch: Default::default(),
         }),
     };
     let memsize =

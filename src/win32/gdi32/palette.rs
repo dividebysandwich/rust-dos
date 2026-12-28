@@ -1494,19 +1494,21 @@ pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// call of the program's (as MCIAVI's drawing runs in a thread of its
 /// own) or can't call into it (an enhanced metafile's REALIZEPALETTE
 /// record, emf.rs): the top-level windows get WM_PALETTECHANGED in their
-/// queues. The printer leaves the system palette as it is.
-pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
+/// queues. The printer leaves the system palette as it is. Returns
+/// what RealizePalette does.
+pub fn realize_posted(cpu: &mut Cpu, hdc: u32) -> u32 {
     let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
-        return;
+        return 0;
     };
     if !palette_device(cpu) || super::print::is_printer_dc(cpu, hdc) {
-        return;
+        return 0;
     }
-    let (_, told) = realize(cpu, hdc);
+    let (changed, told) = realize(cpu, hdc);
     if told && hwnd != 0 {
         use crate::win32::user32::message::{HWND_BROADCAST, WM_PALETTECHANGED, post_message};
         post_message(cpu, &[HWND_BROADCAST, WM_PALETTECHANGED, hwnd, 0]);
     }
+    changed
 }
 
 /// Whether the display has a system palette, as RC_PALETTE of

@@ -1251,6 +1251,10 @@ enum Filled {
     Video,
     /// In system memory: the card samples the HAL's copy.
     System,
+    /// In system memory with red in the low bits and blue in the high
+    /// ones, which the card has no format for: the HAL's copy is
+    /// converted.
+    Converted,
     /// In system memory, then loaded into one in video memory
     /// (IDirect3DDevice7::Load), which the card samples.
     Loaded,
@@ -1684,8 +1688,12 @@ fn scene_program_with(
             put32(&mut d, at + 0x0C, 4);
             let memory = match filled {
                 Filled::Video => 0,
-                Filled::System | Filled::Loaded => DDSCAPS_SYSTEMMEMORY,
+                Filled::System | Filled::Converted | Filled::Loaded => DDSCAPS_SYSTEMMEMORY,
             };
+            if *filled == Filled::Converted {
+                put32(&mut d, at + 0x58, 0x001F);
+                put32(&mut d, at + 0x60, 0xF800);
+            }
             put32(
                 &mut d,
                 at + 0x68,
@@ -5823,6 +5831,17 @@ fn a_toadforce_samples_a_cube_map_from_system_memory_and_one_loaded_from_it() {
             let p = draw_scene_toadforce("toadforce_cube_copied", &scene);
             assert_rgb(&p, 16, 16, rgb, 8);
         }
+    }
+}
+
+#[test]
+fn a_toadforce_samples_a_cube_map_in_a_format_it_has_not() {
+    // The converted copy has all six faces of each level.
+    for (direction, (_, [red, green, blue])) in CUBE_DIRECTIONS.into_iter().zip(CUBE_COLOURS) {
+        let scene = cube_scene(true, direction, Filled::Converted);
+        let p = draw_scene_toadforce("toadforce_cube_converted", &scene);
+        // The same texels with their red and blue the other way round.
+        assert_rgb(&p, 16, 16, [blue, green, red], 8);
     }
 }
 

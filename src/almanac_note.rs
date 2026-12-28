@@ -22,11 +22,13 @@
 //!
 //! `gamepad.` lines are the gamepad mapping that the player took from the
 //! almanac. The game plays with them while its profile has no `[gamepad]`
-//! section of its own.
+//! section of its own. `touch.` lines are its settings for a touchscreen,
+//! below the profile's `[touch]`.
 
 use crate::almanac;
 use crate::config::{self, Settings};
 use crate::speedrange::SpeedRange;
+use crate::touch::Touch;
 use chrono::NaiveDate;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -222,6 +224,16 @@ pub struct Entry {
     pub date: Option<NaiveDate>,
 }
 
+/// What the device has that an answer of the almanac's can be for, so that
+/// it is asked for once that is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Inputs {
+    pub gamepad: bool,
+    /// On a device with a touchscreen, what the player's own settings say
+    /// of a finger: the core's options, over the game's profile.
+    pub touchscreen: Option<Touch>,
+}
+
 /// What is kept for a game.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Note {
@@ -247,6 +259,12 @@ pub struct Note {
     /// The almanac has a mapping, and no gamepad was there to ask about it:
     /// a start with one looks the game up again (`gamepad=later`).
     pub pad_later: bool,
+    /// The settings for a touchscreen that the player took.
+    pub touch: Touch,
+    /// Such settings of the almanac's that did nothing as it was asked, for
+    /// want of a touchscreen or as the player had chosen otherwise: a start
+    /// where they count looks the game up again.
+    pub touch_later: Touch,
 }
 
 fn date(text: &str) -> Option<NaiveDate> {
@@ -279,6 +297,13 @@ impl Note {
                 "program" => note.program = Some(value).filter(|v| !v.is_empty()),
                 "package" => note.package = Some(value).filter(|v| !v.is_empty()),
                 "gamepad" => note.pad_later = value.eq_ignore_ascii_case("later"),
+                // A newer Rust-DOS can have written more of them.
+                _ if key.starts_with("touch.") => {
+                    let _ = note.touch.set(&key["touch.".len()..], &value);
+                }
+                _ if key.starts_with("touch_later.") => {
+                    let _ = note.touch_later.set(&key["touch_later.".len()..], &value);
+                }
                 _ if key.starts_with("gamepad.") => {
                     note.pad.push((key["gamepad.".len()..].to_string(), value));
                 }
@@ -335,6 +360,12 @@ impl Note {
         }
         for (key, value) in &self.pad {
             add(&format!("gamepad.{key}"), value);
+        }
+        for (key, value) in self.touch_later.lines() {
+            add(&format!("touch_later.{key}"), value);
+        }
+        for (key, value) in self.touch.lines() {
+            add(&format!("touch.{key}"), value);
         }
         lines
     }
@@ -471,6 +502,7 @@ impl Note {
             .collect();
         self.set = set;
         self.pad_later = false;
+        self.touch_later = Touch::default();
         self.unknown_until = None;
         self.package = None;
     }
@@ -522,25 +554,30 @@ impl Note {
                 .is_some_and(|until| today < until && until <= last)
     }
 
-    /// Whether a start on the day `today` may ask the almanac, with a
-    /// gamepad there if `pad`. A game that is `known_good` has a
-    /// configuration that somebody validated: it is never asked about, not
-    /// for a mapping that it lacks either.
-    pub fn may_ask(&self, today: NaiveDate, known_good: bool, pad: bool) -> bool {
-        !known_good && (!self.quiet(today) || self.pad_waits(pad))
+    /// Whether a start on the day `today` may ask the almanac, on a device
+    /// with `inputs`. A game that is `known_good` has a configuration that
+    /// somebody validated: it is never asked about, not for a mapping that
+    /// it lacks either.
+    pub fn may_ask(&self, today: NaiveDate, known_good: bool, inputs: Inputs) -> bool {
+        !known_good && (!self.quiet(today) || self.waits_for(inputs))
     }
 
     /// The almanac doesn't know the program.
     pub fn unknown(&mut self, today: NaiveDate) {
         self.unknown_until = Some(today + chrono::Duration::days(UNKNOWN_DAYS));
         self.pad_later = false;
+        self.touch_later = Touch::default();
     }
 
-    /// Whether a mapping that waited for a gamepad (`pad_later`) is to be
-    /// asked about now, with one there if `connected`: also on a day that
-    /// is `quiet` for the settings, but not after "Never for this game".
-    pub fn pad_waits(&self, connected: bool) -> bool {
-        self.pad_later && connected && !self.never
+    /// Whether what waited for a gamepad (`pad_later`) or a touchscreen
+    /// (`touch_later`) is to be asked about now, on a device with `inputs`:
+    /// also on a day that is `quiet` for the settings, but not after "Never
+    /// for this game".
+    pub fn waits_for(&self, inputs: Inputs) -> bool {
+        let pad = self.pad_later && inputs.gamepad;
+        let touch = inputs.touchscreen;
+        let touch = touch.is_some_and(|own| self.touch_later.is_news(own, self.touch));
+        (pad || touch) && !self.never
     }
 }
 
@@ -871,17 +908,51 @@ mod tests {
         let today = day("2026-12-24");
         let mut note = Note::default();
         note.unknown(today);
-        assert!(!note.pad_waits(true));
+        let gamepad = Inputs {
+            gamepad: true,
+            touchscreen: None,
+        };
+        let none = Inputs::default();
+        assert!(!note.waits_for(gamepad));
         note.pad_later = true;
         let text = note.into_profile("[game]\nname=Probe\n");
         assert!(text.contains("\ngamepad=later\n"), "{text}");
         assert_eq!(Note::of_profile(&text), note);
-        assert!(note.quiet(today) && note.pad_waits(true) && !note.pad_waits(false));
+        assert!(note.quiet(today) && note.waits_for(gamepad) && !note.waits_for(none));
         // A game whose configuration was validated is left alone.
-        assert!(note.may_ask(today, false, true) && !note.may_ask(today, true, true));
-        assert!(!Note::default().may_ask(today, true, true));
+        assert!(note.may_ask(today, false, gamepad) && !note.may_ask(today, true, gamepad));
+        assert!(!Note::default().may_ask(today, true, gamepad));
         note.never = true;
-        assert!(!note.pad_waits(true) && !note.may_ask(today, false, true));
+        assert!(!note.waits_for(gamepad) && !note.may_ask(today, false, gamepad));
+    }
+
+    /// Settings for a touchscreen wait for one, not for a gamepad, and the
+    /// ones taken stay in the note with those of a newer Rust-DOS left out.
+    #[test]
+    fn touch_settings_are_kept_and_wait_for_a_touchscreen() {
+        let (mut note, ..) = noted();
+        note.touch_later.set("direct_touch", "on").unwrap();
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ntouch_later.direct_touch=on\n"), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        let on = |gamepad, touchscreen| {
+            note.waits_for(Inputs {
+                gamepad,
+                touchscreen,
+            })
+        };
+        assert!(on(false, Some(Touch::default())) && !on(true, None));
+
+        note.touch_later = Touch::default();
+        note.touch.set("direct_touch", "hidden").unwrap();
+        note.touch.set("touch_hold", "right").unwrap();
+        let text = note.into_profile("[game]\nname=Probe\n");
+        assert!(text.contains("\ntouch.touch_hold=right\n"), "{text}");
+        let newer = text.replace("touch.touch_hold", "touch.scroll=two\ntouch.touch_hold");
+        assert_eq!(Note::of_profile(&newer), note);
+        // Somebody else's note brings none.
+        let other = imported(&text, Path::new(""));
+        assert!(Note::of_profile(&other).touch.is_empty());
     }
 
     /// A package's own note says nothing but that it has one: its "never"
