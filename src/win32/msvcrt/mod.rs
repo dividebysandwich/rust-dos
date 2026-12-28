@@ -249,17 +249,17 @@ static VARS: &[Var] = &[
     // The standard streams' four filebufs.
     var("standard_filebufs", 0, 4 * 0x58),
     var("_fileinfo", 220, 4),
+    var("_aexit_rtn", 159, 4),
     // The variables of CRTDLL.DLL's that MSVCRT doesn't have, for its
     // forwarders alone (forwarders.rs).
-    var("_aexit_rtn_dll", 827, 4),
-    var("_basemajor_dll", 828, 4),
-    var("_baseminor_dll", 829, 4),
-    var("_baseversion_dll", 830, 4),
-    var("_cpumode_dll", 831, 4),
-    var("_osmajor_dll", 832, 4),
-    var("_osminor_dll", 833, 4),
-    var("_osmode_dll", 834, 4),
-    var("_osversion_dll", 835, 4),
+    var("_basemajor_dll", 827, 4),
+    var("_baseminor_dll", 828, 4),
+    var("_baseversion_dll", 829, 4),
+    var("_cpumode_dll", 830, 4),
+    var("_osmajor_dll", 831, 4),
+    var("_osminor_dll", 832, 4),
+    var("_osmode_dll", 833, 4),
+    var("_osversion_dll", 834, 4),
 ];
 
 /// Whether the export `name` is there for CRTDLL.DLL's forwarders alone:

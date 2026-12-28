@@ -399,6 +399,20 @@ static void newer(void) {
     for (i = 0; i < argc; i++) say("  argv %d \"%s\"\r\n", i, argv[i]);
 }
 
+/* The same with its wide twin. */
+static void wide(void) {
+    int (*get)(int *, WCHAR ***, WCHAR ***, int, int *) = in(GetModuleHandleA("MSVCRT.DLL"), "__wgetmainargs");
+    int argc = -9, mode = 0, i, r;
+    WCHAR **argv = 0, **env = 0;
+    char b[200];
+    r = get(&argc, &argv, &env, 1, &mode);
+    say("MSVCRT's __wgetmainargs, wildcards 1: gives %d, argc %d\r\n", r, argc);
+    for (i = 0; argv && i < argc; i++) {
+        WideCharToMultiByte(CP_ACP, 0, argv[i], -1, b, sizeof b, 0, 0);
+        say("  argv %d \"%s\"\r\n", i, b);
+    }
+}
+
 /* ------------------------------------------------------------------ */
 static void dump(const char *what, int r, BYTE *b) {
     int *(*err)(void) = in(crt, "_errno");
@@ -450,6 +464,7 @@ int start_(void) {
         LoadLibraryA("MSVCRT.DLL");
         if (line[i + 1] == 's') stats();
         else if (line[i + 1] == 'w') newer();
+        else if (line[i + 1] == 'u') wide();
         else if (line[i + 1] == 'h') handlers(&line[i + 2]);
         else child(line[i + 1] - '0');
         ExitProcess(0);
@@ -461,12 +476,16 @@ int start_(void) {
     CloseHandle(CreateFileA("C:\\PRB\\qa long name.qqx", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0));
     CloseHandle(CreateFileA("C:\\PRB\\QA4.QQX", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN, 0));
     CloseHandle(CreateFileA("C:\\PRB\\QA1.QQX", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0));
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < 11; i++) {
         static char *const a[] = {"C:\\PRB\\CRTOLD.EXE \"a b\" C:\\PRB\\Q*.QQX no*match \"C:\\PRB\\Q*.QQX\" x\\\\\"y ~0", "C:\\PRB\\CRTOLD.EXE \"a b\" C:\\PRB\\Q*.QQX no*match \"C:\\PRB\\Q*.QQX\" c:\\prb\\qa?.q* C:\\PRB\\\"Q\"*.QQX *4.QQX x\\\\\"y ~1",
-            "C:\\PRB\\CRTOLD.EXE ~s", "C:\\PRB\\CRTOLD.EXE ~hCRTDLL.DLL", "C:\\PRB\\CRTOLD.EXE ~hMSVCRT20.DLL", "C:\\PRB\\CRTOLD.EXE ~hMSVCRT40.DLL", "C:\\PRB\\CRTOLD.EXE ~hMSVCRT.DLL", "C:\\PRB\\CRTOLD.EXE C:\\PRB\\Q*.QQX no*match \"C:\\PRB\\Q*.QQX\" ~w"};
+            "C:\\PRB\\CRTOLD.EXE ~s", "C:\\PRB\\CRTOLD.EXE ~hCRTDLL.DLL", "C:\\PRB\\CRTOLD.EXE ~hMSVCRT20.DLL", "C:\\PRB\\CRTOLD.EXE ~hMSVCRT40.DLL", "C:\\PRB\\CRTOLD.EXE ~hMSVCRT.DLL", "C:\\PRB\\CRTOLD.EXE C:\\PRB\\Q*.QQX no*match \"C:\\PRB\\Q*.QQX\" ~w",
+            /* A part in quotes, and paths of other forms. */
+            "C:\\PRB\\CRTOLD.EXE \"C:\\PRB\"\\QA?.QQX C:\\PRB\\\"\"QA?.QQX \"QA\"?.QQX QA?.\"QQX\" QA\"?\".QQX QA?.QQX C:QA?.QQX C:/PRB/QA?.QQX .\\QA?.QQX ..\\PRB\\QA?.QQX C:\\P*\\QA1.QQX ~1",
+            "C:\\PRB\\CRTOLD.EXE \"C:\\PRB\"\\QA?.QQX \"QA\"?.QQX QA?.QQX C:QA?.QQX C:/PRB/QA?.QQX ~w",
+            "C:\\PRB\\CRTOLD.EXE QA?.QQX \"QA?.QQX\" no*match ~u"};
         STARTUPINFOA si;
         PROCESS_INFORMATION pi;
-        char b[200];
+        char b[260];
         DWORD c;
         ZeroMemory(&si, sizeof si);
         si.cb = sizeof si;

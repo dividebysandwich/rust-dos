@@ -11,7 +11,7 @@ fresh, and writes `C:\PRB\CRTOLD.TXT`:
 - the `_dll` variables before and after `__GetMainArgs`, next to
   MSVCRT.DLL's variables of the same meaning, and what `_fmode_dll` does;
 - `__GetMainArgs` with and without wildcards, and MSVCRT.DLL's
-  `__getmainargs` with them;
+  `__getmainargs` and `__wgetmainargs` with them;
 - the bytes `_stat` and `_fstat` write into a buffer of CCh;
 - `_except_handler2` with a frame laid out as the compiler's code has it,
   every filter, `__finally` block and handler logging the registers and
@@ -32,17 +32,18 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 ## Results
 
-- The variables hold what MSVCRT.DLL's do. MSVCRT.DLL lacks nine:
+- The variables hold what MSVCRT.DLL's do. MSVCRT.DLL lacks eight:
   `_osmajor_dll` 4, `_osminor_dll` 0Ah and `_osversion_dll` 0A04h
   (GetVersion's low word), `_basemajor_dll` C0h, `_baseminor_dll` 0 and
-  `_baseversion_dll` C000h (its high word), `_cpumode_dll` 2,
-  `_osmode_dll` 2, and `_aexit_rtn_dll`, which points to `_exit`.
+  `_baseversion_dll` C000h (its high word), `_cpumode_dll` 2 and
+  `_osmode_dll` 2. `_aexit_rtn_dll` points to `_exit`.
 - `__argc_dll`, `__argv_dll` and `_pgmptr_dll` are 0 until
   `__GetMainArgs` runs. It has no result: EAX holds its third argument.
 - With wildcards on, an argument with `*` or `?` gives way to what it
   finds, sorted without regard to case, directories and hidden files too,
-  each after the argument's own path. One that finds nothing or is in
-  quotes stays. MSVCRT.DLL's `__getmainargs` does the same.
+  each after the argument's own path (`C:`, `C:/PRB/`). One that finds
+  nothing or has any part in quotes stays. MSVCRT.DLL's `__getmainargs`
+  does the same, and its `__wgetmainargs` leaves every wildcard.
 - `struct _stat` is 32 bytes: st_dev, st_ino, st_mode, st_nlink, st_uid,
   st_gid and st_rdev of 16 bits each, two bytes that stay as they were,
   and st_size, st_atime, st_mtime and st_ctime of 32 bits.

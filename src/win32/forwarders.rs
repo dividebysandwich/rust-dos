@@ -109,7 +109,7 @@ static CRTDLL_OWN: &[(&str, &str)] = &[
     ("__argv_dll", "__argv"),
     ("__mb_cur_max_dll", "__mb_cur_max"),
     ("_acmdln_dll", "_acmdln"),
-    ("_aexit_rtn_dll", "_aexit_rtn_dll"),
+    ("_aexit_rtn_dll", "_aexit_rtn"),
     ("_basemajor_dll", "_basemajor_dll"),
     ("_baseminor_dll", "_baseminor_dll"),
     ("_baseversion_dll", "_baseversion_dll"),

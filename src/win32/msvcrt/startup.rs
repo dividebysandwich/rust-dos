@@ -373,11 +373,17 @@ fn expand_wildcards(cpu: &mut Cpu) -> Option<()> {
     if !expanded {
         return Some(());
     }
-    let array = heap_alloc(cpu, 4 * (args.len() as u32 + 1))?;
+    // Without the memory for them the arguments stay as they were.
+    let size = args.iter().map(|a| a.len() as u32 + 1).sum::<u32>();
+    let table = 4 * (args.len() as u32 + 1);
+    let Some(array) = heap_alloc(cpu, table + size) else {
+        return Some(());
+    };
+    let mut copy = array + table;
     for (i, arg) in args.iter().enumerate() {
-        let copy = heap_alloc(cpu, arg.len() as u32 + 1)?;
         put_cstr(cpu, copy, arg)?;
         write32(cpu, array + 4 * i as u32, copy)?;
+        copy += arg.len() as u32 + 1;
     }
     write32(cpu, array + 4 * args.len() as u32, 0)?;
     write32(cpu, var_at(V_ARGC), args.len() as u32)?;
@@ -890,7 +896,7 @@ fn restore_registers(cpu: &mut Cpu, regs: &[u32]) {
 /// _except_handler3(record, frame, context, dispatcher).
 pub fn except_handler3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let frame = args[1];
-    except_handler(cpu, args, frame.wrapping_add(0x10), frame.wrapping_sub(4))
+    except_handler(cpu, args, frame.wrapping_add(0x10), frame.wrapping_sub(4), 0)
 }
 
 /// _except_handler2(record, frame, context, dispatcher), for the older
@@ -898,12 +904,13 @@ pub fn except_handler3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn except_handler2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let frame = args[1];
     let ebp = read32(cpu, frame.wrapping_add(16))?;
-    except_handler(cpu, args, ebp, frame.wrapping_add(20))
+    except_handler(cpu, args, ebp, frame.wrapping_add(20), OLDER)
 }
 
 /// What both handlers do, for a function whose EBP is `ebp` and whose
-/// filters find the EXCEPTION_POINTERS through the word at `shown`.
-fn except_handler(cpu: &mut Cpu, args: &[u32], ebp: u32, shown: u32) -> Option<u32> {
+/// filters find the EXCEPTION_POINTERS through the word at `shown`. `kind`
+/// is `OLDER` for the older frame.
+fn except_handler(cpu: &mut Cpu, args: &[u32], ebp: u32, shown: u32, kind: u32) -> Option<u32> {
     let &[record, frame, ctx, _] = args else {
         unreachable!()
     };
@@ -930,7 +937,7 @@ fn except_handler(cpu: &mut Cpu, args: &[u32], ebp: u32, shown: u32) -> Option<u
     cpu.set_esp(pointers);
     let mut d = vec![record, frame, ctx, level];
     d.extend(regs);
-    d.push(ebp);
+    d.extend([ebp, kind]);
     search(cpu, resume, d);
     None
 }
@@ -942,14 +949,24 @@ fn function_ebp(d: &[u32]) -> u32 {
     d.get(8).copied().unwrap_or(d[1].wrapping_add(0x10))
 }
 
+/// d[9] for a frame of _except_handler2's.
+const OLDER: u32 = 1;
+
+/// The most levels a search or an unwind goes through: a scope table whose
+/// levels go round would never end.
+const MAX_LEVELS: usize = 0x1_0000;
+
 /// Call the filter of the level d[3], or of an enclosing one; with none
 /// left, return ContinueSearch. `d`: the record, frame, context, level,
-/// the caller's registers and the function's EBP.
+/// the caller's registers, the function's EBP and the frame's kind.
 fn search(cpu: &mut Cpu, resume: (u32, u32), mut d: Vec<u32>) {
     let frame = d[1];
     let scope = cpu.bus.guest_read_32(frame + 8);
-    while d[3] != TRYLEVEL_NONE {
-        let entry = scope.wrapping_add(12 * d[3]);
+    for _ in 0..MAX_LEVELS {
+        if d[3] == TRYLEVEL_NONE {
+            break;
+        }
+        let entry = scope.wrapping_add(d[3].wrapping_mul(12));
         let filter = cpu.bus.guest_read_32(entry + 4);
         if cpu.bus.guest_faulted() {
             break;
@@ -982,7 +999,7 @@ pub fn filter_returned(cpu: &mut Cpu, value: u32, call: Call) {
             // within the __try, then the handler.
             let mut u = vec![M_HANDLER, frame, level, 0];
             u.extend_from_slice(&d[4..8]);
-            u.push(function_ebp(&d));
+            u.extend([function_ebp(&d), d.get(9).copied().unwrap_or(0)]);
             if !global_unwind(cpu, frame, call.resume, &u) {
                 restore_registers(cpu, &d[4..8]);
                 call::finish(cpu, call.resume, CONTINUE_SEARCH);
@@ -1032,12 +1049,12 @@ pub fn rtl_unwound(cpu: &mut Cpu, _: u32, call: Call) {
 
 /// Run the `__finally` blocks of the frame d[1] from its level down to
 /// the level d[2], then do what d[0] says (`M_RETURN` and the others).
-/// `d`: the mode, the frame, the level, a value, four more words and the
-/// function's EBP.
+/// `d`: the mode, the frame, the level, a value, four more words, the
+/// function's EBP and, for M_HANDLER, the frame's kind.
 fn local_unwind(cpu: &mut Cpu, resume: (u32, u32), d: Vec<u32>) {
     let frame = d[1];
     let stop = d[2];
-    loop {
+    for _ in 0..MAX_LEVELS {
         let level = cpu.bus.guest_read_32(frame + 12);
         let scope = cpu.bus.guest_read_32(frame + 8);
         if cpu.bus.guest_faulted() || level == stop || level == TRYLEVEL_NONE {
@@ -1081,12 +1098,19 @@ fn unwound(cpu: &mut Cpu, resume: (u32, u32), d: &[u32]) {
             let entry = scope.wrapping_add(12 * d[2]);
             let prev = cpu.bus.guest_read_32(entry);
             let handler = cpu.bus.guest_read_32(entry + 8);
-            let esp = cpu.bus.guest_read_32(frame.wrapping_sub(8));
             cpu.bus.guest_write_32(frame + 12, prev);
             restore_registers(cpu, &d[4..8]);
             cpu.set_ebp(function_ebp(d));
-            cpu.set_esp(esp);
-            call::unwound_to(cpu, esp);
+            if d.get(9) == Some(&OLDER) {
+                // The handler starts on the stack as the unwinding left
+                // it, and loads the function's stack pointer itself. The
+                // calls made above the frame won't return.
+                call::unwound_to(cpu, frame);
+            } else {
+                let esp = cpu.bus.guest_read_32(frame.wrapping_sub(8));
+                cpu.set_esp(esp);
+                call::unwound_to(cpu, esp);
+            }
             cpu.set_eip(handler);
         }
         M_LONGJMP => long_jump(cpu, d[3], d[4]),

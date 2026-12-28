@@ -7569,8 +7569,9 @@ fn crtdll_has_its_own_startup_names() {
 /// through the sixth, and they run in that order. A function that leaves
 /// the __try with `_local_unwind2` has the block run with its own EBP. A
 /// handler that takes the frame for one of `_except_handler3`'s fails at the
-/// filter. The program ends with 50h and the count of blocks run, or with
-/// the count at the check that failed.
+/// filter. The handler starts on a stack it can use, whatever the word is
+/// that holds `_except_handler3`'s stack pointer. The program ends with 50h
+/// and the count of blocks run, or with the count at the check that failed.
 #[test]
 fn crtdll_runs_the_older_try_frames() {
     let imports: &[(&str, &[&str])] = &[
@@ -7596,6 +7597,7 @@ fn crtdll_runs_the_older_try_frames() {
             a.mov(dword_ptr(l.at(SCOPE + at)), eax)?;
         }
         a.mov(dword_ptr(ebp - 4), 0x1234)?;
+        a.mov(dword_ptr(ebp - 0x40), 0x10)?;
         // The frame, at EBP - 38h, in the inner level.
         a.mov(dword_ptr(ebp - 0x10), esp)?;
         a.mov(dword_ptr(ebp - 0x28), ebp)?;
@@ -7647,6 +7649,7 @@ fn crtdll_runs_the_older_try_frames() {
 
         // Step 4: the handler, with the level of the enclosing __try.
         a.set_label(&mut handler)?;
+        a.push(eax)?;
         a.cmp(dword_ptr(ebp - 4), 0x1234)?;
         a.jne(end)?;
         a.mov(esp, dword_ptr(ebp - 0x10))?;

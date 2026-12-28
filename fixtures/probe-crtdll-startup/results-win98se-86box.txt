@@ -29,7 +29,7 @@ startup, wildcards 0
   _pwctype_dll ['A'] 81 ['a'] 82 ['0'] 84 [' '] 48 [9] 28 ['f'] 82 ['g'] 2
   _HUGE_dll 7FF00000 00000000
  the result is &env
- __GetMainArgs gives 73FCC4, last error 77, argc 6
+ __GetMainArgs gives 73FC84, last error 77, argc 6
   argv 0 "C:\PRB\CRTOLD.EXE"
   argv 1 "a b"
   argv 2 "C:\PRB\Q*.QQX"
@@ -72,7 +72,7 @@ startup, wildcards 0
 exit code 0
 startup, wildcards 1
  the result is &env
- __GetMainArgs gives 73FCC4, last error 3, argc 15
+ __GetMainArgs gives 73FC84, last error 3, argc 15
   argv 0 "C:\PRB\CRTOLD.EXE"
   argv 1 "a b"
   argv 2 "C:\PRB\qa long name.qqx"
@@ -94,7 +94,7 @@ exit code 0
 _stat
  a file gives 0, errno 0: 02000000 FF810100 00000000 0200CCCC 05000000 002F4531 6EC04531 6EC04531 CCCCCCCC CCCCCCCC
  the file, read-only gives 0, errno 0: 02000000 6D810100 00000000 0200CCCC 05000000 002F4531 6EC04531 6EC04531 CCCCCCCC CCCCCCCC
- C:\PRB gives 0, errno 0: 02000000 FF410100 00000000 0200CCCC 00000000 0017326B AADF326B AADF326B CCCCCCCC CCCCCCCC
+ C:\PRB gives 0, errno 0: 02000000 FF410100 00000000 0200CCCC 00000000 0017326B 74E8326B 74E8326B CCCCCCCC CCCCCCCC
  C:\ gives 0, errno 0: 02000000 FF410100 00000000 0200CCCC 00000000 FFFFFFFF FFFFFFFF FFFFFFFF CCCCCCCC CCCCCCCC
  C:\PRB\NONE.X gives -1, errno 2: CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
  _fstat of the file gives 0, errno 0: 00000000 B6810100 00000000 0000CCCC 05000000 002F4531 6EC04531 6EC04531 CCCCCCCC CCCCCCCC
@@ -207,7 +207,7 @@ CRTDLL.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnorma
     handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers unset ebp field kept esp field kept others changed 0
       inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   a finally block faults
     filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
@@ -270,7 +270,7 @@ CRTDLL.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnorma
       inner level -1 pointers unset ebp field kept esp field kept others changed 0
       _abnormal_termination 1
     body returned, eax 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   called itself: filters 0
     filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
@@ -433,7 +433,7 @@ MSVCRT20.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnor
     handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers unset ebp field kept esp field kept others changed 0
       inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   a finally block faults
     filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
@@ -496,7 +496,7 @@ MSVCRT20.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnor
       inner level -1 pointers unset ebp field kept esp field kept others changed 0
       _abnormal_termination 1
     body returned, eax 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   called itself: filters 0
     filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
@@ -659,7 +659,7 @@ MSVCRT40.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnor
     handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers unset ebp field kept esp field kept others changed 0
       inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   a finally block faults
     filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
@@ -722,7 +722,7 @@ MSVCRT40.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnor
       inner level -1 pointers unset ebp field kept esp field kept others changed 0
       _abnormal_termination 1
     body returned, eax 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   called itself: filters 0
     filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
@@ -885,7 +885,7 @@ MSVCRT.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnorma
     handler h1: ebp inner ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers unset ebp field kept esp field kept others changed 0
       inner level -1 pointers: code C0000005 flags 10 ebp field kept esp field kept others changed 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   a finally block faults
     filter f0: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 0 pointers: code E0000001 flags 0 ebp field kept esp field kept others changed 0
@@ -948,7 +948,7 @@ MSVCRT.DLL: _except_handler2 yes _local_unwind2 yes _global_unwind2 yes _abnorma
       inner level -1 pointers unset ebp field kept esp field kept others changed 0
       _abnormal_termination 1
     body returned, eax 0
-    body returned, eax 73FC50
+    body returned, eax 73FC10
   called itself: filters 0
     filter f1: ebp outer ebx 0 esi 0 edi 0 esp below
       outer level 1 pointers: code E0000003 flags 0 ebp field kept esp field kept others changed 0
@@ -999,5 +999,39 @@ MSVCRT's __getmainargs, wildcards 1: argc 9
   argv 6 "no*match"
   argv 7 "C:\PRB\Q*.QQX"
   argv 8 "~w"
+exit code 0
+startup, wildcards 1
+ the result is &env
+ __GetMainArgs gives 73FC84, last error 3, argc 3
+  argv 0 "C:\PRB\CRTOLD.EXE"
+  argv 1 "C:\PRB\QA?.QQX"
+  argv 2 "C:\PRB"QA?.QQX QA?.QQX QA?.QQX QA?.QQX QA?.QQX C:QA?.QQX C:/PRB/QA?.QQX .\QA?.QQX ..\PRB\QA?.QQX C:\P*\QA1.QQX ~1"
+  argv[argc] NULL
+  env 8 entries, is _environ_dll's
+exit code 0
+MSVCRT's __getmainargs, wildcards 1: argc 16
+  argv 0 "C:\PRB\CRTOLD.EXE"
+  argv 1 "C:\PRB\QA?.QQX"
+  argv 2 "QA?.QQX"
+  argv 3 "QA1.QQX"
+  argv 4 "QA2.QQX"
+  argv 5 "QA3.QQX"
+  argv 6 "QA4.QQX"
+  argv 7 "C:QA1.QQX"
+  argv 8 "C:QA2.QQX"
+  argv 9 "C:QA3.QQX"
+  argv 10 "C:QA4.QQX"
+  argv 11 "C:/PRB/QA1.QQX"
+  argv 12 "C:/PRB/QA2.QQX"
+  argv 13 "C:/PRB/QA3.QQX"
+  argv 14 "C:/PRB/QA4.QQX"
+  argv 15 "~w"
+exit code 0
+MSVCRT's __wgetmainargs, wildcards 1: gives 7601296, argc 5
+  argv 0 "C:\PRB\CRTOLD.EXE"
+  argv 1 "QA?.QQX"
+  argv 2 "QA?.QQX"
+  argv 3 "no*match"
+  argv 4 "~u"
 exit code 0
 done
