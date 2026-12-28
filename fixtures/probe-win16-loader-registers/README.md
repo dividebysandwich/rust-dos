@@ -79,11 +79,12 @@ SI, DI, BP, DS and SP stay in all of them.
   lacks too, such as KERNEL's 9999, gets the stub as well.
 - GetProcAddress finds the ordinals 667 and 668, and a program can
   import them.
-- GlobalAlloc's fixed blocks have their selector as their handle, where
-  Windows' handle is one below it
-  ([probe-win16-globalunwire](../probe-win16-globalunwire)), so
-  the table's FarSetOwner gives the same in AX and DX. GlobalHandle of an
-  empty block has a selector, where Windows has 0.
+- GlobalAlloc's fixed blocks and a module's fixed segments have their
+  selector as their handle, where Windows' handle is one below it
+  ([probe-win16-globalunwire](../probe-win16-globalunwire)), so the
+  table's FarSetOwner and PatchCodeHandle give the same in AX and DX for
+  them. GlobalHandle of an empty block has a selector, where Windows has
+  0.
 - GlobalFlags lacks Windows' bits 0800h, of a discardable code segment,
   and 0400h, of a data segment.
 
