@@ -1055,7 +1055,10 @@ mod tests {
             assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
             let now = Settings::from_config(&loaded);
             assert_eq!(now.almanac.name(), value, "{text}");
-            let changed = Settings { scale: 3, ..now.clone() };
+            let changed = Settings {
+                scale: 3,
+                ..now.clone()
+            };
             for saving in [config::Saving::Changes, config::Saving::All] {
                 config::save(&path, &now, &changed, &[], None, saving).unwrap();
                 let saved = std::fs::read_to_string(&path).unwrap();

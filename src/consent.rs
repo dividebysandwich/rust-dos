@@ -443,7 +443,9 @@ mod tests {
                 }
             }
         }
-        assert!(!shipped(&read("version_check=false\nalmanac_auto_lookup=off\n")));
+        assert!(!shipped(&read(
+            "version_check=false\nalmanac_auto_lookup=off\n"
+        )));
     }
 
     /// Only the lines that matter show, and one left out has no answer.
