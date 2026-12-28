@@ -44,10 +44,19 @@ off the palette's ("diboff"), and a DDB copied to the window ("blt").
 `bgpal4.c` has a few more cases of deleting a palette that a DC has, and of
 realizing the one in front again.
 
+`bgpal5.c` asks what Hell Cab (1993) needs (#5583). It always selects its
+palette of 256 entries, 254 of them PC_RESERVED, with bForceBackground, and
+calls SetSystemPaletteUse with SYSPAL_NOSTATIC and UnrealizeObject between
+two realizations. The cases leave out one of these calls, change the
+flags, put another palette in front, select the palette in front, or
+realize a third one in between. Each case runs in a process of its own,
+after a mode of 16 bits a pixel and back. "whole" gives the entries of the
+system palette that have the probe's colours, and how many have others.
+
 Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 
 The logs, `results-win98se-86box.txt` for `bgpal` and
-`results-bgpal2-win98se-86box.txt` to `results-bgpal4-win98se-86box.txt`,
+`results-bgpal2-win98se-86box.txt` to `results-bgpal5-win98se-86box.txt`,
 are from Windows 98 SE (4.10.2222 A) in 86Box 6.0 on the standard machine
 of `tools/guest_probe.py`, with the driver Windows has for the S3 ViRGE.
 
@@ -155,6 +164,27 @@ What `bgpal3` and `bgpal4` add:
 - An entry without flags shares the entry of an earlier one of its colour
   that isn't PC_RESERVED. An entry with a flag shares none.
 - Drawn with a palette that was never realized, everything is entry 0.
+
+What `bgpal5` adds:
+
+- SetSystemPaletteUse with SYSPAL_NOSTATIC frees every entry but 0 and 255,
+  also those of the palette in front. The colours stay until a palette
+  takes the entries. After UnrealizeObject, all 254 colours of a palette
+  behind get an entry, at 1 to 254, where another palette had the entries
+  before.
+- UnrealizeObject alone frees nothing, with either use: realized once more,
+  the PC_RESERVED palette finds none free, and has entry 0 for all.
+- Going back to SYSPAL_STATIC frees nothing. The entries 10 to 245 keep
+  their colours, and the static ones come back.
+- Neither changes a palette's map. Without UnrealizeObject, realizing the
+  palette that was realized last returns 0 and does nothing. Once a third
+  one of 10 colours was realized, which takes the entries 1 to 10, it gets
+  the 244 left on the screen, while a DDB still has 10 to 245. In front it
+  goes back to 10 to 245.
+- A PC_RESERVED entry that has none left in the map has entry 0 there too,
+  behind and in front, and any other the nearest colour's.
+- SetSysColors makes the shell paint, with a palette of its own, which can
+  take the entries that came free first ("as Hell Cab", "others").
 
 The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and the
 unit tests there have the logs' numbers. It differs in this: only the next
