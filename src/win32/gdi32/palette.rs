@@ -3044,7 +3044,7 @@ mod tests {
         realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
         set_system_palette_use(cpu, &[hdc, SYSPAL_NOSTATIC]);
         let p = hell_cab_palette(cpu);
-        assert_eq!(count(cpu, hdc, p, false), 254);
+        assert_eq!(count(cpu, hdc, p, false), 255, "white too");
         set_system_palette_use(cpu, &[hdc, SYSPAL_STATIC]);
         let other = add(cpu, palette_of(&[probe_color(0, 0x55)]));
         count(cpu, hdc, other, false);
@@ -3071,7 +3071,8 @@ mod tests {
         count(cpu, hdc, p, true);
         let at = 0x10000;
         let set = |cpu: &mut Cpu, tag| {
-            write_words(cpu, at, &[probe_color(1, tag)]);
+            let reserved = (PC_RESERVED as u32) << 24;
+            write_words(cpu, at, &[probe_color(1, tag) | reserved]);
             animate_palette(cpu, &[p, 1, 1, at]);
             system_colors(cpu)
         };

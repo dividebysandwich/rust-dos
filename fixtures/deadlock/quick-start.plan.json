@@ -51,11 +51,21 @@
      "type": "key",
      "key": "Escape",
      "action": "press"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "35aa42df7c60bee626dadcd9",
+     "label": "menu",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 47000,
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 70000
+   },
    "shot": "menu",
    "input": [
     {
@@ -63,11 +73,21 @@
      "action": "click",
      "x": 404,
      "y": 129
+    },
+    {
+     "type": "wait_frame",
+     "hash": "255e5917a4061bcf54e29ee6",
+     "label": "race",
+     "timeout_ms": 40000
     }
    ]
   },
   {
-   "ms": 59000,
+   "after": {
+    "wait": "race",
+    "ms": 500,
+    "limit_ms": 111000
+   },
    "shot": "race",
    "input": [
     {
@@ -75,39 +95,43 @@
      "action": "click",
      "x": 374,
      "y": 408
-    }
-   ]
-  },
-  {
-   "ms": 72000,
-   "shot": "scanning"
-  },
-  {
-   "ms": 87000,
-   "shot": "landing",
-   "input": [
+    },
     {
-     "type": "mouse",
-     "action": "click",
-     "x": 320,
-     "y": 230
+     "type": "wait_frame",
+     "hash": "79e8b73e10246f3d7983bdf2",
+     "label": "landing",
+     "timeout_ms": 90000
     }
    ]
   },
   {
-   "ms": 88500,
-   "shot": "site",
+   "after": {
+    "wait": "landing",
+    "ms": 500,
+    "limit_ms": 202000
+   },
+   "shot": "landing",
    "input": [
     {
      "type": "mouse",
      "action": "click",
      "x": 173,
      "y": 427
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8350fa74877767ac00f092e7",
+     "label": "colony",
+     "timeout_ms": 40000
     }
    ]
   },
   {
-   "ms": 99000,
+   "after": {
+    "wait": "colony",
+    "ms": 500,
+    "limit_ms": 243000
+   },
    "shot": "colony",
    "input": [
     {
@@ -119,7 +143,11 @@
    ]
   },
   {
-   "ms": 113000,
+   "after": {
+    "wait": "colony",
+    "ms": 15000,
+    "limit_ms": 274000
+   },
    "shot": "turn1",
    "input": [
     {
@@ -127,11 +155,21 @@
      "action": "click",
      "x": 404,
      "y": 346
+    },
+    {
+     "type": "wait_frame",
+     "hash": "d8184b89d94e441a8dc1be4d",
+     "label": "colony2",
+     "timeout_ms": 40000
     }
    ]
   },
   {
-   "ms": 115000,
+   "after": {
+    "wait": "colony2",
+    "ms": 500,
+    "limit_ms": 300000
+   },
    "shot": "colony2",
    "input": [
     {
@@ -143,7 +181,11 @@
    ]
   },
   {
-   "ms": 126000,
+   "after": {
+    "wait": "colony2",
+    "ms": 15000,
+    "limit_ms": 331000
+   },
    "shot": "turn2",
    "input": [
     {
@@ -151,11 +193,21 @@
      "action": "click",
      "x": 404,
      "y": 346
+    },
+    {
+     "type": "wait_frame",
+     "hash": "89b35a92cd4e0ea8669bc69d",
+     "label": "colony3",
+     "timeout_ms": 40000
     }
    ]
   },
   {
-   "ms": 128000,
+   "after": {
+    "wait": "colony3",
+    "ms": 500,
+    "limit_ms": 357000
+   },
    "shot": "colony3",
    "input": [
     {
@@ -167,7 +219,11 @@
    ]
   },
   {
-   "ms": 138000,
+   "after": {
+    "wait": "colony3",
+    "ms": 15000,
+    "limit_ms": 388000
+   },
    "shot": "turn3"
   }
  ]
