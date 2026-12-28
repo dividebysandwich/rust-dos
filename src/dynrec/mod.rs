@@ -38,6 +38,8 @@ mod simd;
 mod translate;
 #[cfg(dynrec)]
 mod uop;
+#[cfg(all(dynrec, target_arch = "aarch64"))]
+mod values;
 #[cfg(all(dynrec, target_arch = "x86_64"))]
 mod x64;
 #[cfg(all(dynrec, target_arch = "aarch64"))]
@@ -190,6 +192,9 @@ pub struct Env {
     /// (`BlockData::sum_at`).
     #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
     pub patch: bool,
+    /// `DynState::check_fpu_values`.
+    #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+    pub check_values: bool,
 }
 
 /// Paging is on.
@@ -332,6 +337,14 @@ pub(crate) struct Page {
     pub phys: usize,
 }
 
+/// Whether FPU instruction `instr` is translated, which leaves nothing but
+/// the rare cases to its handler: for the tests, which want each of these
+/// among their instructions.
+#[cfg(dynrec)]
+pub fn translates_fpu(instr: &iced_x86::Instruction) -> bool {
+    fpu::translate(instr, false, &mut Vec::new())
+}
+
 /// The recompiler's state: its translated code and what it knows about it.
 #[derive(Default)]
 pub struct DynState {
@@ -342,6 +355,9 @@ pub struct DynState {
     unavailable: bool,
     /// Bytes of host code to reserve, if not `CODE_SIZE`.
     code_size: Option<usize>,
+    /// `check_fpu_values`, or None for `RUST_DOS_CHECK_FPU_VALUES`.
+    #[cfg(dynrec)]
+    check_values: Option<bool>,
     stats: DynStats,
 }
 
@@ -389,6 +405,20 @@ impl DynState {
         self.code_size = Some(bytes);
     }
 
+    /// Have translated code check, before each instruction, that every host
+    /// register it keeps an FPU register's double in (`values`, ARM64) has
+    /// the double the `Cpu` has, and stop the program where one doesn't.
+    /// The recompiler's tests set it; `RUST_DOS_CHECK_FPU_VALUES=1` does
+    /// for a program. Forgets all translated code.
+    pub fn check_fpu_values(&mut self, check: bool) {
+        #[cfg(dynrec)]
+        {
+            self.engine = None;
+            self.check_values = Some(check);
+        }
+        let _ = check;
+    }
+
     /// Run translated code from the instruction at `at`, which is in the
     /// interpreter's code window, translating it first if need be. With
     /// `single`, blocks hold one instruction (`Cpu::step`).
@@ -413,7 +443,12 @@ impl DynState {
                 return Run::Interpret;
             }
             match engine::Engine::new(cpu.model, cpu.bus.ram().len() as u32, self.code_size.unwrap_or(CODE_SIZE)) {
-                Ok(engine) => self.engine = Some(Box::new(engine)),
+                Ok(mut engine) => {
+                    engine.check_values = self.check_values.unwrap_or_else(|| {
+                        std::env::var_os("RUST_DOS_CHECK_FPU_VALUES").is_some_and(|v| v != "0")
+                    });
+                    self.engine = Some(Box::new(engine));
+                }
                 Err(e) => {
                     cpu.bus.log_string(&format!("[DYNREC] No memory for translated code ({}), interpreting", e));
                     self.unavailable = true;
@@ -656,6 +691,8 @@ mod engine {
         /// With `RUST_DOS_PERF_MAP` set, where each block's code is, for
         /// profilers (`/tmp/perf-PID.map`, as Linux perf reads it).
         perf_map: Option<std::fs::File>,
+        /// `DynState::check_fpu_values`.
+        pub check_values: bool,
     }
 
     impl Engine {
@@ -694,6 +731,7 @@ mod engine {
                 perf_map: std::env::var_os("RUST_DOS_PERF_MAP").and_then(|_| {
                     std::fs::File::create(format!("/tmp/perf-{}.map", std::process::id())).ok()
                 }),
+                check_values: false,
             })
         }
 
@@ -909,6 +947,7 @@ mod engine {
                     .rounding
                     .map_or(cpu.fpu_control, |r| (r as u16) << 8 | cpu.fpu_control & 0xFF),
                 patch: self.mem.patchable(),
+                check_values: self.check_values,
             };
             let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
             let (hot_len, cold_len) = code.parts();
