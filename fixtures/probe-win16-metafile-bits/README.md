@@ -18,13 +18,27 @@ Compare the handle relationships, pixel, results and whether a size
 goes to zero. The low byte of GlobalFlags is already zero before the
 setter in the repeated-lock case on this reference system.
 
-The boundary probe, metacase.c, finds that Win16 accepts a selector
-and other low-bit aliases of the global handle for Set, Get, Play
-and Delete. The setters and getter preserve the supplied alias.
-Play rejects an invalid DC, records into a metafile DC and reads
-memory records even if mtSize ends inside a record. In a disk
-descriptor the path starts at byte 32. Play reads the file each
-time and reports success with no drawing when it is missing.
+The boundary probe, metacase.c, finds that Win16 accepts the four
+low-bit aliases with the LDT bit set for Set, Get, Play and Delete.
+The setters and getter preserve the supplied alias and the tested
+nonzero GlobalLock and GlobalWire counts. Delete frees the block
+through each accepted alias. The name SetMetaFileBitsBetter resolves
+to ordinal 196.
+
+Play rejects an invalid DC, keeps source object references when
+recording into a DC that already contains an object, and reads
+memory records whose first word follows mtSize. Play stops at EOF.
+A nine-word header with version FFFFh and a ten-word header both
+fail, while the initial probe covers versions 0100h and 0300h.
+
+The native probe uses CreateMetaFile, CloseMetaFile and GetMetaFile
+to prepare additional inputs for Play. It also makes full-size disk
+descriptors directly. The path starts at byte 32. The 64-byte
+caller block draws nothing. The 192-byte descriptor draws the
+pixel. After the file is overwritten the native descriptor draws
+the updated colour, and a missing file yields success with no
+pixels drawn. The built-in reader limits disk data to the maximum
+Win16 global allocation as a host resource limit.
 
 Build with OpenWatcom, its tools on PATH and INCLUDE pointing to its
 h and h/win directories.
@@ -39,3 +53,8 @@ rust-dos-lock shared --name win16-metafile-probe -- \
 
 For the boundary probe, substitute metacase.c, METACASE.EXE and
 METACASE.TXT in the same commands and use results-boundaries-win98se.txt.
+
+Use metadisk.c, METADISK.EXE and METADISK.TXT for the direct disk probe.
+Its results-disk-win98se.txt covers a caller-supplied descriptor before
+and after replacing and removing the file. The same program can run on
+built-in Windows because it supplies the descriptor itself.

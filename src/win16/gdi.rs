@@ -437,6 +437,10 @@ static APIS: &[Api16] = &[
 /// handle. SetMetaFileBits validates the header without copying the
 /// block or creating a separate GDI object.
 fn meta_file_block(cpu: &mut Cpu, handle: u16) -> Option<(global::Arena, [u8; metafile::HEADER])> {
+    // Win16 accepts the four low-bit aliases that select the LDT.
+    if handle & 4 == 0 {
+        return None;
+    }
     let block = global::get(cpu, handle)?;
     let mut header = [0; metafile::HEADER];
     if block.base == 0
@@ -446,7 +450,11 @@ fn meta_file_block(cpu: &mut Cpu, handle: u16) -> Option<(global::Arena, [u8; me
         return None;
     }
     cpu.bus.guest_read_bytes(block.base, &mut header);
-    (!cpu.bus.guest_faulted() && metafile::is_metafile(&header)).then_some((block, header))
+    let version = u16::from_le_bytes([header[4], header[5]]);
+    (!cpu.bus.guest_faulted()
+        && matches!(version, 0x0100 | 0x0300)
+        && metafile::is_metafile(&header))
+    .then_some((block, header))
 }
 
 /// GetMetaFileBits and both SetMetaFileBits exports give back the
@@ -482,9 +490,10 @@ fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     if u16::from_le_bytes([header[0], header[1]]) == 2 {
-        // A disk descriptor holds an ASCIIZ filename at byte 32. A
-        // missing filename or file plays no records and still succeeds.
         data = disk_meta_file(cpu, &data);
+        if data.is_empty() {
+            return Some(1);
+        }
     }
     // A memory metafile's records end at EOF or the block boundary.
     // Windows reads them even when the header's mtSize is inaccurate.
@@ -492,8 +501,10 @@ fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8]) -> Vec<u8> {
+    // Windows reads the filename from byte 32 of a full disk
+    // descriptor. A short block or missing file plays no records.
     let Some(name) = descriptor
-        .get(32..)
+        .get(32..192)
         .and_then(|path| path.iter().position(|&byte| byte == 0).map(|end| &path[..end]))
         .filter(|path| !path.is_empty())
     else {
@@ -1740,6 +1751,11 @@ mod tests {
             global::create_block(cpu, global::GMEM_MOVEABLE, base, data.len() as u32, 0, false, true)
                 .unwrap();
         let alias = u32::from((memory & !7) | 4);
+        assert_eq!(meta_file_bits(cpu, &[alias & !4]), Some(0));
+        cpu.bus.guest_write_bytes(base + 4, &0xffffu16.to_le_bytes());
+        assert_eq!(meta_file_bits(cpu, &[alias]), Some(0));
+        cpu.bus.guest_write_bytes(base + 4, &0x0300u16.to_le_bytes());
+        assert_eq!(meta_file_bits(cpu, &[alias]), Some(alias));
 
         loop {
             let handle = add(cpu, Kind::MetaFile { data: Vec::new() });
