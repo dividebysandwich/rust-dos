@@ -56,8 +56,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   files too, each after the argument's own path (`C:`, `C:/PRB/`, `.\`).
   `.` and `..` don't come. One that finds nothing stays,
   and so does one that starts with a quote. Quotes further on, as in
-  `QA"?".QQX`, change nothing. The last error is then the search's: 18, or
-  3 for a path that isn't there. MSVCRT.DLL's `__getmainargs` does the
+  `QA"?".QQX`, change nothing. The last error is 18 after a search that
+  finds files, and 3 after one with a wildcard in a folder's name.
+  MSVCRT.DLL's `__getmainargs` does the
   same, and its `__wgetmainargs` leaves every wildcard.
 - Each call splits the line again that `_acmdln_dll` points to, with the
   wildcards it is asked for.
@@ -97,9 +98,15 @@ CRTDLL.DLL shares MSVCRT.DLL's variables and functions there. So:
   starts at 0.
 
 The built-in Windows keeps one time for a file, so `_stat` gives the last
-write's for all three. The last error can differ where `_stat` fails (3
-for `SUB\`, where Windows leaves 0) and after `__wgetmainargs` with a
-wildcard (as it was, where Windows leaves 120).
+write's for all three.
+
+Some last errors differ: where `_stat` fails (3 for `SUB\`, where Windows
+leaves 0), after `_stat("..")` for a root (as it was, where Windows leaves
+2), and after `__wgetmainargs` (as it was, where Windows leaves 120). That
+function's result is 0, where Windows leaves an address.
+
+The `isw` functions don't follow the wide table: they take a tab as
+printable and know Latin-1's letters. The probe doesn't call them.
 
 EBX, ESI and EDI hold the function's values in filters, blocks and
 handlers, and ESP too in a handler of `_except_handler3`, which loads it

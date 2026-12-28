@@ -7491,6 +7491,7 @@ fn check_bit(
 fn crtdll_has_its_own_startup_names() {
     let crt: &[&str] = &[
         "__GetMainArgs",
+        "__argc_dll",
         "_acmdln_dll",
         "_aexit_rtn_dll",
         "_amsg_exit",
@@ -7560,14 +7561,19 @@ fn crtdll_has_its_own_startup_names() {
             a.test(eax, eax)?;
             check_bit(a, 5, |a, good| a.je(good))?;
         }
-        a.push(0)?;
-        for offset in [8, 4, 0] {
-            a.push(l.at(offset) as i32)?;
+        for _ in 0..2 {
+            // The second time __argv is right and only __argc isn't.
+            a.mov(eax, c("__argc_dll"))?;
+            a.mov(dword_ptr(eax), 9)?;
+            a.push(0)?;
+            for offset in [8, 4, 0] {
+                a.push(l.at(offset) as i32)?;
+            }
+            a.call(c("__GetMainArgs"))?;
+            a.add(esp, 16)?;
+            a.cmp(dword_ptr(l.at(0)), 4)?;
+            check_bit(a, 6, |a, good| a.je(good))?;
         }
-        a.call(c("__GetMainArgs"))?;
-        a.add(esp, 16)?;
-        a.cmp(dword_ptr(l.at(0)), 4)?;
-        check_bit(a, 6, |a, good| a.je(good))?;
         a.mov(eax, c("_pctype_dll"))?;
         a.mov(eax, dword_ptr(eax))?;
         for (character, class) in [(b'A', 0x81), (b'\t', 0x28)] {

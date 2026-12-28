@@ -310,7 +310,8 @@ fn wide_array(cpu: &mut Cpu, strings: &[Vec<u8>]) -> Option<u32> {
 
 /// The wide copies of the arguments, environment, command line and
 /// path, made the first time a wide function asks. The arguments keep
-/// their wildcards: Windows 9x's FindFirstFileW finds nothing.
+/// their wildcards: FindFirstFileW is a stub on Windows 98 SE
+/// (fixtures/probe-kernel32-stubs).
 fn make_wide(cpu: &mut Cpu) -> Option<()> {
     if read32(cpu, var_at(V_WARGV))? != 0 {
         return Some(());
@@ -341,7 +342,8 @@ fn make_wide(cpu: &mut Cpu) -> Option<()> {
 /// sorted by name without regard to case, directories and hidden files
 /// too, each after the argument's own path. One that finds nothing stays,
 /// and so does one that starts with a quote. The search leaves its last
-/// error (fixtures/probe-crtdll-startup).
+/// error (fixtures/probe-crtdll-startup, which has no log of the one after
+/// a search that finds nothing: here it is FindFirstFileA's).
 fn set_arguments(cpu: &mut Cpu, wildcards: bool) -> Option<()> {
     let line = read32(cpu, var_at(V_ACMDLN))?;
     let line = cstr(cpu, line)?;
@@ -378,6 +380,7 @@ fn set_arguments(cpu: &mut Cpu, wildcards: bool) -> Option<()> {
             args.push([&arg[..path], &crate::dosstr::to_bytes(&name)].concat());
         }
     }
+    write32(cpu, var_at(V_ARGC), args.len() as u32)?;
     // The array of the start, or of the last call, serves the same ones.
     let old = read32(cpu, var_at(V_ARGV))?;
     if string_array(cpu, old)?.iter().map(|(_, s)| s).eq(&args) {
@@ -387,7 +390,8 @@ fn set_arguments(cpu: &mut Cpu, wildcards: bool) -> Option<()> {
     let size = args.iter().map(|a| a.len() as u32 + 1).sum::<u32>();
     let table = 4 * (args.len() as u32 + 1);
     let Some(array) = heap_alloc(cpu, table + size) else {
-        return Some(());
+        let argc = string_array(cpu, old)?.len() as u32;
+        return write32(cpu, var_at(V_ARGC), argc);
     };
     let mut copy = array + table;
     for (i, arg) in args.iter().enumerate() {
@@ -396,7 +400,6 @@ fn set_arguments(cpu: &mut Cpu, wildcards: bool) -> Option<()> {
         copy += arg.len() as u32 + 1;
     }
     write32(cpu, array + 4 * args.len() as u32, 0)?;
-    write32(cpu, var_at(V_ARGC), args.len() as u32)?;
     write32(cpu, var_at(V_ARGV), array)
 }
 
@@ -678,7 +681,8 @@ pub fn exit_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// _amsg_exit(number): "runtime error R60nn" and the end, with 255,
-/// through the function `_aexit_rtn` points to.
+/// through the function `_aexit_rtn` points to. If a program's function
+/// returns, so does _amsg_exit, which no probe has shown.
 pub fn amsg_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = format!("\r\nruntime error R60{:02}\r\n", args[0] % 100);
     let _ = super::stdio::flush_all(cpu);
