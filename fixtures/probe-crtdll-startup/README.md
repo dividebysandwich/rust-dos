@@ -52,9 +52,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 - `__argc_dll`, `__argv_dll` and `_pgmptr_dll` are 0 until
   `__GetMainArgs` runs. It has no result: EAX holds its third argument.
 - With wildcards on, an argument with `*` or `?` gives way to what it
-  finds, sorted by name in lower case (`QA1`, `QA_`, `QB`), directories
-  and hidden files too, each after the argument's own path (`C:`,
-  `C:/PRB/`, `.\`). `.` and `..` don't come. One that finds nothing stays,
+  finds, sorted by name without regard to case, directories and hidden
+  files too, each after the argument's own path (`C:`, `C:/PRB/`, `.\`).
+  `.` and `..` don't come. One that finds nothing stays,
   and so does one that starts with a quote. Quotes further on, as in
   `QA"?".QQX`, change nothing. The last error is then the search's: 18, or
   3 for a path that isn't there. MSVCRT.DLL's `__getmainargs` does the
