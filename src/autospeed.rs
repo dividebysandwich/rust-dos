@@ -94,7 +94,7 @@
 use std::collections::VecDeque;
 
 use crate::bus::Bus;
-use crate::speedrange::{Played, SpeedRange};
+use crate::speedrange::{Played, RunsBadly, SpeedRange};
 use crate::video::VideoMode;
 
 /// Emulated time a measurement takes at least, and at most while it waits
@@ -708,9 +708,14 @@ const START_SLOW: f64 = 0.9;
 /// What a frame takes beside the machine's work, in nanoseconds: RetroArch
 /// on that device takes 4.7 ms.
 const START_OTHERS: i64 = 5_000_000;
-/// The windows of play that fall behind at a range's minimum before the
-/// player is told: 10 s. Chosen: a dip into a heavy scene is over sooner.
+/// The windows of play slower than `BEHIND` in real time at a range's
+/// minimum before the player is told: 10 s. Chosen: a dip into a heavy
+/// scene is over sooner.
 const TOO_SLOW: u32 = 20;
+const BEHIND: f64 = 0.9;
+/// A program that read `WORKING` a second or more over these windows, 7 s,
+/// may play a film: Millennia's player reads the next stretch every 6 s.
+const FILM: u32 = 14;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -1629,6 +1634,8 @@ struct Mark {
     io: u64,
     /// `Bus::charged`.
     charged: u64,
+    /// `Bus::frames_drawn`.
+    drawn: u64,
     /// The emulated time lost to slowed batches (`Held::time`).
     slowed_ns: u64,
     /// The emulated time dropped behind the wall clock, and the emulated
@@ -1670,6 +1677,7 @@ impl Mark {
             output: a.video_bytes + a.io_bytes,
             io: a.io_bytes,
             charged: bus.charged,
+            drawn: bus.frames_drawn,
             slowed_ns: bus.audio_feed.held.time.as_nanos() as u64,
         }
     }
@@ -1731,6 +1739,11 @@ struct Record {
 pub struct Measurement {
     /// The frames the program drew a second, if it drew any to count.
     pub fps: Option<f64>,
+    /// The pictures a second of emulated time that the statistics on the
+    /// screen count (`Bus::frames_drawn`). `fps` is for finding the speed,
+    /// and can count what never shows: a host far behind may run several
+    /// retraces at once and draw only the last one's picture, as in Quake.
+    pub shown: f64,
     /// The share of the time it polled (waiting in a loop), and sat
     /// halted (waiting for an interrupt). A slow drive's time, which a
     /// disk service waits out (`Clock::disk_wait`), isn't halted: the
@@ -2150,6 +2163,25 @@ struct PlayLimits {
     slow_host: Option<u32>,
 }
 
+/// Play that falls behind at a range's minimum.
+#[derive(Clone, Debug, Default)]
+struct Short {
+    /// The windows behind, less those that weren't: none are left once a
+    /// heavy scene is over for as long as it lasted.
+    left: u32,
+    /// All the windows behind since then, and the sum of the shares of real
+    /// time that they ran at.
+    behind: u32,
+    pace: f64,
+    /// Those of them that showed pictures, and the sum of how many they
+    /// showed a second of real time.
+    counted: u32,
+    pictures: f64,
+    /// What the last windows read, over `FILM` of them: how many each entry
+    /// has, and their bytes a second times that.
+    reads: VecDeque<(u32, f64)>,
+}
+
 /// Finds the speed for `CpuSpeed::Auto`.
 #[derive(Clone, Debug)]
 pub struct AutoSpeed {
@@ -2392,10 +2424,9 @@ pub struct AutoSpeed {
     play_limits: Option<PlayLimits>,
     /// How long the program played at each speed of the range.
     pub(crate) played: Played,
-    /// The windows of play that fell behind at the range's minimum, up to
-    /// `TOO_SLOW`, and the speed the host ran in them, smoothed. The host
-    /// is told of once (`too_slow`), and then None counts no more.
-    short: Option<(u32, f64)>,
+    /// The play behind at the range's minimum. The player is told of it
+    /// once (`runs_badly`), and then None counts no more.
+    short: Option<Short>,
     /// The windows of play since the game began, up to `STARTS`, and those
     /// without, up to `NO_PLAY`.
     begun: (u32, u32),
@@ -2422,7 +2453,8 @@ pub struct AutoSpeed {
     /// `WORK_DONE_NS`.
     drew_at: Option<u64>,
     drawing: bool,
-    pub(crate) too_slow: Option<(u32, u32)>,
+    /// Set once when the game runs badly at the range's minimum.
+    pub(crate) runs_badly: Option<RunsBadly>,
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
     real_most: Option<u32>,
@@ -2532,7 +2564,7 @@ impl AutoSpeed {
             range: None,
             play_limits: None,
             played: Played::default(),
-            short: Some((0, 0.0)),
+            short: Some(Short::default()),
             begun: (0, 0),
             even: 1.0,
             start_cut: 0,
@@ -2544,7 +2576,7 @@ impl AutoSpeed {
             pictures: 0,
             drew_at: None,
             drawing: false,
-            too_slow: None,
+            runs_badly: None,
             real_most: None,
             old_most: None,
             code386: 0,
@@ -3279,6 +3311,7 @@ impl AutoSpeed {
         }
         let measured = Measurement {
             fps,
+            shown: now.drawn.saturating_sub(mark.drawn) as f64 / seconds,
             polling: if polls > POLLS_PER_SECOND { status.max(0.5) } else { status },
             halted,
             output: (now.output - mark.output) as f64 / seconds,
@@ -3853,9 +3886,7 @@ impl AutoSpeed {
             if ran && (m.io < LOADS || m.fps.is_some()) {
                 self.played.add(range.clamp(current), self.windows);
             }
-            if m.io < LOADS {
-                self.watch_minimum(range, current, m);
-            }
+            self.watch_minimum(range, current, m);
         }
         if protected && loads && m.halted < IDLES {
             if self.play_limits.is_none() {
@@ -3916,21 +3947,53 @@ impl AutoSpeed {
         self.far_more = 0;
     }
 
-    /// Count a measurement of play towards what is told of a host too slow
-    /// for the `range`'s minimum.
+    /// Look for a game that runs badly at its `range`'s minimum, after a
+    /// measurement at `current`.
     fn watch_minimum(&mut self, range: SpeedRange, current: u32, m: &Measurement) {
-        let Some((windows, ran)) = &mut self.short else {
+        let Some(short) = &mut self.short else {
             return;
         };
-        if m.pace >= KEPT_UP || current > range.minimum() {
-            *windows = windows.saturating_sub(self.windows);
+        let n = self.windows;
+        short.reads.push_back((n, n as f64 * m.io));
+        let mut over: u32 = short.reads.iter().map(|&(n, _)| n).sum();
+        while over - short.reads[0].0 >= FILM {
+            over -= short.reads.remove(0).map_or(0, |(n, _)| n);
+        }
+        // A load says nothing of play.
+        if m.io >= LOADS || (m.fps.is_none() && !self.drawing) {
             return;
         }
-        let now = current as f64 * m.pace;
-        *ran = if *windows == 0 { now } else { *ran * 0.75 + now * 0.25 };
-        *windows += self.windows;
-        if *windows >= TOO_SLOW {
-            self.too_slow = Some((*ran as u32, range.minimum()));
+        if m.pace >= BEHIND || current > range.minimum() {
+            short.left = short.left.saturating_sub(n);
+            if short.left == 0 {
+                (short.behind, short.pace) = (0, 0.0);
+                (short.counted, short.pictures) = (0, 0.0);
+            }
+            return;
+        }
+        // Nor does a film.
+        let read: f64 = short.reads.iter().map(|&(_, bytes)| bytes).sum();
+        if read >= WORKING * over.max(FILM) as f64 {
+            return;
+        }
+        short.left += n;
+        short.behind += n;
+        short.pace += n as f64 * m.pace;
+        if m.shown > 0.0 {
+            short.counted += n;
+            short.pictures += n as f64 * m.shown * m.pace;
+        }
+        if short.left >= TOO_SLOW {
+            let pace = short.pace / short.behind as f64;
+            self.runs_badly = Some(RunsBadly {
+                held: (range.minimum() as f64 * pace) as u32,
+                minimum: range.minimum(),
+                pace,
+                // Counted in most of that time, or they say little of the
+                // game. The rest of it counts as time without any.
+                pictures: (short.counted * 2 >= short.behind)
+                    .then(|| short.pictures / short.behind as f64),
+            });
             self.short = None;
         }
     }
@@ -5071,6 +5134,7 @@ mod tests {
     /// A measurement without frames, of a program that keeps real time.
     const STILL: Measurement = Measurement {
         fps: None,
+        shown: 0.0,
         polling: 0.0,
         halted: 0.0,
         output: 0.0,
@@ -5091,6 +5155,7 @@ mod tests {
     fn game(per_cycle: f64, cap: f64) -> impl Fn(u32) -> Measurement {
         move |speed| Measurement {
             fps: Some((speed as f64 * per_cycle).min(cap)),
+            shown: 0.0,
             polling: 0.0,
             halted: 0.0,
             output: 0.0,
@@ -5153,6 +5218,10 @@ mod tests {
     impl Measurement {
         fn with_fps(self, fps: Option<f64>) -> Self {
             Self { fps, ..self }
+        }
+
+        fn with_io(self, io: f64) -> Self {
+            Self { io, ..self }
         }
     }
 
@@ -5243,27 +5312,129 @@ mod tests {
         assert_eq!(speeds, [26_000; 6]);
     }
 
-    /// A host too slow for the minimum: the speed stays there, and that is
-    /// told once, not for a dip or a load.
+    /// A host too slow for the minimum: the speed stays there, and the
+    /// player is told once, after 10 s of play.
     #[test]
     fn a_range_never_goes_under_its_minimum() {
+        // Of its 30 frames a second, the host shows 20.
+        let shows = |i| Measurement { shown: 20.0, ..plays(i) };
         let mut auto = ranged(20_000, 60_000);
-        let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 19);
+        let speeds = play(&mut auto, 20_000, shows, |_| 14_000, 19);
         assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
-        assert_eq!(auto.too_slow, None);
-        let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 200);
+        assert_eq!(auto.runs_badly, None);
+        let speeds = play(&mut auto, 20_000, shows, |_| 14_000, 200);
         assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
-        let (held, minimum) = auto.too_slow.take().unwrap();
-        assert!((13_000..=15_000).contains(&held) && minimum == 20_000, "{held}");
+        let badly = auto.runs_badly.take().unwrap();
+        assert!((13_000..=15_000).contains(&badly.held), "{badly:?}");
+        assert!(badly.minimum == 20_000 && (0.69..0.71).contains(&badly.pace), "{badly:?}");
+        // A second of the game takes the host longer than a second.
+        assert!((13.5..=14.5).contains(&badly.pictures.unwrap()), "{badly:?}");
         play(&mut auto, 20_000, plays, |_| 14_000, 200);
-        assert_eq!(auto.too_slow, None);
+        assert_eq!(auto.runs_badly, None);
+    }
 
+    /// A host that holds the range isn't told of, with dips of 3 s and heavy
+    /// scenes of 8 s each minute for half an hour: at its ideal, where it
+    /// only just holds the minimum, and where it is always 6 % late.
+    #[test]
+    fn a_game_that_holds_its_range_is_not_told_of() {
+        for holds in [300_000, 51_000, 47_000] {
+            let mut auto = ranged(50_000, 100_000);
+            let host = |i| match i % 120 {
+                30..36 | 80..96 => 30_000,
+                _ => holds,
+            };
+            let mut speed = 50_000;
+            for i in 0..3600 {
+                speed = play(&mut auto, speed, plays, |_| host(i), 1)[0];
+                assert_eq!(auto.runs_badly, None, "{holds}: {i}");
+            }
+        }
+    }
+
+    /// Heavy scenes minutes apart don't add up where the play between them
+    /// reads from a drive, and the numbers told are of the play behind.
+    #[test]
+    fn play_on_time_ends_the_count_of_the_play_behind() {
+        let reads = |_| Measurement { io: 1.5 * WORKING, ..plays(0) };
+        let mut auto = ranged(50_000, 100_000);
+        for _ in 0..20 {
+            play(&mut auto, 50_000, plays, |_| 30_000, 16);
+            play(&mut auto, 50_000, reads, |_| 300_000, 120);
+        }
+        assert_eq!(auto.runs_badly, None);
+        let mut auto = ranged(10_000, 60_000);
+        play(&mut auto, 10_000, plays, |_| 6_000, 12);
+        play(&mut auto, 60_000, plays, |_| 90_000, 6);
+        assert_eq!(auto.runs_badly, None);
+        play(&mut auto, 10_000, plays, |_| 6_000, 20);
+        let badly = auto.runs_badly.unwrap();
+        assert!((5_900..=6_100).contains(&badly.held), "{badly:?}");
+        assert!((0.59..0.61).contains(&badly.pace), "{badly:?}");
+    }
+
+    /// Nor is a game that reads a sound of 16 KB every 2 s a film, and a load
+    /// on time doesn't end the count of the play before it.
+    #[test]
+    fn sounds_and_loads_do_not_hide_play_behind() {
+        let sounds = |i| plays(i).with_io(if i % 4 == 0 { WORKING } else { 0.0 });
         let mut auto = ranged(20_000, 60_000);
-        play(&mut auto, 20_000, plays, |i| if i % 40 < 8 { 14_000 } else { 90_000 }, 400);
-        assert_eq!(auto.too_slow, None);
+        play(&mut auto, 20_000, sounds, |_| 14_000, 24);
+        assert!(auto.runs_badly.is_some());
+        let mut auto = ranged(20_000, 60_000);
+        let loads = |_| plays(0).with_fps(None).with_io(2.0 * LOADS);
+        play(&mut auto, 20_000, plays, |_| 14_000, 16);
+        play(&mut auto, 20_000, loads, |_| 90_000, 16);
+        // It may be a film for 7 s after.
+        play(&mut auto, 20_000, plays, |_| 14_000, 26);
+        assert!(auto.runs_badly.is_some());
+    }
+
+    /// Pictures counted in two of three measurements are two thirds as many
+    /// a second, and in one of four too few to tell of.
+    #[test]
+    fn the_pictures_of_a_game_that_runs_badly_are_those_of_all_its_time() {
+        let told = |counts: fn(usize) -> bool| {
+            let mut auto = ranged(20_000, 60_000);
+            let shows = |i: usize| Measurement {
+                shown: if counts(i) { 20.0 } else { 0.0 },
+                ..plays(i)
+            };
+            play(&mut auto, 20_000, shows, |_| 14_000, 60);
+            auto.runs_badly.unwrap().pictures
+        };
+        let most = told(|i| i % 3 != 0).unwrap();
+        assert!((8.5..=10.0).contains(&most), "{most}");
+        assert_eq!(told(|i| i % 4 == 0), None);
+    }
+
+    /// A game that only redraws parts of the screen has no frames to count,
+    /// and is told of all the same.
+    #[test]
+    fn a_game_without_frames_that_draws_is_told_of() {
+        let mut auto = ranged(20_000, 60_000);
+        auto.drawing = true;
+        play(&mut auto, 20_000, |_| plays(0).with_fps(None), |_| 14_000, 60);
+        assert_eq!(auto.runs_badly.unwrap().pictures, None);
+    }
+
+    /// Loads and films behind at the minimum aren't told of, and don't hide
+    /// that the play between them is.
+    #[test]
+    fn only_play_behind_at_the_minimum_is_told_of() {
         let loads = |_| Measurement { io: LOADS, ..plays(0) };
-        play(&mut ranged(20_000, 60_000), 20_000, loads, |_| 14_000, 100);
-        assert_eq!(auto.too_slow, None);
+        let film = |_| Measurement { io: 2.0 * WORKING, ..plays(0).with_fps(Some(12.0)) };
+        let unpacks = |_| plays(0).with_fps(None);
+        // One of 150 KB a second that fills a buffer every 6 s.
+        let buffered = |i| film(i).with_io(if i % 12 == 0 { 1_800_000.0 } else { 0.0 });
+        for program in [&loads as &dyn Fn(usize) -> Measurement, &film, &unpacks, &buffered] {
+            let mut auto = ranged(20_000, 60_000);
+            play(&mut auto, 20_000, program, |_| 14_000, 100);
+            assert_eq!(auto.runs_badly, None);
+            let between = |i| if i % 40 < 12 { program(i) } else { plays(i) };
+            play(&mut auto, 20_000, between, |_| 14_000, 100);
+            assert!(auto.runs_badly.is_some());
+        }
     }
 
     /// A game's first heavy scene on a host that is `behind_ms` more behind
@@ -5818,6 +5989,7 @@ mod tests {
                 12_001..=20_000 => 10.0 + 6.5 * (speed - 12_000) as f64 / 8000.0,
                 _ => 16.5,
             }),
+            shown: 0.0,
             polling: 0.0,
             halted: 0.0,
             output: 0.0,
@@ -10761,6 +10933,7 @@ mod tests {
         *missed -= miss;
         Measurement {
             fps: Some(READS[i % READS.len()]),
+            shown: 0.0,
             polling: 0.006,
             halted: 0.94,
             output: 105_000.0,

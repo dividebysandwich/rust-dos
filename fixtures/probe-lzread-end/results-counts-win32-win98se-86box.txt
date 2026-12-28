@@ -1,0 +1,10 @@
+zero count at cold offset 1 got=0 pos=1 data=ZZZZZZZZ
+last-error=48879
+cross after zero count at offset 1 got=-3 pos=4 data=abcZZZZZ
+last-error=48879
+negative count with low word 1 got=1 pos=1 data=aZZZZZZZ
+last-error=48879
+negative count with low word 0 got=0 pos=0 data=ZZZZZZZZ
+last-error=48879
+cross after low word 0 got=-3 pos=4 data=\xffabcZZZZ
+last-error=48879

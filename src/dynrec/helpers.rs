@@ -115,6 +115,9 @@ pub extern "C" fn value_differs(
 pub const SLOW: u32 = 0xFFFF_FF00;
 /// `jit_memref`'s result for a fault.
 pub const MEMREF_FAULT: u64 = u64::MAX;
+/// The groups of memory operands (`group::Plan`) that can be open at one
+/// place of a block.
+pub const GROUPS: usize = 6;
 
 /// The context translated code runs in. Its first fields are read by the
 /// code, which keeps a pointer to it in a register.
@@ -225,6 +228,13 @@ pub struct JitCtx {
     pub fetch: usize,
     /// `jit_return`, for ARM64 code.
     pub returned: usize,
+    /// Per group of memory operands (x86-64, `group::Plan`), whether the
+    /// TLB holds the page its first operand looked up, and what that
+    /// adds to a linear address.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    pub marks: [u8; 8],
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    pub deltas: [u32; GROUPS],
     /// `jit_smc_check`.
     pub smc_check: usize,
     /// `jit_lazy_flags`, and the operation it works the flags out from (see
@@ -730,6 +740,11 @@ pub const CTX_DEV: i32 = offset_of!(JitCtx, dev) as i32;
 pub const CTX_FETCH: i32 = offset_of!(JitCtx, fetch) as i32;
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
 pub const CTX_RETURN: i32 = offset_of!(JitCtx, returned) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub const CTX_MARKS: i32 = offset_of!(JitCtx, marks) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub const CTX_DELTAS: i32 = offset_of!(JitCtx, deltas) as i32;
+const _: () = assert!(GROUPS <= 8);
 pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
 /// On x86-64, a memory operand handle with this bit set is the physical
 /// address (its low dword) of an operand within one page that isn't plain
@@ -758,6 +773,14 @@ pub const RETURN_CODE: i32 = offset_of!(Return, code) as i32;
 const _: () = assert!(std::mem::size_of::<Return>() == 40);
 
 impl JitCtx {
+    /// The groups of memory operands look their pages up again: for each
+    /// function that may walk the page tables and return into the block,
+    /// as the walk may have pushed their pages out of the TLB.
+    #[inline(always)]
+    fn forget_pages(&mut self) {
+        self.marks = [0; 8];
+    }
+
     pub fn new(exit: usize) -> Self {
         JitCtx {
             fallback: jit_fallback as *const () as usize,
@@ -821,6 +844,8 @@ impl JitCtx {
             ],
             fetch: jit_fetch as *const () as usize,
             returned: jit_return as *const () as usize,
+            marks: [0; 8],
+            deltas: [0; GROUPS],
             smc_check: jit_smc_check as *const () as usize,
             lazy_fn: jit_lazy_flags as *const () as usize,
             lazy: [0; 3],
@@ -903,6 +928,7 @@ jit_fn! {
         if super::block::win32_trap(&data.instrs[ix]) {
             return win32_call(cpu, ctx, data, ix);
         }
+        ctx.forget_pages();
         let _profile = crate::profile::zone(crate::profile::Zone::JitFallback);
         let instr = &data.instrs[ix];
         let handler = data.handlers[ix];
@@ -1047,6 +1073,7 @@ jit_fn! {
 /// a function reaches has the engine (`exec::Fetch` holds it).
 #[inline(never)]
 fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) -> u32 {
+    ctx.forget_pages();
     ctx.calls.win32 += 1;
     ctx.ready = Default::default();
     let phys = data.phys_of(ix);
@@ -1128,6 +1155,7 @@ jit_fn! {
     fn jit_far_ret(cpu: *mut Cpu, ctx: *mut JitCtx, offset: u32, selector: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         if !cpu.pm() {
             return FAR_BAIL;
         }
@@ -1160,6 +1188,7 @@ jit_fn! {
     fn jit_far_call(cpu: *mut Cpu, ctx: *mut JitCtx, offset: u32, selector: u32, load: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         let result = catch_unwind(AssertUnwindSafe(|| -> crate::cpu::fault::CpuResult<bool> {
             if load == 0 {
                 if !cpu.pm() {
@@ -1207,6 +1236,7 @@ jit_fn! {
     fn jit_lar(cpu: *mut Cpu, ctx: *mut JitCtx, selector: u32, old: u32, wide: u32) -> u64 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         ctx.calls.lar += 1;
         let run = || {
             use crate::instructions::system::{descriptor_word, require_pm};
@@ -1236,6 +1266,7 @@ jit_fn! {
     fn jit_load_seg(cpu: *mut Cpu, ctx: *mut JitCtx, seg: u32, selector: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         ctx.calls.load_seg += 1;
         let seg = Seg::ALL[seg as usize];
         match catch_unwind(AssertUnwindSafe(|| cpu.load_segment(seg, selector as u16))) {
@@ -1267,6 +1298,7 @@ jit_fn! {
     fn jit_port(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, desc: u32, port: u32, value: u32) -> u64 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
+        ctx.forget_pages();
         ctx.calls.port += 1;
         let (out, size, ix) = (desc & 1 != 0, (desc >> 1 & 7) as u8, (desc >> 8 & 0xFF) as usize);
         let port = port as u16;
@@ -1401,6 +1433,7 @@ jit_fn! {
     fn jit_fetch(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, slot: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
+        ctx.forget_pages();
         ctx.calls.fetch += 1;
         let guard = &data.guards[slot as usize];
         // (The block's environment has both, so its code doesn't check them.)
@@ -1637,6 +1670,7 @@ jit_fn! {
     fn jit_memref(cpu: *mut Cpu, ctx: *mut JitCtx, off: u32, desc: u32) -> u64 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         ctx.calls.memref += 1;
         let _profile = crate::profile::zone(crate::profile::Zone::JitSlowMem);
         let seg = Seg::ALL[(desc & 7) as usize];

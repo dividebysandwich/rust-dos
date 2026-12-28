@@ -3696,8 +3696,8 @@ fn main() -> Result<ExitCode, String> {
         let plays = game.as_ref().map(|game| game.id.as_str());
         let now = std::time::Instant::now();
         let told = game_speed.frame(plays, &settings, &machine, &mut pacer, &mut cpu.bus, now);
-        if let Some(text) = told {
-            osd.remark(text);
+        if let Some((title, text)) = told {
+            osd.notify(title, text, true);
         }
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);

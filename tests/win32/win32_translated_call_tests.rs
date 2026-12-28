@@ -3,7 +3,8 @@
 //! functions which switch threads, call it back, change its pages, wait,
 //! read the clock, change the FPU and write over the stub that runs, on
 //! the interpreter and the recompiler side by side. After every batch
-//! everything the program can see is the same.
+//! everything the program can see is the same. Another program has reads
+//! off one register before and after a trap that takes their page away.
 
 use crate::dyndiff;
 use chrono::NaiveDate;
@@ -227,11 +228,11 @@ fn program() -> Result<Vec<u8>, IcedError> {
     Ok(b.build())
 }
 
-fn machine(test: &str, core: CoreMode) -> (Box<Cpu>, std::path::PathBuf) {
+fn machine(test: &str, program: &[u8], core: CoreMode) -> (Box<Cpu>, std::path::PathBuf) {
     let name = format!("rust-dos-call-{test}-{core:?}-{}", std::process::id());
     let path = std::env::temp_dir().join(name);
     fs::create_dir_all(&path).unwrap();
-    fs::write(path.join("CALLS.EXE"), program().unwrap()).unwrap();
+    fs::write(path.join("CALLS.EXE"), program).unwrap();
     let mut cpu = Cpu::new(path.clone());
     cpu.core = core;
     cpu.bus.win32.enabled = true;
@@ -256,8 +257,9 @@ fn assert_same_thread_times(a: &mut Cpu, b: &mut Cpu) {
 fn calls_from_translated_code_do_what_they_do_from_the_interpreter() {
     let noon = NaiveDate::from_ymd_opt(1999, 4, 11).and_then(|d| d.and_hms_opt(12, 0, 0));
     rust_dos::hosttime::fix(noon);
-    let (mut a, a_path) = machine("lockstep", CoreMode::Normal);
-    let (mut b, b_path) = machine("lockstep", CoreMode::Dynamic);
+    let program = program().unwrap();
+    let (mut a, a_path) = machine("lockstep", &program, CoreMode::Normal);
+    let (mut b, b_path) = machine("lockstep", &program, CoreMode::Dynamic);
     let mut ended = false;
     for _ in 0..400 {
         dyndiff::lockstep(&mut a, &mut b, 1, 1_237, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
@@ -290,6 +292,141 @@ fn calls_from_translated_code_do_what_they_do_from_the_interpreter() {
         calls.win32_left,
         calls.win32
     );
+    drop((a, b));
+    fs::remove_dir_all(a_path).unwrap();
+    fs::remove_dir_all(b_path).unwrap();
+}
+
+/// Rounds of `decommitting_program`'s loop.
+const FREES: i32 = 50;
+
+/// A program with a read off EBX, the trap of VirtualFree and another read
+/// off EBX in one block: it writes them over the stub of WinExec and the
+/// next one, which it doesn't call. The call takes the page that both read
+/// away, so the second read faults, and the program's handler commits a new
+/// page for it, of zeros. It ends with the number of faults, or EEh if a
+/// second read found anything else.
+fn decommitting_program() -> Result<Vec<u8>, IcedError> {
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    const KERNEL: [&str; 6] = [
+        "ExitProcess",
+        "VirtualAlloc",
+        "VirtualFree",
+        "WinExec",
+        "GetCurrentProcess",
+        "WriteProcessMemory",
+    ];
+    let iat = b.imports(&[("KERNEL32.DLL", &KERNEL.map(Imp::Name))]);
+    let f = |name: &str| {
+        let i = KERNEL.iter().position(|n| *n == name).unwrap();
+        dword_ptr(iat[0][i] as u64)
+    };
+    let rva = b.next_rva();
+
+    // The handler: CONTEXT has EBX at A4h, and EBP, the count, at B4h.
+    let mut a = CodeAssembler::new(32)?;
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.inc(dword_ptr(eax + 0xB4))?;
+    a.push(4)?;
+    a.push(0x1000)?;
+    a.push(0x1000)?;
+    a.push(dword_ptr(eax + 0xA4))?;
+    a.call(f("VirtualAlloc"))?;
+    a.xor(eax, eax)?;
+    a.ret()?;
+    let handler = BASE + rva;
+    let mut code = a.assemble(handler as u64)?;
+
+    let entry = rva + code.len() as u32;
+    let mut a = CodeAssembler::new(32)?;
+    let mut round = a.create_label();
+    a.push(handler)?;
+    a.push(dword_ptr(0).fs())?;
+    a.mov(dword_ptr(0).fs(), esp)?;
+    // MOV EAX, [EBX], the trap's 5 bytes, MOV ECX, [EBX+4] and RET 12.
+    a.mov(eax, f("VirtualFree"))?;
+    a.mov(ecx, dword_ptr(eax))?;
+    a.mov(dl, byte_ptr(eax + 4))?;
+    a.sub(esp, 16)?;
+    a.mov(word_ptr(esp), 0x038Bu32)?;
+    a.mov(dword_ptr(esp + 2), ecx)?;
+    a.mov(byte_ptr(esp + 6), dl)?;
+    a.mov(dword_ptr(esp + 7), 0xC204_4B8Bu32)?;
+    a.mov(word_ptr(esp + 11), 0x0Cu32)?;
+    a.mov(eax, esp)?;
+    a.push(0)?;
+    a.push(13)?;
+    a.push(eax)?;
+    a.push(f("WinExec"))?;
+    a.call(f("GetCurrentProcess"))?;
+    a.push(eax)?;
+    a.call(f("WriteProcessMemory"))?;
+    a.add(esp, 16)?;
+    a.push(4)?;
+    a.push(0x2000)?;
+    a.push(0x1000)?;
+    a.push(0)?;
+    a.call(f("VirtualAlloc"))?;
+    a.mov(ebx, eax)?;
+    a.xor(ebp, ebp)?;
+    a.xor(edi, edi)?;
+    a.mov(esi, FREES)?;
+    a.set_label(&mut round)?;
+    a.push(4)?;
+    a.push(0x1000)?;
+    a.push(0x1000)?;
+    a.push(ebx)?;
+    a.call(f("VirtualAlloc"))?;
+    // (These put the page into the TLB for the read before the call.)
+    a.mov(dword_ptr(ebx), esi)?;
+    a.mov(dword_ptr(ebx + 4), 0x100)?;
+    a.push(0x4000)?;
+    a.push(0x1000)?;
+    a.push(ebx)?;
+    a.call(f("WinExec"))?;
+    a.add(edi, ecx)?;
+    a.dec(esi)?;
+    a.jnz(round)?;
+    // (DOS gets the low byte.)
+    a.test(edi, edi)?;
+    let mut end = a.create_label();
+    a.jz(end)?;
+    a.mov(ebp, 0xEE)?;
+    a.set_label(&mut end)?;
+    a.push(ebp)?;
+    a.call(f("ExitProcess"))?;
+    code.extend(a.assemble((BASE + entry) as u64)?);
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(entry);
+    Ok(b.build())
+}
+
+/// A block goes on after a call of the built-in Windows only with the page
+/// tables as they were, and no operand after it takes the page an operand
+/// before it found (`group::Plan`, x86-64): else the second read would find
+/// the page that the call took away.
+#[test]
+fn a_read_after_a_call_that_takes_its_page_away_faults() {
+    let noon = NaiveDate::from_ymd_opt(1999, 4, 11).and_then(|d| d.and_hms_opt(12, 0, 0));
+    rust_dos::hosttime::fix(noon);
+    let program = decommitting_program().unwrap();
+    let (mut a, a_path) = machine("decommit", &program, CoreMode::Normal);
+    let (mut b, b_path) = machine("decommit", &program, CoreMode::Dynamic);
+    for _ in 0..200 {
+        dyndiff::lockstep(&mut a, &mut b, 1, 12_347, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+        if a.at_shell_prompt() {
+            break;
+        }
+    }
+    crate::assert_ended_by_itself(&a);
+    assert_eq!((a.errorlevel, b.errorlevel), (FREES as u8, FREES as u8));
+    let calls = b.dynrec.calls().expect("translated code ran").clone();
+    assert!(calls.win32_left >= FREES as u64, "{}", calls.win32_left);
     drop((a, b));
     fs::remove_dir_all(a_path).unwrap();
     fs::remove_dir_all(b_path).unwrap();
