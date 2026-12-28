@@ -1057,18 +1057,18 @@ RUST_DOS_CORE=dynamic TEST386_DIR=target/test386 \
 
 **x87 values in host registers.** A mistake in `values.rs` or in the FPU
 operations of `a64.rs` gives a program wrong results without a crash. CI
-runs the same @CI@ random sequences each time, so after a change there, run
+runs the same 250 random sequences each time, so after a change there, run
 a long one once, on ARM64 (natively, or under qemu as below), from a first
 sequence that nobody has run:
 
 ```sh
-FPU_SEQUENCES=100000 FPU_SEQUENCES_FROM=@NEXT@ cargo test --release --test cpu fpu_values_kept
+FPU_SEQUENCES=100000 FPU_SEQUENCES_FROM=100000 cargo test --release --test cpu fpu_values_kept
 ```
 
-It takes @LONG@. The code also checks itself in the tests: before each
-instruction, every host register it keeps has to hold the double the `Cpu`
-has, and what the code knows about the values (that one is a single's, or
-that its 80 bits are stale) has to be true.
+It takes two to four hours on a handheld. The code also checks itself in the
+tests: before each instruction, every host register it keeps has to hold the
+double the `Cpu` has, and what the code knows about the values (that one is
+a single's, or that its 80 bits are stale) has to be true.
 `RUST_DOS_CHECK_FPU_VALUES=1` turns that on for any program, which then
 stops at the first difference and names the instruction.
 

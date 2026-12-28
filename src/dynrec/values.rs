@@ -10,8 +10,8 @@
 //!
 //! A mistake here gives a program wrong results without a crash. After a
 //! change to this file or to a64.rs's FPU operations, run the long version
-//! of the random test once, on ARM64 (@LONG@): "Testing" in docs/dynrec.md
-//! has the command.
+//! of the random test once, on ARM64 (two to four hours): "Testing" in
+//! docs/dynrec.md has the command.
 
 use super::uop::{Uop, Vr, X};
 

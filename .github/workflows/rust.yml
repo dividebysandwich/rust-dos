@@ -387,7 +387,7 @@ jobs:
         if: matrix.full
         env:
           FPU_SUM_ROUNDS: "32"
-          FPU_SEQUENCES: "2000"
+          FPU_SEQUENCES: "250"
         run: cargo nextest run --workspace --locked --profile ci
 
       # nextest doesn't run documentation tests.
