@@ -438,28 +438,31 @@ register's tag once, or not at all where the block pushed it
 (`x64::Gen::fpu_known`): what one instruction found holds for those
 after it, until a handler's call.
 
-On ARM64, an instruction takes a register's double from the host register
-(D8 to D15) that an earlier one of the block left it in, and loads it only
-where there is none (`values.rs`, `Gen::values`). Every double is also
-stored in the `Cpu` where it is made, with its tag and the stack top, so a
-fault, a handler's call and the block's ways out have nothing to write
-back. The host registers are named by ST(i) and move with it: a push, a pop
-and FXCH change only which one stands for which ST(i). A pass over the
+An instruction takes a register's double from the host register (XMM6 to
+XMM14, on ARM64 D8 to D15) that an earlier one of the block left it in, and
+loads it only where there is none (`values.rs`, `Gen::values`). Every double
+is also stored in the `Cpu` where it is made, with its tag and the stack
+top, so a fault, a handler's call and the block's ways out have nothing to
+write back. The host registers are named by ST(i) and move with it: a push,
+a pop and FXCH change only which one stands for which ST(i). A pass over the
 block's operations finds the registers that are read again before they are
 written (`values::live_after`), and only those are kept.
 
-- Calls into Rust keep the host registers. After an instruction that ran
-  through its handler on a slow path, they are loaded from the `Cpu` again,
-  and after a handler's call in the block's own path they are forgotten.
-  FCHS, FABS and FRNDINT change ST(0) alone, and only that is forgotten.
+- Calls into Rust keep ARM64's host registers, and lose those of x86-64.
+  After an instruction that ran through its handler on a slow path, they are
+  loaded from the `Cpu` again, on x86-64 also after any other call on a slow
+  path (an operand that isn't plain RAM, a store beside code). After a
+  handler's call in the block's own path they are forgotten. FCHS, FABS and
+  FRNDINT change ST(0) alone, and only that is forgotten on ARM64. On
+  x86-64 that holds for FRNDINT, and FCHS and FABS forget them all.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.
 - The double of a loaded single is marked. FST and FSTP of it as a single
   convert it back without looking at the rounding: that is exact, and a
   NaN is quiet since FLD.
-- A sum's routine takes its operands from the `Cpu` and gives back the
-  result, which goes to a host register from there.
+- A sum's routine takes its operands from the `Cpu`. The result goes to a
+  host register from there.
 
 Memory operands are checked as the handlers check them, before anything
 changes. Operands of 8 and 10 bytes and the other instructions go
@@ -724,7 +727,7 @@ Registers while translated code runs:
 | the TLB's entries | in the `Cpu`, from RBX | in the `JitCtx`, from X20 |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
-| an FPU instruction's doubles, and on ARM64 the FPU registers' | XMM0, XMM1 | D8–D15 (kept by calls) |
+| an FPU instruction's doubles and the FPU registers' | XMM6–XMM14 (loaded again after calls), XMM2–XMM5 and XMM15 scratch | D8–D15 (kept by calls) |
 | an MMX or SSE instruction's operands | XMM0, XMM1 (XMM2 scratch) | |
 | the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | |
 
@@ -1069,10 +1072,10 @@ RUST_DOS_CORE=dynamic TEST386_DIR=target/test386 \
 ```
 
 **x87 values in host registers.** A mistake in `values.rs` or in the FPU
-operations of `a64.rs` gives a program wrong results without a crash. CI
-runs the same 250 random sequences each time, so after a change there, run
-a long one once, on ARM64 (natively, or under qemu as below), from a first
-sequence that nobody has run:
+operations of `a64.rs` or `x64.rs` gives a program wrong results without a
+crash. CI runs the same 250 random sequences each time, so after a change
+there, run a long one once on each host whose code changed (ARM64 natively,
+or under qemu as below), from a first sequence that nobody has run:
 
 ```sh
 FPU_SEQUENCES=100000 FPU_SEQUENCES_FROM=100000 cargo test --release --test cpu fpu_values_kept
