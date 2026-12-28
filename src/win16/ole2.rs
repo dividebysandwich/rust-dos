@@ -43,6 +43,8 @@ use crate::win32::com::{
     E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
 
+pub(super) mod active;
+
 const K: &str = "KERNEL32.DLL";
 
 pub const CO_E_NOTINITIALIZED: u32 = 0x8004_01F0;
@@ -82,6 +84,7 @@ pub const IID_IMALLOC: [u8; 16] = ole_guid(2);
 
 /// The W32 state version that first saves `Ole16`.
 pub const OLE16: u16 = 84;
+const ACTIVE_OBJECTS_SAVED: u16 = 258;
 
 /// What the OLE modules keep of the Win16 process.
 #[derive(Clone, Debug, Default)]
@@ -104,6 +107,8 @@ pub struct Ole16 {
     pub drop_targets: Vec<(u16, u32, u16)>,
     /// CoCreateGuid's generator.
     pub guid_seed: u64,
+    /// Win16 Automation active-object registrations.
+    active_objects: Since<ACTIVE_OBJECTS_SAVED, Vec<Class>>,
 }
 
 crate::state_fields!(Ole16 {
@@ -114,7 +119,8 @@ crate::state_fields!(Ole16 {
     classes,
     next_cookie,
     drop_targets,
-    guid_seed
+    guid_seed,
+    active_objects
 });
 
 /// What COMPOBJ, OLE2 and OLE2DISP keep for one task, as the real ones
@@ -223,6 +229,7 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
     for handle in libraries {
         super::module::release(cpu, handle);
     }
+    active::remove_task(cpu, task);
     let o = ole(cpu);
     o.tasks.retain(|t| t.task != task);
     o.classes.retain(|c| c.task != task);
@@ -637,13 +644,33 @@ fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(0);
     };
     t.co_inits = t.co_inits.saturating_sub(1);
-    if t.co_inits == 0 {
-        // CoFreeAllLibraries: the in-process servers loaded for the
-        // task.
-        let libraries = std::mem::take(&mut *t.libraries);
-        for handle in libraries {
-            super::module::release(cpu, handle);
-        }
+    if t.co_inits != 0 {
+        return Some(0);
+    }
+    let task = t.task;
+    let resume = Context::of(cpu);
+    let calls: Vec<_> = active::remove_task(cpu, task)
+        .into_iter()
+        .map(|object| (object, 2))
+        .collect();
+    if start_methods(cpu, 2, 0, &calls, resume) {
+        return None;
+    }
+    finish_uninitialize(cpu, resume)
+}
+
+/// Releases from the active-object table run before their DLLs unload.
+fn finish_uninitialize(cpu: &mut Cpu, resume: Context) -> Option<u32> {
+    let Some(t) = this_task(cpu) else {
+        return Some(0);
+    };
+    if t.co_inits != 0 {
+        return Some(0);
+    }
+    // CoFreeAllLibraries: the in-process servers loaded for the task.
+    let libraries = std::mem::take(&mut *t.libraries);
+    for handle in libraries {
+        super::module::release(cpu, handle);
     }
     let Some(t) = this_task(cpu) else {
         return Some(0);
@@ -651,7 +678,9 @@ fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if t.co_inits == 0 && t.app_malloc != 0 {
         // The reference CoInitialize took.
         let malloc = std::mem::take(&mut t.app_malloc);
-        return call_method(cpu, malloc, 2, &[], "", Some(0));
+        if start_methods(cpu, 1, 0, &[(malloc, 2)], resume) {
+            return None;
+        }
     }
     Some(0)
 }
@@ -1154,23 +1183,37 @@ pub(super) fn then_block(
 /// (object, method) in turn, then return `value` to the function's
 /// caller.
 pub fn call_all(cpu: &mut Cpu, value: u32, calls: &[(u32, u32)]) -> Option<u32> {
+    let resume = Context::of(cpu);
+    if start_methods(cpu, 1, value, calls, resume) {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn start_methods(
+    cpu: &mut Cpu,
+    mode: u32,
+    value: u32,
+    calls: &[(u32, u32)],
+    resume: Context,
+) -> bool {
     let calls: Vec<(u32, u32)> = calls
         .iter()
         .copied()
         .filter(|&(o, m)| method_address(cpu, o, m) != 0)
         .collect();
     let Some((&(object, method), rest)) = calls.split_first() else {
-        return Some(value);
+        return false;
     };
     let target = method_address(cpu, object, method);
-    let resume = Context::of(cpu);
-    let mut data = vec![1, value];
+    let mut data = vec![mode, value];
     for &(o, m) in rest {
         data.extend([o, m]);
     }
     let words = [(object >> 16) as u16, object as u16];
     thunk::call16(cpu, target, &words, 0, resume, thunk::THEN_OLE_METHOD, data);
-    None
+    true
 }
 
 /// The 16:16 address of the method `method` of the 16-bit interface
@@ -1190,21 +1233,25 @@ pub fn method_address(cpu: &Cpu, object: u32, method: u32) -> u32 {
 /// A method `call_method` or `call_all` called returned `value`: the
 /// next of `call_all`'s calls, or DX:AX for the function's caller, as
 /// `data` says: [0, 0] the method's value, [1, value] that value, then
-/// the calls still to make.
+/// the calls still to make. Mode 2 finishes COM uninitialization.
 pub(super) fn then_method(
     cpu: &mut Cpu,
     value: u32,
     data: &[u32],
     ctx: &mut Context,
 ) -> Option<u32> {
-    let result = if data[0] == 1 { data[1] } else { value };
+    let mode = data[0];
+    let result = if mode == 0 { value } else { data[1] };
     if let [object, method, rest @ ..] = &data[2..] {
         let target = method_address(cpu, *object, *method);
-        let mut more = vec![1, result];
+        let mut more = vec![mode, result];
         more.extend_from_slice(rest);
         let words = [(*object >> 16) as u16, *object as u16];
         thunk::call16(cpu, target, &words, 0, *ctx, thunk::THEN_OLE_METHOD, more);
         return None;
+    }
+    if mode == 2 {
+        return finish_uninitialize(cpu, *ctx).and_then(|result| dx_ax(ctx, result));
     }
     dx_ax(ctx, result)
 }

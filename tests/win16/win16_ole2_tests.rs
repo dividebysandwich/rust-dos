@@ -1625,3 +1625,37 @@ fn storage_names_take_the_programs_allocator() {
     });
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
+
+#[test]
+fn active_object_lookup_checks_com_and_clears_an_initialized_miss() {
+    const GET_ACTIVE_OBJECT: u16 = 37;
+    const CLASS: u16 = 0x60;
+    let mut code = Code::new();
+    set(&mut code, CLASS, 0x2B19);
+    set(&mut code, CLASS + 2, 0xD231);
+    set(&mut code, OUT, 0x5C4D);
+    set(&mut code, OUT + 2, 0x7A6B);
+
+    let lookup = |code: &mut Code| {
+        push_ds(code, CLASS);
+        code.push(0).push(0);
+        push_ds(code, OUT);
+        code.call("OLE2DISP", GET_ACTIVE_OBJECT);
+    };
+    lookup(&mut code);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+    expect(&mut code, OUT, 0x5C4D, 2);
+    expect(&mut code, OUT + 2, 0x7A6B, 3);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 4);
+    lookup(&mut code);
+    expect_dx_ax(&mut code, 0x8004_01E3, 5);
+    expect(&mut code, OUT, 0, 6);
+    expect(&mut code, OUT + 2, 0, 7);
+    code.call("OLE2", OLE_UNINITIALIZE);
+
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_active_object_miss", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}

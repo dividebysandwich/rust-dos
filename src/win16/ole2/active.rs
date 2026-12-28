@@ -1,0 +1,298 @@
+//! The Win16 Automation active-object table.
+
+use super::{CO_E_NOTINITIALIZED, Class, alloc, call_method, cdecl_words, current, dx_ax, free};
+use super::{guid_dwords, method_address, ole, ole_guid, read_guid, this_task, thunk};
+use crate::cpu::Cpu;
+use crate::dpmi::Context;
+use crate::win16::{linear, peek, poke, read_32, write_32};
+use crate::win32::com::{E_NOINTERFACE, E_OUTOFMEMORY, S_OK};
+
+const MK_E_UNAVAILABLE: u32 = 0x8004_01E3;
+const MK_S_MONIKERALREADYREGISTERED: u32 = 0x0004_01E7;
+const E_INVALIDARG16: u32 = 0x8000_0003;
+const QUERIES: [u32; 6] = [8, 3, 0x1B, 0, 0x18, 0x19];
+const IDENTITY_QUERY: usize = 3;
+
+pub(in crate::win16) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [object, clsid, _flags, out] = args[..] else {
+        unreachable!()
+    };
+    if !initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if method_address(cpu, object, 0) == 0
+        || clsid == 0
+        || peek(cpu, clsid, 16).is_none()
+        || out == 0
+    {
+        return Some(E_INVALIDARG16);
+    }
+    let scratch = alloc(cpu, 20);
+    if scratch == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
+    let request = Registration {
+        object,
+        clsid: guid_dwords(read_guid(cpu, clsid)),
+        out,
+        task: current(cpu),
+        scratch,
+        identity: 0,
+        query: 0,
+    };
+    request.query(cpu, Context::of(cpu))
+}
+
+pub(in crate::win16) fn revoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    let registrations = &mut ole(cpu).active_objects;
+    let Some(index) = registrations
+        .iter()
+        .position(|entry| entry.cookie == args[0])
+    else {
+        return Some(E_INVALIDARG16);
+    };
+    let entry = registrations.remove(index);
+    if registrations
+        .iter()
+        .any(|remaining| remaining.task == entry.task && remaining.object == entry.object)
+    {
+        return Some(S_OK);
+    }
+    call_method(cpu, entry.object, 2, &[], "", Some(S_OK))
+}
+
+pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [clsid, _reserved, out] = args[..] else {
+        unreachable!()
+    };
+    if !initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if out == 0 {
+        return Some(E_INVALIDARG16);
+    }
+    write_32(cpu, out, 0);
+    if clsid == 0 || peek(cpu, clsid, 16).is_none() {
+        return Some(E_INVALIDARG16);
+    }
+    let clsid = guid_dwords(read_guid(cpu, clsid));
+    let object = ole(cpu)
+        .active_objects
+        .iter()
+        .find(|entry| entry.clsid == clsid)
+        .map(|entry| entry.object);
+    match object {
+        Some(object) => {
+            write_32(cpu, out, object);
+            call_method(cpu, object, 1, &[], "", Some(S_OK))
+        }
+        None => Some(MK_E_UNAVAILABLE),
+    }
+}
+
+fn initialized(cpu: &mut Cpu) -> bool {
+    this_task(cpu).is_some_and(|task| task.co_inits != 0)
+}
+
+/// Remove the task's cookies and give back its distinct held references.
+pub(super) fn remove_task(cpu: &mut Cpu, task: u16) -> Vec<u32> {
+    let mut objects = Vec::new();
+    ole(cpu).active_objects.retain(|entry| {
+        if entry.task != task {
+            return true;
+        }
+        if !objects.contains(&entry.object) {
+            objects.push(entry.object);
+        }
+        false
+    });
+    objects
+}
+
+/// The standard object's registration calls QueryInterface in stages.
+/// The continuation owns the scratch slot and the IUnknown reference.
+struct Registration {
+    object: u32,
+    clsid: [u32; 4],
+    out: u32,
+    task: u16,
+    scratch: u32,
+    identity: u32,
+    query: usize,
+}
+
+impl Registration {
+    fn data(&self, releasing: bool) -> Vec<u32> {
+        let [a, b, c, d] = self.clsid;
+        vec![
+            self.object,
+            a,
+            b,
+            c,
+            d,
+            self.out,
+            self.task.into(),
+            self.scratch,
+            self.identity,
+            self.query as u32,
+            releasing.into(),
+        ]
+    }
+
+    fn query(&self, cpu: &mut Cpu, resume: Context) -> Option<u32> {
+        let target = method_address(cpu, self.object, 0);
+        if target == 0 {
+            return self.fail(cpu, resume, E_NOINTERFACE);
+        }
+        let at = linear(cpu, self.scratch);
+        poke(cpu, at, &ole_guid(QUERIES[self.query]));
+        write_32(cpu, at + 16, 0);
+        let words = cdecl_words(self.object, &[self.scratch, self.scratch + 16], "ll");
+        thunk::call16(
+            cpu,
+            target,
+            &words,
+            0,
+            resume,
+            thunk::THEN_OLE_ACTIVE_QUERY,
+            self.data(false),
+        );
+        None
+    }
+
+    fn held(&self, cpu: &mut Cpu) -> bool {
+        ole(cpu)
+            .active_objects
+            .iter()
+            .any(|entry| entry.task == self.task && entry.object == self.identity)
+    }
+
+    fn complete(&self, cpu: &mut Cpu, resume: Context) -> Option<u32> {
+        if current(cpu) != self.task || !initialized(cpu) {
+            return self.fail(cpu, resume, CO_E_NOTINITIALIZED);
+        }
+        let held = self.held(cpu);
+        let state = ole(cpu);
+        let duplicate = state
+            .active_objects
+            .iter()
+            .any(|entry| entry.clsid == self.clsid);
+        state.next_cookie = state.next_cookie.wrapping_add(1).max(1);
+        let cookie = state.next_cookie;
+        state.active_objects.push(Class {
+            clsid: self.clsid,
+            object: self.identity,
+            cookie,
+            task: self.task,
+        });
+        write_32(cpu, self.out, cookie);
+        free(cpu, self.scratch);
+        let result = if duplicate {
+            MK_S_MONIKERALREADYREGISTERED
+        } else {
+            S_OK
+        };
+        if held {
+            return release(cpu, self.identity, resume, result);
+        }
+        Some(result)
+    }
+
+    fn fail(&self, cpu: &mut Cpu, resume: Context, result: u32) -> Option<u32> {
+        free(cpu, self.scratch);
+        if self.identity != 0 {
+            return release(cpu, self.identity, resume, result);
+        }
+        Some(result)
+    }
+}
+
+fn release(cpu: &mut Cpu, object: u32, resume: Context, result: u32) -> Option<u32> {
+    let target = method_address(cpu, object, 2);
+    if target == 0 {
+        return Some(result);
+    }
+    let words = [(object >> 16) as u16, object as u16];
+    thunk::call16(
+        cpu,
+        target,
+        &words,
+        0,
+        resume,
+        thunk::THEN_OLE_METHOD,
+        vec![1, result],
+    );
+    None
+}
+
+pub(in crate::win16) fn then_query(
+    cpu: &mut Cpu,
+    value: u32,
+    data: &[u32],
+    ctx: &mut Context,
+) -> Option<u32> {
+    let [
+        object,
+        a,
+        b,
+        c,
+        d,
+        out,
+        task,
+        scratch,
+        identity,
+        query,
+        releasing,
+    ] = data[..]
+    else {
+        unreachable!()
+    };
+    let mut request = Registration {
+        object,
+        clsid: [a, b, c, d],
+        out,
+        task: task as u16,
+        scratch,
+        identity,
+        query: query as usize,
+    };
+    if releasing == 0 {
+        let interface = read_32(cpu, linear(cpu, scratch) + 16);
+        if request.query == IDENTITY_QUERY {
+            if value != S_OK || interface == 0 {
+                let error = if value == S_OK { E_NOINTERFACE } else { value };
+                return request
+                    .fail(cpu, *ctx, error)
+                    .and_then(|result| dx_ax(ctx, result));
+            }
+            request.identity = interface;
+        } else if value == S_OK && interface != 0 {
+            let target = method_address(cpu, interface, 2);
+            if target != 0 {
+                let words = [(interface >> 16) as u16, interface as u16];
+                thunk::call16(
+                    cpu,
+                    target,
+                    &words,
+                    0,
+                    *ctx,
+                    thunk::THEN_OLE_ACTIVE_QUERY,
+                    request.data(true),
+                );
+                return None;
+            }
+        }
+    }
+    request.query += 1;
+    let result = if request.query == QUERIES.len()
+        || (request.query == IDENTITY_QUERY + 1 && request.held(cpu))
+    {
+        request.complete(cpu, *ctx)
+    } else {
+        request.query(cpu, *ctx)
+    };
+    result.and_then(|result| dx_ax(ctx, result))
+}

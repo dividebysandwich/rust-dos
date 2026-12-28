@@ -1,0 +1,71 @@
+started
+before initialize hr=800401F0 preserved=1 null=0 same=0
+register before init hr=800401F0 preserved=1
+revoke before init hr=800401F0
+calling initialize
+initialize hr=00000000
+unregistered lookup hr=800401E3 preserved=0 null=1 same=0
+reserved pointer hr=800401E3 preserved=0 null=1 same=0
+register strong hr=00000000 cookie-written=1 refs=2
+registered lookup hr=00000000 preserved=0 null=0 same=1
+revoke hr=00000000 refs=1
+lookup after revoke hr=800401E3 preserved=0 null=1 same=0
+queries=6 adds=2 releases=2
+register weak hr=00000000 cookie-written=1 refs=2
+registered lookup hr=00000000 preserved=0 null=0 same=1
+revoke hr=00000000 refs=1
+lookup after revoke hr=800401E3 preserved=0 null=1 same=0
+queries=12 adds=4 releases=4
+register other flag hr=00000000 cookie-written=1 refs=2
+registered lookup hr=00000000 preserved=0 null=0 same=1
+revoke hr=00000000 refs=1
+lookup after revoke hr=800401E3 preserved=0 null=1 same=0
+queries=18 adds=6 releases=6
+unknown revoke hr=80000003
+first duplicate hr=00000000 refs=2
+second duplicate hr=000401E7 refs=2 different=1
+revoke duplicate and reserved hr=00000000 refs=2
+lookup after duplicate revoke hr=00000000 preserved=0 null=0 same=1
+uninitialize with registration refs=1
+second initialize hr=00000000
+lookup after reinitialize hr=800401E3 preserved=0 null=1 same=0
+distinct first hr=00000000 refs=2
+distinct second hr=000401E7 refs=2 other=2
+distinct lookup hr=00000000 first=1 second=0
+distinct revoke first hr=00000000 refs=1 other=2
+distinct lookup after revoke hr=00000000 second=1
+distinct revoke second hr=00000000 other=1
+queried[0]=00000008
+queried[1]=00000003
+queried[2]=0000001B
+queried[3]=00000000
+queried[4]=00000018
+queried[5]=00000019
+queried[6]=00000008
+queried[7]=00000003
+queried[8]=0000001B
+queried[9]=00000000
+queried[10]=00000018
+queried[11]=00000019
+queried[12]=00000008
+queried[13]=00000003
+queried[14]=0000001B
+queried[15]=00000000
+queried[16]=00000018
+queried[17]=00000019
+queried[18]=00000008
+queried[19]=00000003
+queried[20]=0000001B
+queried[21]=00000000
+queried[22]=00000018
+queried[23]=00000019
+queried[24]=00000008
+queried[25]=00000003
+queried[26]=0000001B
+queried[27]=00000000
+queried[28]=00000008
+queried[29]=00000003
+queried[30]=0000001B
+queried[31]=00000000
+after uninitialize hr=800401F0 preserved=1 null=0 same=0
+done
