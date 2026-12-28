@@ -1634,6 +1634,8 @@ struct Mark {
     io: u64,
     /// `Bus::charged`.
     charged: u64,
+    /// `Bus::frames_drawn`.
+    drawn: u64,
     /// The emulated time lost to slowed batches (`Held::time`).
     slowed_ns: u64,
     /// The emulated time dropped behind the wall clock, and the emulated
@@ -1675,6 +1677,7 @@ impl Mark {
             output: a.video_bytes + a.io_bytes,
             io: a.io_bytes,
             charged: bus.charged,
+            drawn: bus.frames_drawn,
             slowed_ns: bus.audio_feed.held.time.as_nanos() as u64,
         }
     }
@@ -1736,6 +1739,11 @@ struct Record {
 pub struct Measurement {
     /// The frames the program drew a second, if it drew any to count.
     pub fps: Option<f64>,
+    /// The pictures that came on the screen, a second of emulated time
+    /// (`Bus::frames_drawn`, the statistics' count). On a host far behind
+    /// they are fewer than the frames drawn: it runs several retraces at
+    /// once and shows the last one's picture.
+    pub shown: f64,
     /// The share of the time it polled (waiting in a loop), and sat
     /// halted (waiting for an interrupt). A slow drive's time, which a
     /// disk service waits out (`Clock::disk_wait`), isn't halted: the
@@ -2165,8 +2173,8 @@ struct Short {
     /// time that they ran at.
     behind: u32,
     pace: f64,
-    /// Those of them whose pictures could be counted, and the sum of what
-    /// they showed a second of real time.
+    /// Those of them that showed pictures, and the sum of how many they
+    /// showed a second of real time.
     counted: u32,
     pictures: f64,
     /// What the last windows read, over `FILM` of them: how many each entry
@@ -3303,6 +3311,7 @@ impl AutoSpeed {
         }
         let measured = Measurement {
             fps,
+            shown: now.drawn.saturating_sub(mark.drawn) as f64 / seconds,
             polling: if polls > POLLS_PER_SECOND { status.max(0.5) } else { status },
             halted,
             output: (now.output - mark.output) as f64 / seconds,
@@ -3970,9 +3979,9 @@ impl AutoSpeed {
         short.left += n;
         short.behind += n;
         short.pace += n as f64 * m.pace;
-        if let Some(fps) = m.fps {
+        if m.shown > 0.0 {
             short.counted += n;
-            short.pictures += n as f64 * fps * m.pace;
+            short.pictures += n as f64 * m.shown * m.pace;
         }
         if short.left >= TOO_SLOW {
             let pace = short.pace / short.behind as f64;
@@ -5124,6 +5133,7 @@ mod tests {
     /// A measurement without frames, of a program that keeps real time.
     const STILL: Measurement = Measurement {
         fps: None,
+        shown: 0.0,
         polling: 0.0,
         halted: 0.0,
         output: 0.0,
@@ -5144,6 +5154,7 @@ mod tests {
     fn game(per_cycle: f64, cap: f64) -> impl Fn(u32) -> Measurement {
         move |speed| Measurement {
             fps: Some((speed as f64 * per_cycle).min(cap)),
+            shown: 0.0,
             polling: 0.0,
             halted: 0.0,
             output: 0.0,
@@ -5308,13 +5319,15 @@ mod tests {
         let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 19);
         assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
         assert_eq!(auto.runs_badly, None);
-        let speeds = play(&mut auto, 20_000, plays, |_| 14_000, 200);
+        // Of its 30 frames a second, the host shows 20.
+        let shows = |i| Measurement { shown: 20.0, ..plays(i) };
+        let speeds = play(&mut auto, 20_000, shows, |_| 14_000, 200);
         assert!(speeds.iter().all(|&s| s >= 20_000), "{speeds:?}");
         let badly = auto.runs_badly.take().unwrap();
         assert!((13_000..=15_000).contains(&badly.held), "{badly:?}");
         assert!(badly.minimum == 20_000 && (0.69..0.71).contains(&badly.pace), "{badly:?}");
-        // 30 pictures in each second of the game, which take longer.
-        assert!((20.5..=21.5).contains(&badly.pictures.unwrap()), "{badly:?}");
+        // A second of the game takes the host longer than a second.
+        assert!((13.5..=14.5).contains(&badly.pictures.unwrap()), "{badly:?}");
         play(&mut auto, 20_000, plays, |_| 14_000, 200);
         assert_eq!(auto.runs_badly, None);
     }
@@ -5957,6 +5970,7 @@ mod tests {
                 12_001..=20_000 => 10.0 + 6.5 * (speed - 12_000) as f64 / 8000.0,
                 _ => 16.5,
             }),
+            shown: 0.0,
             polling: 0.0,
             halted: 0.0,
             output: 0.0,
@@ -10900,6 +10914,7 @@ mod tests {
         *missed -= miss;
         Measurement {
             fps: Some(READS[i % READS.len()]),
+            shown: 0.0,
             polling: 0.006,
             halted: 0.94,
             output: 105_000.0,

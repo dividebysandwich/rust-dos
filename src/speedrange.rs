@@ -263,7 +263,7 @@ pub struct RunsBadly {
     pub minimum: u32,
     /// How much of its speed the game reaches.
     pub pace: f64,
-    /// The pictures a second that it shows, if they could be counted.
+    /// The pictures a second on the screen, if there were any to count.
     pub pictures: Option<f64>,
 }
 
