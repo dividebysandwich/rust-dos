@@ -298,7 +298,7 @@ impl LowSpeed {
     fn late(&mut self, seen: Seen, windows: u32, took: f64) -> Option<u32> {
         let at = seen.current;
         (self.climb, self.kept) = (CLIMB_STEP, 0);
-        // More was too much: back to the speed before it.
+        // More was too much: back to the speed before it, or some way.
         if let Some(before) = self.tried.take() {
             if at <= self.proven {
                 // Another scene, of which the wait for the one before says
@@ -310,13 +310,21 @@ impl LowSpeed {
                 self.retry = (self.retry * 2).min(LONGEST_WAIT);
             }
             self.seemed = self.seemed.min(at);
+            // A step of more than double tried nothing between the two, and a
+            // heavier scene may have come since: halfway, in the logarithm,
+            // between what the host just ran and its estimate, which reads
+            // too little after a load. Half the speed at most, which is the
+            // one before where the step was a double.
+            let ran = at as f64 * KEEPS / took;
+            let halfway = (ran * ran.min(seen.estimate as f64)).sqrt();
+            let next = (halfway.min(at as f64 / CLIMB_MOST) as u32).max(before);
             // Soon where a speed that held is still to be gone back to.
-            self.due = if self.proven > before {
+            self.due = if self.proven > next {
                 RETURNS
             } else {
                 self.retry
             };
-            return self.go(before);
+            return self.go(next);
         }
         if at <= seen.lowest {
             return self.late_at_lowest(seen, windows, took);
@@ -584,6 +592,103 @@ mod tests {
                 std::mem::replace(&mut current, low.decide(seen).unwrap_or(LEAST))
             })
             .collect()
+    }
+
+    /// A game in a range from 100,000 whose lowest speed is 20,000, a window
+    /// at a time: the speeds, with the share of real time that each ran at. A
+    /// second of it takes `took` at a speed.
+    fn steps(
+        low: &mut LowSpeed,
+        windows: usize,
+        estimate: u32,
+        took: impl Fn(f64) -> f64,
+    ) -> Vec<(u32, f64)> {
+        let mut current = low.at().unwrap_or(100_000);
+        (0..windows)
+            .map(|_| {
+                let pace = 1.0 / took(current as f64).max(1.0);
+                let next = low.decide(big_step(current, estimate, pace, 1));
+                (
+                    std::mem::replace(&mut current, next.unwrap_or(100_000)),
+                    pace,
+                )
+            })
+            .collect()
+    }
+
+    fn big_step(current: u32, estimate: u32, pace: f64, windows: u32) -> Seen {
+        Seen {
+            current,
+            least: 100_000,
+            lowest: 20_000,
+            estimate,
+            pace,
+            windows,
+        }
+    }
+
+    /// Carmageddon II on an RG Vita Pro: in the menu the speed went from
+    /// 20,000 to the range's least by the estimate, and the race is too heavy
+    /// for that. It went back to 20,000 for 4 s on a device that runs 45,000.
+    #[test]
+    fn a_heavy_scene_after_a_big_step_up_does_not_undo_it() {
+        let mut low = LowSpeed::starting(Some(20_000));
+        let menu = steps(&mut low, 4, 177_000, |speed| speed / 200_000.0);
+        assert!(menu.iter().all(|&(speed, _)| speed == 20_000), "{menu:?}");
+        assert_eq!(low.at(), Some(100_000));
+        let race = low.decide(big_step(100_000, 28_882, 0.81, 4)).unwrap();
+        assert!((45_000..=50_000).contains(&race), "{race}");
+        let ran = steps(&mut low, 30, 45_000, |speed| speed / 45_000.0);
+        assert!(ran.iter().all(|&(speed, _)| speed >= 35_000), "{ran:?}");
+        assert!(mean(&ran).1 >= 0.97, "{ran:?}");
+    }
+
+    /// Where the device holds only the speed before the step, the game is
+    /// back near it within 5 s: also where half of a frame's time is the
+    /// drawing's, so that what the host ran says too much, as for Realms of
+    /// Chaos on an RG35XX Pro.
+    #[test]
+    fn a_big_step_up_that_only_failed_is_undone() {
+        for drawing in [0.0, 0.5] {
+            for estimate in [30_000, 90_000] {
+                let mut low = LowSpeed::starting(Some(20_000));
+                steps(&mut low, 4, 177_000, |_| 1.0);
+                assert_eq!(low.at(), Some(100_000));
+                let took = |speed| drawing + (1.0 - drawing) * speed / 21_000.0;
+                let ran = steps(&mut low, 14, estimate, took);
+                assert!(
+                    ran[10..].iter().all(|&(speed, _)| speed <= 23_000),
+                    "{ran:?}"
+                );
+            }
+        }
+    }
+
+    /// An estimate that reads three times too much, over ten minutes: the big
+    /// steps up that it brings come ever more rarely.
+    #[test]
+    fn big_steps_up_that_fail_do_not_go_on() {
+        let mut low = LowSpeed::starting(Some(20_000));
+        let ran = steps(&mut low, 1200, 90_000, |speed| speed / 30_000.0);
+        let (speed, real) = mean(&ran[40..]);
+        assert!(speed >= 24_000.0 && real >= 0.97, "{speed} {real} {ran:?}");
+        let late = ran[600..].iter().filter(|&&(_, pace)| pace < 0.9).count();
+        assert!(late <= 12, "{late} {ran:?}");
+    }
+
+    /// A failed step of a little under a double and one of a little over it
+    /// end at nearly the same speed.
+    #[test]
+    fn the_way_back_from_a_step_has_no_jump_at_a_double() {
+        let back = |at: u32| {
+            let mut low = LowSpeed::starting(Some(30_000));
+            low.tried = Some(30_000);
+            low.step(at);
+            low.decide(big_step(at, 90_000, 0.9, 4)).unwrap()
+        };
+        assert_eq!((back(45_000), back(59_900)), (30_000, 30_000));
+        assert!((30_000..=30_100).contains(&back(60_100)));
+        assert!((39_900..=40_000).contains(&back(80_000)));
     }
 
     /// A device that holds 35,000 for six minutes, a scene of 8 s that it
