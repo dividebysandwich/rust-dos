@@ -12,6 +12,8 @@ run it and wait for `done` in `C:\PRB\CLSSTM.TXT`.
 The program reports initialization checks, reads from two memory
 streams and calls through a custom IStream. The custom stream varies
 the byte count and return value, and records the destination pointer
-and the exact output bytes. The message-filter result is a control
+and the output bytes before and after the callback. The probe also
+checks null arguments and a stream without QueryInterface.
+The message-filter result is a control
 from before initialization. When comparing only ReadClassStm, compare
 its lines and leave out the separate CoRegisterMessageFilter result.

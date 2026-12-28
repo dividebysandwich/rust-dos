@@ -160,7 +160,7 @@ crate::state_fields!(OleTask {
 pub const SERVERS_SAVED: u16 = 119;
 
 /// The W32 version that records COM initialization for ReadClassStm.
-const COM_HISTORY_SAVED: u16 = 259;
+pub(super) const COM_HISTORY_SAVED: u16 = 259;
 
 /// A class object CoRegisterClassObject registered.
 #[derive(Clone, Debug, Default)]
@@ -389,7 +389,7 @@ pub static OLE2: Def = Def {
         missing("OleLockRunning", 17),
         missing("ReadClassStg", 18),
         missing("WriteClassStg", 19),
-        rust("ReadClassStm", 20, "ll", read_class_stm),
+        rust("ReadClassStm", 20, "SS", read_class_stm),
         missing("WriteClassStm", 21),
         missing("BindMoniker", 22),
         missing("MkParseDisplayName", 23),
@@ -951,22 +951,28 @@ fn read_class_stm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(CO_E_NOTINITIALIZED);
     }
     let out = super::linear(cpu, destination);
-    if super::kernel::bad_range(cpu, destination, 16) || !super::poke(cpu, out, &[0; 16]) {
+    if super::kernel::bad_range(cpu, destination, 16) || super::peek(cpu, out, 16).is_none() {
         return Some(0x8000_0003);
     }
     let target = method_address(cpu, stream, 3);
     if target == 0 || method_address(cpu, stream, 0) == 0 {
+        super::poke(cpu, out, &[0; 16]);
         return Some(0x8000_0003);
     }
 
     let resume = Context::of(cpu);
     let (ss, sp) = thunk::stack16_for(cpu, &resume);
-    let Some(sp) = sp.checked_sub(20) else {
+    // A GUID and a count above eight argument words and a far return.
+    let Some(frame) = sp.checked_sub(40) else {
         return Some(0x8000_0002);
     };
-    let scratch = (u32::from(ss) << 16) | u32::from(sp);
+    let base = u32::from(ss) << 16;
+    let sp = frame + 20;
+    let scratch = base | u32::from(sp);
     let at = super::linear(cpu, scratch);
-    if super::kernel::bad_range(cpu, scratch, 20) || !super::poke(cpu, at, &[0; 20]) {
+    if super::kernel::bad_range(cpu, base | u32::from(frame), 40)
+        || !super::poke(cpu, at, &[0; 20])
+    {
         return Some(0x8000_0002);
     }
 
@@ -992,14 +998,21 @@ pub(super) fn then_read_class(
 ) -> Option<u32> {
     let out = data[0];
     let at = data[1];
+    if value as i32 >= 0
+        && super::read_32(cpu, at + 16) == 16
+        && let Some(bytes) = super::peek(cpu, at, 16)
+    {
+        let result = if super::poke(cpu, out, &bytes) {
+            S_OK
+        } else {
+            0x8000_0003
+        };
+        return dx_ax(ctx, result);
+    }
+
+    super::poke(cpu, out, &[0; 16]);
     let result = if value as i32 >= 0 {
-        match super::peek(cpu, at, 16) {
-            Some(bytes) if super::read_32(cpu, at + 16) == 16 => {
-                super::poke(cpu, out, &bytes);
-                S_OK
-            }
-            _ => 0x8003_001E, // STG_E_READFAULT
-        }
+        0x8003_001E // STG_E_READFAULT
     } else {
         // Win16 callers get the OLE 2 values for these Win32 errors.
         match value {

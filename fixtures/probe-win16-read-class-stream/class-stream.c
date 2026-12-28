@@ -22,8 +22,9 @@ static HRESULT STDMETHODCALLTYPE __loadds read_bytes(IStream FAR *self, void HUG
 {
     ProbeStream FAR *stream = (ProbeStream FAR *)self;
     ULONG i;
-    fprintf(log_file, " read requested=%lu counted=%d same_output=%d\n",
-            size, read != NULL, data == (void FAR *)&output);
+    fprintf(log_file, " read requested=%lu counted=%d same_output=%d output_before=%02X\n",
+            size, read != NULL, data == (void FAR *)&output,
+            ((unsigned char *)&output)[0]);
     for (i = 0; i < stream->delivered && i < size; ++i)
         ((unsigned char FAR *)data)[i] = bytes[i];
     if (read && stream->report_count)
@@ -137,8 +138,23 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     probe("stream invalid argument", 5, (HRESULT)0x80000003UL, TRUE);
     probe("arbitrary stream failure", 5, (HRESULT)0x81234567UL, TRUE);
     probe("unreported count", 16, S_OK, FALSE);
+    memset(&output, 0xCC, sizeof(output));
+    fprintf(log_file, "null stream result=%08lX", ReadClassStm(NULL, &output));
+    fprintf(log_file, " output=%02X\n", ((unsigned char *)&output)[0]);
+    methods.QueryInterface = NULL;
+    probe("missing QueryInterface", 16, S_OK, TRUE);
+    methods.QueryInterface = query_stream;
     CoUninitialize();
     probe("after COM uninitialize", 16, S_OK, TRUE);
+    {
+        static ProbeStream stream;
+        stream.methods = &methods;
+        stream.delivered = 16;
+        stream.result = S_OK;
+        stream.report_count = TRUE;
+        fprintf(log_file, "null output result=%08lX\n",
+                ReadClassStm((IStream FAR *)&stream, NULL));
+    }
     fputs("done\n", log_file);
     fclose(log_file);
     return 0;
