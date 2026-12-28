@@ -217,8 +217,9 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
   Core*) is on: without it, the processor draws them. After you turn it on,
   load the game again. *Restart* isn't enough.
 * **3D renderer:** leave it on its default. *Software* makes the processor
-  draw. With *OpenGL*, a message tells you when the processor draws all the
-  same.
+  draw. Where the processor has to draw all the same, a message says so and
+  names the setting above if that is why: once with the default, and at each
+  start with *OpenGL*.
 * **3dfx OpenGL scale:** set it to 1x. The default of 2x draws four times as
   many pixels, and a 640x480 screen can't show them. On a sharper screen, go
   back to 2x for a game that has speed to spare.
@@ -298,7 +299,9 @@ The RG Vita Pro and Android devices have a touchscreen, the RG35XX Pro
 doesn't. Without one, play mouse games with the right stick, as above.
 
 With the core option **Direct touch** (*Input*), the mouse pointer goes where
-you touch. It is off until you turn it on.
+you touch. On *Automatic*, it is on for a game whose profile turns it on, or
+whose Almanac settings do once you take them, and off for the others. *On*
+and *Off* go before both.
 
 | Finger | What the mouse does |
 |---|---|
@@ -314,15 +317,22 @@ Rust-DOS draws. Many games draw their own, which stays.
 
 **Leave it off** for games that steer by the mouse's movement, such as
 shooters, and for a Windows or DOS started from a disk image. The pointer
-doesn't land under your finger there. While Direct touch is on, the right
-stick doesn't move the mouse.
+doesn't land under your finger there. With *On*, the right stick doesn't
+move the mouse. With *Automatic*, a stick that you made the mouse still
+does, and a touch switches back to tapping.
 
-To keep it for one game, choose *Manage Core Options → Save Game Options* in
-the core options, then turn it on.
+To keep your choice for one game, choose *Manage Core Options → Save Game
+Options* in the core options, then set it.
+
+To share your choice with other players, write it into the [`[touch]`
+section](../CONFIGURATION.md#touchscreens) of the game's profile and [report
+the game on the Almanac's
+website](compatibility.md#sharing-your-settings) with that file. A choice
+that you made only in RetroArch's core options isn't reported.
 
 ### A strategy game
 
-1. Turn on *Direct touch* for this game, as above.
+1. Turn on *Direct touch* for this game, as above, if the Almanac didn't.
 2. If you hold the device with both hands, set *Direct touch: long press* to
    *Right click*. One thumb then selects with a tap and gives orders with a
    long press. Start your drags without waiting: a finger that rests for
@@ -367,4 +377,5 @@ reported? The window shows what would be sent. If you say yes, a game waits
 at most three seconds for the answer, and any button ends the wait. When the
 Almanac has something for the game, a second window shows it, and *Apply*
 keeps it for this game. Without a connection the game starts with your
-settings. The core option *Almanac lookups* changes your answer later.
+settings. The core option *Automatic almanac lookup* changes your answer
+later.

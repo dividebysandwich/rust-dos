@@ -260,10 +260,11 @@ fn a_saved_file_has_no_word_that_1_11_0_takes_for_a_name() {
 /// it, and the next save pinned that one.
 #[test]
 fn almanac_auto_off_chooses_nothing() {
-    const ALMANAC: [SettingKey; 1] = [("emulator", "almanac")];
+    const ALMANAC: [SettingKey; 1] = [("emulator", "almanac_auto_lookup")];
     let loaded = read("[emulator]\nalmanac_auto=false\n");
     assert!(loaded.follows_default(&ALMANAC), "{:?}", loaded.chosen);
-    assert!(!read("[emulator]\nalmanac=ask\nalmanac_auto=false\n").follows_default(&ALMANAC));
+    let chosen = read("[emulator]\nalmanac_auto_lookup=ask\nalmanac_auto=false\n");
+    assert!(!chosen.follows_default(&ALMANAC));
 }
 
 /// The settings have such a card off, as nobody chose it, and the user's

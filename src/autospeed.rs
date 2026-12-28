@@ -393,6 +393,14 @@ const TWO_STEPS: f64 = FINE_STEP * FINE_STEP;
 /// `HEAVIER`. Too much meets the limit again at once.
 const KEPT_UP: f64 = 0.95;
 const HEAVIER: f64 = 2.0;
+/// Under the least speed for the program's CPU, a speed over the host's
+/// estimate stays only while the host loses next to no time at it: a
+/// measurement under this share of real time, with the smoothed pace under
+/// it too, takes the speed to what the host ran. `KEPT_UP` lets a twentieth
+/// go, which is a hitch in one measurement and sound that breaks up every
+/// second or two in all of them. Chosen: one backlog dropped (`MAX_LAG`) in
+/// a measurement of 2 s reads 0.98, and it takes three of those in a row.
+const ON_TIME: f64 = 0.99;
 /// The longest wait, in windows, before a limit is tried (see `KEPT_UP`):
 /// a host that fails every trial meets the speed it can't run every 15 s.
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
@@ -1752,6 +1760,11 @@ fn kind(m: &Measurement) -> usize {
 enum Step {
     /// Nothing measured yet to compare with.
     Start,
+    /// The host has less than the least speed for the program's CPU
+    /// (`protected_least`), and the program runs at the most the estimate
+    /// has read. That leaves nothing to search for until it reads that
+    /// least speed, and the search starts then.
+    Scarce,
     /// The speed went up from `from`, where the program drew `fps`, and
     /// before that from `below` (a speed and its frame rate), which the
     /// program still drew as fast as it could at.
@@ -4095,6 +4108,29 @@ impl AutoSpeed {
             Step::Evened { from, polls, .. } if current > from => Some(usize::from(polls)),
             _ => None,
         };
+        // A program that runs under the least speed for its CPU on a host
+        // that has less than that. While the host keeps up, it has the
+        // speed the program runs at, whatever its estimate reads. That can
+        // be far too low: the first one (5,682 after a state of No One
+        // Lives Forever loaded on an RG Vita Pro, then about 40,000), and
+        // one at a speed that leaves a handheld little to do, as it slows
+        // its clock then (18,456 in Test Drive 4, which the same device ran
+        // at 32,633). So the speed is the most the estimate has read, or
+        // what the host kept up at before a limit that ended (`restore`).
+        // Where the host goes on losing time (`ON_TIME`), it is what the
+        // host ran or its estimate, whichever is more.
+        let scarce = protected
+            && current < self.protected_least
+            && host_max.max(have) < self.protected_least
+            && m.pace >= KEPT_UP;
+        let kept = scarce.then(|| {
+            let most = self.lagged.map_or(u32::MAX, |limit| limit.most);
+            let most = past_fall.map_or(most, |past| past.min(most));
+            let loses = m.pace < ON_TIME && self.pace < ON_TIME;
+            let kept = if loses { ran } else { current };
+            let kept = kept.max(restore.unwrap_or(0)).min(most);
+            base.max(kept.min(self.protected_least))
+        });
         // Frames nobody sees: as many less as the frame rate is too high
         // (it follows the speed there).
         if fps > m.refresh / AT_REFRESH {
@@ -4109,7 +4145,8 @@ impl AutoSpeed {
                 seen: 0,
                 dipped: 0,
             };
-            return clamp(c * m.refresh / fps);
+            let top = top.max(kept.unwrap_or(0));
+            return ((c * m.refresh / fps).round() as u32).clamp(base, top);
         }
         // Hold at `speed`, which is known to draw `fps`.
         let hold_drawing = |this: &mut Self, fps: f64, speed: u32, left: u32, more: bool| {
@@ -4130,6 +4167,23 @@ impl AutoSpeed {
             let fps = if speed == current { fps } else { f64::NAN };
             hold_drawing(this, fps, speed, left, more)
         };
+        // That leaves nothing to search for.
+        if let Some(kept) = kept {
+            self.restart_search();
+            // Readings scatter: a rise too small to matter would start the
+            // watch of a step up again, which a few late frames end.
+            if kept as f64 > c * 1.01 {
+                // Judged as a step up if the host falls behind there.
+                self.step = Step::Raised {
+                    from: current,
+                    fps,
+                    below: (current, fps),
+                };
+                return kept;
+            }
+            self.step = Step::Scarce;
+            return kept.min(current);
+        }
         // A limit that ended whole goes back to where the host kept up
         // before it fell, as a step up that `update` watches frame by
         // frame. `hold` keeps it within what the host has.
@@ -4242,7 +4296,9 @@ impl AutoSpeed {
         // (`LOADS`).
         let lighter = |(speed, rate): (u32, f64)| fps / rate > c / speed as f64 * (1.0 + AGREE);
         match self.step {
-            Step::Start => up(self, FIRST_STEP, here),
+            // Behind once, as in a hold, says nothing of the speed.
+            Step::Scarce if m.pace < KEPT_UP => current,
+            Step::Start | Step::Scarce => up(self, FIRST_STEP, here),
             Step::Raised {
                 from, fps: before, ..
             } if current > from && (lighter((from, before)) || (was_loaded && m.io < LOADS)) => {
@@ -5052,6 +5108,136 @@ mod tests {
         };
         let speeds = run(f117, false, 60);
         assert!((20_000..=30_000).contains(&speeds[59]), "{:?}", speeds);
+    }
+
+    /// A game for a Pentium II that draws 3 pictures a second at 22,000, and
+    /// the speed after each reading of the host.
+    fn on_hosts_under_the_least(auto: &mut AutoSpeed, hosts: &[u32]) -> Vec<u32> {
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let game = game(3.0 / 22_000.0, 60.0);
+        let mut speed = 22_000;
+        let at = hosts.iter().map(|&host| {
+            speed = auto.decide(speed, &game(speed), true, host);
+            speed
+        });
+        at.collect()
+    }
+
+    /// A host with less than the CPU model's least speed keeps up at 40,000:
+    /// an estimate that reads less there doesn't lower the speed.
+    #[test]
+    fn a_low_estimate_leaves_a_speed_the_host_keeps_up_with() {
+        let mut auto = past_start(holding(3.0));
+        let speeds = on_hosts_under_the_least(&mut auto, &[40_000, 18_456, 52_000, 41_000]);
+        assert_eq!(speeds, [40_000, 40_000, 52_000, 52_000]);
+    }
+
+    /// No One Lives Forever on an RG Vita Pro: the first estimate after its
+    /// state loaded is far too low, and costs one measurement.
+    #[test]
+    fn a_first_estimate_far_too_low_doesnt_hold_the_speed_down() {
+        let mut auto = AutoSpeed::new(3000, None);
+        let speeds = on_hosts_under_the_least(&mut auto, &[5_682, 33_527, 33_407, 40_401]);
+        assert_eq!(speeds, [22_000, 33_527, 33_527, 40_401]);
+    }
+
+    /// A limit from lag holds, whatever the estimate says of the host.
+    #[test]
+    fn a_host_under_the_least_speed_keeps_to_a_limit() {
+        let mut auto = past_start(holding(3.0));
+        auto.lagged = limit(23_000, 1_000);
+        let speeds = on_hosts_under_the_least(&mut auto, &[30_000; 6]);
+        assert!(speeds.iter().all(|&s| s <= 23_000), "{speeds:?}");
+    }
+
+    /// A first estimate far too low on a host that has the least speed: the
+    /// next one starts the search, which goes to that speed at once.
+    #[test]
+    fn a_host_that_has_the_least_speed_after_all_gets_it() {
+        let mut auto = AutoSpeed::new(3000, None);
+        let speeds = on_hosts_under_the_least(&mut auto, &[5_682, 120_000]);
+        assert_eq!(speeds, [22_000, 112_500]);
+    }
+
+    /// Readings a little over the speed are scatter, and no step up, whose
+    /// watch would take a few late frames for a speed the host can't run.
+    #[test]
+    fn a_reading_hardly_higher_is_no_step_up() {
+        let mut auto = past_start(holding(3.0));
+        let speeds = on_hosts_under_the_least(&mut auto, &[40_000, 40_300, 41_000]);
+        assert_eq!(speeds, [40_000, 40_000, 41_000]);
+    }
+
+    /// One measurement behind at the most the host was seen to have, as a
+    /// hitch leaves it, costs no speed.
+    #[test]
+    fn a_hitch_on_a_host_under_the_least_speed_costs_no_speed() {
+        let mut auto = past_start(holding(3.0));
+        let speeds = on_hosts_under_the_least(&mut auto, &[40_000, 40_000]);
+        assert_eq!(speeds, [40_000, 40_000]);
+        let behind = Measurement {
+            pace: 0.9,
+            ..game(3.0 / 22_000.0, 60.0)(40_000)
+        };
+        assert_eq!(auto.decide(40_000, &behind, true, 30_000), 40_000);
+    }
+
+    /// A busy PC's estimate can dip under the CPU model's least speed too.
+    /// That says nothing of the speed over it that the search found.
+    #[test]
+    fn an_estimate_that_dips_leaves_what_the_search_found() {
+        let mut auto = past_start(holding(40.0));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let m = game(40.0 / 200_000.0, 60.0)(200_000);
+        for host in [300_000, 90_000, 90_000] {
+            assert_eq!(auto.decide(200_000, &m, true, host), 200_000, "{host}");
+        }
+    }
+
+    /// Frames past the display's rate, 80 a second of 70, ask for an eighth
+    /// less speed, and a low estimate takes no more than that.
+    #[test]
+    fn a_low_estimate_takes_no_more_than_the_frames_nobody_sees() {
+        let mut auto = past_start(holding(80.0));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let m = game(80.0 / 32_633.0, 100.0)(32_633);
+        assert_eq!(auto.decide(32_633, &m, true, 18_456), 28_554);
+    }
+
+    /// A host that loses 2% of every measurement doesn't keep up, though
+    /// each is over `KEPT_UP`: the speed goes to what the host ran. One or
+    /// two such measurements are hitches.
+    #[test]
+    fn a_small_loss_that_goes_on_takes_the_speed_down() {
+        let mut auto = past_start(holding(11.0));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let mut speed = 51_000;
+        let speeds = [0.98, 0.98, 0.98, 1.0, 1.0].map(|pace| {
+            let m = Measurement {
+                pace,
+                ..game(11.0 / 51_000.0, 60.0)(speed)
+            };
+            speed = auto.decide(speed, &m, true, 42_000);
+            speed
+        });
+        assert_eq!(speeds, [51_000, 51_000, 47_481, 47_481, 47_481]);
+    }
+
+    /// A limit that ends goes back to where the host kept up before it
+    /// fell, though the estimate reads less at the limit's speed.
+    #[test]
+    fn a_limit_that_ends_goes_back_past_a_low_estimate() {
+        let mut auto = past_start(holding(10.0));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        auto.fell_at = Some(32_633);
+        auto.lagged = Some(Limit {
+            most: 28_376,
+            left: 1,
+            back: Some(32_633),
+        });
+        let m = game(10.0 / 28_376.0, 60.0)(28_376);
+        assert_eq!(auto.decide(28_376, &m, true, 25_000), 32_633);
+        assert_eq!(auto.lagged, None);
     }
 
     /// Myth's 3Dfx renderer, as measured: its frame rate at speeds from

@@ -13,12 +13,16 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
 use std::num::NonZeroU32;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use glow::HasContext;
+use rust_dos::hostfs as fs;
 use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::ToadForcePicture;
 use rust_dos::video::Frame;
+use rust_dos::video::compose::union;
 use rust_dos::video::shader::{self, Glsl, Shader};
 use rust_dos::voodoo::gl::TextureBarrier;
 
@@ -28,9 +32,23 @@ use crate::ffi::*;
 thread_local! {
     /// The frontend's hardware rendering, once it agreed to it.
     static HW: Cell<Option<retro_hw_render_callback>> = const { Cell::new(None) };
+    /// What the player can do while there is none (`way_out`).
+    static WAY_OUT: Cell<Option<&'static str>> = const { Cell::new(Some(NOT_ASKED)) };
     /// What is drawn with the context the frontend made, while there is one.
     static SCREEN: RefCell<Option<Screen>> = const { RefCell::new(None) };
 }
+
+/// The way out where the frontend refused every context because it is kept
+/// to its video driver (`kept_to_its_driver`), with the names RetroArch's
+/// menu has. It says whose settings they are, as the core has a settings
+/// window of its own.
+const SWITCH_OFF: &str = "For OpenGL, turn on RetroArch's Settings > Core > \
+    Allow Cores to Switch the Video Driver, then load the game again";
+
+/// The way out where the frontend wasn't asked: it takes the question only
+/// as content is loaded, and a reset can start the content again with a
+/// renderer that it wasn't loaded with.
+const NOT_ASKED: &str = "Load the game again for the 3D renderer to change";
 
 /// Ask the frontend for an OpenGL 3.2 core context, a compatibility one
 /// (of 3.0 or later, as the shaders need), or an OpenGL ES 3.0 one, which
@@ -64,13 +82,82 @@ pub fn request(cb: &Callbacks) -> bool {
             return true;
         }
     }
+    WAY_OUT.with(|cell| cell.set(kept_to_its_driver(cb).then_some(SWITCH_OFF)));
     false
+}
+
+/// Whether the frontend has another video driver than an OpenGL one, and
+/// can't switch from it for a core: in RetroArch, the setting
+/// `driver_switch_enable` is off. GET_PREFERRED_HW_RENDER answers false
+/// then, but still sets the context of the frontend's own driver
+/// (libretro.h). A frontend that doesn't set it, such as RetroArch 1.9,
+/// hasn't said why it refused.
+fn kept_to_its_driver(cb: &Callbacks) -> bool {
+    const UNSET: u32 = u32::MAX;
+    let opengl = [
+        RETRO_HW_CONTEXT_OPENGL,
+        RETRO_HW_CONTEXT_OPENGLES2,
+        RETRO_HW_CONTEXT_OPENGL_CORE,
+        RETRO_HW_CONTEXT_OPENGLES3,
+        RETRO_HW_CONTEXT_OPENGLES_VERSION,
+    ];
+    let mut own = UNSET;
+    let data = &mut own as *mut u32 as *mut c_void;
+    // SAFETY: GET_PREFERRED_HW_RENDER takes a retro_hw_context_type, a C
+    // enum of 32 bits.
+    let switches = unsafe { cb.env(RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER, data) };
+    !switches && own != UNSET && !opengl.contains(&own)
 }
 
 /// Another content is loaded: the frontend draws it without OpenGL unless
 /// it is asked again.
 pub fn forget() {
     HW.with(|cell| cell.set(None));
+    WAY_OUT.with(|cell| cell.set(Some(NOT_ASKED)));
+}
+
+/// Whether the frontend was asked for its OpenGL and refused it.
+pub fn refused() -> bool {
+    !granted() && way_out() != Some(NOT_ASKED)
+}
+
+/// The note in the core's folder that the player was told on the screen
+/// that the frontend refused its OpenGL. It goes once OpenGL draws.
+pub struct RefusalNote {
+    file: PathBuf,
+    told: bool,
+}
+
+impl RefusalNote {
+    pub fn file(folder: &Path) -> PathBuf {
+        folder.join("opengl-refused")
+    }
+
+    pub fn open(folder: &Path) -> RefusalNote {
+        let file = Self::file(folder);
+        let told = fs::is_file(&file);
+        RefusalNote { file, told }
+    }
+
+    pub fn is_told(&self) -> bool {
+        self.told
+    }
+
+    /// A note that can't be written or deleted is as asked until the core
+    /// starts again, which a reset does too.
+    pub fn set_told(&mut self, told: bool) {
+        self.told = told;
+        let _ = match told {
+            true => fs::write(&self.file, "The player was told that there is no OpenGL.\n"),
+            false => fs::remove_file(&self.file),
+        };
+    }
+}
+
+/// What the player can do to have the frontend's OpenGL where it isn't
+/// `granted`, a sentence for the screen, if the core knows of something.
+pub fn way_out() -> Option<&'static str> {
+    WAY_OUT.with(Cell::get)
 }
 
 /// Whether the frontend draws with OpenGL for the core: every picture has
@@ -143,8 +230,13 @@ pub struct Screen {
     /// The plain look: a texture over the whole viewport.
     program: glow::Program,
     vao: glow::VertexArray,
-    /// The machine's picture when the card's isn't shown.
+    /// The machine's picture when the card's isn't shown, its size, and
+    /// the rows of the picture that changed since it was filled.
     texture: glow::Texture,
+    texture_size: (u32, u32),
+    changed: Range<usize>,
+    /// The pixels of a doubled picture at half its size, for the upload.
+    half: Vec<u8>,
 }
 
 impl Screen {
@@ -184,6 +276,9 @@ impl Screen {
                 program,
                 vao,
                 texture,
+                texture_size: (0, 0),
+                changed: 0..0,
+                half: Vec::new(),
             })
         }
     }
@@ -200,47 +295,84 @@ impl Screen {
         }
     }
 
+    /// Bring the texture up to date with `screen`: the rows that changed,
+    /// or all of it at another size. A doubled picture's texture has its
+    /// own pixels, half the size, which cover twice the pixels each.
+    fn upload(&mut self, screen: &Frame) {
+        let scale = if screen.doubled { 2 } else { 1 };
+        let size = (screen.width / scale as u32, screen.height / scale as u32);
+        let resized = self.texture_size != size;
+        let changed = std::mem::replace(&mut self.changed, 0..0);
+        let rows = if resized {
+            0..size.1 as usize
+        } else {
+            changed.start / scale..changed.end.div_ceil(scale).min(size.1 as usize)
+        };
+        if rows.is_empty() {
+            return;
+        }
+        let row_bytes = screen.width as usize * 4;
+        let pixels = if screen.doubled {
+            self.half.resize(rows.len() * row_bytes / 2, 0);
+            for (y, out) in rows.clone().zip(self.half.chunks_exact_mut(row_bytes / 2)) {
+                let row = &screen.rgba[2 * y * row_bytes..(2 * y + 1) * row_bytes];
+                let pairs = row.as_chunks::<8>().0;
+                for (pixel, pair) in out.as_chunks_mut::<4>().0.iter_mut().zip(pairs) {
+                    pixel.copy_from_slice(&pair[..4]);
+                }
+            }
+            &self.half[..]
+        } else {
+            &screen.rgba[rows.start * row_bytes..rows.end * row_bytes]
+        };
+        let gl = &self.gl;
+        let (w, h) = (size.0 as i32, size.1 as i32);
+        let (y, count) = (rows.start as i32, rows.len() as i32);
+        // SAFETY: the frontend's context is current while the core runs.
+        unsafe {
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
+            // Frame rows are packed RGBA, four bytes a pixel.
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+            let (target, format, kind) = (glow::TEXTURE_2D, glow::RGBA, glow::UNSIGNED_BYTE);
+            if resized {
+                let none = glow::PixelUnpackData::Slice(None);
+                gl.tex_image_2d(target, 0, glow::RGBA8 as i32, w, h, 0, format, kind, none);
+            }
+            let pixels = glow::PixelUnpackData::Slice(Some(pixels));
+            gl.tex_sub_image_2d(target, 0, 0, y, w, count, format, kind, pixels);
+        }
+        self.texture_size = size;
+    }
+
     /// Draw the picture into the frontend's framebuffer: with `base`, the
     /// machine's picture without what is drawn over it, the card's
     /// picture (`CardsGl::composite`: the ToadForce's `toadforce`, or the
-    /// 3dfx card's) with what `screen` has over it; else `screen`.
-    /// Returns the size drawn.
+    /// 3dfx card's) with what `screen` has over it; else `screen`, whose
+    /// rows outside `changed` are as they were last frame. Returns the
+    /// size drawn.
     pub fn present(
         &mut self,
         screen: &Frame,
+        changed: Range<usize>,
         base: Option<&Frame>,
         toadforce: Option<&ToadForcePicture>,
     ) -> (u32, u32) {
-        // The core copies the whole picture into `screen` each frame and
-        // tints all of it (`Core::render`), so any row may differ.
+        self.changed = union(self.changed.clone(), changed);
+        // Over a card's picture the core composes all of `screen` each
+        // frame (`Core::render`), so any row may differ from `base`.
         let rows = 0..screen.height as usize;
         let composite = base
             .and_then(|base| self.cards.composite(screen, base, toadforce, rows))
             .map(|(texture, size, _)| (texture, size));
+        if composite.is_none() {
+            self.upload(screen);
+        }
         let Screen { gl, framebuffer, program, vao, texture: own, .. } = self;
         // SAFETY: the frontend's context is current while the core runs.
         unsafe {
             let (texture, (w, h)) = match composite {
                 Some(picture) => picture,
-                None => {
-                    gl.bind_texture(glow::TEXTURE_2D, Some(*own));
-                    // Frame rows are packed RGBA, four bytes a pixel.
-                    gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
-                    let pixels = glow::PixelUnpackData::Slice(Some(&screen.rgba));
-                    let (w, h) = (screen.width as i32, screen.height as i32);
-                    gl.tex_image_2d(
-                        glow::TEXTURE_2D,
-                        0,
-                        glow::RGBA8 as i32,
-                        w,
-                        h,
-                        0,
-                        glow::RGBA,
-                        glow::UNSIGNED_BYTE,
-                        pixels,
-                    );
-                    (*own, (screen.width, screen.height))
-                }
+                None => (*own, (screen.width, screen.height)),
             };
             let target = NonZeroU32::new(framebuffer() as u32).map(glow::NativeFramebuffer);
             gl.bind_framebuffer(glow::FRAMEBUFFER, target);
@@ -304,5 +436,25 @@ fn compile(gl: &glow::Context, glsl: Glsl) -> Result<glow::Program, String> {
         gl.uniform_1_i32(frame.as_ref(), 0);
         gl.use_program(None);
         Ok(program)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The next start finds the note, and once OpenGL drew, finds none.
+    #[test]
+    fn the_note_of_a_refusal_goes_again() {
+        let dir = std::env::temp_dir().join(format!("rust-dos-refusal-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!RefusalNote::open(&dir).is_told());
+        RefusalNote::open(&dir).set_told(true);
+        let mut note = RefusalNote::open(&dir);
+        assert!(note.is_told());
+        note.set_told(false);
+        assert!(!note.is_told());
+        assert!(!RefusalNote::open(&dir).is_told());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

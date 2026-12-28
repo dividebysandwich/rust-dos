@@ -7,7 +7,7 @@
 //! The rasterizer is the card's (`hal`). Without a card to draw on,
 //! what comes out of the pipeline is only counted (`pipeline::Counter`).
 
-use super::super::DDERR_INVALIDPARAMS;
+use super::super::{DDERR_INVALIDPARAMS, state};
 use super::device::{
     Begin, Device, RS_AMBIENT, RS_AMBIENTMATERIALSOURCE, RS_CLIPPING, RS_CLIPPLANEENABLE,
     RS_COLORVERTEX, RS_CULLMODE, RS_DIFFUSEMATERIALSOURCE, RS_EMISSIVEMATERIALSOURCE, RS_FILLMODE,
@@ -441,6 +441,11 @@ fn setup_of(
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
+        edge_bias: if super::hal::transforms(kind) && s(RS_FILLMODE) != 3 {
+            super::hal::toadforce::edge_bias(cpu, d)
+        } else {
+            (0.0, 0.0)
+        },
         shade: s(RS_SHADEMODE),
         coords: std::array::from_fn(|stage| {
             let stage = stage as u32;
@@ -509,13 +514,13 @@ pub fn account(
 /// the program's buffer, of which a draw that uses few (`Sparse`)
 /// decodes only those.
 #[derive(Clone, Copy)]
-enum Range<'a> {
+pub(super) enum Range<'a> {
     Read(&'a [Vertex]),
     Bytes(&'a [u8], &'a Layout),
 }
 
 impl Range<'_> {
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         match self {
             Range::Read(v) => v.len(),
             Range::Bytes(b, layout) => b.len() / layout.size.max(1) as usize,
@@ -785,6 +790,25 @@ pub fn draw_blended(
     blend: Option<Blend>,
     clipped: &[(usize, Clipped)],
 ) -> Result<(), u32> {
+    let vertices = Range::Read(vertices);
+    draw_range(cpu, id, version, layout, kind, vertices, order, flags, blend, clipped)
+}
+
+/// `draw_blended` for vertices that are read or still the program's
+/// bytes: a card that transforms them takes them straight from those.
+#[allow(clippy::too_many_arguments)]
+fn draw_range(
+    cpu: &mut Cpu,
+    id: u32,
+    version: u32,
+    layout: &Layout,
+    kind: u32,
+    vertices: Range,
+    order: Option<&[u32]>,
+    flags: u32,
+    blend: Option<Blend>,
+    clipped: &[(usize, Clipped)],
+) -> Result<(), u32> {
     check_kind(kind)?;
     // One setup for the card and the pipeline both: making it records
     // the draw in a 3D trace.
@@ -801,7 +825,8 @@ pub fn draw_blended(
     }
     let prims = primitives(kind, order, vertices.len())?;
     let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
-    let range = Range::Read(vertices);
+    let vertices = vertices.all();
+    let range = Range::Read(&vertices);
     let sparse = Sparse::of(&prims, range.len());
     draw_set_up(
         cpu, id, &mut setup, layout, range, clip, &prims, sparse, flags,
@@ -816,8 +841,9 @@ pub fn draw_blended(
 /// Transformed vertices go from there to a card that takes them so
 /// (`hal::draw_screen`), which most draws of them do: the pipeline has
 /// nothing to work out for a triangle that needs no cutting. The
-/// others, and every draw of vertices to transform, are read and drawn
-/// by `draw`'s path.
+/// others, and every draw of vertices to transform, are drawn by
+/// `draw`'s path. It decodes the latter's bytes only where the card
+/// doesn't transform them.
 #[allow(clippy::too_many_arguments)]
 fn draw_from(
     cpu: &mut Cpu,
@@ -833,16 +859,15 @@ fn draw_from(
     if let Some((at, count)) = from.indices {
         indices_there(cpu, at, count)?;
     }
-    // Probed above, so read without probing again.
-    let read = |cpu: &mut Cpu| {
-        let vertices = vertices_at(cpu, from.at, layout, from.count);
-        let order = from.indices.map(|(at, count)| indices_at(cpu, at, count));
-        (vertices, order)
-    };
     if !layout.rhw {
-        let (vertices, order) = read(cpu);
-        let order = order.as_deref();
-        return draw(cpu, id, version, layout, kind, &vertices, order, flags);
+        let mut room = std::mem::take(&mut state(cpu).draw_room);
+        room.read(cpu, layout, from);
+        let vertices = Range::Bytes(&room.vertices, layout);
+        let order = from.indices.map(|_| &room.order[..]);
+        let drawn =
+            draw_range(cpu, id, version, layout, kind, vertices, order, flags, None, &[]);
+        state(cpu).draw_room = room.kept();
+        return drawn;
     }
     check_kind(kind)?;
     let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
@@ -885,6 +910,51 @@ fn draw_from(
         cpu, id, &mut setup, layout, range, None, &prims, sparse, flags,
     );
     Ok(())
+}
+
+/// What the vertices and indices of draws are read into, kept from one
+/// to the next for its room.
+#[derive(Clone, Debug, Default)]
+pub struct Room {
+    vertices: Vec<u8>,
+    /// The indices as the program has them, and as numbers.
+    indices: Vec<u8>,
+    order: Vec<u32>,
+}
+
+impl Room {
+    /// The vertices of `layout` and the indices at `from`, which the
+    /// caller has probed, so they are read without probing again.
+    fn read(&mut self, cpu: &mut Cpu, layout: &Layout, from: &Source) {
+        let mut bytes = |to: &mut Vec<u8>, at: u32, len: u32| {
+            to.clear();
+            to.resize(len as usize, 0);
+            cpu.bus.guest_read_bytes(at, to);
+        };
+        bytes(&mut self.vertices, from.at, layout.size * from.count);
+        self.order.clear();
+        if let Some((at, count)) = from.indices {
+            bytes(&mut self.indices, at, 2 * count);
+            let indices = self.indices.as_chunks::<2>().0.iter();
+            self.order
+                .extend(indices.map(|b| u16::from_le_bytes(*b) as u32));
+        }
+    }
+
+    /// The room for the next draw: none of a rare large one's, which can
+    /// have 16 MB of vertices.
+    fn kept(self) -> Room {
+        const MOST: usize = 1 << 20;
+        let sizes = [
+            self.vertices.capacity(),
+            self.indices.capacity(),
+            4 * self.order.capacity(),
+        ];
+        match sizes.iter().all(|&size| size <= MOST) {
+            true => self,
+            false => Room::default(),
+        }
+    }
 }
 
 /// Draw `prims`, which use few of the transformed vertices at `from`
@@ -946,7 +1016,7 @@ fn draw_on_card(
     setup: &Setup,
     layout: &Layout,
     kind: u32,
-    vertices: &[Vertex],
+    vertices: Range,
     order: Option<&[u32]>,
 ) -> bool {
     let drawn = super::device::lend(cpu, id, |cpu, d| {

@@ -24,9 +24,9 @@ starts the projector from the disc directly.
   Sanctuary Woods logo, the opening's pictures and the hexagon that
   ends it.
 - **Setups:** `max` is `cd_speed=max`, the default, where a CD read
-  takes no time. `2x` is `cd_speed=2x` (#3725). Both set
-  `windows_color_depth=8`, the game's 256 colours. 50000 cycles, from
-  1993-11-08 12:00:00.
+  takes 1 ms at most, and took none in the results below. `2x` is
+  `cd_speed=2x` (#3725). Both set `windows_color_depth=8`, the game's
+  256 colours. 50000 cycles, from 1993-11-08 12:00:00.
 - **What it reaches:** with `2x`, the reads of the projector, its DLLs
   (`[W16] Loaded` lines from D:) and its movies take the drive's time.
 - **Results**, main at 83c8abc2c against #3725 at the commit that added

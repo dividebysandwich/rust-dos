@@ -13,9 +13,9 @@ ways:
 * As a game starts, from the prompt or from its [game
   profile](../CONFIGURATION.md#game-profiles), Rust-DOS looks it up, and
   asks whether to use the almanac's settings if they differ from yours.
-  [`almanac=off`](../CONFIGURATION.md#emulator) turns that off, and
-  `almanac=apply` gives programs from the prompt the settings without a
-  question.
+  [`almanac_auto_lookup=off`](../CONFIGURATION.md#emulator) turns that off,
+  and `almanac_auto_lookup=apply` gives programs from the prompt the
+  settings without a question.
 
 To tell it how a game runs for you, see [Sharing your
 settings](#sharing-your-settings).
@@ -52,9 +52,9 @@ A version a report adds is filed under its program's platform: DOS, Windows
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
 with a Windows 3.1 setup. For a Windows version the almanac recommends
 `builtin_windows=true` even before anyone has reported on it, so with
-`almanac=apply` a Windows game started at the prompt runs on the built-in
-Windows rather than as its DOS stub, which only says it needs Windows. A
-report that sets `builtin_windows` itself wins.
+`almanac_auto_lookup=apply` a Windows game started at the prompt runs on the
+built-in Windows rather than as its DOS stub, which only says it needs
+Windows. A report that sets `builtin_windows` itself wins.
 
 Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its
@@ -80,6 +80,8 @@ ways:
   the game, the *Gamepad* row says whether the mapping goes too: Left and
   Right change that, and Enter shows its lines. If you set a speed range,
   the *Speeds* row sends it once you say that you played at both speeds.
+  If the profile has [touch settings](../CONFIGURATION.md#touchscreens), the
+  *Touch* row says whether they go too.
 * **On the website**, from a configuration file: find the game on
   [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
   it runs*, and give the form the game's `.conf` file or paste all of its
@@ -109,22 +111,23 @@ ways:
   It reports that the game runs great unless `--rating yellow` or
   `--rating red` says otherwise. `--speed-range` sends the two speeds of a
   range too, if you played at both. `--dry-run` prints the game, the
-  settings, the gamepad mapping and the speeds it would report, and sends no
-  report. [Reporting a game to the
+  settings, the gamepad mapping, the touch settings and the speeds it would
+  report, and sends no report. [Reporting a game to the
   almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
   options.
 
 A report carries the chosen settings, your rating and notes, the gamepad
-mapping you made for the game with its words, the speed range if you say
-that you played at both speeds, and the game's name, year and publisher. The
-first and last ways also send Rust-DOS's version, whether the program is a
-DOS or a Windows one, and its file name, size and checksums, by which
-Rust-DOS recognises the game for the next player. A report from the settings
-window also names the [game fixes](../CONFIGURATION.md#game-fixes) that were
-in use. Your drives, paths and commands are never sent. A game profile's
-`uuid` goes along, and reporting the same game from it again replaces your
-earlier report. The first and last ways give a profile without a `uuid` one;
-on the website, each report from such a profile is a new one.
+mapping you made for the game with its words, the touch settings of its
+profile, the speed range if you say that you played at both speeds, and the
+game's name, year and publisher. The first and last ways also send
+Rust-DOS's version, whether the program is a DOS or a Windows one, and its
+file name, size and checksums, by which Rust-DOS recognises the game for the
+next player. A report from the settings window also names the [game
+fixes](../CONFIGURATION.md#game-fixes) that were in use. Your drives, paths
+and commands are never sent. A game profile's `uuid` goes along, and
+reporting the same game from it again replaces your earlier report. The
+first and last ways give a profile without a `uuid` one; on the website,
+each report from such a profile is a new one.
 
 ## What this page adds
 

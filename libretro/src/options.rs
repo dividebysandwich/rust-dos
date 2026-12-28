@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::ffi::*;
 use rust_dos::config::Win32Locale;
 use rust_dos::keylayout::LAYOUTS;
+use rust_dos::touch::Touch;
 use rust_dos::win32::identity::ToadForceIdentity;
 
 /// Where an option's value goes.
@@ -49,17 +50,19 @@ const CATEGORIES: [(&str, &str, &str); 5] = [
 /// The prefix of the options' keys, as the frontend keeps them.
 const PREFIX: &str = "rust_dos_";
 
-/// The keys the built-in Windows' options had before 1.11.0, and the keys
-/// that took their place, as the settings did (`config::OLD_NAMES`). A
+/// The keys the built-in Windows' options had before 1.11.0, and the one
+/// the almanac's had in development builds of 1.11.1, with the keys that
+/// took their place, as the settings did (`config::OLD_NAMES`). A
 /// frontend keeps an option's value under its key, so the core declares
 /// the old keys too, hidden from the menu, and moves a value the player
 /// chose under one to the new key (`read`).
-const OLD_KEYS: [(&str, &str); 5] = [
+const OLD_KEYS: [(&str, &str); 6] = [
     ("win32", "builtin_windows"),
     ("win32_version", "windows_version"),
     ("win32_locale", "windows_locale"),
     ("win32_desktop", "windows_resolution"),
     ("win32_depth", "windows_color_depth"),
+    ("almanac", "almanac_auto_lookup"),
 ];
 
 fn values(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -256,11 +259,11 @@ fn definitions() -> Vec<Definition> {
             values: toadforce_identities,
         },
         Definition {
-            key: "almanac",
-            desc: "Almanac lookups",
-            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings and a gamepad mapping that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
+            key: "almanac_auto_lookup",
+            desc: "Automatic almanac lookup",
+            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings, a gamepad mapping and touch settings that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
             category: "system",
-            target: config("emulator", "almanac"),
+            target: config("emulator", "almanac_auto_lookup"),
             values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),
         },
         Definition {
@@ -602,20 +605,32 @@ fn definitions() -> Vec<Definition> {
                    strategy and management games. Tap to left-click, move the finger to drag, tap \
                    with two fingers to right-click. Leave it off for games that steer by the \
                    mouse's motion, such as shooters, and for a booted Windows. Replaces relative \
-                   mouse input.",
+                   mouse input. Automatic does what the game's profile says or what you took from \
+                   the almanac, and is off otherwise.",
             category: "input",
             target: Target::Core,
-            values: values(&[("off", "Off"), ("on", "On"), ("hidden", "On, hide pointer")]),
+            values: values(&[
+                ("auto", "Automatic"),
+                ("off", "Off"),
+                ("on", "On"),
+                ("hidden", "On, hide pointer"),
+            ]),
         },
         Definition {
             key: "touch_hold",
             desc: "Direct touch: long press",
             info: "What a finger that stays in its place does with Direct touch on. Right click \
                    presses the right button after half a second, for games that give orders with \
-                   it. The left button then goes down only when the finger moves or lifts.",
+                   it. The left button then goes down only when the finger moves or lifts. \
+                   Automatic does what the game's profile or the almanac says, and holds the left \
+                   button otherwise.",
             category: "input",
             target: Target::Core,
-            values: values(&[("left", "Hold the left button"), ("right", "Right click")]),
+            values: values(&[
+                ("auto", "Automatic"),
+                ("left", "Hold the left button"),
+                ("right", "Right click"),
+            ]),
         },
         Definition {
             key: "analog_mouse",
@@ -705,15 +720,14 @@ impl Values {
         self.get("analog_mouse") == Some("true")
     }
 
-    /// Whether a touch puts the pointer under the finger and clicks, in
-    /// place of the frontend's mouse and the right stick's.
-    pub fn direct_touch(&self) -> bool {
-        matches!(self.get("direct_touch"), Some("on" | "hidden"))
-    }
-
-    /// Whether a long press with direct touch clicks right.
-    pub fn touch_hold_right(&self) -> bool {
-        self.get("touch_hold") == Some("right")
+    /// What the player chose for a touchscreen. An option on *Automatic*
+    /// leaves its setting open.
+    pub fn touch(&self) -> Touch {
+        let mut touch = Touch::default();
+        for key in ["direct_touch", "touch_hold"] {
+            let _ = touch.set(key, self.get(key).unwrap_or_default());
+        }
+        touch
     }
 
     /// The OS image to start games in.
@@ -1404,10 +1418,11 @@ mod tests {
         (FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut())), first, again)
     }
 
-    /// The options file of a player who chose the built-in Windows'
-    /// options under their old keys: the frontend has them under the new
-    /// keys once the core has read them, and the old keys back at their
-    /// defaults, hidden. A choice under a new key stays over an old one.
+    /// The options file of a player who chose the built-in Windows' and
+    /// the almanac's options under their old keys: the frontend has them
+    /// under the new keys once the core has read them, and the old keys
+    /// back at their defaults, hidden. A choice under a new key stays over
+    /// an old one.
     #[test]
     fn values_under_the_old_keys_move_to_the_new_ones() {
         let file = [
@@ -1415,6 +1430,7 @@ mod tests {
             ("win32_version", "95"),
             ("win32_depth", "8"),
             ("win32_desktop", "1024x768"),
+            ("almanac", "off"),
             ("win32_locale", "ru-RU"),
             ("windows_locale", "ja-JP"),
         ];
@@ -1424,6 +1440,7 @@ mod tests {
             ("windows_version", "95"),
             ("windows_color_depth", "8"),
             ("windows_resolution", "1024x768"),
+            ("almanac_auto_lookup", "off"),
             ("windows_locale", "ja-JP"),
         ] {
             assert_eq!(first.get(key), Some(value), "{key}");
