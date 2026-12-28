@@ -5,7 +5,7 @@ use std::any::Any;
 use std::mem::offset_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::block::{BlockData, Guard, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, Return};
+use super::block::{BlockData, Guard, LINKS, RETURN_LINK, RETURN_MISS, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
@@ -1486,7 +1486,7 @@ jit_fn! {
     fn jit_return(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, eip: u32) -> u64 {
         let exit = |slot: usize| (EXIT_UNLINKED | (slot as u32) << 8) as u64;
         let found = |guard: Guard, code: usize| {
-            let at = eip as usize & ((1 << RETURN_BITS) - 1);
+            let at = Return::index(eip);
             // SAFETY: the engine's table, with an entry for every value of
             // the low bits. Nothing else uses it while code runs.
             unsafe { *(*ctx).returns.add(at) = Return::new(&guard, guard.mode, code) };

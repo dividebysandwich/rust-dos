@@ -24,7 +24,7 @@ use dynasmrt::aarch64::Aarch64Relocation;
 use dynasmrt::{DynamicLabel, DynasmApi, DynasmLabelApi, VecAssembler, dynasm};
 use iced_x86::ConditionCode;
 
-use super::block::{BlockData, LINKS, RETURN_BITS, SIDE_LINK};
+use super::block::{BlockData, LINKS, RETURN_BITS, Return, SIDE_LINK};
 use super::helpers::*;
 use super::ranges::Operand;
 use super::uop::*;
@@ -340,6 +340,13 @@ fn operand_routine(ops: &mut Asm) {
         dynasm!(ops ; .arch aarch64 ; movz W(reg), 0);
     }
     dynasm!(ops ; .arch aarch64 ; ret);
+}
+
+/// PRFM PLDL1KEEP, [Xn, offset]: the host is asked for that address in its
+/// first-level cache. `offset` is a multiple of 8 up to 32760. (dynasm has
+/// no form of it with an immediate offset.)
+const fn prfm(n: u32, offset: u32) -> u32 {
+    0xF980_0000 | (offset / 8) << 10 | n << 5
 }
 
 /// `Thunk::Return` and on: X16 = the code of the block at EIP W0 from the
@@ -6053,26 +6060,23 @@ impl Gen<'_> {
     }
 
     /// Before the block leaves with a near CALL: have the host fetch the
-    /// table's entry for its return address (`Return`). The return waits
-    /// for it otherwise: the table is larger than the caches near the
-    /// processor, and a game returns to thousands of places. This only asks
-    /// for the entry, so it is right whatever the entry holds when the
-    /// return comes, or if that goes elsewhere. X16 is changed.
+    /// table's entry for its return address (`Return`). The return may wait
+    /// for it otherwise: a game returns to thousands of places, and the
+    /// table and the rest of its data don't all fit the caches near the
+    /// processor. This only asks for the entry, so it is right whatever the
+    /// entry holds when the return comes, or if that goes elsewhere. X16 is
+    /// changed.
     fn return_ahead(&mut self) {
         let instr = &self.data.instrs[self.ix];
         if !self.link || !(instr.is_call_near() || instr.is_call_near_indirect()) {
             return;
         }
-        let next = instr.next_ip32();
-        let at = (next & ((1 << RETURN_BITS) - 1)) << RETURN_SHIFT;
-        // PRFM PLDL1KEEP, [X16, offset], which dynasm has only without an
-        // offset: that counts in units of 8 bytes, from bit 10 on.
-        let prefetch = 0xF980_0000 | (at & 0xFFF) / 8 << 10 | 16 << 5;
+        let at = (Return::index(instr.next_ip32()) << RETURN_SHIFT) as u32;
         dynasm!(self.ops
             ; .arch aarch64
             ; ldr x16, [x20, CTX_RETURNS as u32]
             ; add x16, x16, at >> 12, lsl 12
-            ; .u32 prefetch
+            ; .u32 prfm(16, at & 0xFFF)
         );
     }
 
@@ -6231,6 +6235,14 @@ impl Gen<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The words an assembler gives.
+    #[test]
+    fn a_prefetch_asks_for_its_register_and_offset() {
+        assert_eq!(prfm(16, 0), 0xF980_0200); // prfm pldl1keep, [x16]
+        assert_eq!(prfm(16, 32), 0xF980_1200); // prfm pldl1keep, [x16, #32]
+        assert_eq!(prfm(16, 4064), 0xF987_F200); // prfm pldl1keep, [x16, #4064]
+    }
 
     #[test]
     fn placing_the_cold_code_moves_what_goes_between_the_parts_and_not_the_literal() {

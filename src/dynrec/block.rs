@@ -96,10 +96,10 @@ pub const RETURN_BITS: u32 = 14;
 /// has the host fetch the entry its return will look at
 /// (`a64::Gen::return_ahead`).
 ///
-/// A place is on one of the host's cache lines: the table is larger than
-/// its second-level cache on small hosts, so most looks wait for memory.
-/// It has what a link's guard has but for the A20 gate and paging, which
-/// the mode covers.
+/// A place is on one of the host's cache lines. The table takes 512 KB,
+/// which compete with the program for a small host's second-level cache,
+/// so a look may wait for memory. It has what a link's guard has but for
+/// the A20 gate and paging, which the mode covers.
 #[repr(C, align(32))]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
@@ -114,7 +114,21 @@ pub struct Return {
 const _: () = assert!(std::mem::size_of::<Return>() == 32);
 
 impl Return {
-    pub const NONE: Return = Return { eip: 0, cs_base: 0, page: 0, phys: 0, mode: u32::MAX, code: 0 };
+    pub const NONE: Return = Return {
+        eip: 0,
+        cs_base: 0,
+        page: 0,
+        phys: 0,
+        mode: u32::MAX,
+        code: 0,
+    };
+
+    /// The place in the table for a return to `eip`, as the translated
+    /// code's own look works it out.
+    #[inline(always)]
+    pub const fn index(eip: u32) -> usize {
+        eip as usize & ((1 << RETURN_BITS) - 1)
+    }
 
     /// The place `guard` is for, in mode `mode`, whose block has its code
     /// at `code`.
