@@ -76,6 +76,6 @@ and compare results-metabad-win98se.txt.
 
 Metapath.c tries to make an otherwise valid path whose terminator
 would be at byte 192 of a disk descriptor. The native installation
-could not create the directory chain past 71 characters. The setup
-result is in results-metapath-win98se.txt and #5605 tracks the path
-boundary.
+could not create the directory with a 71-character path. The setup
+result is in results-metapath-win98se.txt. Issue #5605 tracks the
+path boundary.
