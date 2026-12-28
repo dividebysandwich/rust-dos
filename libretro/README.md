@@ -68,7 +68,7 @@ starts.
 | floppy image (`.img`, `.ima`, `.vfd`, `.86f`, …) | A:, with the prompt at A: |
 | CD image (`.iso`, `.cue`, `.chd`) | D:, with the prompt at D: |
 | hard disk image (`.img`, `.vhd`, `.hdd`) | C:. The image is left as it is: its changes go to a delta file in `saves/rust-dos/saves/<name>`, so one Windows install can be the base of many games (see [`-overlay`](../CONFIGURATION.md#mounting-drives)) |
-| `.m3u` | a list of disk images for one drive: the first goes in, the frontend's *Disc Control* changes them |
+| `.m3u` | a list of disk images for one drive: the first goes in, the frontend's *Disc Control* changes them (see [Changing discs](#changing-discs)) |
 
 `saves/rust-dos` is the core's folder in the frontend's save directory.
 With RetroArch's *Sort Saves into Folders by Core Name*, the directory it
@@ -134,6 +134,29 @@ image means installing the system on it first, as
 
 At the prompt, `REMOUNT WIN98SE C` (or `IMGMOUNT C WIN98SE`) mounts an
 image from that folder by its name.
+
+### Changing discs
+
+RetroArch's *Disc Control* (in the Quick Menu while a game runs) changes
+the disc without a keyboard: *Eject Disc*, pick the number under *Current
+Disc Index*, *Insert Disc*. It has the images of
+
+* an `.m3u`, or the image that you loaded as content,
+* or else of a drive with a list of images, such as one that the game's
+  profile mounts:
+
+  ```ini
+  [drives]
+  D="Game (Disc 1).cue" "Game (Disc 2).cue"
+  ```
+
+  With several such drives, it is the one that was read or changed last.
+
+A list that you change while the game runs, in the settings window or with
+`MOUNT`, shows up there too. *Load New Disc* adds an image to the list, or
+puts it in the CD-ROM drive, or a floppy in A:, if no drive has a list for
+it. RetroArch remembers the disc that was in, and the game starts with it
+the next time.
 
 ## Windows games
 

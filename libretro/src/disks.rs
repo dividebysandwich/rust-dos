@@ -2,6 +2,7 @@
 //! drive (floppy or CD), opening the drive and putting another in, and
 //! adding disks to the list. Ctrl+F4 and the settings window change the
 //! same drive, so the frontend always sees it as it is.
+//! `Core::disk_drive` says which drive that is.
 
 use std::ffi::{CStr, c_char, c_void};
 use std::path::{Path, PathBuf};
@@ -41,10 +42,14 @@ unsafe extern "C" fn set_eject_state(ejected: bool) -> bool {
         }
         core.disk.ejected = ejected;
         if ejected {
+            core.disk.open = core.disk_drive();
             return true;
         }
         // Closed with another disk picked: that disk is in.
-        let (Some(drive), Some(index)) = (core.disk_drive(), core.disk.pending.take()) else {
+        let drive = core.disk_drive();
+        core.disk.open = None;
+        core.disk.added = None;
+        let (Some(drive), Some(index)) = (drive, core.disk.pending.take()) else {
             return true;
         };
         match core.m.cpu.bus.select_image(drive, index) {
@@ -75,7 +80,13 @@ unsafe extern "C" fn set_image_index(index: u32) -> bool {
         if !core.disk.ejected {
             return false;
         }
-        core.disk.pending = Some(index as usize);
+        let index = index as usize;
+        // The frontend counts an image that it just added after those of the
+        // drive it saw, and the image can be in another.
+        let added = core.disk.added.filter(|&(place, ..)| place == index);
+        let (drive, index) = added.map_or((core.disk_drive(), index), |(_, d, at)| (Some(d), at));
+        core.disk.open = drive;
+        core.disk.pending = Some(index);
         true
     })
     .unwrap_or(false)
@@ -105,7 +116,8 @@ unsafe extern "C" fn replace_image_index(index: u32, info: *const retro_game_inf
                 core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
                 Ok(())
             }
-            (Some(path), false) => core.add_disk_image(&path).map(|()| {
+            (Some(path), false) => core.add_disk_image(&path).map(|(drive, at)| {
+                core.disk.added = Some((index, drive, at));
                 core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
             }),
             // An image in the list can't change places.

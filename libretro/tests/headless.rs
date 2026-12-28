@@ -1623,6 +1623,168 @@ fn the_disk_control_follows_a_drive_that_moves() {
     stop();
 }
 
+/// The formatted floppies `names` in `dir`, as MAKEIMG makes them.
+fn floppies(dir: &Path, names: &[&str]) {
+    let preset = rust_dos::makeimg::preset("fd_1440kb");
+    let spec = rust_dos::makeimg::ImageSpec { preset, ..Default::default() };
+    let floppy = rust_dos::makeimg::plan(&spec).unwrap();
+    for name in names {
+        rust_dos::makeimg::write(&dir.join(name), &floppy, true).unwrap();
+    }
+}
+
+/// An ISO 9660 disc with nothing in its root directory.
+fn empty_iso() -> Vec<u8> {
+    let both = |n: u32| [n.to_le_bytes(), n.to_be_bytes()].concat();
+    let record = |name: u8| {
+        let mut r = vec![34, 0];
+        r.extend(both(18));
+        r.extend(both(2048));
+        r.extend([99, 1, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 1, 1, name]);
+        r
+    };
+    let mut iso = vec![0; 20 * 2048];
+    iso[16 * 2048..][..7].copy_from_slice(b"\x01CD001\x01");
+    iso[16 * 2048 + 80..][..8].copy_from_slice(&both(20));
+    iso[16 * 2048 + 128..][..4].copy_from_slice(&[0, 8, 8, 0]);
+    iso[16 * 2048 + 156..][..34].copy_from_slice(&record(0));
+    iso[17 * 2048..][..7].copy_from_slice(b"\xFFCD001\x01");
+    iso[18 * 2048..][..68].copy_from_slice(&[record(0), record(1)].concat());
+    iso
+}
+
+/// The names of the disk control's images, and which is in.
+fn disk_list() -> (Vec<String>, u32) {
+    let disks = with(|fe| fe.disks).expect("disk control");
+    let label = |i| unsafe {
+        let mut label = [0 as c_char; 64];
+        assert!((disks.get_image_label)(i, label.as_mut_ptr(), label.len()));
+        CStr::from_ptr(label.as_ptr()).to_str().unwrap().to_string()
+    };
+    unsafe { ((0..(disks.get_num_images)()).map(label).collect(), (disks.get_image_index)()) }
+}
+
+/// Open the drive, pick the disk `index` and close it, as a frontend does.
+fn pick_disk(index: u32) -> bool {
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        (disks.set_eject_state)(true)
+            && (disks.set_image_index)(index)
+            && (disks.set_eject_state)(false)
+    }
+}
+
+/// Add the image `path` and put it in, as RetroArch's *Load New Disc* does.
+fn load_new_disk(path: &Path) -> bool {
+    let disks = with(|fe| fe.disks).expect("disk control");
+    let path = CString::new(path.to_string_lossy().as_bytes()).unwrap();
+    let info = retro_game_info {
+        path: path.as_ptr(),
+        data: ptr::null(),
+        size: 0,
+        meta: ptr::null(),
+    };
+    unsafe {
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.add_image_index)());
+        let index = (disks.get_num_images)() - 1;
+        (disks.replace_image_index)(index, &info)
+            && (disks.set_image_index)(index)
+            && (disks.set_eject_state)(false)
+    }
+}
+
+/// The disk control had no disks but a playlist's: those that a profile
+/// lists in its `[drives]` changed only with Ctrl+F4 (#5604).
+#[test]
+fn the_disks_of_a_profile_change_through_disk_control() {
+    let dir = scratch("disks-profile");
+    floppies(&dir, &["a1.img", "a2.img", "b1.img", "b2.img", "b3.img"]);
+    let file = dir.join("Marker.conf");
+    let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
+    fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(120);
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 0), "the first drive with a list");
+    assert!(pick_disk(1));
+    assert_eq!(disk_list().1, 1);
+    // The drive read last is the one, but not while another is open.
+    let disks = with(|fe| fe.disks).unwrap();
+    unsafe { assert!((disks.set_eject_state)(true)) };
+    type_text("DIR B:\r");
+    run(120);
+    unsafe {
+        assert!((disks.set_image_index)(0));
+        assert!((disks.set_eject_state)(false));
+    }
+    assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 0), "changed last");
+    type_text("DIR B:\r");
+    run(120);
+    assert_eq!(disk_list(), (names(&["b1.img", "b2.img"]), 0), "read last");
+    // Added to the list; and picked where it is one of the list's.
+    assert!(load_new_disk(&dir.join("b3.img")));
+    assert_eq!(disk_list(), (names(&["b1.img", "b2.img", "b3.img"]), 2));
+    assert!(load_new_disk(&dir.join("b2.img")));
+    assert_eq!(disk_list(), (names(&["b1.img", "b2.img", "b3.img"]), 1));
+    // A list mounted in play counts as those of the profile.
+    type_text("MOUNT -U A\rMOUNT -U B\r");
+    run(120);
+    assert_eq!(disk_list(), (names(&[]), 0));
+    let list = [dir.join("b3.img"), dir.join("a1.img")].map(|p| p.display().to_string());
+    type_text(&format!("MOUNT A \"{}\" \"{}\" -t floppy\r", list[0], list[1]));
+    run(600);
+    assert_eq!(disk_list(), (names(&["b3.img", "a1.img"]), 0));
+    stop();
+}
+
+/// A floppy that the frontend loads doesn't join a list of CDs, and the
+/// disk control stays with the list.
+#[test]
+fn a_floppy_loaded_beside_a_list_of_cds_goes_in_its_own_drive() {
+    let dir = scratch("disks-kinds");
+    floppies(&dir, &["a1.img", "a2.img"]);
+    for name in ["d1.iso", "d2.iso"] {
+        fs::write(dir.join(name), empty_iso()).unwrap();
+    }
+    let file = dir.join("Marker.conf");
+    let drives = "[drives]\nC=\".\"\nA=\"a1.img\" floppy\nD=\"d1.iso\" \"d2.iso\"\n";
+    fs::write(&file, format!("{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(120);
+    let cds = vec!["d1.iso".to_string(), "d2.iso".to_string()];
+    assert_eq!(disk_list(), (cds.clone(), 0));
+    with(|fe| fe.messages.clear());
+    assert!(load_new_disk(&dir.join("a2.img")));
+    run(2);
+    assert_eq!(with(|fe| fe.messages.clone()), Vec::<String>::new());
+    assert_eq!(disk_list(), (cds.clone(), 0));
+    assert!(pick_disk(1));
+    assert_eq!(disk_list(), (cds, 1));
+    stop();
+}
+
+/// The frontend remembers the disk that was in, and says that it can't be
+/// put back where the core doesn't.
+#[test]
+fn a_profile_starts_with_the_disk_that_the_frontend_remembers() {
+    let dir = scratch("disks-remembered");
+    floppies(&dir, &["a1.img", "a2.img", "b1.img", "b2.img"]);
+    let file = dir.join("Marker.conf");
+    let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
+    fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    let path = CString::new(dir.join("b2.img").to_string_lossy().as_bytes()).unwrap();
+    assert!(unsafe { (disks.set_initial_image)(1, path.as_ptr()) });
+    assert!(load(Some(&file)));
+    let names = vec!["b1.img".to_string(), "b2.img".to_string()];
+    assert_eq!(disk_list(), (names, 1));
+    stop();
+}
+
 #[test]
 fn changed_options_reach_the_machine() {
     let dir = scratch("options");

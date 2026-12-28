@@ -159,7 +159,16 @@ const PAD_ORDER: [u32; 16] = [
 /// and the disk it picked while the drive was open.
 #[derive(Debug, Default)]
 pub struct DiskControl {
+    /// The drive of the content's disks, or of one that the frontend loaded
+    /// where no drive had a list. Without it, a drive mounted from a list
+    /// of images is the one (`Core::disk_drive`).
     pub drive: Option<u8>,
+    /// Such a drive while it is open: another that the game reads
+    /// meanwhile doesn't take its place.
+    pub open: Option<u8>,
+    /// The image `add_disk_image` took last: its place in the frontend's
+    /// list, the drive that it went in and its place there.
+    pub added: Option<(usize, u8, usize)>,
     /// What is mounted there, by which `Core::disk_drive` finds the drive
     /// once it has another letter.
     pub path: Option<PathBuf>,
@@ -523,9 +532,15 @@ impl Core {
         // What is mounted there now, before anything moves it.
         core.disk_drive();
         core.boot(&plan);
-        if let (Some(drive), Some((index, path))) = (core.disk.drive, initial_image) {
-            let matches = core.m.cpu.bus.disk.images(drive).and_then(|(list, _)| list.get(index).cloned());
-            if matches.is_some_and(|p| fs::canonicalize(&path).ok() == Some(p)) {
+        if let Some((index, path)) = initial_image {
+            let path = fs::canonicalize(&path).ok();
+            let drives = core.disk.drive.map_or_else(|| core.list_drives(), |drive| vec![drive]);
+            let disk = &core.m.cpu.bus.disk;
+            let has = |&drive: &u8| {
+                let image = disk.images(drive).and_then(|(list, _)| list.get(index));
+                image.is_some() && image == path.as_ref()
+            };
+            if let Some(drive) = drives.into_iter().find(has) {
                 let _ = core.m.cpu.bus.select_image(drive, index);
             }
         }
@@ -1847,11 +1862,30 @@ impl Core {
     // Disk control
     // ------------------------------------------------------------------
 
-    /// The disk control's drive, by the letter that it has now: the settings
-    /// window and REMOUNT can give it another, which it loses as a game
-    /// ends. Another image that was mounted in its place counts as it.
+    /// The CD and floppy drives with several images to change between, as
+    /// those that a profile's `[drives]` mounts from a list.
+    fn list_drives(&self) -> Vec<u8> {
+        let bus = &self.m.cpu.bus;
+        let mut drives = bus.disc_drives();
+        drives.retain(|&d| bus.disk.images(d).is_some_and(|(list, _)| list.len() > 1));
+        drives
+    }
+
+    /// The disk control's drive. The content's own goes by the letter that
+    /// it has now: the settings window and REMOUNT can give it another,
+    /// which it loses as a game ends. Another image that was mounted in its
+    /// place counts as it. Where the content is no disk, it is the drive
+    /// with a list of images that was read or changed last, else the first.
     pub fn disk_drive(&mut self) -> Option<u8> {
-        let drive = self.disk.drive?;
+        let Some(drive) = self.disk.drive else {
+            let bus = &self.m.cpu.bus;
+            let open = self.disk.open.filter(|&d| bus.disk.images(d).is_some());
+            return open.or_else(|| {
+                let lists = self.list_drives();
+                let last = bus.last_disc_drive.filter(|d| lists.contains(d));
+                last.or(lists.first().copied())
+            });
+        };
         let mounted = host::mounted_drives(&self.m.cpu);
         let was = self.disk.path.as_ref();
         if mounted.get(&drive).map(|spec| &spec.path) == was {
@@ -1873,12 +1907,14 @@ impl Core {
             .map_or((Vec::new(), 0), |(list, i)| (list.to_vec(), i))
     }
 
-    /// Add the image `path` to the disk control's drive, or, without one,
-    /// put it in the drive it suits: A: for a floppy, the CD-ROM drive (or
-    /// D:) for a CD.
-    pub fn add_disk_image(&mut self, path: &Path) -> Result<(), String> {
-        if let Some(drive) = self.disk_drive() {
-            return self.m.cpu.bus.disk.add_image(drive, path);
+    /// Add the image `path` to the drive of the content's disks, or, without
+    /// one, to a list of its kind. Without that either, put it in the drive
+    /// it suits: A: for a floppy, the CD-ROM drive (or D:) for a CD. Returns
+    /// the drive, and the image's place among those it has.
+    pub fn add_disk_image(&mut self, path: &Path) -> Result<(u8, usize), String> {
+        let control = self.disk_drive();
+        if let Some(drive) = self.disk.drive {
+            return self.add_to_list(drive, path);
         }
         let _opening = rust_dos::beside::Opening::as_around();
         let kind = rust_dos::diskimage::detect(path, DriveKind::HardDisk)?;
@@ -1890,11 +1926,32 @@ impl Core {
             }
             rust_dos::diskimage::ImageKind::HardDisk => return Err("Hard disk images don't change".to_string()),
         };
+        let lists = control.into_iter().chain(self.list_drives());
+        let disk = &self.m.cpu.bus.disk;
+        let lists: Vec<_> = lists.filter(|&d| disk.drive_kind(d) == Some(kind)).collect();
+        // One that a list has already is only picked.
+        let same = fs::canonicalize(path).ok();
+        let at = |d: u8| disk.images(d)?.0.iter().position(|image| Some(image) == same.as_ref());
+        if let Some(found) = lists.iter().find_map(|&d| Some((d, at(d)?))) {
+            return Ok(found);
+        }
+        if let Some(&list) = lists.first() {
+            return self.add_to_list(list, path);
+        }
         let opts = MountOptions { kind, ..MountOptions::default() };
         self.m.cpu.bus.mount_drive(drive, path, opts, true)?;
-        self.disk.drive = Some(drive);
-        self.disk.path = Some(path.to_path_buf());
-        Ok(())
+        // Beside a list of the other kind, the disk control stays with that.
+        if control.is_none() {
+            self.disk.drive = Some(drive);
+            self.disk.path = Some(path.to_path_buf());
+        }
+        Ok((drive, 0))
+    }
+
+    fn add_to_list(&mut self, drive: u8, path: &Path) -> Result<(u8, usize), String> {
+        let disk = &mut self.m.cpu.bus.disk;
+        disk.add_image(drive, path)?;
+        Ok((drive, disk.images(drive).map_or(0, |(list, _)| list.len() - 1)))
     }
 }
 
