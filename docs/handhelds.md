@@ -197,6 +197,9 @@ settings window. Change it there: press L3 and R3 together, and X to save.
   any number: on the RG35XX Pro, Realms of Chaos goes from about 90% of its
   speed to 99% at 6000. Too low a number makes a 3D game jerky: at 20000,
   Doom draws 12 pictures a second there.
+* **A range** suits a game whose speeds you know. Type `auto 10000-60000` in
+  the settings window: the game runs at the higher number, or at the most
+  your device holds under it. RetroArch's sound has to be on for that.
 
 If a game stays slow or its sound keeps breaking up, whatever you set, the
 device is too slow for it. Lower the details and the resolution in the
