@@ -794,9 +794,9 @@ impl Coord {
     /// and for those it doesn't have 0, or 1 for the fourth.
     fn keep(&self, layout: &Layout, v: &Vertex) -> [f32; 4] {
         let numbers = self.numbers(layout);
-        let mut c = [0.0, 0.0, 0.0, 1.0];
-        c[..numbers].copy_from_slice(&v.tex[self.set & 7][..numbers]);
-        c
+        let set = &v.tex[self.set & 7];
+        let without = [0.0, 0.0, 0.0, 1.0];
+        std::array::from_fn(|i| if i < numbers { set[i] } else { without[i] })
     }
 
     /// The coordinates `c` of the slot as a card takes a stage's: the

@@ -227,13 +227,14 @@ again.
 
 The core can look a game up in the [Rust-DOS
 Almanac](https://almanac.rust-dos.com), as the program does, and offer the
-settings and the gamepad mapping that players reported for it. It asks
-once whether it may: the first game that would be looked up waits with a
-window, which has what is sent. Nothing is sent before you go on from it.
-Your answer goes into `rust-dos.conf` as `almanac`, or without that file
-into the file `asked` in the core's folder in the save directory. The core
-option *Almanac lookups* changes it, and goes before the file. With Esc (B
-on the gamepad) you are asked again after the frontend was restarted.
+settings, the gamepad mapping and, on a device with a touchscreen, the touch
+settings that players reported for it. It asks once whether it may: the
+first game that would be looked up waits with a window, which has what is
+sent. Nothing is sent before you go on from it. Your answer goes into
+`rust-dos.conf` as `almanac`, or without that file into the file `asked` in
+the core's folder in the save directory. The core option *Almanac lookups*
+changes it, and goes before the file. With Esc (B on the gamepad) you are
+asked again after the frontend was restarted.
 
 When the almanac has something for a game, a window shows what would
 change:
@@ -242,7 +243,8 @@ change:
   with a profile they go into the profile, and for a program loaded by
   itself (`.exe` or `.com`) into the file `almanac-answers` in the core's
   folder in the save directory. The next start has them and sends nothing.
-  Your own gamepad mapping always goes before the almanac's.
+  Your own gamepad mapping and touch settings always go before the
+  almanac's.
 * **Not now** asks again after the frontend was restarted.
 * **Never for this game** is kept for this game, and **Turn off Almanac
   lookups** for all of them, in the core option too if you had set it.
@@ -372,13 +374,18 @@ default) or OpenGL, the frontend's OpenGL draws the card's picture, as the
 program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
-default). That needs OpenGL 3, or OpenGL ES 3 as RetroArch has on Android,
-through RetroArch's `glcore` or `gl` video driver. With another one, such as
-`vulkan`, RetroArch switches to it by itself while its setting *Allow Cores
-to Switch the Video Driver* is on. The renderer is picked when content is
-loaded; without such a driver, or with **3D renderer** set to Software, the
-software renderer draws the card. A message says so where **3D renderer** is
-OpenGL and there is no such driver. With OpenGL ES, antialiasing takes the
+default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
+OpenGL ES 3 as RetroArch has on Android. With another driver, such as
+`vulkan`, RetroArch switches to one of them for the core where **Allow Cores
+to Switch the Video Driver** is on, under **Settings > Core**. The renderer
+is picked when content is loaded; without such a driver, or with **3D
+renderer** set to Software, the software renderer draws the card. Where
+there is no such driver, a message says so: at each start with **3D
+renderer** on OpenGL, and with Auto once, until OpenGL has drawn again. It
+names that setting where RetroArch answers that it can't switch. RetroArch
+gives a core OpenGL only as content is loaded: after turning that setting
+on, or changing **3D renderer** from Software, load the content again, as a
+restart of the game isn't enough. With OpenGL ES, antialiasing takes the
 pixels' resolved colours where a draw blends, as on a desktop driver without
 `GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
 `svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
@@ -435,27 +442,31 @@ no program runs.
 * **Mouse**: RetroArch's mouse is the DOS mouse (*Mouse speed* scales it).
   With *Right stick moves the mouse*, the gamepad's right stick moves it and
   R2 and L2 are its buttons.
-* **Direct touch** (off by default): for a touchscreen and games in which
-  you point at things, such as adventures, strategy and management games.
-  Tap to left-click instead of using the frontend's relative mouse. Move the
-  finger to drag, for a selection box, a slider or an item: the left button
-  goes down where the finger first touched, and comes up where it lifts. A
-  drag that leaves the picture goes on at its edge. A finger that moves less
-  than a fortieth of the picture still taps. Put a second finger down within
-  100 ms to right-click at the first finger's position. The right button
-  stays down until both fingers lift. Otherwise a long press holds the left
-  button. With *Direct touch: long press* on *Right click*, it right-clicks
-  after half a second instead, and the second finger has that long too. A
-  second tap close to the first and within 300 ms of it clicks in the same
-  place, for a double-click. While Direct touch is on, *Right stick moves
-  the mouse* does nothing. To have it in one game only, choose *Manage Core
-  Options → Save Game Options* in RetroArch's core options before you turn
-  it on. Choose *On, hide pointer* to hide the pointer the core draws, not a
-  game's own pointer. It is for programs that ask the mouse driver or the
-  built-in Windows where the pointer is. Leave it off for a system started
-  from a disk image, such as Windows 98, and for games that steer by the
-  mouse's motion: they only see how far the mouse moved, so their pointer
-  doesn't land under the finger.
+* **Direct touch** (*Automatic* by default): for a touchscreen and games in
+  which you point at things, such as adventures, strategy and management
+  games. Tap to left-click instead of using the frontend's relative mouse.
+  Move the finger to drag, for a selection box, a slider or an item: the
+  left button goes down where the finger first touched, and comes up where
+  it lifts. A drag that leaves the picture goes on at its edge. A finger
+  that moves less than a fortieth of the picture still taps. Put a second
+  finger down within 100 ms to right-click at the first finger's position.
+  The right button stays down until both fingers lift. Otherwise a long
+  press holds the left button. With *Direct touch: long press* on *Right
+  click*, it right-clicks after half a second instead, and the second finger
+  has that long too. A second tap close to the first and within 300 ms of it
+  clicks in the same place, for a double-click. While the option is *On*,
+  *Right stick moves the mouse* does nothing. *Automatic* is off unless the
+  device has a touchscreen and the game's profile has
+  [`[touch]`](../CONFIGURATION.md#touchscreens) settings, or you took them
+  from the almanac. The long press has an *Automatic* of its own. To have it
+  in one game without a profile, choose *Manage Core Options → Save Game
+  Options* in RetroArch's core options before you turn it on. Choose *On,
+  hide pointer* to hide the pointer the core draws, not a game's own
+  pointer. It is for programs that ask the mouse driver or the built-in
+  Windows where the pointer is. Leave it off for a system started from a
+  disk image, such as Windows 98, and for games that steer by the mouse's
+  motion: they only see how far the mouse moved, so their pointer doesn't
+  land under the finger.
 * **Gamepads**: the gamepad in port 1 is what *Quick Menu → Controls →
   Port 1 Controls → Device Type* says:
   * *Automatic* (the default) plays with the game's [gamepad
