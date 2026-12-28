@@ -2519,6 +2519,15 @@ trial after the shortest wait ends the limit and goes back to that
 speed. Otherwise the limit rises halfway to the speed that fell, and
 ends once it reaches the top of the search.
 
+Under the CPU model's least speed, on a host that has less than that,
+the speed goes up with the limit, to the speed the host kept up at
+before first. A trial that holds for 2 s is followed by one that goes
+the whole way back. A trial waits while the host loses time, and while
+more speed would draw no more frames. The limit comes down to a speed
+that fell under it, and a loss of 1% to 5% that goes on sets one. With
+100 ms lost in backlogs less than half a second apart, the limit is set
+before the measurement ends (`ms lost in` in the trace).
+
 `/api/stats` → `auto.limits` counts the limits set where none was,
 `auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
 the trials that failed. In the trace, each measurement's line ends with
