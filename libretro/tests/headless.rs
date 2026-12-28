@@ -1703,9 +1703,8 @@ fn the_disks_of_a_profile_change_through_disk_control() {
     let file = dir.join("Marker.conf");
     let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
     fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
-    // Typed keys have no colon. A directory's listing isn't counted as a
-    // read of the drive, as a file's is.
-    fs::write(dir.join("READA.BAT"), "ECHO X>A:\\T.TXT\r\nTYPE A:\\T.TXT\r\n").unwrap();
+    // Typed keys have no colon, and DIR isn't counted as using the drive.
+    fs::write(dir.join("USEA.BAT"), "COPY /Y C:\\USEA.BAT A:\\\r\n").unwrap();
     let list = [dir.join("b3.img"), dir.join("a1.img")].map(|p| p.display().to_string());
     let mount = format!("MOUNT A \"{}\" \"{}\" -t floppy\r\n", list[0], list[1]);
     fs::write(dir.join("LIST.BAT"), format!("MOUNT -u A\r\nMOUNT -u B\r\n{mount}")).unwrap();
@@ -1717,10 +1716,10 @@ fn the_disks_of_a_profile_change_through_disk_control() {
     assert_eq!(disk_list(), (b.clone(), 0), "the drive mounted last");
     assert!(pick_disk(1));
     assert_eq!(disk_list(), (b.clone(), 1));
-    // The drive read last is the one, but not while another is open.
+    // The drive used last is the one, but not while another is open.
     let disks = with(|fe| fe.disks).unwrap();
     unsafe { assert!((disks.set_eject_state)(true)) };
-    type_text("reada\r");
+    type_text("usea\r");
     run(120);
     assert_eq!(disk_list(), (b.clone(), 1), "open");
     unsafe {
@@ -1728,9 +1727,9 @@ fn the_disks_of_a_profile_change_through_disk_control() {
         assert!((disks.set_eject_state)(false));
     }
     assert_eq!(disk_list(), (b.clone(), 0), "changed last");
-    type_text("reada\r");
+    type_text("usea\r");
     run(120);
-    assert_eq!(disk_list(), (a, 0), "read last");
+    assert_eq!(disk_list(), (a, 0), "used last");
     // An image is added to that drive's list, or picked in the one that has
     // it.
     assert!(load_new_disk(&dir.join("b3.img")));
