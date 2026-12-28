@@ -2258,7 +2258,9 @@ order.
   A host that can't hold the lower speed runs the game slower than real
   time, as with `auto 10000`. If it stays more than a tenth behind there
   over 10 seconds of play, Rust-DOS warns you, once in each start of the
-  game. Loads and films don't count.
+  game, or again after you change its speed or graphics settings. Loads and
+  films don't count, and nor does play in which the game keeps reading 32 KB
+  a second or more from its drives. The browser version doesn't warn you.
 
   If you see that warning on a computer that runs other games of the same
   age well, please [open an
