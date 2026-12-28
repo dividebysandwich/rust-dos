@@ -1063,7 +1063,7 @@ fn check_live_packed_driver(
     } else {
         expect_ax(&mut code, 0, 3);
     }
-    code.call("GDI", 68); // Delete the first context.
+    code.call("GDI", 69); // DeleteObject also accepts a packed context.
     expect_ax(&mut code, 1, 5);
     code.emit(&[0xB0, 1]).exit_al();
     code.patch(first_name, code.here());
@@ -1099,6 +1099,40 @@ fn check_live_packed_driver(
         "{log}"
     );
     assert_eq!(log.matches("Calling a WEP").count(), modules, "{log}");
+}
+
+#[test]
+fn dib_does_not_create_a_context_when_the_driver_rejects_initialization() {
+    let mut code = packed_dib_buffer();
+    let driver_name = push_packed_dib_driver(&mut code);
+    expect_ax(&mut code, 0, 2);
+    let module_name = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    expect_ax(&mut code, 0, 3);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(driver_name, code.here());
+    code.emit(b"DIB\0");
+    code.patch(module_name, code.here());
+    code.emit(b"DIB.DRV\0");
+
+    let (exit, log) = run_with("packed_rejected_driver", program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        driver.emit(&[0x33, 0xC0, 0xCB]); // LibMain returns FALSE
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]); // WEP returns TRUE and pops its argument
+        let exports = [
+            ("ENABLE", 0),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert!(log.contains("Calling DIB's entry point"), "{log}");
+    assert_eq!(log.matches("Calling a WEP").count(), 1, "{log}");
 }
 
 /// USER's GetTickCount and RealizePalette; GDI's CreateCompatibleBitmap,

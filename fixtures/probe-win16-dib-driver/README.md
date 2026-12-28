@@ -140,3 +140,16 @@ The synthetic driver's library entry point creates an empty marker
 file and returns zero. The first CreateDC call returns zero and the
 marker is present, confirming that Windows ran the entry point
 during CreateDC. The explicit LoadLibrary call also returns an error.
+
+Build dibwep.c as DIBWEP.EXE and run it next to the original DIB.DRV
+in a fresh copy of the reference system. The probe substitutes a
+counter for the driver's WEP in guest memory after creating two
+contexts. It leaves the driver file intact. Collect DIBWEP.TXT.
+On Windows 98 SE, deleting the first context by DeleteDC leaves
+the driver loaded and does not call WEP. Deleting the remaining
+context by DeleteObject returns true, calls WEP once with zero,
+and releases the module.
+
+See ../probe-win16-freed-library/README.md for the failed LibMain
+probe. The Windows 98 SE log there records WEP with argument zero
+before the failed load returns.

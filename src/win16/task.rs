@@ -1409,12 +1409,16 @@ pub fn call_lib_init(cpu: &mut Cpu, module: u16, resume: Context, then: u16, dat
 
 /// A library's entry point returned (`call_lib_init`): its DllEntryPoint
 /// runs next, if it has one, and then the `then` it was given.
-pub fn then_dll_entry(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+pub fn then_dll_entry(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let then = data.first().copied().unwrap_or(0) as u16;
     let module = data.get(1).copied().unwrap_or(0) as u16;
     let rest = data.get(2..).map(<[u32]>::to_vec).unwrap_or_default();
-    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module) else {
+    let packed_driver = then == thunk::THEN_PACKED_DRIVER;
+    if packed_driver && value as u16 == 0 {
         return thunk::THENS[then as usize](cpu, 0, &rest, ctx);
+    }
+    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module) else {
+        return thunk::THENS[then as usize](cpu, u32::from(packed_driver), &rest, ctx);
     };
     cpu.bus.log_string(&format!(
         "[W16] Calling DllEntryPoint at {:04X}:{:04X}",
@@ -1458,7 +1462,8 @@ fn dll_entry_point(cpu: &Cpu, module: u16) -> Option<(u32, u16, u16, u16)> {
 /// at once.
 pub fn call_lib_main(cpu: &mut Cpu, module: u16, mut resume: Context, then: u16, data: Vec<u32>) {
     let skip = |cpu: &mut Cpu, resume: &mut Context, data: &[u32]| {
-        if let Some(value) = thunk::THENS[then as usize](cpu, 0, data, resume) {
+        // A DLL without LibMain has no initialization failure to report.
+        if let Some(value) = thunk::THENS[then as usize](cpu, 1, data, resume) {
             resume.gpr[EAX] = resume.gpr[EAX] & 0xFFFF_0000 | value & 0xFFFF;
             crate::win32::system::load_context(cpu, resume);
         }

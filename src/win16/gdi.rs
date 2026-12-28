@@ -134,7 +134,7 @@ static APIS: &[Api16] = &[
     win32("CreateSolidBrush", 66, "l", G, "CreateSolidBrush", b'w'),
     rust("DPtoLP", 67, "wps", dp_to_lp),
     rust("DeleteDC", 68, "w", delete_dc),
-    win32("DeleteObject", 69, "w", G, "DeleteObject", b'b'),
+    rust("DeleteObject", 69, "w", delete_object),
     rust("EnumFonts", 70, "wpSl", enum_fonts),
     rust("EnumObjects", 71, "wwSl", enum_objects),
     win32("EqualRgn", 72, "ww", G, "EqualRgn", b'b'),
@@ -1126,8 +1126,9 @@ fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
     let Some(driver) = load_packed_driver(cpu, file, &mut inits) else {
         return Some(0);
     };
+    let mut resume = Context::of(cpu);
     if inits.is_empty() {
-        return Some(finish_packed_dc(cpu, driver, args[3], info));
+        return finish_packed_dc(cpu, driver, args[3], info, resume);
     }
     let mut data = vec![u32::from(driver), args[3], u32::from(info)];
     data.extend(
@@ -1135,19 +1136,21 @@ fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
             .iter()
             .map(|&i| u32::from(cpu.bus.win32.win16.modules[i].handle)),
     );
-    let mut resume = Context::of(cpu);
-    then_packed_driver(cpu, 0, &data, &mut resume)
+    then_packed_driver(cpu, 1, &data, &mut resume)
 }
 
 /// Run ordinary library initialization before the device is used.
 /// The packed bitmap drawing itself is provided by GDI.
 pub(super) fn then_packed_driver(
     cpu: &mut Cpu,
-    _: u32,
+    initialized: u32,
     data: &[u32],
     resume: &mut Context,
 ) -> Option<u32> {
     let (&driver, rest) = data.split_first()?;
+    if initialized as u16 == 0 {
+        return reject_packed_driver(cpu, driver as u16, *resume);
+    }
     let (&bitmap, rest) = rest.split_first()?;
     let (&info, remaining) = rest.split_first()?;
     if let Some((&library, later)) = remaining.split_first() {
@@ -1162,10 +1165,16 @@ pub(super) fn then_packed_driver(
         );
         return None;
     }
-    Some(finish_packed_dc(cpu, driver as u16, bitmap, info != 0))
+    finish_packed_dc(cpu, driver as u16, bitmap, info != 0, *resume)
 }
 
-fn finish_packed_dc(cpu: &mut Cpu, driver: u16, bitmap: u32, info: bool) -> u32 {
+fn finish_packed_dc(
+    cpu: &mut Cpu,
+    driver: u16,
+    bitmap: u32,
+    info: bool,
+    resume: Context,
+) -> Option<u32> {
     use rust_dos_ne as ne;
 
     // A DLL named DIB with no driver entry points is unsupported.
@@ -1188,9 +1197,30 @@ fn finish_packed_dc(cpu: &mut Cpu, driver: u16, bitmap: u32, info: bool) -> u32 
         0
     };
     if hdc == 0 {
-        super::module::release(cpu, driver);
+        return reject_packed_driver(cpu, driver, resume);
     }
-    hdc
+    Some(hdc)
+}
+
+/// Keep CreateDC's zero return while freeing the module and running WEP.
+fn reject_packed_driver(cpu: &mut Cpu, driver: u16, mut resume: Context) -> Option<u32> {
+    let free_library = super::builtin::find("KERNEL")
+        .and_then(|kernel| super::builtin::stub_address(cpu, kernel, "FreeLibrary"));
+    let Some(free_library) = free_library else {
+        super::module::release(cpu, driver);
+        return Some(0);
+    };
+    thunk::set_ax(&mut resume, 0);
+    thunk::call16(
+        cpu,
+        free_library,
+        &[driver],
+        0,
+        resume,
+        thunk::THEN_KEEP,
+        Vec::new(),
+    );
+    None
 }
 
 /// Each packed-bitmap context holds a module reference until DeleteDC.
@@ -1214,13 +1244,21 @@ fn load_packed_driver(cpu: &mut Cpu, file: &str, inits: &mut Vec<usize>) -> Opti
 }
 
 fn delete_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    delete_context(cpu, args, "DeleteDC")
+}
+
+fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    delete_context(cpu, args, "DeleteObject")
+}
+
+fn delete_context(cpu: &mut Cpu, args: &[u32], call: &str) -> Option<u32> {
     use crate::win32::gdi32::dc;
 
     let hdc = args[0];
     let Some(driver) = dc::take_packed_driver(cpu, hdc) else {
-        return go(cpu, "DeleteDC", args);
+        return go(cpu, call, args);
     };
-    dc::delete(cpu, hdc, "DeleteDC");
+    dc::delete(cpu, hdc, call);
     super::freed::free_library(cpu, driver)
 }
 
