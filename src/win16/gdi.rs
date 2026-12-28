@@ -1104,34 +1104,42 @@ fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// For the display and the printer use GDI32. The 16-bit DEVMODE is
 /// shorter, but its fields up to dmOrientation, all the printer reads,
-/// are where DEVMODEA has them. Director's DIRDIB driver takes a packed
-/// bitmap instead, and must be supplied by the program.
+/// are where DEVMODEA has them. DIB and DIRDIB drivers supplied by a
+/// program take a packed bitmap in the fourth argument.
 fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
-    if args[0] != 0
-        && args[3] != 0
-        && crate::win32::user32::string_at(cpu, args[0])?.eq_ignore_ascii_case("DIRDIB")
-    {
-        let Some(driver) = load_dirdib(cpu) else {
-            return Some(0);
-        };
-        let hdc = crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info, driver);
-        if hdc == 0 {
-            super::module::release(cpu, driver);
+    let file = if args[0] != 0 && args[3] != 0 {
+        let name = crate::win32::user32::string_at(cpu, args[0])?;
+        if name.eq_ignore_ascii_case("DIB") {
+            Some("DIB.DRV")
+        } else if name.eq_ignore_ascii_case("DIRDIB") {
+            Some("DIRDIB.DRV")
+        } else {
+            None
         }
-        return Some(hdc);
+    } else {
+        None
+    };
+    let Some(file) = file else {
+        return go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args);
+    };
+    let Some(driver) = load_packed_driver(cpu, file) else {
+        return Some(0);
+    };
+    let hdc = crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info, driver);
+    if hdc == 0 {
+        super::module::release(cpu, driver);
     }
-    go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args)
+    Some(hdc)
 }
 
-/// Each DIRDIB context holds a module reference until DeleteDC.
+/// Each packed-bitmap context holds a module reference until DeleteDC.
 /// The supplied driver can already be loaded from a private directory.
 /// GDI emulates the device here without calling its native entry points.
-fn load_dirdib(cpu: &mut Cpu) -> Option<u16> {
+fn load_packed_driver(cpu: &mut Cpu, file: &str) -> Option<u16> {
     use super::module;
     use rust_dos_ne as ne;
 
     let dir = module::task_dir(cpu);
-    let file = "DIRDIB.DRV";
     let index = module::load(cpu, file, &dir, &mut Vec::new()).ok()?;
     let m = &cpu.bus.win32.win16.modules[index];
     let handle = m.handle;

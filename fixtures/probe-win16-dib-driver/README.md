@@ -87,3 +87,27 @@ first nonzero byte at or beyond offset 48 in the supplied block after
 drawing red at the top left. With 257, 17 and 3 colour entries it is
 1084, 116 and 60 respectively. Each offset includes the 40-byte header,
 the full declared table and two padded rows.
+
+## The DIB.DRV supplied by A to Zap!
+
+A to Zap! passes the bare driver name DIB with a packed bitmap and
+ships DIB.DRV beside its executable. On the same Windows 98 SE
+reference machine, build `dib.c` as ZAPDIB.EXE so the probe's module
+name differs from the driver's. Run it from `C:\PRB` first with the
+game's original DIB.DRV beside it and then from a clean image with no
+driver supplied. The paired results are in `results-dib-adjacent.txt`
+and `results-dib-absent.txt`. Only the requested DIB name succeeds
+with that driver. The file stays local.
+
+For the other four logs, privately copy `more.c`, `top.c` and
+`bounds.c` and replace DIRDIB with DIB in each copy. Build and run
+the copies by the same method. Place the original DIB.DRV beside
+MORE and TOP. For the two BOUNDS cases put it in the system folder
+and in `C:\PACKED`, respectively. The companion logs are
+`results-dib-more.txt`, `results-dib-top.txt`,
+`results-dib-system.txt` and `results-dib-private.txt`.
+
+The DIB results match the DIRDIB results for the tested bitmap
+formats, clipping, drawing, device capabilities and module lifetime.
+An off-path DIB.DRV becomes usable after LoadLibrary, and remains
+loaded after DeleteDC until the probe calls FreeLibrary.

@@ -924,12 +924,21 @@ fn print_dlg_tells_a_win16_program_there_is_no_printer() {
     assert_eq!(exit, 1, "{}", log);
 }
 
-/// A packed DIB lies on the stack, two RGBQUADs and 32 bottom-up rows
-/// of 32 bytes. DIRDIB's DC writes palette index 1 into the last row
-/// for red at (0,0), and leaves that memory with the caller on DeleteDC.
-/// See fixtures/probe-win16-dib-driver.
 #[test]
 fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
+    check_packed_dib_driver("DIRDIB", "DIB");
+}
+
+#[test]
+fn dib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
+    check_packed_dib_driver("DIB", "DIRDIB");
+}
+
+/// A packed DIB on the stack holds two RGBQUADs and 32 bottom-up
+/// rows of 32 bytes. Drawing red at (0,0) writes index 1 in the last
+/// row, and DeleteDC leaves that memory with the caller.
+/// See fixtures/probe-win16-dib-driver.
+fn check_packed_dib_driver(driver_name: &str, other_driver: &str) {
     let mut code = Code::new();
     code.emit(&[
         0x81, 0xEC, 0x30, 0x04, // sub sp,1072
@@ -990,24 +999,30 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
     expect_ax(&mut code, 1, 9);
     code.emit(&[0xB0, 1]).exit_al();
     code.patch(at, code.here());
-    code.emit(b"DIRDIB\0");
+    code.emit(driver_name.as_bytes()).emit(&[0]);
     code.patch(during, code.here());
     code.patch(after, code.here());
     code.emit(b"DIB\0");
     let exe = program(&code, CODE);
-    let (exit, log) = run("dirdib_missing", exe.clone());
+    let test = driver_name.to_ascii_lowercase();
+    let file = format!("{driver_name}.DRV");
+    let (exit, log) = run(&format!("{test}_missing"), exe.clone());
     assert_eq!(exit, 2, "{log}");
     let mut driver = Code::new();
     driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
-    let (exit, log) = run_with("dirdib_empty", exe.clone(), |_, base| {
+    let (exit, log) = run_with(&format!("{test}_empty"), exe.clone(), |_, base| {
         let image = win16::library("DIB", &driver, &[]);
-        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+        std::fs::write(base.join(&file), image).unwrap();
     });
     assert_eq!(exit, 2, "{log}");
-    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
-        let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
-        let image = win16::library("DIB", &driver, &exports);
-        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
+    let image = win16::library("DIB", &driver, &exports);
+    let (exit, log) = run_with(&format!("{test}_other"), exe.clone(), |_, base| {
+        std::fs::write(base.join(format!("{other_driver}.DRV")), &image).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with(&format!("{test}_present"), exe, |_, base| {
+        std::fs::write(base.join(&file), &image).unwrap();
     });
     assert_eq!(exit, 1, "{log}");
 }
