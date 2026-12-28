@@ -6,24 +6,44 @@
 //! to be written back at a fault, a handler's call or an exit. What a host
 //! register holds here is always the double the `Cpu` has for the same
 //! ST(i) (`f80::FpuRegs`), whether or not its 80 bits hold more. Calls into
-//! Rust keep the host registers. Only ARM64's code generator uses this.
+//! Rust keep ARM64's host registers. On x86-64 they lose them, and the code
+//! loads them again after one (`x64::Gen::load_values`).
 //!
 //! A mistake here gives a program wrong results without a crash. After a
-//! change to this file or to a64.rs's FPU operations, run the long version
-//! of the random test once, on ARM64 (two to four hours): "Testing" in
-//! docs/dynrec.md has the command.
+//! change to this file, or to the FPU operations of a64.rs or x64.rs, run
+//! the long version of the random test once on each host whose code changed:
+//! "Testing" in docs/dynrec.md has the command.
 
 use super::uop::{Uop, Vr, X};
 
-/// The host registers for it: D8 to D15, which calls keep.
-const FIRST: u8 = 8;
-const LAST: u8 = 15;
+/// The host registers for it: D8 to D15 on ARM64, which calls keep, and
+/// XMM6 to XMM14 on x86-64.
+const FIRST: u8 = if cfg!(target_arch = "aarch64") { 8 } else { 6 };
+const LAST: u8 = if cfg!(target_arch = "aarch64") { 15 } else { 14 };
+
+/// A byte for each bit of a number of 8 bits, FF where it is set.
+const BYTES: [u64; 256] = {
+    let mut table = [0; 256];
+    let mut bits = 0;
+    while bits < 256 {
+        let mut i = 0;
+        while i < 8 {
+            if bits >> i & 1 != 0 {
+                table[bits] |= 0xFF << (8 * i);
+            }
+            i += 1;
+        }
+        bits += 1;
+    }
+    table
+};
 
 /// The host registers that hold ST(i)'s doubles and the operations' `X`s.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Values {
-    /// Per ST(i), its host register, or 0.
-    st: [u8; 8],
+    /// Per ST(i), its host register, or 0: byte i. (One number, as the code
+    /// generators change it for every operation of an FPU instruction.)
+    st: u64,
     /// Per `X`, its host register, or 0 until an operation of the
     /// instruction gives it a value.
     x: [u8; 2],
@@ -35,14 +55,25 @@ pub struct Values {
 impl Values {
     /// The host register with ST(i)'s double.
     pub fn st(&self, i: u8) -> Option<u8> {
-        let host = self.st[i as usize];
+        let host = self.host(i);
         (host != 0).then_some(host)
+    }
+
+    /// ST(i)'s host register, or 0.
+    fn host(&self, i: u8) -> u8 {
+        (self.st >> (8 * i)) as u8
+    }
+
+    /// Whether no ST(i) is in a host register.
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+    pub fn is_empty(&self) -> bool {
+        self.st == 0
     }
 
     /// The host register of `x`, which an operation gave a value.
     pub fn x(&self, x: X) -> X {
         let host = self.x[x.0 as usize];
-        // (It would name D0.)
+        // (It would name D0 or XMM0.)
         assert_ne!(host, 0, "{x:?} has no value");
         X(host)
     }
@@ -60,35 +91,34 @@ impl Values {
 
     /// Forget all ST(i).
     pub fn forget(&mut self) {
-        self.st = [0; 8];
+        self.st = 0;
         self.st_single = 0;
     }
 
     /// Keep only the ST(i) with bit i set in `live`.
     pub fn keep(&mut self, live: u8) {
-        for i in (0..8).filter(|i| live >> i & 1 == 0) {
-            self.st[i] = 0;
-        }
+        self.st &= BYTES[live as usize];
         self.st_single &= live;
     }
 
     /// A host register that holds nothing now. Where all are taken, the
     /// deepest ST(i) that no `X` shares is forgotten.
     pub fn free(&mut self) -> u8 {
+        const ALL: u32 = (2 << LAST) - (1 << FIRST);
         loop {
-            let taken = |h: &u8| self.st.contains(h) || self.x.contains(h);
-            if let Some(h) = (FIRST..=LAST).find(|h| !taken(h)) {
-                return h;
+            let hosts = self.st.to_le_bytes().into_iter().chain(self.x);
+            let taken = hosts.fold(0u32, |taken, host| taken | 1 << host);
+            if ALL & !taken != 0 {
+                return (ALL & !taken).trailing_zeros() as u8;
             }
             let i = (0..8)
                 .rev()
-                .find(|&i| self.st[i] != 0 && !self.x.contains(&self.st[i]));
+                .find(|&i| self.host(i) != 0 && !self.x.contains(&self.host(i)));
             // (The two `X`s take at most two of the registers.)
-            let host = self.st[i.expect("an ST(i) of its own")];
+            let host = self.host(i.expect("an ST(i) of its own"));
             for i in 0..8 {
-                if self.st[i] == host {
-                    self.st[i] = 0;
-                    self.st_single &= !(1 << i);
+                if self.host(i) == host {
+                    self.set_st(i, 0, false);
                 }
             }
         }
@@ -102,18 +132,18 @@ impl Values {
 
     /// `x` = ST(i), which is in a host register: the same one.
     pub fn x_from_st(&mut self, x: X, i: u8) {
-        self.set_x(x, self.st[i as usize], self.st_single(i));
+        self.set_x(x, self.host(i), self.st_single(i));
     }
 
     /// Whether an ST(i) is in host register `host`, so that an operation
     /// can't change it in place.
     pub fn shared(&self, host: u8) -> bool {
-        self.st.contains(&host)
+        self.st.to_le_bytes().contains(&host)
     }
 
     /// ST(i) is in host register `host` now, or (0) in none.
     pub fn set_st(&mut self, i: u8, host: u8, single: bool) {
-        self.st[i as usize] = host;
+        self.st = self.st & !(0xFF << (8 * i)) | (host as u64) << (8 * i);
         self.st_single = self.st_single & !(1 << i) | (single as u8) << i;
     }
 
@@ -129,22 +159,21 @@ impl Values {
 
     /// Exchange ST(0) and ST(i).
     pub fn exchange(&mut self, i: u8) {
-        self.st.swap(0, i as usize);
-        let differ = (self.st_single ^ self.st_single >> i) & 1;
-        self.st_single ^= differ | differ << i;
+        let (top, other) = (self.host(0), self.host(i));
+        let (top_single, other_single) = (self.st_single(0), self.st_single(i));
+        self.set_st(0, other, other_single);
+        self.set_st(i, top, top_single);
     }
 
     /// A push: ST(0) is in no host register yet.
     pub fn push(&mut self) {
-        self.st.rotate_right(1);
-        self.st[0] = 0;
+        self.st <<= 8;
         self.st_single <<= 1;
     }
 
-    /// `n` pops.
+    /// `n` pops, 1 or 2.
     pub fn pop(&mut self, n: u8) {
-        self.st.rotate_left(n as usize);
-        self.st[8 - n as usize..].fill(0);
+        self.st >>= 8 * n;
         self.st_single >>= n;
     }
 
@@ -153,9 +182,16 @@ impl Values {
     pub fn reloads(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
         (0..8u8).filter_map(|i| {
             let host = self.st(i)?;
-            (!self.st[..i as usize].contains(&host)).then_some((i, host))
+            let first = (0..i).all(|above| self.host(above) != host);
+            first.then_some((i, host))
         })
     }
+}
+
+/// Whether the operations are an FPU instruction's: each starts with a
+/// guard, and no other instruction has one.
+pub fn is_fpu(uops: &[Uop]) -> bool {
+    matches!(uops, [Uop::FpuGuard { .. }, ..])
 }
 
 /// The ST(i) (bit i) whose doubles are still read from here on, before
@@ -286,36 +322,37 @@ pub fn live_before(after: u8, uop: &Uop) -> u8 {
     }
 }
 
-/// Per operation of a block, the ST(i) read after it (`live_before`).
-/// `target`: whether an instruction is one that a jump in the block goes
-/// to, where the code comes from two places and forgets them.
-pub fn live_after(items: &[Option<Vec<Uop>>], target: impl Fn(usize) -> bool) -> Vec<Vec<u8>> {
+/// The ST(i) read after each operation (`live_before`) of a block's FPU
+/// instructions (`is_fpu`), in their order: empty for a block without them.
+/// Other instructions need none: nothing is live before one that changes
+/// the FPU registers. `target`: whether an instruction is one that a jump
+/// in the block goes to, where the code comes from two places and forgets
+/// them.
+pub fn live_after(items: &[Option<Vec<Uop>>], target: impl Fn(usize) -> bool) -> Vec<u8> {
+    let count = items.iter().flatten().filter(|uops| is_fpu(uops)).map(Vec::len).sum();
+    let mut out = Vec::with_capacity(count);
+    if count == 0 {
+        return out;
+    }
     let mut live = 0;
-    let mut out: Vec<Vec<u8>> = items
-        .iter()
-        .enumerate()
-        .rev()
-        .map(|(ix, item)| {
-            let Some(uops) = item else {
-                live = 0;
-                return Vec::new();
-            };
-            let mut after: Vec<u8> = uops
-                .iter()
-                .rev()
-                .map(|uop| {
-                    let after = live;
-                    live = live_before(after, uop);
-                    after
-                })
-                .collect();
-            after.reverse();
-            if target(ix) {
-                live = 0;
+    for (ix, item) in items.iter().enumerate().rev() {
+        match item {
+            Some(uops) if is_fpu(uops) => {
+                for uop in uops.iter().rev() {
+                    out.push(live);
+                    live = live_before(live, uop);
+                }
             }
-            after
-        })
-        .collect();
+            Some(uops) if live != 0 => {
+                live = uops.iter().rev().fold(live, live_before);
+            }
+            Some(_) => {}
+            None => live = 0,
+        }
+        if target(ix) {
+            live = 0;
+        }
+    }
     out.reverse();
     out
 }
@@ -358,6 +395,10 @@ mod tests {
             v.set_st(i, h, true);
         }
         v.x_from_st(X0, 7);
+        // x86-64 has a register more.
+        for host in FIRST + 8..=LAST {
+            v.set_x(X1, host, false);
+        }
         let six = v.st(6).unwrap();
         assert_eq!(v.free(), six);
         assert_eq!(v.st(6), None);
@@ -373,17 +414,24 @@ mod tests {
             x: X0,
             canon: false,
         };
+        let guard = Uop::FpuGuard { valid: 0 };
         let items = [
-            Some(vec![push]),
-            Some(vec![push]),
-            Some(vec![Uop::FXch { i: 1, fast: false }]),
-            Some(vec![Uop::FGet { x: X0, i: 0 }, Uop::FPop { n: 1 }]),
-            Some(vec![Uop::FPop { n: 1 }]),
+            Some(vec![guard, push]),
+            Some(vec![guard, push]),
+            Some(vec![Uop::CsReal]),
+            Some(vec![guard, Uop::FXch { i: 1, fast: false }]),
+            Some(vec![guard, Uop::FGet { x: X0, i: 0 }, Uop::FPop { n: 1 }]),
+            Some(vec![guard, Uop::FPop { n: 1 }]),
         ];
         let live = live_after(&items, |_| false);
-        assert_eq!(live, [vec![1], vec![2], vec![1], vec![0, 0], vec![0]]);
+        assert_eq!(live, [0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0]);
         // A jump to the FSTP makes the code there forget them.
-        let live = live_after(&items, |ix| ix == 3);
-        assert_eq!(live[..3], [vec![0], vec![0], vec![0]]);
+        let live = live_after(&items, |ix| ix == 4);
+        assert_eq!(live[..6], [0; 6]);
+        // As does an instruction that takes the registers over for MMX.
+        let mut mmx = items.clone();
+        mmx[2] = Some(vec![Uop::EnterMmx]);
+        assert_eq!(live_after(&mmx, |_| false)[..4], [0; 4]);
+        assert!(live_after(&items[2..3], |_| false).is_empty());
     }
 }
