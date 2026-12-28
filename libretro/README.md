@@ -156,10 +156,14 @@ Disc Index*, *Insert Disc*. It has the images of
 A list that you change while the game runs, in the settings window or with
 `MOUNT`, shows up there too. *Load New Disc* puts another image in the
 drive, and adds it to the drive's list: a CD in the CD-ROM drive, a floppy
-in the floppy drive. RetroArch remembers the disc that was in, and puts it
-in again as the game starts the next time. That works for the drives of the
-`.m3u` and of the profile's `[drives]`, and not for a list that a command
-mounts later or one of a game that asks how to start it.
+in the floppy drive. It stays there until you close the content.
+
+RetroArch remembers the disc that was in, and the core puts it in again as
+the game starts the next time. If the game needs disc 1 to start, put that
+in before you quit, or use *Restart*, which starts with disc 1. Only the
+discs of the `.m3u` and of the profile's `[drives]` are put in again: not
+one from *Load New Disc*, nor those of a list that a command mounts later
+or of a game that asks how to start it.
 
 ## Windows games
 

@@ -549,11 +549,11 @@ pub extern "C" fn retro_reset() {
 /// if `keep_disk` is set.
 fn start_again(cb: &Callbacks, keep_disk: bool) {
     keep_shared();
-    let Some((content, held, disk)) = with_core(|core| {
+    let Some((content, held, disk, given)) = with_core(|core| {
         let disk = keep_disk.then(|| core.disk_in()).flatten();
         core.keep_speed();
         core.make_way();
-        (core.content.clone(), core.held(), disk)
+        (core.content.clone(), core.held(), disk, std::mem::take(&mut core.disk.given))
     }) else {
         return;
     };
@@ -561,6 +561,7 @@ fn start_again(cb: &Callbacks, keep_disk: bool) {
         Ok(mut core) => {
             core.ports = ports();
             core.keep_held(held);
+            core.give_disks(given);
             CORE.with(|cell| *cell.borrow_mut() = Some(core));
         }
         Err(e) => cb.message(&format!("rust-dos can't start again: {}", e)),

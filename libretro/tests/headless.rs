@@ -1772,6 +1772,8 @@ fn a_floppy_loaded_beside_a_list_of_cds_goes_in_its_own_drive() {
     fs::write(dir.join("d3.cue"), cue).unwrap();
     assert!(!load_new_disk(&dir.join("d3.cue")));
     assert_eq!(disk_list(), (floppies, 1));
+    // Nor does one that is no disk take a place in them.
+    assert!(!load_new_disk(&file));
     assert!(load_new_disk(&dir.join("d2.iso")));
     assert_eq!(disk_list(), (cds, 1));
     stop();
@@ -1795,6 +1797,34 @@ fn disks_loaded_at_the_prompt_go_in_their_drives() {
     assert_eq!(disk_list(), (names(&["d1.iso"]), 0));
     assert!(load_new_disk(&dir.join("a2.img")));
     assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 1));
+    stop();
+}
+
+/// A state from before a reset names the disk that the player loaded. The
+/// machine after it has only the content's, and refused the state.
+#[test]
+fn a_state_with_a_loaded_disk_loads_after_a_reset() {
+    let dir = scratch("disks-state");
+    fs::create_dir_all(dir.join("game")).unwrap();
+    floppies(&dir, &["a1.img", "a2.img"]);
+    let file = dir.join("game/Marker.conf");
+    fs::write(&file, "[drives]\nC=\".\"\nA=\"../a1.img\" floppy\n[autoexec]\nC:\n").unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(60);
+    assert!(load_new_disk(&dir.join("a2.img")));
+    run(2);
+    let names = vec!["a1.img".to_string(), "a2.img".to_string()];
+    assert_eq!(disk_list(), (names.clone(), 1));
+    let mut state = vec![0u8; retro_serialize_size()];
+    let size = state.len();
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    retro_reset();
+    run(60);
+    assert_eq!(disk_list(), (names[..1].to_vec(), 0));
+    let loaded = unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) };
+    assert!(loaded, "{:?}", with(|fe| fe.messages.clone()));
+    assert_eq!(disk_list(), (names, 1));
     stop();
 }
 
@@ -1833,12 +1863,16 @@ fn a_profile_starts_with_the_disk_that_the_frontend_remembers() {
     fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
     start(&dir, &[]);
     let disks = with(|fe| fe.disks).expect("disk control");
-    let path = CString::new(dir.join("b2.img").to_string_lossy().as_bytes()).unwrap();
-    assert!(unsafe { (disks.set_initial_image)(1, path.as_ptr()) });
-    assert!(load(Some(&file)));
-    let names = vec!["b1.img".to_string(), "b2.img".to_string()];
-    assert_eq!(disk_list(), (names, 1));
-    stop();
+    // The disk control's drive would be B:.
+    for (index, name) in [(0, "a1.img"), (1, "a2.img")] {
+        let path = CString::new(dir.join(name).to_string_lossy().as_bytes()).unwrap();
+        assert!(unsafe { (disks.set_initial_image)(index, path.as_ptr()) });
+        assert!(load(Some(&file)));
+        let names = vec!["a1.img".to_string(), "a2.img".to_string()];
+        assert_eq!(disk_list(), (names, index));
+        retro_unload_game();
+    }
+    retro_deinit();
 }
 
 #[test]

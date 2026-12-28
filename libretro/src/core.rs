@@ -177,6 +177,9 @@ pub struct DiskControl {
     /// Images from the frontend that no drive has yet, which come after the
     /// drive's own.
     pub loaded: Vec<PathBuf>,
+    /// The images that the player loaded into the drives, which the machine
+    /// after a reset may have too: a state of this one can name them.
+    pub given: Vec<MountSpec>,
     /// Places `add_image_index` made for images yet to come.
     pub placeholders: usize,
 }
@@ -1920,13 +1923,15 @@ impl Core {
     }
 
     /// Take the image `path` from the frontend, for the end of the list. One
-    /// for the content's drive joins its images. Another is kept until the
-    /// frontend puts it in, since only then it is known to open.
+    /// of the kind of the content's drive joins its images. Another is kept
+    /// until the frontend puts it in, since only then it is known to open.
     pub fn add_disk_image(&mut self, path: &Path) -> Result<(), String> {
-        if let Some(drive) = self.disk_drive().filter(|_| self.disk.drive.is_some()) {
-            return self.m.cpu.bus.disk.add_image(drive, path);
+        let kind = disk_kind(path)?;
+        let own = self.disk_drive().filter(|_| self.disk.drive.is_some());
+        let disk = &mut self.m.cpu.bus.disk;
+        if let Some(drive) = own.filter(|&d| disk.drive_kind(d) == Some(kind)) {
+            return disk.add_image(drive, path);
         }
-        disk_kind(path)?;
         let path = fs::canonicalize(path).map_err(|e| format!("{}: {}", path.display(), e))?;
         self.disk.loaded.push(path);
         Ok(())
@@ -1992,7 +1997,7 @@ impl Core {
     /// drive of its kind: the one that has it among its images, or the disk
     /// control's drive `open`, or another with images. They stay in the
     /// drive's list. Without such a drive, a floppy goes in A: and a CD in
-    /// the CD-ROM drive, or D:.
+    /// the CD-ROM drive, or on the first free letter from D: on.
     fn put_in(&mut self, open: Option<u8>, path: &Path) -> Result<String, String> {
         let kind = disk_kind(path)?;
         let bus = &mut self.m.cpu.bus;
@@ -2002,16 +2007,33 @@ impl Core {
         let has = |d: &u8| {
             bus.disk.discs(*d).is_some_and(|discs| discs.images.iter().any(|image| image == path))
         };
-        if let Some(drive) = drives.iter().copied().find(has).or(drives.first().copied()) {
-            return bus.insert_disc(drive, path, Picked::Named);
-        }
-        let drive = match kind {
-            DriveKind::Floppy => 0,
-            _ => bus.disk.drives_of_kind(DriveKind::CdRom).first().copied().unwrap_or(3),
-        };
+        let listed = drives.iter().copied().find(has).or(drives.first().copied());
+        let drive = listed.or_else(|| match kind {
+            DriveKind::Floppy => Some(0),
+            _ => {
+                let cds = bus.disk.drives_of_kind(DriveKind::CdRom);
+                let free = || (3..26).find(|&d| bus.disk.drive_kind(d).is_none());
+                bus.booted_cd_drive().or(cds.first().copied()).or_else(free)
+            }
+        });
+        let drive = drive.ok_or("No drive letter is free")?;
         let opts = MountOptions { kind, ..MountOptions::default() };
-        bus.mount_drive(drive, path, opts, true)?;
-        Ok(bus.disc_text(drive).0)
+        let told = if listed.is_some() {
+            bus.insert_disc(drive, path, Picked::Named)?
+        } else {
+            bus.mount_drive(drive, path, opts.clone(), true)?;
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            format!("{} has {}", rust_dos::disk::drive_name(drive), name.display())
+        };
+        self.disk.given.push(MountSpec { drive, path: path.to_path_buf(), opts });
+        Ok(told)
+    }
+
+    /// Let this machine have the images that the player loaded into the one
+    /// before it (`DiskControl::given`).
+    pub fn give_disks(&mut self, given: Vec<MountSpec>) {
+        self.m.cpu.bus.disk.guard.give_drives(&given);
+        self.disk.given = given;
     }
 
     /// Put the disk `path` in, the frontend's number `index` of a list, if a

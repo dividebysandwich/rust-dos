@@ -100,9 +100,12 @@ unsafe extern "C" fn replace_image_index(index: u32, info: *const retro_game_inf
         let count = core.disk_images().0.len();
         let result = match (path, index < count) {
             (None, _) => core.remove_disk_image(index),
-            (Some(path), false) => core.add_disk_image(&path).map(|()| {
+            (Some(path), false) => {
+                // The place goes too if the image is none: RetroArch leaves
+                // it, and would count it before the next image.
                 core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
-            }),
+                core.add_disk_image(&path)
+            }
             // An image in the list can't change places.
             (Some(path), true) => {
                 let same = core.disk_images().0.get(index).cloned() == rust_dos::hostfs::canonicalize(&path).ok();
