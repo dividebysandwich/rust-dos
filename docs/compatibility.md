@@ -80,6 +80,8 @@ ways:
   the game, the *Gamepad* row says whether the mapping goes too: Left and
   Right change that, and Enter shows its lines. If you set a speed range,
   the *Speeds* row sends it once you say that you played at both speeds.
+  If the profile has [touch settings](../CONFIGURATION.md#touchscreens), the
+  *Touch* row says whether they go too.
 * **On the website**, from a configuration file: find the game on
   [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
   it runs*, and give the form the game's `.conf` file or paste all of its
@@ -109,22 +111,23 @@ ways:
   It reports that the game runs great unless `--rating yellow` or
   `--rating red` says otherwise. `--speed-range` sends the two speeds of a
   range too, if you played at both. `--dry-run` prints the game, the
-  settings, the gamepad mapping and the speeds it would report, and sends no
-  report. [Reporting a game to the
+  settings, the gamepad mapping, the touch settings and the speeds it would
+  report, and sends no report. [Reporting a game to the
   almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
   options.
 
 A report carries the chosen settings, your rating and notes, the gamepad
-mapping you made for the game with its words, the speed range if you say
-that you played at both speeds, and the game's name, year and publisher. The
-first and last ways also send Rust-DOS's version, whether the program is a
-DOS or a Windows one, and its file name, size and checksums, by which
-Rust-DOS recognises the game for the next player. A report from the settings
-window also names the [game fixes](../CONFIGURATION.md#game-fixes) that were
-in use. Your drives, paths and commands are never sent. A game profile's
-`uuid` goes along, and reporting the same game from it again replaces your
-earlier report. The first and last ways give a profile without a `uuid` one;
-on the website, each report from such a profile is a new one.
+mapping you made for the game with its words, the touch settings of its
+profile, the speed range if you say that you played at both speeds, and the
+game's name, year and publisher. The first and last ways also send
+Rust-DOS's version, whether the program is a DOS or a Windows one, and its
+file name, size and checksums, by which Rust-DOS recognises the game for the
+next player. A report from the settings window also names the [game
+fixes](../CONFIGURATION.md#game-fixes) that were in use. Your drives, paths
+and commands are never sent. A game profile's `uuid` goes along, and
+reporting the same game from it again replaces your earlier report. The
+first and last ways give a profile without a `uuid` one; on the website,
+each report from such a profile is a new one.
 
 ## What this page adds
 

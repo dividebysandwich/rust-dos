@@ -128,11 +128,14 @@ fn decode(
         }
         for (i, o) in out.iter_mut().enumerate().take(n) {
             let p = &b[i * size as usize..];
-            let word = |k: usize| {
-                let mut w = [0u8; 4];
-                let have = (size as usize).saturating_sub(4 * k).min(4);
-                w[..have].copy_from_slice(&p[4 * k..4 * k + have]);
-                u32::from_le_bytes(w)
+            // Each size by itself, for the same reason as in `floats`.
+            let word = |k: usize| match size {
+                1 => p[0] as u32,
+                2 => u16::from_le_bytes([p[0], p[1]]) as u32,
+                _ => {
+                    let w = &p[4 * k..4 * k + 4];
+                    u32::from_le_bytes([w[0], w[1], w[2], w[3]])
+                }
             };
             *o = t.value(word(0), if t == Type::D { word(1) } else { 0 }, kind);
         }
@@ -312,6 +315,29 @@ pub enum Given {
     TexCoord(usize, [f32; 4]),
 }
 
+/// Put the first `n` of `from` in `v`, each as `value` makes it. None
+/// when there are fewer.
+///
+/// A call has 1 to 4 values, and each count is copied by itself: a loop
+/// over `n` of them is compiled to a call of the C library's memcpy, for
+/// each of the hundreds of thousands of calls a second.
+#[inline(always)]
+fn floats<T>(v: &mut [f32; 4], n: usize, from: &[T], value: impl Fn(&T) -> f32) -> Option<()> {
+    match n {
+        1 => v[0] = value(from.first()?),
+        2 => {
+            let from = from.first_chunk::<2>()?;
+            (v[0], v[1]) = (value(&from[0]), value(&from[1]));
+        }
+        3 => {
+            let from = from.first_chunk::<3>()?;
+            (v[0], v[1], v[2]) = (value(&from[0]), value(&from[1]), value(&from[2]));
+        }
+        _ => *v = from.first_chunk::<4>()?.each_ref().map(value),
+    }
+    Some(())
+}
+
 /// What the call of `spec`'s function with the arguments `args` gives,
 /// `array` being the bytes its pointer points at. None when there are
 /// too few of them, and for a texture unit there isn't.
@@ -326,15 +352,11 @@ pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let mut v = [0.0; 4];
     match (t, array) {
         (Type::F, Some(bytes)) => {
-            let bytes = bytes.get(..spec.bytes())?;
-            for (v, b) in v[..n].iter_mut().zip(bytes.as_chunks::<4>().0) {
-                *v = f32::from_le_bytes(*b);
-            }
+            let bytes = bytes.get(..spec.bytes())?.as_chunks::<4>().0;
+            floats(&mut v, n, bytes, |b| f32::from_le_bytes(*b));
         }
         (Type::F, None) => {
-            for (v, &bits) in v[..n].iter_mut().zip(args.get(skip..skip + n)?) {
-                *v = f32::from_bits(bits);
-            }
+            floats(&mut v, n, args.get(skip..)?, |&bits| f32::from_bits(bits))?;
         }
         _ => v = decode(args, skip, n, t, array, kind)?,
     }

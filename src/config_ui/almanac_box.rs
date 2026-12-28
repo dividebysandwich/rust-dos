@@ -18,6 +18,8 @@ pub struct AlmanacQuestion {
     pub changes: Vec<Change>,
     /// The gamepad mapping that comes with them (`padmap::summary`).
     pub pad: Option<String>,
+    /// The settings for a touchscreen that do (`Touch::summary`).
+    pub touch: Option<String>,
     /// Whether the settings go into the game's profile. Else they hold for
     /// the program's run.
     pub profile: bool,
@@ -106,12 +108,17 @@ impl ConfigUi {
             texts.iter().flat_map(line).collect()
         };
         let game = format!("{} ({})", asked.game, asked.source);
-        let ask = match asked.changes.is_empty() {
-            true => "Almanac entry found, use its gamepad mapping?",
-            false => "Almanac entry found, apply settings?",
+        let ask = match (asked.changes.is_empty(), &asked.pad, &asked.touch) {
+            (false, ..) => "Almanac entry found, apply settings?",
+            (true, Some(_), Some(_)) => {
+                "Almanac entry found, use its gamepad mapping and touch settings?"
+            }
+            (true, None, Some(_)) => "Almanac entry found, use its touch settings?",
+            (true, ..) => "Almanac entry found, use its gamepad mapping?",
         };
         let head = texts(&[(ask, draw::BRIGHT, None), (&game, draw::TEXT, None)]);
-        let apply = match (asked.profile, asked.changes.is_empty()) {
+        let mapping_alone = asked.changes.is_empty() && asked.touch.is_none();
+        let apply = match (asked.profile, mapping_alone) {
             (true, true) => "Apply, and keep it in the game's profile",
             (true, false) => "Apply, and keep them in the game's profile",
             (false, _) => "Apply for this program",
@@ -123,9 +130,12 @@ impl ConfigUi {
             ("Turn off Almanac lookups", draw::BRIGHT, Some(Target::Row(3))),
             ("Up/Down: select   Enter: choose", draw::KEY, None),
         ]);
-        // The mapping first, which has a line whatever the picture's size.
+        // The mapping or the touch settings first, which have a line
+        // whatever the picture's size.
         let pad = asked.pad.iter().map(|pad| format!("gamepad: {pad}"));
+        let touch = asked.touch.iter().map(|touch| format!("touch: {touch}"));
         let list: Vec<QuestionLine> = pad
+            .chain(touch)
             .chain(asked.changes.iter().map(change_text))
             .flat_map(|text| wrap(&text, width, 2))
             .map(|line| (line, draw::DIM, None))

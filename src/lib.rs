@@ -161,6 +161,7 @@ mod test_dir;
 pub mod time_commands;
 pub mod timer;
 pub mod toadforce;
+pub mod touch;
 pub mod ultrasnd;
 pub mod unpack;
 pub mod v86mon;

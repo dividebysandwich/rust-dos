@@ -2227,6 +2227,12 @@ order.
   the work stops. Resetting the Sound Blaster, as a sound driver does before
   it times the card with delay loops, ends the loading speed at once.
 
+  A protected-mode program whose `cpu` model asks for more than the host has
+  gets the most the host was seen to have. Rust-DOS lowers that speed when
+  the host falls behind at it, or while the program waits. The RetroArch
+  core can't tell when the host falls behind, and lowers the speed whenever
+  it measures the host as slower.
+
   When the host can't run a protected-mode program at this speed for a
   moment, as in a load, and the sound queued for the host's device runs
   short, the program runs at the speed the host manages for the rest of
@@ -3131,14 +3137,15 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   more is asked in that run. What was answered is kept, so a game is looked
   up again only when one of the settings that the almanac gave has changed
   (for a program from the prompt, your own `machine`, `cpu` and `memsize`
-  count too), or a week after the almanac didn't know it. A game with
-  [known-good settings](#known-good-settings) that it still has isn't looked
-  up, not for a gamepad mapping either, nor is a program from the prompt
-  while your configuration file has its own. A game whose profile has no
-  `[launch]` section is looked up from its second start on, by the program
-  it ran last. One whose profile only runs its installer so far isn't looked
-  up. Of a packaged game's ways to start, only the default one is looked up,
-  and none if the package's `rust-dos.conf` has `almanac=off` or the older
+  count too), a week after the almanac didn't know it, or once there is a
+  gamepad or a touchscreen that it has more for. A game with [known-good
+  settings](#known-good-settings) that it still has isn't looked up, not for
+  a gamepad mapping either, nor is a program from the prompt while your
+  configuration file has its own. A game whose profile has no `[launch]`
+  section is looked up from its second start on, by the program it ran last.
+  One whose profile only runs its installer so far isn't looked up. Of a
+  packaged game's ways to start, only the default one is looked up, and none
+  if the package's `rust-dos.conf` has `almanac=off` or the older
   `almanac_auto=false`.
 
   Answers are kept in the `[almanac]` section of the game's profile, and for
@@ -4771,6 +4778,55 @@ the prompt plays with it for that run.
 In the libretro core, RetroArch's own **Controls** menu remaps the pad's
 buttons to the RetroPad's first; the mapping then maps the RetroPad to the
 PC.
+
+### Touchscreens
+
+A `[touch]` section says how the game is best played with a finger on a
+touchscreen. It is for the [libretro core](libretro/README.md): its *Direct
+touch* is what the two settings turn on. `rust-dos` itself has no Direct
+touch, and neither has the web page: they keep the section and don't use it.
+
+```ini
+[touch]
+direct_touch=on
+touch_hold=right
+```
+
+* `direct_touch`: `off` (a finger moves the pointer as the frontend has
+  it), `on` (the pointer goes where you tap) or `hidden` (as `on`, without
+  the pointer that Rust-DOS draws, for a game that shows its own).
+* `touch_hold`: what a long press does with Direct touch on: `left` (holds
+  the left button) or `right` (clicks right).
+
+Leave a setting out if you haven't tried it. They count on a device with a
+touchscreen, and only while the core options *Direct touch* and *Direct
+touch: long press* are on *Automatic*: an option that you set to something
+else goes first. The core finds a touchscreen by what the system says of its
+input devices on Linux and Windows, and takes it for given on Android and
+iOS. If it gets that wrong, set the core option, or start the frontend with
+the environment variable `RUST_DOS_TOUCHSCREEN=true` or `false`.
+
+The [almanac](#emulator) can have these settings for the game too, from
+players who reported them. The core offers them on a device with a
+touchscreen, in the window that asks about the almanac's settings. Those
+that do nothing yet, for want of a touchscreen or as you set a core option
+otherwise, are kept in the profile's `[almanac]` section as lines such as
+`touch_later.direct_touch=on`, and the core asks at the first start where
+they count. After your yes, they are there as `touch.direct_touch=on`. Each
+counts while `[touch]` doesn't have the same setting. A game whose almanac
+settings you took before it had these isn't looked up for them again: delete
+the section to be asked anew.
+
+On a computer with a touchscreen, a mouse goes on working in a game that is
+tapped by its `[touch]` section or the almanac's settings: move it to play
+with it, and touch the screen to tap again. So does the gamepad's right
+stick, if you turned on *Right stick moves the mouse*. With the core option
+*Direct touch* set to *On* yourself, only taps and drags count.
+
+A report to the almanac has the settings of the profile's `[touch]` section,
+`touch_hold` only beside a `direct_touch` of `on` or `hidden` there. A choice
+that you made only in RetroArch's core options isn't reported: write it into
+the section to share it.
 
 ### Manuals and extras
 
@@ -6998,10 +7054,11 @@ starts. The settings sent are the ones Rust-DOS would start the game with:
 the configuration file's (or `--config`'s), the options given before
 `report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
 game profile's over them. As from the settings window, only the machine's
-settings, the profile's own [gamepad mapping](#gamepad-mappings) and, with
-`--speed-range`, the two speeds go: no drives, paths or commands. `report`
-prints the mapping that it sends. One in a profile that came with its game
-isn't sent, nor one that the almanac would refuse, which `report` tells you.
+settings, the profile's own [gamepad mapping](#gamepad-mappings) and [touch
+settings](#touchscreens) and, with `--speed-range`, the two speeds go: no
+drives, paths or commands. `report` prints the mapping and the touch
+settings that it sends. Those in a profile that came with its game aren't
+sent, nor a mapping that the almanac would refuse, which `report` tells you.
 Of the settings, the report has the ones that you, the profile or the
 almanac chose, and says that the game ran with the defaults besides ([a
 setting's value, its default, or
@@ -7028,8 +7085,9 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
 | `--no-gamepad` | Leave the profile's gamepad mapping out |
+| `--no-touch` | Leave the profile's `[touch]` settings out |
 | `--speed-range` | Send the two speeds of `cycles=auto 10000-60000`: you played the game at both, it was worth playing at the first and ran as it should at the second. Without it the report says `cycles=auto` |
-| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping and its speed range, and send nothing |
+| `--dry-run` | Print the game the report would go to, its settings, its gamepad mapping, its touch settings and its speed range, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes

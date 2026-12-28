@@ -25,14 +25,19 @@ use rust_dos_libretro::*;
 static LOOKUPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Start the stand-in, once. It knows the programs named KNOWN*.COM: their
-/// game runs on a 386, with a gamepad mapping.
+/// game runs on a 386, with a gamepad mapping. That of TOUCH*.COM has
+/// settings for a touchscreen alone, which the device has, and that of
+/// BOTH*.COM has them and a 386.
 fn almanac() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let api = format!("http://{}", listener.local_addr().unwrap());
         // SAFETY: every test here starts with this, and no core runs yet.
-        unsafe { std::env::set_var("RUST_DOS_ALMANAC_API", api) };
+        unsafe {
+            std::env::set_var("RUST_DOS_ALMANAC_API", api);
+            std::env::set_var("RUST_DOS_TOUCHSCREEN", "true");
+        }
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 std::thread::spawn(move || answer(stream));
@@ -72,8 +77,23 @@ fn answer(mut stream: TcpStream) {
                 r#"[{"game":"known","name":"Known Game","version_id":7,
                      "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
             }
+            false if asked.contains("TOUCH") => {
+                r#"[{"game":"touch","name":"Touch Game","version_id":8,
+                     "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
+            }
+            false if asked.contains("BOTH") => {
+                r#"[{"game":"both","name":"Both Game","version_id":9,
+                     "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
+            }
             false => "[]",
         }
+    } else if request.contains("/games/touch/") {
+        r#"{"source":{"kind":"none"},"settings":[],
+            "touch":{"direct_touch":"on","touch_hold":"right","later":1}}"#
+    } else if request.contains("/games/both/") {
+        r#"{"source":{"kind":"consensus","reports":3},
+            "settings":[{"section":"emulator","key":"cpu","value":"386"}],
+            "touch":{"direct_touch":"on"}}"#
     } else {
         r#"{"source":{"kind":"consensus","reports":3},
             "settings":[{"section":"emulator","key":"cpu","value":"386"}],
@@ -106,6 +126,14 @@ struct Frontend {
     /// The first port's buttons, and the left mouse button.
     buttons: u16,
     clicks: bool,
+    /// The right mouse button, and how far the mouse has moved since the
+    /// core last asked: some frontends' drivers forget it then.
+    right_click: bool,
+    motion: i16,
+    /// The gamepad's right stick, to the right.
+    stick: i16,
+    /// A finger is on the middle of the picture.
+    finger: bool,
     hw_render_requests: usize,
     /// An option changed since the core last asked.
     options_changed: bool,
@@ -180,9 +208,28 @@ unsafe extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
 
 unsafe extern "C" fn input_poll() {}
 
-unsafe extern "C" fn input_state(port: u32, device: u32, _index: u32, id: u32) -> i16 {
+unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     let pad = port == 0 && device == RETRO_DEVICE_JOYPAD && id < 16;
     let click = port == 0 && device == RETRO_DEVICE_MOUSE && id == RETRO_DEVICE_ID_MOUSE_LEFT;
+    if port == 0 && device == RETRO_DEVICE_MOUSE {
+        match id {
+            RETRO_DEVICE_ID_MOUSE_X => return with(|fe| std::mem::take(&mut fe.motion)),
+            RETRO_DEVICE_ID_MOUSE_RIGHT => return with(|fe| fe.right_click) as i16,
+            _ => {}
+        }
+    }
+    let right = (RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
+    if port == 0 && device == RETRO_DEVICE_ANALOG && (index, id) == right {
+        return with(|fe| fe.stick);
+    }
+    // On Linux, RetroArch gives a right click as two fingers.
+    let down = [
+        RETRO_DEVICE_ID_POINTER_PRESSED,
+        RETRO_DEVICE_ID_POINTER_COUNT,
+    ];
+    if port == 0 && device == RETRO_DEVICE_POINTER && down.contains(&id) {
+        return with(|fe| fe.right_click || index == 0 && fe.finger) as i16;
+    }
     (pad && with(|fe| fe.buttons >> id & 1 != 0) || click && with(|fe| fe.clicks)) as i16
 }
 
@@ -323,7 +370,14 @@ fn agree() {
 /// Wait until the almanac's answer has shown as a question, which has no
 /// message: the machine still stands still a while after the answer.
 fn question_shows(name: &str) {
-    wait_for("the lookup", || lookups(name) > 0);
+    // How many lookups of each program had their question before.
+    static ANSWERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let before = {
+        let mut answered = ANSWERED.lock().unwrap();
+        answered.push(name.to_string());
+        answered.iter().filter(|n| *n == name).count() - 1
+    };
+    wait_for("the lookup", || lookups(name) > before);
     for _ in 0..50 {
         run(1);
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -361,6 +415,207 @@ fn a_program_gets_the_almanac_s_settings_after_two_questions() {
     assert!(runs());
     assert!(told("With Known Game's settings"));
     assert_eq!(lookups("KNOWN1"), 1);
+    stop();
+}
+
+/// What the almanac says of a finger on a touchscreen counts once the
+/// player has said yes, in the starts after that too, and never over the
+/// player's own core option.
+#[test]
+fn a_program_is_played_by_touch_as_the_almanac_says() {
+    let (dir, file) = scratch("TOUCH1");
+    // It keeps the mouse driver's buttons at 4F0h while one is down.
+    #[rustfmt::skip]
+    let reader = [
+        0x31, 0xC0,             // xor ax, ax
+        0x8E, 0xD8,             // mov ds, ax
+        0xCD, 0x33,             // int 33h
+        0xB8, 0x03, 0x00,       // read: mov ax, 3
+        0xCD, 0x33,             // int 33h
+        0x08, 0x1E, 0xF0, 0x04, // or [04F0h], bl
+        0xEB, 0xF5,             // jmp read
+    ];
+    fs::write(&file, reader).unwrap();
+    let tapped = |frames| {
+        run(180);
+        with(|fe| fe.finger = true);
+        run(frames);
+        with(|fe| fe.finger = false);
+        run(20);
+        let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+        // SAFETY: the machine's memory is a megabyte and more.
+        unsafe { *ram.add(0x4F0) }
+    };
+    load(&dir, &file, Some("almanac=ask"));
+    question_shows("TOUCH1");
+    press(YES);
+    assert_eq!(tapped(3), 1);
+    stop();
+    let kept = fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
+    for line in ["touch.direct_touch=on", "touch.touch_hold=right"] {
+        assert!(kept.lines().any(|l| l == line), "{line} in {kept}");
+    }
+    // A tap and a long press, the left button and the right one.
+    for (option, frames, buttons) in [("auto", 3, 1), ("auto", 45, 2), ("off", 3, 0)] {
+        set_option("rust_dos_direct_touch", option);
+        load(&dir, &file, None);
+        assert_eq!(tapped(frames), buttons, "{option}, {frames} frames");
+        stop();
+    }
+    assert_eq!(lookups("TOUCH1"), 1);
+}
+
+/// A program plays with what the player took before while the almanac is
+/// asked about touch settings that didn't count then, and without them if
+/// the player wants none now.
+#[test]
+fn touch_settings_that_waited_dont_cost_the_others() {
+    let (dir, file) = scratch("BOTH1");
+    set_option("rust_dos_direct_touch", "off");
+    load(&dir, &file, Some("almanac=ask"));
+    question_shows("BOTH1");
+    press(YES);
+    assert!(runs());
+    stop();
+    let kept = || fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
+    for line in ["emulator.cpu=386", "touch_later.direct_touch=on"] {
+        assert!(kept().lines().any(|l| l == line), "{line} in {}", kept());
+    }
+    let again = |answer, taken: bool| {
+        set_option("rust_dos_direct_touch", "auto");
+        load(&dir, &file, None);
+        question_shows("BOTH1");
+        press(answer);
+        assert!(runs());
+        assert!(told("With Both Game's settings"));
+        stop();
+        assert!(kept().contains("emulator.cpu=386"));
+        assert_eq!(kept().contains("touch.direct_touch=on"), taken);
+        assert_eq!(kept().contains("touch_later."), !taken);
+    };
+    again(BACK, false);
+    // "Not now" is for the session.
+    std::thread::scope(|s| s.spawn(|| again(YES, true)).join().unwrap());
+    assert_eq!(lookups("BOTH1"), 3);
+}
+
+/// "Never for this game" to the touch settings is no word against those
+/// that the player took before.
+#[test]
+fn never_keeps_the_settings_taken_before() {
+    let (dir, file) = scratch("BOTH2");
+    set_option("rust_dos_direct_touch", "off");
+    load(&dir, &file, Some("almanac=ask"));
+    question_shows("BOTH2");
+    press(YES);
+    stop();
+    set_option("rust_dos_direct_touch", "auto");
+    load(&dir, &file, None);
+    question_shows("BOTH2");
+    press(DOWN);
+    press(DOWN);
+    press(YES);
+    assert!(runs());
+    stop();
+    let kept = fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
+    assert!(kept.contains("ask=never"), "{kept}");
+    // The frontend was started again.
+    std::thread::spawn(move || {
+        load(&dir, &file, None);
+        assert!(runs());
+        assert!(told("With Both Game's settings"));
+        stop();
+    })
+    .join()
+    .unwrap();
+    assert_eq!(lookups("BOTH2"), 2);
+}
+
+/// Load the profile of a game `name` that is tapped, and start it. It is a
+/// program that keeps what the mouse driver says (`mouse_seen`).
+fn play_a_tapped_game(name: &str) {
+    let (dir, file) = scratch(name);
+    // It keeps the mouse driver's buttons at 4F0h while one is down, and
+    // where the pointer is at 4F2h.
+    #[rustfmt::skip]
+    let reader = [
+        0x31, 0xC0,             // xor ax, ax
+        0x8E, 0xD8,             // mov ds, ax
+        0xCD, 0x33,             // int 33h
+        0xB8, 0x03, 0x00,       // read: mov ax, 3
+        0xCD, 0x33,             // int 33h
+        0x08, 0x1E, 0xF0, 0x04, // or [04F0h], bl
+        0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+        0xEB, 0xF1,             // jmp read
+    ];
+    fs::write(&file, reader).unwrap();
+    let profile = dir.join("game/Mouse.conf");
+    let text = format!(
+        "[game]\nname=Mouse\n\n[touch]\ndirect_touch=on\n\n[drives]\nC=\".\"\n\n\
+         [autoexec]\nC:\n{name}\n"
+    );
+    fs::write(&profile, text).unwrap();
+    load(&dir, &profile, Some("almanac=off"));
+    run(180);
+}
+
+/// The mouse's buttons that the game has seen, and where its pointer is.
+fn mouse_seen() -> (u8, u16) {
+    let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+    // SAFETY: the machine's memory is a megabyte and more.
+    let at = |i: usize| unsafe { *ram.add(0x4F0 + i) };
+    (at(0), u16::from_le_bytes([at(2), at(3)]))
+}
+
+/// A tap in the middle of the picture.
+fn tap() {
+    with(|fe| fe.finger = true);
+    run(3);
+    with(|fe| fe.finger = false);
+    run(20);
+}
+
+/// The right stick that the player made the mouse switches as it is pushed.
+/// One that a thumb rests on takes no tap away.
+#[test]
+fn a_stick_that_rests_off_centre_takes_no_tap() {
+    set_option("rust_dos_analog_mouse", "true");
+    play_a_tapped_game("STICK1");
+    with(|fe| fe.stick = 6553);
+    run(30);
+    tap();
+    assert_eq!(mouse_seen().0, 1);
+    stop();
+}
+
+/// A computer with a touchscreen has a mouse too. It plays a game that is
+/// tapped by its profile, with either button, until a finger comes down.
+#[test]
+fn a_mouse_plays_a_game_that_is_tapped() {
+    let moves = || {
+        for _ in 0..10 {
+            with(|fe| fe.motion = 10);
+            run(1);
+        }
+        run(10);
+    };
+    play_a_tapped_game("MOUSE1");
+    let (_, start) = mouse_seen();
+    moves();
+    let (buttons, moved) = mouse_seen();
+    assert!(buttons == 0 && moved > start, "{start} {moved}");
+    with(|fe| fe.right_click = true);
+    run(5);
+    with(|fe| fe.right_click = false);
+    run(5);
+    assert_eq!(mouse_seen(), (2, moved), "where the mouse is");
+    moves();
+    let (_, further) = mouse_seen();
+    assert!(further > moved, "{moved} {further}");
+    tap();
+    let (buttons, tapped) = mouse_seen();
+    assert_eq!(buttons, 3);
+    assert!(tapped < further, "in the middle: {tapped} {further}");
     stop();
 }
 
