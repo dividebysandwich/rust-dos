@@ -5,13 +5,13 @@
 # SELFLIB starts and loads; SELFO.EXE, SELFM2.EXE, SELFME.EXE, SELFL2.DLL,
 # SELFLE.DLL and SELFLF.DLL, which SELFRES does; and SELFOE.EXE, SELFDE.DLL
 # and SELFD2.DLL, which SELFREI does; and SELFSTK.EXE, SELFPAR's copy that
-# starts SELFT1.EXE to SELFT4.EXE, SELFT6.EXE and SELFN1.EXE to SELFN8.EXE
-# and loads SELFT5.DLL, which have other stacks and heaps (sizes.py). The
-# segments of the self-loading modules are assembled with fasm (on PATH)
-# and put into NE files by mkself.py, the x of SELFPx being, in hex, the
-# loader's options (loader.asm, boot_loads). SELFPAR and the modules made from selfn.c are
-# built with Open Watcom, WATCOM having its folder, and marked for Windows
-# 3.10.
+# starts SELFT1.EXE to SELFT4.EXE, SELFT6.EXE, SELFN1.EXE to SELFN9.EXE
+# and SELFNA.EXE to SELFND.EXE and loads SELFT5.DLL, which have other
+# stacks and heaps (sizes.py). The segments of the self-loading modules
+# are assembled with fasm (on PATH) and put into NE files by mkself.py,
+# the x of SELFPx being, in hex, the loader's options (loader.asm,
+# boot_loads). SELFPAR and the modules made from selfn.c are built with
+# Open Watcom, WATCOM having its folder, and marked for Windows 3.10.
 set -e
 fasm loader.asm loader.bin
 fasm code.asm code.bin
@@ -81,5 +81,10 @@ python sizes.py SELFN1.EXE SELFN5.EXE DATA=E700
 python sizes.py SELFN1.EXE SELFN6.EXE DATA=EC00 HEAP=0
 python sizes.py SELFN1.EXE SELFN7.EXE DATA=EF10 SP=EF00
 python sizes.py SELFN1.EXE SELFN8.EXE DATA=E800
+python sizes.py SELFN1.EXE SELFN9.EXE DATA=E7FE
+python sizes.py SELFN1.EXE SELFNA.EXE DATA=0 HEAP=0 STACK=6000
+python sizes.py SELFN1.EXE SELFNB.EXE HEAP=FFFF
+python sizes.py SELFN1.EXE SELFNC.EXE DATA=E7EE
+python sizes.py SELFN1.EXE SELFND.EXE DATA=E7F0
 rm -f selfn.obj
 ls -l SELF*.EXE SELF*.DLL

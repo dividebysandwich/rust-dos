@@ -271,8 +271,15 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         run("SELFN6", 0, 1);
         run("SELFN7", 0, 1);
         run("SELFN8", 0, 1);
+        run("SELFN9", 0, 1);
+        run("SELFNB", 0, 1);
+        run("SELFNC", 0, 1);
+        run("SELFND", 0, 1);
         library("SELFN3", "EXE");
         library("SELFN5", "EXE");
+        /* It faults on Windows 98, and the box that says so stops every
+         * 16-bit program: it comes last. */
+        run("SELFNA", 0, 1);
     } else if (strstr(path, "SELFREI") != NULL) {
         run("SELFM2", 0, 1);
         library("SELFDE", "DLL");

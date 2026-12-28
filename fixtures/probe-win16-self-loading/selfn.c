@@ -28,7 +28,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     HFILE f;
 
 #ifdef SELFSTK
-    /* SELFN1.EXE to SELFN8.EXE import nothing from DUNZIP.DLL: they
+    /* SELFN1.EXE to SELFND.EXE import nothing from DUNZIP.DLL: they
      * yield, while their parent logs their stack. */
     int n;
     for (n = 0; n < 100; n++)

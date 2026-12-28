@@ -93,6 +93,11 @@ the ordinary programs, SELFN:
 | SELFN6, with EC00h | 0 | 800h | 0 |
 | SELFN7, with EF10h | 400h | 800h | EF00h |
 | SELFN8, with E800h | 400h | 800h | 0 |
+| SELFN9, with E7FEh | 400h | 800h | 0 |
+| SELFNA, with 0, which stands for 64 KB | 0 | 6000h | 0 |
+| SELFNB, with 110h | FFFFh | 800h | 0 |
+| SELFNC, with E7EEh | 400h | 800h | 0 |
+| SELFND, with E7F0h | 400h | 800h | 0 |
 
 It also gives SELFN3.EXE and SELFN5.EXE to LoadLibrary. `sizes.py` makes
 the programs from SELFN3 on out of SELFN1.
@@ -138,8 +143,10 @@ and `--run 'C:\PRB\SELFRES.EXE'`. `results-win98se-86box-importers.txt` and
 SELFOE.EXE, SELFDE.DLL, SELFD2.DLL, SELFL2.DLL and SELFLE.DLL, and
 `--run 'C:\PRB\SELFREI.EXE'`. `results-win98se-86box-stacks.txt` and
 `results-rust-dos-stacks.txt` are those with SELFSTK.EXE, SELFP16.EXE,
-SELFT1.EXE to SELFT4.EXE, SELFT5.DLL, SELFT6.EXE and SELFN1.EXE to
-SELFN8.EXE, and `--run 'C:\PRB\SELFSTK.EXE'`.
+SELFT1.EXE to SELFT4.EXE, SELFT5.DLL, SELFT6.EXE, SELFN1.EXE to
+SELFN9.EXE and SELFNA.EXE to SELFND.EXE, and
+`--run 'C:\PRB\SELFSTK.EXE' --settle 30` without `--done`, since its last
+program stops it on Windows 98 (below).
 
 Handles, selectors and BP differ from run to run.
 
@@ -188,11 +195,19 @@ Handles, selectors and BP differ from run to run.
   of that stack when the header has 0 (`ss:sp=0003:1500`), and else the
   header's (`ss:sp=0003:1100`). A library's stack stays as the header has
   it (SELFT5, `stack=1000`).
-- An ordinary program whose data, stack of 1400h at least and heap take
-  64 KB or more together doesn't start: WinExec gives 8 for SELFN3,
-  SELFN4, SELFN6, SELFN7 and SELFN8 (`Parent WinExec SELFN8 = 0008`),
-  which all fit with the header's stack. SELFN5, 100h bytes less than
-  SELFN8, starts.
+- An ordinary program whose data, stack of 1400h at least and heap don't
+  fit into a segment doesn't start: WinExec gives 8 for SELFN3, SELFN4,
+  SELFN6 to SELFN9 and SELFNB (`Parent WinExec SELFN8 = 0008`), which but
+  for SELFNB all fit with the header's stack. The largest sum that starts
+  is SELFND's, FFF0h, and the smallest that doesn't is SELFN9's, FFFEh:
+  Windows adds 10h bytes, where the heap starts after the stack
+  (`Local heap at FC10, stack E886 FBF0 FBF0`).
+- For a minimum allocation of 0, it adds the 0: SELFNA starts, in a block
+  of 64 KB with SP at 6000h, and then faults. Windows' box about that
+  stops all 16-bit programs, so the log ends there. With a heap of 400h
+  it did the same (not in the log).
+- Not tried: a program that loads its own segments and has a sum that
+  large, and a stack in another segment.
 - LoadLibrary gives 5 for a program's file, SELFN3's and SELFN5's.
 - With a DGROUP block too small for that stack (SELFP12, 100h bytes),
   WinExec never returns: the log stops after the last LoadAppSeg, and

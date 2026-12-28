@@ -494,11 +494,11 @@ fn load_file(
         return Err(bad(format!("{} is an OS/2 program.", file_name)));
     }
     let self_loading = parsed.flags & ne::SELFLOAD != 0;
-    // A program's data, stack and heap take less than 64 KB together:
-    // WinExec gives 8 for one whose don't on Windows 98
-    // (fixtures/probe-win16-self-loading). The loader of one that loads
-    // its own segments sizes them itself.
-    if is_program(&parsed) && !self_loading && dgroup_size(&parsed) >= 0x1_0000 {
+    // WinExec gives 8 for a program whose data, stack and heap don't fit
+    // into a segment on Windows 98 (fixtures/probe-win16-self-loading).
+    // What it does with one that loads its own segments isn't known: such
+    // a program is left to its loader.
+    if is_program(&parsed) && !self_loading && !dgroup_fits(&parsed) {
         return Err(LoadError::new(
             ERROR_NOT_ENOUGH_MEMORY,
             format!(
@@ -1596,19 +1596,33 @@ pub fn stack_size(parsed: &ne::Module) -> u16 {
 /// local heap and the stack, unless the header puts the stack into
 /// another segment. 0 without one.
 fn dgroup_size(parsed: &ne::Module) -> u32 {
-    let n = parsed.auto_data;
-    let Some(seg) = (n as usize)
+    let data = (parsed.auto_data as usize)
         .checked_sub(1)
-        .and_then(|i| parsed.segments.get(i))
-    else {
-        return 0;
-    };
-    let stack = if parsed.ss_sp.0 == n || parsed.ss_sp.0 == 0 {
+        .and_then(|i| parsed.segments.get(i));
+    data.map_or(0, |seg| seg.size() + stack_and_heap(parsed))
+}
+
+/// What the stack and the local heap of `parsed` take in its automatic
+/// data segment.
+fn stack_and_heap(parsed: &ne::Module) -> u32 {
+    let stack = if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
         stack_size(parsed) as u32
     } else {
         0
     };
-    seg.size() + parsed.heap as u32 + stack
+    parsed.heap as u32 + stack
+}
+
+/// Whether Windows 98 has room for the automatic data segment of the
+/// program `parsed`. It adds 16 bytes to the minimum allocation, the
+/// stack and the heap, and takes the minimum allocation as the header has
+/// it, so for 0, which stands for 64 KB, only the stack and the heap count
+/// (fixtures/probe-win16-self-loading, SELFN9, SELFNA and SELFND).
+fn dgroup_fits(parsed: &ne::Module) -> bool {
+    let data = (parsed.auto_data as usize)
+        .checked_sub(1)
+        .and_then(|i| parsed.segments.get(i));
+    data.is_none_or(|seg| (seg.min_alloc as u16 as u32) + stack_and_heap(parsed) + 16 <= 0x1_0000)
 }
 
 /// The SP that the program `parsed` starts with: the header's, or for 0
@@ -2140,9 +2154,10 @@ fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
 /// loader patches the others' (`patch_prologues`). AX what it was given,
 /// a handle or a selector, and DX the segment's selector, or 0 with ZF set
 /// for an empty block and for 0. CX has the number of a segment that its
-/// module owns, or an empty block's flags, and CF is clear. For a block
-/// that no module owns as its segment CX stays as it was and CF is set
-/// (fixtures/probe-win16-loader-registers).
+/// module owns, or an empty block's flags, and CF is clear. For a task's
+/// block CX stays as it was and CF is set
+/// (fixtures/probe-win16-loader-registers), and here for any other block
+/// that is no segment of its owner too.
 pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
     let sel = super::kernel::selector_with_memory(cpu, handle);
     let result = (sel as u32) << 16 | handle as u32;

@@ -1600,10 +1600,10 @@ fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
     assert_eq!(exit, 0, "{log}");
 }
 
-/// A program whose data, stack and heap take 64 KB or more, the stack
-/// being at least 5 KB: WinExec gives 8, out of memory, as on Windows 98
-/// SE (fixtures/probe-win16-self-loading, SELFN3 to SELFN8), though the
-/// header's stack would fit.
+/// A program whose data, stack and heap don't fit into a segment, the
+/// stack being at least 5 KB: WinExec gives 8, out of memory, as on
+/// Windows 98 SE (fixtures/probe-win16-self-loading, SELFN3 to SELFND),
+/// though the header's stack would fit. A minimum allocation of 0 starts.
 #[test]
 fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
     for (alloc, heap, starts) in [
@@ -1611,7 +1611,10 @@ fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
         (0xE000, 0x1000, false),
         (0xE800, 0x400, false),
         (0xEC00, 0, false),
-        (0xE700, 0x400, true),
+        (0xE7FE, 0x400, false),
+        (0xE7F0, 0x400, true),
+        (0x1_0000, 0, true), // 0 in the header
+        (0x1_0000, 0xF000, false),
     ] {
         let mut b = ne::Builder::new("BIG", ne::PROTMODE | ne::MULTIPLEDATA);
         let code = b.segment(ne::SegmentSpec {
