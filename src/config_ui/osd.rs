@@ -376,7 +376,8 @@ mod tests {
         let badly = crate::speedrange::RunsBadly {
             held: 100_000,
             minimum: 200_000,
-            pace: 0.9,
+            pace: 0.89,
+            pictures: Some(59.0),
         };
         let (title, detail) = badly.told(true);
         let lines = wrap(&detail, 320 / 8 - 4, NOTICE_LINES);

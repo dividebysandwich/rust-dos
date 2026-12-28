@@ -263,6 +263,8 @@ pub struct RunsBadly {
     pub minimum: u32,
     /// How much of its speed the game reaches.
     pub pace: f64,
+    /// The pictures a second that it shows, if they could be counted.
+    pub pictures: Option<f64>,
 }
 
 /// Where a player reports a game.
@@ -272,10 +274,14 @@ impl RunsBadly {
     /// What the player is told, a title and the text. `reports` is false
     /// where they should ask the game's seller instead (`asks_for_reports`).
     pub fn told(&self, reports: bool) -> (String, String) {
+        let speed = format!("{:.0}% of its speed", self.pace * 100.0);
+        let reaches = match self.shown() {
+            Some(pictures) => format!("{pictures} ({speed})"),
+            None => speed,
+        };
         let mut text = format!(
             "This computer is too slow for it, or busy with other programs: it only reaches \
-             {:.0}% of its speed.",
-            self.pace * 100.0
+             {reaches}."
         );
         if reports {
             text.push_str(&format!(
@@ -285,16 +291,25 @@ impl RunsBadly {
         ("This game will probably not run well".to_string(), text)
     }
 
+    /// The pictures a second in words.
+    fn shown(&self) -> Option<String> {
+        let pictures = self.pictures?.round();
+        let s = if pictures == 1.0 { "" } else { "s" };
+        Some(format!("{pictures:.0} picture{s} a second"))
+    }
+
     /// The line for the log, with what a report needs.
     fn logged(&self, game: Option<&str>, setup: &Setup) -> String {
         format!(
             "[SPEED] {} runs badly: this computer runs {} of the {} cycles it needs, at {:.0}% \
-             of its speed. Range {}, processor {}, core {}, card {}, renderer {}, Rust-DOS {} \
+             of its speed{}. Range {}, processor {}, core {}, card {}, renderer {}, Rust-DOS {} \
              ({})",
             game.unwrap_or("A program without a profile"),
             self.held,
             self.minimum,
             self.pace * 100.0,
+            self.shown()
+                .map_or(String::new(), |shown| format!(" and {shown}")),
             setup.range,
             setup.cpu,
             setup.core,
@@ -455,25 +470,40 @@ mod tests {
             held: 31_000,
             minimum: 45_000,
             pace: 0.7,
+            pictures: Some(9.2),
         };
         let (title, text) = late.told(true);
         assert_eq!(title, "This game will probably not run well");
         assert_eq!(
             text,
-            "This computer is too slow for it, or busy with other programs: it only reaches 70% \
-             of its speed. If other games of its time run well here, please report it: \
-             github.com/dividebysandwich/rust-dos/issues"
+            "This computer is too slow for it, or busy with other programs: it only reaches 9 \
+             pictures a second (70% of its speed). If other games of its time run well here, \
+             please report it: github.com/dividebysandwich/rust-dos/issues"
         );
+        // Without pictures to count, the speed alone.
+        let uncounted = RunsBadly {
+            pictures: None,
+            ..late
+        };
         assert_eq!(
-            late.told(false).1,
+            uncounted.told(false).1,
             "This computer is too slow for it, or busy with other programs: it only reaches 70% \
              of its speed."
+        );
+        let one = RunsBadly {
+            pictures: Some(0.9),
+            ..late
+        };
+        assert!(
+            one.told(false)
+                .1
+                .ends_with("reaches 1 picture a second (70% of its speed).")
         );
         assert_eq!(
             late.logged(Some("quake2"), &setup()),
             "[SPEED] quake2 runs badly: this computer runs 31000 of the 45000 cycles it needs, at \
-             70% of its speed. Range 10000-60000, processor Pentium, core auto, card svga true \
-             voodoo1 off, renderer opengl, Rust-DOS 1.2.3 (program)"
+             70% of its speed and 9 pictures a second. Range 10000-60000, processor Pentium, \
+             core auto, card svga true voodoo1 off, renderer opengl, Rust-DOS 1.2.3 (program)"
         );
     }
 

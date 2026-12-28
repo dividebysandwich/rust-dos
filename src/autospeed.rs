@@ -2165,6 +2165,10 @@ struct Short {
     /// time that they ran at.
     behind: u32,
     pace: f64,
+    /// Those of them whose pictures could be counted, and the sum of what
+    /// they showed a second of real time.
+    counted: u32,
+    pictures: f64,
     /// What the last windows read, over `FILM` of them: how many each entry
     /// has, and their bytes a second times that.
     reads: VecDeque<(u32, f64)>,
@@ -3954,6 +3958,7 @@ impl AutoSpeed {
             short.left = short.left.saturating_sub(n);
             if short.left == 0 {
                 (short.behind, short.pace) = (0, 0.0);
+                (short.counted, short.pictures) = (0, 0.0);
             }
             return;
         }
@@ -3965,12 +3970,19 @@ impl AutoSpeed {
         short.left += n;
         short.behind += n;
         short.pace += n as f64 * m.pace;
+        if let Some(fps) = m.fps {
+            short.counted += n;
+            short.pictures += n as f64 * fps * m.pace;
+        }
         if short.left >= TOO_SLOW {
             let pace = short.pace / short.behind as f64;
             self.runs_badly = Some(RunsBadly {
                 held: (range.minimum() as f64 * pace) as u32,
                 minimum: range.minimum(),
                 pace,
+                // Of most of that time, or they say little of the game.
+                pictures: (short.counted * 2 >= short.behind)
+                    .then(|| short.pictures / short.counted as f64),
             });
             self.short = None;
         }
@@ -5301,6 +5313,8 @@ mod tests {
         let badly = auto.runs_badly.take().unwrap();
         assert!((13_000..=15_000).contains(&badly.held), "{badly:?}");
         assert!(badly.minimum == 20_000 && (0.69..0.71).contains(&badly.pace), "{badly:?}");
+        // 30 pictures in each second of the game, which take longer.
+        assert!((20.5..=21.5).contains(&badly.pictures.unwrap()), "{badly:?}");
         play(&mut auto, 20_000, plays, |_| 14_000, 200);
         assert_eq!(auto.runs_badly, None);
     }
@@ -5369,7 +5383,7 @@ mod tests {
         let mut auto = ranged(20_000, 60_000);
         auto.drawing = true;
         play(&mut auto, 20_000, |_| plays(0).with_fps(None), |_| 14_000, 60);
-        assert!(auto.runs_badly.is_some());
+        assert_eq!(auto.runs_badly.unwrap().pictures, None);
     }
 
     /// Loads and films behind at the minimum aren't told of, and don't hide
