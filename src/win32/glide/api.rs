@@ -2086,7 +2086,9 @@ pub fn draw_line(cpu: &mut Cpu, a: &Vertex, b: &Vertex) {
 }
 
 /// Draw a point (grDrawPoint): a triangle from the centre of the pixel
-/// the vertex is in, its parameters the vertex's.
+/// the vertex is in, its parameters the vertex's. The OpenGL renderer
+/// knows a point by these exact places (`fill_points` in src/voodoo/gl.rs)
+/// and draws the whole pixel, as the card does.
 pub fn draw_point(cpu: &mut Cpu, p: &Vertex) {
     if !active(cpu) {
         return;
