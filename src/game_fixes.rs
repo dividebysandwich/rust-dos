@@ -1905,6 +1905,88 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The decoder of Apple Video films ("Road Pizza", `rpza`) of QuickTime
+/// 2.1.1 for Windows, RPZA32.QTC, on a desktop of 16-bit color with 6 bits
+/// of green (565). It decodes a film 4 rows at a time. After each run of
+/// blocks of 4x4 pixels, six of its loops move their pointer on with `lea
+/// di,[edi+eax*8]`, which changes only the pointer's low 16 bits. In a row
+/// of blocks whose first row of pixels crosses a multiple of 64 KB, the
+/// blocks after it are drawn 64 KB too low, over other parts of the film,
+/// and a bar 4 pixels high of the film stays black or keeps older blocks.
+/// Where the film's memory lies decides whether there is one: QuickTime
+/// takes it from the heap with GlobalAlloc, and it lies at any address
+/// there, on Windows 98 SE too. Where the display driver has DCI, QuickTime
+/// draws on the screen itself, whose lines can all lie clear of it.
+///
+/// The fix makes the six copies of the instruction change the whole
+/// pointer, as the decoder's loops for other pictures do: a NOP takes the
+/// place of the operand size prefix.
+///
+/// Offsets are RVAs. RPZA32.QTC of 229376 bytes, from the CD of Over the
+/// Reich, SHA-256
+/// 2e03e7affdd62d1d0b0992c3460f6c335f675a9a5cb7cb7befef82b99cdf1b61. Its
+/// version resource says 2.1.1.57.
+const QUICKTIME_RPZA_BARS: CodePatch = CodePatch {
+    // The first copy's bytes from one row of pixels to the next, 2 a pixel
+    // and a multiple of 2, and from one row of blocks to the next.
+    checks: &[Bytes {
+        at: 0x2_1039,
+        bytes: &[
+            0x03, 0xC0, 0x40, 0x24, 0xFE, 0x89, 0x45, 0xD4, 0xC1, 0xE0, 0x02, 0x89, 0x45, 0xCC,
+        ],
+    }],
+    irq_handler: None,
+    // pop edi / lea di,[edi+eax*8] / pop ecx / sub ecx,eax: the lea's 66h.
+    patches: &[
+        (
+            Bytes {
+                at: 0x2_1760,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_2BB0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_35D0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_3DF0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_4600,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_4DB0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+    ],
+    data: &[],
+};
+
+const RPZA_NEXT_BLOCKS: [u8; 8] = [0x5F, 0x66, 0x8D, 0x3C, 0xC7, 0x59, 0x2B, 0xC8];
+const RPZA_NEXT_BLOCKS_32: [u8; 8] = [0x5F, 0x90, 0x8D, 0x3C, 0xC7, 0x59, 0x2B, 0xC8];
+
 /// The start of a sound that Hugo: Wild River streams from its data file
 /// (SFX32DIRX.DLL, 34601830), for a slot of 50h bytes: EDI is the slot's
 /// offset, and [ESI+478h] the slots. The buffer holds two seconds, and a
@@ -2511,6 +2593,17 @@ pub const FIXES: &[Fix] = &[
             program: "SFX32DIRX.DLL",
             size: 53_248,
             code: &HUGO_STREAM_LOOP,
+        },
+    },
+    Fix {
+        name: "quicktime-rpza-bars",
+        game: "QuickTime 2.1.1 (Over the Reich)",
+        reason: "a film can have black bars 4 pixels high, where its memory crosses a multiple \
+                 of 64 KB",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "RPZA32.QTC",
+            size: 229_376,
+            code: &QUICKTIME_RPZA_BARS,
         },
     },
     Fix {
