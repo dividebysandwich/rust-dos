@@ -54,8 +54,8 @@ fn record_header(data: &[u8], at: usize) -> Option<(u16, usize)> {
 }
 
 /// Read the records of a Win16 disk metafile through the guest's DOS
-/// filesystem. The descriptor supplies its header. Windows starts the
-/// file's records at byte 18 even if the file's own header changes.
+/// filesystem. Use the descriptor's header. The Windows probe plays
+/// from byte 18 even when the file declares a seven-word header.
 /// Stop at EOF or the caller's limit on an unterminated file.
 pub(crate) fn read_file(
     cpu: &mut Cpu,
