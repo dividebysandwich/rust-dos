@@ -154,6 +154,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             | Section::Hotkeys
             | Section::Game
             | Section::Gamepad
+            | Section::Touch
             | Section::Install
             | Section::Launch => {
                 let Some((key, value)) = line.split_once('=') else {
@@ -820,6 +821,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
 
                 if section == Section::Gamepad {
                     config.game_pad.push((key.to_ascii_lowercase(), value.to_string()));
+                    continue;
+                }
+
+                if section == Section::Touch {
+                    if let Err(problem) = config.game_touch.set(key, value) {
+                        warn(problem);
+                    }
                     continue;
                 }
 
