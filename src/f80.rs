@@ -787,9 +787,14 @@ impl FpuRegs {
     pub const F64_OFFSET: usize = std::mem::offset_of!(FpuRegs, f64s);
     pub const STALE_OFFSET: usize = std::mem::offset_of!(FpuRegs, stale);
 
-    /// The registers' bits, as stored (for comparing states).
+    /// The registers' bits, for comparing states: 0 for the 80 bits of a
+    /// stale register, which nothing reads and `neg` changes.
     pub fn bits(&self) -> FpuBits {
-        FpuBits { x80: self.x80.map(|f| f.st), f64s: self.f64s.map(f64::to_bits), stale: self.stale }
+        FpuBits {
+            x80: std::array::from_fn(|i| if self.stale[i] != 0 { 0 } else { self.x80[i].st }),
+            f64s: self.f64s.map(f64::to_bits),
+            stale: self.stale,
+        }
     }
 
     /// Register `i`'s 80 bits.
@@ -1087,6 +1092,20 @@ mod tests {
         for v in samples() {
             check(&|r| r.set_f64(3, v));
         }
+    }
+
+    /// A loop that loads a double and changes its sign leaves the machine
+    /// as it was, whatever that does to the 80 bits nothing reads: else
+    /// `idle_skip` wouldn't know its passes for the same.
+    #[test]
+    fn a_stale_registers_80_bits_dont_count_as_a_difference() {
+        let mut regs = FpuRegs::default();
+        let mut pass = || {
+            regs.set_f64(2, 1.5);
+            regs.neg(2);
+            regs.bits()
+        };
+        assert!(pass() == pass());
     }
 
     #[test]

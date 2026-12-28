@@ -7412,6 +7412,37 @@ fn fpu_signs_of_80_bit_values_change_as_in_their_handlers() {
 }
 
 #[test]
+fn fpu_signs_of_empty_registers_change_as_in_their_handlers() {
+    // The masked stack fault gives the indefinite, not what the register
+    // last held.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.mov(ecx, 40)?;
+            a.set_label(&mut again)?;
+            a.fninit()?;
+            a.fchs()?;
+            a.fstp(tword_ptr(DATA))?;
+            a.fninit()?;
+            a.fld1()?;
+            a.ffree(st0)?;
+            a.fchs()?;
+            a.fstp(tword_ptr(DATA + 16))?;
+            a.fld1()?;
+            a.ffree(st0)?;
+            a.fabs()?;
+            a.fstp(tword_ptr(DATA + 32))?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let sign = |at| b.read32(at + 8) & 0xFFFF;
+    assert_eq!([DATA, DATA + 16, DATA + 32].map(sign), [0x7FFF; 3]);
+}
+
+#[test]
 fn fpu_sign_changes_call_no_handler_on_arm64() {
     const ROUNDS: u32 = 1000;
     let (mut a, mut b) = twins(|rig| {
