@@ -2771,9 +2771,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   non-discardable resource of 8,100 bytes or more again, as the probe's loop
   took. On a desktop of 256 colours, a palette that a 16-bit program
   realizes in the background gets its colours once the program has destroyed
-  the window whose palette was in front. A 16-bit program that gets VMM from
-  this setting alone starts without it where it can't be given. `win32s` has
-  those, Win32s's GlobalFlags, which leaves out the lock count, and Win32s's
+  the window whose palette was in front, unless that was a popup with an
+  owner. A 16-bit program that gets VMM from this setting alone starts
+  without it where it can't be given. `win32s` has those, Win32s's
+  GlobalFlags, which leaves out the lock count, and Win32s's
   UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
   programs known to need them; the setting is for others. Each shim, by its
   name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`, `Win31Ticks`,

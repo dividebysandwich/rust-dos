@@ -146,10 +146,10 @@
 //! Cancel. The shim ([`super::Shim::Win31FileDialog`]) gives a Win16
 //! task Windows 3.1's (`comdlg32::old`).
 //!
-//! When a program destroys the active window, whose palette is in front on
-//! a desktop of 256 colours, Windows for Workgroups 3.11 makes the default
-//! palette the foreground one and sends WM_PALETTECHANGED, then activates
-//! the next window. A palette realized behind afterwards gets its colours.
+//! When a program destroys the active window, not a popup with an owner,
+//! whose palette is in front on a desktop of 256 colours, Windows for
+//! Workgroups 3.11 sends WM_PALETTECHANGED, then WM_QUERYNEWPALETTE to the
+//! next window, and a palette realized behind afterwards gets its colours.
 //! Windows 98 SE leaves the destroyed window's colours on the screen when
 //! the next window has a palette too, even after DeleteObject of their
 //! palette, so the other palette finds no entries free. Measured with one

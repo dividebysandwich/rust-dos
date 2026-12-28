@@ -96,11 +96,11 @@ pub enum Shim {
     /// (`win32::has_fast_window_timers`). A Win16 task with
     /// [`Shim::Win31Ticks`] keeps Windows 3.1's.
     FastWindowTimers = 9,
-    /// When a Win16 task destroys the active window and that window has
-    /// a palette, DEFAULT_PALETTE becomes the foreground palette whichever
-    /// window is active next, as on Windows 3.1 ([`win31`],
-    /// `user32::palette`). Windows 98 leaves the palette in front when
-    /// the next window has one too.
+    /// When a Win16 task destroys the foreground window, not a popup
+    /// with an owner, and that window has a palette, DEFAULT_PALETTE
+    /// becomes the foreground palette also when the next window has a
+    /// palette, as on Windows 3.1 ([`win31`], `user32::palette`). Windows
+    /// 98 leaves the destroyed window's palette in front then.
     Win31PaletteAtDestroy = 10,
 }
 

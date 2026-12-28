@@ -1833,7 +1833,8 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
                     // Windows 3.1 first makes the default palette the
-                    // foreground one, whichever window is next.
+                    // foreground one, also when the next window has a
+                    // palette (`palette`).
                     let state = user(cpu);
                     if state.foreground_window() == hwnd
                         && super::palette::destroy_restores(state, hwnd)

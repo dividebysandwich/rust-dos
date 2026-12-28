@@ -24,6 +24,7 @@ WM_PALETTECHANGED (311), with the window that got it.
 |---|---|
 | `results-wfw311-86box.txt` | Windows for Workgroups 3.11 in 86Box, a 486DX2-66 with an S3 Trio64 and S3's driver, 640x480, 256 colours |
 | `results-win98se-86box.txt` | Windows 98 SE in 86Box, the standard machine of `tools/guest_probe.py`; the program found a desktop of 256 colours |
+| `results-rust-dos-win31-shims.txt` | rust-dos at dedf23465, `windows_shims=win31` and `windows_color_depth=8` |
 
 ## What it shows
 
@@ -45,6 +46,17 @@ WM_PALETTECHANGED (311), with the window that got it.
   does what Windows 98 SE does.
 - Once the game realizes its palette in front, also when WM_QUERYNEWPALETTE
   asks it to, it gets its entries on both.
+
+Not covered: a next window without a palette, a destroyed window that isn't
+the active one, a program in front of the one that destroys, and the end of
+a task.
+
+rust-dos with the shims gives Windows 3.11's log in all 19 cases, but for
+three things. RASTERCAPS (`caps`) is Windows 98's. When the game realizes in
+front on WM_QUERYNEWPALETTE, its own window gets WM_PALETTECHANGED before
+the film's, on both real systems after it. And in the seven cases in which
+the game's palette gets no or few entries, its brushes draw another colour
+(`drawn`), as they do without the shim.
 
 rust-dos has Windows 98 SE's behaviour, and Windows 3.1's for a 16-bit
 program with the shim `Win31PaletteAtDestroy`
