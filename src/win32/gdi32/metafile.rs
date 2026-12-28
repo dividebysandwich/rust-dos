@@ -4,6 +4,8 @@
 
 use super::{Kind, Region, add, gdi, set_error};
 use crate::cpu::Cpu;
+use crate::win32::kernel32::files;
+use std::cell::Cell;
 
 const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_INVALID_DATA: u32 = 13;
@@ -22,15 +24,7 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
         .get(2..4)
         .map_or(9, |b| u16::from_le_bytes([b[0], b[1]]));
     let mut at = header_words as usize * 2;
-    while let Some(b) = data.get(at..at + 6) {
-        let words = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
-        let function = u16::from_le_bytes([b[4], b[5]]);
-        if function == 0 || words < 3 {
-            break;
-        }
-        let Some(end) = words.checked_mul(2).and_then(|n| at.checked_add(n)) else {
-            break;
-        };
+    while let Some((function, end)) = record_header(data, at) {
         let Some(params) = data.get(at + 6..end) else {
             break;
         };
@@ -44,6 +38,54 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
         at = end;
     }
     out
+}
+
+/// A non-EOF record's function and declared end, if its header is
+/// present. Its parameters may still be beyond the bytes read so far.
+fn record_header(data: &[u8], at: usize) -> Option<(u16, usize)> {
+    let b = data.get(at..at + 6)?;
+    let words = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+    let function = u16::from_le_bytes([b[4], b[5]]);
+    if function == 0 || words < 3 {
+        return None;
+    }
+    let end = words.checked_mul(2)?.checked_add(at)?;
+    Some((function, end))
+}
+
+/// Read the records of a Win16 disk metafile through the guest's DOS
+/// filesystem. Stop at EOF even when the file has trailing bytes. The
+/// caller supplies the byte limit for an unterminated or damaged file.
+pub(crate) fn read_file(cpu: &mut Cpu, name: &str, limit: usize) -> Vec<u8> {
+    let next = Cell::new(HEADER);
+    let Ok(mut data) = files::read_while(cpu, name, |data| {
+        if data.is_empty() {
+            return true;
+        }
+        if data.len() >= limit || !is_metafile(data) {
+            return false;
+        }
+        while next.get() + 6 <= data.len() {
+            let Some((_, end)) = record_header(data, next.get()) else {
+                return false;
+            };
+            if end > limit {
+                return false;
+            }
+            if end > data.len() {
+                break;
+            }
+            next.set(end);
+        }
+        true
+    }) else {
+        return Vec::new();
+    };
+    if !is_metafile(&data) {
+        return Vec::new();
+    }
+    data.truncate(limit);
+    data
 }
 
 /// Whether `data` starts with a metafile header: in memory (1) or on

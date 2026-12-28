@@ -757,14 +757,12 @@ fn play_into(cpu: &mut Cpu, hdc: u32, handle: u32) -> Option<u32> {
     play_data_into(cpu, hdc, &data)
 }
 
-/// Play a Win16 memory metafile through the same DC paths as GDI32.
+/// Play a Win16 metafile in a DC the caller has validated.
 pub(crate) fn play_meta_file_data(cpu: &mut Cpu, hdc: u32, data: &[u8]) -> Option<u32> {
     if recording(cpu, hdc) {
         play_data_into(cpu, hdc, data)
-    } else if gdi(cpu).dc(hdc).is_some() {
-        metafile::play_meta_file_data(cpu, hdc, data)
     } else {
-        Some(FALSE)
+        metafile::play_meta_file_data(cpu, hdc, data)
     }
 }
 
