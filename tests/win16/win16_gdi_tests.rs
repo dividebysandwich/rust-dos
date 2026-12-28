@@ -1231,6 +1231,56 @@ fn check_rejected_packed_driver(reject_import: bool) {
     );
 }
 
+#[test]
+fn dib_leaves_no_context_or_wep_when_enable_rejects_the_query() {
+    check_rejected_packed_query(CREATE_DC, 1);
+    check_rejected_packed_query(153, 0x8001); // CreateIC
+}
+
+fn check_rejected_packed_query(ordinal: u16, style: u16) {
+    let mut code = packed_dib_buffer();
+    let driver_name = push_packed_context(&mut code, ordinal);
+    expect_ax(&mut code, 0, 2);
+    let module_name = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 3);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(driver_name, code.here());
+    code.emit(b"DIB\0");
+    code.patch(module_name, code.here());
+    code.emit(b"DIB.DRV\0");
+
+    let name = format!("packed_rejected_query_{ordinal}");
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+        let enable = driver.here();
+        let [lo, hi] = style.to_le_bytes();
+        driver.emit(&[
+            0x55, 0x8B, 0xEC, // push bp; mov bp,sp
+            0xB8, 1, 0, // mov ax,1
+            0x81, 0x7E, 0x12, lo, hi, // cmp word [bp+18],style
+            0x75, 2, // jne done
+            0x33, 0xC0, // xor ax,ax
+            0x5D, 0xCA, 18, 0, // pop bp; retf 18
+        ]);
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]);
+        let exports = [
+            ("ENABLE", enable),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert!(log.contains("Calling DIB's entry point"), "{log}");
+    assert!(!log.contains("Calling a WEP"), "{log}");
+}
+
 /// USER's GetTickCount and RealizePalette; GDI's CreateCompatibleBitmap,
 /// SetDIBits, CreateDIBitmap and SetDIBitsToDevice.
 const GET_TICK_COUNT: u16 = 13;

@@ -1415,7 +1415,7 @@ pub fn then_dll_entry(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context
     let rest = data.get(2..).map(<[u32]>::to_vec).unwrap_or_default();
     let packed_driver = then == thunk::THEN_PACKED_DRIVER;
     if packed_driver && value as u16 == 0 {
-        return thunk::THENS[then as usize](cpu, 0, &rest, ctx);
+        return super::gdi::packed_lib_main_failed(cpu, &rest, ctx);
     }
     let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module, packed_driver) else {
         return thunk::THENS[then as usize](cpu, u32::from(packed_driver), &rest, ctx);

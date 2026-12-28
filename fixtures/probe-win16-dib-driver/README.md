@@ -209,6 +209,23 @@ return zero. The packed context creation then fails and the
 module is gone without WEP, even after successful library
 initialization.
 
+### Device capability query and callback rejection
+
+The enable directory instruments the same synthetic driver's
+Enable entry. Assemble winfour.asm, link with resident.lnk,
+declare Windows 4.0 as above, and build enable.c as ENABLE.EXE.
+The log has the original packed bitmap pointer, a nonzero
+GDIINFO buffer pointer, null device and output strings, and
+style 0001h for CreateDC or 8001h for CreateIC. The addresses
+are tested in the guest and only presence or equality is logged.
+
+Enable returns zero in this control. Windows returns no context,
+unloads the module, and does not run WEP. Building the same
+driver with REJECT_WIN4 instead makes the resident DllEntryPoint
+return zero. Windows stops before Enable, unloads the driver,
+and again does not call WEP. A failed LibMain itself is the
+distinct WEP case measured above.
+
 ## Play the original CD games
 
 For a-to-zap, put the Sunburst CD edition's installed ATOZAP
@@ -217,7 +234,7 @@ Use the CUE with its original track as the disc. Use the Barbie and
 Her Magical House CD ISO and its original WINDOWS\DIRDIB.DRV in a
 separate input drive directory for barbie. In both plans C: is
 copied, D: is read-only, and the built-in Windows 98 SE display
-is 640Ã—480 in 256 colors on S3 at 80000 cycles.
+is 640Ãƒâ€”480 in 256 colors on S3 at 80000 cycles.
 
 ```sh
 python -I fixtures/run.py \

@@ -98,7 +98,7 @@ static APIS: &[Api16] = &[
         b'w',
     ),
     win32("CreateCompatibleDC", 52, "w", G, "CreateCompatibleDC", b'w'),
-    rust("CreateDC", 53, "pppp", create_dc),
+    rust("CreateDC", 53, "plll", create_dc),
     win32(
         "CreateEllipticRgn",
         54,
@@ -185,7 +185,7 @@ static APIS: &[Api16] = &[
     rust("GetBrushOrg", 149, "w", get_brush_org),
     win32("UnrealizeObject", 150, "w", G, "UnrealizeObject", b'b'),
     rust("CopyMetaFile", 151, "wp", zero),
-    rust("CreateIC", 153, "pppp", create_ic),
+    rust("CreateIC", 153, "plll", create_ic),
     win32("GetNearestColor", 154, "wl", G, "GetNearestColor", b'w'),
     rust("QueryAbort", 155, "ww", one),
     // Metafiles in memory aren't kept: they fail.
@@ -1107,7 +1107,8 @@ fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// are where DEVMODEA has them. DIB and DIRDIB drivers supplied by a
 /// program take a packed bitmap in the fourth argument.
 fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
-    let file = if args[0] != 0 && args[3] != 0 {
+    let bitmap = super::linear(cpu, args[3]);
+    let file = if args[0] != 0 && bitmap != 0 {
         let name = crate::win32::user32::string_at(cpu, args[0])?;
         if name.eq_ignore_ascii_case("DIB") {
             Some("DIB.DRV")
@@ -1120,52 +1121,56 @@ fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
         None
     };
     let Some(file) = file else {
-        return go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args);
+        let device = super::linear(cpu, args[1]);
+        let output = super::linear(cpu, args[2]);
+        return go(
+            cpu,
+            if info { "CreateICA" } else { "CreateDCA" },
+            &[args[0], device, output, bitmap],
+        );
     };
     let mut inits = Vec::new();
     let Some(driver) = load_packed_driver(cpu, file, &mut inits) else {
         return Some(0);
     };
-    let dirdib = file == "DIRDIB.DRV";
-    if inits.is_empty() {
-        return Some(finish_packed_dc(cpu, driver, args[3], info, dirdib));
-    }
-    let mut data = vec![
+    let packed = [
         u32::from(driver),
+        args[1],
+        args[2],
         args[3],
         u32::from(info),
-        u32::from(dirdib),
-        0,
+        u32::from(file == "DIRDIB.DRV"),
     ];
+    let mut resume = Context::of(cpu);
+    if inits.is_empty() {
+        return query_packed_driver(cpu, &packed, resume);
+    }
+    let mut data = packed.to_vec();
+    data.push(0);
     data.extend(
         inits
             .iter()
             .map(|&i| u32::from(cpu.bus.win32.win16.modules[i].handle)),
     );
-    let mut resume = Context::of(cpu);
     then_packed_driver(cpu, 1, &data, &mut resume)
 }
 
 /// Run ordinary library initialization before the device is used.
-/// The packed bitmap drawing itself is provided by GDI.
 pub(super) fn then_packed_driver(
     cpu: &mut Cpu,
     initialized: u32,
     data: &[u32],
     resume: &mut Context,
 ) -> Option<u32> {
-    let (&[driver, bitmap, info, dirdib, initializing], remaining) =
-        data.split_first_chunk::<5>()?;
+    let (packed, rest) = data.split_first_chunk::<6>()?;
+    let (_, remaining) = rest.split_first()?;
     if initialized as u16 == 0 {
-        if initializing == driver {
-            return reject_packed_driver(cpu, driver as u16, *resume);
-        }
-        // An imported library rejected the load before the driver ran.
-        super::module::release(cpu, driver as u16);
+        super::module::release(cpu, packed[0] as u16);
         return Some(0);
     }
     if let Some((&library, later)) = remaining.split_first() {
-        let mut next = vec![driver, bitmap, info, dirdib, library];
+        let mut next = packed.to_vec();
+        next.push(library);
         next.extend_from_slice(later);
         super::task::call_lib_init(
             cpu,
@@ -1176,36 +1181,110 @@ pub(super) fn then_packed_driver(
         );
         return None;
     }
-    Some(finish_packed_dc(cpu, driver as u16, bitmap, info != 0, dirdib != 0))
+    query_packed_driver(cpu, packed, *resume)
 }
 
-fn finish_packed_dc(cpu: &mut Cpu, driver: u16, bitmap: u32, info: bool, dirdib: bool) -> u32 {
-    use crate::win32::gdi32::{bitmap as dib, dc};
+/// A rejecting LibMain calls WEP only when it is the driver's own.
+pub(super) fn packed_lib_main_failed(
+    cpu: &mut Cpu,
+    data: &[u32],
+    resume: &Context,
+) -> Option<u32> {
+    let &[driver, _, _, _, _, _, initializing, ..] = data else {
+        return Some(0);
+    };
+    if initializing == driver {
+        return reject_packed_driver(cpu, driver as u16, *resume);
+    }
+    super::module::release(cpu, driver as u16);
+    Some(0)
+}
+
+/// Ask the packed driver for its GDIINFO. The actual drawing is
+/// provided by the packed bitmap context in GDI.
+fn query_packed_driver(cpu: &mut Cpu, data: &[u32; 6], resume: Context) -> Option<u32> {
+    use super::{global, module};
     use rust_dos_ne as ne;
 
-    // A DLL named DIB with no driver entry points is unsupported.
-    let supported = super::module_index(cpu, driver).is_some_and(|index| {
+    let [driver, device, output, bitmap, info, _] = *data;
+    let driver = driver as u16;
+    let entry = super::module_index(cpu, driver).and_then(|index| {
         let m = &cpu.bus.win32.win16.modules[index];
-        m.name == "DIB"
-            && ne::Module::parse(&m.file).is_ok_and(|image| {
-                image.is_dll()
-                    && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
-                        matches!(
-                            image.ordinal_of(name).and_then(|n| image.entry(n)),
-                            Some(ne::Entry::Code { .. })
-                        )
-                    })
-            })
+        let image = ne::Module::parse(&m.file).ok()?;
+        if m.name != "DIB" || !image.is_dll() {
+            return None;
+        }
+        for name in ["ENABLE", "DISABLE", "BITBLT", "PIXEL"] {
+            if !matches!(
+                image.ordinal_of(name).and_then(|ordinal| image.entry(ordinal)),
+                Some(ne::Entry::Code { .. })
+            ) {
+                return None;
+            }
+        }
+        let target = module::entry_point(cpu, driver, image.ordinal_of("ENABLE")?);
+        (target != 0).then(|| (target, global::handle_to_sel(m.dgroup)))
     });
-    let hdc = if supported {
-        dib::packed_dc(cpu, bitmap, info, driver)
-    } else {
-        0
+    let Some((target, ds)) = entry else {
+        module::release(cpu, driver);
+        return Some(0);
     };
-    if hdc == 0 || dc::share_packed_driver(cpu, hdc, dirdib) {
+
+    let (ss, sp) = thunk::stack16_for(cpu, &resume);
+    // The Windows 3.x display driver's GDIINFO occupies 110 bytes.
+    let buffer = sp.wrapping_sub(110);
+    let at = (u32::from(ss) << 16) | u32::from(buffer);
+    if !super::poke(cpu, at, &[0; 110]) {
+        module::release(cpu, driver);
+        return Some(0);
+    }
+    let style = if info != 0 { 0x8001 } else { 1 };
+    let args = [
+        ss,
+        buffer,
+        style,
+        (device >> 16) as u16,
+        device as u16,
+        (output >> 16) as u16,
+        output as u16,
+        (bitmap >> 16) as u16,
+        bitmap as u16,
+    ];
+    thunk::call16_at(
+        cpu,
+        target,
+        &args,
+        ds,
+        resume,
+        thunk::THEN_PACKED_ENABLE,
+        data.to_vec(),
+        (ss, buffer),
+    );
+    None
+}
+
+pub(super) fn then_packed_enable(
+    cpu: &mut Cpu,
+    accepted: u32,
+    data: &[u32],
+    _: &mut Context,
+) -> Option<u32> {
+    use crate::win32::gdi32::{bitmap, dc};
+
+    let &[driver, _, _, dib, info, dirdib] = data else {
+        return Some(0);
+    };
+    let driver = driver as u16;
+    let hdc = if accepted as u16 == 0 {
+        0
+    } else {
+        let dib = super::linear(cpu, dib);
+        bitmap::packed_dc(cpu, dib, info != 0, driver)
+    };
+    if hdc == 0 || dc::share_packed_driver(cpu, hdc, dirdib != 0) {
         super::module::release(cpu, driver);
     }
-    hdc
+    Some(hdc)
 }
 
 /// Keep CreateDC's zero return while freeing the module and running WEP.
