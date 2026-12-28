@@ -18,6 +18,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 
 pub const WS_OVERLAPPED: u32 = 0x0000_0000;
@@ -1838,7 +1839,14 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
-                        let next = super::input::other_window(cpu, hwnd, super::input::DESTROYED);
+                        // On Windows 3.1 also when the next window has a
+                        // palette, as if it were the desktop.
+                        let next = if crate::win16::has_task_shim(cpu, Shim::Win31PaletteAtDestroy)
+                        {
+                            DESKTOP
+                        } else {
+                            super::input::other_window(cpu, hwnd, super::input::DESTROYED)
+                        };
                         t.set(D_NEXT, next);
                         t.step = 10;
                     }

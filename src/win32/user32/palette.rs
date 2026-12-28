@@ -32,6 +32,10 @@
 //! its wParam the window that went, or the desktop when a task ended.
 //! Otherwise the window it was given keeps its palette, which it
 //! realizes when it gets WM_QUERYNEWPALETTE on its activation.
+//!
+//! Windows 3.1's DestroyWindow realizes the default palette in that case
+//! too, which `Shim::Win31PaletteAtDestroy` gives a program made for it
+//! (fixtures/probe-close-palette).
 
 use super::window::{HAS_PALETTE, WS_MINIMIZE, WS_POPUP};
 use super::{DESKTOP, State, current_tid, user};

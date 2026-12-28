@@ -2769,16 +2769,18 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   to the DC's palette on every call, and for KERNEL's resource functions,
   where it charges LoadResource some 7 ms on a 486 for reading a
   non-discardable resource of 8,100 bytes or more again, as the probe's loop
-  took. A 16-bit program that gets VMM from this setting alone starts
-  without it where it can't be given. `win32s` has those, Win32s's
-  GlobalFlags, which leaves out the lock count, and Win32s's
-  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
-  programs known to need them; the setting is for others. Each shim, by its
-  name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`, `Win31Ticks`,
-  `Win31FileDialog`, `GlobalFlagsWithoutLockCount`, `UtRegionSelectors`), is
-  in [docs/compatibility-shims.md](docs/compatibility-shims.md). A change
-  takes effect for the next Win32 program that starts, and for 16-bit
-  programs, which share one process, once none of them runs.
+  took. A 16-bit program's palette in the background gets its colours once
+  the window whose palette was in front is destroyed. A 16-bit program that
+  gets VMM from this setting alone starts without it where it can't be
+  given. `win32s` has those, Win32s's GlobalFlags, which leaves out the lock
+  count, and Win32s's UTLinearToSelectorOffset. The [game
+  fixes](#game-fixes) give them to the programs known to need them; the
+  setting is for others. Each shim, by its name (`Win31GdiHeap`,
+  `Win31Version`, `Win31Vmm`, `Win31Ticks`, `Win31FileDialog`,
+  `GlobalFlagsWithoutLockCount`, `UtRegionSelectors`), is in
+  [docs/compatibility-shims.md](docs/compatibility-shims.md). A change takes
+  effect for the next Win32 program that starts, and for 16-bit programs,
+  which share one process, once none of them runs.
 * `window_timers` is when the timers that Windows programs set with
   SetTimer come. `fast` (the default) sends each one after the time the
   program asked for, up to 100 a second. `win98` sends them in steps of 55
@@ -5119,6 +5121,7 @@ don't change.
 | `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `windows_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
 | `bad-mojo-win31-ticks` | Bad Mojo (the 1996 CD, on the built-in Windows) | In most runs the screen stays black, or one colour, after the first films, and the menu never comes. A film ends only when QuickTime's work, which a multimedia timer starts every 35 ms, finds a message of the game's own timer waiting, and that timer of 50 ms can miss the other for ever, with Windows 98's ticks too. On Windows 3.1 it comes at ticks of 54.925 ms, which soon meet it | Gives BADMOJO.EXE's task Windows 3.1's timers, with GetTickCount, GetCurrentTime and GetSystemMSecCount and its messages' times at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
+| `hell-cab-win31-palette` | Hell Cab (the 1993 CD, on the built-in Windows with a desktop of 256 colours) | After the intro every place is black and white, on Windows 98 too: the film player closes a window whose palette holds 254 of the 256 colours, and Windows 98 leaves them on the screen, since the game's own window has a palette, where Windows 3.1 lets the game's palette have them | Gives HELLCAB.EXE's task Windows 3.1's behaviour when a window with a palette is destroyed |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 
 The two Titus games share a sound engine that turns each signed sample
