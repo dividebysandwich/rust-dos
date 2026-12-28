@@ -2159,7 +2159,7 @@ order.
     usually better: with `auto 10000-60000` the game runs at 10000 or more
     at once, and at no more than 60000 but while it loads. A game with a
     profile starts the next time from the speed your computer held, and
-    Rust-DOS tells you if your computer is too slow for 10000. With a high
+    Rust-DOS warns you if the game runs badly on your computer. With a high
     second number, such as `auto 50000-1000000`, a range works much like
     `max` with a least speed. Real-mode programs get no more than 200000
     of it, or the first number if that is higher.
@@ -2256,8 +2256,22 @@ order.
   reading ends or its next picture comes.
 
   A host that can't hold the lower speed runs the game slower than real
-  time, as with `auto 10000`, and Rust-DOS says so once in each start of
-  the game.
+  time, as with `auto 10000`. If it stays more than a tenth behind there
+  over 10 seconds of play, Rust-DOS warns you, once in each start of the
+  game, or again after you change its speed or graphics settings. Loads and
+  films don't count, and nor does play in which the game keeps reading 32 KB
+  a second or more from its drives. The browser version doesn't warn you.
+
+  If you see that warning on a computer that runs other games of the same
+  age well, please [open an
+  issue](https://github.com/dividebysandwich/rust-dos/issues) with the line
+  of the [log file](REFERENCE.md#log-file) that starts with `[SPEED]` and
+  says "runs badly", and with your computer's processor and graphics card.
+  In RetroArch, the line is in its own log: turn on *Settings > Logging >
+  Logging Verbosity* and *Log to File*, and play until the warning comes
+  again. Rust-DOS sends nothing by itself. A copy with `version_check=never`
+  or `almanac_auto_lookup=never`, as games are sold with, doesn't ask for a
+  report.
 
   For a game with a profile, Rust-DOS remembers the speed that the heavier
   scenes ran at, and starts from it the next time. It is in the file
@@ -2279,7 +2293,7 @@ order.
   In a range, the core knows that it is late from the time between
   RetroArch's frames, while the sound is on. With the sound off, it goes by
   its estimate of the computer alone, as plain `auto` always does there, and
-  doesn't tell you if that is too slow for the range.
+  doesn't warn you if that is too slow for the range.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
