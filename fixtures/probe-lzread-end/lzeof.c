@@ -32,6 +32,16 @@ static void result(HFILE log, const char *label, int value)
     _lwrite(log, line, length);
 }
 
+static int untouched(const char *data, unsigned size)
+{
+    unsigned i;
+    for (i = 0; i < size; ++i) {
+        if (data[i] != 'Z')
+            return 0;
+    }
+    return 1;
+}
+
 int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
 {
     HFILE log, out;
@@ -42,6 +52,7 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     CloseLz close_lz;
     OFSTRUCT info;
     int file;
+    unsigned i;
     char data[8];
 
     (void)current;
@@ -79,13 +90,16 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
 
     result(log, "short read", read_lz(file, data, sizeof(data)));
     result(log, "position after short read", (int)seek_lz(file, 0L, 1));
-    data[0] = 'Z';
+    for (i = 0; i < sizeof(data); ++i)
+        data[i] = 'Z';
     result(log, "read at EOF", read_lz(file, data, sizeof(data)));
-    result(log, "buffer unchanged", data[0] == 'Z');
+    result(log, "buffer unchanged", untouched(data, sizeof(data)));
     result(log, "repeated read at EOF", read_lz(file, data, sizeof(data)));
+    result(log, "buffer unchanged again", untouched(data, sizeof(data)));
     result(log, "zero count at EOF", read_lz(file, data, 0));
     result(log, "seek to EOF", (int)seek_lz(file, 0L, 2));
     result(log, "read after seek to EOF", read_lz(file, data, sizeof(data)));
+    result(log, "buffer unchanged after seek", untouched(data, sizeof(data)));
     result(log, "seek to start", (int)seek_lz(file, 0L, 0));
     result(log, "read after rewind", read_lz(file, data, 1));
     close_lz(file);

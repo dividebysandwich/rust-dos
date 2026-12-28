@@ -14,6 +14,7 @@
 
 use super::{ERROR_CALL_NOT_IMPLEMENTED, file, set_error, string_at};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::process;
 
 /// LZERROR_*: what the functions return when they fail.
@@ -53,6 +54,185 @@ pub struct LzFile {
     pub wanted: u32,
     /// The expanded bytes.
     pub data: Vec<u8>,
+    truncated: Since<TRUNCATED_SAVED, TruncatedRead>,
+}
+
+pub(crate) const TRUNCATED_SAVED: u16 = 257;
+
+/// A read can fail after Windows has delivered part of the output.
+pub(crate) struct ReadPlan {
+    pub bytes: Vec<u8>,
+    pub result: i32,
+    end: u32,
+    progress: ReadProgress,
+}
+
+#[derive(Clone, Debug, Default)]
+struct TruncatedRead {
+    /// Output spans produced atomically by references. Other bytes are
+    /// individual literal tokens. A complete stream needs no spans.
+    references: Vec<(u32, u32)>,
+    progress: ReadProgress,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ReadProgress {
+    saved: Option<OutputWindow>,
+    restart_before: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct OutputWindow {
+    start: u32,
+    end: u32,
+}
+
+impl LzFile {
+    pub(crate) fn open(slot: u32, file: u32, length: u32, packed: &[u8]) -> Self {
+        let data = expand(packed);
+        let mut truncated = TruncatedRead::default();
+        if data.len() < length as usize {
+            let mut end = 0;
+            for token in tokens(packed) {
+                match token {
+                    Token::Literal(_) => end += 1,
+                    Token::Reference { count, .. } => {
+                        let start = end;
+                        end += count as u32;
+                        truncated.references.push((start, end));
+                    }
+                }
+            }
+        }
+        Self {
+            slot,
+            file,
+            length,
+            wanted: 0,
+            data,
+            truncated: Since(truncated),
+        }
+    }
+
+    pub(crate) fn plan_read(&self, count: u32, call_limit: u32) -> ReadPlan {
+        let mut end = self.wanted;
+        let mut progress = self.truncated.progress;
+        let requested_end = end.saturating_add(count).min(self.length);
+        let available = self.data.len().min(self.length as usize) as u32;
+        let mut failed = false;
+        if available == self.length {
+            end = end.max(requested_end);
+        } else {
+            while end < requested_end {
+                let call_end = end.saturating_add(call_limit).min(requested_end);
+                if !self
+                    .truncated
+                    .read(&mut progress, &mut end, call_end, self.length, available)
+                {
+                    failed = true;
+                    break;
+                }
+            }
+        }
+        let from = self.wanted.min(available) as usize;
+        let bytes = self.data[from..end.min(available) as usize].to_vec();
+        let result = if failed { LZERROR_READ } else { bytes.len() as i32 };
+        ReadPlan {
+            bytes,
+            result,
+            end,
+            progress,
+        }
+    }
+
+    pub(crate) fn finish_read(&mut self, plan: &ReadPlan) {
+        self.wanted = plan.end;
+        self.truncated.progress = plan.progress;
+    }
+}
+
+impl TruncatedRead {
+    /// Match the partial writes of Windows 98 SE on missing SZDD
+    /// input (fixtures/probe-lzread-end). The decoder publishes
+    /// whole tokens through a 1 KB output buffer, with 16 bytes of
+    /// look-behind. A request can consume earlier complete windows
+    /// before the next decode reports missing input.
+    fn read(
+        &self,
+        progress: &mut ReadProgress,
+        cursor: &mut u32,
+        end: u32,
+        length: u32,
+        available: u32,
+    ) -> bool {
+        const WINDOW: u32 = 1024;
+        const LOOK_BEHIND: u32 = 16;
+
+        let mut window = progress.saved;
+        if *cursor < progress.restart_before {
+            window = None;
+        } else if window.is_none() && progress.restart_before != 0 {
+            return false;
+        }
+        while *cursor < end {
+            if let Some(current) = window
+                && (current.start..current.end).contains(cursor)
+            {
+                *cursor = current.end.min(end);
+                continue;
+            }
+
+            let decoded = window.map_or(0, |current| current.end);
+            let target = window.map_or_else(
+                || cursor.saturating_sub(LOOK_BEHIND),
+                |current| current.end.saturating_add(WINDOW - LOOK_BEHIND),
+            );
+            let target = target.min(end).min(length - 1);
+            let reference = self.references.partition_point(|&(_, end)| end <= target);
+            let produced = match self.references.get(reference) {
+                Some(&(start, end)) if start <= target => end,
+                _ => target + 1,
+            };
+            let produced = decoded.max(produced.min(available));
+            let rolled = produced.saturating_sub(decoded).saturating_sub(1) / WINDOW * WINDOW;
+            let start = decoded + rolled;
+            if produced < target || produced == decoded || start > *cursor {
+                progress.restart_before = start;
+                return false;
+            }
+            window = Some(OutputWindow { start, end: produced });
+        }
+        progress.saved = window;
+        progress.restart_before = window.map_or(0, |current| current.start);
+        true
+    }
+}
+
+enum Token {
+    Literal(u8),
+    Reference { start: usize, count: usize },
+}
+
+fn tokens(packed: &[u8]) -> impl Iterator<Item = Token> + '_ {
+    let mut input = packed.iter().copied();
+    let mut flags = 1u16;
+    std::iter::from_fn(move || {
+        if flags == 1 {
+            flags = u16::from(input.next()?) | 0x100;
+        }
+        let literal = flags & 1 != 0;
+        flags >>= 1;
+        if literal {
+            Some(Token::Literal(input.next()?))
+        } else {
+            let first = usize::from(input.next()?);
+            let second = usize::from(input.next()?);
+            Some(Token::Reference {
+                start: first | ((second & 0xf0) << 4),
+                count: (second & 0xf) + 3,
+            })
+        }
+    })
 }
 
 /// Expand the compressed bytes after the header: a flag byte says of
@@ -63,26 +243,18 @@ pub fn expand(packed: &[u8]) -> Vec<u8> {
     let mut window = [b' '; 0x1000];
     let mut at = 0xFF0usize;
     let mut out = Vec::with_capacity(packed.len() * 2);
-    let mut input = packed.iter().copied();
-    'outer: while let Some(flags) = input.next() {
-        for bit in 0..8 {
-            if flags >> bit & 1 != 0 {
-                let Some(b) = input.next() else {
-                    break 'outer;
-                };
-                out.push(b);
-                window[at] = b;
+    for token in tokens(packed) {
+        match token {
+            Token::Literal(byte) => {
+                out.push(byte);
+                window[at] = byte;
                 at = (at + 1) & 0xFFF;
-            } else {
-                let (Some(b1), Some(b2)) = (input.next(), input.next()) else {
-                    break 'outer;
-                };
-                let mut from = b1 as usize | ((b2 as usize & 0xF0) << 4);
-                for _ in 0..(b2 & 0xF) as usize + 3 {
-                    let b = window[from];
-                    from = (from + 1) & 0xFFF;
-                    out.push(b);
-                    window[at] = b;
+            }
+            Token::Reference { start, count } => {
+                for offset in 0..count {
+                    let byte = window[(start + offset) & 0xFFF];
+                    out.push(byte);
+                    window[at] = byte;
                     at = (at + 1) & 0xFFF;
                 }
             }
@@ -146,13 +318,7 @@ fn lz_init_handle(cpu: &mut Cpu, file: u32) -> i32 {
     let Some(slot) = (0..MAX_FILES).find(|s| files.iter().all(|f| f.slot != *s)) else {
         return LZERROR_GLOBALLOC;
     };
-    files.push(LzFile {
-        slot,
-        file,
-        length,
-        wanted: 0,
-        data: expand(&bytes[HEADER..]),
-    });
+    files.push(LzFile::open(slot, file, length, &bytes[HEADER..]));
     (FIRST_HANDLE + slot) as i32
 }
 
@@ -178,24 +344,18 @@ pub(in crate::win32) fn lz_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(f) = lz_file(cpu, handle) else {
         return file::lread(cpu, args);
     };
-    if f.wanted >= f.length {
-        return Some(0);
+    // LZ32 calls the Win16 decoder in chunks of at most 28 KiB.
+    let plan = f.plan_read((count as i32).max(0) as u32, 0x7000);
+    if !plan.bytes.is_empty() {
+        if !cpu.bus.guest_probe(buffer, plan.bytes.len(), true) {
+            return None;
+        }
+        cpu.bus.guest_write_bytes(buffer, &plan.bytes);
     }
-    let end = (f.length as usize).min(f.data.len());
-    let from = (f.wanted as usize).min(end);
-    let n = (count as i32).max(0) as usize;
-    if n > 0 && from == end {
-        return Some(LZERROR_READ as u32);
-    }
-    let bytes = f.data[from..end.min(from + n)].to_vec();
-    if !cpu.bus.guest_probe(buffer, bytes.len(), true) {
-        return None;
-    }
-    cpu.bus.guest_write_bytes(buffer, &bytes);
     if let Some(f) = lz_file(cpu, handle) {
-        f.wanted += bytes.len() as u32;
+        f.finish_read(&plan);
     }
-    Some(bytes.len() as u32)
+    Some(plan.result as u32)
 }
 
 /// LZSeek(handle, offset, origin): the new place, which can't be past
@@ -460,8 +620,18 @@ crate::state_fields!(LzFile {
     file,
     length,
     wanted,
-    data
+    data,
+    truncated
 });
+crate::state_fields!(TruncatedRead {
+    references,
+    progress
+});
+crate::state_fields!(ReadProgress {
+    saved,
+    restart_before
+});
+crate::state_fields!(OutputWindow { start, end });
 
 #[cfg(test)]
 mod tests {
@@ -712,6 +882,34 @@ mod tests {
     }
 
     #[test]
+    fn a_later_truncated_window_keeps_the_current_read_output() {
+        let mut cpu = Cpu::new(crate::test_dir::path("win32-lz-truncated"));
+        cpu.bus.win32.processes.push(Default::default());
+        let mut packed = Vec::new();
+        for group in [b"aaaaaaaa".as_slice(); 126] {
+            packed.push(0xff);
+            packed.extend(group);
+        }
+        packed.extend_from_slice(b"\xffb");
+        process(&mut cpu)
+            .lz_files
+            .push(LzFile::open(0, 0, 1011, &packed));
+        let buffer = 0x20000usize;
+        cpu.bus.load_bytes(buffer, &[b'Z'; 1011]);
+
+        // Windows delivers two completed windows totalling 1009
+        // bytes, then returns an error for the two missing bytes.
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer as u32, 1011]),
+            Some(LZERROR_READ as u32)
+        );
+        assert_eq!(cpu.bus.read_8(buffer + 1007), b'a');
+        assert_eq!(cpu.bus.read_8(buffer + 1008), b'b');
+        assert_eq!(cpu.bus.read_8(buffer + 1009), b'Z');
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1009));
+    }
+
+    #[test]
     fn read_at_expanded_eof_returns_zero() {
         let mut cpu = Cpu::new(crate::test_dir::path("win32-lz-eof"));
         cpu.bus.win32.processes.push(Default::default());
@@ -721,6 +919,7 @@ mod tests {
             length: 1,
             wanted: 1,
             data: vec![b'a'],
+            ..Default::default()
         });
         let buffer = 0x20000;
         let args = [FIRST_HANDLE, buffer as u32, 8];
