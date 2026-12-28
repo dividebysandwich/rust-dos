@@ -111,3 +111,32 @@ The DIB results match the DIRDIB results for the tested bitmap
 formats, clipping, drawing, device capabilities and module lifetime.
 An off-path DIB.DRV becomes usable after LoadLibrary, and remains
 loaded after DeleteDC until the probe calls FreeLibrary.
+
+## A live context can supply the DIB module name
+
+Build coexist.c as COEXIST.EXE and run it from C:\PRB on the same
+reference image. Repeat on separate clean images with the original
+DIB driver beside it under both filenames, under DIRDIB.DRV alone
+and under DIB.DRV alone. The driver image is the same in all cases
+and has the resident name DIB. The logs are results-coexist-both.txt,
+results-coexist-dirdib-only.txt and results-coexist-dib-only.txt.
+
+A live context made with DIRDIB supplies the later bare DIB request,
+even with only DIRDIB.DRV present. This reuses the loaded module and
+increments its usage count. Starting with DIB first gives DIRDIB its
+own module when DIRDIB.DRV is present. With only DIB.DRV, that second
+request fails. The later LoadLibrary calls hold their own references
+after DeleteDC, and FreeLibrary releases those references.
+
+## Initializing a driver from CreateDC
+
+Assemble marker.asm with Open Watcom WASM and link marker.obj with
+WLINK using `system windows dll name DIB.DRV file marker.obj export
+WEP=wep`. Build lifetime.c as LIFETIME.EXE by the same method as
+dib.c. Install the two files in C:\PRB on a clean copy of the
+reference image and collect LIFETIME.TXT.
+
+The synthetic driver's library entry point creates an empty marker
+file and returns zero. The first CreateDC call returns zero and the
+marker is present, confirming that Windows ran the entry point
+during CreateDC. The explicit LoadLibrary call also returns an error.

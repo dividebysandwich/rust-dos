@@ -133,7 +133,7 @@ static APIS: &[Api16] = &[
     ),
     win32("CreateSolidBrush", 66, "l", G, "CreateSolidBrush", b'w'),
     rust("DPtoLP", 67, "wps", dp_to_lp),
-    win32("DeleteDC", 68, "w", G, "DeleteDC", b'b'),
+    rust("DeleteDC", 68, "w", delete_dc),
     win32("DeleteObject", 69, "w", G, "DeleteObject", b'b'),
     rust("EnumFonts", 70, "wpSl", enum_fonts),
     rust("EnumObjects", 71, "wwSl", enum_objects),
@@ -1122,44 +1122,106 @@ fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
     let Some(file) = file else {
         return go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args);
     };
-    let Some(driver) = load_packed_driver(cpu, file) else {
+    let mut inits = Vec::new();
+    let Some(driver) = load_packed_driver(cpu, file, &mut inits) else {
         return Some(0);
     };
-    let hdc = crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info, driver);
+    if inits.is_empty() {
+        return Some(finish_packed_dc(cpu, driver, args[3], info));
+    }
+    let mut data = vec![u32::from(driver), args[3], u32::from(info)];
+    data.extend(
+        inits
+            .iter()
+            .map(|&i| u32::from(cpu.bus.win32.win16.modules[i].handle)),
+    );
+    let mut resume = Context::of(cpu);
+    then_packed_driver(cpu, 0, &data, &mut resume)
+}
+
+/// Run ordinary library initialization before the device is used.
+/// The packed bitmap drawing itself is provided by GDI.
+pub(super) fn then_packed_driver(
+    cpu: &mut Cpu,
+    _: u32,
+    data: &[u32],
+    resume: &mut Context,
+) -> Option<u32> {
+    let (&driver, rest) = data.split_first()?;
+    let (&bitmap, rest) = rest.split_first()?;
+    let (&info, remaining) = rest.split_first()?;
+    if let Some((&library, later)) = remaining.split_first() {
+        let mut next = vec![driver, bitmap, info];
+        next.extend_from_slice(later);
+        super::task::call_lib_init(
+            cpu,
+            library as u16,
+            *resume,
+            super::thunk::THEN_PACKED_DRIVER,
+            next,
+        );
+        return None;
+    }
+    Some(finish_packed_dc(cpu, driver as u16, bitmap, info != 0))
+}
+
+fn finish_packed_dc(cpu: &mut Cpu, driver: u16, bitmap: u32, info: bool) -> u32 {
+    use rust_dos_ne as ne;
+
+    // A DLL named DIB with no driver entry points is unsupported.
+    let supported = super::module_index(cpu, driver).is_some_and(|index| {
+        let m = &cpu.bus.win32.win16.modules[index];
+        m.name == "DIB"
+            && ne::Module::parse(&m.file).is_ok_and(|image| {
+                image.is_dll()
+                    && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
+                        matches!(
+                            image.ordinal_of(name).and_then(|n| image.entry(n)),
+                            Some(ne::Entry::Code { .. })
+                        )
+                    })
+            })
+    });
+    let hdc = if supported {
+        crate::win32::gdi32::bitmap::packed_dc(cpu, bitmap, info, driver)
+    } else {
+        0
+    };
     if hdc == 0 {
         super::module::release(cpu, driver);
     }
-    Some(hdc)
+    hdc
 }
 
 /// Each packed-bitmap context holds a module reference until DeleteDC.
 /// The supplied driver can already be loaded from a private directory.
-/// GDI emulates the device here without calling its native entry points.
-fn load_packed_driver(cpu: &mut Cpu, file: &str) -> Option<u16> {
+fn load_packed_driver(cpu: &mut Cpu, file: &str, inits: &mut Vec<usize>) -> Option<u16> {
     use super::module;
-    use rust_dos_ne as ne;
 
     let dir = module::task_dir(cpu);
-    let index = module::load(cpu, file, &dir, &mut Vec::new()).ok()?;
+    let index = module::load(cpu, file, &dir, inits).ok()?;
     let m = &cpu.bus.win32.win16.modules[index];
     let handle = m.handle;
-    // A DLL named DIB with no driver entry points is unsupported.
-    if module::loaded_from(m, file)
-        && m.name == "DIB"
-        && ne::Module::parse(&m.file).is_ok_and(|image| {
-            image.is_dll()
-                && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
-                    matches!(
-                        image.ordinal_of(name).and_then(|n| image.entry(n)),
-                        Some(ne::Entry::Code { .. })
-                    )
-                })
-        })
+    // A live DIRDIB context can supply DIB by its resident name
+    // even when DIB.DRV is absent (the coexistence probe). DIRDIB
+    // still looks up its own filename when DIB was loaded first.
+    if module::loaded_from(m, file) || (file == "DIB.DRV" && module::loaded_from(m, "DIRDIB.DRV"))
     {
         return Some(handle);
     }
     module::release(cpu, handle);
     None
+}
+
+fn delete_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::gdi32::dc;
+
+    let hdc = args[0];
+    let Some(driver) = dc::take_packed_driver(cpu, hdc) else {
+        return go(cpu, "DeleteDC", args);
+    };
+    dc::delete(cpu, hdc, "DeleteDC");
+    super::freed::free_library(cpu, driver)
 }
 
 /// ResetDC(hdc, devmode): a printer DC takes the DEVMODE's orientation;

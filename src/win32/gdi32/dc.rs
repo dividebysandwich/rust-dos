@@ -36,6 +36,15 @@ pub(super) fn packed(dc: &Dc) -> bool {
     matches!(dc.kind, MEMORY | INFO) && dc.flags & PACKED_DIB != 0
 }
 
+/// Transfer a packed context's module reference to Win16 GDI, which
+/// can run the driver's WEP when the last user releases it.
+pub(crate) fn take_packed_driver(cpu: &mut Cpu, hdc: u32) -> Option<u16> {
+    let dc = gdi(cpu).dc_mut(hdc).filter(|dc| packed(dc))?;
+    let driver = dc.flags as u16;
+    dc.flags &= !u32::from(u16::MAX);
+    Some(driver)
+}
+
 /// GetDCEx's flags, which a window DC keeps.
 pub const DCX_WINDOW: u32 = 0x0001;
 pub const DCX_CACHE: u32 = 0x0002;
@@ -841,7 +850,10 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     if packed(&dc) {
         // Discard the private bitmap without freeing the caller's rows.
         super::delete_object_now(cpu, dc.attrs.bitmap);
-        crate::win16::module::release(cpu, dc.flags as u16);
+        let driver = dc.flags as u16;
+        if driver != 0 {
+            crate::win16::module::release(cpu, driver);
+        }
     }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
