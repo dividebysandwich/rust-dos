@@ -66,6 +66,8 @@ The logs, `results-win98se-86box.txt` for `bgpal` and
 `results-bgpal2-win98se-86box.txt` to `results-bgpal6-win98se-86box.txt`,
 are from Windows 98 SE (4.10.2222 A) in 86Box 6.0 on the standard machine
 of `tools/guest_probe.py`, with the driver Windows has for the S3 ViRGE.
+"NOT IN FRONT" in one case of `bgpal6` says that its first window didn't
+come to the front, so the old palette's colours aren't there.
 
 What Windows 98 SE shows:
 
