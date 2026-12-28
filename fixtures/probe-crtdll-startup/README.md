@@ -97,8 +97,9 @@ CRTDLL.DLL shares MSVCRT.DLL's variables and functions there. So:
   starts at 0.
 
 The built-in Windows keeps one time for a file, so `_stat` gives the last
-write's for all three. Where `_stat` fails, the last error can differ (3
-for `SUB\`, where Windows leaves 0).
+write's for all three. The last error can differ where `_stat` fails (3
+for `SUB\`, where Windows leaves 0) and after `__wgetmainargs` with a
+wildcard (as it was, where Windows leaves 120).
 
 EBX, ESI and EDI hold the function's values in filters, blocks and
 handlers, and ESP too in a handler of `_except_handler3`, which loads it
