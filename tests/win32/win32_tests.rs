@@ -7812,14 +7812,15 @@ fn a_loop_that_polls_an_event_with_no_time_to_wait_is_skipped() {
 
 /// The main thread waits for a thread's end in a loop of GetExitCodeThread
 /// and a PeekMessageA that finds nothing, as Magic: The Gathering waits for
-/// the player's move: the thread sleeps, the passes are skipped, and the
-/// loop leaves with the thread's code, the same as when they all run.
-#[test]
-fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
+/// the player's move. The thread sleeps 30 ms or, with `computes`, runs in
+/// turns with the loop. With `works`, each pass counts in memory. Skipped
+/// or run, the loop sees the end at the same instruction (`idle_lockstep`),
+/// and the program ends with the thread's code.
+fn exit_code_poll(test: &str, computes: bool, works: bool) -> rust_dos::idle::IdleStats {
     let names: &[&str] = &["CreateThread", "GetExitCodeThread", "Sleep"];
     let imports: &[(&str, &[&str])] =
         &[("KERNEL32.DLL", names), ("USER32.DLL", &["PeekMessageA"])];
-    // The code at 0, the message at 8.
+    // The code at 0, the count at 4, the message at 8.
     let image = program(BASE, false, imports, &[0; 0x28], |a, l| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         let mut over = a.create_label();
@@ -7828,9 +7829,18 @@ fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
         a.push(0)?;
         a.push(0)?;
         a.call(over)?;
-        // The thread: sleep, then end with 2Ah.
-        a.push(30)?;
-        a.call(f("Sleep"))?;
+        // The thread, which ends with 2Ah.
+        if computes {
+            let mut count = a.create_label();
+            a.mov(ecx, 3_000_000)?;
+            a.set_label(&mut count)?;
+            a.add(edx, ecx)?;
+            a.dec(ecx)?;
+            a.jnz(count)?;
+        } else {
+            a.push(30)?;
+            a.call(f("Sleep"))?;
+        }
         a.mov(eax, 0x2A)?;
         a.ret_1(4)?;
         a.set_label(&mut over)?;
@@ -7848,14 +7858,34 @@ fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
         a.push(l.data)?;
         a.push(esi)?;
         a.call(f("GetExitCodeThread"))?;
+        if works {
+            a.add(dword_ptr(l.at(4)), 1)?;
+        }
         a.cmp(dword_ptr(l.data), 0x103)?; // STILL_ACTIVE
         a.je(spin)?;
         a.mov(eax, dword_ptr(l.data))?;
         a.ret()
     });
-    let stats = idle_lockstep("poll_exit_code", image);
+    idle_lockstep(test, image)
+}
+
+#[test]
+fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
+    let stats = exit_code_poll("poll_exit_code", false, false);
     assert!(stats.proofs > 0, "{stats:?}");
     assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+#[test]
+fn a_loop_that_works_and_polls_an_exit_code_sees_the_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_count", false, true);
+    assert!(stats.skipped > 0, "{stats:?}");
+}
+
+#[test]
+fn a_loop_that_polls_a_computing_threads_exit_code_sees_its_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_turns", true, false);
+    assert!(stats.skipped > 0, "{stats:?}");
 }
 
 /// A thread that polls a mutex with WaitForMultipleObjects and no time to
