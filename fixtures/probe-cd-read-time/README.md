@@ -24,7 +24,8 @@ Both ran in 86Box 6.0 on the standard machine of `tools/guest_probe.py`
   `results-dos710-86box.txt`.
 
 rust-dos ran them at the default `cd_speed=max` with 60000 cycles:
-`results-rust-dos-branch.txt` and `results-dos-rust-dos-branch.txt`.
+`results-rust-dos-branch.txt` and `results-dos-rust-dos-branch.txt`, and
+the DOS one with `cd_speed=8x` too: `results-dos-rust-dos-branch-8x.txt`.
 
 ## Results
 
@@ -33,27 +34,34 @@ take none.
 
 | Read | Windows 98 SE | DOS 7.10 | rust-dos at `max` |
 |---|---|---|---|
-| a file's first 4 KB | 1.2 to 5.2 ms | 3.6 ms | 1 ms |
+| a file's first 4 KB, near | 1.2 ms | 3.6 ms | 1 ms |
+| the same, elsewhere on the disc | 3.7 to 19 ms | 3.6 ms | 1 ms |
 | the 4 KB after it | 3.5 ms | 3.4 ms | 1 ms |
 | the 4 KB after that, and so on | 3.5 ms | 3.4 ms | none for 64 sectors |
-| the last read again | 0.02 ms | 3.4 ms, none for one sector | none |
-| A again after B | 0.02 ms | 3.6 ms | none |
-| A again after 1.1 MB of other reads | 0.02 ms | not run | none |
+| the last read again | 0.02 ms | 3.4 ms, 0.1 for one sector | none on Windows; on DOS, once the drive read on, 1 ms |
+| A again after B | 0.02 ms | 3.6 ms | none on Windows, 1 ms on DOS |
+| A again after 1 MB of C | 0.02 ms | not run | none on Windows |
 | three files next to each other, each | 8.6 to 8.8 ms | 8.6 to 8.7 ms | 1 ms |
 | 25600 bytes from a start already read | 34 ms | 22 ms | 1 ms |
 
-- **Windows keeps what it read**, at least the last 1.1 MB, and gives it
-  again in some 25 us. rust-dos keeps 1.25 MB.
-- **DOS reads again**, except for one sector that MSCDEX still has.
-  rust-dos takes no time for it at `max`, as Windows does.
+- **Windows keeps files' starts and short reads**, and gives them again in
+  some 25 us, also after 1 MB of another file. It keeps less of a long
+  read: that 1 MB, read again, took 0.72 s after 0.89 s the first time.
+  rust-dos keeps the last 1.25 MB of both, which is its own choice.
+- **DOS reads again**, except for one sector that MSCDEX still has. On
+  rust-dos a DOS program's reads come from the drive's last read only.
 - **Reading on takes time on both.** 512 reads of 2 KB took 0.9 s; 113 of
   them took a millisecond or more on Windows and all of them on DOS.
   rust-dos takes 1 ms in 9 of them, so that copying from a CD at `max`
   stays fast. This is the emulator's choice.
-- **Another thread runs during a read on Windows.** It counted 43.5
-  million in the 911 ms of a 1 MB read, and 49.8 million in 1000 ms while
+- **Another thread runs during a read on Windows.** It counted 44.0
+  million in the 926 ms of a 1 MB read, and 49.8 million in 1000 ms while
   the reading thread slept. It does on rust-dos.
 - **DOS waits with interrupts on.** Eight reads of 32 KB, 220 ms in all,
   let 4 timer interrupts through whether the caller had interrupts on or
   off, and the caller's flag was as before after each. rust-dos does the
-  same. Its eight reads take 3 ms, too short for a tick to show.
+  same: with `cd_speed=8x`, 4 in the 239 ms of the reads called with them
+  off. At `max` the eight take 3 ms, too short for a tick to show.
+
+MSCDEX's own sector reads (INT 2Fh AX=1508h) weren't timed. On rust-dos
+they take the drive's time like DOS's.

@@ -1,33 +1,34 @@
 GetVersion C0000A04, counter 1193180 Hz
 CD drive D:\
-A at 0, first read, 4 KB: 1219 us, timeGetTime 1 ms, sector 4120
-A, reads on, 4 KB: 3476 us, timeGetTime 3 ms, sector 4122
-A, reads on, 4 KB: 3480 us, timeGetTime 4 ms, sector 4124
-A, reads on, 4 KB: 3492 us, timeGetTime 3 ms, sector 4126
-A, reads on, 4 KB: 3479 us, timeGetTime 4 ms, sector 4128
-A, reads on, 4 KB: 3478 us, timeGetTime 3 ms, sector 4130
-A, reads on, 4 KB: 3476 us, timeGetTime 4 ms, sector 4132
-A, reads on, 4 KB: 3475 us, timeGetTime 3 ms, sector 4134
-A, reads on, 4 KB: 3473 us, timeGetTime 4 ms, sector 4136
+A at 0, first read, 4 KB: 1169 us, timeGetTime 1 ms, sector 4120
+A, reads on, 4 KB: 3480 us, timeGetTime 3 ms, sector 4122
+A, reads on, 4 KB: 3477 us, timeGetTime 4 ms, sector 4124
+A, reads on, 4 KB: 3476 us, timeGetTime 3 ms, sector 4126
+A, reads on, 4 KB: 3475 us, timeGetTime 4 ms, sector 4128
+A, reads on, 4 KB: 3475 us, timeGetTime 3 ms, sector 4130
+A, reads on, 4 KB: 3473 us, timeGetTime 4 ms, sector 4132
+A, reads on, 4 KB: 3481 us, timeGetTime 3 ms, sector 4134
+A, reads on, 4 KB: 3483 us, timeGetTime 4 ms, sector 4136
 A at 0 again: 24 us, timeGetTime 0 ms, sector 4120
-B at 0, first read: 5234 us, timeGetTime 5 ms, sector 35864
-A at 0, after B: 25 us, timeGetTime 0 ms, sector 4120
-B at 0, after A: 24 us, timeGetTime 0 ms, sector 35864
-A at 1 MB, new: 3669 us, timeGetTime 4 ms, sector 4632
-B at 1 MB, new: 18962 us, timeGetTime 19 ms, sector 36376
-A at 1 MB again, after B: 24 us, timeGetTime 0 ms, sector 4632
-B at 1 MB again, after A: 25 us, timeGetTime 0 ms, sector 36376
-S1.BIN: 8836 us, timeGetTime 9 ms, sector 59416
-S2.BIN: 8588 us, timeGetTime 9 ms, sector 59421
-S3.BIN: 8588 us, timeGetTime 8 ms, sector 59426
-the same again: 41 us, timeGetTime 0 ms, sector 59416
+B at 0, first read: 5247 us, timeGetTime 5 ms, sector 35864
+A at 0, after B: 24 us, timeGetTime 0 ms, sector 4120
+B at 0, after A: 25 us, timeGetTime 0 ms, sector 35864
+A at 1 MB, new: 3667 us, timeGetTime 4 ms, sector 4632
+B at 1 MB, new: 18964 us, timeGetTime 19 ms, sector 36376
+A at 1 MB again, after B: 25 us, timeGetTime 0 ms, sector 4632
+B at 1 MB again, after A: 24 us, timeGetTime 0 ms, sector 36376
+S1.BIN: 8837 us, timeGetTime 9 ms, sector 59416
+S2.BIN: 8586 us, timeGetTime 9 ms, sector 59421
+S3.BIN: 8589 us, timeGetTime 8 ms, sector 59426
+the same again: 42 us, timeGetTime 0 ms, sector 59416
 the same again: 40 us, timeGetTime 0 ms, sector 59421
 the same again: 40 us, timeGetTime 0 ms, sector 59426
-D at 0, 2 KB: 3243 us, timeGetTime 3 ms, sector 69671
-D at 0, 25600 bytes: 34417 us, timeGetTime 34 ms, sector 69671
-C, 512 reads of 2 KB one after the other: 894033 us, longest 27407, 113 of 1 ms or more, timeGetTime 905 ms
-A at 0, after 1 MB of C: 24 us, timeGetTime 0 ms, sector 4120
-a second thread counts 49767178 in 1000 ms while this one sleeps
-and 43541878 in the 911 ms of a 1 MB read
-and 1405936 in the 29072 us of a 2 KB read elsewhere
+D at 0, 2 KB: 3246 us, timeGetTime 3 ms, sector 69671
+D at 0, 25600 bytes: 34416 us, timeGetTime 34 ms, sector 69671
+C, 512 reads of 2 KB one after the other: 894282 us, longest 27419, 113 of 1 ms or more, timeGetTime 905 ms
+A at 0, after 1 MB of C: 23 us, timeGetTime 0 ms, sector 4120
+C, the 512 reads again: 722355 us
+a second thread counts 49778814 in 1000 ms while this one sleeps
+and 43965344 in the 926 ms of a 1 MB read
+and 773739 in the 20605 us of a 2 KB read elsewhere
 done

@@ -8,21 +8,21 @@ A, reads on, 4 KB: 2 us, sector 4126
 A, reads on, 4 KB: 2 us, sector 4128
 A, reads on, 4 KB: 2 us, sector 4130
 A, reads on, 4 KB: 2 us, sector 4132
-A at 0 again: 2 us, sector 4120
+A at 0 again: 1018 us, sector 4120
 and again: 2 us, sector 4120
 A at 0, 2 KB: 2 us, sector 4120
 the same again: 2 us, sector 4120
 A at 0, 100 bytes: 2 us, sector 4120
 the next 100, in the same sector: 2 us, sector 4120
 B at 0, first read: 1018 us, sector 35864
-A at 0, after B: 2 us, sector 4120
-B at 0, after A: 2 us, sector 35864
+A at 0, after B: 1018 us, sector 4120
+B at 0, after A: 1018 us, sector 35864
 S1.BIN: 1018 us, sector 59416
 S2.BIN: 1018 us, sector 59421
 S3.BIN: 1018 us, sector 59426
-the same again: 2 us, sector 59416
-the same again: 2 us, sector 59421
-the same again: 2 us, sector 59426
+the same again: 1018 us, sector 59416
+the same again: 1018 us, sector 59421
+the same again: 1018 us, sector 59426
 D at 0, 2 KB: 1018 us, sector 69671
 D at 0, 25600 bytes: 1018 us, sector 69671
 C, 512 reads of 2 KB one after the other: 10168 us, longest 1018, 9 of 1 ms or more
