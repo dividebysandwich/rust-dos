@@ -7810,6 +7810,54 @@ fn a_loop_that_polls_an_event_with_no_time_to_wait_is_skipped() {
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
+/// The main thread waits for a thread's end in a loop of GetExitCodeThread
+/// and a PeekMessageA that finds nothing, as Magic: The Gathering waits for
+/// the player's move: the thread sleeps, the passes are skipped, and the
+/// loop leaves with the thread's code, the same as when they all run.
+#[test]
+fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
+    let names: &[&str] = &["CreateThread", "GetExitCodeThread", "Sleep"];
+    let imports: &[(&str, &[&str])] =
+        &[("KERNEL32.DLL", names), ("USER32.DLL", &["PeekMessageA"])];
+    // The code at 0, the message at 8.
+    let image = program(BASE, false, imports, &[0; 0x28], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut spin = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(over)?;
+        // The thread: sleep, then end with 2Ah.
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        a.mov(eax, 0x2A)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.set_label(&mut spin)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(names.len()))?;
+        a.push(l.data)?;
+        a.push(esi)?;
+        a.call(f("GetExitCodeThread"))?;
+        a.cmp(dword_ptr(l.data), 0x103)?; // STILL_ACTIVE
+        a.je(spin)?;
+        a.mov(eax, dword_ptr(l.data))?;
+        a.ret()
+    });
+    let stats = idle_lockstep("poll_exit_code", image);
+    assert!(stats.proofs > 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
 /// A thread that polls a mutex with WaitForMultipleObjects and no time to
 /// wait while the main thread holds it and sleeps, counting its passes in
 /// memory, with the handles in an array on its stack or elsewhere: the

@@ -251,6 +251,11 @@ pub(super) fn get_exit_code_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     get_exit_code(cpu, args, true)
 }
 
+/// The code goes to RAM. While the thread or process runs, the next poll
+/// finds the same: it ends only when a thread runs or, for a process,
+/// with it, and an idle proof ends at the switch or the event before that
+/// (`sync::found_none`). Magic: The Gathering waits for the player in a
+/// loop of GetExitCodeThread and PeekMessageA.
 fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
     let Some(code) = exit_code_of(cpu, args[0], process) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
@@ -260,6 +265,10 @@ fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
         .guest_write_32(args[1], code.unwrap_or(STILL_ACTIVE));
     if cpu.bus.guest_faulted() {
         return None;
+    }
+    if code.is_none() {
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
     }
     Some(TRUE)
 }
