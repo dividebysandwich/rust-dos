@@ -67,7 +67,11 @@ under `C:\PRB` with `--put`, run it with `--run`, and collect
   count returns -7 and a following crossing read delivers one byte
   before returning -3. Seeking backward to zero after that failure
   lets a one-byte read start again. Seeking forward and within the
-  previous output returns the corresponding bytes.
+  previous output returns the corresponding bytes. A zero-count call
+  after rewinding from a crossing failure leaves the cursor and
+  buffer alone. The following crossing read once again writes one
+  byte and returns -3. The two rewind logs show these three
+  consecutive calls from the edge probe.
 - LZCopy and CopyLZFile use a separate output contract in the edge
   probe. They write all three present decoded bytes, report -3, and
   preserve the caller's LZ seek position. Their results are kept in
@@ -79,3 +83,22 @@ KERNEL32 compatibility names dispatch to the same handlers as LZ32.
 A legacy emulator save retains the original short-read behavior for
 an already-open truncated stream. The earlier format saved only
 the expanded bytes. Reopening the file uses the decoder rules above.
+
+## Play through setup and start Level 1
+
+Use the original Comet Busters! 1.4 installer files. Put them into an
+otherwise empty DOS drive directory, in its CD subdirectory.
+`files.json` identifies the tested installer and game executable.
+Run this from the repository root with the build and directory paths:
+
+```sh
+python -I fixtures/run.py fixtures/probe-lzread-end/installer-gameplay.plan.json \
+  --exe PATH_TO_RUST_DOS --arg game=PATH_TO_INPUT_DRIVE --setup comet \
+  --work PATH_TO_RUN --name installed-play --limit 105 --no-state-cache
+```
+
+Setup should report success and write a 27,136-byte WAVMIX16.DLL.
+The plan dismisses the final setup prompts, launches the installed
+game, starts Level 1, steers and fires, then returns to DOS. On the
+unfixed build setup keeps writing after the valid compressed stream
+ends. Stop that run once the log shows the unexpected -3.

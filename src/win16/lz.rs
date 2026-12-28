@@ -290,6 +290,24 @@ mod tests {
             Some(LZERROR_READ as u32)
         );
         assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
+
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 0]), Some(0));
+        assert!(super::super::poke(&mut cpu, buffer, b"ZZZZZZZZ"));
+        assert_eq!(lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 0]), Some(0));
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(0));
+        assert_eq!(
+            super::super::peek(&cpu, buffer, 8).as_deref(),
+            Some(b"ZZZZZZZZ".as_slice())
+        );
+        assert_eq!(
+            lz_read(&mut cpu, &[FIRST_HANDLE, buffer, 8]),
+            Some(LZERROR_READ as u32)
+        );
+        assert_eq!(lz_seek(&mut cpu, &[FIRST_HANDLE, 0, 1]), Some(1));
+        assert_eq!(
+            super::super::peek(&cpu, buffer, 8).as_deref(),
+            Some(b"aZZZZZZZ".as_slice())
+        );
     }
 
     #[test]

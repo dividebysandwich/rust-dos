@@ -126,13 +126,12 @@ impl LzFile {
         let mut failed = false;
         if let Some(truncated) = self.truncated.as_ref() {
             progress = truncated.progress;
-            // A zero-byte call before EOF can start the decoder without
-            // decoding its first token. The next read extends that
-            // empty output window (the LZ edge probe exercises this).
+            // A zero-byte call can start a fresh decoder before EOF.
+            // After a rewind it leaves the previous window unchanged.
             if count == 0
                 && end < self.length
-                && (end < progress.restart_before
-                    || (progress.restart_before == 0 && progress.saved.is_none()))
+                && progress.restart_before == 0
+                && progress.saved.is_none()
             {
                 progress = ReadProgress {
                     saved: Some(OutputWindow::default()),

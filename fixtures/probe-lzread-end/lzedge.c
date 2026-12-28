@@ -175,6 +175,13 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     close_lz(file);
     read_case("closed", file, 1);
 
+    file = open_input();
+    read_case("cross before zero-count rewind", file, 8);
+    seek_lz(file, 0, 0);
+    read_case("zero count after rewind", file, 0);
+    read_case("cross after zero-count rewind", file, 8);
+    close_lz(file);
+
     copy_case("LZCopy raw", copy_lz, 0);
     copy_case("LZCopy LZ handle offset 1", copy_lz, 1);
     if (copy_file) {
