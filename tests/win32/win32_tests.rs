@@ -7810,6 +7810,158 @@ fn a_loop_that_polls_an_event_with_no_time_to_wait_is_skipped() {
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
+/// How what `exit_code_poll`'s loop waits for ends.
+#[derive(Clone, Copy, PartialEq)]
+enum PollEnd {
+    /// The thread sleeps 30 ms and returns.
+    Returns,
+    /// The thread computes in turns with the loop, and returns.
+    Computes,
+    /// The thread sleeps for good, and another one ends it after 30 ms.
+    Terminated,
+    /// The loop polls its own process, which the thread ends after 30 ms.
+    ProcessEnds,
+}
+
+/// The main thread waits for a thread's end, or its own process's, in a
+/// loop of GetExitCodeThread (GetExitCodeProcess), with `peeks` beside a
+/// PeekMessageA that finds nothing, as Magic: The Gathering waits for the
+/// player's move, and with `works` counting its passes in memory. Skipped
+/// or run, the loop sees the end at the same instruction (`idle_lockstep`),
+/// and the program ends with the code 2Ah of what it waited for.
+fn exit_code_poll(test: &str, end: PollEnd, peeks: bool, works: bool) -> rust_dos::idle::IdleStats {
+    let names: &[&str] = &[
+        "CreateThread",
+        "GetExitCodeThread",
+        "GetExitCodeProcess",
+        "GetCurrentProcess",
+        "ExitProcess",
+        "TerminateThread",
+        "Sleep",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", &["PeekMessageA"])];
+    // The code at 0, the count at 4, the message at 8.
+    let image = program(BASE, false, imports, &[0; 0x28], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut spin = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(over)?;
+        // The thread, which ends with 2Ah.
+        if end == PollEnd::Computes {
+            let mut count = a.create_label();
+            a.mov(ecx, 300_000)?;
+            a.set_label(&mut count)?;
+            a.add(edx, ecx)?;
+            a.dec(ecx)?;
+            a.jnz(count)?;
+        } else {
+            let ms = if end == PollEnd::Terminated { -1 } else { 30 };
+            a.push(ms)?;
+            a.call(f("Sleep"))?;
+        }
+        if end == PollEnd::ProcessEnds {
+            a.push(0x2A)?;
+            a.call(f("ExitProcess"))?;
+        }
+        a.mov(eax, 0x2A)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        if end == PollEnd::Terminated {
+            // Another thread, which gets the first one's handle.
+            let mut made = a.create_label();
+            a.push(0)?;
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(made)?;
+            a.push(30)?;
+            a.call(f("Sleep"))?;
+            a.push(0x2A)?;
+            a.push(dword_ptr(esp + 8))?;
+            a.call(f("TerminateThread"))?;
+            a.ret_1(4)?;
+            a.set_label(&mut made)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("CreateThread"))?;
+        }
+        let poll = if end == PollEnd::ProcessEnds {
+            a.call(f("GetCurrentProcess"))?;
+            a.mov(esi, eax)?;
+            f("GetExitCodeProcess")
+        } else {
+            f("GetExitCodeThread")
+        };
+        a.set_label(&mut spin)?;
+        if peeks {
+            a.push(1)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.at(8) as i32)?;
+            a.call(l.import(names.len()))?;
+        }
+        a.push(l.data)?;
+        a.push(esi)?;
+        a.call(poll)?;
+        if works {
+            a.add(dword_ptr(l.at(4)), 1)?;
+        }
+        a.cmp(dword_ptr(l.data), 0x103)?; // STILL_ACTIVE
+        a.je(spin)?;
+        a.mov(eax, dword_ptr(l.data))?;
+        a.ret()
+    });
+    idle_lockstep(test, image)
+}
+
+#[test]
+fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
+    let stats = exit_code_poll("poll_exit_code", PollEnd::Returns, true, false);
+    assert!(stats.proofs > 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The exit code's own polls arm the loop: no PeekMessageA does.
+#[test]
+fn a_loop_of_get_exit_code_thread_alone_is_skipped() {
+    let stats = exit_code_poll("poll_exit_code_bare", PollEnd::Returns, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+#[test]
+fn a_loop_that_works_and_polls_an_exit_code_sees_the_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_count", PollEnd::Returns, true, true);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The thread runs in turns with the loop, so the loop's passes are
+/// skipped only up to the end of its own turn each time.
+#[test]
+fn a_loop_that_polls_a_computing_threads_exit_code_sees_its_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_turns", PollEnd::Computes, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+#[test]
+fn a_loop_that_polls_a_thread_another_one_terminates_sees_its_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_killed", PollEnd::Terminated, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// GetExitCodeProcess, of the loop's own process, which ends in the wait.
+#[test]
+fn a_loop_that_polls_its_processs_exit_code_runs_until_the_process_ends() {
+    let stats = exit_code_poll("poll_exit_code_process", PollEnd::ProcessEnds, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
 /// A thread that polls a mutex with WaitForMultipleObjects and no time to
 /// wait while the main thread holds it and sleeps, counting its passes in
 /// memory, with the handles in an array on its stack or elsewhere: the
