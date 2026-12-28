@@ -116,7 +116,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "5d99bbf4d93d7c8b596406d0",
+     "hash": "ba478b121786c44a507b6815",
      "label": "stadium",
      "timeout_ms": 20000
     }
@@ -138,7 +138,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "2c2d69fbcf93b6da9649a482",
+     "hash": "9967a16ab8716c0aa4f96bbf",
      "label": "cointoss",
      "timeout_ms": 20000
     }
@@ -168,7 +168,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "5224fa931c94432b414a6ffe",
+     "hash": "097a303dfeff928f127faf9b",
      "label": "dialog1",
      "timeout_ms": 20000
     }
@@ -190,7 +190,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "6540de2344fe7b62b4350f0a",
+     "hash": "38e6fd2724c5659b07162aaa",
      "label": "field",
      "timeout_ms": 20000
     }
@@ -228,7 +228,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "dedcca703230662a57a08555",
+     "hash": "41dca2001d6d805953454d17",
      "label": "saveas",
      "timeout_ms": 20000
     }
@@ -254,7 +254,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "1098d853de3407a9eb858e66",
+     "hash": "05fd9efe77fd790166dd38d2",
      "label": "saved",
      "timeout_ms": 20000
     }
@@ -292,7 +292,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "01b07ea048426c450c256124",
+     "hash": "19282a4ea6c18584800ca22a",
      "label": "open",
      "timeout_ms": 20000
     }
@@ -330,7 +330,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "ca43de6061677601f89090ae",
+     "hash": "53b376e8a38c5a0b3a9ccc65",
      "label": "dialog2",
      "timeout_ms": 20000
     }
@@ -352,7 +352,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "f8242d5e51c3c7ad9a42a762",
+     "hash": "51b4c47c86afaade44dd3b18",
      "label": "field2",
      "timeout_ms": 20000
     }
@@ -390,7 +390,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "bba52e63c065075897bf6360",
+     "hash": "3985f4ebe5bae526f7795466",
      "label": "exitask",
      "timeout_ms": 20000
     }
@@ -412,7 +412,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "9dde542a1bb3b3a958c924a4",
+     "hash": "6183845a8d06846a3ac0ee7b",
      "label": "savegame",
      "timeout_ms": 20000
     }

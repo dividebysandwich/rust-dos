@@ -107,6 +107,7 @@ pub fn boot(cpu: &mut Cpu, unit: u8) -> Result<(), String> {
     let name = unit_drive(&cpu.bus, unit).map_or("?".to_string(), drive_name);
     cpu.bus.log_string(&format!("[BOOT] Booting from drive {} (unit {:02X}h)", name, unit));
     power_on(cpu, unit);
+    cpu.guest_runs();
     start(cpu, unit, &sector);
     Ok(())
 }
@@ -280,13 +281,15 @@ pub fn reboot_dos(cpu: &mut Cpu) {
     cpu.resident_upper.clear();
     cpu.program.clear();
     cpu.errorlevel = 0;
-    // DOS starts on C:\, in the root of every drive.
+    // DOS starts in the root of every drive, on C:, or on Z: while C: is
+    // empty, as at the first start.
     for drive in 0..crate::disk::LASTDRIVE {
         if cpu.bus.disk.is_mounted(drive) {
             cpu.bus.disk.set_current_directory(&format!("{}:\\", crate::disk::drive_letter(drive)));
         }
     }
-    cpu.bus.disk.set_current_drive(DRIVE_C);
+    let start = cpu.bus.disk.start_drive();
+    cpu.bus.disk.set_current_drive(start);
     cpu.reset_to_real_mode();
     crate::instructions::fpu::control::fninit(cpu);
     let mode = if cpu.bus.vga.setup().mono() { 0x07 } else { 0x03 };
@@ -310,6 +313,8 @@ pub struct Startup {
     /// name, or None if `[hotkeys]` leaves it without one. Ctrl+F12 unless
     /// the front end says otherwise.
     pub settings_key: Option<String>,
+    /// What C:\AUTOEXEC.BAT couldn't mount (`command::check_mount`).
+    pub refused: Vec<std::path::PathBuf>,
     /// The key of the list of the hotkeys, which the box names, or None
     /// where the front end has no such list (the libretro core) or
     /// `[hotkeys]` leaves it without a key.
@@ -323,6 +328,7 @@ impl Default for Startup {
             update: None,
             commands: Vec::new(),
             settings_key: Some("Ctrl+F12".to_string()),
+            refused: Vec::new(),
             help_key: None,
         }
     }
@@ -331,7 +337,10 @@ impl Default for Startup {
 /// What a session runs at its start.
 #[derive(Clone, Debug)]
 pub enum StartupItem {
-    /// Command lines, as if typed at the prompt: the config's [autoexec].
+    /// The player's command lines, as if typed at the prompt: their
+    /// config's [autoexec].
+    HostLines(Vec<String>),
+    /// Command lines that came with a game.
     Lines(Vec<String>),
     /// A batch file, if it's there: C:\AUTOEXEC.BAT.
     BatchFile(String),
@@ -362,9 +371,15 @@ pub fn after_autoexec(cpu: &mut Cpu, skip: bool) -> (StartupItem, Option<String>
 }
 
 /// The line of the box above the first prompt (`Startup::notes`) that
-/// names what drive C: is on the host: its folder, or its disk image.
+/// names what drive C: is on the host: its folder, or its disk image. An
+/// empty C: is one that the configuration has so, with a line that may
+/// have been left without its path: the note says that, and what fills it.
 /// None for a C: in memory.
 pub fn drive_c_note(disk: &crate::disk::DiskController) -> Option<(String, String)> {
+    if disk.is_free(DRIVE_C) {
+        let empty = "empty (C= in [drives]). Settings > Drives > C: fills it";
+        return Some(("Drive C: ".to_string(), empty.to_string()));
+    }
     let info = disk.drive_info(DRIVE_C)?;
     let path = info.image.or(info.root)?;
     let path = std::path::absolute(&path).unwrap_or(path);

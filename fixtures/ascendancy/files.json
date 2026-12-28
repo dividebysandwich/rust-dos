@@ -1,0 +1,15 @@
+{
+ "args": {
+  "empty": {
+   "ASCEND": null
+  },
+  "disc": {
+   ".": "14a803108d997273e2c42370c4487eb6",
+   "Ascendancy (USA).bin": "549dada8c326bb82a0799fbcec21a008"
+  },
+  "patches": {
+   "APPLY.BAT": "6298a64db64f2aeeb7de306652796f7f",
+   "PATCH.EXE": "fd85a4df7fa86f518d8138dc2a769307"
+  }
+ }
+}

@@ -9,50 +9,125 @@ ways:
 * In the settings window (**Ctrl+F12**), on the Emulator page, *Fetch
   settings from Almanac* lists the games it has for the program started
   last, or for a name you type, and Enter puts the settings of the one
-  you pick in place. *Report settings to Almanac* tells it how a game
-  played with the settings as they are, which helps the next player.
-* With `almanac_auto=true` in
-  [`[emulator]`](../CONFIGURATION.md#emulator), a program started from
-  the prompt waits a moment while Rust-DOS asks, and starts with the
-  settings the almanac recommends; yours come back when it ends. A game
-  that has a [game profile](../CONFIGURATION.md#game-profiles) and is
-  started from it runs with the profile's settings, and Rust-DOS doesn't
-  ask the almanac for it.
+  you pick in place.
+* As a game starts, from the prompt or from its [game
+  profile](../CONFIGURATION.md#game-profiles), Rust-DOS looks it up, and
+  asks whether to use the almanac's settings if they differ from yours.
+  [`almanac_auto_lookup=off`](../CONFIGURATION.md#emulator) turns that off,
+  and `almanac_auto_lookup=apply` gives programs from the prompt the
+  settings without a question.
 
-A report can also be sent from the host's command line, without starting
-the emulator: `rust-dos report` sends the settings a configuration or a
-game profile would start the game with
-([Reporting a game to the almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac)).
+To tell it how a game runs for you, see [Sharing your
+settings](#sharing-your-settings).
 
 Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
-Explorer, a game's launcher or its autorun. `almanac_auto` takes the
-settings of a game only when the checksums match, and asks only for programs
-started at the prompt. Of the settings, the almanac carries the machine's
-only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
-versions, the Windows desktop's colour depth (`windows_color_depth`), size
-(`windows_resolution`) and system locale (`windows_locale`), the 3D cards
-and what draws them (OpenGL or software), the sound cards, the joystick and
-the disks' speeds. A version can also keep how the game starts: the game's
-program and its installer, which
+Explorer, a game's launcher or its autorun. As a game starts, it takes the
+settings of a game only when the checksums match. Of the settings, the
+almanac carries the machine's only: the graphics card, processor, speed,
+memory, DPMI, the DOS and Windows versions, the Windows desktop's colour
+depth (`windows_color_depth`), size (`windows_resolution`) and system locale
+(`windows_locale`), the 3D cards and what draws them (OpenGL or software),
+the sound cards, the joystick and the disks' speeds. A version can also keep
+how the game starts: the game's program and its installer, which
 [`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
 into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
 settings from Almanac* into the profile of the game playing when it doesn't
 say how the game starts.
+
+A game can have a [gamepad
+mapping](../CONFIGURATION.md#gamepad-mappings) in the almanac too, which one
+of its players made. It comes with the settings, as a game starts or from
+*Fetch settings from Almanac*, and never replaces one of your own.
+
+A game can also have a [speed
+range](../CONFIGURATION.md#processor-and-speed) there: the lowest speed at
+which it is worth playing and the one at which it runs as it should, from
+players who tried both. The game then runs at the second, or at the most
+your computer holds under it. As a game starts, the range doesn't replace a
+speed that you set in its profile, other than `auto`.
 
 A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
 with a Windows 3.1 setup. For a Windows version the almanac recommends
 `builtin_windows=true` even before anyone has reported on it, so with
-`almanac_auto` a Windows game started at the prompt runs on the built-in
-Windows rather than as its DOS stub, which only says it needs Windows. A
-report that sets `builtin_windows` itself wins.
+`almanac_auto_lookup=apply` a Windows game started at the prompt runs on the
+built-in Windows rather than as its DOS stub, which only says it needs
+Windows. A report that sets `builtin_windows` itself wins.
 
 Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its
 file. Fetching, the notes of the reports the settings come from show under
 the game picked: what players wrote, red reports' too, newest first.
+
+## Sharing your settings
+
+A report sends the machine settings that somebody chose for the game: you,
+in its profile or in your configuration, or the almanac. What nobody chose
+is left out: the next player's Rust-DOS then uses their own setting or its
+default, also when a new version has a better one. A value you chose is
+sent even if it is the default. If the game needs a value that you never
+set, pick it in the settings window before you report. There are three
+ways:
+
+* **In Rust-DOS**, while the game runs: press **Ctrl+F12** and choose
+  *Report settings to Almanac* on the Emulator page. Pick how the game ran
+  with the arrow keys, add notes if you like, and press **Enter** on the
+  game. It sends the settings as they are now, so report before you quit a
+  game started from its profile or with the almanac's settings: once it
+  ends, your own settings are back. If you mapped the gamepad's buttons for
+  the game, the *Gamepad* row says whether the mapping goes too: Left and
+  Right change that, and Enter shows its lines. If you set a speed range,
+  the *Speeds* row sends it once you say that you played at both speeds.
+  If the profile has [touch settings](../CONFIGURATION.md#touchscreens), the
+  *Touch* row says whether they go too.
+* **On the website**, from a configuration file: find the game on
+  [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
+  it runs*, and give the form the game's `.conf` file or paste all of its
+  text. The form fills in the settings it takes and the profile's notes and
+  `uuid`, and skips the rest. Pick how the game ran and submit it. Add a
+  game that isn't there yet with *New game* first.
+
+  The form sees that file alone. So save your changes with **F2** before,
+  and add by hand what your `rust-dos.conf` sets for a game with a profile.
+  A file that Rust-DOS 1.11.0 or older saved names a value for every
+  setting, chosen or not. Save it once with a newer version, which writes
+  `default` for those that nobody chose.
+
+  The RetroArch core and the browser version have no *Report settings to
+  Almanac*, so there this is the way. Add RetroArch's core options by hand.
+  In the browser, copy the text of *Config file*. A game's profile can't be
+  copied out there, so fill in its settings by hand.
+* **From the command line**, without starting the game: `rust-dos report`
+  sends the settings of a [game
+  profile](../CONFIGURATION.md#game-profiles) or a configuration file.
+
+  ```sh
+  rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
+  rust-dos -c keen4.conf report --name "Commander Keen 4" /games/keen4/KEEN4E.EXE
+  ```
+
+  It reports that the game runs great unless `--rating yellow` or
+  `--rating red` says otherwise. `--speed-range` sends the two speeds of a
+  range too, if you played at both. `--dry-run` prints the game, the
+  settings, the gamepad mapping, the touch settings and the speeds it would
+  report, and sends no report. [Reporting a game to the
+  almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
+  options.
+
+A report carries the chosen settings, your rating and notes, the gamepad
+mapping you made for the game with its words, the touch settings of its
+profile, the speed range if you say that you played at both speeds, and the
+game's name, year and publisher. The first and last ways also send
+Rust-DOS's version, whether the program is a DOS or a Windows one, and its
+file name, size and checksums, by which Rust-DOS recognises the game for the
+next player. A report from the settings window also names the [game
+fixes](../CONFIGURATION.md#game-fixes) that were in use. Your drives, paths
+and commands are never sent. A game profile's `uuid` goes along, and
+reporting the same game from it again replaces your earlier report. The
+first and last ways give a profile without a `uuid` one; on the website,
+each report from such a profile is a new one.
 
 ## What this page adds
 
@@ -405,8 +480,11 @@ that names the game, its settings and what happened.
   options (`Acceleration_Toggle=On` in `OPTIONS.INI`). It loads 3dfx's
   `GLIDE2X.OVL`, which the settings window's Emulator page downloads
   onto Z: for the card picked. On a Voodoo2 (`voodoo_model=voodoo2`) it
-  takes the Voodoo2's overlay: a Voodoo Graphics `GLIDE2X.OVL` beside
-  the game finds no card, and the game stops with a page fault.
+  takes the Voodoo2's overlay: with a Voodoo Graphics `GLIDE2X.OVL`
+  beside the game, rust-dos asks which one the game gets
+  ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)). Pick the
+  Voodoo2's: the other finds no card, and the game stops with a page
+  fault.
 * **King's Quest, Ultima and other early CGA games**: their composite
   colours need `machine=cga`; `composite` and `composite_era` keep their
   defaults, `auto` and `old`
@@ -1943,11 +2021,7 @@ America Rock, and Smart Steps 1st to 4th Grade.
   disc 1 first, and an empty folder as C:. The first start runs disc
   1's `SETUP\SETUP.EXE` (InstallShield 5) into its default folder,
   `C:\Program Files\neoSoftware\Rent-A-Hero`. Ctrl+F4 changes the disc
-  when disc 2 is asked for. Some of the game's Indeo 5 movies are black
-  or garbled
-  ([#751](https://github.com/dividebysandwich/rust-dos/issues/751)), and
-  the intro's overlays show as grey and green boxes
-  ([#1151](https://github.com/dividebysandwich/rust-dos/issues/1151))
+  when disc 2 is asked for
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
 
@@ -2505,12 +2579,12 @@ have no locale yet. Run those on a
 that language.
 
 The almanac carries the setting, so a game with a report gets its
-locale with `almanac_auto`.
+locale as a game starts.
 
 ### Installer archives
 
 These games' InstallShield archives were unpacked by
-[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installshield-installers),
+[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installer-archives),
 which reads them as a profile's
 [`[install]` section](../CONFIGURATION.md#unpacking-the-installer) does,
 with every file the same as Unshield's or idecomp's:

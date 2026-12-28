@@ -55,7 +55,9 @@ uint byte_at(uint a) {
     uint row = uint(u_mem_layout.y);
     uint layer = uint(u_mem_layout.z);
     uint x = a & ((1u << row) - 1u);
-    uint y = (a & ((1u << layer) - 1u)) >> row;
+    // Shifted before it is masked: Direct3D's compiler, which ANGLE
+    // uses, loses the mask of `(a & mask) >> row`.
+    uint y = (a >> row) & ((1u << (layer - row)) - 1u);
     return texelFetch(u_mem, ivec3(int(x), int(y), int(a >> layer)), 0).r;
 }
 

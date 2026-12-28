@@ -10,6 +10,7 @@
 //! beside it as "name (from guest).ext". What the host changes while the
 //! system runs reaches the disk at the next boot.
 
+use crate::host_guard::{Access, HostGuard};
 use crate::diskimage::{Chs, DiskImage};
 use crate::fat::{Entry, FatVolume};
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +67,8 @@ pub struct SharedDisk {
     pub root: PathBuf,
     pub disk: Rc<DiskImage>,
     pub manifest: Manifest,
+    /// Says which links in the folder are followed.
+    guard: HostGuard,
 }
 
 /// What a copy back did.
@@ -119,10 +122,19 @@ fn host_path(root: &Path, key: &str) -> PathBuf {
 }
 
 /// The folder's files and directories, by key.
-fn host_tree(root: &Path) -> BTreeMap<String, (bool, HostStamp)> {
-    fn walk(dir: &Path, key: &str, depth: usize, out: &mut BTreeMap<String, (bool, HostStamp)>) {
+fn host_tree(root: &Path, guard: &HostGuard) -> BTreeMap<String, (bool, HostStamp)> {
+    fn walk(
+        dir: &Path,
+        key: &str,
+        depth: usize,
+        guard: &HostGuard,
+        out: &mut BTreeMap<String, (bool, HostStamp)>,
+    ) {
         let Ok(entries) = fs::read_dir(dir) else { return };
         for entry in entries {
+            if entry.is_link && guard.link_leaves(&entry.path) {
+                continue;
+            }
             let Some(name) = entry.name.to_str().map(str::to_string) else { continue };
             // Follows symbolic links.
             let Ok(meta) = entry.metadata() else { continue };
@@ -130,7 +142,7 @@ fn host_tree(root: &Path) -> BTreeMap<String, (bool, HostStamp)> {
             if meta.is_dir {
                 out.insert(child.clone(), (true, host_stamp(&meta)));
                 if depth < MAX_DEPTH {
-                    walk(&entry.path(), &child, depth + 1, out);
+                    walk(&entry.path(), &child, depth + 1, guard, out);
                 }
             } else if meta.is_file() {
                 out.insert(child, (false, host_stamp(&meta)));
@@ -138,7 +150,7 @@ fn host_tree(root: &Path) -> BTreeMap<String, (bool, HostStamp)> {
         }
     }
     let mut out = BTreeMap::new();
-    walk(root, "", 0, &mut out);
+    walk(root, "", 0, guard, &mut out);
     out
 }
 
@@ -150,6 +162,12 @@ struct FatFile {
     dir: bool,
     stamp: FatStamp,
     entry: Entry,
+}
+
+/// Whether `name`, which the system on the disk or a state gave, is one
+/// name on the host and no path.
+fn is_name(name: &str) -> bool {
+    !name.contains(['/', '\\', ':']) && !name.trim_end_matches(['.', ' ']).is_empty()
 }
 
 /// The disk's files and directories, by key. An entry with no long name
@@ -178,6 +196,9 @@ fn fat_tree(volume: &FatVolume, manifest: &Manifest) -> BTreeMap<String, FatFile
                     })
                     .map_or_else(|| entry.name.clone(), |(k, _)| k.rsplit('/').next().unwrap_or(k).to_string()),
             };
+            if !is_name(&name) {
+                continue;
+            }
             let child = join(key, &name);
             path.push(entry.name.clone());
             if entry.is_dir() && path.len() <= MAX_DEPTH {
@@ -209,14 +230,20 @@ impl SharedDisk {
     /// Make the disk of the folder `root`. Returns it with what the log
     /// should say about files left off it.
     pub fn build(root: &Path) -> Result<(SharedDisk, Vec<String>), String> {
-        Self::build_named(root, root)
+        let guard = HostGuard::default();
+        guard.give(root, Access::Write);
+        Self::build_named(root, root, guard)
     }
 
     /// Make the disk of the folder `root`, which people know as `shown`
     /// (the folder below a drive's overlay): its name and label are
     /// `shown`'s.
-    pub fn build_named(root: &Path, shown: &Path) -> Result<(SharedDisk, Vec<String>), String> {
-        let tree = host_tree(root);
+    pub fn build_named(
+        root: &Path,
+        shown: &Path,
+        guard: HostGuard,
+    ) -> Result<(SharedDisk, Vec<String>), String> {
+        let tree = host_tree(root, &guard);
         let contents: u64 = tree.values().map(|(_, stamp)| stamp.size).sum();
         if contents > MAX_CONTENTS {
             return Err(format!(
@@ -271,21 +298,34 @@ impl SharedDisk {
                 Known { dir: *dir, host: Some(*stamp), fat: Some(fat_stamp(&entry)), alias: entry.name.clone() },
             );
         }
-        Ok((SharedDisk { root: root.to_path_buf(), disk, manifest }, skipped))
+        Ok((SharedDisk { root: root.to_path_buf(), disk, manifest, guard }, skipped))
     }
 
     /// An empty disk for the folder `root`, which a state's copy of the
     /// disk fills.
-    pub fn empty(root: &Path) -> Result<SharedDisk, String> {
+    pub fn empty(root: &Path, guard: HostGuard) -> Result<SharedDisk, String> {
         let bytes = GEOMETRY.total() * crate::diskimage::SECTOR_SIZE as u64;
         let data = crate::diskimage::MemoryImage::new(bytes);
         let disk = DiskImage::from_memory(&root.display().to_string(), data, false, Some(GEOMETRY), false)?;
-        Ok(SharedDisk { root: root.to_path_buf(), disk: Rc::new(disk), manifest: Manifest::default() })
+        Ok(SharedDisk {
+            root: root.to_path_buf(),
+            disk: Rc::new(disk),
+            manifest: Manifest::default(),
+            guard,
+        })
+    }
+
+    /// Whether the system may change the host's `path`: one of rust-dos's
+    /// own files isn't its, nor what is behind a link out of the folder.
+    fn may_change(&self, path: &Path) -> std::io::Result<()> {
+        crate::own_files::check(path)?;
+        let denied = std::io::ErrorKind::PermissionDenied;
+        self.guard.check_write(path).map_err(|e| std::io::Error::new(denied, e))
     }
 
     /// Copy what the system changed on the disk into the folder. `last`
-    /// is the copy at its shutdown; others (while it runs) delete nothing,
-    /// as its caches may not have written everything yet.
+    /// is the copy at its shutdown; others (while it runs) delete and empty
+    /// nothing, as its caches may not have written everything yet.
     pub fn sync(&mut self, last: bool) -> SyncReport {
         let mut report = SyncReport::default();
         let volume = match open_volume(&self.disk) {
@@ -296,7 +336,7 @@ impl SharedDisk {
             }
         };
         let fat = fat_tree(&volume, &self.manifest);
-        let host = host_tree(&self.root);
+        let host = host_tree(&self.root, &self.guard);
         let keys: BTreeSet<&String> = fat.keys().chain(host.keys()).chain(self.manifest.entries.keys()).collect();
         // Deletions wait, deepest first, so directories are empty.
         let mut deletions = Vec::new();
@@ -326,9 +366,22 @@ impl SharedDisk {
                 Some(f) if f.dir => {
                     if h.is_some_and(|(dir, _)| !dir) {
                         report.errors.push(format!("{}: a file on the host, a directory on the disk", key));
-                    } else if let Err(e) = fs::create_dir_all(&path) {
+                    } else if let Err(e) =
+                        self.may_change(&path).and_then(|()| fs::create_dir_all(&path))
+                    {
                         report.errors.push(format!("{}: {}", key, e));
                     }
+                }
+                // DOS gives an entry its size when the file is closed: one
+                // being written again has none yet, and would empty the
+                // file here. It waits for the shutdown, as deletions do.
+                Some(f)
+                    if !last
+                        && f.stamp.size == 0
+                        && known.is_some()
+                        && h.is_some_and(|(dir, now)| !dir && now.size > 0) =>
+                {
+                    kept.push(key.clone());
                 }
                 Some(f) => {
                     let target = if host_changed && h.is_some() {
@@ -337,7 +390,11 @@ impl SharedDisk {
                     } else {
                         path
                     };
-                    match copy_out(&volume, &f.entry, &target) {
+                    let copied = self
+                        .may_change(&target)
+                        .map_err(|e| e.to_string())
+                        .and_then(|()| copy_out(&volume, &f.entry, &target));
+                    match copied {
                         Ok(()) => report.written += 1,
                         Err(e) => report.errors.push(format!("{}: {}", key, e)),
                     }
@@ -353,7 +410,9 @@ impl SharedDisk {
         deletions.sort_by_key(|(key, _)| std::cmp::Reverse(key.matches('/').count()));
         for (key, dir) in deletions {
             let path = host_path(&self.root, &key);
-            let done = if dir { fs::remove_dir(&path) } else { fs::remove_file(&path) };
+            let done = self
+                .may_change(&path)
+                .and_then(|()| if dir { fs::remove_dir(&path) } else { fs::remove_file(&path) });
             match done {
                 Ok(()) => report.deleted += 1,
                 // A directory the host put files in stays.
@@ -363,7 +422,7 @@ impl SharedDisk {
         }
 
         // The manifest of the disk and folder as they are now.
-        let host = host_tree(&self.root);
+        let host = host_tree(&self.root, &self.guard);
         let mut manifest = Manifest::default();
         for (key, f) in &fat {
             manifest.entries.insert(
@@ -418,48 +477,49 @@ fn copy_in(volume: &FatVolume, at: crate::fat::EntryRef, path: &Path) -> Result<
 /// (`disk::host_private`).
 pub(crate) const PARTIAL: &str = ".rust-dos-partial";
 
-/// Write the disk's file `entry` to the host file `target`, through a
-/// file beside it that takes its place when it's whole, dated as on the
-/// disk. Where the frontend keeps the files (`hostfs`), which may not
-/// rename, straight into `target`.
+/// Write the disk's file `entry` to the host file `target`, dated as on
+/// the disk, through a file beside it that takes its place when it's
+/// whole. Under an overlay the overlay does that (`fs::replace`); where a
+/// frontend keeps the files (`hostfs`), which may not rename, it goes
+/// straight into `target`.
 fn copy_out(volume: &FatVolume, entry: &Entry, target: &Path) -> Result<(), String> {
     if let Some(dir) = target.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let direct = fs::is_foreign(target);
-    let partial = if direct {
-        target.to_path_buf()
-    } else {
-        target.with_file_name(format!(
-            ".{}{PARTIAL}",
-            target
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        ))
-    };
-    let result = (|| {
-        let mut out = fs::File::create(&partial).map_err(|e| e.to_string())?;
+    let mut fill = |mut out: &fs::File| {
         let mut buf = vec![0u8; COPY_CHUNK];
         let mut offset = 0u64;
         while offset < entry.size as u64 {
-            let n = volume.read(entry, offset, &mut buf).map_err(|e| format!("error {:02X}h", e))?;
+            let n = volume
+                .read(entry, offset, &mut buf)
+                .map_err(|e| std::io::Error::other(format!("error {:02X}h", e)))?;
             if n == 0 {
-                return Err("the file's clusters end early".to_string());
+                return Err(std::io::Error::other("the file's clusters end early"));
             }
-            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            out.write_all(&buf[..n])?;
             offset += n as u64;
         }
+        out.flush()?;
         if let Some(time) = crate::disk::dos_to_system_time(entry.time, entry.date) {
             let _ = out.set_modified(time);
         }
-        drop(out);
-        if direct { Ok(()) } else { fs::rename(&partial, target).map_err(|e| e.to_string()) }
-    })();
-    if result.is_err() && !direct {
+        Ok(())
+    };
+    if fs::is_foreign(target) {
+        return fs::replace(target, &mut fill)
+            .unwrap_or_else(|| fs::File::create(target).and_then(|out| fill(&out)))
+            .map_err(|e| e.to_string());
+    }
+    let partial = fs::partial(target.parent().unwrap_or(Path::new("")), target);
+    // One left there can be a link.
+    let _ = fs::remove_file(&partial);
+    let copied = fs::File::create(&partial)
+        .and_then(|out| fill(&out))
+        .and_then(|()| fs::rename(&partial, target));
+    if copied.is_err() {
         let _ = fs::remove_file(&partial);
     }
-    result
+    copied.map_err(|e| e.to_string())
 }
 
 impl Manifest {
@@ -498,6 +558,9 @@ impl Manifest {
                     _ => return None,
                 },
             };
+            if !key.split('/').all(is_name) {
+                return None;
+            }
             entries.insert(key.to_string(), Known { dir: kind == "d", host, fat, alias: alias.to_string() });
         }
         Some(Manifest { entries })
@@ -535,6 +598,20 @@ mod tests {
         root
     }
 
+    /// A name with a path in it, which no program makes by itself,
+    /// never leads out of the folder.
+    #[test]
+    fn names_are_never_paths() {
+        for name in ["..", ". .", "a/b", r"..\x", "C:x", "f:stream"] {
+            assert!(!is_name(name), "{name}");
+        }
+        let line = |key: &str| format!("f\tX\t1 1\t1 0 0 2\t{key}\n");
+        assert!(Manifest::from_text(&line("SUB/A.TXT")).is_some());
+        for key in ["../A.TXT", "SUB/../../A.TXT", "/A.TXT", r"..\A.TXT", "C:/A.TXT"] {
+            assert!(Manifest::from_text(&line(key)).is_none(), "{key}");
+        }
+    }
+
     #[test]
     fn the_disk_has_the_folder() {
         let root = folder("build");
@@ -562,9 +639,16 @@ mod tests {
     fn under_an_overlay_the_changes_go_to_its_folder() {
         let lower = folder("overlay");
         let upper = scratch("overlay-upper");
-        let overlay = crate::overlay::Overlay::new(Box::new(crate::overlay::Folder(lower.clone())), Some(upper.clone()));
+        let overlay = crate::overlay::Overlay::new(
+            Box::new(crate::overlay::Folder::new(
+                lower.clone(),
+                HostGuard::default(),
+            )),
+            Some(upper.clone()),
+        );
         let layer = crate::hostfs::add_layer(std::sync::Arc::new(overlay.unwrap()));
-        let (mut shared, _) = SharedDisk::build_named(layer.root(), &lower).unwrap();
+        let (mut shared, _) =
+            SharedDisk::build_named(layer.root(), &lower, HostGuard::default()).unwrap();
         let volume = open_volume(&shared.disk).unwrap();
         assert_eq!(volume.label().as_deref(), Some("OVERLAY"));
         let notes = volume.find(&["NOTES.TXT"]).unwrap();
@@ -617,6 +701,70 @@ mod tests {
         assert_eq!((report.written, report.deleted), (0, 0), "{:?}", report);
         let modified = fs::metadata(root.join("NOTES.TXT")).unwrap().modified().unwrap();
         assert_eq!(crate::disk::system_time_to_dos(modified), (0x6000, 0x5A21));
+    }
+
+    /// DOS gives a file its size when it is closed: one that a program is
+    /// writing anew as the disk is copied back must not empty the file in
+    /// the folder.
+    #[test]
+    fn a_file_being_written_anew_waits_for_the_shutdown() {
+        let root = folder("open-file");
+        let (mut shared, _) = SharedDisk::build(&root).unwrap();
+        let volume = open_volume(&shared.disk).unwrap();
+        volume.put_file(&["NOTES.TXT"], b"", 0x6000, 0x5A21).unwrap();
+        for _ in 0..2 {
+            let report = shared.sync(false);
+            assert_eq!(report.written, 0, "{:?}", report);
+            assert_eq!(fs::read(root.join("NOTES.TXT")).unwrap(), b"notes");
+        }
+        // Closed, it goes. One left empty at the shutdown is empty.
+        let notes = volume.find(&["NOTES.TXT"]).unwrap();
+        volume.write(notes.at.unwrap(), 0, b"new").unwrap();
+        assert_eq!(shared.sync(false).written, 1);
+        assert_eq!(fs::read(root.join("NOTES.TXT")).unwrap(), b"new");
+        volume.put_file(&["NOTES.TXT"], b"", 0x6000, 0x5A21).unwrap();
+        assert_eq!(shared.sync(true).written, 1);
+        assert_eq!(fs::read(root.join("NOTES.TXT")).unwrap(), b"");
+    }
+
+    /// A system can write any name on its disk: one that is a path stays
+    /// there.
+    #[test]
+    fn a_name_that_is_a_path_makes_nothing_outside_the_folder() {
+        let top = scratch("path-names");
+        let root = top.join("a/b");
+        fs::create_dir_all(&root).unwrap();
+        // As a mount has it, on Windows with `\\?\`.
+        let root = fs::canonicalize(root).unwrap();
+        let (mut shared, _) = SharedDisk::build(&root).unwrap();
+        let volume = open_volume(&shared.disk).unwrap();
+        let new = volume.create_long(&[], "##@##@Outside.txt", 0).unwrap();
+        volume.write(new.at.unwrap(), 0, b"out").unwrap();
+        // The long name's entries, with the characters no call takes.
+        let mut sector = [0u8; 512];
+        let mut patched = false;
+        for lba in 0..shared.disk.sectors() {
+            shared.disk.read(lba, &mut sector).unwrap();
+            for entry in sector.chunks_mut(32).filter(|e| e[11] == 0x0F) {
+                for at in (1..11).chain(14..26).chain(28..32) {
+                    let new = match entry[at] {
+                        b'#' => b'.',
+                        b'@' => std::path::MAIN_SEPARATOR as u8,
+                        _ => continue,
+                    };
+                    entry[at] = new;
+                    patched = true;
+                }
+            }
+            if patched {
+                shared.disk.write(lba, &sector).unwrap();
+                break;
+            }
+        }
+        assert!(patched);
+        shared.sync(true);
+        assert!(!top.join("Outside.txt").exists());
+        assert!(!top.join("a/Outside.txt").exists());
     }
 
     #[test]

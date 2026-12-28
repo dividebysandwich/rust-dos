@@ -6,7 +6,7 @@ use crate::opl::Chip;
 use crate::video::{self, ADDR_VGA_GRAPHICS, SIZE_GRAPHICS, VideoMode};
 use video_bus::Path;
 
-mod guest;
+pub(crate) mod guest;
 pub mod port_log;
 mod profile;
 pub mod s3;
@@ -32,6 +32,7 @@ pub mod video_bus;
 
 pub use verite::bios as verite_bios;
 pub use mach64::bios as mach64_bios;
+pub use drives::NextDisc;
 
 pub trait Device {
     /// Return the set of I/O ports this device owns.
@@ -47,7 +48,8 @@ pub trait Device {
 }
 
 /// RAM of a machine made without a size (`Bus::new`), and of one whose
-/// configuration doesn't set `memsize` with a CPU up to a Pentium
+/// configuration doesn't set `memsize` with a CPU up to a Pentium, no
+/// ToadForce and the built-in Windows not on from the start
 /// (`config::default_memsize` has the rule).
 pub const DEFAULT_MEMORY_MB: usize = 16;
 
@@ -359,8 +361,8 @@ pub struct Bus {
     /// The state of DOS last written to the SDA (`dos_data::ProcessState`),
     /// so that a DOS call can tell what a program changed there itself.
     /// None while the SDA holds nothing a program wrote: before the first
-    /// DOS call, after the DOS data segment is written afresh (the shell
-    /// clears it when it starts a program) and after a state is loaded.
+    /// DOS call, once the shell is back or the DOS data segment is written
+    /// afresh, and after a state is loaded.
     pub sda_written: Option<crate::dos_data::ProcessState>,
     /// The log file `log_string` writes to, if the emulator opened one.
     pub log_file: Option<crate::log::LogFile>,
@@ -407,10 +409,12 @@ pub struct Bus {
     /// present goes through, the 3dfx card's sharing it.
     pub frame_cap: crate::frame_cap::Shared,
     /// What to tell the user on the screen, a title over details, for the
-    /// frontend to show.
+    /// frontend to show (`sound::take_notices`).
     pub notices: Vec<(String, String)>,
-    /// The program last told it lacks Glide's DOS overlay (`overlay`).
-    pub glide_hint: Option<u16>,
+    /// What a DOS program's Glide overlay was found to be (`overlay`).
+    pub glide: crate::voodoo::overlay::Glide,
+    /// The files that programs couldn't make or write (`file_trouble`).
+    pub file_trouble: crate::file_trouble::FileTrouble,
     /// A booted system's IDE channels, primary and secondary, with its
     /// hard disks and CD-ROM drive.
     pub ide: [Option<crate::ide::Channel>; 2],
@@ -478,8 +482,14 @@ pub struct Bus {
     pub net: crate::net::Net,
     /// The serial ports.
     pub serial: crate::serial::Serial,
-    /// The drive with the built-in Ultrasound software, if any.
+    /// The drive with the Ultrasound software (`ultrasnd::drive`), if any.
     ultrasnd_drive: Option<u8>,
+    /// Whether ULTRADIR would be on such a drive, and there is no software
+    /// to put on one.
+    pub ultrasnd_missing: bool,
+    /// The program (its PSP) last told that it lacks the Ultrasound's
+    /// patches (`ultrasnd::looked_for`).
+    pub ultrasnd_lacked: Option<u16>,
     /// The CD drive playing audio tracks, for MSCDEX.
     pub cdaudio: crate::cdrom::audio::CdPlayer,
     /// The time disk access takes, and the drives' noises.
@@ -487,6 +497,10 @@ pub struct Bus {
     pub disknoise: crate::disknoise::DiskNoise,
     /// The monitor's sounds (`monitor_effects`).
     pub monitor_noise: crate::monitor_noise::MonitorNoise,
+    /// For each 3D card (`render::host::Card`), whether the log said that
+    /// the CPU draws it although the settings ask for OpenGL, and with true
+    /// the screen too (`render::host::draws_in_software`).
+    pub cpu_draws_told: [Option<bool>; 2],
     /// Bumped each time the machine is reset or a system it boots starts:
     /// the monitor's power effects show a power on.
     pub power_ons: u32,
@@ -495,6 +509,12 @@ pub struct Bus {
     /// The drives read or written since the front end last looked (bit n
     /// for drive n), for its activity lights.
     pub drives_active: u32,
+    /// The drives another disk went into since the front end last looked
+    /// (bit n for drive n), for its message.
+    pub disks_in: u32,
+    /// The CD-ROM or floppy drive that was read or changed last, whose
+    /// disc the front end offers to change.
+    pub last_disc_drive: Option<u8>,
     /// What MSCDEX keeps between calls.
     pub mscdex: crate::interrupts::mscdex::MscdexState,
     /// Mixed output (44.1 kHz stereo, interleaved) rendered up to
@@ -586,6 +606,18 @@ pub struct Bus {
     /// Optional observer for every block of mixed audio samples produced by
     /// `pump_audio` (44.1 kHz mono i16). Used by the debug audio stream.
     pub audio_hook: Option<AudioHook>,
+}
+
+/// Copy `from` to the slice `to` of the same length, where most copies are
+/// of a word or a dword: those have a length known to the compiler, so that
+/// they aren't calls of the C library's memcpy.
+#[inline(always)]
+fn copy_small(to: &mut [u8], from: &[u8]) {
+    match to.len() {
+        4 => to[..4].copy_from_slice(&from[..4]),
+        2 => to[..2].copy_from_slice(&from[..2]),
+        _ => to.copy_from_slice(from),
+    }
 }
 
 impl Bus {
@@ -748,7 +780,8 @@ impl Bus {
     /// (`read_mapped`).
     pub(crate) fn read_into(&self, addr: usize, data: &mut [u8]) {
         if self.is_plain_run(addr, data.len()) {
-            data.copy_from_slice(&self.ram[addr..addr + data.len()]);
+            let from = &self.ram[addr..addr + data.len()];
+            copy_small(data, from);
         } else {
             self.read_mapped(addr, data);
         }
@@ -1653,7 +1686,7 @@ impl Bus {
         // Where its host renderer has newer pixels, the card notes
         // these bytes as card memory's.
         self.toadforce_writing(offset, bytes.len());
-        self.vbe.vram[offset..offset + bytes.len()].copy_from_slice(bytes);
+        copy_small(&mut self.vbe.vram[offset..offset + bytes.len()], bytes);
         self.vram_written(offset, bytes.len());
     }
 
@@ -1938,6 +1971,22 @@ impl Bus {
         self.refresh_irq();
     }
 
+    /// Go on with the batch that `start_batch` started at `speed`. It ends
+    /// at the emulated time it was to end at, and so does a stop before the
+    /// next timer event that a wait asked for (`Clock::deadline`).
+    pub fn slow_batch(&mut self, speed: u32) {
+        let clock = &self.clock;
+        let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.due()));
+        self.set_cycles_per_ms(speed);
+        let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
+            ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
+        };
+        self.clock.set_batch_end(count(&self.clock, end));
+        self.clock.schedule(self.next_event());
+        self.clock.due_by(count(&self.clock, stop));
+    }
+
     /// Recompute when the next timer event is due, after a device's own
     /// time for one changed outside `service_timers` (the built-in
     /// Windows's multimedia timers and sound device).
@@ -1968,6 +2017,17 @@ impl Bus {
         let Some(speed) = self.activity.work_return.take() else {
             return;
         };
+        // A batch slowed down for the sound (`SoundGuard`) goes back to this
+        // speed after it.
+        if let Some(from) = &mut self.audio_feed.held.from
+            && speed < *from
+        {
+            *from = speed;
+            if speed >= self.clock.cycles_per_ms() {
+                self.activity.work_cuts += 1;
+                return;
+            }
+        }
         if speed >= self.clock.cycles_per_ms() {
             return;
         }

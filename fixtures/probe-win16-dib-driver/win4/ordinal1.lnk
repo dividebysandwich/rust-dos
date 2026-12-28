@@ -1,0 +1,6 @@
+option quiet
+system windows dll
+name DIB.DRV
+file winfour.obj
+export BitBlt.26=unused,Disable.4=disable,Enable.5=enable,Pixel.9=unused
+export WEP.17=wep,DllEntryPoint.1=dllentry

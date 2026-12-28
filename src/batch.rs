@@ -17,8 +17,11 @@
 //! Lines are kept as the file's bytes, code page 437, and come out as
 //! strings of one char per byte (`dosstr`).
 
+use crate::host_guard::Actor;
 use crate::dosstr;
 use crate::savestate::{Reader, Result, State, Writer};
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 /// Where a frame's lines come from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,6 +50,9 @@ struct Frame {
     /// `%0`, the name the file was started by, and its parameters; a
     /// pipe's files.
     params: Vec<String>,
+    /// A batch file's whole path, in capitals, when `Cpu::start_batch_file`
+    /// started it. Not saved: empty in a state loaded.
+    path: String,
     /// How far SHIFT has moved the parameters along.
     shift: usize,
     /// The debugger's mark on the lines it queued (`append_marked`), which
@@ -61,6 +67,15 @@ struct Frame {
     /// whose ECHO at the bottom is `Batch::echo_before`, and for frames
     /// that aren't batch files.
     echo_before: Option<bool>,
+    /// Whose lines they are. Not saved: in a state loaded, the player's
+    /// are those that they gave in this session too.
+    by: Actor,
+}
+
+thread_local! {
+    /// The lines that the player gave in this session: their
+    /// configuration's, and what follows from them.
+    static HOST_LINES: RefCell<HashSet<[u8; 32]>> = RefCell::default();
 }
 
 impl Frame {
@@ -70,11 +85,39 @@ impl Frame {
             lines,
             pc: 0,
             params,
+            path: String::new(),
             shift: 0,
             mark: None,
             echo_before: None,
+            by: Actor::Guest,
         }
     }
+
+    fn by(self, by: Actor) -> Self {
+        if by == Actor::Host {
+            let own = self.own_text();
+            HOST_LINES.with(|lines| lines.borrow_mut().insert(own));
+        }
+        Self { by, ..self }
+    }
+
+    /// The lines and their parameters, by which `HOST_LINES` knows them.
+    fn own_text(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        let params = self.params.iter().map(|param| param.as_bytes());
+        for text in params.chain([&b"\0"[..]]).chain(self.lines.iter().map(Vec::as_slice)) {
+            hash.update((text.len() as u64).to_le_bytes());
+            hash.update(text);
+        }
+        hash.finalize().into()
+    }
+}
+
+/// Another session's player gave none of this one's lines.
+#[cfg(test)]
+pub(crate) fn forget_host_lines() {
+    HOST_LINES.with(|lines| lines.borrow_mut().clear());
 }
 
 /// A line to run, with its parameters and variables in place.
@@ -93,7 +136,12 @@ pub struct BatchLine {
     /// end of a batch file, and COMMAND.COM has reloaded its transient
     /// part since it last read a line (`CrLf::reloaded`).
     pub break_after: bool,
+    /// Whose line it is.
+    pub by: Actor,
 }
+
+/// The batch file that DOS runs as it starts.
+pub const AUTOEXEC_BAT: &str = "C:\\AUTOEXEC.BAT";
 
 /// The batch files running, and COMMAND.COM's ECHO.
 #[derive(Clone, Debug)]
@@ -207,7 +255,8 @@ impl Batch {
     /// Run these lines once everything queued before them has run. They
     /// are the host's text (a configuration's `[autoexec]`), which runs
     /// as the code page 437 bytes that show it (`dosstr::encode_cp437`).
-    pub fn append_lines<I, S>(&mut self, lines: I)
+    /// `by` says whose they are.
+    pub fn append_lines<I, S>(&mut self, lines: I, by: Actor)
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
@@ -216,7 +265,7 @@ impl Batch {
             .into_iter()
             .map(|l| dosstr::encode_cp437(l.as_ref()))
             .collect();
-        self.insert_bottom(Frame::new(FrameKind::Lines, lines, vec![String::new()]));
+        self.insert_bottom(Frame::new(FrameKind::Lines, lines, vec![String::new()]).by(by));
     }
 
     /// Run the command line `line` once everything queued before it has
@@ -226,7 +275,8 @@ impl Batch {
             FrameKind::Lines,
             vec![dosstr::encode_cp437(line)],
             vec![String::new()],
-        );
+        )
+        .by(Actor::Host);
         frame.mark = Some(mark);
         self.insert_bottom(frame);
     }
@@ -266,24 +316,47 @@ impl Batch {
         }
     }
 
+    /// The whole path of the batch file `start_file` just started.
+    pub fn started_from(&mut self, path: String) {
+        if let Some(frame) = self.frames.last_mut() {
+            frame.path = path;
+        }
+    }
+
+    /// Whether the batch file with the whole path `path` runs. A file has
+    /// its frame while its last line runs.
+    pub fn runs(&self, path: &str) -> bool {
+        self.frames.iter().any(|f| f.path == path)
+    }
+
+    /// Whether C:\AUTOEXEC.BAT runs, or a batch file that it started.
+    pub fn runs_autoexec_bat(&self) -> bool {
+        let named = |f: &Frame| {
+            f.params
+                .first()
+                .is_some_and(|p| p.eq_ignore_ascii_case(AUTOEXEC_BAT))
+        };
+        self.frames.iter().any(named)
+    }
+
     /// Run these lines next, before the rest of what is queued.
     pub fn push_lines(&mut self, lines: &[String]) {
         let lines = lines.iter().map(|l| dosstr::to_bytes(l)).collect();
         self.push(Frame::new(FrameKind::Lines, lines, vec![String::new()]));
     }
 
-    /// Run these commands, a FOR line's, next.
-    pub fn push_for(&mut self, lines: Vec<String>) {
+    /// Run these commands, a FOR line's, next. `by` says whose line it is.
+    pub fn push_for(&mut self, lines: Vec<String>, by: Actor) {
         let lines = lines.iter().map(|l| dosstr::to_bytes(l)).collect();
-        self.push(Frame::new(FrameKind::For, lines, Vec::new()));
+        self.push(Frame::new(FrameKind::For, lines, Vec::new()).by(by));
     }
 
     /// Run the commands after the first of a line with pipes next, with
     /// `files` between them, which `take_expired` hands back once they have
-    /// run.
-    pub fn push_pipe(&mut self, lines: Vec<String>, files: Vec<String>) {
+    /// run. `by` says whose line it is.
+    pub fn push_pipe(&mut self, lines: Vec<String>, files: Vec<String>, by: Actor) {
         let lines = lines.iter().map(|l| dosstr::to_bytes(&format!("@{}", l))).collect();
-        self.push(Frame::new(FrameKind::Pipe, lines, files));
+        self.push(Frame::new(FrameKind::Pipe, lines, files).by(by));
     }
 
     /// The files of the pipes that have ended, to delete.
@@ -301,6 +374,7 @@ impl Batch {
             let depth = self.frames.len();
             let frame = self.frames.last_mut()?;
             let kind = frame.kind;
+            let by = frame.by;
             let Some(raw) = frame.lines.get(frame.pc) else {
                 self.pop();
                 if self.frames.is_empty() {
@@ -314,6 +388,7 @@ impl Batch {
                         echo: false,
                         breaks,
                         break_after: false,
+                        by,
                     });
                 }
                 // COMMAND.COM prints CR LF when a FOR ends in a batch file
@@ -389,6 +464,7 @@ impl Batch {
                 echo,
                 breaks,
                 break_after: echo && end_of_file && *self.crlf.reloaded,
+                by,
             });
         }
     }
@@ -600,7 +676,8 @@ crate::state_enum!(FrameKind { FrameKind::File, FrameKind::Lines, FrameKind::For
 /// (savestate/machine.rs).
 const ECHO_SAVED: u16 = 4;
 
-// The debugger's marks are the session's: a frame loaded has none.
+// The debugger's marks and the files' whole paths are the session's: a
+// frame loaded has none.
 impl State for Frame {
     fn save(&self, w: &mut Writer) {
         let Self {
@@ -608,9 +685,11 @@ impl State for Frame {
             lines,
             pc,
             params,
+            path: _,
             shift,
             mark: _,
             echo_before,
+            by: _,
         } = self;
         kind.save(w);
         lines.save(w);
@@ -625,9 +704,11 @@ impl State for Frame {
             lines,
             pc,
             params,
+            path,
             shift,
             mark,
             echo_before,
+            by,
         } = self;
         kind.load(r)?;
         lines.load(r)?;
@@ -635,6 +716,7 @@ impl State for Frame {
         params.load(r)?;
         shift.load(r)?;
         *mark = None;
+        path.clear();
         // An older CPU section has no ECHO in the frames: a batch file
         // CALLed in such a state leaves ECHO as it is when it ends, as
         // rust-dos did then. Bytes outside a section are in this
@@ -642,6 +724,11 @@ impl State for Frame {
         *echo_before = None;
         if r.version().is_none_or(|v| v >= ECHO_SAVED) {
             echo_before.load(r)?;
+        }
+        *by = Actor::Guest;
+        let own = self.own_text();
+        if HOST_LINES.with(|lines| lines.borrow().contains(&own)) {
+            self.by = Actor::Host;
         }
         Ok(())
     }
@@ -722,14 +809,15 @@ mod tests {
     #[test]
     fn at_hides_a_line_and_echo_comes_back_when_the_batch_ends() {
         let mut batch = Batch::default();
-        batch.append_lines(["@echo off", "dir"]);
+        batch.append_lines(["@echo off", "dir"], Actor::Host);
         assert_eq!(
             batch.next_line(&[]),
             Some(BatchLine {
                 text: "echo off".into(),
                 echo: false,
                 breaks: 0,
-                break_after: false
+                break_after: false,
+                by: Actor::Host,
             })
         );
         batch.echo = false;
@@ -739,7 +827,8 @@ mod tests {
                 text: "dir".into(),
                 echo: false,
                 breaks: 0,
-                break_after: false
+                break_after: false,
+                by: Actor::Host,
             })
         );
         assert_eq!(batch.next_line(&[]), None);
@@ -749,8 +838,8 @@ mod tests {
     #[test]
     fn chaining_replaces_and_call_returns() {
         let mut batch = Batch::default();
-        batch.append_lines(["first", "GO", "never"]);
-        batch.append_lines(["later"]);
+        batch.append_lines(["first", "GO", "never"], Actor::Host);
+        batch.append_lines(["later"], Actor::Host);
         assert_eq!(batch.next_line(&[]).unwrap().text, "first");
         assert_eq!(batch.next_line(&[]).unwrap().text, "GO");
         batch.dispatching = true;
@@ -770,7 +859,7 @@ mod tests {
     #[test]
     fn echo_comes_back_after_a_batch_file_with_echo_off_chains_to_another() {
         let mut batch = Batch::default();
-        batch.append_lines(["T2"]);
+        batch.append_lines(["T2"], Actor::Host);
         assert_eq!(batch.next_line(&[]).unwrap().text, "T2");
         batch.dispatching = true;
         batch.start_file("T2", b"echo off\r\nT3\r\n", "", false);
@@ -1004,7 +1093,7 @@ PROBE.COM
         // Lines from the host's text, as a configuration's [autoexec] has
         // them, run as the bytes that show them.
         let mut batch = Batch::default();
-        batch.append_lines(["echo ╔═╗ ä"]);
+        batch.append_lines(["echo ╔═╗ ä"], Actor::Host);
         assert_eq!(
             dosstr::to_bytes(&batch.next_line(&[]).unwrap().text),
             b"echo \xC9\xCD\xBB \x84"
@@ -1014,9 +1103,13 @@ PROBE.COM
     #[test]
     fn a_pipe_runs_its_commands_unechoed_then_hands_its_files_back() {
         let mut batch = Batch::default();
-        batch.append_lines(["first", "last"]);
+        batch.append_lines(["first", "last"], Actor::Host);
         assert_eq!(batch.next_line(&env()).unwrap().text, "first");
-        batch.push_pipe(vec!["SORT <A".into(), "MORE <B".into()], vec!["A".into(), "B".into()]);
+        batch.push_pipe(
+            vec!["SORT <A".into(), "MORE <B".into()],
+            vec!["A".into(), "B".into()],
+            Actor::Guest,
+        );
         let line = batch.next_line(&env()).unwrap();
         assert_eq!((line.text.as_str(), line.echo), ("SORT <A", false));
         // A batch file the pipe runs comes back to it.
@@ -1027,7 +1120,7 @@ PROBE.COM
         assert_eq!(batch.take_expired(), ["A", "B"]);
         assert!(!batch.is_active());
 
-        batch.push_pipe(vec!["MORE <C".into()], vec!["C".into()]);
+        batch.push_pipe(vec!["MORE <C".into()], vec!["C".into()], Actor::Guest);
         batch.clear();
         assert_eq!(batch.take_expired(), ["C"]);
     }

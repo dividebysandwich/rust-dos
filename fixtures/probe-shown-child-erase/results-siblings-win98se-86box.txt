@@ -1,0 +1,1001 @@
+== the top window without WS_CLIPCHILDREN, its children without WS_CLIPSIBLINGS
+all painted, then ShowWindow(page)
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 80 40 280 180
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then SetWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 80 40 280 180
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then the same
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10 with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 80 40 90 180
+    after it:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top BeginPaint: erase 0, 80 40 90 180
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 40 20
+    above BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 80 40 90 180
+    after it:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top BeginPaint: erase 0, 80 40 90 180
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 40 20
+    above BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then 10 wider
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 280 40 290 180
+    after it:  top simple 280 40 290 180  page simple 200 0 210 140  control none  below none  above none
+    top WM_PAINT
+    before BeginPaint:  top simple 280 40 290 180  page simple 200 0 210 140  control none  below none  above none
+    top BeginPaint: erase 0, 280 40 290 180
+    after BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 200 0 210 140
+    page BeginPaint: erase 0, 200 0 210 140
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then DeferWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  EndDeferWindowPos
+    top WM_ERASEBKGND, clip 2 80 40 280 180
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then SetWindowPos(top) with SWP_FRAMECHANGED
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then a visible window made over below
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  CreateWindow
+    top WM_ERASEBKGND, clip 2 80 40 280 180
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at page: page
+== the top window with WS_CLIPCHILDREN, its children without WS_CLIPSIBLINGS
+all painted, then ShowWindow(page)
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then SetWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then the same
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10 with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    top WM_ERASEBKGND, clip 3 80 60 90 180
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 40 20
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    after it:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top BeginPaint: erase 0, 80 60 90 180
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    top WM_ERASEBKGND, clip 3 80 60 90 180
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 40 20
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    after it:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 90 180  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    top BeginPaint: erase 0, 80 60 90 180
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above simple 30 0 40 20
+    above BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then 10 wider
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 200 0 210 140
+    after it:  top simple 280 40 290 180  page simple 200 0 210 140  control none  below none  above none
+    top WM_PAINT
+    before BeginPaint:  top simple 280 40 290 180  page simple 200 0 210 140  control none  below none  above none
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page BeginPaint: erase 0, 200 0 210 140
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then DeferWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+  EndDeferWindowPos
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above simple 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then SetWindowPos(top) with SWP_FRAMECHANGED
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: page
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then a visible window made over below
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+  CreateWindow
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    above WM_NCPAINT region
+    above WM_ERASEBKGND, clip 2 30 0 60 20
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 60 20
+    ? WM_NCPAINT 1
+    ? WM_ERASEBKGND, clip 2 0 0 200 140
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    above WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above simple 30 0 60 20
+    above BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below simple 30 0 60 20  above none
+    below BeginPaint: erase 0, 30 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  below none  above none
+  drawn at the overlap of page and below: 008080
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: 008080
+  drawn at the rest of above: above
+  drawn at page: 008080
+== the top window without WS_CLIPCHILDREN, its children with WS_CLIPSIBLINGS
+all painted, then ShowWindow(page)
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 3 80 40 280 180
+    after it:  top complex 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then SetWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 3 80 40 280 180
+    after it:  top complex 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then the same
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10 with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 3 80 40 120 180
+    after it:  top complex 80 40 120 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 40 120 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top BeginPaint: erase 0, 80 40 120 180
+    after BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 20 100 30 120
+    page BeginPaint: erase 0, 20 100 30 120
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 3 80 40 120 180
+    after it:  top complex 80 40 120 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 40 120 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top BeginPaint: erase 0, 80 40 120 180
+    after BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 20 100 30 120
+    page BeginPaint: erase 0, 20 100 30 120
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then 10 wider
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 280 40 290 180
+    after it:  top simple 280 40 290 180  page simple 200 0 210 140  control none  below none  above none
+    top WM_PAINT
+    before BeginPaint:  top simple 280 40 290 180  page simple 200 0 210 140  control none  below none  above none
+    top BeginPaint: erase 0, 280 40 290 180
+    after BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 200 0 210 140
+    page BeginPaint: erase 0, 200 0 210 140
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then DeferWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  EndDeferWindowPos
+    top WM_ERASEBKGND, clip 3 80 40 280 180
+    after it:  top complex 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below simple 30 0 60 20  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 60 20  above none
+    below WM_NCPAINT region
+    below BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then SetWindowPos(top) with SWP_FRAMECHANGED
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then a visible window made over below
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  CreateWindow
+    top WM_ERASEBKGND, clip 3 80 40 280 180
+    after it:  top complex 80 40 280 180  page simple 0 0 200 140  below none  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 40 280 180  page simple 0 0 200 140  below none  above none
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at page: page
+== the top window with WS_CLIPCHILDREN, its children with WS_CLIPSIBLINGS
+all painted, then ShowWindow(page)
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    after it:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below none  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below none  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below none  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then SetWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    after it:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below none  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below none  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below none  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then the same
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 30 20
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10 with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 30 20
+    top WM_ERASEBKGND, clip 3 80 60 90 180
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 20 100 30 120
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    after it:  top complex 80 60 90 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 60 90 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top BeginPaint: erase 0, 80 60 90 180
+    after BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page BeginPaint: erase 0, 20 100 30 120
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then moved by 10
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 30 20
+    top WM_ERASEBKGND, clip 3 80 60 90 180
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 20 100 30 120
+    below WM_NCPAINT region
+    below WM_ERASEBKGND, clip 2 30 0 40 20
+    after it:  top complex 80 60 90 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top WM_PAINT
+    before BeginPaint:  top complex 80 60 90 180  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    top BeginPaint: erase 0, 80 60 90 180
+    after BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 20 100 30 120  control none  below simple 30 0 40 20  above none
+    page BeginPaint: erase 0, 20 100 30 120
+    after BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below WM_PAINT
+    before BeginPaint:  top none  page none  control none  below simple 30 0 40 20  above none
+    below BeginPaint: erase 0, 30 0 40 20
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then 10 wider
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 30 20
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 200 0 210 140
+    after it:  top none  page simple 200 0 210 140  control none  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 200 0 210 140  control none  below none  above none
+    page BeginPaint: erase 0, 200 0 210 140
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then DeferWindowPos(page) with SWP_SHOWWINDOW
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+  EndDeferWindowPos
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    after it:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  below none  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  below none  above none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  below none  above none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+the page shown before, then SetWindowPos(top) with SWP_FRAMECHANGED
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 30 20
+    after it:  top none  page none  control none  below none  above none
+  drawn at the overlap of page and below: page
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at control: control
+  drawn at page: page
+all painted, then a visible window made over below
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    above WM_NCPAINT 1
+    above WM_ERASEBKGND, clip 2 0 0 60 20
+    below WM_NCPAINT 1
+    below WM_ERASEBKGND, clip 2 0 0 60 20
+  CreateWindow
+    ? WM_NCPAINT 1
+    ? WM_ERASEBKGND, clip 3 0 0 200 140
+    after it:  top none  page simple 0 0 200 140  below none  above none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  below none  above none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  below none  above none
+  drawn at the overlap of page and below: below
+  drawn at the rest of below: below
+  drawn at the overlap of page and above: above
+  drawn at the rest of above: above
+  drawn at page: 008080
+== MDI
+a hidden MDI child restored in a client without WS_CLIPCHILDREN, then WM_SETREDRAW FALSE
+  the client's style 50000000
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    client WM_NCPAINT 1
+    client WM_ERASEBKGND, clip 2 0 0 300 200
+  WM_MDIRESTORE
+    client WM_ERASEBKGND, clip 2 20 20 170 120
+    after it:  top none  client simple 20 20 170 120  form simple 0 0 142 73
+  WM_SETREDRAW FALSE
+    after it:  top none  client none  form none
+  WM_SETREDRAW TRUE
+a hidden MDI child restored in a client with WS_CLIPCHILDREN, then WM_SETREDRAW FALSE
+  the client's style 52000000
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    client WM_NCPAINT 1
+    client WM_ERASEBKGND, clip 2 0 0 300 200
+  WM_MDIRESTORE
+    form WM_NCPAINT 1
+    form WM_ERASEBKGND, clip 2 0 0 142 73
+    after it:  top none  client none  form simple 0 0 142 73
+  WM_SETREDRAW FALSE
+    after it:  top none  client none  form none
+  WM_SETREDRAW TRUE
+done

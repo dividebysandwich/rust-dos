@@ -1,0 +1,279 @@
+film 0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
+film 0R2: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (34 ms)
+film 0R2R: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), run 00000000
+film 0R2p0P0P2R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), 0.5 s, state 00000000 2, pause 00000000, state 00000000 1, pause 00000000, state 00000000 1 (0 ms), run 00000000, state 00000000 2
+film 0P0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00040237 1
+film 0P2P0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), pause 00000000, state 00000000 1, run 00000000, state 00000000 2
+film 0P2pR0S0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), 0.5 s, run 00000000, state 00000000 2, stop 00000000, state 00000000 0
+film 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film 0PR0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, run 00000001, state 00040237 2
+film 0RP0: graph 00000000, file 00000000, state 00000000 0, run 00000001, pause 00000001, state 00040237 1
+film 0RS0: graph 00000000, file 00000000, state 00000000 0, run 00000001, stop 00000000, state 00000000 0
+film 0PS02: graph 00000000, file 00000000, state 00000000 0, pause 00000001, stop 00000000, state 00000000 0, state 00000000 0 (0 ms)
+film 0W0: graph 00000000, file 00000000, state 00000000 0, stop when ready 00000001, state 00040237 0
+film 0R2pW0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), 0.5 s, stop when ready 00000000, state 00000000 0
+film 0R2c0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, state 00000000 2, run 00000000, state 00000000 2
+film 0R2c0P0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, state 00000000 2, pause 00000000, state 00000000 1, run 00000000, state 00000000 2
+film 0RE: graph 00000000, file 00000000, state 00000000 0, run 00000001, event 9, event A, event D, event E, no event 80004004
+film 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film 0PpR: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, run 00000000
+film 0Pp0R: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, state 00000000 1, run 00000000
+film RR0: graph 00000000, file 00000000, run 00000001, run 00000001, state 00040237 2
+film PP0: graph 00000000, file 00000000, pause 00000001, pause 00000001, state 00040237 1
+film PW0: graph 00000000, file 00000000, pause 00000001, stop when ready 00000001, state 00040237 0
+film RW0: graph 00000000, file 00000000, run 00000001, stop when ready 00000001, state 00040237 0
+film WW0: graph 00000000, file 00000000, stop when ready 00000001, stop when ready 00000001, state 00040237 0
+film P1: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms)
+film R1: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms)
+film P2W0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), stop when ready 00000000, state 00000000 0
+film P0PP0PP0PP2: graph 00000000, file 00000000, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00000000 1 (2 ms)
+film Pi0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), state 00000000 1
+film Ri0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), state 00040237 2
+film Rs0P0: graph 00000000, file 00000000, run 00000001, slept, state 00000000 2, pause 00000000, state 00000000 1
+film Ps0R0: graph 00000000, file 00000000, pause 00000001, slept, state 00000000 1, run 00000000, state 00000000 2
+film R2P0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), pause 00000000, state 00000000 1
+film R20P0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), state 00040237 2, pause 00000000, state 00000000 1
+film R1R0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (2 ms), run 00000000, state 00000000 2
+film W20: graph 00000000, file 00000000, stop when ready 00000001, state 00040237 0 (1 ms), state 00040237 0
+film W1: graph 00000000, file 00000000, stop when ready 00000001, state 00040237 0 (1 ms)
+film Wp0: graph 00000000, file 00000000, stop when ready 00000001, 0.5 s, state 00000000 0
+film WR0: graph 00000000, file 00000000, stop when ready 00000001, run 00000001, state 00040237 2
+film RsR0: graph 00000000, file 00000000, run 00000001, slept, run 00000000, state 00000000 2
+film eR0E: graph 00000000, file 00000000, to the end 00000000, run 00000001, state 00040237 2, event 9, event A, event D, event E, event 1, no event 80004004
+film eR0pP0: graph 00000000, file 00000000, to the end 00000000, run 00000001, state 00040237 2, 0.5 s, pause 00000000, state 00000000 1
+film 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film R0R0: graph 00000000, file 00000000, run 00000001, state 00040237 2, run 00000001, state 00040237 2
+film R0P0: graph 00000000, file 00000000, run 00000001, state 00040237 2, pause 00000001, state 00040237 1
+film RmR0: graph 00000000, file 00000000, run 00000001, slept 1 ms, run 00000000, state 00000000 2
+film RnR0: graph 00000000, file 00000000, run 00000001, slept 10 ms, run 00000000, state 00000000 2
+film RuR0: graph 00000000, file 00000000, run 00000001, slept 41 ms, run 00000000, state 00000000 2
+film RmP0: graph 00000000, file 00000000, run 00000001, slept 1 ms, pause 00000001, state 00040237 1
+film RnP0: graph 00000000, file 00000000, run 00000001, slept 11 ms, pause 00000000, state 00000000 1
+film RuP0: graph 00000000, file 00000000, run 00000001, slept 40 ms, pause 00000000, state 00000000 1
+film PmP0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, pause 00000001, state 00040237 1
+film PnP0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, pause 00000000, state 00000000 1
+film PuP0: graph 00000000, file 00000000, pause 00000001, slept 40 ms, pause 00000000, state 00000000 1
+film PmR0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, run 00000000, state 00000000 2
+film PnR0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, run 00000000, state 00000000 2
+film Rm0: graph 00000000, file 00000000, run 00000001, slept 2 ms, state 00040237 2
+film Rn0: graph 00000000, file 00000000, run 00000001, slept 10 ms, state 00040237 2
+film Ru0: graph 00000000, file 00000000, run 00000001, slept 40 ms, state 00040237 2
+film Pm0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, state 00000000 1
+film Pn0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, state 00000000 1
+film Pu0: graph 00000000, file 00000000, pause 00000001, slept 40 ms, state 00000000 1
+film R2W0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), stop when ready 00000000, state 00000000 0
+film RnW0: graph 00000000, file 00000000, run 00000001, slept 10 ms, stop when ready 00000000, state 00000000 0
+film eRc0R0: graph 00000000, file 00000000, to the end 00000000, run 00000001, end 00000000 1, state 00000000 2, run 00000000, state 00000000 2
+film eRcE0: graph 00000000, file 00000000, to the end 00000000, run 00000001, end 00000000 1, no event 80004004, state 00000000 2
+film P2S0R0R0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), stop 00000000, state 00000000 0, run 00000001, state 00000000 2, run 00000000, state 00000000 2
+film R2S0RnR0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), stop 00000000, state 00000000 0, run 00000001, slept 10 ms, run 00000000, state 00000000 2
+film with sound 0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
+film with sound 0R2: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms)
+film with sound 0R2R: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), run 00000000
+film with sound 0R2p0P0P2R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), 0.5 s, state 00000000 2, pause 00000000, state 00000000 1, pause 00000000, state 00000000 1 (0 ms), run 00000000, state 00000000 2
+film with sound 0P0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00040237 1
+film with sound 0P2P0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), pause 00000000, state 00000000 1, run 00000000, state 00000000 2
+film with sound 0P2pR0S0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), 0.5 s, run 00000000, state 00000000 2, stop 00000000, state 00000000 0
+film with sound 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+film with sound 0PR0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, run 00000001, state 00040237 2
+film with sound 0RP0: graph 00000000, file 00000000, state 00000000 0, run 00000001, pause 00000001, state 00040237 1
+film with sound 0RS0: graph 00000000, file 00000000, state 00000000 0, run 00000001, stop 00000000, state 00000000 0
+film with sound 0PS02: graph 00000000, file 00000000, state 00000000 0, pause 00000001, stop 00000000, state 00000000 0, state 00000000 0 (0 ms)
+film with sound 0W0: graph 00000000, file 00000000, state 00000000 0, stop when ready 00000001, state 00040237 0
+film with sound 0R2pW0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), 0.5 s, stop when ready 00000000, state 00000000 0
+film with sound 0R2c0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, state 00000000 2, run 00000000, state 00000000 2
+film with sound 0R2c0P0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, state 00000000 2, pause 00000000, state 00000000 1, run 00000000, state 00000000 2
+film with sound 0RE: graph 00000000, file 00000000, state 00000000 0, run 00000001, event 9, event A, event D, event E, no event 80004004
+film with sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film with sound 0PpR: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, run 00000000
+film with sound 0Pp0R: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, state 00000000 1, run 00000000
+film with sound RR0: graph 00000000, file 00000000, run 00000001, run 00000001, state 00040237 2
+film with sound PP0: graph 00000000, file 00000000, pause 00000001, pause 00000001, state 00040237 1
+film with sound PW0: graph 00000000, file 00000000, pause 00000001, stop when ready 00000001, state 00040237 0
+film with sound RW0: graph 00000000, file 00000000, run 00000001, stop when ready 00000001, state 00040237 0
+film with sound WW0: graph 00000000, file 00000000, stop when ready 00000001, stop when ready 00000001, state 00040237 0
+film with sound P1: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms)
+film with sound R1: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms)
+film with sound P2W0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), stop when ready 00000000, state 00000000 0
+film with sound P0PP0PP0PP2: graph 00000000, file 00000000, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00000000 1 (1 ms)
+film with sound Pi0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), state 00000000 1
+film with sound Ri0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), state 00040237 2
+film with sound Rs0P0: graph 00000000, file 00000000, run 00000001, slept, state 00000000 2, pause 00000000, state 00000000 1
+film with sound Ps0R0: graph 00000000, file 00000000, pause 00000001, slept, state 00000000 1, run 00000000, state 00000000 2
+film with sound R2P0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), pause 00000000, state 00000000 1
+film with sound R20P0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), state 00040237 2, pause 00000000, state 00000000 1
+film with sound R1R0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), run 00000000, state 00000000 2
+film with sound W20: graph 00000000, file 00000000, stop when ready 00000001, state 00040237 0 (1 ms), state 00040237 0
+film with sound W1: graph 00000000, file 00000000, stop when ready 00000001, state 00040237 0 (1 ms)
+film with sound Wp0: graph 00000000, file 00000000, stop when ready 00000001, 0.5 s, state 00000000 0
+film with sound WR0: graph 00000000, file 00000000, stop when ready 00000001, run 00000001, state 00040237 2
+film with sound RsR0: graph 00000000, file 00000000, run 00000001, slept, run 00000000, state 00000000 2
+film with sound eR0E: graph 00000000, file 00000000, to the end 00000000, run 00000001, state 00040237 2, event 9, event A, event D, event E, event 1, no event 80004004
+film with sound eR0pP0: graph 00000000, file 00000000, to the end 00000000, run 00000001, state 00040237 2, 0.5 s, pause 00000000, state 00000000 1
+film with sound 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (1 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+film with sound 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (1 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+film with sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film with sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00000000 2
+film with sound R0R0: graph 00000000, file 00000000, run 00000001, state 00040237 2, run 00000001, state 00040237 2
+film with sound R0P0: graph 00000000, file 00000000, run 00000001, state 00040237 2, pause 00000001, state 00040237 1
+film with sound RmR0: graph 00000000, file 00000000, run 00000001, slept 2 ms, run 00000000, state 00000000 2
+film with sound RnR0: graph 00000000, file 00000000, run 00000001, slept 11 ms, run 00000000, state 00000000 2
+film with sound RuR0: graph 00000000, file 00000000, run 00000001, slept 40 ms, run 00000000, state 00000000 2
+film with sound RmP0: graph 00000000, file 00000000, run 00000001, slept 1 ms, pause 00000001, state 00040237 1
+film with sound RnP0: graph 00000000, file 00000000, run 00000001, slept 10 ms, pause 00000000, state 00000000 1
+film with sound RuP0: graph 00000000, file 00000000, run 00000001, slept 40 ms, pause 00000000, state 00000000 1
+film with sound PmP0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, pause 00000001, state 00040237 1
+film with sound PnP0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, pause 00000000, state 00000000 1
+film with sound PuP0: graph 00000000, file 00000000, pause 00000001, slept 40 ms, pause 00000000, state 00000000 1
+film with sound PmR0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, run 00000000, state 00000000 2
+film with sound PnR0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, run 00000000, state 00000000 2
+film with sound Rm0: graph 00000000, file 00000000, run 00000001, slept 1 ms, state 00040237 2
+film with sound Rn0: graph 00000000, file 00000000, run 00000001, slept 10 ms, state 00040237 2
+film with sound Ru0: graph 00000000, file 00000000, run 00000001, slept 40 ms, state 00040237 2
+film with sound Pm0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, state 00000000 1
+film with sound Pn0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, state 00000000 1
+film with sound Pu0: graph 00000000, file 00000000, pause 00000001, slept 40 ms, state 00000000 1
+film with sound R2W0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), stop when ready 00000000, state 00000000 0
+film with sound RnW0: graph 00000000, file 00000000, run 00000001, slept 10 ms, stop when ready 00000000, state 00000000 0
+film with sound eRc0R0: graph 00000000, file 00000000, to the end 00000000, run 00000001, end 00000000 1, state 00000000 2, run 00000000, state 00000000 2
+film with sound eRcE0: graph 00000000, file 00000000, to the end 00000000, run 00000001, end 00000000 1, no event 80004004, state 00000000 2
+film with sound P2S0R0R0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2, run 00000001, state 00040237 2
+film with sound R2S0RnR0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), stop 00000000, state 00000000 0, run 00000001, slept 10 ms, run 00000000, state 00000000 2
+sound 0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound 0R2: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms)
+sound 0R2R: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (0 ms), run 00000000
+sound 0R2p0P0P2R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), 0.5 s, state 00000000 2, pause 00000000, state 00000000 1, pause 00000000, state 00000000 1 (0 ms), run 00000000, state 00000000 2
+sound 0P0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00040237 1
+sound 0P2P0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), pause 00000000, state 00000000 1, run 00000000, state 00000000 2
+sound 0P2pR0S0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), 0.5 s, run 00000000, state 00000000 2, stop 00000000, state 00000000 0
+sound 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound 0PR0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, run 00000001, state 00040237 2
+sound 0RP0: graph 00000000, file 00000000, state 00000000 0, run 00000001, pause 00000001, state 00040237 1
+sound 0RS0: graph 00000000, file 00000000, state 00000000 0, run 00000001, stop 00000000, state 00000000 0
+sound 0PS02: graph 00000000, file 00000000, state 00000000 0, pause 00000001, stop 00000000, state 00000000 0, state 00000000 0 (0 ms)
+sound 0W0: graph 00000000, file 00000000, state 00000000 0, stop when ready 00000001, state 00040237 0
+sound 0R2pW0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), 0.5 s, stop when ready 00000000, state 00000000 0
+sound 0R2c0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, state 00000000 2, run 00000000, state 00000000 2
+sound 0R2c0P0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, state 00000000 2, pause 00000000, state 00000000 1, run 00000000, state 00000000 2
+sound 0RE: graph 00000000, file 00000000, state 00000000 0, run 00000001, event D, event E, no event 80004004
+sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound 0PpR: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, run 00000000
+sound 0Pp0R: graph 00000000, file 00000000, state 00000000 0, pause 00000001, 0.5 s, state 00000000 1, run 00000000
+sound RR0: graph 00000000, file 00000000, run 00000001, run 00000001, state 00040237 2
+sound PP0: graph 00000000, file 00000000, pause 00000001, pause 00000001, state 00040237 1
+sound PW0: graph 00000000, file 00000000, pause 00000001, stop when ready 00000001, state 00040237 0
+sound RW0: graph 00000000, file 00000000, run 00000001, stop when ready 00000001, state 00040237 0
+sound WW0: graph 00000000, file 00000000, stop when ready 00000001, stop when ready 00000001, state 00040237 0
+sound P1: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms)
+sound R1: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms)
+sound P2W0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), stop when ready 00000000, state 00000000 0
+sound P0PP0PP0PP2: graph 00000000, file 00000000, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00040237 1, pause 00000001, pause 00000001, state 00000000 1 (2 ms)
+sound Pi0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), state 00000000 1
+sound Ri0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), state 00040237 2
+sound Rs0P0: graph 00000000, file 00000000, run 00000001, slept, state 00000000 2, pause 00000000, state 00000000 1
+sound Ps0R0: graph 00000000, file 00000000, pause 00000001, slept, state 00000000 1, run 00000000, state 00000000 2
+sound R2P0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), pause 00000000, state 00000000 1
+sound R20P0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), state 00040237 2, pause 00000000, state 00000000 1
+sound R1R0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), run 00000000, state 00000000 2
+sound W20: graph 00000000, file 00000000, stop when ready 00000001, state 00040237 0 (1 ms), state 00040237 0
+sound W1: graph 00000000, file 00000000, stop when ready 00000001, state 00040237 0 (1 ms)
+sound Wp0: graph 00000000, file 00000000, stop when ready 00000001, 0.5 s, state 00000000 0
+sound WR0: graph 00000000, file 00000000, stop when ready 00000001, run 00000001, state 00040237 2
+sound RsR0: graph 00000000, file 00000000, run 00000001, slept, run 00000000, state 00000000 2
+sound eR0E: graph 00000000, file 00000000, to the end 00000000, run 00000001, state 00040237 2, event D, event E, event 1, no event 80004004
+sound eR0pP0: graph 00000000, file 00000000, to the end 00000000, run 00000001, state 00040237 2, 0.5 s, pause 00000000, state 00000000 1
+sound 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound 0P2R2S0R0: graph 00000000, file 00000000, state 00000000 0, pause 00000001, state 00000000 1 (1 ms), run 00000000, state 00000000 2 (0 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound 0R2cS0R0: graph 00000000, file 00000000, state 00000000 0, run 00000001, state 00040237 2 (1 ms), end 00000000 1, stop 00000000, state 00000000 0, run 00000001, state 00040237 2
+sound R0R0: graph 00000000, file 00000000, run 00000001, state 00040237 2, run 00000001, state 00040237 2
+sound R0P0: graph 00000000, file 00000000, run 00000001, state 00040237 2, pause 00000001, state 00040237 1
+sound RmR0: graph 00000000, file 00000000, run 00000001, slept 1 ms, run 00000001, state 00040237 2
+sound RnR0: graph 00000000, file 00000000, run 00000001, slept 10 ms, run 00000000, state 00000000 2
+sound RuR0: graph 00000000, file 00000000, run 00000001, slept 40 ms, run 00000000, state 00000000 2
+sound RmP0: graph 00000000, file 00000000, run 00000001, slept 1 ms, pause 00000001, state 00040237 1
+sound RnP0: graph 00000000, file 00000000, run 00000001, slept 10 ms, pause 00000000, state 00000000 1
+sound RuP0: graph 00000000, file 00000000, run 00000001, slept 40 ms, pause 00000000, state 00000000 1
+sound PmP0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, pause 00000001, state 00040237 1
+sound PnP0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, pause 00000000, state 00000000 1
+sound PuP0: graph 00000000, file 00000000, pause 00000001, slept 40 ms, pause 00000000, state 00000000 1
+sound PmR0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, run 00000001, state 00040237 2
+sound PnR0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, run 00000000, state 00000000 2
+sound Rm0: graph 00000000, file 00000000, run 00000001, slept 1 ms, state 00040237 2
+sound Rn0: graph 00000000, file 00000000, run 00000001, slept 10 ms, state 00040237 2
+sound Ru0: graph 00000000, file 00000000, run 00000001, slept 40 ms, state 00040237 2
+sound Pm0: graph 00000000, file 00000000, pause 00000001, slept 1 ms, state 00040237 1
+sound Pn0: graph 00000000, file 00000000, pause 00000001, slept 10 ms, state 00000000 1
+sound Pu0: graph 00000000, file 00000000, pause 00000001, slept 40 ms, state 00000000 1
+sound R2W0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), stop when ready 00000000, state 00000000 0
+sound RnW0: graph 00000000, file 00000000, run 00000001, slept 10 ms, stop when ready 00000000, state 00000000 0
+sound eRc0R0: graph 00000000, file 00000000, to the end 00000000, run 00000001, end 00000000 1, state 00000000 2, run 00000000, state 00000000 2
+sound eRcE0: graph 00000000, file 00000000, to the end 00000000, run 00000001, end 00000000 1, no event 80004004, state 00000000 2
+sound P2S0R0R0: graph 00000000, file 00000000, pause 00000001, state 00000000 1 (1 ms), stop 00000000, state 00000000 0, run 00000001, state 00040237 2, run 00000001, state 00040237 2
+sound R2S0RnR0: graph 00000000, file 00000000, run 00000001, state 00040237 2 (1 ms), stop 00000000, state 00000000 0, run 00000001, slept 10 ms, run 00000000, state 00000000 2
+no file 0R0: graph 00000000, state 00000000 0, run 80004002, state 00000000 0
+no file 0R2: graph 00000000, state 00000000 0, run 80004002, state 00000000 0 (0 ms)
+no file 0R2R: graph 00000000, state 00000000 0, run 80004002, state 00000000 0 (0 ms), run 80004002
+no file 0R2p0P0P2R0: graph 00000000, state 00000000 0, run 80004002, state 00000000 0 (0 ms), 0.5 s, state 00000000 0, pause 80004002, state 00000000 0, pause 80004002, state 00000000 0 (0 ms), run 80004002, state 00000000 0
+no file 0P0: graph 00000000, state 00000000 0, pause 80004002, state 00000000 0
+no file 0P2P0R0: graph 00000000, state 00000000 0, pause 80004002, state 00000000 0 (0 ms), pause 80004002, state 00000000 0, run 80004002, state 00000000 0
+no file 0P2pR0S0: graph 00000000, state 00000000 0, pause 80004002, state 00000000 0 (0 ms), 0.5 s, run 80004002, state 00000000 0, stop 00000000, state 00000000 0
+no file 0P2R2S0R0: graph 00000000, state 00000000 0, pause 80004002, state 00000000 0 (0 ms), run 80004002, state 00000000 0 (0 ms), stop 00000000, state 00000000 0, run 80004002, state 00000000 0
+no file 0PR0: graph 00000000, state 00000000 0, pause 80004002, run 80004002, state 00000000 0
+no file 0RP0: graph 00000000, state 00000000 0, run 80004002, pause 80004002, state 00000000 0
+no file 0RS0: graph 00000000, state 00000000 0, run 80004002, stop 00000000, state 00000000 0
+no file 0PS02: graph 00000000, state 00000000 0, pause 80004002, stop 00000000, state 00000000 0, state 00000000 0 (0 ms)
+no file 0W0: graph 00000000, state 00000000 0, stop when ready 80004002, state 00000000 0
+no file 0R2pW0: graph 00000000, state 00000000 0, run 80004002, state 00000000 0 (0 ms), 0.5 s, stop when ready 80004002, state 00000000 0
+no file 0PpR: graph 00000000, state 00000000 0, pause 80004002, 0.5 s, run 80004002
+no file 0Pp0R: graph 00000000, state 00000000 0, pause 80004002, 0.5 s, state 00000000 0, run 80004002
+no file RR0: graph 00000000, run 80004002, run 80004002, state 00000000 0
+no file PP0: graph 00000000, pause 80004002, pause 80004002, state 00000000 0
+no file PW0: graph 00000000, pause 80004002, stop when ready 80004002, state 00000000 0
+no file RW0: graph 00000000, run 80004002, stop when ready 80004002, state 00000000 0
+no file WW0: graph 00000000, stop when ready 80004002, stop when ready 80004002, state 00000000 0
+no file P1: graph 00000000, pause 80004002, state 00000000 0 (0 ms)
+no file R1: graph 00000000, run 80004002, state 00000000 0 (0 ms)
+no file P2W0: graph 00000000, pause 80004002, state 00000000 0 (0 ms), stop when ready 80004002, state 00000000 0
+no file P0PP0PP0PP2: graph 00000000, pause 80004002, state 00000000 0, pause 80004002, pause 80004002, state 00000000 0, pause 80004002, pause 80004002, state 00000000 0, pause 80004002, pause 80004002, state 00000000 0 (0 ms)
+no file Pi0: graph 00000000, pause 80004002, state 00000000 0 (0 ms), state 00000000 0
+no file Ri0: graph 00000000, run 80004002, state 00000000 0 (0 ms), state 00000000 0
+no file Rs0P0: graph 00000000, run 80004002, slept, state 00000000 0, pause 80004002, state 00000000 0
+no file Ps0R0: graph 00000000, pause 80004002, slept, state 00000000 0, run 80004002, state 00000000 0
+no file R2P0: graph 00000000, run 80004002, state 00000000 0 (0 ms), pause 80004002, state 00000000 0
+no file R20P0: graph 00000000, run 80004002, state 00000000 0 (0 ms), state 00000000 0, pause 80004002, state 00000000 0
+no file R1R0: graph 00000000, run 80004002, state 00000000 0 (0 ms), run 80004002, state 00000000 0
+no file W20: graph 00000000, stop when ready 80004002, state 00000000 0 (0 ms), state 00000000 0
+no file W1: graph 00000000, stop when ready 80004002, state 00000000 0 (0 ms)
+no file Wp0: graph 00000000, stop when ready 80004002, 0.5 s, state 00000000 0
+no file WR0: graph 00000000, stop when ready 80004002, run 80004002, state 00000000 0
+no file RsR0: graph 00000000, run 80004002, slept, run 80004002, state 00000000 0
+no file 0P2R2S0R0: graph 00000000, state 00000000 0, pause 80004002, state 00000000 0 (0 ms), run 80004002, state 00000000 0 (0 ms), stop 00000000, state 00000000 0, run 80004002, state 00000000 0
+no file 0P2R2S0R0: graph 00000000, state 00000000 0, pause 80004002, state 00000000 0 (0 ms), run 80004002, state 00000000 0 (0 ms), stop 00000000, state 00000000 0, run 80004002, state 00000000 0
+no file R0R0: graph 00000000, run 80004002, state 00000000 0, run 80004002, state 00000000 0
+no file R0P0: graph 00000000, run 80004002, state 00000000 0, pause 80004002, state 00000000 0
+no file RmR0: graph 00000000, run 80004002, slept 4 ms, run 80004002, state 00000000 0
+no file RnR0: graph 00000000, run 80004002, slept 10 ms, run 80004002, state 00000000 0
+no file RuR0: graph 00000000, run 80004002, slept 40 ms, run 80004002, state 00000000 0
+no file RmP0: graph 00000000, run 80004002, slept 4 ms, pause 80004002, state 00000000 0
+no file RnP0: graph 00000000, run 80004002, slept 10 ms, pause 80004002, state 00000000 0
+no file RuP0: graph 00000000, run 80004002, slept 40 ms, pause 80004002, state 00000000 0
+no file PmP0: graph 00000000, pause 80004002, slept 4 ms, pause 80004002, state 00000000 0
+no file PnP0: graph 00000000, pause 80004002, slept 10 ms, pause 80004002, state 00000000 0
+no file PuP0: graph 00000000, pause 80004002, slept 40 ms, pause 80004002, state 00000000 0
+no file PmR0: graph 00000000, pause 80004002, slept 3 ms, run 80004002, state 00000000 0
+no file PnR0: graph 00000000, pause 80004002, slept 10 ms, run 80004002, state 00000000 0
+no file Rm0: graph 00000000, run 80004002, slept 4 ms, state 00000000 0
+no file Rn0: graph 00000000, run 80004002, slept 10 ms, state 00000000 0
+no file Ru0: graph 00000000, run 80004002, slept 40 ms, state 00000000 0
+no file Pm0: graph 00000000, pause 80004002, slept 4 ms, state 00000000 0
+no file Pn0: graph 00000000, pause 80004002, slept 10 ms, state 00000000 0
+no file Pu0: graph 00000000, pause 80004002, slept 40 ms, state 00000000 0
+no file R2W0: graph 00000000, run 80004002, state 00000000 0 (0 ms), stop when ready 80004002, state 00000000 0
+no file RnW0: graph 00000000, run 80004002, slept 10 ms, stop when ready 80004002, state 00000000 0
+no file P2S0R0R0: graph 00000000, pause 80004002, state 00000000 0 (0 ms), stop 00000000, state 00000000 0, run 80004002, state 00000000 0, run 80004002, state 00000000 0
+no file R2S0RnR0: graph 00000000, run 80004002, state 00000000 0 (0 ms), stop 00000000, state 00000000 0, run 80004002, slept 10 ms, run 80004002, state 00000000 0
+done

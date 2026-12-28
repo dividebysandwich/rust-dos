@@ -1,0 +1,14 @@
+initial dib=0 director=0 same=0 dib-uses=0 director-uses=0
+DIRDIB then DIB
+first=0 second=1
+while active dib=1 director=0 same=0 dib-uses=1 director-uses=0
+late load dib=1 director=0 same=0
+after DCs dib=1 director=0 same=0 dib-uses=1 director-uses=0
+after libraries dib=0 director=0 same=0 dib-uses=0 director-uses=0
+DIB then DIRDIB
+first=1 second=0
+while active dib=1 director=0 same=0 dib-uses=1 director-uses=0
+late load dib=1 director=0 same=0
+after DCs dib=1 director=0 same=0 dib-uses=1 director-uses=0
+after libraries dib=0 director=0 same=0 dib-uses=0 director-uses=0
+done

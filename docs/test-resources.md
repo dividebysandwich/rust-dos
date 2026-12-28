@@ -97,15 +97,15 @@ A program's folder holds:
   its author's name and email address. Such a build isn't the one whose
   behaviour or speed is claimed, unless the description says so.
 
-No build reads the folders in `fixtures/`, and the only file in them
-that a test reads is `glquake/prep.py`. So CI doesn't run the Rust
-workflow for a pull request that changes only the other files there and
-documentation. It does run it for a change to `glquake/prep.py` or to
-the tools in `fixtures/` itself. A script in a program's folder that
-gets a test needs a line in the workflow's `paths` too. `.gitattributes`
-turns off line-ending conversion in `fixtures/`, since the emulated
-machine can read those files. Use LF, and CRLF only where a program in
-the emulated machine needs it.
+No build reads the folders in `fixtures/`, and the only files in them that a
+test reads are `glquake/prep.py` and `probe-quoted-names`'s log and
+`files.bat`. So CI doesn't run the Rust workflow for a pull request that
+changes only the other files there and documentation. It does run it for a
+change to those files or to the tools in `fixtures/` itself. A file in a
+program's folder that a test reads needs a line in the workflow's `paths`
+too. `.gitattributes` turns off line-ending conversion in `fixtures/`, since
+the emulated machine can read those files. Use LF, and CRLF only where a
+program in the emulated machine needs it.
 
 ## A scene plays as a user would
 
@@ -473,6 +473,33 @@ The runner has to:
   optional argument, and record nothing about one in a committed file;
 - work on Windows, Linux and macOS. A README says what works on only one
   of them.
+
+## The release plans
+
+Most plans have no wait for a picture, so they play to their end on a
+black screen too. `run.py` then says "played, nothing checked", and only a
+look at the pictures, or a comparison, shows what the program did.
+`fixtures/release_plans.py` makes that comparison for the plans in
+`fixtures/release-plans.json`, before a release:
+
+    git worktree add ../last-release v1.11.0
+    python fixtures/release_plans.py --old LAST_RELEASE \
+        --old-fixtures ../last-release/fixtures --new BUILD \
+        --args FILE --work DIR
+
+Each build plays the plans of its own version, since many wait for the
+exact picture that their version draws. A plan fails when the new run
+doesn't reach its end, is silent up to a stop where the old one isn't, or
+shows a single color where the old one doesn't. Every other difference
+makes it a "LOOK", with the pictures on `DIR/report.html` for somebody to
+look at. The page says where no sound was compared, which takes setups
+that save `audio_peak`. `--core` plays only the plans that the list marks
+so, about 20 minutes for one build. `--help` has the rest, and the form of
+FILE, which has this computer's paths.
+
+A plan on the list is there for what it covers, which its line says: a
+graphics card, a kind of film or sound, an installer. Add one when a
+release broke something that none of them reaches.
 
 ## Waits in a plan
 

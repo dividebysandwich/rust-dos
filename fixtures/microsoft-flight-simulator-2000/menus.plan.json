@@ -1,0 +1,95 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc2",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 60000,
+   "shot": "opening",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 245,
+     "y": 443
+    }
+   ]
+  },
+  {
+   "ms": 150000,
+   "shot": "cockpit",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 186,
+     "y": 51
+    }
+   ]
+  },
+  {
+   "ms": 153000,
+   "shot": "world",
+   "input": [
+    {
+     "type": "key",
+     "key": "Right"
+    }
+   ]
+  },
+  {
+   "ms": 156000,
+   "shot": "options",
+   "input": [
+    {
+     "type": "key",
+     "key": "Escape"
+    },
+    {
+     "type": "key",
+     "key": "Escape"
+    },
+    {
+     "type": "key",
+     "key": "v",
+     "mods": [
+      "alt"
+     ]
+    }
+   ]
+  },
+  {
+   "ms": 159000,
+   "shot": "views"
+  }
+ ],
+ "click_settle_ms": 50
+}

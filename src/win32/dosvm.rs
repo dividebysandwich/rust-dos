@@ -1161,6 +1161,11 @@ pub fn is_program(path: &str, file: &[u8]) -> bool {
     file.starts_with(b"MZ") || file.starts_with(b"ZM") || has_extension(path, "COM")
 }
 
+/// Whether the extension of `path` alone makes it a DOS program's.
+pub fn is_by_extension(path: &str) -> bool {
+    has_extension(path, "COM") || is_batch(path) || is_pif(path)
+}
+
 /// Whether `path` names a batch file.
 fn is_batch(path: &str) -> bool {
     has_extension(path, "BAT")

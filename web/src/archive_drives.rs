@@ -950,7 +950,9 @@ impl ArchiveDrives {
     /// drive from D: that nothing is in. Returns the drive and the kind's
     /// name.
     fn mount_auto(&self, cpu: &mut Cpu, image: &Path) -> Result<(u8, &'static str), String> {
+        let opening = rust_dos::beside::Opening::as_around();
         let found = diskimage::detect(image, DriveKind::HardDisk)?;
+        drop(opening);
         let (kind, name, drives) = match found {
             ImageKind::Cd => (DriveKind::CdRom, "CD", DRIVE_D..DRIVE_Z),
             ImageKind::Floppy => (DriveKind::Floppy, "floppy", 0..FLOPPY_DRIVES),

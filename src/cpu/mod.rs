@@ -193,15 +193,16 @@ impl CpuModel {
 
     /// The most `cycles=auto` gives a real-mode program for its frames, in
     /// instructions per ms: what the model ran. `autospeed`'s least speed
-    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions
-    /// per ms for each MHz. At that rate the 486DX2-66, the 486 most PCs
-    /// of 1993 and 1994 had, runs 52,800. The 386 does about half the
-    /// 486's work a clock, so a 386DX-40 runs 16,000. The Pentium does
-    /// about twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), more
-    /// than hosts run the emulator at, and the later models more still:
-    /// they have none. A real-mode game paces its main loop by the timer
-    /// ticks a pass takes, and at a speed past its CPU's a pass can end
-    /// inside one tick: Ultimate Domain divides by the count (#1813).
+    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions per
+    /// ms for each MHz. At that rate the 486DX2-66, the 486 most PCs of
+    /// 1993 and 1994 had, runs 52,800. The 386 does about half the 486's
+    /// work a clock, so a 386DX-40 runs 16,000. The Pentium does about
+    /// twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), and the later
+    /// models more still: they have none here, and an old program stays
+    /// within what the recompiler gives it (`autospeed::REAL_HOST_MOST`). A
+    /// real-mode game paces its main loop by the timer ticks a pass takes,
+    /// and at a speed past its CPU's a pass can end inside one tick:
+    /// Ultimate Domain divides by the count (#1813).
     pub fn auto_real_most(self) -> Option<u32> {
         match self {
             CpuModel::I386 => Some(16_000),
@@ -303,9 +304,8 @@ impl CpuModel {
 /// Which core runs the instructions (the `core` setting).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CoreMode {
-    /// The interpreter until a program switches to protected mode, then
-    /// the dynamic recompiler until that program ends, as DOSBox's
-    /// `core=auto` does.
+    /// The dynamic recompiler where translated code can run on this host
+    /// (`dynrec::usable`), else the interpreter.
     #[default]
     Auto,
     /// The dynamic recompiler throughout.
@@ -591,6 +591,14 @@ pub struct Cpu {
     /// RebootShell: the machine reboots instead of only the shell
     /// starting again.
     pub reboot: bool,
+    /// Set with the state RebootShell by the shell's program as it ends
+    /// itself (AH=4Ch, 31h and their like) or DOS ends it at a divide
+    /// overflow: `load_shell` then leaves DOS's memory as it is, and starts
+    /// it over in every other case.
+    pub ended_itself: bool,
+    /// Set when the DPMI host ends a client that can't go on: DOS's memory
+    /// starts over once the shell is back, though DOS ends the program.
+    pub client_aborted: bool,
     /// The secondary COMMAND.COMs running, the innermost last.
     pub secondary_shells: Vec<crate::command_com::SecondaryShell>,
     /// Set while a command line of a secondary COMMAND.COM runs: what it
@@ -655,6 +663,11 @@ pub struct Cpu {
     /// How many programs have been loaded, for telling whether a game's
     /// commands started one (`games::ActiveGame::done`).
     pub programs_loaded: u64,
+    /// Whose the last command line is, for what it may do with the host.
+    pub actor: crate::host_guard::Actor,
+    /// A program has run in this machine, or a state was loaded: what is
+    /// typed can be the program's from then on.
+    pub guest_ran: bool,
     /// The programs started and ended, for the debugger.
     pub programs: ProgramEvents,
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
@@ -688,9 +701,8 @@ pub struct Cpu {
     pub hle_retry: bool,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
+    /// A program switched to protected mode since it started: `cycles=auto`
+    /// runs it at max speed until it ends.
     pub pm_latched: bool,
     /// How many instructions of 16-bit code with an operand-size or
     /// address-size prefix (66h, 67h) the running program has run since
@@ -844,7 +856,7 @@ use std::path::PathBuf;
 /// the sound cards' resources as SET lines in AUTOEXEC.BAT would (the
 /// configuration can change the cards).
 fn default_environment() -> Vec<(String, String)> {
-    let gus = crate::gus::GusConfig::default();
+    let gus = crate::ultrasnd::installed(crate::gus::GusConfig::default());
     vec![
         // Z: holds COMMAND.COM, as in DOSBox.
         ("PATH".to_string(), "C:\\;Z:\\".to_string()),
@@ -909,6 +921,8 @@ impl Cpu {
             almanac: Default::default(),
             startup: crate::boot::Startup::default(),
             reboot: false,
+            ended_itself: false,
+            client_aborted: false,
             secondary_shells: Vec::new(),
             secondary: None,
             stdout_capture: None,
@@ -939,6 +953,8 @@ impl Cpu {
             bios_wait_until: None,
             process_stack: Vec::new(),
             programs_loaded: 0,
+            actor: Default::default(),
+            guest_ran: false,
             programs: ProgramEvents::default(),
             irq_shadow: false,
             interrupts_taken: 0,
@@ -968,36 +984,35 @@ impl Cpu {
         })
     }
 
-    /// Whether the dynamic recompiler runs the instructions now: always
-    /// with `core=dynamic`, and with `core=auto` once the running program
-    /// has switched to protected mode or while the CPU is in big real mode
-    /// (`big_real`). Never on a host it has no code generator for.
-    #[inline(always)]
+    /// Whether the dynamic recompiler runs the instructions: never on a
+    /// host it has no code generator for, and with `core=auto` only where
+    /// the host also lets translated code run. The core changes between
+    /// batches only (`exec::run_batch`).
     pub fn dynamic_active(&self) -> bool {
-        crate::dynrec::AVAILABLE
-            && match self.core {
-                CoreMode::Dynamic => true,
-                CoreMode::Auto => self.pm_latched || self.big_real(),
-                CoreMode::Normal => false,
-            }
+        match self.core {
+            CoreMode::Auto => crate::dynrec::usable(),
+            CoreMode::Dynamic => crate::dynrec::AVAILABLE,
+            CoreMode::Normal => false,
+        }
     }
 
-    /// Real mode with a data segment whose limit is above 64 KB ("big
-    /// real mode"). Only code that switched to protected mode sets such a
-    /// limit, and a load in real mode keeps it, so the program running now
-    /// may not have switched itself: Ultima VII's U7.EXE runs in the 4 GB
-    /// limits MAINMENU.EXE set before it ended, as on a real machine. Such
-    /// a program was written for a 386, as a protected-mode one was, and
-    /// `core=auto` runs it on the recompiler too. The limits stay until
-    /// something switches to protected mode again and sets others, so the
-    /// programs after it do as well, as they all do after the first
-    /// switch under DOSBox's `core=auto`.
-    #[inline(always)]
-    pub fn big_real(&self) -> bool {
-        !self.pe()
-            && [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
+    /// Whether the running program is an old one, written for the speeds
+    /// of its day (`autospeed::REAL_HOST_MOST`): a real-mode one, except in
+    /// big real mode.
+    ///
+    /// That is real mode with a data segment whose limit is above 64 KB.
+    /// Only code that switched to protected mode sets such a limit, and a
+    /// load in real mode keeps it: Ultima VII's U7.EXE runs in the 4 GB
+    /// limits MAINMENU.EXE set before it ended, as on a real machine. A
+    /// program that uses them runs 386 code (`code386`). One that doesn't
+    /// was only started after one that did.
+    pub fn old_program(&self) -> bool {
+        let big = || {
+            [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
                 .iter()
                 .any(|&s| self.seg[s as usize].limit > 0xFFFF)
+        };
+        !self.pm_latched && (self.code386 < crate::autospeed::CODE386 || !big())
     }
 
     /// Switch the FPU between exact and fast arithmetic (`fpu_fast`). The
@@ -1093,6 +1108,7 @@ impl Cpu {
         if psp > cover {
             self.resident_upper.push(psp);
             self.bus.xms.keep_resident();
+            self.ended_itself = true;
             self.bus.log_string(&format!("[DOS] TSR: resident in upper memory at {:04X}", psp));
             return;
         }
@@ -1107,11 +1123,13 @@ impl Cpu {
                 s.saturating_add(1).saturating_add(m.size)
             });
         if end >= crate::mcb::low_end(&self.bus) {
+            // What it hooked goes with it (`ended_itself` stays unset).
             self.bus
                 .log_string("[DOS] TSR: no memory left above it, not keeping it resident");
             return;
         }
         self.resident_end = end;
+        self.ended_itself = true;
         self.bus.xms.keep_resident();
         self.bus.log_string(&format!(
             "[DOS] TSR: resident up to {:04X}, programs now load at {:04X}",
@@ -1197,6 +1215,9 @@ impl Cpu {
         // sockets.
         crate::dpmi::process_ended(self, psp);
         crate::win32::process_ended(self, psp);
+        crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
+        crate::ultrasnd::program_ended(&mut self.bus, psp);
+        crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);
         }
@@ -1211,6 +1232,7 @@ impl Cpu {
             return true;
         }
         self.errorlevel = code;
+        self.ended_itself = true;
         self.state = CpuState::RebootShell;
         false
     }
@@ -1429,8 +1451,7 @@ impl Cpu {
 
     /// Back to the parent's context `context`, taken off `process_stack`.
     fn restore_context(&mut self, context: ProcessContext) {
-        // The program ended: `core=auto` goes back to the interpreter and
-        // `cycles=auto` to the real-mode speed.
+        // The program ended: `cycles=auto` goes back to the real-mode speed.
         self.pm_latched = false;
         self.code386 = context.code386;
         self.os_idles = false;
@@ -1527,7 +1548,9 @@ impl Cpu {
     pub fn set_tsc_speed(&mut self, speed: crate::timer::CpuSpeed) {
         let hz = match speed {
             crate::timer::CpuSpeed::Fixed(_) => None,
-            crate::timer::CpuSpeed::Max | crate::timer::CpuSpeed::Auto(_) => self.model.tsc_hz(),
+            crate::timer::CpuSpeed::Max
+            | crate::timer::CpuSpeed::Auto(_)
+            | crate::timer::CpuSpeed::Range(_) => self.model.tsc_hz(),
         };
         self.bus.clock.set_tsc_hz(hz);
     }
@@ -1787,6 +1810,7 @@ impl Cpu {
     fn install_bios_traps(&mut self) {
         let resident = self.resident_memory();
         crate::bios::restore_ivt(&mut self.bus, &resident);
+        crate::dos_data::write_missing_driver_code(&mut self.bus);
     }
 
     /// After the PICs were put back as the BIOS leaves them: the IRQs of
@@ -1846,6 +1870,9 @@ impl Cpu {
         crate::mcb::build_upper(&mut self.bus);
         self.resident_end = crate::mcb::first_free(&self.bus);
         self.resident_upper.clear();
+        // What the resident programs hooked in DOS's data goes with them.
+        crate::dos_data::write(&mut self.bus);
+        crate::dos_data::write_driver_code(&mut self.bus);
         self.bus.log_string(&format!(
             "[DOS] Conventional memory for this machine: {} KB from {:04X}, resident programs dropped",
             (crate::mcb::conventional_end(&self.bus) - self.resident_end - 1) as usize * 16 / 1024,
@@ -1871,6 +1898,10 @@ impl Cpu {
 
     pub fn load_shell(&mut self) {
         let aborted = self.note_abort();
+        let ended_itself = std::mem::take(&mut self.ended_itself);
+        let client_aborted = std::mem::take(&mut self.client_aborted);
+        self.bus.glide.forget_programs();
+        self.bus.file_trouble.forget_programs();
         // The shell's program has ended: COMMAND.COM reloads its
         // transient part if the program wrote over it.
         crate::shell::transient_ended(self);
@@ -1879,8 +1910,9 @@ impl Cpu {
         // explicitly close a running process have no parent context to do so.
         self.current_psp = 0;
         // DOS keeps the verify and Ctrl+Break flags as the last program or
-        // command set them (AH=2Eh, AX=3301h), unless a system booted from
-        // a disk had the memory.
+        // command set them (AH=2Eh, AX=3301h), also where its data is
+        // written afresh below, unless a system booted from a disk had the
+        // memory.
         let verify_flag = crate::dos_data::address(crate::dos_data::VERIFY_FLAG);
         let break_flag = crate::dos_data::address(crate::dos_data::BREAK_FLAG);
         let (verify, ctrl_break) = if self.bus.boot.is_some() {
@@ -1909,8 +1941,8 @@ impl Cpu {
             self.resident_upper.clear();
             self.bus.log_string("[BOOT] The booted system is off; DOS starts again");
         }
-        // No program runs: `core=auto` is back on the interpreter, and the
-        // dynamic recompiler's code for the last program goes.
+        // No program runs: the dynamic recompiler's code for the last one
+        // goes.
         self.pm_latched = false;
         self.code386 = 0;
         self.os_idles = false;
@@ -1924,13 +1956,18 @@ impl Cpu {
         // We use 0x100 because .COM files (and our shell) expect to run there.
         let start_addr = SHELL_SEGMENT as usize * 16 + 0x100;
 
-        // Clear RAM
-        // 0x0000-0x03FF is the IVT.
-        // 0x0400-0x04FF is the BIOS Data Area (BDA).
-        // If we zero those, the system dies. The first MCB and resident TSRs
-        // sit above.
-        self.bus
-            .fill_ram(0x0500..crate::mcb::first_mcb(&self.bus) as usize * 16, 0);
+        // What a program that ended leaves below the first MCB stays there,
+        // as MS-DOS clears none of it (fixtures/probe-dos-load-memory):
+        // DOS's data, which resident programs may have changed, and what
+        // programs leave each other at 0500h. DOS starts over in memory
+        // that a booted system had, and also when no program ended itself or
+        // a DPMI client was ended: one that was stopped may have left it in
+        // any state.
+        let mut afresh = booted || !ended_itself || client_aborted;
+        if afresh {
+            let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
+            self.bus.fill_ram(0x0500..first_mcb, 0);
+        }
 
         // No program is running: every paragraph above the resident TSRs is
         // available for allocation, and upper memory but for the TSRs loaded
@@ -1941,6 +1978,7 @@ impl Cpu {
             None => {
                 self.bus
                     .log_string("[DOS] MCB chain corrupt, dropping resident programs");
+                afresh = true; // What they hooked in DOS's data goes too.
                 crate::mcb::init_empty(&mut self.bus);
                 self.resident_end = crate::mcb::first_free(&self.bus);
             }
@@ -1959,6 +1997,7 @@ impl Cpu {
         );
         if !crate::mcb::release_upper(&mut self.bus, &resident) {
             self.bus.log_string("[DOS] Upper memory chain corrupt, dropping the programs loaded high");
+            afresh = true;
             self.resident_upper.clear();
         }
 
@@ -2097,10 +2136,15 @@ impl Cpu {
 
         self.bus.disk.close_all_files();
         crate::dos_files::write_table(&mut self.bus);
-        crate::dos_data::write(&mut self.bus);
-        crate::dos_data::write_driver_code(&mut self.bus);
-        self.bus.write_8(verify_flag, verify);
-        self.bus.write_8(break_flag, ctrl_break);
+        if afresh {
+            crate::dos_data::write(&mut self.bus);
+            crate::dos_data::write_driver_code(&mut self.bus);
+            self.bus.write_8(verify_flag, verify);
+            self.bus.write_8(break_flag, ctrl_break);
+        }
+        // Until the next DOS call writes the SDA, nothing in it counts as a
+        // program's.
+        self.bus.sda_written = None;
 
         // With expanded memory, DOS runs in virtual-8086 mode under the
         // built-in monitor, as under EMM386.
@@ -2163,6 +2207,10 @@ impl Cpu {
     /// the box above its first prompt, then the startup's command lines
     /// and batch files.
     pub fn start_dos(&mut self) {
+        // The folder that was C: until the configuration's drives were
+        // mounted isn't the machine's.
+        self.bus.disk.forget_unmounted();
+        self.startup.refused.clear();
         self.load_shell();
         if self.post_mode != crate::post::PostMode::Off {
             // The box comes when the POST ends.
@@ -2174,6 +2222,7 @@ impl Cpu {
         for item in self.startup.commands.clone() {
             match item {
                 crate::boot::StartupItem::Lines(lines) => self.queue_batch_lines(&lines),
+                crate::boot::StartupItem::HostLines(lines) => self.queue_host_lines(&lines),
                 crate::boot::StartupItem::BatchFile(file) => {
                     self.queue_batch_file(&file);
                 }
@@ -2193,15 +2242,31 @@ impl Cpu {
         true
     }
 
+    /// Run the player's own command lines once the batch lines queued
+    /// before them have run: their configuration's [autoexec].
+    pub fn queue_host_lines<I, S>(&mut self, lines: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.batch.append_lines(lines, crate::host_guard::Actor::Host);
+    }
+
+    /// A program starts in this machine (`guest_ran`).
+    pub fn guest_runs(&mut self) {
+        crate::savestate::owners::guest_runs();
+        self.guest_ran = true;
+        self.actor = crate::host_guard::Actor::Guest;
+    }
+
     /// Run shell command lines once the batch lines queued before them
-    /// have run, as if they were a batch file: the config's [autoexec], a
-    /// game's commands.
+    /// have run, as if they were a batch file: a game's commands.
     pub fn queue_batch_lines<I, S>(&mut self, lines: I)
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        self.batch.append_lines(lines);
+        self.batch.append_lines(lines, crate::host_guard::Actor::Guest);
     }
 
     /// Start the batch file `filename` with the parameters `args`, `name`
@@ -2214,6 +2279,8 @@ impl Cpu {
         };
         self.bus.log_string(&format!("[BATCH] Starting {} ({} bytes)", filename, bytes.len()));
         self.batch.start_file(name, &bytes, args, call);
+        let path = self.bus.disk.qualify_path(filename);
+        self.batch.started_from(path.unwrap_or_default());
         true
     }
 
@@ -2263,6 +2330,11 @@ impl Cpu {
     }
 
     fn load_program_bytes(&mut self, filename: &str, bytes: &[u8], placement: Placement) -> bool {
+        // Those on Z: are rust-dos's own.
+        let path = self.bus.disk.qualify_path(filename);
+        if !path.is_some_and(|path| path.starts_with("Z:")) {
+            self.guest_runs();
+        }
         self.programs_loaded += 1;
         self.bus.log_string(&format!(
             "[DOS] Loading {} ({} bytes)",
@@ -2309,8 +2381,9 @@ impl Cpu {
         if loaded && !matches!(placement, Placement::Child(_)) {
             // A program started from the shell gets the master environment
             // in the shell's environment area. (EXEC gives a child its own
-            // copy of the parent's environment.)
-            let path = self.program_path(filename);
+            // copy of the parent's environment.) COMMAND.COM runs it by
+            // its path in 8.3 names (fixtures/probe-dos-command-line).
+            let path = crate::win32::short_path(self, &self.program_path(filename));
             self.apply_env_rules();
             let mut block = self.environment_block(&path);
             let layout = crate::dos_data::layout(&self.bus);
@@ -2496,14 +2569,9 @@ impl Cpu {
     }
 
     /// Write a program's command tail to its PSP (offset 80h: length, the
-    /// text, CR). DOS passes the arguments with their leading space.
+    /// text, CR): `args` as `exec::command_tail` has them.
     pub fn set_command_tail(&mut self, psp: u16, args: &str) {
-        let args = args.trim();
-        let mut tail = Vec::new();
-        if !args.is_empty() {
-            tail.push(b' ');
-            tail.extend(crate::dosstr::to_bytes(args).into_iter().take(125));
-        }
+        let tail = crate::exec::command_tail(args);
         let psp_phys = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_write_8(psp_phys + 0x80, tail.len() as u8);
         self.bus.guest_write_bytes(psp_phys + 0x81, &tail);
@@ -2607,7 +2675,7 @@ impl Cpu {
         let start_offset = 0x100; // COM files always start at 100h
         // The program's segment is its block, up to 64 KB: EXEC may have
         // given a COM child a smaller one with another block's MCB right
-        // after it, which the clearing below and the stack mustn't reach.
+        // after it, which the stack mustn't reach.
         let top = self.memory_top(placement, load_segment);
         let segment_bytes = ((top - load_segment) as usize * 16).min(0x10000);
         if top - load_segment < program_paras(bytes) {
@@ -2617,10 +2685,6 @@ impl Cpu {
             ));
             return false;
         }
-
-        // Clear the program's segment (simulating clean load)
-        let phys_start_seg = self.get_physical_addr(load_segment, 0) as u32;
-        self.bus.guest_fill(phys_start_seg, segment_bytes, 0);
 
         // Re-install the HLE Interrupt Vectors — but ONLY for the top-level
         // load. A nested EXEC (segment.is_some()) must preserve the parent's
@@ -2644,16 +2708,12 @@ impl Cpu {
         self.set_ss(load_segment); // Stack is in the same segment
         self.set_ip(0x100); // Entry Point
         self.set_sp((segment_bytes - 2) as u16); // End of the segment
+        // DOS pushes a 0, so that a RET ends the program through PSP:0000.
+        let stack = self.get_physical_addr(load_segment, self.sp()) as u32;
+        self.bus.guest_write_16(stack, 0);
 
         // Setup PSP (Program Segment Prefix) at CS:0000
-        let psp_phys = self.get_physical_addr(load_segment, 0) as u32;
-
-        // Offset 0x00: INT 20h (Exit Program)
-        self.bus.guest_write_bytes(psp_phys, &[0xCD, 0x20]);
-
-        // Offset 0x02: Top of Memory (Segment): the end of conventional
-        // memory (640 KB), or of the block allocated for the program.
-        self.bus.guest_write_16(psp_phys + 2, top);
+        let psp_phys = self.start_psp(placement, load_segment, top);
 
         // [0x06] Bytes in Segment (CP/M compatibility)
         self.bus.guest_write_bytes(psp_phys + 6, &[0x03, 0x00]);
@@ -2685,6 +2745,33 @@ impl Cpu {
         true
     }
 
+    /// Start the PSP of a program at the segment `psp`, whose memory ends
+    /// at the segment `top`, and return its address. A child gets its
+    /// parent's in the bytes that DOS has no use for. Up to 7Bh they are 0
+    /// in a program from the prompt (fixtures/probe-dos-load-memory). 7Ch
+    /// to 7Fh, behind the second FCB, are written then by DOS or by
+    /// COMMAND.COM, with what the probe can't tell. rust-dos leaves what
+    /// was in memory there.
+    fn start_psp(&mut self, placement: Placement, psp: u16, top: u16) -> u32 {
+        let at = self.get_physical_addr(psp, 0) as u32;
+        self.bus.guest_fill(at, 0x7C, 0);
+        if matches!(placement, Placement::Child(_)) {
+            let parent = self.get_physical_addr(self.current_psp, 0) as u32;
+            for unused in [0x3C..0x40, 0x42..0x50, 0x53..0x5C, 0x7C..0x80] {
+                for i in unused {
+                    let byte = self.bus.guest_read_8(parent + i);
+                    self.bus.guest_write_8(at + i, byte);
+                }
+            }
+        }
+        // 00h: INT 20h, which ends the program.
+        self.bus.guest_write_bytes(at, &[0xCD, 0x20]);
+        // 02h: the end of conventional memory, or of the block allocated
+        // for the program, which tells it how much memory it has.
+        self.bus.guest_write_16(at + 2, top);
+        at
+    }
+
     // EXE loader
     fn load_exe(&mut self, bytes: &[u8], placement: Placement) -> bool {
         if bytes.len() < 0x20 || &bytes[0..2] != b"MZ" {
@@ -2705,23 +2792,11 @@ impl Cpu {
         let reloc_table_offset = u16::from_le_bytes([bytes[24], bytes[25]]) as usize;
         let reloc_count = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
 
-        // Clear Conventional Memory (Only if starting fresh from the shell, probably shouldn't blindly wipe if nested)
-        // Stop at 0xA0000 to preserve VGA VRAM, BIOS ROM signature, font tables, and
-        // Static Functionality Table set up in Bus::new(). Resident TSRs survive.
-        if placement == Placement::Shell {
-            let first_mcb = crate::mcb::first_mcb(&self.bus) as usize * 16;
-            self.bus.fill_ram(0x500..first_mcb, 0);
-            let end = crate::mcb::low_end(&self.bus) as usize * 16;
-            self.bus.fill_ram(self.resident_end as usize * 16..end, 0);
-            crate::dos_files::write_table(&mut self.bus);
-            crate::dos_data::write(&mut self.bus);
-            crate::dos_data::write_driver_code(&mut self.bus);
-            // COMMAND.COM's transient part stays at the end of the memory
-            // in MS-DOS, which clears none of it: its stand-in goes back,
-            // and only what the loader writes below, such as the image,
-            // can still reach it.
-            crate::shell::restore_transient(self);
-        }
+        // MS-DOS clears no memory as a program starts, neither the free
+        // memory it gets nor its own below the first MCB
+        // (fixtures/probe-dos-load-memory). The latter holds the IRET that
+        // INT 01h, 03h and 04h point at (`shell::dos_iret`): James Bond: The
+        // Stealth Affair runs an INT 3, and hung where that byte was cleared.
 
         // Re-install the HLE Interrupt Vectors — only for the top-level load.
         // See the same guard in load_com for the reason: nested EXECs must
@@ -2842,16 +2917,8 @@ impl Cpu {
         self.set_ip(init_ip);
         self.set_sp(init_sp);
 
-        let psp_phys = self.get_physical_addr(load_segment, 0) as u32;
-
-        // Offset 0x00: INT 20h (Exit Program Instruction)
-        self.bus.guest_write_bytes(psp_phys, &[0xCD, 0x20]);
-
-        // Offset 0x02: Top of Memory (Segment)
-        // Programs read this to know how much RAM they have: the end of
-        // conventional memory (640KB), or of the block allocated for them.
         let top = self.memory_top(placement, load_segment);
-        self.bus.guest_write_16(psp_phys + 2, top);
+        let psp_phys = self.start_psp(placement, load_segment, top);
 
         // Offset 0x80: empty command tail, filled in by the caller.
         self.set_command_tail(load_segment, "");

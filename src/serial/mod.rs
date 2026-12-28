@@ -243,12 +243,15 @@ pub struct DialTarget {
     pub address: String,
     /// Whether the call speaks telnet; None as `modemtelnet` says.
     pub telnet: Option<bool>,
+    /// The number is in the user's own phonebook, which may name this
+    /// computer (`net::outgoing`).
+    pub own: bool,
 }
 
 impl DialTarget {
     /// `address`, speaking telnet as `modemtelnet` says.
     pub fn to(address: &str) -> Self {
-        Self { address: address.to_string(), telnet: None }
+        Self { address: address.to_string(), telnet: None, own: false }
     }
 }
 

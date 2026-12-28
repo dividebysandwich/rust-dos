@@ -13,6 +13,10 @@
 //! vga_draw.cpp `Composite_Process`, GPL-2.0-or-later): the signal the card
 //! makes for each pair of neighbouring pixels at each phase of the carrier,
 //! then an NTSC decoder that turns the signal back into RGB.
+//!
+//! DOSBox Staging's files: Copyright (C) 2020-2026 The DOSBox Staging Team,
+//! Copyright (C) 2002-2021 The DOSBox Team. They credit the algorithm to
+//! reenigne.
 
 /// Whether the CGA's picture is decoded as a composite monitor would
 /// (`composite`): `Auto` does it when a program turns on 640x200 graphics

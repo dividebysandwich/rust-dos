@@ -29,14 +29,17 @@
 //! The pipeline keeps the draws the card can't take (`can_transform`):
 //! blended and tweened vertices, clip status and extents the program
 //! reads back, a depth range outside 0 to 1, lights and values the
-//! card's commands lack, and screen vertices, which need no transform.
-//! Execute buffers and ProcessVertices are the pipeline's too. For
-//! those the pipeline has transformed, lit, clipped and culled the
-//! vertices, so the card gets screen vertices with the sets of texture
-//! coordinates the pipeline works out, one for each of the card's four
-//! stages up to the last with a texture (`Card::layout`). `Raster`
-//! collects them into `DRAW` commands and hands the card all of a
-//! batch's at once, which the card draws on its threads.
+//! card's commands lack, vertex fog by a w that isn't so many times z
+//! (Direct3D 5's, with the camera in the projection matrix), vertex fog
+//! of a Direct3D 6 device before its first world or view matrix, and
+//! screen vertices, which need no transform. Execute buffers and
+//! ProcessVertices are the pipeline's too. For those the pipeline has
+//! transformed, lit, clipped and culled the vertices, so the card gets
+//! screen vertices with the sets of texture coordinates the pipeline
+//! works out, one for each of the card's four stages up to the last with
+//! a texture (`Card::layout`). `Raster` collects them into `DRAW`
+//! commands and hands the card all of a batch's at once, which the card
+//! draws on its threads.
 //!
 //! A texture surface in video memory whose format and size the card
 //! takes is sampled where it is: `DEFINE_TEXTURE` names the surface's
@@ -62,18 +65,21 @@ use super::super::device::{
     Device, RS_TEXTUREMAPBLEND, TA_TEXTURE, TOP_DISABLE, TOP_SELECTARG1, TSS_ALPHAARG1,
     TSS_ALPHAOP, TSS_COLOROP,
 };
+use super::super::draw::Range;
 use super::super::pipeline::{
-    self, Blend, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup,
-    Vertex, ViewMap,
+    self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup, Vertex,
+    ViewMap,
 };
 use super::{Description, Fill};
 use crate::cpu::Cpu;
+use crate::toadforce::command::header;
 use crate::toadforce::format::{Format, Rect, Surface as CardSurface};
 use crate::toadforce::level1::states::{self, Def};
 use crate::toadforce::level1::{
     self, CLIP_PLANES, Depth, LIGHTS, Light, Material, TRANSFORMS, Target, Texture, Viewport,
     encode,
 };
+use crate::toadforce::raster::pipeline::{Bias, depth_steps, is_mark, slope_share};
 use crate::toadforce::{caps, regs};
 use crate::win32::screen;
 use std::collections::HashMap;
@@ -220,8 +226,8 @@ pub struct Hal {
     /// The `Undrawn` reasons logged so far, one bit each.
     pub logged: u32,
     /// The textures in place the card was last found to take
-    /// (`in_place`), newest last: most draws bind one of them again.
-    pub taken: Vec<Texture>,
+    /// (`in_place`): most draws bind one of them again.
+    pub taken: std::collections::HashSet<Texture>,
     /// The draws of screen vertices that went from the program's
     /// memory to the card (`direct::draw`) and their vertices, and the
     /// batches the pipeline handed the card (`Raster::finish`) and the
@@ -236,13 +242,28 @@ pub struct Hal {
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
     /// The buffers of `direct::draw`.
     pub scratch: direct::Scratch,
+    /// The buffers of `bind_as`, `draw_gl` and `draw_geometry`, whose
+    /// contents no later call uses: a program can change its state
+    /// thousands of times a second.
+    pub room: Room,
+}
+
+/// `Hal::room`.
+#[derive(Clone, Debug, Default)]
+pub struct Room {
+    /// The commands of a bind, and the states of one of them.
+    words: Vec<u32>,
+    pairs: Vec<(u32, u32)>,
+    /// The places of a draw's vertices, as its command has them.
+    places: Vec<u16>,
+    named: Named,
 }
 
 crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch });
+} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch, room });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -256,20 +277,22 @@ mod told {
     /// longer has. Neither is saved: after a load there is none.
     #[derive(Clone, Debug, Default)]
     pub struct Told {
-        sent: Option<Sent>,
+        /// In a box, since each bind takes it out and puts it back, and
+        /// it has over 3 KB.
+        sent: Option<Box<Sent>>,
         kept: Option<Kept>,
     }
 
     impl Told {
         /// The card's state, to change and `put` back. None before the
         /// first draw and after a load.
-        pub(super) fn take(&mut self) -> Option<Sent> {
+        pub(super) fn take(&mut self) -> Option<Box<Sent>> {
             self.kept = None;
             self.sent.take()
         }
 
         /// The card has the state `sent`, as a bind left it if `kept`.
-        pub(super) fn put(&mut self, sent: Sent, kept: Option<Kept>) {
+        pub(super) fn put(&mut self, sent: Box<Sent>, kept: Option<Kept>) {
             self.sent = Some(sent);
             self.kept = kept;
         }
@@ -578,7 +601,7 @@ fn render_states() -> impl Iterator<Item = u32> {
 }
 
 /// The rasteriser's render states the HAL sets.
-const RASTER: [u32; 39] = [
+const RASTER: [u32; 41] = [
     states::RS_ZENABLE,
     states::RS_FILLMODE,
     states::RS_SHADEMODE,
@@ -616,6 +639,8 @@ const RASTER: [u32; 39] = [
     states::RS_POINTSIZE_MAX,
     states::RS_COLORWRITEENABLE,
     states::RS_BLENDOP,
+    states::RS_SLOPESCALEDEPTHBIAS,
+    states::RS_DEPTHBIAS,
     states::RS_PIXEL_CENTRE,
     states::RS_FOG_BY_W,
 ];
@@ -922,13 +947,13 @@ fn submit(cpu: &mut Cpu, words: &[u32]) {
 /// What the HAL knows the card to have, with the card at level 1: a
 /// card at another level, or one the HAL knows nothing of, starts from
 /// the level's defaults.
-fn sent(cpu: &mut Cpu) -> Sent {
+fn sent(cpu: &mut Cpu) -> Box<Sent> {
     let level = cpu.bus.toadforce.as_ref().map_or(0, |card| card.level());
     match hal(cpu).told.take() {
         Some(sent) if level == 1 => sent,
         _ => {
             cpu.bus.toadforce_register_write(regs::LEVEL, 1);
-            Sent::reset()
+            Box::new(Sent::reset())
         }
     }
 }
@@ -937,6 +962,57 @@ fn sent(cpu: &mut Cpu) -> Sent {
 fn in_card(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
     let s = state(cpu).surface(id)?;
     (s.memory == MEM_VIDEO && !s.lost.get()).then_some((s.bits, s.pitch))
+}
+
+/// What `ZBIAS` takes from the depth of a triangle's edges and corners, for
+/// a device that draws into a depth buffer (`Setup::edge_bias`): the steps
+/// of the buffer and the share of the slope that the card takes from a
+/// filled triangle (`DrawState::bias`).
+pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
+    let depth = super::super::device::depth_buffer(cpu, d)
+        .and_then(|z| depth_format(&state(cpu).surface(z)?.format));
+    if depth.is_none() {
+        return (0.0, 0.0);
+    }
+    let (z_bias, [slopes, range]) = depth_biases(d, depth);
+    let bias = Bias::new(z_bias, slopes, range, depth, draws_marks(d));
+    (bias.range as f32, bias.slopes)
+}
+
+/// Whether the device's draws are of marks on a surface (`is_mark`), where
+/// it has a depth buffer.
+fn draws_marks(d: &Device) -> bool {
+    let writes = d.state(states::RS_ZENABLE) != 0 && d.state(states::RS_ZWRITEENABLE) != 0;
+    is_mark(writes, d.state(states::RS_ZFUNC))
+}
+
+/// The card's `ZBIAS`, and its `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, for
+/// the device `d` with a depth buffer of `depth`.
+///
+/// OpenGL's polygon offset goes to the last two, with its units as steps of
+/// the buffer. What a Direct3D program writes to their numbers does
+/// nothing: Direct3D 7 has neither state (`fixtures/probe-d3d7-zbias`), and
+/// the device of version 9 has no capability for them. A `ZBIAS` past 16
+/// counts on there, and goes to them too, by the rule of one up to 16 on
+/// this card. FFFFFFFFh hides every triangle there, as the largest bias
+/// would, since that GPU drops what goes past the near end. 3dfx's driver
+/// takes FFFFFFFEh for -2, away from the eye
+/// (`fixtures/probe-voodoo3-zbias`), and so is every value with the top bit
+/// set taken here, which is the card's own choice.
+fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {
+    let range = |steps: f64| (steps / depth_steps(depth)) as f32;
+    if d.opengl {
+        let [factor, units] = [states::RS_SLOPESCALEDEPTHBIAS, states::RS_DEPTHBIAS]
+            .map(|s| f32::from_bits(d.state(s)));
+        return (0, [factor, range(units as f64)]);
+    }
+    let z_bias = d.state(states::RS_ZBIAS);
+    if z_bias <= 16 {
+        return (z_bias, [0.0; 2]);
+    }
+    let nearer = z_bias as i32;
+    let slopes = slope_share(nearer as f32, draws_marks(d));
+    (0, [0.0 - slopes, range(-(nearer as f64))])
 }
 
 /// The device's render target as the card takes it, with the depth
@@ -1070,7 +1146,10 @@ fn render_value(
         RS_AMBIENTMATERIALSOURCE => source(2),
         RS_EMISSIVEMATERIALSOURCE => source(3),
         RS_FOGVERTEXMODE => setup.fog.map_or(0, |f| f.mode),
-        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.range) as u32,
+        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.by == FogBy::Range) as u32,
+        // The setup has the range in z of a device that fogs by w.
+        RS_FOGSTART if lit => setup.fog.map_or(d.state(def.id), |f| f.start.to_bits()),
+        RS_FOGEND if lit => setup.fog.map_or(d.state(def.id), |f| f.end.to_bits()),
         RS_CLIPPLANEENABLE => (1 << setup.planes.len().min(CLIP_PLANES)) - 1,
         // As many weights as the card's vertices have (`card_layout`).
         RS_VERTEXBLEND => blended(setup).map_or(0, |matrices| matrices.len() as u32 - 1),
@@ -1087,8 +1166,9 @@ fn render_value(
         RS_ZENABLE => (d.state(RS_ZENABLE) != 0 && depth.is_some()) as u32,
         RS_STENCILENABLE => (d.state(def.id) != 0 && depth == Some(Format::D24S8)) as u32,
         RS_ALPHAREF | RS_STENCILREF => d.state(def.id) & 0xFF,
-        // OpenGL's depth bias is in steps of a 16-bit depth buffer.
-        RS_ZBIAS => (d.state(def.id) as i64 + d.depth_bias as i64).clamp(0, 16) as u32,
+        RS_ZBIAS => depth_biases(d, depth).0,
+        RS_SLOPESCALEDEPTHBIAS => depth_biases(d, depth).1[0].to_bits(),
+        RS_DEPTHBIAS => depth_biases(d, depth).1[1].to_bits(),
         // Direct3D 7 has neither state. A device of version 8 has both:
         // Direct3D 8 sets them, and OpenGL puts its color mask, a
         // channel at a time, and the blend operation it always has
@@ -1247,7 +1327,7 @@ fn bind_as(
     }
     hal(cpu).clock = hal(cpu).clock.wrapping_add(1);
     let mut sent = sent(cpu);
-    let mut words = Vec::new();
+    let mut words = std::mem::take(&mut hal(cpu).room.words);
     let asked_lit = lit;
     // The numbers OpenGL's ambient light has, sent after the states.
     let mut ambient = None;
@@ -1440,7 +1520,7 @@ fn bind_as(
     drop(profile);
     let profile = crate::profile::zone(crate::profile::Zone::D3dBindStates);
     let depth = target.depth.map(|depth| depth.format);
-    let mut pairs = Vec::new();
+    let mut pairs = std::mem::take(&mut hal(cpu).room.pairs);
     for (have, id) in sent.render.iter_mut().zip(render_states()) {
         let Some(def) = states::render(id) else {
             continue;
@@ -1537,6 +1617,10 @@ fn bind_as(
             words.len(),
         );
     }
+    words.clear();
+    pairs.clear();
+    let room = &mut hal(cpu).room;
+    (room.words, room.pairs) = (words, pairs);
     let bind = Kept {
         device: d.stamp(),
         objects: Stamped::stamp(&state(cpu).objects),
@@ -1567,33 +1651,23 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The faces of the texture `id`: itself, or the six of a cube map,
-/// +x first. None for a cube map made without one of them, which the
-/// card has no texture for.
-fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
-    let cube = state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
-    match cube {
-        true => (0..6)
-            .map(|face| super::super::texture::cube_face(cpu, id, face))
-            .collect(),
-        false => Some(vec![id]),
-    }
-}
-
 /// The surfaces of the texture `id`'s images in the card's order:
 /// level by level, and within a level a cube map's six faces. The
-/// levels are those every face has.
-fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
-    let chains: Vec<Vec<u32>> = faces(cpu, id)?
-        .into_iter()
-        .map(|face| super::super::texture::halving_levels(cpu, face))
+/// levels are those every face has. With them, how many a level has:
+/// one or six. None for a cube map made without one of its faces, which
+/// the card has no texture for.
+fn images_of(cpu: &mut Cpu, id: u32) -> Option<(Vec<u32>, usize)> {
+    use super::super::texture::{cube_face, halving_levels};
+    if state(cpu).surface(id)?.caps[1] & surface::DDSCAPS2_CUBEMAP == 0 {
+        return Some((halving_levels(cpu, id), 1));
+    }
+    let chains: Option<Vec<Vec<u32>>> = (0..6)
+        .map(|face| cube_face(cpu, id, face).map(|face| halving_levels(cpu, face)))
         .collect();
+    let chains = chains?;
     let levels = chains.iter().map(Vec::len).min()?;
-    Some(
-        (0..levels)
-            .map(|level| chains.iter().map(|chain| chain[level]).collect())
-            .collect(),
-    )
+    let images = (0..levels).flat_map(|level| chains.iter().map(move |chain| chain[level]));
+    Some((images.collect(), chains.len()))
 }
 
 /// The surface `id` as a texture where it is: in card memory, in a
@@ -1625,26 +1699,22 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         (s.width, s.height, cube)
     };
     let block = format.block_bytes();
-    let mut images = Vec::new();
-    let mut levels = 0;
-    let all = images_of(cpu, id)?;
-    let count = all.len();
-    for (n, level) in all.into_iter().enumerate() {
-        let places: Option<Vec<(u32, u32)>> = level.iter().map(|&s| in_card(cpu, s)).collect();
-        let Some(places) = places else {
+    let (all, faces) = images_of(cpu, id)?;
+    let mut images = Vec::with_capacity(all.len());
+    for (i, &s) in all.iter().enumerate() {
+        let Some((offset, pitch)) = in_card(cpu, s) else {
             break;
         };
-        for (offset, pitch) in places {
-            // A block format's surface has its size where the pitch
-            // is.
-            let pitch = match block {
-                Some(_) => format.line_bytes((width >> n).max(1)) as u32,
-                None => pitch,
-            };
-            images.push((offset, pitch));
-        }
-        levels += 1;
+        // A block format's surface has its size where the pitch is.
+        let pitch = match block {
+            Some(_) => format.line_bytes((width >> (i / faces)).max(1)) as u32,
+            None => pitch,
+        };
+        images.push((offset, pitch));
     }
+    // A level is there with all of its faces.
+    let levels = (images.len() / faces) as u32;
+    images.truncate(levels as usize * faces);
     if levels == 0 {
         return None;
     }
@@ -1658,7 +1728,8 @@ fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
         key: None,
         images,
     };
-    Some((texture, levels as usize == count))
+    let whole = texture.images.len() == all.len();
+    Some((texture, whole))
 }
 
 /// `texture` if the card takes its description, which the card is
@@ -1674,14 +1745,16 @@ fn taken(cpu: &mut Cpu, texture: Texture) -> Option<Texture> {
     }
     let taken = &mut hal(cpu).taken;
     if taken.len() >= TAKEN {
-        taken.remove(0);
+        taken.clear();
     }
-    taken.push(texture.clone());
+    taken.insert(texture.clone());
     Some(texture)
 }
 
-/// The descriptions `Hal::taken` keeps.
-const TAKEN: usize = 64;
+/// The descriptions `Hal::taken` keeps, more than a frame's textures: a
+/// scene that draws with more than there is room for would ask the card
+/// for each one again.
+const TAKEN: usize = 4096;
 
 /// The 8-bit palettized surface `id` as a texture where it is, in card
 /// memory, sampled through a copy of its palette in a block of card
@@ -1719,9 +1792,9 @@ fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // The card keys every level by one index, and a copy (`image`) each
     // level by its own surface's key: levels keyed otherwise are copied.
     if let Some(top) = keys {
-        let levels = images_of(cpu, id)?;
+        let (levels, _) = images_of(cpu, id)?;
         let st = state(cpu);
-        let same = levels.iter().flatten().all(|&level| {
+        let same = levels.iter().all(|&level| {
             st.surface(level)
                 .is_some_and(|l| l.keys[KEY_SRC_BLT] == top)
         });
@@ -1984,12 +2057,12 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let cube = s.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
     // The levels, each the surface of the level, or of the level of
     // each face of a cube map.
-    let mut levels = images_of(cpu, id)?;
+    let (mut levels, faces) = images_of(cpu, id)?;
     let mut data = Vec::new();
     if let Some(format) = texture_format(&s.format).filter(|_| pow2 && fits) {
         // The surface's bytes, each level's rows without padding.
         let mut images = Vec::new();
-        for (n, level) in levels.iter().enumerate() {
+        for (n, level) in levels.chunks(faces).enumerate() {
             for &face in level {
                 let l = state(cpu).surface(face)?.clone();
                 let (w, h) = ((s.width >> n).max(1), (s.height >> n).max(1));
@@ -2014,7 +2087,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
                 format,
                 width: s.width,
                 height: s.height,
-                levels: levels.len() as u32,
+                levels: (levels.len() / faces) as u32,
                 cube,
                 palette: None,
                 key,
@@ -2037,11 +2110,11 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     let (w, h) = (size(s.width), size(s.height));
     if !(pow2 && fits) {
         // The top level alone: the levels below it halve another size.
-        levels.truncate(1);
+        levels.truncate(faces);
     }
     let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
-    for (n, level) in levels.iter().enumerate() {
+    for (n, level) in levels.chunks(faces).enumerate() {
         for &face in level {
             let l = state(cpu).surface(face)?.clone();
             let (lw, lh) = ((w >> n).max(1), (h >> n).max(1));
@@ -2068,7 +2141,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
             format: Format::A8R8G8B8,
             width: w,
             height: h,
-            levels: levels.len() as u32,
+            levels: (levels.len() / faces) as u32,
             cube,
             palette: None,
             key: keyed.then_some(0),
@@ -2358,9 +2431,25 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
                 def.is_some_and(|def| def.kind.takes(d.stage(stage, id)))
             })
     });
+    // The card can't fog by the w of a device of Direct3D 3 or 5 where it
+    // isn't so many times z, nor by the 0 that a Direct3D 6 device takes
+    // for z before its first matrix (`FogBy::Zero`). The draws of such a
+    // device that have no fog stay with the pipeline too: the OpenGL
+    // renderer gives a surface the same depths twice only where both draws
+    // go the same way (#1132), and a decal or a second pass is often drawn
+    // without fog.
+    let own_fog = match d.version {
+        0..=2 => pipeline::w_of_depth(&setup.projection).is_none(),
+        3..=6 => !*d.view_set,
+        _ => false,
+    } && d.state(states::RS_FOGVERTEXMODE) != 0
+        && d.state(states::RS_FOGTABLEMODE) == 0;
     let modes = (1..=3).contains(&setup.cull)
         && (1..=3).contains(&setup.fill)
-        && setup.fog.is_none_or(|f| f.mode <= 3)
+        && !own_fog
+        && setup
+            .fog
+            .is_none_or(|f| f.mode <= 3 && matches!(f.by, FogBy::Depth | FogBy::Range))
         && setup
             .lighting
             .as_ref()
@@ -2457,56 +2546,150 @@ pub fn pipeline_transforms() -> bool {
     })
 }
 
-/// The draw commands for `kind` primitives of `vertices` in the order
-/// `order`, whose places are all among them, or as they are: one
-/// command where it has at most `limit` words, and otherwise lists of
-/// the draw's primitives in commands of at most that. Each vertex has
-/// `weights` blending weights.
+/// Where the words of a card vertex are in the program's (`card_vertex`
+/// for vertices still in its memory): the card's layout has the parts of
+/// the program's in the same order, each of the same dwords, and leaves
+/// out the weights a draw doesn't use, the matrices' indices and what
+/// Direct3D reserves.
+struct Places {
+    /// The byte each word is at.
+    at: [u8; VERTEX_MOST],
+    words: usize,
+    /// The program's vertex is the card's, word for word.
+    same: bool,
+}
+
+/// The words of a vertex the card transforms at most: the position, three
+/// weights, the normal, two colours and eight sets of four numbers.
+const VERTEX_MOST: usize = 3 + 3 + 3 + 2 + 8 * 4;
+
+impl Places {
+    /// For vertices of `layout`, which has `weights` weights or more.
+    fn new(layout: &Layout, weights: usize) -> Places {
+        debug_assert!(weights <= layout.weights as usize);
+        let mut places = Places {
+            at: [0; VERTEX_MOST],
+            words: 0,
+            same: false,
+        };
+        let mut add = |at: u32, numbers: usize| {
+            for k in 0..numbers {
+                places.at[places.words] = (at as usize + 4 * k) as u8;
+                places.words += 1;
+            }
+        };
+        add(0, 3 + weights);
+        for (at, numbers) in [(layout.normal, 3), (layout.diffuse, 1), (layout.specular, 1)] {
+            if let Some(at) = at {
+                add(at, numbers);
+            }
+        }
+        for &(at, numbers) in &layout.tex[..layout.textures] {
+            add(at, numbers as usize);
+        }
+        places.same = 4 * places.words == layout.size as usize;
+        places
+    }
+
+    /// Add the card's vertex of the program's in `vertex` to `words`.
+    #[inline]
+    fn gather(&self, words: &mut Vec<u32>, vertex: &[u8]) {
+        let vertex = vertex.as_chunks::<4>().0;
+        if self.same {
+            words.extend(vertex.iter().map(|word| u32::from_le_bytes(*word)));
+        } else {
+            let places = self.at[..self.words].iter();
+            words.extend(places.map(|&at| u32::from_le_bytes(vertex[at as usize / 4])));
+        }
+    }
+}
+
+/// Add the draw commands for `kind` primitives of `vertices` in the
+/// order `order`, whose places are all among them, or as they are, to
+/// `out`: one command where it has at most `limit` words, and otherwise
+/// lists of the draw's primitives in commands of at most that. Each
+/// vertex has `weights` blending weights.
+#[allow(clippy::too_many_arguments)]
 fn geometry_words(
+    out: &mut Vec<u32>,
+    named: &mut Named,
     layout: &Layout,
     weights: usize,
-    vertices: &[Vertex],
+    vertices: Range,
     kind: u32,
     order: Option<&[u32]>,
     limit: usize,
-) -> Vec<u32> {
+) {
     let (fvf, size) = card_layout(layout, weights);
-    let put = |words: &mut Vec<u32>, i: usize| card_vertex(words, layout, weights, &vertices[i]);
-    words_of(fvf, size, vertices.len(), &put, kind, order, limit)
+    let count = vertices.len();
+    match vertices {
+        Range::Read(vertices) => {
+            let put =
+                |words: &mut Vec<u32>, i: usize| card_vertex(words, layout, weights, &vertices[i]);
+            words_of(out, named, fvf, size, count, put, kind, order, limit);
+        }
+        Range::Bytes(bytes, layout) => {
+            let places = Places::new(layout, weights);
+            debug_assert_eq!(places.words, size);
+            let step = layout.size as usize;
+            let put =
+                |words: &mut Vec<u32>, i: usize| places.gather(words, &bytes[i * step..][..step]);
+            words_of(out, named, fvf, size, count, put, kind, order, limit);
+        }
+    }
+}
+
+/// What `words_of` works in. `draw_geometry` keeps it from draw to draw
+/// for its room.
+#[derive(Clone, Debug, Default)]
+struct Named {
+    /// The place each of the draw's vertices has in the command, or
+    /// `u32::MAX` for one the indices don't name.
+    places: Vec<u32>,
+    /// The command's indices.
+    indices: Vec<u16>,
 }
 
 /// `geometry_words` for `count` vertices of `size` words in the card's
 /// layout `fvf`, of which `put` adds the one at a place.
+#[allow(clippy::too_many_arguments)]
 fn words_of(
+    words: &mut Vec<u32>,
+    named: &mut Named,
     fvf: u32,
     size: usize,
     count: usize,
-    put: &dyn Fn(&mut Vec<u32>, usize),
+    put: impl Fn(&mut Vec<u32>, usize),
     kind: u32,
     order: Option<&[u32]>,
     limit: usize,
-) -> Vec<u32> {
-    let mut words = Vec::new();
-    let mut all = Vec::new();
+) {
     // The draw in one command, where it fits: all the vertices of a
     // draw without indices, and of an indexed one those the indices
     // name, each once, since a program often draws a few triangles
     // of a large buffer.
+    let start = words.len();
     let whole = match order {
         None => {
-            let fits = count <= 0x1_0000 && 5 + count * size <= limit;
+            let len = 4 + count * size;
+            let fits = count <= 0x1_0000 && len < limit;
             if fits {
+                words.reserve(len);
+                words.extend([header(level1::DRAW, len), kind, fvf, count as u32]);
                 for i in 0..count {
-                    put(&mut all, i);
+                    put(words, i);
                 }
-                encode::draw(&mut words, kind, fvf, count as u32, &all);
             }
             fits
         }
         Some(order) => {
-            let mut places = vec![u32::MAX; count];
+            let Named { places, indices } = named;
+            places.clear();
+            places.resize(count, u32::MAX);
+            indices.clear();
             let mut named = 0u32;
-            let mut indexed = Vec::with_capacity(order.len());
+            words.extend([0; 5]);
+            let first = words.len();
             for &i in order {
                 let place = &mut places[i as usize];
                 if *place == u32::MAX {
@@ -2515,16 +2698,21 @@ fn words_of(
                     // Past what one command holds, the rest isn't
                     // needed.
                     if named as usize * size <= limit {
-                        put(&mut all, i as usize);
+                        put(words, i as usize);
                     }
                 }
-                indexed.push(*place as u16);
+                indices.push(*place as u16);
             }
-            let fits = named <= 0x1_0000 && 5 + all.len() + indexed.len().div_ceil(2)
-                <= limit
-                && all.len() == named as usize * size;
+            let held = words.len() - first;
+            let len = 5 + held + indices.len().div_ceil(2);
+            let fits = named <= 0x1_0000 && len <= limit && held == named as usize * size;
             if fits {
-                encode::draw_indexed(&mut words, kind, fvf, named, &all, &indexed);
+                encode::indices(words, indices);
+                let head = [header(level1::DRAW_INDEXED, len), kind, fvf, named];
+                words[start..start + 4].copy_from_slice(&head);
+                words[start + 4] = indices.len() as u32;
+            } else {
+                words.truncate(start);
             }
             fits
         }
@@ -2534,7 +2722,7 @@ fn words_of(
         // each with the vertices its primitives name.
         let (kind, each, list) = as_list(kind, order.map_or(count, |o| o.len()));
         let place = |i: usize| order.map_or(i, |o| o[i] as usize);
-        all.clear();
+        let mut all = Vec::new();
         let mut indexed: Vec<u16> = Vec::new();
         let mut places = std::collections::HashMap::new();
         let flush = |words: &mut Vec<u32>, all: &mut Vec<u32>, indexed: &mut Vec<u16>| {
@@ -2548,7 +2736,7 @@ fn words_of(
         for primitive in list.chunks_exact(each) {
             let room = 5 + all.len() + each * size + (indexed.len() + each).div_ceil(2);
             if room > limit {
-                flush(&mut words, &mut all, &mut indexed);
+                flush(words, &mut all, &mut indexed);
                 places.clear();
             }
             for &i in primitive {
@@ -2561,21 +2749,20 @@ fn words_of(
                 indexed.push(index);
             }
         }
-        flush(&mut words, &mut all, &mut indexed);
+        flush(words, &mut all, &mut indexed);
     }
-    words
 }
 
 /// Draw `kind` primitives of `vertices`, which aren't in screen space,
 /// in the order `order` or as they are: the card transforms and lights
 /// them. False when the card can't draw the device, or can't as the
 /// pipeline would: the pipeline then does.
-pub fn draw_geometry(
+pub(super) fn draw_geometry(
     cpu: &mut Cpu,
     d: &Device,
     setup: &Setup,
     layout: &Layout,
-    vertices: &[Vertex],
+    vertices: Range,
     kind: u32,
     order: Option<&[u32]>,
 ) -> bool {
@@ -2593,9 +2780,18 @@ pub fn draw_geometry(
         return true;
     }
     let weights = blended(setup).map_or(0, |matrices| matrices.len() - 1);
-    let words = geometry_words(layout, weights, vertices, kind, order, COMMAND_WORDS);
-    if !words.is_empty() {
-        submit(cpu, &words);
+    let limit = COMMAND_WORDS;
+    let mut named = std::mem::take(&mut hal(cpu).room.named);
+    let any = cpu.bus.toadforce_submit_with(|_, words| {
+        let before = words.len();
+        geometry_words(words, &mut named, layout, weights, vertices, kind, order, limit);
+        words.len() != before
+    });
+    // Not a rare large draw's, which can have millions of vertices.
+    if named.places.capacity().max(named.indices.capacity()) <= 1 << 18 {
+        hal(cpu).room.named = named;
+    }
+    if any {
         drew(cpu, &card);
     }
     true
@@ -2667,32 +2863,41 @@ pub fn draw_gl(
         2 => pipeline::LINELIST,
         _ => pipeline::TRIANGLELIST,
     };
-    let mut words = Vec::new();
     match lists {
         // One list that fits a command with all the vertices, as most
         // do, is the words as they are and the places: the card
-        // transforms a vertex only if a place names it.
+        // transforms a vertex only if a place names it. They go straight
+        // to the end of the card's queue.
         [(kind, order)]
             if count <= 0x1_0000
                 && 5 + packed.len() + order.len().div_ceil(2) <= COMMAND_WORDS =>
         {
-            let indexed: Vec<u16> = order.iter().map(|&i| i as u16).collect();
-            words.reserve(5 + packed.len() + indexed.len().div_ceil(2));
-            encode::draw_indexed(&mut words, kind_of(*kind), fvf, count as u32, packed, &indexed);
+            let mut places = std::mem::take(&mut hal(cpu).room.places);
+            places.extend(order.iter().map(|&i| i as u16));
+            cpu.bus.toadforce_submit_with(|_, words| {
+                words.reserve(5 + packed.len() + places.len().div_ceil(2));
+                encode::draw_indexed(words, kind_of(*kind), fvf, count as u32, packed, &places);
+            });
+            places.clear();
+            hal(cpu).room.places = places;
+            drew(cpu, &card);
         }
         _ => {
+            let mut words = Vec::new();
             let put = |words: &mut Vec<u32>, i: usize| {
                 words.extend_from_slice(&packed[i * size..][..size])
             };
+            let mut named = Named::default();
             for (kind, order) in lists {
-                let order = Some(order.as_slice());
-                words.extend(words_of(fvf, size, count, &put, kind_of(*kind), order, COMMAND_WORDS));
+                let (kind, order) = (kind_of(*kind), Some(order.as_slice()));
+                let limit = COMMAND_WORDS;
+                words_of(&mut words, &mut named, fvf, size, count, put, kind, order, limit);
+            }
+            if !words.is_empty() {
+                submit(cpu, &words);
+                drew(cpu, &card);
             }
         }
-    }
-    if !words.is_empty() {
-        submit(cpu, &words);
-        drew(cpu, &card);
     }
     true
 }
@@ -2838,6 +3043,35 @@ mod tests {
     /// The `start`s of the copies of `surface`, by `Copies::of`.
     fn starts(copies: &Copies, surface: u32) -> Vec<u32> {
         copies.of(surface).iter().map(|&place| copies.list[place].start).collect()
+    }
+
+    /// A device of Direct3D 5 whose fog goes by a w with the camera in it
+    /// leaves the pipeline all its draws, the ones without fog too, so that
+    /// a second pass over a surface meets the depths of the first (#1132).
+    /// So does one of Direct3D 6 before its first world or view matrix. The
+    /// setups here have no fog.
+    #[test]
+    fn a_device_whose_fog_the_card_lacks_has_all_its_draws_in_the_pipeline() {
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let set = |version: u32, mode: u32, camera: f32, view_set: bool| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            *d.view_set = view_set;
+            d.set_state(states::RS_FOGVERTEXMODE, mode);
+            let mut setup = Setup::default();
+            (setup.projection[11], setup.projection[15]) = (0.5, camera);
+            can_transform(&d, &setup, &layout)
+        };
+        let takes = |version, mode, camera| set(version, mode, camera, true);
+        let linear = pipeline::FOG_LINEAR;
+        assert!(!set(3, linear, 0.0, false));
+        assert!(set(3, pipeline::FOG_NONE, 0.0, false));
+        assert!(set(7, linear, 0.0, false));
+        assert!(takes(2, linear, 0.0));
+        assert!(!takes(2, linear, -50.0));
+        assert!(takes(2, pipeline::FOG_NONE, -50.0));
+        // Direct3D 6 and 7 fog by z.
+        assert!(takes(3, linear, -50.0));
+        assert!(takes(7, linear, -50.0));
     }
 
     #[test]
@@ -2986,7 +3220,7 @@ mod tests {
             palettes,
             card: Card::default(),
         };
-        h.told.put(Sent::reset(), Some(kept));
+        h.told.put(Box::new(Sent::reset()), Some(kept));
         used_again(&mut cpu);
         let used: Vec<(u32, u32)> = hal(&mut cpu)
             .textures
@@ -3042,6 +3276,60 @@ mod tests {
         assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
     }
 
+    /// The card gets the factor and the units of OpenGL's polygon offset
+    /// as they are, with their signs, and what Direct3D 7 has no state for
+    /// stays off the card.
+    #[test]
+    fn a_polygon_offset_keeps_its_factor_and_units_apart() {
+        let numbers = [
+            states::RS_ZBIAS,
+            states::RS_SLOPESCALEDEPTHBIAS,
+            states::RS_DEPTHBIAS,
+        ];
+        let card = |d: &Device, depth| {
+            numbers.map(|s| {
+                let def = states::render(s).unwrap();
+                render_value(d, def, &Setup::default(), Some(depth), false, None)
+            })
+        };
+        for (factor, units) in [
+            (-1.0f32, 2.0f32),
+            (1.0, -2.0),
+            (0.0, -16.0),
+            (-1.5, -4000.0),
+        ] {
+            let mut d = Device::new(7, 0, 0, 0, 2);
+            d.set_state(states::RS_SLOPESCALEDEPTHBIAS, factor.to_bits());
+            d.set_state(states::RS_DEPTHBIAS, units.to_bits());
+            assert_eq!(card(&d, Format::D16), [0; 3]);
+            d.opengl = true;
+            for (depth, steps) in [(Format::D16, 65535.0f32), (Format::D24S8, 16777215.0)] {
+                let want = [0, factor.to_bits(), (units / steps).to_bits()];
+                assert_eq!(card(&d, depth), want, "{factor} {units} {depth:?}");
+            }
+        }
+        let mut d = Device::new(7, 0, 0, 0, 2);
+        for (state, want) in [(0, [0; 3]), (2, [2, 0, 0]), (16, [16, 0, 0])] {
+            d.set_state(states::RS_ZBIAS, state);
+            assert_eq!(card(&d, Format::D16), want);
+        }
+        // Past 16, the same rule in the other two states: a part of the
+        // slope only for marks, which write no depth and don't ask for
+        // an equal one.
+        for (state, nearer) in [(17, 17.0f32), (32, 32.0), (u32::MAX, -1.0)] {
+            d.set_state(states::RS_ZBIAS, state);
+            for (writes, func) in [(0, 4), (1, 4), (0, 3)] {
+                d.set_state(states::RS_ZWRITEENABLE, writes);
+                d.set_state(states::RS_ZFUNC, func);
+                d.set_state(states::RS_ZENABLE, 1);
+                let slopes = if (writes, func) == (0, 4) { -nearer / 4.0 } else { 0.0 };
+                let [z_bias, scale, range] = card(&d, Format::D16);
+                assert_eq!((z_bias, f32::from_bits(scale)), (0, slopes));
+                assert_eq!(range, (-nearer / 65535.0).to_bits());
+            }
+        }
+    }
+
     /// The triangles the commands in `words` draw, each as its
     /// vertices' x coordinates, which number the vertices here.
     fn triangles(words: &[u32]) -> Vec<[u32; 3]> {
@@ -3093,6 +3381,82 @@ mod tests {
             .collect()
     }
 
+    /// `geometry_words`' commands by themselves, made after others: it
+    /// adds to what is there, in memory another draw used.
+    fn words(
+        layout: &Layout,
+        weights: usize,
+        vertices: Range,
+        kind: u32,
+        order: Option<&[u32]>,
+        limit: usize,
+    ) -> Vec<u32> {
+        let mut out = vec![7; 3];
+        let mut named = Named {
+            places: vec![1; 9],
+            indices: vec![2; 9],
+        };
+        geometry_words(&mut out, &mut named, layout, weights, vertices, kind, order, limit);
+        assert_eq!(out[..3], [7; 3]);
+        out.split_off(3)
+    }
+
+    /// Vertices taken straight from the program's bytes are the card's
+    /// words of the same vertices read first, whatever is in them: for
+    /// every position with its weights, every part there and not, sets
+    /// of one to four numbers, and what the card has no part for (the
+    /// matrices' indices and the reserved dword), in one command and in
+    /// several.
+    #[test]
+    fn a_vertex_goes_from_the_programs_bytes_to_the_card_as_if_read_first() {
+        let mut next = 0x2545_F491_4F6C_DD1Du64;
+        let mut random = || {
+            next ^= next << 13;
+            next ^= next >> 7;
+            next ^= next << 17;
+            (next >> 16) as u32
+        };
+        let order: Vec<u32> = (0..30).map(|i| i * 7 % 24).collect();
+        let mut layouts = 0;
+        // XYZ and XYZB1 to B5, and those with the matrices' indices.
+        let positions = [0x002, 0x006, 0x008, 0x00A, 0x00C, 0x00E]
+            .into_iter()
+            .chain([0x1006, 0x1008, 0x100A, 0x100C, 0x100E]);
+        for position in positions {
+            // The normal, the reserved dword and the two colours.
+            for parts in 0..16 {
+                for sets in 0..=8 {
+                    // How many numbers each set has.
+                    let sizes = random() << 16;
+                    let fvf = position | parts << 4 | sets << 8 | sizes;
+                    let Some(layout) = Layout::of_d3d8(fvf) else {
+                        continue;
+                    };
+                    layouts += 1;
+                    let bytes: Vec<u8> = (0..layout.size / 4 * 24)
+                        .flat_map(|_| random().to_le_bytes())
+                        .collect();
+                    let read: Vec<Vertex> = bytes
+                        .chunks_exact(layout.size as usize)
+                        .map(|vertex| layout.read(vertex))
+                        .collect();
+                    for weights in 0..=layout.weights.min(3) as usize {
+                        for order in [None, Some(&order[..])] {
+                            for limit in [COMMAND_WORDS, 300] {
+                                let kind = pipeline::TRIANGLELIST;
+                                let of = |v| words(&layout, weights, v, kind, order, limit);
+                                let straight = of(Range::Bytes(&bytes, &layout));
+                                assert!(command::framed(&straight), "{fvf:X}");
+                                assert_eq!(straight, of(Range::Read(&read)), "{fvf:X}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(layouts > 1000, "{layouts}");
+    }
+
     #[test]
     fn a_draw_too_large_for_one_command_goes_as_lists_of_the_same_triangles() {
         let layout = Layout::of(0x002).unwrap();
@@ -3104,10 +3468,11 @@ mod tests {
             pipeline::TRIANGLEFAN,
         ] {
             for order in [None, Some(&order[..])] {
-                let whole = geometry_words(&layout, 0, &vertices, kind, order, COMMAND_WORDS);
+                let words = |limit| words(&layout, 0, Range::Read(&vertices), kind, order, limit);
+                let whole = words(COMMAND_WORDS);
                 assert_eq!(command::length(whole[0]), whole.len(), "one command");
                 // A command of 30 words holds few triangles.
-                let split = geometry_words(&layout, 0, &vertices, kind, order, 30);
+                let split = words(30);
                 assert!(command::framed(&split));
                 let mut at = 0;
                 let mut commands = 0;
@@ -3127,10 +3492,10 @@ mod tests {
         let layout = Layout::of(0x002).unwrap();
         let vertices = numbered(1000);
         let order = [998, 3, 500, 3, 500, 999];
-        let words = geometry_words(
+        let words = words(
             &layout,
             0,
-            &vertices,
+            Range::Read(&vertices),
             pipeline::TRIANGLELIST,
             Some(&order),
             COMMAND_WORDS,

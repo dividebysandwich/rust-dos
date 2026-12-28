@@ -248,6 +248,7 @@ fn run_to_end(test: &str, cpu: &mut Cpu) -> u8 {
     for _ in 0..1000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return cpu.errorlevel;
         }
     }

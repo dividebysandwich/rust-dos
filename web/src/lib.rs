@@ -316,7 +316,8 @@ impl Machine {
             combined.push('\n');
             combined.push_str(layer);
         }
-        let config = config::parse(&combined, Path::new("/"), None);
+        let over = combined.get(text.len()..).unwrap_or("");
+        let config = config::parse(&combined, Path::new("/"), None).as_main(over);
         let settings = Settings::from_config(&config);
         let mut warnings = own_warnings(&own, false);
         warnings.extend(config.warnings.iter().filter(|w| !w.starts_with("line ")).cloned());
@@ -390,6 +391,13 @@ impl Machine {
     /// `mount_archive_drives` tells of instead.
     pub fn config_warnings(text: &str, archive: bool) -> Vec<String> {
         own_warnings(&config::parse(text, Path::new("/"), None), archive)
+    }
+
+    /// The commands that the override `text` runs when the machine starts,
+    /// as `new` takes them: its `[autoexec]` and its `[launch]`. The page
+    /// shows them to a player who came by a link on another site.
+    pub fn config_commands(text: &str) -> Vec<String> {
+        config::parse(from_first_section(text), Path::new("/"), None).autoexec
     }
 
     /// The selected fixed display ratio, or `none` for native pixels.
@@ -790,6 +798,7 @@ impl Machine {
             CpuSpeed::Fixed(n) => format!("CPU speed {} cycles", n),
             CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "CPU speed auto".to_string(),
             CpuSpeed::Auto(n) => format!("CPU speed auto, at least {} cycles", n),
+            CpuSpeed::Range(r) => format!("CPU speed auto, {} to {} cycles", r.minimum(), r.ideal()),
         });
     }
 
@@ -2001,7 +2010,7 @@ impl PageHost<'_> {
         let hardware = self.hardware.settings(self.settings);
         let game = self.game.as_ref().map(|g| (g.id.as_str(), g.name.as_str()));
         let header = slots::header(self.cpu, &hardware, game);
-        let data = slots::encode(&header, &slots::thumbnail(self.picture), &savestate::machine::save(self.cpu));
+        let data = slots::encode(&header, &slots::thumbnail(self.picture), &savestate::machine::save_to_file(self.cpu));
         let key = self.state_key(slot);
         self.states.insert(key.clone(), data);
         self.requests.states.insert(key);
@@ -2016,7 +2025,7 @@ impl PageHost<'_> {
     fn load_slot(&mut self, slot: u8) -> Result<String, String> {
         let data = self.states.get(&self.state_key(slot)).ok_or("empty")?;
         let (header, state) = slots::decode(data)?;
-        let hardware = slots::loaded_settings(&header, self.settings);
+        let hardware = slots::loaded_settings(&header, self.settings)?;
         // A failed `machine::load` puts the machine back by itself; the
         // machine from before is needed only when the hardware changes, to
         // put that back too.
@@ -2091,6 +2100,7 @@ impl PageHost<'_> {
         let message = format!("Starting {}", prepared.name);
         // The page presses no keys for a game and maps no gamepad.
         *self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             base,
@@ -2101,6 +2111,7 @@ impl PageHost<'_> {
             input: None,
             pad: None,
             choose_after: false,
+            installs: false,
             saves_lock: None,
             lan: None,
         });
@@ -2136,10 +2147,8 @@ impl Host for PageHost<'_> {
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);
-            // At max, the pacer tunes the speed from the current one, and
-            // at auto, it picks the speed at the end of the frame.
-            if let CpuSpeed::Fixed(n) = new.cycles {
-                self.cpu.bus.set_cycles_per_ms(n);
+            if let Some(rate) = new.cycles.switched_from(self.cpu.bus.clock.cycles_per_ms()) {
+                self.cpu.bus.set_cycles_per_ms(rate);
             }
         }
         if new.auto_fps != old.auto_fps {
@@ -2159,6 +2168,9 @@ impl Host for PageHost<'_> {
         self.cpu.bus.win32.version = new.win32_version;
         self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.desktop = new.win32_desktop();
+        // This one is for the programs that run too, as Mayday's profile
+        // sets it.
+        self.cpu.bus.win32.window_timers = new.window_timers;
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.
@@ -2287,11 +2299,13 @@ impl Host for PageHost<'_> {
         for key in self.held.drain().map(|(_, key)| key) {
             keyboard::key_event(&mut self.cpu.bus, key.scan, key.extended, false, None);
         }
+        self.cpu.close_program();
+        self.cpu.load_shell();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        self.cpu.close_program();
-        self.cpu.load_shell();
     }
 
     fn launch_game(&mut self, id: &str) -> Result<String, String> {
@@ -2928,6 +2942,24 @@ mod tests {
         let warnings = Machine::config_warnings("memsize=16\ndeltree c:\n[emulator]\n", false);
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].starts_with("line 1: "), "{warnings:?}");
+    }
+
+    /// The page shows what `config_commands` gives before it runs: nothing
+    /// may run that it leaves out.
+    #[test]
+    fn the_commands_shown_are_those_that_run() {
+        for text in [
+            "[autoexec]\nCD KEEN\n# a note\n\nKEEN4E\n[sound]\nsbtype=sb2\n",
+            "[launch]\ngame=C:\\KEEN\\KEEN4E.EXE\nargs=/x\n",
+            "[autoexec]\nECHO hi\r[sound]\nDIR\n",
+            "\u{feff}[autoexec]\nVER\n\u{feff}[sound]\nDIR\n[autoexec\u{2028}]\nMEM\n",
+            "DIR\n[emulator]\nmemsize=8\n",
+        ] {
+            let m = Machine::new("", vec![text.to_string()], vec![]);
+            assert_eq!(m.autoexec[1], Machine::config_commands(text), "{text:?}");
+        }
+        let launch = Machine::config_commands("[launch]\ngame=C:\\KEEN\\KEEN4E.EXE\nargs=/x\n");
+        assert_eq!(launch, ["C:", "CD \\KEEN", "KEEN4E.EXE /x"]);
     }
 
     #[test]

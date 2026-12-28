@@ -1,0 +1,153 @@
+{
+ "cycles": 200000,
+ "start_time": "1998-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "story",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 180,
+     "y": 122
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 180,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "campaign",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 180,
+     "y": 122
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 180,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "loading"
+  },
+  {
+   "ms": 46000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 610,
+     "y": 332
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "mission"
+  },
+  {
+   "ms": 54000,
+   "shot": "p1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 338,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "p2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 210,
+     "y": 363
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "p3"
+  },
+  {
+   "ms": 66000,
+   "shot": "p4"
+  },
+  {
+   "ms": 74000,
+   "shot": "p5"
+  },
+  {
+   "ms": 82000,
+   "shot": "p6"
+  }
+ ],
+ "click_settle_ms": 100
+}

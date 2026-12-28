@@ -9,6 +9,7 @@
 
 use crate::cdimage;
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::disk::MountOptions;
 use rust_dos::exec::{NoHook, StopReason, run_batch};
@@ -57,11 +58,25 @@ fn put_bytes(data: &mut Vec<u8>, bytes: &[u8]) -> u32 {
 
 /// Put a NUL-terminated ASCII string into `data` at the next aligned offset
 /// and return its offset.
-fn put_str(data: &mut Vec<u8>, s: &str) -> u32 {
+pub(crate) fn put_str(data: &mut Vec<u8>, s: &str) -> u32 {
     put_bytes(data, s.as_bytes())
 }
 
-fn run_program(name: &str, exe: Vec<u8>, setup: impl FnOnce(&PathBuf)) -> (Box<Cpu>, PathBuf) {
+pub(crate) fn run_program(
+    name: &str,
+    exe: Vec<u8>,
+    setup: impl FnOnce(&PathBuf),
+) -> (Box<Cpu>, PathBuf) {
+    run_program_on(WindowsVersion::default(), name, exe, setup)
+}
+
+/// `run_program` on that version of Windows.
+pub(crate) fn run_program_on(
+    version: WindowsVersion,
+    name: &str,
+    exe: Vec<u8>,
+    setup: impl FnOnce(&PathBuf),
+) -> (Box<Cpu>, PathBuf) {
     let base = PathBuf::from(format!("target/test_win32_rmdir_{name}"));
     let cd = PathBuf::from(format!("target/test_win32_rmdir_{name}_cd"));
     let _ = fs::remove_dir_all(&base);
@@ -80,6 +95,7 @@ fn run_program(name: &str, exe: Vec<u8>, setup: impl FnOnce(&PathBuf)) -> (Box<C
     setup(&base);
     let mut cpu = Cpu::new(base.clone());
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.bus
         .mount_drive(3, &cue, MountOptions::default(), false)
@@ -89,13 +105,14 @@ fn run_program(name: &str, exe: Vec<u8>, setup: impl FnOnce(&PathBuf)) -> (Box<C
     for _ in 0..300 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(&cpu);
             return (cpu, base);
         }
     }
     panic!("T.EXE ({name}) didn't end");
 }
 
-fn read_u32s(path: PathBuf) -> Vec<u32> {
+pub(crate) fn read_u32s(path: PathBuf) -> Vec<u32> {
     let bytes = fs::read(path).expect("OUT.BIN written");
     let (chunks, rem) = bytes.as_chunks::<4>();
     assert!(rem.is_empty());
@@ -103,7 +120,7 @@ fn read_u32s(path: PathBuf) -> Vec<u32> {
 }
 
 /// Write `count` dwords from `results_at` to `OUT.BIN` and exit with 0.
-fn emit_write_and_exit(
+pub(crate) fn emit_write_and_exit(
     a: &mut CodeAssembler,
     f_k32: &impl Fn(&str) -> AsmMemoryOperand,
     out_name: i32,

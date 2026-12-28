@@ -107,7 +107,7 @@ pub fn template(save: bool) -> Vec<u32> {
     let shell = LBS_NOTIFY | LBS_SORT | LBS_NOINTEGRALHEIGHT | LBS_MULTICOLUMN | WS_HSCROLL;
     t.item(shell | WS_BORDER, (4, 20, 272, 85), LST1, ATOM_LISTBOX, "");
     let name = v | WS_GROUP | SS_NOTIFY;
-    t.item(name, (5, 112, 46, 8), STC3, ATOM_STATIC, "File &name:");
+    t.item(name, (5, 112, 48, 8), STC3, ATOM_STATIC, "File &name:");
     let edit = v | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP;
     t.item(edit, (54, 110, 155, 12), EDT1, ATOM_EDIT, "");
     let types = if save {
@@ -115,7 +115,7 @@ pub fn template(save: bool) -> Vec<u32> {
     } else {
         "Files of &type:"
     };
-    t.item(name, (5, 128, 42, 8), STC2, ATOM_STATIC, types);
+    t.item(name, (5, 128, 48, 8), STC2, ATOM_STATIC, types);
     let combo = v | CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP;
     t.item(combo, (54, 126, 155, 53), CMB1, ATOM_COMBOBOX, "");
     let check = v | BS_AUTOCHECKBOX | WS_TABSTOP;

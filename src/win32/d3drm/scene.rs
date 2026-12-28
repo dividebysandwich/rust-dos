@@ -11,11 +11,10 @@
 use std::collections::BTreeMap;
 
 use super::{
-    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, device, dll_index, frame, light,
-    material, pick, viewport, visual,
+    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, builder, com, device, dll_index, frame,
+    light, material, pick, render, viewport, visual,
 };
-use crate::savestate::Since;
-use crate::win32::with_process;
+use crate::savestate::{Since, Until};
 
 pub(in crate::win32) const SAVED: u16 = 217;
 /// Meshes, textures and what drawing them keeps are saved from here on.
@@ -23,6 +22,14 @@ pub(super) const VISUALS_SAVED: u16 = 218;
 /// Textures made from a surface, materials, picks and the list of
 /// devices are saved from here on.
 pub(super) const SURFACES_SAVED: u16 = 219;
+/// Fog, motion, sort and depth modes and lights' attenuation are saved
+/// from here on.
+pub(super) const FOG_SAVED: u16 = 242;
+/// Mesh builders are saved from here on.
+pub(super) const BUILDERS_SAVED: u16 = 243;
+/// User visuals, textures read from files and what a Render keeps while it
+/// calls the program's functions are saved from here on.
+pub(super) const USERS_SAVED: u16 = 253;
 
 type Matrix = [f32; 16];
 
@@ -45,15 +52,34 @@ pub(in crate::win32) struct State {
     /// The devices' render modes that aren't 0, by the wrapper's block.
     pub(super) render_modes: Since<VISUALS_SAVED, BTreeMap<u32, u32>>,
     pub(super) materials: Since<SURFACES_SAVED, BTreeMap<u32, material::Material>>,
-    /// The devices whose last Render drew a group with a material, which
-    /// leaves its mark on them (`render::begin`).
-    pub(super) shone: Since<SURFACES_SAVED, Vec<u32>>,
+    /// States saved before mesh builders have the devices with highlights
+    /// here. Each group knows that itself now (`Group::shiny`).
+    old_shone: Until<BUILDERS_SAVED, Since<SURFACES_SAVED, Vec<u32>>>,
     /// The devices' blocks, in the order they were made. One from a state
     /// saved before this isn't there, so GetDevices leaves it out.
     pub(super) devices: Since<SURFACES_SAVED, Vec<u32>>,
     /// Their buffer counts that aren't 1.
     pub(super) buffers: Since<SURFACES_SAVED, BTreeMap<u32, u32>>,
     pub(super) picked: Since<SURFACES_SAVED, BTreeMap<u32, pick::Picked>>,
+    /// The lights' range and attenuation, once the program set one.
+    pub(super) light_reach: Since<FOG_SAVED, BTreeMap<u32, [f32; 4]>>,
+    /// `meshes` has the groups that draw one, under the same block.
+    pub(super) builders: Since<BUILDERS_SAVED, BTreeMap<u32, builder::Builder>>,
+    /// The faces that are objects.
+    pub(super) faces: Since<USERS_SAVED, BTreeMap<u32, builder::face::Object>>,
+    /// The user visuals: the program's function, and its argument.
+    pub(super) users: Since<USERS_SAVED, BTreeMap<u32, (u32, u32)>>,
+    /// The textures read from files: the block with the image, and the
+    /// name.
+    pub(super) loaded: Since<USERS_SAVED, BTreeMap<u32, (u32, Vec<u8>)>>,
+    /// The renders that call one of the program's functions, by the number
+    /// that their tasks have (`render::give_up`).
+    pub(super) drawing: Since<USERS_SAVED, BTreeMap<u32, render::Drawing>>,
+    /// The immediate mode viewports' ids (`viewport::immediate`), each with
+    /// a reference.
+    pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
+    /// Where the meshes of each viewport are in the device's buffers.
+    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, render::Drawn>>,
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +97,36 @@ pub(super) struct Frame {
     /// apart from its matrices (`frame::transform::camera`). None before
     /// the first time it is worked out.
     place: Option<Matrix>,
+    /// SetSortMode's value, and SetZbufferMode's.
+    pub(super) sort: Since<FOG_SAVED, u32>,
+    pub(super) depth: Since<FOG_SAVED, u32>,
+    pub(super) fog: Since<FOG_SAVED, Fog>,
+    pub(super) motion: Since<FOG_SAVED, frame::place::Motion>,
+}
+
+/// A scene's fog, as its setters got it.
+#[derive(Clone, Debug)]
+pub(super) struct Fog {
+    pub enable: u32,
+    pub color: u32,
+    mode: u32,
+    /// The start, the end and the density.
+    pub params: [f32; 3],
+    /// D3DRMFOGMETHOD: in the vertices (1), a table (2) or either (4). The
+    /// fog here is in the vertices whatever it says.
+    pub method: u32,
+}
+
+impl Default for Fog {
+    fn default() -> Self {
+        Fog {
+            enable: 0,
+            color: 0xffff_ffff,
+            mode: 0,
+            params: [1.0, 100.0, 0.0],
+            method: 1,
+        }
+    }
 }
 
 impl Default for Frame {
@@ -83,6 +139,10 @@ impl Default for Frame {
             visuals: Vec::new(),
             textures: Since([0; 2]),
             place: None,
+            sort: Since(0),
+            depth: Since(0),
+            fog: Since::default(),
+            motion: Since::default(),
         }
     }
 }
@@ -123,10 +183,18 @@ crate::state_fields!(State {
     light_cones,
     render_modes,
     materials,
-    shone,
+    old_shone,
     devices,
     buffers,
-    picked
+    picked,
+    light_reach,
+    builders,
+    faces,
+    users,
+    loaded,
+    drawing,
+    immediate,
+    drawn
 });
 crate::state_fields!(Frame {
     color,
@@ -135,7 +203,18 @@ crate::state_fields!(Frame {
     app_data,
     visuals,
     textures,
-    place
+    place,
+    sort,
+    depth,
+    fog,
+    motion
+});
+crate::state_fields!(Fog {
+    enable,
+    color,
+    mode,
+    params,
+    method
 });
 crate::state_fields!(View {
     projection,
@@ -143,12 +222,26 @@ crate::state_fields!(View {
 });
 crate::state_fields!(Array { refs, items });
 
+/// Run `f` with the running process's scenes. A Render does this several
+/// times for each frame and visual of its scene, so it takes them where
+/// they are: `with_process` moves the whole process out and back.
 pub(super) fn state<T>(cpu: &mut Cpu, f: impl FnOnce(&mut State) -> T) -> T {
-    with_process(cpu, |p, _| f(&mut p.d3drm))
+    let win32 = &mut cpu.bus.win32;
+    f(&mut win32.processes[win32.running].d3drm)
 }
 
 pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T) -> T {
     state(cpu, |s| f(s.frames.entry(base).or_default()))
+}
+
+/// Every frame.
+pub(super) fn frames(cpu: &mut Cpu) -> Vec<u32> {
+    state(cpu, |s| s.frames.keys().copied().collect())
+}
+
+/// Whether the frame `base` is there still.
+pub(super) fn has(cpu: &mut Cpu, base: u32) -> bool {
+    state(cpu, |s| s.frames.contains_key(&base))
 }
 
 pub(super) fn set_place(cpu: &mut Cpu, base: u32, place: Matrix) {
@@ -157,6 +250,11 @@ pub(super) fn set_place(cpu: &mut Cpu, base: u32, place: Matrix) {
 
 pub(super) fn place(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
     with(cpu, base, |f| f.place)
+}
+
+/// Whether a frame has no visuals.
+pub(super) fn shows_nothing(cpu: &mut Cpu, base: u32) -> bool {
+    with(cpu, base, |f| f.visuals.is_empty())
 }
 
 /// What a frame draws: frames, meshes and textures. One that the program
@@ -268,6 +366,90 @@ pub(super) fn set_material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get(cpu, args, |f| f.material_mode)
+}
+
+/// SetSortMode takes any value (`render::sorted`).
+pub(super) fn set_sort(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| *f.sort = args[1])
+}
+
+pub(super) fn sort(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| *f.sort)
+}
+
+/// SetZbufferMode takes any value (`render::tests_depth`).
+pub(super) fn set_depth(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| *f.depth = args[1])
+}
+
+pub(super) fn depth(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| *f.depth)
+}
+
+/// SetSceneFogEnable keeps any value as it is.
+pub(super) fn set_fog_enable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.fog.enable = args[1])
+}
+
+pub(super) fn fog_enable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.fog.enable)
+}
+
+pub(super) fn set_fog_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.fog.color = args[1])
+}
+
+pub(super) fn fog_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.fog.color)
+}
+
+/// SetSceneFogMode takes any value, and none changes what is drawn: the
+/// fog is linear (`render::fog`).
+pub(super) fn set_fog_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.fog.mode = args[1])
+}
+
+pub(super) fn fog_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.fog.mode)
+}
+
+/// SetSceneFogParams(start, end, density), in any order.
+pub(super) fn set_fog_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let params = [1, 2, 3].map(|i| super::float(args[i]));
+    set(cpu, args, |f| f.fog.params = params)
+}
+
+/// SetSceneFogMethod(method), of the third interface alone.
+pub(super) fn set_fog_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !matches!(args[1], 1 | 2 | 4) {
+        return Some(BAD_VALUE);
+    }
+    set(cpu, args, |f| f.fog.method = args[1])
+}
+
+pub(super) fn fog_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let method = with(cpu, base, |f| f.fog.method);
+    if !com::write_out(cpu, args[1], method) {
+        return Some(BAD_VALUE);
+    }
+    Some(0)
+}
+
+pub(super) fn fog_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !args[1..].iter().all(|&at| cpu.bus.guest_probe(at, 4, true)) {
+        return Some(BAD_VALUE);
+    }
+    let params = with(cpu, base, |f| f.fog.params);
+    for (&at, value) in args[1..].iter().zip(params) {
+        cpu.bus.guest_write_32(at, value.to_bits());
+    }
+    Some(0)
 }
 
 pub(super) fn set_app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

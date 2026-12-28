@@ -1,0 +1,85 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-09-09 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "config": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "shell_idle",
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "sheet",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 220,
+     "y": 131
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "graphics",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 575,
+     "y": 486
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "prompt-after-ok",
+   "input": [
+    {
+     "type": "type",
+     "text": "FF8CONFIG.EXE\n"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "sheet-again",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 691,
+     "y": 103
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "prompt-after-close"
+  }
+ ]
+}

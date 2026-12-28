@@ -472,15 +472,15 @@ impl Module {
             module_refs.push(text(name));
         }
 
-        let resident_names = names(file, ne + resname_off, "resident names")?;
+        let resident_names = resident_names(file, ne + resname_off)?;
         let nonresident_names = if nonres_off == 0 || nonres_len == 0 {
             Vec::new()
         } else {
-            let end = nonres_off + nonres_len;
-            let table = file
-                .get(nonres_off..end)
-                .ok_or(Error::Truncated("non-resident names"))?;
-            names(table, 0, "non-resident names")?
+            // Windows 98 SE loads a module whose table isn't wholly in the
+            // file, and finds none of its names, not even one that is whole
+            // (fixtures/probe-ne-names).
+            file.get(nonres_off..nonres_off + nonres_len)
+                .map_or_else(Vec::new, nonresident_names)
         };
 
         let entry_table = file
@@ -584,22 +584,43 @@ impl Module {
     }
 }
 
-/// A table of names: strings each followed by its ordinal, ending with an
-/// empty string.
-fn names(file: &[u8], mut at: usize, what: &'static str) -> Result<Vec<(String, u16)>> {
+/// The table of resident names at `at`: strings each followed by its
+/// ordinal, ending with an empty string.
+fn resident_names(file: &[u8], mut at: usize) -> Result<Vec<(String, u16)>> {
+    const CUT: Error = Error::Truncated("resident names");
     let mut names = Vec::new();
     loop {
-        let len = *file.get(at).ok_or(Error::Truncated(what))? as usize;
+        let len = *file.get(at).ok_or(CUT)? as usize;
         if len == 0 {
             return Ok(names);
         }
-        let name = file
-            .get(at + 1..at + 1 + len)
-            .ok_or(Error::Truncated(what))?;
-        let ordinal = u16_at(file, at + 1 + len).ok_or(Error::Truncated(what))?;
+        let name = file.get(at + 1..at + 1 + len).ok_or(CUT)?;
+        let ordinal = u16_at(file, at + 1 + len).ok_or(CUT)?;
         names.push((text(name), ordinal));
         at += len + 3;
     }
+}
+
+/// The table of non-resident names, laid out as the resident ones, whose
+/// size the header gives. The table may end without the empty string, as
+/// in Borland's BIVBX102.DLL. Windows 98 SE loads a module wherever the
+/// size cuts the table (fixtures/probe-ne-names): a name that is cut
+/// isn't found, and one whose ordinal lacks only its high byte is, with 0
+/// for that byte. One with no byte of its ordinal wasn't found either,
+/// or its lookup ended the program; here it isn't found.
+fn nonresident_names(table: &[u8]) -> Vec<(String, u16)> {
+    let mut names = Vec::new();
+    let mut at = 0;
+    while let Some(&len @ 1..) = table.get(at) {
+        let end = at + 1 + len as usize;
+        let (Some(name), Some(&low)) = (table.get(at + 1..end), table.get(end)) else {
+            break;
+        };
+        let high = table.get(end + 1).copied().unwrap_or(0);
+        names.push((text(name), u16::from_le_bytes([low, high])));
+        at = end + 2;
+    }
+    names
 }
 
 /// The entry table's bundles, as a list of entry points by ordinal (the

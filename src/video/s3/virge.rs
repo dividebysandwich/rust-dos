@@ -14,6 +14,9 @@
 //! Ported from DOSBox-X's ViRGE emulation in vga_xga.cpp (the
 //! `XGA_ViRGE_*` functions and their register decode), which the Windows
 //! 3.1 and 98 ViRGE drivers ran against.
+//!
+//! DOSBox-X's vga_xga.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 use super::s3d::{S3d, Target};
 use super::streams::Streams;

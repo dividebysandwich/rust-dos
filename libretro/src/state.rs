@@ -81,7 +81,15 @@ pub fn load(m: &mut Machine, buf: &[u8]) -> Result<slots::Header, String> {
     if let Some(why) = slots::refusal(&header, m.cpu.bus.ram().len() >> 20) {
         return Err(why);
     }
-    let hardware = slots::loaded_settings(&header, &m.settings);
+    let mut hardware = slots::loaded_settings(&header, &m.settings)?;
+    // A state can lie in the content's folder, where the game can write:
+    // the files of the host that the sound uses are this machine's.
+    let (own, sound) = (&m.settings.sound, &mut hardware.sound);
+    sound.soundfont.clone_from(&own.soundfont);
+    sound.mt32roms.clone_from(&own.mt32roms);
+    sound.mt32lib.clone_from(&own.mt32lib);
+    sound.awe32rom.clone_from(&own.awe32rom);
+    sound.sc55roms.clone_from(&own.sc55roms);
     // A failed `machine::load` puts the machine back by itself; the
     // machine from before is needed only when the hardware changes, to
     // put that back too.
@@ -97,7 +105,13 @@ pub fn load(m: &mut Machine, buf: &[u8]) -> Result<slots::Header, String> {
             m.warn(&warning);
         }
     }
-    if let Err(e) = savestate::machine::load(&mut m.cpu, state) {
+    // The frontend's file, or one from another player.
+    let off = m.cpu.bus.disk.guard.off_other_shares();
+    m.cpu.bus.disk.foreign_state = true;
+    let loaded = savestate::machine::load(&mut m.cpu, state);
+    m.cpu.bus.disk.foreign_state = false;
+    drop(off);
+    if let Err(e) = loaded {
         if let Some(before) = before {
             if let Err(e) = m.apply(&old_settings) {
                 m.warn(&e);

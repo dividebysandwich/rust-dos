@@ -224,10 +224,31 @@ fn a_supplied_dispdib_loads_instead_of_the_builtin_fallback() {
     assert_eq!(exit, 3, "{log}");
 }
 
+/// A program's own OLESVR.DLL, which can talk to OLE 1 clients, loads in
+/// place of the built-in one.
+#[test]
+fn a_supplied_olesvr_loads_instead_of_the_builtin_one() {
+    let exe = load_and_find("OLESVR.DLL", "OLEREGISTERSERVER");
+    let (exit, log) = run("olesvr_builtin", exe.clone());
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with("olesvr_native", exe, |_, base| {
+        let mut dll = ne::Builder::new("OLESVR", ne::LIBMODULE);
+        dll.segment(ne::SegmentSpec {
+            data: vec![0xCB], // retf
+            flags: CODE,
+            alloc: 0,
+            relocations: Vec::new(),
+        });
+        fs::write(base.join("OLESVR.DLL"), dll.build()).unwrap();
+    });
+    assert_eq!(exit, 3, "{log}");
+}
+
 /// KERNEL, USER and GDI are programs by their files' flags, but WinExec
-/// of their files starts nothing: the built-in modules have no program
-/// code. The program ends with 2 if WinExec failed, 3 if it started a
-/// task.
+/// of their files starts nothing: it gives the loaded module's instance,
+/// as on Windows 98 SE and Windows for Workgroups 3.11
+/// (fixtures/probe-win16-gdi-bitmap). The program ends with 2 if WinExec
+/// failed, 3 if it gave a handle.
 #[test]
 fn a_system_module_file_does_not_start() {
     let mut code = Code::new();
@@ -242,5 +263,6 @@ fn a_system_module_file_does_not_start() {
     code.exit_al();
     strings(&mut code, &[(at, "C:\\WINDOWS\\SYSTEM\\USER.EXE")]);
     let (exit, log) = run("system_file_winexec", program(&code, CODE));
-    assert_eq!(exit, 2, "{log}");
+    assert_eq!(exit, 3, "{log}");
+    assert!(log.contains("USER.EXE is a loaded library's name"), "{log}");
 }

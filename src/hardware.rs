@@ -212,6 +212,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.desktop = new.win32_desktop();
     cpu.bus.win32.locale = new.win32_locale;
     cpu.bus.win32.shims = new.win32_shims;
+    cpu.bus.win32.window_timers = new.window_timers;
     cpu.bus.win32.outlines.set(&new.win32_fonts);
     cpu.bus.win32.indeo3_dither = new.win32_indeo3_dither;
     if new.win32_trace != old.win32_trace {
@@ -221,6 +222,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     // Glide's DOS overlay, once downloaded.
     crate::voodoo::overlay::provide(&mut cpu.bus);
     cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
+    cpu.bus.glide.file = new.voodoo.glide_file;
     cpu.bus.set_powervr_filter(new.powervr_filter);
     cpu.bus.set_toadforce_gamma(new.toadforce_gamma);
     cpu.bus.ide_hard_disks = new.ide_hard_disks;
@@ -274,6 +276,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
     cpu.bus.configure_voodoo(settings.voodoo_board());
     cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+    cpu.bus.glide.file = settings.voodoo.glide_file;
     cpu.bus.set_fps_cap(settings.fps_cap);
     cpu.set_env_rules(settings.environment());
     crate::voodoo::overlay::provide(&mut cpu.bus);
@@ -296,6 +299,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.win32.desktop = settings.win32_desktop();
     cpu.bus.win32.locale = settings.win32_locale;
     cpu.bus.win32.shims = settings.win32_shims;
+    cpu.bus.win32.window_timers = settings.window_timers;
     cpu.bus.win32.outlines.set(&settings.win32_fonts);
     cpu.bus.win32.indeo3_dither = settings.win32_indeo3_dither;
     crate::win32::trace::set_level(cpu, settings.win32_trace);
@@ -439,6 +443,7 @@ impl Hardware {
             cpu.bus.configure_voodoo(voodoo);
         }
         cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+        cpu.bus.glide.file = settings.voodoo.glide_file;
         cpu.bus.set_fps_cap(settings.fps_cap);
         // A ToadForce made again above starts without the screen's gamma.
         cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
@@ -764,8 +769,9 @@ mod tests {
 
     /// A game launched at the prompt of a machine with less memory, as
     /// one from the Games page or dropped on the program is: the machine
-    /// takes the profile's memsize, and DOS's memory stays as it was
-    /// (#2910, The Fallen on 16 MB failed to start).
+    /// takes the profile's memsize, and DOS's memory stays as it was but
+    /// for the size it records (#2910, The Fallen on 16 MB failed to
+    /// start).
     #[test]
     fn a_game_profile_brings_its_memory() {
         let mut cpu = at_prompt(16);
@@ -774,7 +780,10 @@ mod tests {
         let base = Settings::default();
         let dir = std::path::Path::new(".");
         let prepared = crate::games::prepare("ds9", &base, text, dir, None).unwrap();
-        let low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        let mut low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        // The List of Lists has the new size of the extended memory.
+        let size = crate::dos_data::address(crate::dos_data::SYSVARS) + 0x45;
+        low[size..size + 2].fill(0xFF);
         cpu.bus.write_8(0xF0_0000, 0x5A);
         assert_eq!(resize_memory(&mut cpu, &prepared.settings.memory()), None);
         assert_eq!(cpu.bus.ram().len(), 512 << 20);

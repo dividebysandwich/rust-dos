@@ -159,8 +159,8 @@ the same values from the same inputs.
    have to be the same on every host, usually on main and on the branch. Its
    speed sets how long those checks take and how long they hold the
    processors that other builds and runs share. It is also what players get
-   in the web build and on hosts without desktop OpenGL 3.2. Speed work on
-   it keeps its pixels exactly as they are.
+   in the web build and on hosts without desktop OpenGL 3.2 or OpenGL ES
+   3.0. Speed work on it keeps its pixels exactly as they are.
 
 ## The card
 
@@ -662,20 +662,24 @@ section covers names that section.
   "Where the OpenGL renderer may differ". Anisotropic filtering differs
   the most. `toadforce_renderer=software` gives the card's own pixels
   on every host.
-- **No picture options.** The OpenGL renderer draws at the card's
-  resolution, without multisampling, with the anisotropy the game sets.
-  There is no counterpart of `voodoo_scale` or `voodoo_msaa`.
+- **Picture options.** `toadforce_scale` has the OpenGL renderer draw at
+  two to four times the card's resolution ("Scaling the picture"). It
+  draws without multisampling, with the anisotropy the game sets: there
+  is no counterpart of `voodoo_msaa`.
 - **A batch the host can't draw.** When the host has no complete
   framebuffer for a target, the batch being drawn is lost, and the
   software renderer draws from the next one on. Only a host whose
-  driver lacks a format OpenGL 3.2 requires gets there.
+  driver lacks a format OpenGL 3.2 or OpenGL ES 3.0 requires gets there.
 - **Direct3D's rules.** On a 16-bit target the card dithers before the
   blend ("After the cascade"), so blended layers band slightly more
   than on a card that dithers after it. Direct3D's two cubic
   magnification filters are the linear one. Vertex fog goes by the
   size of the camera-space z under any projection, which is
-  Direct3D 8's rule. "What is frozen" in the specification lists where
-  level 1 differs from what Direct3D was measured to do, and why.
+  Direct3D 8's rule. Direct3D 3's and 5's goes by the projected w: the
+  card gets its range in z where w is so many times z, and the pipeline
+  transforms the device's draws where it isn't, as with the camera in
+  the projection matrix. "What is frozen" in the specification lists
+  where level 1 differs from what Direct3D was measured to do, and why.
 
 ### What costs speed
 
@@ -683,19 +687,20 @@ section covers names that section.
   lights, clips and culls every vertex on the emulator's thread, and so does
   the OpenGL renderer for the draws its vertex shader doesn't take ("The
   OpenGL renderer"): blended vertices, a back lit by itself, point sizes,
-  wrapped texture coordinates, clip planes of the program's, flat shading,
-  lines and points. A draw's setup (matrix products, lights in camera
-  space) is worked out again for every draw.
+  wrapped texture coordinates, clip planes of the program's, flat shading
+  with lighting or with several colours in a triangle, lines and points. A
+  draw's setup (matrix products, lights in camera space) is worked out
+  again for every draw.
 - **The software renderer** is several times slower than the OpenGL
   renderer in most games (Unreal's Direct3D intro: 20.7 frames a second
   against 53), and too slow for some at their usual resolutions ("The
   software renderer"). It draws at `flush` on the emulation thread,
   which waits for it (a pool splits large flushes, but the thread
   still waits), on top of the vertex work above. It draws wherever the
-  OpenGL renderer doesn't: a window without desktop OpenGL 3.2 (OpenGL
-  ES included, `gl_api`), a window drawn by SDL's renderer, the web
-  build, and a run with `renderer=software`. Users are told to keep
-  `toadforce_renderer` at `auto` or `opengl` (CONFIGURATION.md).
+  OpenGL renderer doesn't: a window without desktop OpenGL 3.2 or OpenGL
+  ES 3.0, a window drawn by SDL's renderer, the web build, and a run with
+  `renderer=software`. Users are told to keep `toadforce_renderer` at
+  `auto` or `opengl` (CONFIGURATION.md).
 - **Declined states.** A draw in a state the OpenGL renderer declines
   is drawn in software, with its target and depth buffer read back
   before and uploaded again after ("The OpenGL renderer" lists the
@@ -839,10 +844,16 @@ nearest value the target holds. Without blending this is ordinary
 ordered dithering. With it, blended layers show slightly more banding
 than on a card that dithered after the blend. The order is chosen
 because a host GPU can do it at full speed: the shader dithers, and the
-GPU blends into a 565 target and rounds. Dithering after the blend would
-need the blend done in the shader, with the destination read back for
-each overlapping draw, which is what makes the Voodoo renderer slow on
-smoke and particles.
+GPU blends. Dithering after the blend would need the blend done in the
+shader, with the destination read back for each overlapping draw, which
+is what makes the Voodoo renderer slow on smoke and particles.
+
+The OpenGL renderer doesn't round after each blend. Its 16-bit targets
+have 8 bits a channel, and a colour is reduced to 5, 6 and 5 bits when it
+is read back or shown. Rounding each layer gives smoke made of dozens of
+faint layers false colours (the explosions of Team Apache), and a layer
+of less than half a step vanishes. The software renderer has the card's
+rounding, so there the two differ.
 
 ### Where the OpenGL renderer may differ
 
@@ -859,10 +870,11 @@ smoke and particles.
 | The colour key of a cube map | the host looks the key up at its own nearest texel, from face coordinates it works out itself: a pixel on the edge of a keyed texel may be dropped by one renderer and drawn by the other |
 | Anisotropic filtering, where the host has it | the host GPU's, which reads more texels than the card's stand-in (trilinear at the level of the shorter side); compared by eye and by a mean error. Measured: a mean of 1.5 and at most 29 on the test's square going into the distance; in Giants 12% of the frame's pixels, 0.2% of the frame by more than 8 (the ground's normal map through `DOTPRODUCT3`) |
 | The alpha test and the colour key after a filtered sample | a pixel whose alpha is within the sample's bound of the reference is drawn by one renderer and not by the other. Measured: 0 to 6 pixels a frame of Zanzarah's leaves |
-| Depth | 1 step of a 16-bit buffer, 4 steps of a 24-bit one: the host interpolates depth in single precision and rounds it by itself. A depth half-way between two steps goes either way, and so does a test between two surfaces closer than the bound: Giants' marks on the ground, 2 steps of 24 bits in front of it, differ by more than 8 on 0.06% of the frame's pixels, where one renderer alone drew the mark |
-| Blending done by the host GPU | 1 in 255 on a channel; one step of the target's on a 16-bit target |
-| Lines and points | the same pixels, with the same colours where no texture is sampled: the card works out both. Depth and samples are within the bounds above (measured on lines: samples 1 in 255, depth 1 step of 16 bits and 2 of 24). `ZBIAS` moves a line's depth as a triangle's on both. A pixel of a line within half a pixel of where the line's 1 / w falls to 0, or past it, gets its own values at every corner of its square, so a mip filter picks level 0 for it and fog by w takes w as 1 where the centre has no positive 1 / w |
-| 16-bit targets on a host with no renderable 565 format, or one that doesn't round a blend to the nearest value | blended layers keep 8 bits until they are read back; several steps of the target's |
+| Depth | 1 step of a 16-bit buffer, 4 steps of a 24-bit one: the host interpolates depth in single precision and rounds it by itself. A depth half-way between two steps goes either way, and so does a test between two surfaces closer than the bound. A surface laid on another with a `ZBIAS` is seldom that close where it is seen at an angle, since the bias of a draw of marks grows with the slope; a flat one with a small `ZBIAS`, or one that writes depth, still is. In a frame of Giants, with its marks on the ground, 0.002% of the pixels differ by more than 17, on desktop OpenGL and through ANGLE |
+| Blending done by the host GPU | 1 in 255 on a channel |
+| The seams of a cube map on OpenGL ES, which filters across the edges of the faces, where the card stays on the face | the texels along an edge |
+| Lines and points | the same pixels, with the same colours where no texture is sampled: the card works out both. Depth and samples are within the bounds above (measured on lines: samples 1 in 255, depth 1 step of 16 bits and 2 of 24). `ZBIAS` moves neither, and moves a triangle's own edges and corners. Their table fog by depth has the slope's part of that bias in it, which the card's hasn't. A pixel of a line within half a pixel of where the line's 1 / w falls to 0, or past it, gets its own values at every corner of its square, so a mip filter picks level 0 for it and fog by w takes w as 1 where the centre has no positive 1 / w |
+| Blended layers on a 16-bit target | they keep 8 bits until they are read back; several steps of the target's |
 
 Tests compare the two renderers on fixed scenes with these bounds (see
 "Testing"). Where the software renderer draws, none of this applies.
@@ -909,7 +921,7 @@ A module of its own (`src/toadforce/raster/`), which draws into card memory
 with span workers of the Voodoo renderer's kind: up to four threads on
 interleaved rows, so the picture doesn't depend on the thread count. It is
 what `renderer=software`, the tests, the web build, and hosts without
-OpenGL 3.2 use.
+OpenGL 3.2 or OpenGL ES 3.0 use.
 
 It is slow next to a GPU, and the card's definition accepts that (rule 7),
 but speed work on it is still wanted: every check that has to give the same
@@ -919,7 +931,7 @@ vertex before it, on threads the emulated machine also needs. The aim is at
 least a 640x480 game with one or two textures playable on it. A game at
 1024x768 with four textures, or one that leans on hardware T&L for its
 vertex counts, doesn't reach full speed, and a user with such a game needs a
-host with OpenGL 3.2.
+host with OpenGL 3.2 or OpenGL ES 3.0.
 
 A change for speed here keeps every pixel. A chunk's steps go over its
 pixels from the first live one to the last, and the sample step works
@@ -940,11 +952,11 @@ one path, the HAL.
 
 ### The OpenGL renderer
 
-On the existing context (`glow`, OpenGL 3.2 core, `src/display/gl.rs`),
-shared with the window and the Voodoo renderer. The card and the display
-run on one thread, and the card hands the renderer its queued draws
-directly, at the points where the software renderer would draw them
-(see "Between the card and the host renderer").
+On the existing context (`glow`, OpenGL 3.2 core or OpenGL ES 3.0,
+`src/display/gl.rs`), shared with the window and the Voodoo renderer. The
+card and the display run on one thread, and the card hands the renderer
+its queued draws directly, at the points where the software renderer would
+draw them (see "Between the card and the host renderer").
 
 - **Vertex work** is the host's for most draws and the card's, on the
   processor, for the rest. A draw of filled, smooth-shaded triangles goes to
@@ -962,10 +974,13 @@ directly, at the points where the software renderer would draw them
   blend weights, with a back lit by itself (`TWO_SIDED_LIGHTING`), with
   point sizes or with clip planes of the program's
   (`geometry::Setup::hosted`), and wrapped coordinates (`WRAP0` to `WRAP7`),
-  flat shading, lines and points: for those the host gets screen vertices
-  after the card's transform, lighting, clipping and culling. It keeps no
-  copies of the vertex buffers in card memory. Where the software
-  renderer draws, the card transforms everything.
+  lines and points: for those the host gets screen vertices after the
+  card's transform, lighting, clipping and culling. It keeps flat triangles
+  too, unless they are unlit and each has one colour at its corners, where
+  flat shading looks as smooth shading does (`even` in
+  `src/toadforce/raster/mod.rs`). It keeps no copies of the vertex buffers
+  in card memory. Where the software renderer draws, the card transforms
+  everything.
 - **Textures** are host textures decoded once and kept by their
   description (format, size, levels and the offset of each image), with
   the write counters of the pages each image covers. A write to a page
@@ -990,38 +1005,31 @@ directly, at the points where the software renderer would draw them
   renderer's time on the emulator's thread in Unreal's Direct3D
   flyby on an NVIDIA driver (8% of the thread's busy samples, against
   5% for decoding textures).
-- **16-bit targets** are host framebuffers in the 565 format
-  (`GL_RGB565`, renderable since OpenGL 4.1 and with
-  `ARB_ES2_compatibility`), so the host's blend result is rounded to
-  the target's bits as the card defines. The shader does the dithering,
-  and rounds a colour that is written without a blend to the target's
-  bits itself, so such a colour doesn't hang on the host's rounding.
-  The format's presence doesn't prove it works: OpenGL 4.1 left it out
-  of its required formats (4.2 added it), ANGLE replaces it with an
-  8-bit format on Macs with AMD GPUs, whose drivers get packed formats
-  wrong, and a GeForce RTX 4080 cuts a blend's result off where the
-  card rounds it. So the renderer tests it once at start: it fills a
-  565 target and reads it back, writes colours each side of where the
-  bits round, and draws blends whose results are clear of the middle
-  between two values, and compares what it reads back with the card's
-  rounding. A host that fails, or has no such format, uses an 8-bit
-  target and reduces the colours when they are read back, with the
-  wider bound in the table above. Such a target holds a colour written
-  without a blend as the card's bits widened, so only blended layers
-  are wider than the card's.
+- **16-bit targets** have 8 bits a channel on the host, on every driver.
+  Pixels that the program wrote are widened on their way up by repeating
+  their high bits, and come back as they were. The shader dithers and
+  rounds a colour that is written without a blend to 5, 6 and 5 bits, so
+  the target holds such a colour as the card's bits widened, and only
+  blended layers are wider than the card's. The host's own 565 format
+  (`GL_RGB565`) isn't used. It takes half the memory bandwidth, but it
+  rounds each layer (see "After the cascade"), and drivers differ in how: a
+  GeForce RTX 4080 cuts a blend's result off where the card rounds it, and
+  ANGLE replaces the format with an 8-bit one on Macs with AMD GPUs.
 - **The visible surface** is shown from its host texture without
   passing through card memory.
 - **`BLT` and `FILL`** between surfaces that are current on the GPU run
   there.
-- **Host options** that don't change what the guest reads (an internal
-  resolution scale, multisampling, forced anisotropy, like
-  `voodoo_scale` and `voodoo_msaa`) fit the design, since a read-back
-  can be filtered down to the target's own size. The renderer has none.
+- **Host options** can make the picture better than the card's. The
+  renderer has one, an internal resolution scale ("Scaling the
+  picture"). What the guest reads back then comes from textures sampled
+  at the levels of the larger picture. Multisampling and forced
+  anisotropy, like `voodoo_msaa` and `voodoo_anisotropy`, would fit in
+  the same way.
 
 The renderer is behind `gpu::Host` (`src/toadforce/gl.rs`), on desktop
-OpenGL 3.2, and the window attaches it to the card of a running machine
-(see "The window's side" below). It draws the screen vertices the card
-hands it, and it has:
+OpenGL 3.2 or OpenGL ES 3.0 ("OpenGL ES" below), and the window attaches
+it to the card of a running machine ("The window's side"). It draws the
+screen vertices the card hands it, and it has:
 
 - the targets, with their depth and stencil buffers, filled from card
   memory and read back in the card's formats. Row 0 of a surface is
@@ -1050,9 +1058,11 @@ hands it, and it has:
   coordinates, the specular add, the three fog modes by depth and by
   w, the alpha test and the dither, kept in memory by the steps;
 - the depth and stencil tests, the blend, the write masks and the clip
-  rectangle as the host's fixed state. The depth bias is taken from the
-  depth in the vertex shader, since the unit of the host's polygon
-  offset isn't a step of a 16-bit buffer on every host;
+  rectangle as the host's fixed state. The steps of a depth bias are
+  taken from the depth in the vertex shader, since the unit of the
+  host's polygon offset isn't a step of a 16-bit buffer on every host,
+  and its part of the triangle's slope is the host's polygon offset. A
+  shader that writes the depth takes both off by itself;
 - `CLEAR` on a buffer the host has (`Host::clear`). A depth that is
   neither the nearest nor the farthest is written as pixels, since the
   host's clear converts only those two for certain; with the stencil
@@ -1079,6 +1089,8 @@ It declines these states, which the software renderer draws:
 
 - bump offsets on a cube map: they move the coordinates on the face the
   direction picked, and the host's cube sampler takes a direction;
+- on OpenGL ES, a cube map with a border address mode ("OpenGL ES"
+  below);
 - with the host's own filter (a cube map, and an anisotropic sample
   where the host has the filter: `shader::native`), what that filter
   does another way than the card: `MAXMIPLEVEL` above 0 with different
@@ -1101,36 +1113,33 @@ compile is declined from its first draw on, since the program is
 compiled when the host is asked whether it takes the state.
 
 The agreement tests (`toadforce::gl::tests`, which need a desktop OpenGL
-context) draw 457 scenes in software and through the host and compare
-card memory. On a GeForce RTX 4080: untextured triangles, every stage
-operation at each result scale, four stages with four textures, the
-alpha test, fog, the specular add, the stencil operations, the write
-masks and the blend factors and operations on a 32-bit target are the
-same byte for byte. So is the nearest texel of every format, address
-mode and cube face, the linear filter on a 2D texture of every format
-and address mode, every way of taking the mip levels on squares of 1,
-2, 4 and 8 texels to a pixel, a texture drawn a texel to a pixel from
-whole coordinates, and a filtered texture into a dithered 5-6-5
-target. A square going into the distance is within 1 with each mip
-filter, a projected texture within 2, a cube map with the linear
-filter within 3, and offsets from a linearly filtered bump texture
-within 1. Anisotropic filtering differs from the software renderer's
-by a mean of 1.5 over that square. Depth is within 1 step
-of 16 bits and 4 of 24. That host's 565 format fails the test at
-start, so its 16-bit targets were compared in 8 bits a channel alone,
-and were within one step of the target's with up to five blended
-layers. Lines into every octant, of less than a pixel and of no
-length, with either place of the pixel centres, with and without the
-last pixel, shaded and flat, cut by a viewport and by the scissor
-rectangle, blended, alpha-tested and fogged have the same pixels
-with the same colours, and so do points of every size at and between
-the pixel centres, and triangles drawn as their corners. So do
-lines in the plane of a surface with a `ZBIAS` of 0, 1 and 16.
-Textured lines, lines whose w grows 16 times along them with each
-mip filter, and triangles drawn as their edges are within 1, and a
-line's depth within 1 step of 16 bits and 2 of 24. The tests assert
-these figures and no looser ones. A scene for each declined state
-checks that the software renderer draws it.
+context) draw 758 scenes in software and through the host and compare card
+memory. On a GeForce RTX 4080: untextured triangles, every stage operation
+at each result scale, four stages with four textures, the alpha test, fog,
+the specular add, the stencil operations, the write masks and the blend
+factors and operations on a 32-bit target are the same byte for byte. So
+is the nearest texel of every format, address mode and cube face, the
+linear filter on a 2D texture of every format and address mode, every way
+of taking the mip levels on squares of 1, 2, 4 and 8 texels to a pixel, a
+texture drawn a texel to a pixel from whole coordinates, and a filtered
+texture into a dithered 5-6-5 target. A square going into the distance is
+within 1 with each mip filter, a projected texture within 2, a cube map
+with the linear filter within 3, and offsets from a linearly filtered bump
+texture within 1. Anisotropic filtering differs from the software
+renderer's by a mean of 1.5 over that square. Depth is within 1 step of 16
+bits and 4 of 24. 16-bit targets were within one step of the target's with
+up to five blended layers. Lines into every octant, of less than a pixel
+and of no length, with either place of the pixel centres, with and without
+the last pixel, shaded and flat, cut by a viewport and by the scissor
+rectangle, blended, alpha-tested and fogged have the same pixels with the
+same colours, and so do points of every size at and between the pixel
+centres, and triangles drawn as their corners. So do lines in the plane of
+a surface with a `ZBIAS` of 0, 1 and 16, none of which moves a line.
+Textured lines, lines whose w grows 16 times along them with each mip
+filter, and triangles drawn as their edges are within 1, and a line's
+depth within 1 step of 16 bits and 2 of 24. The tests assert these figures
+and no looser ones. A scene for each declined state checks that the
+software renderer draws it.
 
 They are run by hand on a host with a GPU.
 
@@ -1141,12 +1150,94 @@ them. The renderer sits behind the same kind of interface as
 `voodoo::gpu::GpuLink`, so another back end can be added behind it
 later.
 
+### OpenGL ES
+
+Desktop OpenGL draws as described above. On OpenGL ES 3.0, which the GPU
+drivers of ARM handhelds have, the renderer finds out what the driver has
+when it starts (`gl::shader::Caps`), and does the rest another way
+(`src/toadforce/gl/es.rs`). `/api/status` counts what costs time
+(`counts.gles`, `docs/llm-debugging.md`), and the log has a line of what
+the driver has (`[TOADFORCE] OpenGL ES: ...`).
+
+| Desktop OpenGL | On OpenGL ES | Cost |
+|---|---|---|
+| `noperspective` inputs | the values times w go with perspective correction, and the shader multiplies them by `gl_FragCoord.w` | one multiplication for each coordinate set |
+| Depth clamp and clip distances | `GL_EXT_depth_clamp` and `GL_EXT_clip_cull_distance` where the driver has both. Otherwise the GPU's own cut at the depths 0 and 1 is the card's near and far plane for a draw with the viewport's whole depth range and no bias. For another draw the processor compares the vertices with the planes, and only the triangles that reach past them get a shader that has the GPU cut there and writes the clamped depth. That is decided for each triangle, so that a second pass over it finds its depths | none for most draws, two products for each vertex of the others, and no early depth test for those past a plane (`edge_runs`) |
+| Pixels from blue on | red and blue swapped on the processor, for every colour surface and every texture | one pass over what is uploaded or read |
+| Reads of depth and stencil | the depth drawn into a colour buffer as bytes, and the stencil added a bit at a time by eight more triangles with the stencil test | nine triangles and a colour buffer's read (`depth_reads`) |
+| Copies within one surface | through a second texture | a second copy (`copies_within`) |
+| A colour and a depth buffer of two sizes | as on desktop where the driver has them, which it is asked once. ANGLE on Direct3D 11 refuses them: the batch then draws with a depth buffer of the colour buffer's size, copied there and back | two copies for each such batch (`stand_in_depths`) |
+| Writes of depth and stencil, whole or a part, and copies of a part or into a larger buffer | as on desktop where they work, which the renderer tries when it starts, since ANGLE on Direct3D 11 gets some wrong and reports no error: older versions lose the stencil of every write, newer ones misplace parts and enlarged copies. Elsewhere the pixels are drawn: the depth through `gl_FragDepth`, and the stencil a bit at a time with its write mask. The depth goes to the GPU as the single-precision number nearest to it and comes back as the same step. A copy is read first | a pass for the depth, one for each bit of the stencil that not all pixels share, and for a copy a read (`drawn_depths`) |
+| Border colours | OpenGL ES 3.2 or `GL_EXT_texture_border_clamp`. Otherwise the shader samples a 2D texture that has one. A cube map with one is declined with either: OpenGL ES filters across the edges of its faces and ignores the address modes, so no sample gets the border (3.8.9.1 of the OpenGL ES 3.0.6 specification) | a cube map's draws in software |
+| A texture's bias of the level of detail | the third argument of the shader's `texture` | none |
+
+The software renderer draws where the renderer finds, as it starts, that
+the driver gives depth and stencil buffers back wrong, or takes them
+neither uploaded nor drawn. Every draw the renderer declines, a program's
+lock of a depth buffer and a saved state go through card memory, and each
+would have wrong depths with nothing to show it. A message on the screen
+tells the user, with the reason, as wherever OpenGL can't draw the card
+(`render::host::draws_in_software`, which the 3dfx cards share). No driver
+with such reads is known. For one, the depth could be read without sampling
+it, a bit at a time with the depth test.
+
+### Scaling the picture
+
+`toadforce_scale` (1 to 4) has the OpenGL renderer draw full-screen games
+at a multiple of the card's resolution (`src/toadforce/gl/scale.rs`).
+The card and the program know nothing of it. At 1, the default, the
+renderer's shaders and OpenGL calls are those it has without the option.
+
+- **What is scaled:** surfaces of the size of the picture on the screen,
+  colour or depth. A draw is scaled if either of its two has that size.
+  The card tells the renderer the size at a mode change and when the
+  renderer is attached (`gpu::Host::screen`). Smaller render targets and
+  the back buffer of a game in a window stay at the card's size, and so
+  does a mode of the video BIOS.
+- **A card pixel is a block** of N by N host pixels. One of them samples
+  where the card samples the pixel, and only that one is read back, so a
+  program reads the edges and colour keys it would read at 1. With pixel
+  centres at whole coordinates (Direct3D 7) it is the block's top left
+  one, and with centres at half ones (OpenGL) the middle one, or at 2 and
+  4 the one right of and below the middle. So a picture drawn as
+  triangles from whole coordinates fills whole blocks up to the screen's
+  edges with either. A cell of the dither's matrix is a block too.
+- **The last column and row:** a program that clips its triangles itself
+  can stop past the last pixel's centre but short of the edge (Heavy Gear
+  II at 639.55 of 640), where the card draws the pixel but the end of its
+  block would stay bare at 3 and 4. So above 1, a side of a triangle
+  between that centre and the edge gets a strip to the edge, with the
+  depth, colours and coordinates the triangle has at the last centres.
+  No pixel's centre is in the strip, so it changes nothing that is read
+  back.
+- **Texture levels** follow the larger picture, so distant textures have
+  more detail. What the program reads back has those levels too.
+- **Pixels from card memory** fill blocks: text and pointers the
+  processor writes, and draws the software renderer does. The renderer
+  keeps the card's pixels it last had in common with card memory and
+  replaces only the ones that changed, so the scene around them keeps its
+  detail. If they are in more than 4096 separate places, whole tiles of 8
+  by 8 pixels around them are replaced. If most of a picture changed, as
+  with a film's frame, it is shown from card memory.
+- **The limit** is the host's largest texture and 16 million host pixels
+  a surface: 1024x768 gets up to 4 times its size and 1600x1200 up to 2.
+  If the host can't make a colour and a depth buffer at the scale asked
+  for, or another surface later on, the renderer takes the next lower one.
+  The log says which scale a mode has, and when it goes down.
+- **At the card's size** are recordings, plain screenshots, and the
+  picture under the settings window, the performance overlay or a
+  monochrome monitor's phosphor, as these read card memory. Draws that
+  the software renderer does have the card's texture levels too. A saved
+  state holds the card's pixels, so after loading one the picture is at 1
+  until the game draws its next frame.
+
 ### Between the card and the host renderer
 
 The card and the display run on one thread, as the Voodoo's renderers
 do, so the card calls the host renderer directly. `toadforce::gpu` has
 the interface (`Host`), which the display attaches to the card when it
-has an OpenGL 3.2 context, unless `renderer=software`.
+has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
+`renderer=software`.
 
 - **What the host gets.** The card's renderer queues the primitives of a
   run of commands as it does for the software renderer, and hands the
@@ -1344,19 +1435,24 @@ does this once a frame from the main loop:
 
 - A machine with a ToadForce and no link gets one when
   `toadforce_renderer` is `opengl` or `auto` and the window has desktop
-  OpenGL 3.2, in a deterministic run too. A new machine's card gets the
-  same renderer, which first drops every copy it has.
+  OpenGL 3.2 or OpenGL ES 3.0, in a deterministic run too. A new
+  machine's card gets the same renderer, which first drops every copy it
+  has.
 - With `software`, or in a window drawn by SDL's renderer, a card that
   has a link loses it, and its memory holds every pixel from then on.
-  `opengl` says once in the log why OpenGL doesn't draw; `auto` says
-  nothing.
+- Where the setting asks for OpenGL and the processor draws, the log and a
+  message on the screen say why, once for a machine
+  (`render::host::draws_in_software`). With `auto` in a window drawn by
+  SDL's renderer, only the log does (`render::host::no_opengl`). With
+  `auto` in a libretro frontend that refused the core its OpenGL, the
+  message comes once, until OpenGL has drawn again: the core keeps a note
+  (`RefusalNote` in `libretro/src/gl.rs`).
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,
   holding the version and the OpenGL driver's description, until the
   frame after it (`setup_guard.rs`). A start that finds it with
-  the same key draws in software with `auto` and logs why; `opengl`
-  tries again.
+  the same key draws in software with `auto`; `opengl` tries again.
 - The renderer ends with the window, before the context does. A card
   that lives longer keeps a link that takes no draw, so it draws in
   software. The emulator's own order ends the machine first.
@@ -1629,7 +1725,8 @@ users.
 |---|---|---|
 | `machine` | `svga_toadforce` | |
 | `toadforce_memory` | `32`, `64`, `128` | `64` |
-| `toadforce_renderer` | `auto`, `opengl`, `software` | `auto`: OpenGL where the window has a desktop OpenGL 3.2 context; OpenGL ES and earlier versions draw in software |
+| `toadforce_renderer` | `auto`, `opengl`, `software` | `auto`: OpenGL where the window has a desktop OpenGL 3.2 or an OpenGL ES 3.0 context; earlier versions draw in software |
+| `toadforce_scale` | 1 to 4 | 1: the card's resolution |
 | `toadforce_gamma` | `off`, 0.1 to 2 | `off`: the picture through the card's ramp alone |
 | `toadforce_identity` | `geforce4_mx`, `toadforce` | `geforce4_mx` |
 
@@ -1713,8 +1810,6 @@ Paravirtual and emulated cards:
 - VMHAL9x: https://github.com/JHRobotics/vmhal9x
 - envytools' register database: https://github.com/envytools/envytools/tree/master/rnndb/graph
 - 86Box's video devices: https://github.com/86Box/86Box/tree/master/src/video
-- `ARB_ES2_compatibility`, which adds `GL_RGB565` (issue 12 on
-  OpenGL 4.1 and 4.2): https://registry.khronos.org/OpenGL/extensions/ARB/ARB_ES2_compatibility.txt
 - ANGLE's replacement of packed formats on Macs with AMD GPUs:
   https://trac.webkit.org/r271062
 - Dolphin on integer combiner arithmetic:

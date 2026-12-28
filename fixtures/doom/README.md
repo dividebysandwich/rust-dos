@@ -114,6 +114,65 @@ picture is the prompt:
 | 10000 | 10000000050 | 12373 | `6862097a7408db7a722b13b747e1a69f` | `12e4b83d8baa7b832119af9bdf5d9f13` |
 | 14000 | 14000000050 | 17309 | `6862097a7408db7a722b13b747e1a69f` | `12e4b83d8baa7b832119af9bdf5d9f13` |
 
+## Scene: sound
+
+For what plays DOOM's music and effects: the Ultrasound with its patches
+on drive X:, or a General MIDI synthesizer behind the MPU-401.
+
+    python fixtures/run.py fixtures/doom/sound.plan.json --setup SETUP \
+        --exe RUST-DOS --work WORK --name NAME --arg game=DIR
+
+- **Setups:** `gus` has DOOM's effects and music on the Ultrasound. It
+  loads each instrument's patch from `ULTRADIR` itself. `midi` has the
+  music on General MIDI at 330h, which the same patches play as no
+  SoundFont is set, and the effects on the Sound Blaster.
+- **Its files:** each setup's `[autoexec]` copies the `DEFAULT.CFG` of the
+  folder `GUS` or `SC55` over the game's. DOOM's setup program writes the
+  same settings. `sound.files.json` has their hashes.
+- **What it runs:** the plan types `DOOM` at 1 s. The title's music and
+  the first demo with its own play until 22 s, with a picture and the
+  loudest sample every 2 s from 6 s on. 30000 cycles, from 1995-04-11
+  12:34:56.
+
+Compare two runs of one setup, which use the same WORK one after the
+other, with `fixtures/compare.py`.
+
+### Results
+
+Build: the branch `build/distro-without-gravis` at ae4806cd9, `quick`
+profile, on Windows. A second run of each setup is identical, and so is
+one of main at 8425db521.
+
+`gus`:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 1000 | 1000000050 | 1241 | `3d91a1dea2dfb104fd720331cf42a9d3` | `97aeb8a06aefe69e17c5938a5526f0a7` | 0 |
+| 6000 | 6000000083 | 102731801 | `806981c11194dd38f807dfa598be1eb5` | `4507926dd1a7d5379b77321451304b8e` | 6308 |
+| 8000 | 8000000016 | 149509135 | `806981c11194dd38f807dfa598be1eb5` | `4507926dd1a7d5379b77321451304b8e` | 3945 |
+| 10000 | 10000000016 | 195752896 | `9232b84abd54008ed5f621c1ba9c8df6` | `4507926dd1a7d5379b77321451304b8e` | 4043 |
+| 12000 | 12000000250 | 240399201 | `50c796e7b43e7bc3f69cc966685d4df1` | `4507926dd1a7d5379b77321451304b8e` | 1542 |
+| 14000 | 14000000016 | 286197302 | `77221e66c09ead8c2925b451e1563e5a` | `4507926dd1a7d5379b77321451304b8e` | 4242 |
+| 16000 | 16000000016 | 331468773 | `407173337675257978277423ab4fb9c1` | `4507926dd1a7d5379b77321451304b8e` | 9090 |
+| 18000 | 18000000016 | 376792600 | `7dfe8e7acf9fa55cfd6d2c4370c105f0` | `4507926dd1a7d5379b77321451304b8e` | 10994 |
+| 20000 | 20000000016 | 423386428 | `4ab017d34ef2d9eff3212eca54f01631` | `4507926dd1a7d5379b77321451304b8e` | 10788 |
+| 22000 | 22000000016 | 468781717 | `b018988fc36b417074ad8e41db4ab969` | `4507926dd1a7d5379b77321451304b8e` | 13571 |
+
+`midi`:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 1000 | 1000000050 | 1241 | `680ff794454dfb8579929a116f4673e9` | `97aeb8a06aefe69e17c5938a5526f0a7` | 0 |
+| 6000 | 6000000016 | 117181647 | `806981c11194dd38f807dfa598be1eb5` | `4507926dd1a7d5379b77321451304b8e` | 6392 |
+| 8000 | 8000000016 | 165200620 | `265b62f0bab9df1c587bba069f7f3cf7` | `4507926dd1a7d5379b77321451304b8e` | 2972 |
+| 10000 | 10000000016 | 209926997 | `6f574d970b246225abf448963d9b9b35` | `4507926dd1a7d5379b77321451304b8e` | 1653 |
+| 12000 | 12000000016 | 256033978 | `e164029be4f61dcd06398aabfa79013c` | `4507926dd1a7d5379b77321451304b8e` | 4687 |
+| 14000 | 14000000016 | 301834037 | `4b30de6b1bd9c76ef4f872c45df4720d` | `4507926dd1a7d5379b77321451304b8e` | 8972 |
+| 16000 | 16000000016 | 347240913 | `226c31cb401a0a409ea76cd7ed89e867` | `4507926dd1a7d5379b77321451304b8e` | 13504 |
+| 18000 | 18000000116 | 394225161 | `cc08fce344d99b650c52771d55979f92` | `4507926dd1a7d5379b77321451304b8e` | 15311 |
+| 20000 | 20000000150 | 440073179 | `600e88b04753b6b3d34cdb03004abf47` | `4507926dd1a7d5379b77321451304b8e` | 12884 |
+| 22000 | 22000000016 | 486888506 | `112fb7ade22c0a2ca08741e0f604adc4` | `4507926dd1a7d5379b77321451304b8e` | 17407 |
+
 ## Scene: capture
 
 For `POST /api/capture` and `POST /api/memory/dump`
@@ -285,3 +344,35 @@ The keyboard reads the pad at the host's frames and times its hold by
 the host's clock, so the run isn't deterministic: it waits for the
 prompt and for DOOM's graphics mode, and leaves time between the steps.
 The pictures it takes (`osk-*.png` in WORK) stay out of the repository.
+
+## Scene: joystick
+
+For DOOM's own joystick code. `joystick.plan.json` (setup `svga`) picks
+Keyboard + Joystick in `SETUP.EXE`, does the calibration DOOM asks for as
+it starts (centre, upper left, lower right), and plays E1M1: 2 s at rest,
+0.7 s of the stick up, left, right and down, and 3 s at rest.
+
+    python fixtures/run.py fixtures/doom/joystick.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME --arg game=DIR
+
+The view stands still while the stick is at rest, and each direction
+moves it. It reaches the game port (`GamePort::read` in
+`src/joystick.rs`), which DOOM polls itself.
+
+### Results
+
+The branch `fix/gameport-axes-apart` at b0e091d27 (quick profile, on
+Windows). Main at 30ff6bb17 (release) gives the same picture at every
+stop, with other instruction counts:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 1 | 1010550 | 0 | none | `12e4b83d8baa7b832119af9bdf5d9f13` |
+| 30000 | 30000000000 | 380259434 | `db039af1ae0f370d57314bf879371d8f` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 40000 | 40000000000 | 546986254 | `91c9b82a244e3bcf610a69154cd3619e` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 42000 | 42000000000 | 580506217 | `05436ebac01a359b25fcfac3051601a6` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 43200 | 43200000000 | 600724256 | `d740300131b1436365aa0cbc21b5240f` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 44400 | 44400000000 | 620806026 | `abd4e558d89305f28b9069b78ab5211a` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 45600 | 45600000000 | 640875132 | `f4207074cdd2a04beb37955f497d04a3` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 46800 | 46800000100 | 661014908 | `334404cfeec06d79816e496f50dec2e8` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 49800 | 49800000000 | 711131351 | `7174b102192d957b3b2b61c98338ba95` | `7efcc73e42cab747a408c4fcaa5049e9` |

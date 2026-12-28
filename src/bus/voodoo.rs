@@ -4,6 +4,7 @@
 //! the timer events, and putting it in or taking it out.
 
 use super::{Bus, Hold};
+use crate::voodoo::float_triangle::FloatTriangle;
 use crate::voodoo::lfb::MemoryRun;
 use crate::voodoo::{Board, Effect, Now, Voodoo, WINDOW};
 
@@ -453,6 +454,15 @@ impl Bus {
         }
     }
 
+    /// A triangle handed to the card whole, in place of the run of writes
+    /// that makes it: false, with nothing done, where the writes have to
+    /// be made (`Voodoo::float_triangle`). It has no effect the machine
+    /// carries out, as its writes would have none.
+    pub(crate) fn voodoo_float_triangle(&mut self, t: &FloatTriangle) -> bool {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo.as_mut().is_some_and(|v| v.float_triangle(t))
+    }
+
     /// Whole dwords of the 3dfx card's frame buffer written from byte
     /// `offset` of its window on, one after another, as `voodoo_write`
     /// writes each with every byte: a rectangle that a driver in Rust
@@ -531,7 +541,7 @@ impl Bus {
         if let Some(to) = effect.hold_to {
             self.hold = Some(Hold { until: to, at: None });
             // Out of the code running, to the loop that holds it.
-            self.clock.deadline = self.clock.icount;
+            self.clock.due_by(self.clock.icount);
         }
         if effect.reschedule || effect.stall_to.is_some() {
             self.clock.schedule(self.next_event());

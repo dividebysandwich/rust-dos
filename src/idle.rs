@@ -59,7 +59,9 @@
 //! skipped is armed again at the next event, as its loop usually goes on
 //! after it, and whenever an event finds the CPU there later, as a game
 //! comes back to its frame limiter every frame. Failed proofs at a head
-//! make the next tries at it rarer.
+//! make the next tries at it rarer. Until the CPU comes to an armed head,
+//! the program runs in translated code as it would unwatched
+//! (`Observe::head_ahead`).
 
 mod count;
 mod time;
@@ -73,7 +75,8 @@ use crate::cpu::Cpu;
 const CHUNK: usize = 1 << GEN_SHIFT;
 /// Instructions a proof may run before it gives up.
 const PROOF_LIMIT: u64 = 50_000;
-/// Instructions the CPU may take to come to an armed head.
+/// Instructions the CPU may take to come to an armed head. No other head
+/// is armed meanwhile.
 const ARM_LIMIT: u64 = 20_000;
 /// Visits of the head a proof looks back over for the same registers.
 const VISITS: usize = 64;
@@ -614,6 +617,27 @@ impl Observe {
     #[inline(always)]
     pub fn watching(&self) -> bool {
         !matches!(self.phase, Phase::Off)
+    }
+
+    /// The EIP of the armed head, while the CPU has yet to come to it: up
+    /// to there the program runs as it would unwatched. None at the head,
+    /// once `ARM_LIMIT` has run out, and in every other phase. The head
+    /// in another segment, which the code at `here` can't be, is
+    /// `Some(None)`.
+    #[inline]
+    pub fn head_ahead(&self, cpu: (u16, u32, bool), now: u64) -> Option<Option<u32>> {
+        let (cs, eip, pe) = cpu;
+        match &self.phase {
+            Phase::Armed { head, until }
+                if now <= *until
+                    && *head != (Head { cs, eip, pe })
+                    && self.failed.get().is_none()
+                    && self.latch_head.is_none() =>
+            {
+                Some((head.cs == cs && head.pe == pe).then_some(head.eip))
+            }
+            _ => None,
+        }
     }
 
     /// The execution loop watches from here, with the clock's run count
@@ -1579,6 +1603,53 @@ pub fn uptime_ms(cpu: &Cpu) -> u64 {
 /// whole milliseconds as the machine's clock.
 pub fn windows_millis(uptime: u64, micros: u64) -> u32 {
     (micros / 1000 + uptime) as u32
+}
+
+/// The milliseconds from one tick of Windows 98's window timers to the
+/// next. The timers of SetTimer come due only at these ticks
+/// (fixtures/probe-window-timers). Windows 95 has the same rule with
+/// ticks of 54.9 ms, for which every version here has 55.
+const TIMER_TICK_MS: u64 = 55;
+
+/// A window timer's period, in milliseconds, with a period of `elapse`
+/// asked for: whole ticks, rounded up.
+fn window_timer_period(elapse: u32) -> u64 {
+    u64::from(elapse).max(1).next_multiple_of(TIMER_TICK_MS)
+}
+
+/// When a window timer that SetTimer sets at `from` for `elapse`
+/// milliseconds first comes due, both in microseconds of the machine's
+/// clock, with the built-in Windows' `uptime` (`uptime_ms`): at the first
+/// tick `elapse` or more after the time GetTickCount gives. The probe found
+/// the ticks 55 ms apart in that time. Where they fall in it differs from
+/// boot to boot on Windows 98 SE (fixtures/probe-boot-ticks: 13698 and
+/// 13939 ms, 3 and 24 ms after a multiple of 55); here they are its
+/// multiples of 55. GetTickCount's steps there are 5 ms on two of the
+/// probes' machines, and 1 ms after timeBeginPeriod(1) and on a third
+/// (fixtures/probe-tick-steps). Here they are always 1 ms (#3704), and so
+/// SetTimer's time counts in them too: rounded down to 5 ms it would let a
+/// message come before the period is over by GetTickCount.
+pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32) -> u64 {
+    let set = from / 1000 + uptime;
+    let due = (set + u64::from(elapse).max(1)).next_multiple_of(TIMER_TICK_MS);
+    due.saturating_sub(uptime) * 1000
+}
+
+/// The first tick of window timers at or after `at`, both in microseconds
+/// of the machine's clock. A timer that was set with `window_timers=fast`
+/// comes to the ticks with it, once the setting is `win98`.
+pub(crate) fn window_timer_tick(uptime: u64, at: u64) -> u64 {
+    let tick = (at.div_ceil(1000) + uptime).next_multiple_of(TIMER_TICK_MS);
+    tick.saturating_sub(uptime) * 1000
+}
+
+/// When a window timer that was due at `due`, and whose message a thread
+/// takes at `now`, is due again. The periods go on from `due` while the
+/// message waits, and those that passed meanwhile give no message of their
+/// own.
+pub(crate) fn window_timer_again(due: u64, now: u64, elapse: u32) -> u64 {
+    let period = window_timer_period(elapse) * 1000;
+    due + (now.saturating_sub(due) / period + 1) * period
 }
 
 /// The milliseconds since Windows started (`windows_millis`), by the
@@ -2779,6 +2850,54 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    /// A window timer set some milliseconds after a tick of Windows' timers
+    /// comes when it did on Windows 98 SE after timeBeginPeriod(1), and
+    /// then once a period of whole ticks (fixtures/probe-window-timers:
+    /// tmmore.c, and the rows of tmphase.c that are the same with steps of
+    /// 1 and 5 ms). The rows are the period, the milliseconds after the
+    /// tick, when the first message came after the tick, and the time from
+    /// it to the second.
+    #[test]
+    fn window_timers_come_at_the_ticks_windows_98_se_gave_them() {
+        let rows = [
+            (1, 19, 55, 55),
+            (40, 7, 55, 55),
+            (40, 15, 55, 55),
+            (40, 16, 110, 55),
+            (40, 49, 110, 55),
+            (55, 7, 110, 55),
+            (56, 1, 110, 110),
+            (56, 49, 110, 110),
+            (100, 10, 110, 110),
+            (100, 11, 165, 110),
+            (250, 25, 275, 275),
+            (250, 31, 330, 275),
+        ];
+        for uptime in [0, WINDOWS_UPTIME_MS] {
+            // A tick, in the machine's milliseconds.
+            let tick = (uptime + 100).next_multiple_of(55) - uptime;
+            for (period, after, first, then) in rows {
+                let set = (tick + after) * 1000 + 300;
+                let due = window_timer_due(uptime, set, period);
+                assert_eq!(due / 1000 - tick, first, "period {period}, set after {after}");
+                let next = window_timer_again(due, due, period);
+                assert_eq!((next - due) / 1000, then, "period {period}");
+            }
+        }
+        // A timer that was due between two ticks goes on at the next.
+        for uptime in [0, WINDOWS_UPTIME_MS] {
+            let tick = (uptime + 100).next_multiple_of(55) - uptime;
+            assert_eq!(window_timer_tick(uptime, tick * 1000), tick * 1000);
+            assert_eq!(window_timer_tick(uptime, tick * 1000 + 1), (tick + 55) * 1000);
+        }
+        // Of 100 ms and not looked at for 230 ms after its second message,
+        // at 220 ms: one message then, and the next at 550 ms (tmtie.c).
+        assert_eq!(window_timer_again(330_000, 450_000, 100), 550_000);
+        // Not looked at for 300 ms: one message then, at 300 ms, and the
+        // next at 330 ms, the first tick after it.
+        assert_eq!(window_timer_again(55_000, 300_000, 40), 330_000);
+    }
 
     /// A new machine's Windows clocks start at the boot's 13.58 s, a
     /// state saved with this version keeps its uptime, and one saved

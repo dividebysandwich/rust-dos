@@ -8,6 +8,7 @@
 // The `retro_*` functions are safe to call as libretro.h says to call them.
 #![allow(clippy::missing_safety_doc)]
 
+mod almanac;
 mod content;
 mod core;
 mod disks;
@@ -18,6 +19,7 @@ mod keys;
 mod memmap;
 mod options;
 mod state;
+mod touchscreen;
 mod vfs;
 
 // As the rust-dos program has it on musl (rust-dos's src/main.rs).
@@ -26,13 +28,14 @@ mod vfs;
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_uint, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::ptr;
 
-use crate::core::{Core, DEVICE_GAMEPORT, DEVICE_KEYS, FPS, MAX_SIZE};
+use crate::core::{Core, DEVICE_DEFAULT, DEVICE_GAMEPORT, DEVICE_KEYS, FPS, MAX_SIZE};
 use crate::ffi::*;
+use rust_dos::render::Renderer;
 
 /// The frontend's functions, as it handed them over.
 #[derive(Clone, Copy)]
@@ -55,6 +58,26 @@ impl Default for Callbacks {
     }
 }
 
+/// `message` as the pieces shown one by one: whole sentences, as many in a
+/// piece as fit in two lines on a screen 640 pixels wide. A sentence longer
+/// than that is a piece by itself.
+fn message_parts(message: &str) -> Vec<&str> {
+    const FITS: usize = 120;
+    let mut parts = Vec::new();
+    let mut rest = message;
+    while rest.chars().count() > FITS {
+        let ends = rest.match_indices(". ").map(|(at, _)| at + 1);
+        let fits = |&at: &usize| rest[..at].chars().count() <= FITS;
+        let Some(at) = ends.clone().take_while(fits).last().or(ends.clone().next()) else {
+            break;
+        };
+        parts.push(&rest[..at]);
+        rest = rest[at..].trim_start();
+    }
+    parts.push(rest);
+    parts
+}
+
 impl Callbacks {
     /// An environment call.
     ///
@@ -75,8 +98,12 @@ impl Callbacks {
         }
     }
 
-    /// A message on the screen, for a few seconds.
+    /// A message on the screen, for long enough to read it: three seconds,
+    /// or 50 ms a character for a long one, up to ten seconds. RetroArch
+    /// shows two lines of a message and cuts the rest off, so its sentences
+    /// come as several where they don't fit.
     pub fn message(&self, message: &str) {
+        let duration = (message.chars().count() as u32 * 50).clamp(3000, 10_000);
         self.log(RETRO_LOG_INFO, message);
         let Ok(text) = CString::new(message.replace('\0', " ")) else { return };
         let mut version = 0u32;
@@ -85,18 +112,21 @@ impl Callbacks {
             if self.env(RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION, &mut version as *mut u32 as *mut c_void)
                 && version >= 1
             {
-                let ext = retro_message_ext {
-                    msg: text.as_ptr(),
-                    duration: 3000,
-                    priority: 1,
-                    level: RETRO_LOG_INFO,
-                    target: RETRO_MESSAGE_TARGET_ALL,
-                    type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
-                    progress: -1,
-                };
-                self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                for part in message_parts(message) {
+                    let Ok(text) = CString::new(part.replace('\0', " ")) else { continue };
+                    let ext = retro_message_ext {
+                        msg: text.as_ptr(),
+                        duration,
+                        priority: 1,
+                        level: RETRO_LOG_INFO,
+                        target: RETRO_MESSAGE_TARGET_ALL,
+                        type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
+                        progress: -1,
+                    };
+                    self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                }
             } else {
-                let msg = retro_message { msg: text.as_ptr(), frames: 180 };
+                let msg = retro_message { msg: text.as_ptr(), frames: duration * 60 / 1000 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE, &msg as *const _ as *mut c_void);
             }
         }
@@ -132,11 +162,31 @@ impl Callbacks {
     }
 
     /// The picture as it was last frame.
-    pub fn video_dupe(&self) {
+    pub fn video_dupe(&self, width: u32, height: u32) {
         if let Some(video) = self.video {
             // SAFETY: no data asks for the last picture again.
-            unsafe { video(ptr::null(), 0, 0, 0) }
+            unsafe { video(ptr::null(), width, height, width as usize * 4) }
         }
+    }
+
+    /// Whether the frontend takes `video_dupe`.
+    pub fn can_dupe(&self) -> bool {
+        let mut can = false;
+        let data = &mut can as *mut _ as *mut c_void;
+        // SAFETY: GET_CAN_DUPE fills in a bool.
+        unsafe { self.env(RETRO_ENVIRONMENT_GET_CAN_DUPE, data) && can }
+    }
+
+    /// Whether the frontend shows this frame's picture: not for the frames
+    /// run-ahead throws away. One without the call shows every frame, as
+    /// libretro.h says.
+    pub fn shows_video(&self) -> bool {
+        let mut enabled = 0i32;
+        let data = &mut enabled as *mut _ as *mut c_void;
+        // SAFETY: GET_AUDIO_VIDEO_ENABLE fills in an int of flags, bit 0
+        // for the picture.
+        let answered = unsafe { self.env(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, data) };
+        !answered || enabled & 1 != 0
     }
 
     /// Stereo samples, interleaved, all of them.
@@ -168,10 +218,86 @@ thread_local! {
     static CALLBACKS: Cell<Callbacks> = Cell::new(Callbacks::default());
     static CORE: RefCell<Option<Box<Core>>> = const { RefCell::new(None) };
     static KEYS: RefCell<Vec<KeyEvent>> = const { RefCell::new(Vec::new()) };
+    /// How full the frontend's sound buffer is before this frame, in
+    /// percent, if it is in use.
+    static SOUND_FILL: Cell<Option<u32>> = const { Cell::new(None) };
+    /// Whether the frontend was asked for that level.
+    static SOUND_WATCHED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the frontend called this instance about its sound buffer
+    /// since `retro_serialize` looked last.
+    static SOUND_TOLD: Cell<bool> = const { Cell::new(false) };
     /// What the frontend set before the content was loaded: the devices
     /// in the ports and the disk to start with.
-    static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_GAMEPORT; 2]) };
+    static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_DEFAULT; 2]) };
     pub(crate) static INITIAL_IMAGE: RefCell<Option<(usize, PathBuf)>> = const { RefCell::new(None) };
+}
+
+unsafe extern "C" fn audio_buffer_status(active: bool, occupancy: c_uint, _underrun_likely: bool) {
+    SOUND_FILL.with(|fill| fill.set(active.then_some(occupancy)));
+    SOUND_TOLD.with(|told| told.set(true));
+}
+
+/// The speed the machine runs at, in instructions per millisecond, for the
+/// tests.
+pub fn speed() -> Option<u32> {
+    with_core(|core| core.m.cpu.bus.clock.cycles_per_ms())
+}
+
+/// Ask the frontend for its sound buffer's level before each frame, or no
+/// longer. One that has none leaves `sound_fill` without a value.
+pub(crate) fn watch_sound_buffer(cb: &Callbacks, watch: bool) {
+    SOUND_FILL.with(|fill| fill.set(None));
+    SOUND_WATCHED.with(|watched| watched.set(watch));
+    let callback = watch.then_some(audio_buffer_status as retro_audio_buffer_status_callback_t);
+    let status = retro_audio_buffer_status_callback { callback };
+    // SAFETY: it takes this struct, which the frontend copies.
+    unsafe {
+        cb.env(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, &status as *const _ as *mut c_void);
+    }
+}
+
+pub(crate) fn watches_sound_buffer() -> bool {
+    SOUND_WATCHED.with(Cell::get)
+}
+
+/// The level it gave before this frame, each of them once: a frontend that
+/// stops telling leaves no old one behind.
+pub(crate) fn sound_fill() -> Option<u32> {
+    SOUND_FILL.with(Cell::take)
+}
+
+/// How the frontend paces its frames.
+pub(crate) struct Pace {
+    /// It holds them back itself, in slow motion or frame by frame, or runs
+    /// them backwards: how long they take says nothing of the host then.
+    pub holds: bool,
+    /// It runs them ahead of their time, as in fast forward.
+    pub races: bool,
+    /// The pictures a second of the display that it waits for, if it says.
+    /// While it `holds` the frames or `races`, that says nothing of the
+    /// display.
+    pub display: Option<f32>,
+}
+
+pub(crate) fn pace(cb: &Callbacks) -> Pace {
+    let mut state = retro_throttle_state::default();
+    // SAFETY: it fills in this struct.
+    let told = unsafe {
+        cb.env(RETRO_ENVIRONMENT_GET_THROTTLE_STATE, &mut state as *mut _ as *mut c_void)
+    };
+    let holds =
+        [RETRO_THROTTLE_FRAME_STEPPING, RETRO_THROTTLE_SLOW_MOTION, RETRO_THROTTLE_REWINDING];
+    let races = [RETRO_THROTTLE_FAST_FORWARD, RETRO_THROTTLE_UNBLOCKED];
+    Pace {
+        holds: told && holds.contains(&state.mode),
+        races: told && races.contains(&state.mode),
+        display: (told && state.mode == RETRO_THROTTLE_VSYNC).then_some(state.rate),
+    }
+}
+
+/// The devices in the ports.
+pub(crate) fn ports() -> [u32; 2] {
+    PORTS.with(Cell::get)
 }
 
 pub(crate) fn callbacks() -> Callbacks {
@@ -248,19 +374,30 @@ pub extern "C" fn retro_set_environment(env: retro_environment_t) {
     }
     options::declare(env);
 
-    struct Types([retro_controller_description; 3]);
+    struct Types<const N: usize>([retro_controller_description; N]);
     struct Info([retro_controller_info; 3]);
     // SAFETY: the pointers are to statics, and nothing writes them.
-    unsafe impl Sync for Types {}
+    unsafe impl<const N: usize> Sync for Types<N> {}
     unsafe impl Sync for Info {}
-    static TYPES: Types = Types([
-        retro_controller_description { desc: c"Gamepad (game port joystick)".as_ptr(), id: DEVICE_GAMEPORT },
-        retro_controller_description { desc: c"Gamepad as keyboard".as_ptr(), id: DEVICE_KEYS },
-        retro_controller_description { desc: c"None".as_ptr(), id: RETRO_DEVICE_NONE },
+    const fn device(desc: &'static CStr, id: u32) -> retro_controller_description {
+        retro_controller_description { desc: desc.as_ptr(), id }
+    }
+    const JOYSTICK: &CStr = c"Gamepad (game port joystick)";
+    const KEYS: &CStr = c"Gamepad as keyboard";
+    static FIRST: Types<4> = Types([
+        device(c"Automatic", DEVICE_DEFAULT),
+        device(JOYSTICK, DEVICE_GAMEPORT),
+        device(KEYS, DEVICE_KEYS),
+        device(c"None", RETRO_DEVICE_NONE),
+    ]);
+    static SECOND: Types<3> = Types([
+        device(JOYSTICK, DEVICE_DEFAULT),
+        device(KEYS, DEVICE_KEYS),
+        device(c"None", RETRO_DEVICE_NONE),
     ]);
     static PORT_TYPES: Info = Info([
-        retro_controller_info { types: TYPES.0.as_ptr(), num_types: 3 },
-        retro_controller_info { types: TYPES.0.as_ptr(), num_types: 3 },
+        retro_controller_info { types: FIRST.0.as_ptr(), num_types: 4 },
+        retro_controller_info { types: SECOND.0.as_ptr(), num_types: 3 },
         retro_controller_info { types: ptr::null(), num_types: 0 },
     ]);
     // SAFETY: SET_CONTROLLER_INFO takes an array of retro_controller_info
@@ -330,6 +467,9 @@ pub extern "C" fn retro_init() {
 pub extern "C" fn retro_deinit() {
     CORE.with(|cell| cell.borrow_mut().take());
     KEYS.with(|keys| keys.borrow_mut().clear());
+    // The core can stay in memory (almanac.rs), and the next content's
+    // ports aren't this one's.
+    PORTS.with(|ports| ports.set([DEVICE_DEFAULT; 2]));
     rust_dos::hostfs::set_backend(None);
 }
 
@@ -386,21 +526,39 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
     });
     with_core(|core| {
         core.ports[port as usize] = device;
-        if device != DEVICE_GAMEPORT {
+        if matches!(device, DEVICE_KEYS | RETRO_DEVICE_NONE) {
             core.m.cpu.bus.joystick.set_pad(port as usize, None);
         }
     });
 }
 
+/// What a booted system still running wrote on the host folders it has as
+/// disks goes into them, but for deletions, which its caches may not have
+/// finished: the core lets go of those disks.
+fn keep_shared() {
+    with_core(|core| core.m.cpu.bus.sync_shared(None));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_reset() {
-    let cb = callbacks();
     // A power cycle: the machine as the content started it.
-    let Some(content) = with_core(|core| core.content.clone()) else { return };
-    let ports = PORTS.with(Cell::get);
-    match Core::new(content, &cb, options::read(cb.env), None) {
+    start_again(&callbacks());
+}
+
+/// Set the machine up again for the content it has.
+fn start_again(cb: &Callbacks) {
+    keep_shared();
+    let Some((content, held)) = with_core(|core| {
+        core.keep_speed();
+        core.make_way();
+        (core.content.clone(), core.held())
+    }) else {
+        return;
+    };
+    match Core::new(content, cb, options::read(cb.env), None, false) {
         Ok(mut core) => {
-            core.ports = ports;
+            core.ports = ports();
+            core.keep_held(held);
             CORE.with(|cell| *cell.borrow_mut() = Some(core));
         }
         Err(e) => cb.message(&format!("rust-dos can't start again: {}", e)),
@@ -410,7 +568,10 @@ pub extern "C" fn retro_reset() {
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_run() {
     let cb = callbacks();
-    with_core(|core| core.run_frame(&cb));
+    if with_core(|core| core.run_frame(&cb)) == Some(true) {
+        start_again(&cb);
+        with_core(|core| core.run_frame(&cb));
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -424,6 +585,23 @@ pub extern "C" fn retro_serialize_size() -> usize {
     .unwrap_or(0)
 }
 
+/// What the state that the frontend asks for is for: a slot of the player's
+/// where it doesn't say.
+fn savestate_context(cb: &Callbacks) -> i32 {
+    let mut context = RETRO_SAVESTATE_CONTEXT_NORMAL;
+    let data = &mut context as *mut i32 as *mut c_void;
+    // SAFETY: GET_SAVESTATE_CONTEXT takes an int to put the context in.
+    let known = unsafe { cb.env(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, data) };
+    if known { context } else { RETRO_SAVESTATE_CONTEXT_NORMAL }
+}
+
+/// Whether the state that the frontend asks for is for run-ahead or
+/// netplay, which play on from it, and not for the player's slots or for
+/// rewinding.
+fn is_to_play_on_from(cb: &Callbacks) -> bool {
+    savestate_context(cb) != RETRO_SAVESTATE_CONTEXT_NORMAL
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool {
     if data.is_null() {
@@ -431,7 +609,23 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool
     }
     // SAFETY: the frontend hands over `size` bytes to fill.
     let buf = unsafe { std::slice::from_raw_parts_mut(data as *mut u8, size) };
+    let cb = callbacks();
+    // Run-ahead's second instance asked for the sound buffer's level as it
+    // loaded the content, and RetroArch tells the one that asked last. This
+    // one, whose state the other gets, asks again once it isn't told.
+    if watches_sound_buffer()
+        && !SOUND_TOLD.with(Cell::take)
+        && savestate_context(&cb) == RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY
+    {
+        watch_sound_buffer(&cb, true);
+    }
     with_core(|core| {
+        // The player couldn't answer a question. Run-ahead's second
+        // instance hides it behind its own picture, and preemptive frames
+        // put this machine back to the state at each button pressed.
+        if core.lookup.is_some() && is_to_play_on_from(&cb) {
+            core.drop_lookup();
+        }
         let saved = state::save(&core.m, buf);
         if !saved {
             // The next size asked for has room for it.
@@ -452,6 +646,7 @@ pub unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> 
     let cb = callbacks();
     with_core(|core| match state::load(&mut core.m, buf) {
         Ok(_) => {
+            core.drop_lookup();
             core.rebase();
             true
         }
@@ -483,13 +678,14 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         let path = unsafe { CStr::from_ptr(g.path) };
         PathBuf::from(path.to_string_lossy().into_owned())
     });
+    gl::forget();
     let initial = INITIAL_IMAGE.with(|i| i.borrow_mut().take());
     let values = options::read(cb.env);
     // As Dolphin does where Apple's rules keep a JIT out.
     if rust_dos::dynrec::AVAILABLE && !rust_dos::dynrec::usable() && values.get("core") != Some("normal") {
-        cb.message("JIT is disabled on this device: the interpreter runs everything, and protected-mode games run slower");
+        cb.message("JIT is disabled on this device: the interpreter runs everything, and games run slower");
     }
-    let core = catch_unwind(AssertUnwindSafe(|| Core::new(content, &cb, values, initial)));
+    let core = catch_unwind(AssertUnwindSafe(|| Core::new(content, &cb, values, initial, true)));
     let mut core = match core {
         Ok(Ok(core)) => core,
         Ok(Err(e)) => {
@@ -502,7 +698,7 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
             return false;
         }
     };
-    core.ports = PORTS.with(Cell::get);
+    core.ports = ports();
     // The 3dfx card's and the ToadForce's OpenGL renderers draw with the
     // frontend's OpenGL.
     if core.opengl {
@@ -514,6 +710,10 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
                 "The frontend has no OpenGL 3 or OpenGL ES 3 for the 3dfx card or the ToadForce: the software renderer draws it",
             );
         }
+    } else if core.lookup.is_some() && core.m.settings.renderer != Renderer::Software {
+        // The almanac's settings can bring a card, and the frontend gives
+        // its OpenGL only now.
+        gl::request(&cb);
     }
     let mut yes = true;
     // SAFETY: the calls take what libretro.h says.
@@ -587,7 +787,17 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
+    keep_shared();
+    with_core(|core| {
+        core.keep_speed();
+        if let Some(game) = &core.m.game {
+            core.m.name_program(&game.id);
+        }
+    });
     CORE.with(|cell| cell.borrow_mut().take());
+    if watches_sound_buffer() {
+        watch_sound_buffer(&callbacks(), false);
+    }
 }
 
 #[unsafe(no_mangle)]

@@ -1,0 +1,1660 @@
+==== group 1
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(vidc, PRB1, 3)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(vidc, PRB1, 4)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 4 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(vidc, PRB1, 1)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 1 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(vidc, PRB1, 5)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 5 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(vidc, PRB1, 8)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 8 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(vidc, prb1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(VIDC, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICOpen(0, PRB1, 2)
+  = 0, last error 0
+two handles at once
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DRV_OPEN 0003 id 4 driver set, set, 0
+      lParam1 is empty
+      answers 20483
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724704 flags 2 error 0 reserved 0 0 node 0
+      answers 20484
+  = a handle, last error 0
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  ICGetInfo = 568: size 568 flags 0 version 12345678 icm 104 driver C:\PRB\PRBCODEC.DLL name Probe
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 100, driver 67
+      answers 0
+  ICGetInfo, cb 100 = 0: size 568 driver C:\PRB\PRBCODEC.DLL
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 0, cb 568, driver 0
+      answers 568
+  ICM_GETINFO = 568: size 568 driver 
+    [PRB1] ? 4007 id 5002 driver set, set, set
+      answers -1
+  ICM_USER+7 = -1
+    [PRB1] ICM_GETSTATE 5000 id 5002 driver set, 0, 0
+      answers -1
+  ICM_GETSTATE = -1
+    [PRB1] ? 0008 id 5002 driver set, 0, 0
+  DRV_QUERYCONFIGURE = 1
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  QUERY = 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  BEGIN = 0
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 5A
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  ICDecompress = 0, first byte 5A
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 8000000 ckid 0 cb 24 data 5A
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  ICDecompress, NOTKEYFRAME = 0
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+  END = 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+  ICClose = 0
+    [PRB1] DRV_CLOSE 0004 id 5004 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5003 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+  ICSendMessage to the closed handle = -8
+  ICClose of it = -8
+group done
+==== group 2
+ICLocate: handler PRB1, frames PRB1, to 24 bits
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = a handle
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  of PRB1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICLocate: no output
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+  = a handle
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  of PRB1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICLocate: handler PRB2, frames PRB1
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+      answers -2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = a handle
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  of PRB1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICLocate: handler PRB9 (none), frames PRB2
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB2 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = a handle
+    [PRB2] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  of PRB2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  ICClose = 0
+ICLocate: handler 0, frames PRB2
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB2 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = a handle
+    [PRB2] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  of PRB2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  ICClose = 0
+ICLocate: handler PRB9, frames PRB9: nobody's
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB9 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB9 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+      answers -2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+ICLocate: to 8 bits, which it refuses
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+ICLocate: ICMODE_QUERY
+  = 0
+ICLocate: ICMODE_COMPRESS
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 1 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 1 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 1 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 1 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+ICLocate: ICMODE_FASTCOMPRESS
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 5 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 5 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 5 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 5 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_COMPRESS_QUERY 4006 id 5002 driver set, set, set
+      answers -1
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+ICLocate: ICMODE_DRAW
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 8 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DRAW_QUERY 401F id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 8 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DRAW_QUERY 401F id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C7C0 flags 8 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DRAW_QUERY 401F id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C7C0 flags 8 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DRAW_QUERY 401F id 5002 driver set, set, set
+      answers -1
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+group done
+==== group 3
+the driver refuses: L
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 0, last error 0
+ICLocate: the same
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+the driver refuses: E
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+  = a handle, last error 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+ICLocate: the same
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = a handle
+    [PRB1] ICM_GETINFO 5002 id 5002 driver set, set, set
+      ICINFO size 568, cb 568, driver 67
+      answers 568
+  of PRB1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  ICClose = 0
+the driver refuses: O
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 0, last error 0
+ICLocate: the same
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+the driver refuses: V
+ICOpen(vidc, PRB1, 2)
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 0, last error 0
+ICLocate: the same
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 81724E2C flags 2 error 0 reserved 0 0 node 0
+      answers 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+a file that isn't there
+ICOpen(vidc, PRB3, 2)
+  = 0, last error 2
+a DLL with no DriverProc
+ICOpen(vidc, PRB4, 2)
+  = 0, last error 127
+group done
+==== group 4
+AVIStreamGetFrameOpen: no format
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = set
+  AVIStreamGetFrame(0)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte 20
+  AVIStreamGetFrame(1)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 60
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte 60
+  AVIStreamGetFrame(3)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data E0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte E0
+  AVIStreamGetFrame(2)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte A0
+  AVIStreamGetFrame(2)
+    = 32x24 24 bits, first byte A0
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  AVIStreamGetFrameClose = 0
+  AVIStreamRelease
+AVIStreamGetFrameOpen: AVIGETFRAMEF_BESTDISPLAYFMT
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 3 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = set
+  AVIStreamGetFrame(0)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte 20
+  AVIStreamGetFrame(1)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 60
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte 60
+  AVIStreamGetFrame(3)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data E0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte E0
+  AVIStreamGetFrame(2)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte A0
+  AVIStreamGetFrame(2)
+    = 32x24 24 bits, first byte A0
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  AVIStreamGetFrameClose = 0
+  AVIStreamRelease
+AVIStreamGetFrameOpen: 24 bits
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = set
+  AVIStreamGetFrame(0)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte 20
+  AVIStreamGetFrame(1)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 60
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte 60
+  AVIStreamGetFrame(3)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data E0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte E0
+  AVIStreamGetFrame(2)
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    = 32x24 24 bits, first byte A0
+  AVIStreamGetFrame(2)
+    = 32x24 24 bits, first byte A0
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  AVIStreamGetFrameClose = 0
+  AVIStreamRelease
+AVIStreamGetFrameOpen: 16 bits
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 0
+  AVIStreamRelease
+AVIStreamGetFrameOpen: no format, and BEGIN fails
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 8171C488 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 0
+  AVIStreamRelease
+group done
+==== group 5
+DrawDibBegin
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E18 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_SET_PALETTE 401D id 5002 driver set, 0, 0
+      answers -1
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 3 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 1
+DrawDibDraw
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 40
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 1
+  pixel 333333
+DrawDibDraw
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 80
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 1
+  pixel 666666
+DrawDibDraw twice the size
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 8 comp 0 image 3072 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 16 comp 0 image 6144 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 16 comp 3 image 6144 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 24 comp 0 image 9216 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 32 comp 0 image 12288 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 3 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 80
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 1
+  pixel 666666
+DrawDibDraw, DDF_UPDATE
+  = 1
+DrawDibEnd
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] ICM_DECOMPRESSEX_END 403F id 5002 driver set, 0, 0
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 1
+DrawDibDraw without a begin
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81724E18 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_SET_PALETTE 401D id 5002 driver set, 0, 0
+      answers -1
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 3 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5002 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5002 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 80
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 1
+DrawDibClose
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] ICM_DECOMPRESSEX_END 403F id 5002 driver set, 0, 0
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 1
+group done
+==== group 6
+'open C:\PRB\T.AVI type avivideo alias v parent 416 style child wait'
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 81719800 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DRAW_BEGIN 400F id 5002 driver set, set, set
+      answers -1
+    [PRB1] DRV_OPEN 0003 id 4 driver set, set, 0
+      lParam1 is empty
+      answers 20483
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 28043 flags 3 error 0 reserved 0 0 node 0
+      answers 20484
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_SET_PALETTE 401D id 5004 driver set, 0, 0
+      answers -1
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5004 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 16 comp 3 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 0 '1'
+'status v length'
+  = 0 '4'
+'put v window at 0 0 32 24 wait'
+  = 0 ''
+    [PRB1] ICM_DRAW_BEGIN 400F id 5002 driver set, set, set
+      answers -1
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 35848 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+'play v wait'
+    [PRB1] ICM_DRAW_BEGIN 400F id 5002 driver set, set, set
+      answers -1
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 268439772 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ? 4012 id 5004 driver set, set, 0
+      answers -1
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 8000000 ckid ???? cb 24 data 60
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 4613 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 8000000 ckid 4613 cb 24 data E0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ? 4013 id 5004 driver set, 0, 0
+      answers -1
+  = 0 ''
+  pixel CCCCCC
+'seek v to start wait'
+    [PRB1] ICM_DRAW_BEGIN 400F id 5002 driver set, set, set
+      answers -1
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 268439772 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+  = 0 ''
+  pixel 000000
+'put v window at 0 0 64 48 wait'
+  = 0 ''
+    [PRB1] ICM_DRAW_BEGIN 400F id 5002 driver set, set, set
+      answers -1
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out 00000000
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5004 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 8 comp 0 image 3072 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 16 comp 0 image 6144 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 16 comp 3 image 6144 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 24 comp 0 image 9216 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 64x48 planes 1 bits 32 comp 0 image 12288 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5004 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_GET_FORMAT 400A id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 8 comp 0 image 768 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 0 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 16 comp 3 image 1536 used 0
+      answers -2
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS_BEGIN 400C id 5004 driver set, set, set
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 0 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+'play v wait'
+    [PRB1] ICM_DRAW_BEGIN 400F id 5002 driver set, set, set
+      answers -1
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 268439772 cb 24 data 20
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ? 4012 id 5004 driver set, set, 0
+      answers -1
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 8000000 ckid ???? cb 24 data 60
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 0 ckid 4613 cb 24 data A0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ICM_DECOMPRESS 400D id 5004 driver set, set, set
+      ICDECOMPRESS flags 8000000 ckid 4613 cb 24 data E0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 16 used 0
+      out size 40 32x24 planes 1 bits 24 comp 0 image 2304 used 0
+    [PRB1] ? 4013 id 5004 driver set, 0, 0
+      answers -1
+  = 0 ''
+'close v wait'
+    [PRB1] ICM_DECOMPRESS_END 400E id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] ICM_DECOMPRESS_END 400E id 5004 driver set, 0, 0
+    [PRB1] ICM_DECOMPRESSEX_END 403F id 5004 driver set, 0, 0
+      answers -1
+    [PRB1] DRV_CLOSE 0004 id 5004 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5003 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+  = 0 ''
+the codec refuses ICM_DECOMPRESS_QUERY
+'open C:\PRB\T.AVI type avivideo alias v parent 416 style child wait'
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version BFFC9490 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 10000000 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 7C690000 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 10000000 flags 3 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 10000000 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 10000000 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB1] DLL attach
+    [PRB1] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB1] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB1] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB1] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb1 version 7C690000 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB1] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB1] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB1] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB1] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB1] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB1] DLL detach
+    [PRB2] DLL attach
+    [PRB2] DRV_LOAD 0001 id 0 driver set, 0, 0
+    [PRB2] DRV_ENABLE 0002 id 0 driver set, 0, 0
+    [PRB2] DRV_OPEN 0003 id 3 driver set, set, 0
+      lParam1 is empty
+      answers 20481
+    [PRB2] DRV_OPEN 0003 id 0 driver set, 0, set
+      ICOPEN size 36 type vidc handler prb2 version 10000000 flags 2 error 0 reserved 0 0 node 0
+      answers 20482
+    [PRB2] ICM_DECOMPRESS_QUERY 400B id 5002 driver set, set, 0
+      in  size 40 32x24 planes 1 bits 24 comp PRB1 image 2304 used 0
+      out 00000000
+      answers -2
+    [PRB2] DRV_CLOSE 0004 id 5002 driver set, 0, 0
+    [PRB2] DRV_CLOSE 0004 id 5001 driver set, 0, 0
+    [PRB2] DRV_DISABLE 0005 id 0 driver set, 0, 0
+    [PRB2] DRV_FREE 0006 id 0 driver set, 0, 0
+    [PRB2] DLL detach
+  = 6 ''
+'play v wait'
+  = 263 ''
+'close v wait'
+  = 263 ''
+group done
+done

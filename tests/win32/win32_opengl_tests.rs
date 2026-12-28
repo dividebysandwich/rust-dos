@@ -12,8 +12,9 @@
 //! results in its data and spins, and the test looks at them while the
 //! program is still there.
 
+use crate::dyndiff;
 use iced_x86::code_asm::*;
-use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::voodoo::Board;
@@ -488,6 +489,7 @@ const GL_POINTS: u32 = 0;
 const GL_TRIANGLES: u32 = 4;
 const GL_TRIANGLE_FAN: u32 = 6;
 const GL_FLAT: u32 = 0x1D00;
+const GL_SMOOTH: u32 = 0x1D01;
 const GL_QUADS: u32 = 7;
 const GL_RGBA: u32 = 0x1908;
 const GL_RGB: u32 = 0x1907;
@@ -834,6 +836,36 @@ fn draws_of_one_state_on_a_toadforce_reach_direct3d_as_one() {
     assert_eq!(binds("waiting_same", Some((DISABLE, GL_DEPTH_TEST))), 1);
     // With another state the draws after it are a draw of their own.
     assert_eq!(binds("waiting_two", Some((ENABLE, GL_DEPTH_TEST))), 2);
+}
+
+/// The memory of draws that waited goes to later ones, whose picture has
+/// nothing of theirs. The shading changes before each of three draws, so
+/// each is a draw of its own: the whole window in red, the half at the
+/// bottom left in green, and the other in blue. The third has the memory
+/// of the first, whose red triangles would cover the green half.
+#[test]
+fn a_draw_on_a_toadforce_has_nothing_of_those_drawn_before_it() {
+    let (exe, data) = program(&data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        let both = [Arg::I(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)];
+        c.api(a, l, CLEAR, &both)?;
+        c.api(a, l, SHADE_MODEL, &[Arg::I(GL_FLAT)])?;
+        triangle(a, l, &mut c, [1.0, 0.0, 0.0], BOTTOM_LEFT)?;
+        triangle(a, l, &mut c, [1.0, 0.0, 0.0], TOP_RIGHT)?;
+        c.api(a, l, SHADE_MODEL, &[Arg::I(GL_SMOOTH)])?;
+        triangle(a, l, &mut c, [0.0, 1.0, 0.0], BOTTOM_LEFT)?;
+        c.api(a, l, SHADE_MODEL, &[Arg::I(GL_FLAT)])?;
+        triangle(a, l, &mut c, [0.0, 0.0, 1.0], TOP_RIGHT)?;
+        read_back(a, l, &mut c)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_on("waiting_memory", Draws::ToadForce, exe);
+    run_until_done(&mut cpu, data);
+    card_drew(&cpu, Draws::ToadForce);
+    assert_eq!(rust_dos::win32::snapshot::ddraw(&cpu).binds[0], 3);
+    assert_eq!(pixel(&cpu, data, 4, 4), [0, 255, 0]);
+    assert_eq!(pixel(&cpu, data, 60, 60), [0, 0, 255]);
 }
 
 #[test]
@@ -5767,4 +5799,122 @@ fn faint_blends_on_a_voodoo3_keep_the_colour_they_blend_over() {
     for (channel, (g, w)) in ["red", "green", "blue"].iter().zip(got.iter().zip(want)) {
         assert!((g - w).abs() < 4.0, "{channel}: {got:.1?}, want {want:.1?}");
     }
+}
+
+/// Where `immediate_calls` keeps values of its own, in PIXELS until it
+/// reads the pixels there. A pointer to `ACROSS` has its values on two
+/// pages, as PIXELS starts a page.
+const OWN: u32 = PIXELS + 0x800;
+const ACROSS: u32 = PIXELS + 0x1000 - 4;
+/// Rounds of its loop.
+const IMMEDIATE_ROUNDS: i32 = 60;
+
+/// Triangles whose colors and vertices are given in every way that
+/// matters to `opengl32::direct`: by value and by pointer, across the end
+/// of a page, in a list being compiled, with no context, and in calls
+/// that are errors.
+fn immediate_calls() -> (Vec<u8>, u32) {
+    program(&data(), |a, l| {
+        const GL_COMPILE: u32 = 0x1300;
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        a.mov(esi, IMMEDIATE_ROUNDS)?;
+        let mut round = a.create_label();
+        a.set_label(&mut round)?;
+        // The values change from round to round: 1 / round.
+        a.mov(dword_ptr(l.at(OWN + 12)), esi)?;
+        a.fld1()?;
+        a.fidiv(dword_ptr(l.at(OWN + 12)))?;
+        a.fst(dword_ptr(l.at(OWN)))?;
+        a.fst(dword_ptr(l.at(OWN + 4)))?;
+        a.fst(dword_ptr(l.at(OWN + 8)))?;
+        a.fst(dword_ptr(l.at(ACROSS)))?;
+        a.fstp(dword_ptr(l.at(ACROSS + 4)))?;
+
+        // glBegin between glBegin and glEnd is an error and does nothing.
+        gl(a, l, BEGIN, &[Arg::I(GL_TRIANGLES)])?;
+        gl(a, l, COLOR3F, &[Arg::F(1.0), Arg::F(0.5), Arg::F(0.0)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(-1.0), Arg::F(-1.0)])?;
+        gl(a, l, BEGIN, &[Arg::I(GL_POINTS)])?;
+        gl(a, l, COLOR3FV, &[Arg::At(OWN)])?;
+        gl(a, l, VERTEX2FV, &[Arg::At(OWN)])?;
+        gl(a, l, TEX_COORD2F, &[Arg::F(0.25), Arg::F(0.75)])?;
+        gl(a, l, NORMAL3F, &[Arg::F(0.0), Arg::F(0.0), Arg::F(1.0)])?;
+        gl(a, l, VERTEX2FV, &[Arg::At(ACROSS)])?;
+        gl(a, l, VERTEX3F, &[Arg::F(1.0), Arg::F(-1.0), Arg::F(0.0)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(-1.0), Arg::F(1.0)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(-1.0), Arg::F(-1.0)])?;
+        gl(a, l, END, &[])?;
+        gl(a, l, GET_ERROR, &[])?;
+        a.add(dword_ptr(l.at(RESULTS + 0x100)), eax)?;
+        // There is no such kind.
+        gl(a, l, BEGIN, &[Arg::I(99)])?;
+        gl(a, l, GET_ERROR, &[])?;
+        a.add(dword_ptr(l.at(RESULTS + 0x104)), eax)?;
+        // A list takes the calls, and draws them when it is called.
+        gl(a, l, NEW_LIST, &[Arg::I(1), Arg::I(GL_COMPILE)])?;
+        gl(a, l, BEGIN, &[Arg::I(GL_TRIANGLES)])?;
+        gl(a, l, COLOR3FV, &[Arg::At(OWN)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(0.0), Arg::F(0.0)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(1.0), Arg::F(0.0)])?;
+        gl(a, l, VERTEX2FV, &[Arg::At(OWN)])?;
+        gl(a, l, END, &[])?;
+        gl(a, l, END_LIST, &[])?;
+        gl(a, l, CALL_LIST, &[Arg::I(1)])?;
+        // Without a context the calls do nothing.
+        gl(a, l, WGL_MAKE_CURRENT, &[Arg::I(0), Arg::I(0)])?;
+        gl(a, l, COLOR3F, &[Arg::F(0.0), Arg::F(0.0), Arg::F(1.0)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(0.0), Arg::F(0.0)])?;
+        gl(a, l, WGL_MAKE_CURRENT, &[Arg::Val(HDC), Arg::Val(HGLRC)])?;
+        a.dec(esi)?;
+        a.jnz(round)?;
+        read_back(a, l, &mut c)?;
+        finish(a, l)
+    })
+}
+
+/// OpenGL's calls done straight from translated code
+/// (`opengl32::direct`) leave the program, its registers, its memory and
+/// the pixels it reads back as the interpreter's calls do, at the end of
+/// every batch.
+#[test]
+fn immediate_calls_from_translated_code_do_what_they_do_from_the_interpreter() {
+    let noon = chrono::NaiveDate::from_ymd_opt(1999, 4, 11).and_then(|d| d.and_hms_opt(12, 0, 0));
+    rust_dos::hosttime::fix(noon);
+    let (exe, data) = immediate_calls();
+    let on = |core| {
+        let name = format!("immediate-{core:?}");
+        let mut cpu = machine(&name, true, exe.clone());
+        cpu.core = core;
+        cpu
+    };
+    let (mut a, mut b) = (on(CoreMode::Normal), on(CoreMode::Dynamic));
+    // (Batches of a length that isn't a round one end at every place of
+    // the loop sooner or later.)
+    let mut done = false;
+    for n in 0..2000 {
+        let len = if n < 1000 { 1_237 } else { 50_021 };
+        dyndiff::lockstep(&mut a, &mut b, 1, len, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+        done = a.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&a, data + DONE) == 1;
+        if done {
+            break;
+        }
+    }
+    assert!(done, "the program didn't finish: {:?}", printed(&a));
+    // One error a round of each kind: GL_INVALID_OPERATION and
+    // GL_INVALID_ENUM.
+    let errors = [0x100, 0x104].map(|at| peek(&a, data + RESULTS + at));
+    let rounds = IMMEDIATE_ROUNDS as u32;
+    assert_eq!(errors, [0x502 * rounds, 0x500 * rounds]);
+    assert_ne!(pixel(&a, data, 4, 2), [0, 0, 0], "nothing was drawn");
+    let calls = b.dynrec.calls().expect("translated code ran").clone();
+    // Of a round's calls of these functions, 10 can be done directly.
+    // Those of the list and without a context, both errors and the
+    // pointer across the page's end go the usual way: 10 more. (A few of
+    // the first are the interpreter's, before their code is translated.)
+    let rounds = rounds as u64;
+    let (direct, declined) = (calls.win32_direct, calls.win32_declined);
+    assert!(direct > 8 * rounds, "{direct}");
+    assert!(declined > 8 * rounds, "{declined}");
+    assert_eq!(a.dynrec.calls().map_or(0, |c| c.win32_direct), 0);
 }

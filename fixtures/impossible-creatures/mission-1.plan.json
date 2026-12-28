@@ -1,0 +1,418 @@
+{
+ "cycles": 150000,
+ "start_time": "2003-01-07 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips",
+     "activity.frames_drawn",
+     "video.toadforce.commands.draws",
+     "video.toadforce.commands.primitives",
+     "video.toadforce.commands.transformed"
+    ]
+   }
+  },
+  "toadforce-gl": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips",
+     "activity.frames_drawn",
+     "video.toadforce.commands.draws",
+     "video.toadforce.commands.primitives",
+     "video.toadforce.commands.transformed"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "films",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "films",
+    "ms": 8000,
+    "limit_ms": 30000
+   },
+   "shot": "publisher-film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "films",
+    "ms": 14000,
+    "limit_ms": 50000
+   },
+   "shot": "relic-film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "setup",
+     "timeout_ms": 20000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "up"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "profiles",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "profiles",
+    "ms": 5000,
+    "limit_ms": 90000
+   },
+   "shot": "profiles",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "name",
+     "timeout_ms": 20000
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "name",
+    "ms": 5000,
+    "limit_ms": 120000
+   },
+   "shot": "profile-name",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 303
+    },
+    {
+     "type": "wait_address",
+     "lin": "0040D65F",
+     "code": "68 80 DF 5C 00",
+     "label": "profile-made",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "profile-made",
+    "ms": 5000,
+    "limit_ms": 140000
+   },
+   "shot": "profile-made",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 328
+    },
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "main-menu",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "main-menu",
+    "ms": 10000,
+    "limit_ms": 180000
+   },
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 194
+    },
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "campaigns",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "campaigns",
+    "ms": 7000,
+    "limit_ms": 210000
+   },
+   "shot": "campaigns",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 365
+    },
+    {
+     "type": "wait_address",
+     "lin": "00470BC5",
+     "code": "68 94 CE 5D 00",
+     "label": "tutorial-prompt",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "tutorial-prompt",
+    "ms": 7000,
+    "limit_ms": 240000
+   },
+   "shot": "tutorial-prompt",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 478,
+     "y": 316
+    },
+    {
+     "type": "wait_address",
+     "lin": "00448B4E",
+     "code": "68 B8 74 5D 00",
+     "label": "mission",
+     "timeout_ms": 150000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 20000,
+    "limit_ms": 420000
+   },
+   "shot": "story-film"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 30000,
+    "limit_ms": 450000
+   },
+   "shot": "story-film-later",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00452F91",
+     "code": "68 84 84 5D 00",
+     "label": "opening",
+     "timeout_ms": 20000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "opening",
+    "ms": 10000,
+    "limit_ms": 480000
+   },
+   "shot": "opening-10"
+  },
+  {
+   "after": {
+    "wait": "opening",
+    "ms": 20000,
+    "limit_ms": 510000
+   },
+   "shot": "opening-20",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "opening",
+    "ms": 30000,
+    "limit_ms": 600000
+   },
+   "shot": "opening-30"
+  },
+  {
+   "after": {
+    "wait": "opening",
+    "ms": 40000,
+    "limit_ms": 630000
+   },
+   "shot": "opening-40"
+  },
+  {
+   "after": {
+    "wait": "opening",
+    "ms": 50000,
+    "limit_ms": 660000
+   },
+   "shot": "opening-50"
+  },
+  {
+   "after": {
+    "wait": "opening",
+    "ms": 70000,
+    "limit_ms": 720000
+   },
+   "shot": "opening-70",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00452F91",
+     "code": "68 84 84 5D 00",
+     "label": "play",
+     "timeout_ms": 20000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play",
+    "ms": 17000,
+    "limit_ms": 760000
+   },
+   "shot": "play"
+  },
+  {
+   "after": {
+    "wait": "play",
+    "ms": 37000,
+    "limit_ms": 800000
+   },
+   "shot": "play-later",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 208
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play",
+    "ms": 39000,
+    "limit_ms": 806000
+   },
+   "shot": "selected",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 150,
+     "y": 250,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play",
+    "ms": 47000,
+    "limit_ms": 820000
+   },
+   "shot": "walking"
+  },
+  {
+   "after": {
+    "wait": "play",
+    "ms": 67000,
+    "limit_ms": 860000
+   },
+   "shot": "walked"
+  }
+ ]
+}

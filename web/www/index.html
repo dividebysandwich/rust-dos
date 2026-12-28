@@ -4,13 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Rust-DOS, an x86 DOS and Windows 3.x/9x emulator written in Rust, running in the browser.">
+<!-- For the site's owner (README.md, "Games from other sites"): the other
+     origins whose games run as this site's own, and the origins whose
+     pages may control this one in a frame.
+<meta name="rust-dos-sources" content="https://cdn.example">
+<meta name="rust-dos-parents" content="https://games.example">
+-->
 <title>Rust-DOS</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="main.js"></script>
 </head>
 <body>
 <header class="bar">
-  <span class="brand">Rust-DOS</span>
+  <!-- The buttons of class extra show only on a small screen or in a theme
+       that wants them. -->
+  <button type="button" id="open-menu" class="extra" aria-haspopup="dialog">≡ Menu</button>
+  <button type="button" id="open-theme" class="brand" title="How this page looks">Rust-DOS</button>
   <nav class="actions" aria-label="Machine">
     <button type="button" id="add-files" title="Copy files or .zip and .7z archives to C:">Add files</button>
     <button type="button" id="add-folder" title="Copy a folder to C:">Add folder</button>
@@ -21,6 +30,7 @@
     <button type="button" id="screenshot" title="Ctrl+F5">Screenshot</button>
     <button type="button" id="record" title="Ctrl+F7" aria-pressed="false">Record</button>
     <button type="button" id="fullscreen">Fullscreen</button>
+    <button type="button" id="open-theme-too" class="extra">Theme</button>
     <button type="button" id="touch-toggle" aria-pressed="false" title="A D-pad and buttons on the screen">Touch</button>
     <button type="button" id="keyboard-toggle" aria-pressed="false" title="A PC keyboard on the screen">Keyboard</button>
   </nav>
@@ -45,7 +55,13 @@
   </div>
   <div id="loading" class="overlay"><p>Loading Rust-DOS…</p></div>
   <div id="start" class="overlay" hidden>
-    <button type="button" id="start-button" class="primary">Start</button>
+    <div class="start-box">
+      <div id="start-question" class="start-box" hidden>
+        <p id="start-note"></p>
+        <ul id="start-commands"></ul>
+      </div>
+      <button type="button" id="start-button" class="primary">Start</button>
+    </div>
   </div>
   <div id="drop" class="overlay" hidden>
     <p><strong>Drop to add to C:</strong><br>Files and folders are copied to C:. A .zip or .7z archive is too, with its disc images in drives, and one with a rust-dos.conf restarts the machine with its settings. Floppy and CD images (.img, .ima, .86f, .iso, .chd) go in a drive.</p>
@@ -66,6 +82,23 @@
 </footer>
 
 <div id="toasts" role="status" aria-live="polite"></div>
+
+<!-- The bar's buttons as a menu, for a window whose bar is too narrow for
+     them. main.js gives each item the text of the button it presses. -->
+<dialog id="menu" aria-label="Menu">
+  <button type="button" data-for="add-files"></button>
+  <button type="button" data-for="add-folder"></button>
+  <button type="button" data-for="open-drives"></button>
+  <hr>
+  <button type="button" data-for="open-settings"></button>
+  <button type="button" data-for="open-config"></button>
+  <button type="button" data-for="open-theme-too"></button>
+  <hr>
+  <button type="button" data-for="sound"></button>
+  <button type="button" data-for="screenshot"></button>
+  <button type="button" data-for="record"></button>
+  <button type="button" data-for="fullscreen"></button>
+</dialog>
 
 <dialog id="drives">
   <form method="dialog" class="dialog-body">
@@ -131,7 +164,7 @@
     <ul id="ask-list"></ul>
     <div class="dialog-actions">
       <span class="spacer"></span>
-      <button value="cancel">Cancel</button>
+      <button value="cancel" autofocus>Cancel</button>
       <button value="ok" id="ask-ok" class="primary"></button>
     </div>
   </form>
@@ -149,6 +182,21 @@
       <span class="spacer"></span>
       <button value="close">Cancel</button>
       <button type="button" id="config-save" class="primary">Save and restart</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="theme">
+  <form method="dialog" class="dialog-body">
+    <h2>Theme</h2>
+    <fieldset id="theme-choice">
+      <legend>How this page looks</legend>
+      <label><input type="radio" name="theme" value="default"> Default</label>
+      <label><input type="radio" name="theme" value="tv"> Turbo Vision, the look of DOS programs in text mode</label>
+    </fieldset>
+    <p id="theme-note" class="note"></p>
+    <div class="dialog-actions">
+      <button value="close">Close</button>
     </div>
   </form>
 </dialog>

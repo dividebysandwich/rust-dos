@@ -61,6 +61,7 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
             })
         })
         .collect();
+    let look_wait = cpu.bus.audio_feed.looks.longest_wait();
     json!({
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
@@ -69,6 +70,16 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
         // after a slow frame, and how much they dropped.
         "drops": host.drops().0,
         "dropped_ms": queue_ms(host.drops().1 as usize),
+        // The batches `soundguard` slowed down for their sound to come in
+        // time, and the emulated time the program lost to it.
+        "held_batches": cpu.bus.audio_feed.held.batches,
+        "held_ms": cpu.bus.audio_feed.held.time.as_millis() as u64,
+        // The longest a look at the sound inside a frame waited after it
+        // was due (`soundwatch`), and how late the helper thread asked for
+        // one at most.
+        "look_wait_ms": look_wait.time.as_secs_f64() * 1000.0,
+        "look_wait_emulated_ns": look_wait.emulated_ns,
+        "look_late_ms": cpu.bus.audio_feed.looks.helper_late().as_secs_f64() * 1000.0,
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),
@@ -539,9 +550,9 @@ impl DebugHub {
             cpu.bus.disk.free_space_work();
         let (host_stats, host_listings) = rust_dos::hostfs::host_calls();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
-            const NAMES: [&str; 16] = [
+            const NAMES: [&str; 17] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
-                "after", "next_page", "env", "far_env",
+                "after", "next_page", "env", "far_env", "stack_top",
             ];
             let mut map = serde_json::Map::new();
             for (k, name) in NAMES.iter().enumerate().skip(1) {
@@ -569,7 +580,13 @@ impl DebugHub {
                 "load_seg": c.load_seg,
                 "lar": c.lar,
                 "smc_check": c.smc_check,
+                "win32": c.win32,
+                "win32_left": c.win32_left,
+                "win32_direct": c.win32_direct,
+                "win32_declined": c.win32_declined,
                 "fpu": c.fpu,
+                "sum_patches": c.sum_patches,
+                "sums_left": c.sums_left,
             })
         }
         let st = &self.stats;
@@ -791,8 +808,17 @@ impl DebugHub {
 
     /// Whether `capture_frame` wants to see the composited frame this frame.
     pub fn wants_frame(&self) -> bool {
-        !self.frame_waiters.is_empty()
-            || self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+        !self.frame_waiters.is_empty() || self.wants_stream()
+    }
+
+    fn wants_stream(&self) -> bool {
+        self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+    }
+
+    /// Whether it wants the frame itself, and not only the window's
+    /// picture of it (`shader=true`), which can come from the GPU's copy.
+    pub fn wants_plain_frame(&self) -> bool {
+        self.frame_waiters.iter().any(|(shader, _, _)| !shader) || self.wants_stream()
     }
 
     pub fn wants_shader_frame(&self) -> bool {

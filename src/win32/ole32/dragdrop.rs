@@ -14,9 +14,9 @@
 //! the target keeps the reference, as on Windows. OleUninitialize
 //! leaves the targets registered too.
 //!
-//! Nothing drags over the emulator's windows yet (DoDragDrop isn't
-//! there), so a registered target is never called but for AddRef and
-//! Release.
+//! Nothing drags over the emulator's windows yet: DoDragDrop ends at
+//! once, as if the user had cancelled, so a registered target is never
+//! called but for AddRef and Release.
 
 use super::compobj::{self, ADD_REF, RELEASE, RPC_E_WRONG_THREAD};
 use super::state;
@@ -28,6 +28,9 @@ use crate::win32::user32::{current_pid, current_tid, user};
 pub const DRAGDROP_E_NOTREGISTERED: u32 = 0x8004_0100;
 pub const DRAGDROP_E_ALREADYREGISTERED: u32 = 0x8004_0101;
 pub const DRAGDROP_E_INVALIDHWND: u32 = 0x8004_0102;
+
+/// DoDragDrop's answer when the user cancels the drag.
+const DRAGDROP_S_CANCEL: u32 = 0x0004_0101;
 
 /// The property that holds a window's drop target, as `prop_key` of
 /// USER32 stores names: in capitals.
@@ -145,6 +148,30 @@ pub fn revoke_drag_drop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(RPC_E_WRONG_THREAD);
     }
     compobj::call_each(cpu, S_OK, RELEASE, std::iter::once(drop_target))
+}
+
+/// DoDragDrop(data, source, allowed effects, effect): a stand-in that
+/// drags nothing. It gives what the documentation of DoDragDrop has for
+/// a drag that the user cancels, DRAGDROP_S_CANCEL with the effect not
+/// set ("DoDragDrop function", its pdwEffect parameter and return values,
+/// Microsoft's reference of ole2.h), and calls neither object. Without the
+/// data, the source or a place for the effect it gives E_INVALIDARG and
+/// leaves the effect, and without OleInitialize CO_E_NOTINITIALIZED, as
+/// Windows 98 SE does (fixtures/probe-ole-data). Windows Media Player
+/// 6.4's control imports it.
+pub fn do_drag_drop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[data, source, _, effect] = args else {
+        unreachable!()
+    };
+    if data == 0 || source == 0 || effect == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let pid = current_pid(cpu);
+    if !state(cpu).drag_drop.ole_processes.contains(&pid) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    crate::win32::log_stand_in(cpu, "OLE32.DLL", "DoDragDrop", "drags nothing");
+    Some(DRAGDROP_S_CANCEL)
 }
 
 crate::state_fields!(Registration { hwnd, tid, pid });

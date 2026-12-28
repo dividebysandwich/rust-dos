@@ -167,38 +167,74 @@ impl Api {
     }
 }
 
-/// The names the library goes by, in the order they are tried.
-fn library_names() -> &'static [&'static str] {
+/// Where the library is looked for without an `mt32lib` setting, in this
+/// order. By its name alone, Windows and macOS would look in the current
+/// folder too, which can be a game's, and a file there would run in
+/// rust-dos: there they are full paths. Linux looks for a name in its
+/// library folders only.
+fn libraries() -> Vec<PathBuf> {
+    // The program's own folder, or the frontend's.
+    let program = rust_dos_hostdirs::exe_dir();
     if cfg!(target_os = "windows") {
         // munt's own build names it after its major version, as the Windows
         // packages of rust-dos ship it.
-        &["mt32emu-2.dll", "mt32emu.dll", "libmt32emu-2.dll", "libmt32emu.dll"]
+        let names = ["mt32emu-2.dll", "mt32emu.dll", "libmt32emu-2.dll", "libmt32emu.dll"];
+        let system = std::env::var_os("SystemRoot").map(|dir| Path::new(&dir).join("System32"));
+        let dirs: Vec<PathBuf> = program.into_iter().chain(system).collect();
+        names.iter().flat_map(|name| dirs.iter().map(move |dir| dir.join(name))).collect()
     } else if cfg!(target_os = "macos") {
-        &[
-            "libmt32emu.dylib",
-            "libmt32emu.2.dylib",
-            "/opt/homebrew/lib/libmt32emu.dylib",
-            "/usr/local/lib/libmt32emu.dylib",
-        ]
+        // Beside the program, in its bundle, and where Homebrew (on Apple
+        // silicon and on Intel) and MacPorts put it.
+        let names = ["libmt32emu.dylib", "libmt32emu.2.dylib"];
+        let bundle = program.as_ref().and_then(|dir| Some(dir.parent()?.join("Frameworks")));
+        let package = ["/opt/homebrew/lib", "/usr/local/lib", "/opt/local/lib"];
+        let package = package.iter().map(PathBuf::from);
+        let dirs: Vec<PathBuf> = program.into_iter().chain(bundle).chain(package).collect();
+        names.iter().flat_map(|name| dirs.iter().map(move |dir| dir.join(name))).collect()
     } else {
-        &["libmt32emu.so.2", "libmt32emu.so"]
+        vec!["libmt32emu.so.2".into(), "libmt32emu.so".into()]
     }
 }
 
-/// Load libmt32emu: from `path` (`mt32lib`), or wherever the system finds
-/// it under its usual names.
-fn open_library(path: Option<&Path>) -> Result<Library, String> {
+/// Load the library at `path`. On Windows the libraries it needs come
+/// from its own folder first.
+fn load_library(path: &Path) -> Result<Library, String> {
     // SAFETY: loading runs the library's initializers, which munt's are
     // fine with.
+    #[cfg(windows)]
+    let loaded = unsafe {
+        use libloading::os::windows;
+        windows::Library::load_with_flags(path, windows::LOAD_WITH_ALTERED_SEARCH_PATH)
+    }
+    .map(Library::from);
+    // SAFETY: as above.
+    #[cfg(not(windows))]
+    let loaded = unsafe { Library::new(path) };
+    loaded.map_err(load_error)
+}
+
+/// Load libmt32emu: from `path` (`mt32lib`), or from where it is
+/// installed (`libraries`).
+fn open_library(path: Option<&Path>) -> Result<Library, String> {
     if let Some(path) = path {
-        return unsafe { Library::new(path) }.map_err(|e| format!("{}: {}", path.display(), load_error(e)));
+        return load_library(path).map_err(|e| format!("{}: {}", path.display(), e));
     }
     let mut last = String::new();
-    for name in library_names() {
-        match unsafe { Library::new(*name) } {
+    // One that is there but can't be loaded is the one to tell of, if no
+    // other loads: Homebrew's for the Mac's other processor, say.
+    let mut broken = None;
+    for library in libraries() {
+        let there = library.is_absolute() && library.exists();
+        match load_library(&library) {
             Ok(lib) => return Ok(lib),
-            Err(e) => last = load_error(e),
+            Err(e) if there => {
+                broken.get_or_insert_with(|| format!("{}: {}", library.display(), e));
+            }
+            Err(e) => last = e,
         }
+    }
+    if let Some(broken) = broken {
+        return Err(broken);
     }
     Err(format!("munt's libmt32emu isn't installed ({})", last))
 }
@@ -331,6 +367,8 @@ pub enum Problem {
     NoRoms(String),
     /// There are ROMs, but no control and PCM ROM of the model.
     NoPair(String),
+    /// munt refuses the ROMs, or doesn't start with them.
+    Refused(String),
 }
 
 impl Problem {
@@ -340,6 +378,7 @@ impl Problem {
             Problem::Library(_) => "MT-32: munt's library wasn't found",
             Problem::NoRoms(_) => "No MT-32 ROMs found",
             Problem::NoPair(_) => "MT-32: a ROM of the chosen model is missing",
+            Problem::Refused(_) => "The MT-32 ROMs can't be used",
         }
     }
 
@@ -349,13 +388,17 @@ impl Problem {
             Problem::Library(_) => "no munt library",
             Problem::NoRoms(_) => "none found",
             Problem::NoPair(_) => "incomplete",
+            Problem::Refused(_) => "unusable",
         }
     }
 }
 
 impl std::fmt::Display for Problem {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let (Problem::Library(text) | Problem::NoRoms(text) | Problem::NoPair(text)) = self;
+        let (Problem::Library(text)
+        | Problem::NoRoms(text)
+        | Problem::NoPair(text)
+        | Problem::Refused(text)) = self;
         f.write_str(text)
     }
 }
@@ -488,16 +531,23 @@ impl Mt32 {
     /// Start an MT-32 of `model` with the ROMs in `rom_dir` (or the first of
     /// `default_rom_dirs` with ROMs), at `rate` frames a second, from the
     /// library at `lib` or the system's.
-    pub fn open(rom_dir: Option<&Path>, model: Mt32Model, lib: Option<&Path>, rate: u32) -> Result<Self, String> {
-        let library = open_library(lib)?;
-        let api = Api::load(&library)?;
+    pub fn open(
+        rom_dir: Option<&Path>,
+        model: Mt32Model,
+        lib: Option<&Path>,
+        rate: u32,
+    ) -> Result<Self, Problem> {
+        let library = open_library(lib).map_err(Problem::Library)?;
+        let api = Api::load(&library).map_err(Problem::Library)?;
         // SAFETY: returns a static string.
         let version = unsafe { CStr::from_ptr((api.version)()) }.to_string_lossy().into_owned();
 
-        let found = find_with(&api, rom_dir, model).map_err(|e| e.to_string())?;
+        let found = find_with(&api, rom_dir, model)?;
         let name = found.module();
         let Found { control_id, control, pcm } = found;
-        let read = |rom: &Path| std::fs::read(rom).map_err(|e| format!("{}: {}", rom.display(), e));
+        let read = |rom: &Path| {
+            std::fs::read(rom).map_err(|e| Problem::Refused(format!("{}: {}", rom.display(), e)))
+        };
         let roms = [read(&control)?, read(&pcm)?];
 
         let lcd: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
@@ -506,7 +556,8 @@ impl Mt32 {
         // the Arc) lives as long as the context, which Drop frees first.
         let context = unsafe { (api.create_context)(handler, Arc::as_ptr(&lcd) as *mut c_void) };
         if context.is_null() {
-            return Err("libmt32emu couldn't make a synthesizer".to_string());
+            let text = "libmt32emu couldn't make a synthesizer".to_string();
+            return Err(Problem::Refused(text));
         }
         let mut synth = Mt32 {
             api,
@@ -526,7 +577,8 @@ impl Mt32 {
                 (synth.api.add_rom_data)(synth.context, data, len, std::ptr::null())
             };
             if rc < 0 {
-                return Err(format!("{}: libmt32emu refused it (error {})", rom.display(), rc));
+                let text = format!("{}: libmt32emu refused it (error {})", rom.display(), rc);
+                return Err(Problem::Refused(text));
             }
         }
         // SAFETY: a live context.
@@ -534,7 +586,8 @@ impl Mt32 {
         let rc = unsafe { (synth.api.open_synth)(synth.context) };
         if rc != 0 {
             // SAFETY: never opened, only freed by Drop.
-            return Err(format!("libmt32emu couldn't start the synthesizer (error {})", rc));
+            let text = format!("libmt32emu couldn't start the synthesizer (error {})", rc);
+            return Err(Problem::Refused(text));
         }
         synth.description = format!(
             "{} ({}) from {} with munt {}",

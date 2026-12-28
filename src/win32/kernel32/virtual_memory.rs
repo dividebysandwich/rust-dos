@@ -101,6 +101,7 @@ fn commit(memory: &mut Memory, bus: &mut Bus, first: u32, end: u32, protect: u32
         .partition(|&page| memory.entry(bus, page).unwrap_or(0) == 0);
     let room = bus.win32.pool.as_ref().map_or(0, |p| p.commit_room());
     if new.len() as u32 > room {
+        memory.ran_short(bus);
         return false;
     }
     for (i, &page) in new.iter().enumerate() {
@@ -499,7 +500,7 @@ pub(super) fn is_bad_code_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Whether a string of `unit`-byte characters at `at`, up to its 0 or
 /// `max` characters, can't be read.
-fn bad_string(cpu: &mut Cpu, at: u32, max: u32, unit: u32) -> u32 {
+pub(in crate::win32) fn bad_string(cpu: &mut Cpu, at: u32, max: u32, unit: u32) -> u32 {
     for i in 0..max {
         let Some(char_at) = at.checked_add(i * unit) else {
             return TRUE;

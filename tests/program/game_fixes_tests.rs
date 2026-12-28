@@ -7,14 +7,15 @@
 //! FM music driver, patched as it looks for the chip, writes the OPL's
 //! registers without reading its status in between, and Rebel Assault
 //! II's launcher, patched as DOS reads it, sets its Gravis UltraSound's
-//! mixer instead of rewriting the timer's count. The fixes that skip a
-//! program at EXEC are tested in exec_tests.rs.
+//! mixer instead of rewriting the timer's count, and Pajama Sam's data
+//! file, patched as DOS reads it, hides one more sock in a new game. The
+//! fixes that skip a program at EXEC are tested in exec_tests.rs.
 
 use crate::pmrig;
 use rust_dos::cpu::Cpu;
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::game_fixes::{CodePatch, Kind, by_name};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The driver's code segment in these tests.
 const CS: u16 = 0x2000;
@@ -1136,4 +1137,233 @@ fn ishar3_disk_speed_benchmark_divides_by_zero_without_the_fix() {
     // Unpatched code faults with #DE (vector 0) when elapsed ticks is 0.
     let (vec, _, _, _) = run_ishar3_bench(unpatched, 3, 3, 60);
     assert_eq!(vec, 0x00);
+}
+
+/// The code `inventor-labs-bulb-buttons` patches EDISON.DIR with as DOS
+/// reads it.
+fn inventor_labs_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("inventor-labs-bulb-buttons").unwrap().kind
+    else {
+        panic!("inventor-labs-bulb-buttons patches EDISON.DIR as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The first two statements of the handler that closes InventorLabs'
+/// light bulb experiment.
+const INVENTOR_LABS_PART: (usize, usize) = (0x2DF60, 0x2DF71);
+
+/// What a program reads through DOS of the file `file_name` from `from` to
+/// `to`, in two reads, the first of `first` bytes. `write` makes the file
+/// at the path it is given.
+fn read_in_two(
+    name: &str,
+    file_name: &str,
+    (from, to): (usize, usize),
+    first: u32,
+    write: impl Fn(&Path),
+    setup: impl Fn(&mut Cpu),
+) -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let path = 0x0F00u32;
+    let rest = (to - from) as u32 - first;
+    let mut reader = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, path)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (from >> 16) as u32)?;
+        a.mov(dx, (from & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, READ_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    reader.resize(path as usize - 0x100, 0);
+    reader.extend(file_name.as_bytes());
+    reader.push(0);
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    write(&dir.join(file_name));
+    std::fs::write(dir.join("READ.COM"), reader).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
+    read(&mut cpu, at, to - from)
+}
+
+/// What a program reads of a synthetic EDISON.DIR, in two reads that cut
+/// the patch in half.
+fn read_inventor_labs(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    let write = |path: &Path| std::fs::write(path, file).unwrap();
+    read_in_two(name, "EDISON.DIR", INVENTOR_LABS_PART, 4, write, setup)
+}
+
+/// Runs the Lingo of `part`: what it stores in the global
+/// gActiveFunctionObj, and the properties it sets of sprite pQTsprite,
+/// with their values.
+fn run_inventor_labs(part: &[u8]) -> (Option<i32>, Vec<(i32, i32)>) {
+    // pQTsprite's value, unlike the numbers in the script.
+    const SPRITE: i32 = 12345;
+    let (mut at, mut stack) = (0, Vec::new());
+    let (mut global, mut set) = (None, Vec::new());
+    while at != part.len() {
+        let op = part[at];
+        let (operand, len) = match op {
+            0x00..=0x3F => (0, 1),
+            0x40..=0x7F => (part[at + 1] as usize, 2),
+            _ => (u16::from_be_bytes([part[at + 1], part[at + 2]]) as usize, 3),
+        };
+        at += len;
+        match (op, operand) {
+            (0x03, _) => stack.push(0),
+            (0x09, _) => {
+                let v = stack.pop().unwrap();
+                stack.push(-v);
+            }
+            (0x41 | 0x81, v) => stack.push(v as i32),
+            (0x4A, 0xE9) => stack.push(SPRITE),
+            // Set a sprite's property: its number, the value, the sprite.
+            (0x5D, 0x06) => {
+                let (property, value) = (stack.pop().unwrap(), stack.pop().unwrap());
+                assert_eq!(stack.pop(), Some(SPRITE));
+                set.push((property, value));
+            }
+            (0x8F, 0x03FA) => global = stack.pop(),
+            // A jump, by its distance from its own start.
+            (0x93, by) => at += by - len,
+            _ => panic!("{op:02X} {operand:X} before {at:X}"),
+        }
+    }
+    assert!(stack.is_empty());
+    (global, set)
+}
+
+/// InventorLabs' light bulb experiment is forgotten as it closes. On the
+/// CD's bytes it stays in gActiveFunctionObj, and the next button closes
+/// it again in another movie, where setting its film's rate (property 15)
+/// stops the game's scripts with an error.
+#[test]
+fn inventor_labs_light_bulb_is_forgotten_as_it_closes() {
+    let (_, size, code) = inventor_labs_code();
+    let mut file = vec![0u8; size];
+    let pieces = code.checks.iter();
+    for b in pieces.chain(code.patches.iter().map(|(old, _)| old)) {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    let shipped = &file[INVENTOR_LABS_PART.0..INVENTOR_LABS_PART.1];
+    // The film's rate, and its place off the stage (locV, property 14).
+    assert_eq!(
+        run_inventor_labs(shipped),
+        (None, vec![(15, 0), (14, -1000)])
+    );
+
+    let patched = read_inventor_labs("inventor_labs", &file, |_| {});
+    assert_eq!(run_inventor_labs(&patched), (Some(0), vec![(14, -1000)]));
+
+    let off = |cpu: &mut Cpu| {
+        cpu.bus.game_fixes_off = vec!["inventor-labs-bulb-buttons".to_string()];
+    };
+    assert_eq!(read_inventor_labs("inventor_labs_off", &file, off), shipped);
+}
+
+/// The part of Pajama Sam's PAJAMA.HE1 where a new game hides the socks,
+/// from object 406's first entry to its second.
+const PAJAMA_SAM_PART: (usize, usize) = (0x737A82B, 0x737A921);
+
+/// What a program reads of that part, in two reads that cut the patch in
+/// half, of a synthetic PAJAMA.HE1 that is `longer` bytes longer than the
+/// CD's.
+fn read_pajama_sam(name: &str, longer: u64, setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    use std::io::{Seek, SeekFrom, Write};
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("pajama-sam-branch-sock").unwrap().kind
+    else {
+        panic!("pajama-sam-branch-sock patches PAJAMA.HE1 as DOS reads it");
+    };
+    assert_eq!((program, size), ("PAJAMA.HE1", 124_416_431));
+    let (from, to) = PAJAMA_SAM_PART;
+    let write = |path: &Path| {
+        let mut file = std::fs::File::create(path).unwrap();
+        file.set_len(size as u64 + longer).unwrap();
+        let pieces = code.checks.iter();
+        for b in pieces.chain(code.patches.iter().map(|(old, _)| old)) {
+            file.seek(SeekFrom::Start(b.at as u64)).unwrap();
+            file.write_all(b.bytes).unwrap();
+        }
+    };
+    let first = (to - from) as u32 - 6;
+    let part = read_in_two(name, program, PAJAMA_SAM_PART, first, write, setup);
+    let _ = std::fs::remove_dir_all(PathBuf::from("target/test_game_fixes").join(name));
+    part
+}
+
+/// The objects that the statements at `at` in `part` make unclickable, up
+/// to `end`: push object, push 160, push 1, setClass, XORed with 0x69.
+fn hidden_objects(part: &[u8], at: std::ops::Range<usize>) -> Vec<u16> {
+    let start = PAJAMA_SAM_PART.0;
+    let code: Vec<u8> = part[at.start - start..at.end - start]
+        .iter()
+        .map(|b| b ^ 0x69)
+        .collect();
+    let (mut at, mut objects) = (0, Vec::new());
+    while at < code.len() {
+        let (object, len) = match code[at] {
+            0 => (code[at + 1] as u16, 2),
+            1 => (u16::from_le_bytes([code[at + 1], code[at + 2]]), 3),
+            op => panic!("not a push: {op:#x}"),
+        };
+        assert_eq!(code[at + len..at + len + 5], [0, 160, 0, 1, 0x6E]);
+        objects.push(object);
+        at += len + 5;
+    }
+    objects
+}
+
+/// Pajama Sam's new game hides the sock on the forest path's branch,
+/// object 228, too. On the CD's bytes its list has object 406 twice in
+/// place of it, so the branch can be clicked with no sock there.
+#[test]
+fn pajama_sams_new_game_hides_the_sock_on_the_branch() {
+    let lists = |part: &[u8]| {
+        [
+            hidden_objects(part, 0x737A82B..0x737A833),
+            hidden_objects(part, 0x737A872..0x737A881),
+            hidden_objects(part, 0x737A919..0x737A921),
+        ]
+        .concat()
+    };
+    let shipped = [406, 227, 632, 406];
+    let patched = read_pajama_sam("pajama_sam", 0, |_| {});
+    assert_eq!(lists(&patched), [406, 227, 632, 228]);
+
+    let off = |cpu: &mut Cpu| {
+        cpu.bus.game_fixes_off = vec!["pajama-sam-branch-sock".to_string()];
+    };
+    assert_eq!(lists(&read_pajama_sam("pajama_sam_off", 0, off)), shipped);
+    // Another version of the file.
+    let other = read_pajama_sam("pajama_sam_other", 1, |_| {});
+    assert_eq!(lists(&other), shipped);
 }

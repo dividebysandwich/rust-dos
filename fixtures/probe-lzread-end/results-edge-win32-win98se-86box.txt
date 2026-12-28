@@ -1,0 +1,35 @@
+unused got=-1 pos=-1 data=ZZZZZZZZ
+last-error=6
+unused negative count got=-1 pos=-1 data=ZZZZZZZZ
+last-error=6
+cold declared end got=0 pos=5 data=ZZZZZZZZ
+last-error=48879
+zero count at start got=0 pos=0 data=ZZZZZZZZ
+last-error=48879
+cross after zero count got=-3 pos=0 data=ZZZZZZZZ
+last-error=48879
+negative count got=-7 pos=0 data=ZZZZZZZZ
+last-error=48879
+cross incomplete data got=-3 pos=1 data=aZZZZZZZ
+last-error=48879
+retry one byte got=-3 pos=1 data=ZZZZZZZZ
+last-error=48879
+rewind after failure got=1 pos=1 data=aZZZZZZZ
+last-error=48879
+seek forward after rewind got=1 pos=3 data=cZZZZZZZ
+last-error=48879
+seek within old window got=1 pos=2 data=bZZZZZZZ
+last-error=48879
+closed got=-1 pos=-1 data=ZZZZZZZZ
+last-error=6
+LZCopy raw got=-3 pos=18 length=3 data=abcZZZZZ
+LZCopy LZ handle offset 1 got=-3 pos=1 length=3 data=abcZZZZZ
+CopyLZFile raw got=-3 pos=18 length=3 data=abcZZZZZ
+CopyLZFile LZ handle offset 1 got=-3 pos=1 length=3 data=abcZZZZZ
+reference missing second byte got=-3 pos=1 data=aZZZZZZZ
+last-error=48879
+positive length without payload got=-3 pos=0 data=ZZZZZZZZ
+last-error=48879
+zero declared length got=0 pos=0 data=ZZZZZZZZ
+last-error=48879
+done

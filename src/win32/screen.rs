@@ -88,8 +88,49 @@ pub const SIZES: [(u32, u32); 6] = [
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
 
+/// The sizes of the modes that 3dfx's Windows 98 driver 4.12.01.0666 for a
+/// Voodoo3 gives DirectDraw, each at 8, 16 and 32 bits a pixel
+/// (fixtures/probe-display-modes), up to the largest that `card_set_mode`
+/// sets. The driver has five more, up to 1920x1440 (#5509).
+const VOODOO3_SIZES: [(u32, u32); 16] = [
+    (320, 200),
+    (320, 240),
+    (400, 300),
+    (512, 384),
+    (640, 400),
+    (640, 480),
+    (720, 480),
+    (720, 576),
+    (800, 600),
+    (960, 720),
+    (1024, 768),
+    (1152, 864),
+    (1280, 960),
+    (1280, 1024),
+    (1600, 1024),
+    (1600, 1200),
+];
+
+/// Whether the display adapter is a Voodoo3, whose driver has a list of
+/// modes of its own (`voodoo3_modes`).
+pub(super) fn is_voodoo3(cpu: &Cpu) -> bool {
+    cpu.bus
+        .banshee()
+        .is_some_and(|b| b.kind == card::Kind::Voodoo3)
+}
+
+/// The modes DirectDraw offers on a Voodoo3, in the driver's order: all
+/// sizes at 8 bits a pixel, then at 16, then at 32.
+pub(super) fn voodoo3_modes() -> Vec<(u32, u32, u32)> {
+    [8, 16, 32]
+        .into_iter()
+        .flat_map(|bpp| VOODOO3_SIZES.map(|(w, h)| (w, h, bpp)))
+        .collect()
+}
+
 /// The display driver's modes at the given base sizes, followed by
-/// the adapter's larger modes. DirectDraw and USER32 use the same
+/// the adapter's larger modes. A Voodoo3 has its driver's own list
+/// instead (`voodoo3_modes`). DirectDraw and USER32 use the same
 /// extensions to their base lists, in the same order.
 pub(super) fn modes_at_sizes(cpu: &Cpu, sizes: &[(u32, u32)]) -> Vec<(u32, u32, u32)> {
     let extra_sizes = if is_toadforce(cpu) {
@@ -98,17 +139,11 @@ pub(super) fn modes_at_sizes(cpu: &Cpu, sizes: &[(u32, u32)]) -> Vec<(u32, u32, 
         &[]
     };
     let depths = [8, 16, true_color(cpu)];
-    let mut modes: Vec<_> = sizes
+    sizes
         .iter()
         .chain(extra_sizes)
         .flat_map(|&(w, h)| depths.map(|bpp| (w, h, bpp)))
-        .collect();
-    if cpu.bus.banshee().is_some_and(|b| b.kind == card::Kind::Voodoo3) {
-        // The Windows 95 Voodoo3 driver has this paletted mode, which
-        // Age of Kings offers when DirectDraw lists it.
-        modes.push((1280, 1024, 8));
-    }
-    modes
+        .collect()
 }
 
 /// Whether the display adapter is a Banshee or Voodoo3, whose own memory
@@ -361,6 +396,7 @@ pub fn set_text_mode(cpu: &mut Cpu) {
     }
     // The BIOS's data it writes is reached by its physical address.
     super::dos(cpu, |cpu| crate::interrupts::int10::set_mode(cpu, 3));
+    cpu.bus.win32.last_words.cleared();
 }
 
 /// Whether a DOS program has the screen while the Windows threads have
@@ -1060,8 +1096,8 @@ fn put_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
     vga.mark_dirty_full();
 }
 
-// The rows of the picture GDI draws on, which it works on as 32-bit
-// pixels, or as 8-bit ones in a mode of 256 colours.
+// The rows of the picture GDI draws on, which it works on as they are at
+// 8, 16 and 32 bits a pixel, and as 32-bit pixels in a mode of 24.
 
 /// The picture GDI draws on, at the start of video memory: the mode
 /// DirectDraw set while it has the display, as GDI on Windows 95 and 98
@@ -1071,6 +1107,9 @@ fn put_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
 pub fn gdi_mode(cpu: &Cpu) -> Option<Mode> {
     if cpu.bus.win32.ddraw.display.mode.0 == 0 {
         return Some(desktop(cpu));
+    }
+    if super::ddraw::display::glide_picture(cpu) {
+        return None;
     }
     let (width, height, bpp) = super::ddraw::display::screen_mode(cpu)?;
     let pitch = mode(cpu)
@@ -1090,9 +1129,14 @@ pub fn load_desktop(cpu: &mut Cpu, top: u32, rows: u32) -> Vec<u8> {
     load_rows(cpu, &desktop, top, rows)
 }
 
+/// The bytes `load_area` gives a pixel in a mode of `bpp` bits.
+pub fn gdi_pixel_bytes(bpp: u32) -> u32 {
+    if bpp == 24 { 4 } else { bpp / 8 }
+}
+
 /// The rows `top..top + rows` of the picture in `mode` at the start of
-/// video memory, as 32-bit pixels (0x00RRGGBB), `width * 4` bytes a
-/// row, or at 8 bits a pixel as they are, `width` bytes a row.
+/// video memory: a byte a pixel at 8 bits, a word (5-6-5) at 16, else
+/// 32-bit pixels (0x00RRGGBB).
 pub fn load_rows(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32) -> Vec<u8> {
     load_area(cpu, mode, top, rows, 0, mode.width)
 }
@@ -1102,23 +1146,18 @@ pub fn load_rows(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32) -> Vec<u8> {
 pub fn load_area(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32, left: u32, cols: u32) -> Vec<u8> {
     let bytes = mode.bpp / 8;
     let mut raw = vec![0u8; (cols * bytes) as usize];
-    let mut out = Vec::with_capacity(cols as usize * 4 * rows as usize);
+    let size = cols * gdi_pixel_bytes(mode.bpp) * rows;
+    let mut out = Vec::with_capacity(size as usize);
     for y in top..top + rows {
         read(cpu, y * mode.pitch + left * bytes, &mut raw);
         match mode.bpp {
-            32 | 8 => out.extend_from_slice(&raw),
             24 => out.extend(
                 raw.as_chunks::<3>()
                     .0
                     .iter()
                     .flat_map(|&[b, g, r]| [b, g, r, 0]),
             ),
-            _ => out.extend(
-                raw.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .flat_map(|p| from_565(u16::from_le_bytes(*p)).to_le_bytes()),
-            ),
+            _ => out.extend_from_slice(&raw),
         }
     }
     out
@@ -1135,8 +1174,7 @@ pub fn load_area(cpu: &mut Cpu, mode: &Mode, top: u32, rows: u32, left: u32, col
 /// nothing else changed: a program that repaints its still window at
 /// its frame rate is at work.
 pub fn store_area(cpu: &mut Cpu, mode: &Mode, top: u32, left: u32, cols: u32, data: &[u8]) {
-    let bytes = if mode.bpp == 8 { 1 } else { 4 };
-    let row_len = (cols * bytes) as usize;
+    let row_len = (cols * gdi_pixel_bytes(mode.bpp)) as usize;
     if row_len == 0 {
         return;
     }
@@ -1145,11 +1183,8 @@ pub fn store_area(cpu: &mut Cpu, mode: &Mode, top: u32, left: u32, cols: u32, da
         let at = (top + i as u32) * mode.pitch + left * mode.bpp / 8;
         let pixels = row.as_chunks::<4>().0.iter();
         let raw: std::borrow::Cow<[u8]> = match mode.bpp {
-            32 | 8 => row.into(),
             24 => pixels.flat_map(|&[b, g, r, _]| [b, g, r]).collect(),
-            _ => pixels
-                .flat_map(|p| to_565(u32::from_le_bytes(*p)).to_le_bytes())
-                .collect(),
+            _ => row.into(),
         };
         there.resize(raw.len(), 0);
         read(cpu, at, &mut there);
