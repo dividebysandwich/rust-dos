@@ -59,3 +59,19 @@ answers differ: main runs every pass of the movie's loop after 40 s
 "Instructions" is the guest's instruction count at the stop, skipped
 passes included. "Main ran" and "Branch ran" are `instructions` from
 `/api/stats`. The pictures' hashes are the XXH3-128 of the saved PNGs.
+
+## Scene: duel
+
+    python fixtures/run.py fixtures/magic-the-gathering/duel.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME \
+        --arg disc=FILE --arg installed=DIR
+
+- **What it runs:** the shell again. The plan clicks "Duel" at 40 s,
+  starts a duel with the settings it finds, and answers the coin toss
+  and the ante. From 104 s the game waits for the player, who plays a
+  card at 107 s.
+- **Setup:** as for the intro.
+- **What it reaches:** the idle skip on the duel's wait loop, which
+  asks `GetExitCodeThread` and `PeekMessageA` in turn while the player
+  thinks. The named answers are the intro's.
+- **Limits:** as for the intro.
