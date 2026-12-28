@@ -33,8 +33,14 @@ const SPAN: i64 = 0x400;
 pub enum Role {
     /// The first: it looks up the page of the bytes from `lo` to `hi`
     /// (without it), counted from its own offset.
-    First { slot: u8, lo: i32, hi: i32 },
-    Later { slot: u8 },
+    First {
+        slot: u8,
+        lo: i32,
+        hi: i32,
+    },
+    Later {
+        slot: u8,
+    },
 }
 
 /// The roles of a block's operands, by instruction and operation.
@@ -94,9 +100,18 @@ pub fn plan(items: &[Option<Vec<Uop>>], targets: &[bool], gprs: impl Fn(&Uop) ->
                     (g.lo, g.hi) = (g.lo.min(lo), g.hi.max(hi));
                     g.members.push(at);
                 } else if always_runs
-                    && let Some(slot) = (0..GROUPS as u8).find(|&s| open.iter().all(|g| g.slot != s))
+                    && let Some(slot) =
+                        (0..GROUPS as u8).find(|&s| open.iter().all(|g| g.slot != s))
                 {
-                    open.push(Group { base, seg, write, slot, lo, hi, members: vec![at] });
+                    open.push(Group {
+                        base,
+                        seg,
+                        write,
+                        slot,
+                        lo,
+                        hi,
+                        members: vec![at],
+                    });
                 }
             }
             // Only reading a register, by itself or in an address, leaves
@@ -129,8 +144,19 @@ impl Plan {
             return;
         }
         let (lo, hi) = ((g.lo - disp) as i32, (g.hi - disp) as i32);
-        self.roles.push((first, Role::First { slot: g.slot, lo, hi }));
-        self.roles.extend(later.iter().map(|&(at, _)| (at, Role::Later { slot: g.slot })));
+        self.roles.push((
+            first,
+            Role::First {
+                slot: g.slot,
+                lo,
+                hi,
+            },
+        ));
+        self.roles.extend(
+            later
+                .iter()
+                .map(|&(at, _)| (at, Role::Later { slot: g.slot })),
+        );
     }
 }
 
@@ -139,7 +165,16 @@ impl Plan {
 /// displacement as the operation before made it: others, such as a bit
 /// test's by a register, may have changed it since.
 fn operand(uops: &[Uop], k: usize) -> Option<(Gpr, i64, Seg, u8, bool)> {
-    let Uop::MemRef { t, seg, size, write, .. } = uops[k] else { return None };
+    let Uop::MemRef {
+        t,
+        seg,
+        size,
+        write,
+        ..
+    } = uops[k]
+    else {
+        return None;
+    };
     let before = |n: usize| k.checked_sub(n).map(|k| &uops[k]);
     let made = match before(1)? {
         // (It only looks at the offset.)
@@ -147,9 +182,14 @@ fn operand(uops: &[Uop], k: usize) -> Option<(Gpr, i64, Seg, u8, bool)> {
         made => made,
     };
     match *made {
-        Uop::Ea { t: to, base: Some(base), index: None, disp, a32: true, .. } if to == t => {
-            Some((base, disp as i32 as i64, seg, size, write))
-        }
+        Uop::Ea {
+            t: to,
+            base: Some(base),
+            index: None,
+            disp,
+            a32: true,
+            ..
+        } if to == t => Some((base, disp as i32 as i64, seg, size, write)),
         _ => None,
     }
 }
@@ -183,7 +223,9 @@ mod tests {
     fn gprs(u: &Uop) -> u8 {
         match *u {
             Uop::Get { r, .. } | Uop::Set { r, .. } => 1 << r.index,
-            Uop::Ea { base: Some(base), .. } => 1 << base.index,
+            Uop::Ea {
+                base: Some(base), ..
+            } => 1 << base.index,
             _ => 0,
         }
     }
@@ -192,8 +234,21 @@ mod tests {
     fn access(base: u8, disp: i32, write: bool) -> Vec<Uop> {
         let base = Some(Gpr::dword(base));
         vec![
-            Uop::Ea { t: T2, base, index: None, scale: 1, disp: disp as u32, a32: true },
-            Uop::MemRef { t: T2, seg: Seg::DS, size: 4, write, slot: 0 },
+            Uop::Ea {
+                t: T2,
+                base,
+                index: None,
+                scale: 1,
+                disp: disp as u32,
+                a32: true,
+            },
+            Uop::MemRef {
+                t: T2,
+                seg: Seg::DS,
+                size: 4,
+                write,
+                slot: 0,
+            },
         ]
     }
 
@@ -204,13 +259,39 @@ mod tests {
 
     #[test]
     fn a_group_covers_its_operands_and_ends_where_its_register_changes() {
-        let set = vec![Uop::Set { r: Gpr::dword(6), t: T0 }];
+        let set = vec![Uop::Set {
+            r: Gpr::dword(6),
+            t: T0,
+        }];
         let read = |disp| Some(access(6, disp, false));
-        let items = [read(8), read(-4), read(0x20), Some(set), read(8), read(12), None, read(8)];
+        let items = [
+            read(8),
+            read(-4),
+            read(0x20),
+            Some(set),
+            read(8),
+            read(12),
+            None,
+            read(8),
+        ];
         let found = roles(&items, &[false; 8]);
-        assert_eq!(found[0], Some(Role::First { slot: 0, lo: -12, hi: 0x1C }));
+        assert_eq!(
+            found[0],
+            Some(Role::First {
+                slot: 0,
+                lo: -12,
+                hi: 0x1C
+            })
+        );
         assert_eq!(found[1..3], [Some(Role::Later { slot: 0 }); 2]);
-        assert_eq!(found[4], Some(Role::First { slot: 0, lo: 0, hi: 8 }));
+        assert_eq!(
+            found[4],
+            Some(Role::First {
+                slot: 0,
+                lo: 0,
+                hi: 8
+            })
+        );
         assert_eq!(found[5], Some(Role::Later { slot: 0 }));
         // By itself after a handler.
         assert_eq!(found[7], None);
@@ -230,7 +311,14 @@ mod tests {
         let found = roles(&items, &[false; 4]);
         // The two reads are more than a page apart.
         assert_eq!((found[0], found[2]), (None, None));
-        assert_eq!(found[1], Some(Role::First { slot: 1, lo: 0, hi: 8 }));
+        assert_eq!(
+            found[1],
+            Some(Role::First {
+                slot: 1,
+                lo: 0,
+                hi: 8
+            })
+        );
         assert_eq!(found[3], Some(Role::Later { slot: 1 }));
     }
 
@@ -241,8 +329,22 @@ mod tests {
         let read = |disp| Some(access(6, disp, false));
         let items = [read(0), read(0xF00), read(4), read(0xF04)];
         let found = roles(&items, &[false; 4]);
-        assert_eq!(found[0], Some(Role::First { slot: 0, lo: 0, hi: 8 }));
-        assert_eq!(found[1], Some(Role::First { slot: 1, lo: 0, hi: 8 }));
+        assert_eq!(
+            found[0],
+            Some(Role::First {
+                slot: 0,
+                lo: 0,
+                hi: 8
+            })
+        );
+        assert_eq!(
+            found[1],
+            Some(Role::First {
+                slot: 1,
+                lo: 0,
+                hi: 8
+            })
+        );
         assert_eq!(found[2], Some(Role::Later { slot: 0 }));
         assert_eq!(found[3], Some(Role::Later { slot: 1 }));
     }
