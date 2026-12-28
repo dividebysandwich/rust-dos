@@ -3,9 +3,10 @@
 //! game in the almanac (almanac.rs). Nothing goes out before the player
 //! has agreed once. The window asks (config_ui/consent_box.rs), and the
 //! answer is a line of the player's own configuration file
-//! (`config::own_file`), `version_check` or `almanac`, whichever file the
-//! run has its settings from. Where that file isn't there, or can't be
-//! written, the answer is in `asked` in Rust-DOS's own folder.
+//! (`config::own_file`), `version_check` or `almanac_auto_lookup`,
+//! whichever file the run has its settings from. Where that file isn't
+//! there, or can't be written, the answer is in `asked` in Rust-DOS's own
+//! folder.
 //!
 //! Another file, such as one that came with a game, can switch both off
 //! for its runs, but what it switches on is no answer. Nor is a setting
@@ -44,7 +45,7 @@ impl Request {
     fn key(self) -> SettingKey {
         match self {
             Request::Versions => ("emulator", "version_check"),
-            Request::Lookups => ("emulator", "almanac"),
+            Request::Lookups => ("emulator", "almanac_auto_lookup"),
         }
     }
 
@@ -63,7 +64,7 @@ impl Request {
     }
 
     /// The player's answer, as the setting. One that is on already stays as
-    /// it is: `almanac=apply` is on too.
+    /// it is: `almanac_auto_lookup=apply` is on too.
     fn choose(self, on: bool, settings: &mut Settings) {
         if on != self.is_on(settings) {
             match self {
@@ -401,11 +402,11 @@ mod tests {
             ("", [true, true], [false, false]),
             ("version_check=true\n", [false, true], [true, false]),
             ("version_check=false\n", [false, true], [false, false]),
-            ("almanac=ask\n", [true, false], [false, true]),
-            ("almanac=apply\n", [true, false], [false, true]),
-            ("almanac=off\n", [true, false], [false, false]),
+            ("almanac_auto_lookup=ask\n", [true, false], [false, true]),
+            ("almanac_auto_lookup=apply\n", [true, false], [false, true]),
+            ("almanac_auto_lookup=off\n", [true, false], [false, false]),
             (
-                "version_check=default\nalmanac=default\n",
+                "version_check=default\nalmanac_auto_lookup=default\n",
                 [true, true],
                 [false, false],
             ),
@@ -426,12 +427,12 @@ mod tests {
     #[test]
     fn a_shipped_copy_never_asks() {
         let dir = folder("shipped");
-        let agreed = "[emulator]\nversion_check=true\nalmanac=ask\n";
+        let agreed = "[emulator]\nversion_check=true\nalmanac_auto_lookup=ask\n";
         std::fs::write(dir.join(FILE), agreed).unwrap();
         for text in [
-            "version_check=never\nalmanac=never\n",
+            "version_check=never\nalmanac_auto_lookup=never\n",
             "version_check=never\n",
-            "almanac=never\n",
+            "almanac_auto_lookup=never\n",
         ] {
             assert!(shipped(&read(text)) && !may_ask(&read(text), true));
             for uses_own in [true, false] {
@@ -442,7 +443,9 @@ mod tests {
                 }
             }
         }
-        assert!(!shipped(&read("version_check=false\nalmanac=off\n")));
+        assert!(!shipped(&read(
+            "version_check=false\nalmanac_auto_lookup=off\n"
+        )));
     }
 
     /// Only the lines that matter show, and one left out has no answer.
@@ -490,7 +493,7 @@ mod tests {
     #[cfg(not(feature = "distro"))]
     fn another_files_lines_are_no_answer() {
         let dir = folder("another");
-        let theirs = "version_check=true\nalmanac=apply\n";
+        let theirs = "version_check=true\nalmanac_auto_lookup=apply\n";
         let (settings, mut consent) = start(&dir, theirs, false);
         assert!(consent.open(&settings, Check) && consent.open(&settings, Lookups));
         consent.keep(answer(Some(true), None)).unwrap();
@@ -521,16 +524,37 @@ mod tests {
             "# Mine",
             "cycles=8000",
             "version_check=false",
-            "almanac=ask",
+            "almanac_auto_lookup=ask",
         ];
         for line in kept {
             assert!(text.lines().any(|l| l == line), "{line}: {text}");
         }
         assert!(!dir.join(FILE).exists());
-        let other = "[emulator]\nversion_check=true\nalmanac=off\n";
+        let other = "[emulator]\nversion_check=true\nalmanac_auto_lookup=off\n";
         std::fs::write(dir.join(FILE), other).unwrap();
         let (settings, consent) = start(&dir, "", false);
         assert!(!possible(&consent, &settings, Check) && consent.given(&settings, Lookups));
+    }
+
+    /// The player's own file can have the setting under a development
+    /// build's name too, which doesn't count beside the current one, in a
+    /// run with another file either.
+    #[test]
+    #[cfg(not(feature = "distro"))]
+    fn a_development_builds_name_is_an_answer_too() {
+        let dir = folder("names");
+        for (lines, given) in [
+            ("almanac_auto_lookup=off\nalmanac=ask\n", false),
+            ("almanac_auto_lookup=ask\nalmanac=off\n", true),
+            ("almanac=ask\n", true),
+            ("almanac=off\n", false),
+        ] {
+            let text = format!("[emulator]\n{lines}");
+            std::fs::write(dir.join("rust-dos.conf"), text).unwrap();
+            let (settings, consent) = start(&dir, "", false);
+            assert_eq!(consent.given(&settings, Lookups), given, "{lines}");
+            assert!(!consent.open(&settings, Lookups), "{lines}");
+        }
     }
 
     /// The player's yes holds in a run whose file leaves the setting at its
@@ -539,12 +563,12 @@ mod tests {
     #[test]
     fn a_yes_holds_where_the_file_says_nothing() {
         let dir = folder("yes");
-        let agreed = "[emulator]\nversion_check=true\nalmanac=ask\n";
+        let agreed = "[emulator]\nversion_check=true\nalmanac_auto_lookup=ask\n";
         std::fs::write(dir.join(FILE), agreed).unwrap();
         for uses_own in [true, false] {
             let (settings, consent) = start(&dir, "", uses_own);
             assert!(consent.given(&settings, Check) && consent.given(&settings, Lookups));
-            let off = "version_check=false\nalmanac=off\n";
+            let off = "version_check=false\nalmanac_auto_lookup=off\n";
             let (settings, consent) = start(&dir, off, uses_own);
             assert!(!possible(&consent, &settings, Check));
             assert!(!possible(&consent, &settings, Lookups));
@@ -569,7 +593,7 @@ mod tests {
         let (_, mut consent) = start(dir, "", false);
         consent.keep(answer(None, Some(false))).unwrap();
         let text = hostfs::read_to_string(&file).unwrap();
-        assert!(text.contains("almanac=off"), "{text}");
+        assert!(text.contains("almanac_auto_lookup=off"), "{text}");
         hostfs::set_backend(None);
     }
 
@@ -579,7 +603,7 @@ mod tests {
     #[cfg(not(feature = "distro"))]
     fn the_settings_window_answers_too() {
         let dir = folder("window");
-        let (mut settings, mut consent) = start(&dir, "almanac=off\n", false);
+        let (mut settings, mut consent) = start(&dir, "almanac_auto_lookup=off\n", false);
         assert!(!possible(&consent, &settings, Lookups));
         settings.almanac = Almanac::Ask;
         settings.choose(&[Lookups.key()]);

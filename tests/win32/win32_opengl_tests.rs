@@ -489,6 +489,7 @@ const GL_POINTS: u32 = 0;
 const GL_TRIANGLES: u32 = 4;
 const GL_TRIANGLE_FAN: u32 = 6;
 const GL_FLAT: u32 = 0x1D00;
+const GL_SMOOTH: u32 = 0x1D01;
 const GL_QUADS: u32 = 7;
 const GL_RGBA: u32 = 0x1908;
 const GL_RGB: u32 = 0x1907;
@@ -835,6 +836,36 @@ fn draws_of_one_state_on_a_toadforce_reach_direct3d_as_one() {
     assert_eq!(binds("waiting_same", Some((DISABLE, GL_DEPTH_TEST))), 1);
     // With another state the draws after it are a draw of their own.
     assert_eq!(binds("waiting_two", Some((ENABLE, GL_DEPTH_TEST))), 2);
+}
+
+/// The memory of draws that waited goes to later ones, whose picture has
+/// nothing of theirs. The shading changes before each of three draws, so
+/// each is a draw of its own: the whole window in red, the half at the
+/// bottom left in green, and the other in blue. The third has the memory
+/// of the first, whose red triangles would cover the green half.
+#[test]
+fn a_draw_on_a_toadforce_has_nothing_of_those_drawn_before_it() {
+    let (exe, data) = program(&data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        let both = [Arg::I(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)];
+        c.api(a, l, CLEAR, &both)?;
+        c.api(a, l, SHADE_MODEL, &[Arg::I(GL_FLAT)])?;
+        triangle(a, l, &mut c, [1.0, 0.0, 0.0], BOTTOM_LEFT)?;
+        triangle(a, l, &mut c, [1.0, 0.0, 0.0], TOP_RIGHT)?;
+        c.api(a, l, SHADE_MODEL, &[Arg::I(GL_SMOOTH)])?;
+        triangle(a, l, &mut c, [0.0, 1.0, 0.0], BOTTOM_LEFT)?;
+        c.api(a, l, SHADE_MODEL, &[Arg::I(GL_FLAT)])?;
+        triangle(a, l, &mut c, [0.0, 0.0, 1.0], TOP_RIGHT)?;
+        read_back(a, l, &mut c)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_on("waiting_memory", Draws::ToadForce, exe);
+    run_until_done(&mut cpu, data);
+    card_drew(&cpu, Draws::ToadForce);
+    assert_eq!(rust_dos::win32::snapshot::ddraw(&cpu).binds[0], 3);
+    assert_eq!(pixel(&cpu, data, 4, 4), [0, 255, 0]);
+    assert_eq!(pixel(&cpu, data, 60, 60), [0, 0, 255]);
 }
 
 #[test]

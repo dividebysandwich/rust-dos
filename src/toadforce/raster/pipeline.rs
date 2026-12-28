@@ -166,6 +166,74 @@ pub enum Step {
     },
 }
 
+/// How much nearer a depth bias brings a triangle: a part of the depth
+/// buffer's range, and a count of the triangle's slopes. Below 0 it is
+/// farther away.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Bias {
+    pub range: f64,
+    pub slopes: f32,
+}
+
+impl Bias {
+    /// The bias of `ZBIAS`, `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` in a
+    /// buffer of `depth`. A step of the first is one of the buffer's and,
+    /// for a draw of marks (`is_mark`), a quarter of the slope
+    /// (`slope_share`). The others count away from the eye.
+    pub fn new(
+        z_bias: u32,
+        slopes: f32,
+        range: f32,
+        depth: Option<Format>,
+        mark: bool,
+    ) -> Bias {
+        Bias {
+            range: z_bias as f64 / depth_steps(depth) - range as f64,
+            slopes: slope_share(z_bias as f32, mark) - slopes,
+        }
+    }
+
+    pub fn none(&self) -> bool {
+        self.range == 0.0 && self.slopes == 0.0
+    }
+}
+
+/// How many times a triangle's slope `z_bias` steps of `ZBIAS` bring it
+/// nearer: a quarter for each in a draw of marks (`is_mark`), and none in
+/// another one.
+pub fn slope_share(z_bias: f32, mark: bool) -> f32 {
+    match mark {
+        true => z_bias / 4.0,
+        false => 0.0,
+    }
+}
+
+/// Whether a draw that `writes` depth or not, with the depth test `func`,
+/// is one of marks on a surface, which need a part of their slope to be
+/// seen whole.
+///
+/// They leave the depth as it is. A draw that writes it is a surface of its
+/// own. Project IGI gives its buildings a bias, whose side faces, seen
+/// nearly edge-on, have slopes of thousands of steps: that part brought
+/// them through the walls in front of them. A draw where the depths are
+/// equal is a second pass over such a surface, whose depths it has to meet.
+/// This is the card's own choice: the driver that was measured takes the
+/// slope for all of them (`fixtures/probe-d3d7-zbias`).
+pub fn is_mark(writes: bool, func: u32) -> bool {
+    !writes && func != FUNC_EQUAL
+}
+
+/// `ZFUNC`'s number for a test that equal depths alone pass.
+const FUNC_EQUAL: u32 = 3;
+
+/// How many steps the range of a depth buffer of `format` has.
+pub fn depth_steps(format: Option<Format>) -> f64 {
+    match format {
+        Some(Format::D16) => 65535.0,
+        _ => 16777215.0,
+    }
+}
+
 /// The numbers of a draw that the steps use.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Values {
@@ -175,8 +243,7 @@ pub struct Values {
     pub fog_start: f32,
     pub fog_end: f32,
     pub fog_density: f32,
-    /// What is taken from a fragment's depth value.
-    pub z_bias: u32,
+    pub bias: Bias,
     pub stencil_ref: u32,
     pub stencil_mask: u32,
     pub stencil_write: u32,
@@ -253,6 +320,18 @@ pub struct DrawState {
     /// thread.
     pub serial: bool,
     pub program: HostProgram,
+}
+
+impl DrawState {
+    /// What a triangle's pixels have taken from their depths, in steps
+    /// of the depth buffer, where the triangle's depth changes by `slope`
+    /// of the buffer's range from a pixel to the next
+    /// (`setup::Prim::slope`). It needn't be whole: a pixel's depth is
+    /// rounded after it (`fixtures/probe-d3d7-zbias`, with 16 bits).
+    pub fn bias(&self, slope: f64) -> f64 {
+        let Bias { range, slopes } = self.values.bias;
+        (range + slopes as f64 * slope) * depth_steps(self.target.depth.map(|d| d.format))
+    }
 }
 
 /// Which of its programs a host draws a state with, kept beside the
@@ -712,12 +791,13 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
         fog_start: l.state_f(RS_FOGSTART),
         fog_end: l.state_f(RS_FOGEND),
         fog_density: l.state_f(RS_FOGDENSITY),
-        z_bias: l.state(RS_ZBIAS)
-            << if depth_format == Some(Format::D16) {
-                0
-            } else {
-                8
-            },
+        bias: Bias::new(
+            l.state(RS_ZBIAS),
+            l.state_f(RS_SLOPESCALEDEPTHBIAS),
+            l.state_f(RS_DEPTHBIAS),
+            depth_format,
+            is_mark(z_on && on(RS_ZWRITEENABLE), l.state(RS_ZFUNC)),
+        ),
         stencil_ref: l.state(RS_STENCILREF) & 0xFF,
         stencil_mask: l.state(RS_STENCILMASK) & 0xFF,
         stencil_write: l.state(RS_STENCILWRITEMASK) & 0xFF,

@@ -74,7 +74,7 @@ impl Profile {
             // asks neither about updates nor about settings, and doesn't
             // take the screen.
             out.push(Setting::new("emulator", "version_check", "never"));
-            out.push(Setting::new("emulator", "almanac", "never"));
+            out.push(Setting::new("emulator", "almanac_auto_lookup", "never"));
             out.push(Setting::new("emulator", "fullscreen", "false"));
         }
         if platform.starts_with("win") {

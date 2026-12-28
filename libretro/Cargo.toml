@@ -28,7 +28,11 @@ glow = "0.18.0"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 # The core's allocator on musl (src/lib.rs). A frontend loads the core
 # while it runs, and musl then refuses a library whose thread-local

@@ -19,6 +19,7 @@ mod keys;
 mod memmap;
 mod options;
 mod state;
+mod touchscreen;
 mod vfs;
 
 // As the rust-dos program has it on musl (rust-dos's src/main.rs).
@@ -161,11 +162,31 @@ impl Callbacks {
     }
 
     /// The picture as it was last frame.
-    pub fn video_dupe(&self) {
+    pub fn video_dupe(&self, width: u32, height: u32) {
         if let Some(video) = self.video {
             // SAFETY: no data asks for the last picture again.
-            unsafe { video(ptr::null(), 0, 0, 0) }
+            unsafe { video(ptr::null(), width, height, width as usize * 4) }
         }
+    }
+
+    /// Whether the frontend takes `video_dupe`.
+    pub fn can_dupe(&self) -> bool {
+        let mut can = false;
+        let data = &mut can as *mut _ as *mut c_void;
+        // SAFETY: GET_CAN_DUPE fills in a bool.
+        unsafe { self.env(RETRO_ENVIRONMENT_GET_CAN_DUPE, data) && can }
+    }
+
+    /// Whether the frontend shows this frame's picture: not for the frames
+    /// run-ahead throws away. One without the call shows every frame, as
+    /// libretro.h says.
+    pub fn shows_video(&self) -> bool {
+        let mut enabled = 0i32;
+        let data = &mut enabled as *mut _ as *mut c_void;
+        // SAFETY: GET_AUDIO_VIDEO_ENABLE fills in an int of flags, bit 0
+        // for the picture.
+        let answered = unsafe { self.env(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, data) };
+        !answered || enabled & 1 != 0
     }
 
     /// Stereo samples, interleaved, all of them.

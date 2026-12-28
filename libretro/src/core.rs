@@ -26,6 +26,8 @@ use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
+use rust_dos::touch::{Direct, Hold};
+use rust_dos::video::compose::Composition;
 use rust_dos::video::{self, Frame};
 
 use crate::almanac::{self, Lookup, Start};
@@ -36,10 +38,21 @@ use crate::host::{self, Machine};
 use crate::keys;
 use crate::memmap::Published;
 use crate::options::{self, Values};
+use crate::touchscreen::{Hand, HandInput};
 use crate::{Callbacks, KeyEvent};
 
 /// The frames the core hands over a second.
 pub const FPS: f64 = 60.0;
+/// Frames after which a picture that stands still is handed over again at
+/// the latest: a frontend that made its video driver anew meanwhile, as
+/// for full screen, has none to show.
+const RESEND_FRAMES: u64 = 30;
+/// Frames after which a picture that changed, and stands still since, is
+/// handed over again first. The wait doubles each time, up to
+/// `RESEND_FRAMES`. RetroArch's threaded video drops a picture it gets
+/// while it still draws the one before, without a word, and a frame that
+/// says nothing changed doesn't bring it back.
+const FIRST_RESEND_FRAMES: u64 = 3;
 /// The picture's largest size: the S3's 1600x1200.
 pub const MAX_SIZE: (u32, u32) = (1600, 1200);
 /// How long a key that started the content counts as held, in frames.
@@ -178,7 +191,16 @@ pub struct Core {
     /// cursors and the settings window on top, as handed over.
     picture: Frame,
     screen: Frame,
+    composition: Composition,
+    /// `screen` as a frontend without OpenGL gets it, in which frame
+    /// (`frames`) it was handed over last, if the frontend shows it, and
+    /// after how many more it is again though it stands still.
     xrgb: Vec<u32>,
+    xrgb_shown: Option<u64>,
+    xrgb_resend: u64,
+    /// Whether the frontend takes `video_dupe`, once asked: RetroArch logs
+    /// every time it is.
+    can_dupe: Option<bool>,
     /// The size of the picture handed over: the 3dfx card's OpenGL
     /// picture's while it is shown, else `screen`'s.
     shown: Option<(u32, u32)>,
@@ -225,6 +247,8 @@ pub struct Core {
     window_buttons: u16,
     mouse_buttons: u8,
     touch: Touch,
+    /// Whether it is a finger or the mouse that plays.
+    hand: Hand,
     /// The fingers on the touchscreen in the last frame, those outside
     /// the picture included, where the frontend counts them.
     fingers: i16,
@@ -411,6 +435,7 @@ impl Core {
                 program_closed: false,
                 kept: None,
                 kept_pad: None,
+                game_touch: Default::default(),
                 names_program: start.possible,
                 consent_said: None,
                 almanac_said: None,
@@ -426,7 +451,11 @@ impl Core {
             frontend: std::time::Duration::ZERO,
             picture: blank.clone(),
             screen: blank,
+            composition: Composition::default(),
             xrgb: Vec::new(),
+            xrgb_shown: None,
+            xrgb_resend: FIRST_RESEND_FRAMES,
+            can_dupe: None,
             shown: None,
             voodoo_gl_shown: false,
             toadforce_blank: false,
@@ -450,6 +479,7 @@ impl Core {
             window_buttons: 0,
             mouse_buttons: 0,
             touch: Touch::default(),
+            hand: Hand::default(),
             fingers: 0,
             pointer_down: false,
             exit_sent: false,
@@ -808,6 +838,7 @@ impl Core {
     /// and the settings window on top, and hand it to the frontend.
     fn render(&mut self, cb: &Callbacks) {
         self.frames += 1;
+        let show_pointer = self.touch_settings().direct != Some(Direct::Hidden) || self.ui.is_open();
         let bus = &mut self.m.cpu.bus;
         if self.frames.is_multiple_of(BLINK_FRAMES) {
             self.cursor_visible = !self.cursor_visible;
@@ -885,7 +916,8 @@ impl Core {
         if resized {
             bus.vga.mark_dirty_full();
         }
-        if toadforce.is_some() {
+        let height = height as usize;
+        let changed = if toadforce.is_some() {
             // Card memory isn't drawn, and what the card drew stays
             // marked for the frame that is. The machine's picture is one
             // colour meanwhile, so that the cursors and messages drawn
@@ -893,24 +925,48 @@ impl Core {
             // drawn over the GPU's picture. No cursor has the colour.
             if resized || !std::mem::replace(&mut self.toadforce_blank, true) {
                 self.picture.fill([1, 2, 3, 0]);
+                0..height
+            } else {
+                0..0
             }
         } else {
             if std::mem::take(&mut self.toadforce_blank) {
                 bus.vga.mark_dirty_full();
             }
             if bus.vga.dirty {
-                video::render_screen(&mut self.picture, bus);
+                let rows = video::render_screen_rows(&mut self.picture, bus);
                 bus.vga.clear_dirty();
+                rows
+            } else {
+                0..0
             }
-        }
-        self.screen.clone_from(&self.picture);
+        };
+        // Only the rows that changed, or have or had something drawn over
+        // them, are composed and handed over again. A card's picture that
+        // the GPU has is laid under all of `screen`.
+        let on_gpu = voodoo_gl || toadforce.is_some();
+        let covered = on_gpu
+            || self.ui.is_open()
+            || self.ui.overlay_shown()
+            || self.wheel_view.is_some()
+            || self.osk.is_open();
+        let over = if covered {
+            0..height
+        } else {
+            video::overlay::cursor_rows(&self.picture, bus, self.cursor_visible)
+        };
+        let mono = self.m.settings.monochrome;
+        let rows = self.composition.restore(&mut self.screen, &self.picture, changed, over, mono);
+        // (The picture is all there at half the size only where nothing
+        // goes over it.)
+        self.screen.doubled &= !covered && !video::overlay::draws_cursors(bus);
         video::overlay::draw_cursors_with_pointer(
             &mut self.screen,
             bus,
             self.cursor_visible,
-            self.m.options.get("direct_touch") != Some("hidden") || self.ui.is_open(),
+            show_pointer,
         );
-        video::mono::apply(&mut self.screen, self.m.settings.monochrome);
+        video::mono::apply_rows(&mut self.screen, mono, rows.clone());
         if self.ui.is_open() {
             self.ui.set_mixer_status(bus.mixer.muted, bus.mixer.take_peaks());
         }
@@ -937,11 +993,11 @@ impl Core {
         // With the frontend's OpenGL, the picture is drawn into its
         // framebuffer; before it made a context, the last one stays.
         if crate::gl::granted() {
-            let base = (voodoo_gl || toadforce.is_some()).then_some(&self.picture);
+            let base = on_gpu.then_some(&self.picture);
             let presented =
-                crate::gl::with_screen(|s| s.present(&self.screen, base, toadforce.as_ref()));
+                crate::gl::with_screen(|s| s.present(&self.screen, rows, base, toadforce.as_ref()));
             let Some((w, h)) = presented else {
-                cb.video_dupe();
+                cb.video_dupe(self.screen.width, self.screen.height);
                 return;
             };
             self.shown = Some((w, h));
@@ -951,15 +1007,42 @@ impl Core {
             self.frontend += video_start.elapsed();
             return;
         }
-        self.xrgb.clear();
-        self.xrgb.extend(
-            self.screen.rgba.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| u32::from_be_bytes([0, r, g, b])),
-        );
+        let width = self.screen.width as usize;
+        let size = width * height;
+        let rows = if self.xrgb.len() == size { rows } else { 0..height };
+        self.xrgb.resize(size, 0);
+        let band = rows.start * width..rows.end * width;
+        let pixels = &self.screen.rgba.as_chunks::<4>().0[band.clone()];
+        // The rows under a cursor or a message are composed every frame,
+        // most often with the pixels they had.
+        let mut same = true;
+        for (out, &[r, g, b, _]) in self.xrgb[band].iter_mut().zip(pixels) {
+            let pixel = u32::from_be_bytes([0, r, g, b]);
+            same &= *out == pixel;
+            *out = pixel;
+        }
         self.shown = None;
-        self.set_geometry(cb);
+        let told = self.set_geometry(cb);
         let (w, h) = (self.screen.width, self.screen.height);
+        // A frame the frontend doesn't show, as run-ahead's, leaves the
+        // one before it on the screen, though this one's pixels count as
+        // handed over here.
+        let shows = cb.shows_video();
+        if !same || told || !shows {
+            self.xrgb_shown = None;
+        }
+        let still = self.xrgb_shown.is_some_and(|at| self.frames - at < self.xrgb_resend);
         let video_start = Instant::now();
-        cb.video(&self.xrgb, w, h);
+        if still && *self.can_dupe.get_or_insert_with(|| cb.can_dupe()) {
+            cb.video_dupe(w, h);
+        } else {
+            cb.video(&self.xrgb, w, h);
+            self.xrgb_resend = match self.xrgb_shown {
+                Some(_) => (self.xrgb_resend * 2).min(RESEND_FRAMES),
+                None => FIRST_RESEND_FRAMES,
+            };
+            self.xrgb_shown = shows.then_some(self.frames);
+        }
         self.frontend += video_start.elapsed();
     }
 
@@ -976,11 +1059,12 @@ impl Core {
         self.max_size = (MAX_SIZE.0.max(800 * scale), MAX_SIZE.1.max(600 * scale));
     }
 
-    /// Tell the frontend the picture's size and shape when they change.
-    fn set_geometry(&mut self, cb: &Callbacks) {
+    /// Tell the frontend the picture's size and shape when they change:
+    /// whether they did.
+    fn set_geometry(&mut self, cb: &Callbacks) -> bool {
         let geometry = self.geometry_now();
         if self.geometry == Some(geometry) {
-            return;
+            return false;
         }
         self.geometry = Some(geometry);
         if geometry.base_width > self.max_size.0 || geometry.base_height > self.max_size.1 {
@@ -1000,11 +1084,12 @@ impl Core {
             };
             // SAFETY: SET_SYSTEM_AV_INFO takes a retro_system_av_info.
             unsafe { cb.env(crate::ffi::RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &mut av as *mut _ as *mut std::ffi::c_void) };
-            return;
+            return true;
         }
         let mut geometry = geometry;
         // SAFETY: SET_GEOMETRY takes a retro_game_geometry.
         unsafe { cb.env(RETRO_ENVIRONMENT_SET_GEOMETRY, &mut geometry as *mut _ as *mut std::ffi::c_void) };
+        true
     }
 
     /// The picture's size and shape now: the selected target ratio, or
@@ -1311,9 +1396,10 @@ impl Core {
         // A port that presses keys plays with the game's gamepad mapping
         // on the first port, and with the keyboard layout otherwise: the
         // first port's with the right stick as the mouse if `analog_mouse`
-        // says so, unless direct touch replaces that mouse, as in `mouse`.
+        // says so, unless the player turned Direct touch on, which replaces
+        // that mouse, as in `mouse`.
         let plays = [0, 1].map(|port| self.pad_play(port));
-        let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
+        let analog_mouse = self.m.options.analog_mouse() && !self.m.options.touch().taps();
         for (port, &play) in plays.iter().enumerate() {
             let wanted = match (play, port, self.m.pad_mapping()) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
@@ -1510,31 +1596,46 @@ impl Core {
         }
     }
 
+    /// How a finger plays now (`Machine::touch`). Where only the game's
+    /// settings say that it is tapped, a mouse that moves goes on as one, or
+    /// the right stick where the player made it the mouse.
+    fn touch_settings(&self) -> rust_dos::touch::Touch {
+        match self.m.options.touch().direct {
+            None if self.hand.is_mouse() => Default::default(),
+            _ => self.m.touch(),
+        }
+    }
+
     /// The mouse, and the right stick as one with `analog_mouse`; in the
     /// settings window, the pointer.
     fn mouse(&mut self, cb: &Callbacks) {
         let speed = self.m.options.mouse_speed();
         let mouse = |id| cb.input(0, RETRO_DEVICE_MOUSE, 0, id);
-        let mut dx = mouse(RETRO_DEVICE_ID_MOUSE_X) as f64 * speed;
-        let mut dy = mouse(RETRO_DEVICE_ID_MOUSE_Y) as f64 * speed;
-        let mut buttons = mouse_buttons(cb);
+        // Read once: some of RetroArch's drivers clear the motion then, and
+        // run-ahead plays the last value read again.
+        let moved = (mouse(RETRO_DEVICE_ID_MOUSE_X), mouse(RETRO_DEVICE_ID_MOUSE_Y));
+        let clicked = mouse_buttons(cb);
+        let mut dx = moved.0 as f64 * speed;
+        let mut dy = moved.1 as f64 * speed;
+        let mut buttons = clicked;
+        let mut stick_used = false;
         // Unless the first port's mapping moves it by the right stick
         // itself, while the settings window is closed.
         let stick_mapped = !self.ui.is_open()
             && self.padmaps[0].as_ref().is_some_and(|m| m.mapping().stick_mouse);
-        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE && !stick_mapped {
+        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE {
             let stick = |id| cb.input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, id) as f64 / 32768.0;
             let (x, y) = (stick(RETRO_DEVICE_ID_ANALOG_X), stick(RETRO_DEVICE_ID_ANALOG_Y));
             // A dead zone, then up to 8 pixels a frame.
             let curve = |v: f64| if v.abs() < 0.15 { 0.0 } else { v * v.abs() * 8.0 };
-            dx += curve(x) * speed;
-            dy += curve(y) * speed;
             let pad = self.pads[0];
-            if pad & (1 << RETRO_DEVICE_ID_JOYPAD_R2) != 0 {
-                buttons |= 1;
-            }
-            if pad & (1 << RETRO_DEVICE_ID_JOYPAD_L2) != 0 {
-                buttons |= 2;
+            let left = pad & (1 << RETRO_DEVICE_ID_JOYPAD_R2) != 0;
+            let right = pad & (1 << RETRO_DEVICE_ID_JOYPAD_L2) != 0;
+            stick_used = curve(x) != 0.0 || curve(y) != 0.0 || left || right;
+            if !stick_mapped {
+                dx += curve(x) * speed;
+                dy += curve(y) * speed;
+                buttons |= left as u8 | (right as u8) << 1;
             }
         }
         // A touch or a click on a key of the on-screen keyboard presses
@@ -1570,7 +1671,16 @@ impl Core {
                 buttons &= !1;
             }
         }
-        if self.m.options.direct_touch() && !self.ui.is_open() {
+        self.hand.step(HandInput {
+            moves: moved != (0, 0),
+            clicks: clicked != 0,
+            stick: stick_used,
+            taps: !self.touch.taps.is_empty(),
+            down: touched || fingers > 0,
+            at: (pointer(RETRO_DEVICE_ID_POINTER_X), pointer(RETRO_DEVICE_ID_POINTER_Y)),
+        });
+        let touch = self.touch_settings();
+        if touch.taps() && !self.ui.is_open() {
             // Ignore delayed mouse clicks synthesized by the frontend.
             dx = 0.0;
             dy = 0.0;
@@ -1595,7 +1705,7 @@ impl Core {
                 (second || fingers > 1).then(|| place(1)),
             ];
             self.touch.fewer = fingers < fingers_before;
-            self.touch.hold_right = self.m.options.touch_hold_right();
+            self.touch.hold_right = touch.hold == Some(Hold::Right);
             buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, pressed);
         } else {
             self.touch = Touch::default();
