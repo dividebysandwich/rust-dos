@@ -1906,26 +1906,28 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
 };
 
 /// The decoder of Apple Video films ("Road Pizza", `rpza`) of QuickTime
-/// 2.1.1 for Windows, RPZA32.QTC, on a desktop of 16-bit color with 6 bits
-/// of green (565). It decodes a film 4 rows at a time. After each run of
-/// blocks of 4x4 pixels, six of its loops move their pointer on with `lea
-/// di,[edi+eax*8]`, which changes only the pointer's low 16 bits. In a row
-/// of blocks whose first row of pixels crosses a multiple of 64 KB, the
-/// blocks after it are drawn 64 KB too low, over other parts of the film,
-/// and a bar 4 pixels high of the film stays black or keeps older blocks.
-/// Where the film's memory lies decides whether there is one: QuickTime
-/// takes it from the heap with GlobalAlloc, and it lies at any address
-/// there, on Windows 98 SE too. Where the display driver has DCI, QuickTime
-/// draws on the screen itself, whose lines can all lie clear of it.
+/// 2.1.1 and 2.1.2 for Windows, RPZA32.QTC, on a desktop of 16-bit color
+/// with 6 bits of green (565). It decodes a film 4 rows at a time. After
+/// each run of blocks of 4x4 pixels, six of its loops move their pointer on
+/// with `lea di,[edi+eax*8]`, which changes only the pointer's low 16 bits.
+/// In a row of blocks whose first row of pixels crosses a multiple of 64
+/// KB, the blocks after it are drawn 64 KB too low, over other parts of the
+/// film, and a bar 4 pixels high of the film stays black or keeps older
+/// blocks. Where the film's memory lies decides whether there is one:
+/// QuickTime takes it from the heap with GlobalAlloc, and it lies at any
+/// address there, on Windows 98 SE too. Where the display driver has DCI,
+/// QuickTime draws on the screen itself, whose lines can all lie clear of
+/// it.
 ///
 /// The fix makes the six copies of the instruction change the whole
 /// pointer, as the decoder's loops for other pictures do: a NOP takes the
 /// place of the operand size prefix.
 ///
-/// Offsets are RVAs. RPZA32.QTC of 229376 bytes, from the CD of Over the
-/// Reich, SHA-256
-/// 2e03e7affdd62d1d0b0992c3460f6c335f675a9a5cb7cb7befef82b99cdf1b61. Its
-/// version resource says 2.1.1.57.
+/// Offsets are RVAs. RPZA32.QTC of 229376 bytes in both versions, which
+/// have the same code: 2.1.1.57, from the CD of Over the Reich, SHA-256
+/// 2e03e7affdd62d1d0b0992c3460f6c335f675a9a5cb7cb7befef82b99cdf1b61, and
+/// 2.1.2.59, from Great Adventures: Pirate Ship's,
+/// 5cd43f0ff9b81a892b1f013ec7b9dbfe7adc67bd147b60c96667320a327502b2.
 const QUICKTIME_RPZA_BARS: CodePatch = CodePatch {
     // The first copy's bytes from one row of pixels to the next, 2 a pixel
     // and a multiple of 2, and from one row of blocks to the next.
@@ -2597,7 +2599,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "quicktime-rpza-bars",
-        game: "QuickTime 2.1.1 (Over the Reich)",
+        game: "QuickTime 2.1 (Over the Reich)",
         reason: "a film can have black bars 4 pixels high, where its memory crosses a multiple \
                  of 64 KB",
         kind: Kind::Win32ProgramAtLoad {
