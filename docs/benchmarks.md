@@ -118,7 +118,11 @@ takes. It covers:
   it;
 - `win32/dynamic_cast`: 400 of MSVCRT's `__RTDynamicCast` of an object
   whose class has 12 bases, with the target the eighth, as Star Wars:
-  Force Commander casts its materials.
+  Force Commander casts its materials;
+- `win32/opengl_triangles`: a slice of a Win32 program drawing small
+  triangles through OPENGL32 on a ToadForce, without the card's worker
+  threads, each with a glBegin and a glEnd of its own and 32 between
+  changes of the state.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
