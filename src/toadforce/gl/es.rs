@@ -1196,6 +1196,22 @@ impl ToadForceGl {
             self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             self.gl
                 .tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, order, kind, data);
+            // NVIDIA's OpenGL ES driver tests depth against what the
+            // buffer held before the upload where the next draw is in the
+            // framebuffer of the last. A framebuffer made anew has the
+            // draws see it. Desktop OpenGL keeps its own: each new one is
+            // asked whether it is complete, which waits for the driver
+            // (`attach`).
+            if self.caps.es && format.in_mask(super::super::caps::DEPTH_FORMATS) {
+                let gl = &self.gl;
+                self.framebuffers.retain(|&(_, depth), &mut buffer| {
+                    let keep = depth != Some(texture);
+                    if !keep {
+                        gl.delete_framebuffer(buffer);
+                    }
+                    keep
+                });
+            }
         }
     }
 

@@ -57,6 +57,26 @@ impl Default for Callbacks {
     }
 }
 
+/// `message` as the pieces shown one by one: whole sentences, as many in a
+/// piece as fit in two lines on a screen 640 pixels wide. A sentence longer
+/// than that is a piece by itself.
+fn message_parts(message: &str) -> Vec<&str> {
+    const FITS: usize = 120;
+    let mut parts = Vec::new();
+    let mut rest = message;
+    while rest.chars().count() > FITS {
+        let ends = rest.match_indices(". ").map(|(at, _)| at + 1);
+        let fits = |&at: &usize| rest[..at].chars().count() <= FITS;
+        let Some(at) = ends.clone().take_while(fits).last().or(ends.clone().next()) else {
+            break;
+        };
+        parts.push(&rest[..at]);
+        rest = rest[at..].trim_start();
+    }
+    parts.push(rest);
+    parts
+}
+
 impl Callbacks {
     /// An environment call.
     ///
@@ -77,28 +97,33 @@ impl Callbacks {
         }
     }
 
-    /// A message on the screen, for a few seconds.
+    /// A message on the screen, for long enough to read it: three seconds,
+    /// or 50 ms a character for a long one, up to ten seconds. RetroArch
+    /// shows two lines of a message and cuts the rest off, so its sentences
+    /// come as several where they don't fit.
     pub fn message(&self, message: &str) {
+        let duration = (message.chars().count() as u32 * 50).clamp(3000, 10_000);
         self.log(RETRO_LOG_INFO, message);
         let Ok(text) = CString::new(message.replace('\0', " ")) else { return };
-        // Long enough to be read, in milliseconds.
-        let duration = (message.chars().count() as u32 * 50).max(3000);
         let mut version = 0u32;
         // SAFETY: the message calls take what libretro.h says.
         unsafe {
             if self.env(RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION, &mut version as *mut u32 as *mut c_void)
                 && version >= 1
             {
-                let ext = retro_message_ext {
-                    msg: text.as_ptr(),
-                    duration,
-                    priority: 1,
-                    level: RETRO_LOG_INFO,
-                    target: RETRO_MESSAGE_TARGET_ALL,
-                    type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
-                    progress: -1,
-                };
-                self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                for part in message_parts(message) {
+                    let Ok(text) = CString::new(part.replace('\0', " ")) else { continue };
+                    let ext = retro_message_ext {
+                        msg: text.as_ptr(),
+                        duration,
+                        priority: 1,
+                        level: RETRO_LOG_INFO,
+                        target: RETRO_MESSAGE_TARGET_ALL,
+                        type_: RETRO_MESSAGE_TYPE_NOTIFICATION,
+                        progress: -1,
+                    };
+                    self.env(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &ext as *const _ as *mut c_void);
+                }
             } else {
                 let msg = retro_message { msg: text.as_ptr(), frames: duration * 60 / 1000 };
                 self.env(RETRO_ENVIRONMENT_SET_MESSAGE, &msg as *const _ as *mut c_void);
@@ -468,6 +493,13 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
     });
 }
 
+/// What a booted system still running wrote on the host folders it has as
+/// disks goes into them, but for deletions, which its caches may not have
+/// finished: the core lets go of those disks.
+fn keep_shared() {
+    with_core(|core| core.m.cpu.bus.sync_shared(None));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_reset() {
     // A power cycle: the machine as the content started it.
@@ -476,6 +508,7 @@ pub extern "C" fn retro_reset() {
 
 /// Set the machine up again for the content it has.
 fn start_again(cb: &Callbacks) {
+    keep_shared();
     let Some((content, held)) = with_core(|core| {
         core.keep_speed();
         core.make_way();
@@ -700,6 +733,7 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
+    keep_shared();
     with_core(|core| {
         core.keep_speed();
         if let Some(game) = &core.m.game {

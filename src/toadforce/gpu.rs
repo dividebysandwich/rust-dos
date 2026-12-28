@@ -358,6 +358,11 @@ pub struct Clear<'a> {
     /// them, or the depth or the stencil alone of a `D24S8` pixel.
     pub value: u32,
     pub mask: u32,
+    /// The render target's other buffer, if it has one: the draws after
+    /// the clear go into both. A host may clear with both in place, so
+    /// that a GPU that draws in tiles clears them and draws in one pass,
+    /// where it would store and load them again between several.
+    pub beside: Option<Surface>,
 }
 
 impl Clear<'_> {
@@ -396,6 +401,13 @@ pub trait Host {
     /// status counts such draws under, or None for a state it draws.
     /// A draw it refuses goes to the software renderer.
     fn declines(&self, state: &DrawState) -> Option<Decline>;
+
+    /// Whether it has what draws triangles with `state`, which it doesn't
+    /// decline, from vertices the card took to the screen. Asked only for
+    /// such a draw, as it may compile a program.
+    fn draws(&self, _state: &DrawState) -> bool {
+        true
+    }
 
     /// Whether it takes the vertices of a draw with `state`, which it
     /// doesn't decline, to the screen itself (`Run::geometry`).
@@ -1276,6 +1288,12 @@ impl Gpu {
             Some(host) => host.declines(state),
             None => Some(Decline::NoHost),
         }
+    }
+
+    /// Whether the host can draw triangles with `state`, which it
+    /// doesn't decline, from vertices on the screen (`Host::draws`).
+    pub fn draws(&self, state: &DrawState) -> bool {
+        self.host.borrow().as_ref().is_some_and(|h| h.draws(state))
     }
 
     /// Whether the host takes the vertices of a draw with `state`

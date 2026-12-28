@@ -138,6 +138,11 @@ impl Host for HostLink {
         }
     }
 
+    fn draws(&self, state: &DrawState) -> bool {
+        let host = self.0.borrow();
+        host.as_ref().is_some_and(|host| host.draws(state))
+    }
+
     fn transforms(&self, state: &DrawState) -> bool {
         let host = self.0.borrow();
         host.as_ref().is_some_and(|host| host.transforms(state))
