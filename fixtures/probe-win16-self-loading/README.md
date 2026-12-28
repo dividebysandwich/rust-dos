@@ -204,9 +204,11 @@ Handles, selectors and BP differ from run to run.
   with SP at 6000h. The log ends there: the program faults, and Windows'
   "illegal operation" box stops all 16-bit programs (seen on the
   machine's screen, not logged).
+- A minimum allocation of 0 with a heap of 400h started and faulted in
+  the same way in a run whose log isn't here.
 - Not tried: sums between FFF0h and FFFEh, a program that loads its own
-  segments and has a sum that large, a minimum allocation of 0 with
-  another stack or heap, and a stack in another segment.
+  segments and has a sum that large, a minimum allocation of 0 with a
+  larger heap, and a stack in another segment.
 - LoadLibrary gives 5 for a program's file, SELFN3's and SELFN5's.
 - With a DGROUP block too small for that stack (SELFP12, 100h bytes),
   WinExec never returns: the log stops after the last LoadAppSeg, and
@@ -265,8 +267,10 @@ differences:
 - The segment table's flags keep the file's bits (`flags=1C16` where
   Windows has 5456), block sizes are rounded less, and TOOLHELP's task
   database is 200h bytes, not 220h. An ordinary program's local heap
-  starts up to 30h bytes nearer to its stack than on Windows
-  (`Local heap at FB30, stack E796 FB00 FB00`).
+  starts up to 30h bytes nearer to its stack than on Windows, and the
+  stack's bounds in its data segment are 4 bytes lower
+  (`Local heap at FB30, stack E796 FB00 FB00` there, `FB00` and
+  `E792 FAFC FAFC` here).
 - DUNZIP.DLL's third segment has a block as soon as its loader has run.
   On Windows 98 its handle has none yet (`found=0`). Its fourth has the
   type of a DGROUP, where Windows gives that of a code segment.
