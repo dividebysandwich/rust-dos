@@ -1,15 +1,15 @@
 /* ENTRYREG: the registers that KERNEL's functions for the loaders of
    self-loading modules leave: EntryAddrProc (667), MyAlloc (668),
-   FarSetOwner (403) and PatchCodeHandle (110). Windows 98 gives them to a loader only, in the
-   table at the start of its segment, so the program loads SELFD.DLL
-   (fixtures/probe-win16-self-loading) and takes them from there. Writes
-   C:\PRB\ENTRYREG.TXT, "done" last. */
+   FarSetOwner (403) and PatchCodeHandle (110). Windows 98 gives the
+   first two to a loader only, in the table at the start of its segment,
+   so the program loads SELFD.DLL (fixtures/probe-win16-self-loading) and
+   takes them from there. Writes C:\PRB\ENTRYREG.TXT, "done" last. */
 #include <windows.h>
 #include <stdio.h>
 #include <toolhelp.h>
 
 static FARPROC target;
-static WORD arg[4], bp0, nargs, in_cx, in_bx, in_es, stack_off;
+static WORD arg[4], bp0, nargs, in_cx, in_bx, in_es, in_flags, stack_off;
 static WORD r_ax, r_bx, r_cx, r_dx, r_si, r_di, r_es, r_bp, r_ds, r_flags;
 static FILE *f;
 
@@ -38,6 +38,12 @@ static void call(void)
         mov si, 5151h
         mov di, 0D1D1h
         mov dx, 0D2D2h
+        pushf
+        pop ax
+        and ax, 0FFBEh
+        or ax, in_flags
+        push ax
+        popf
         mov ax, 0A1A1h
         call dword ptr [target]
         mov r_ax, ax
@@ -69,9 +75,9 @@ static void show(const char *what)
 {
     WORD ds0;
     _asm mov ds0, ds
-    fprintf(f, "%s [cx %04X bx %04X]: ax %04X dx %04X cx %04X bx %04X "
+    fprintf(f, "%s [cx %04X bx %04X%s]: ax %04X dx %04X cx %04X bx %04X "
         "si %s di %s bp %s es %s ds %s zf %d cf %d sp %d\n", what, in_cx,
-        in_bx, r_ax, r_dx, r_cx, r_bx, r_si == 0x5151 ? "kept" : "changed",
+        in_bx, in_flags ? " zf cf" : "", r_ax, r_dx, r_cx, r_bx, r_si == 0x5151 ? "kept" : "changed",
         r_di == 0xD1D1 ? "kept" : "changed", r_bp == bp0 ? "kept" : "changed",
         r_es == in_es ? "kept" : r_es == 0 ? "0" : r_es == ds0 ? "ds" : "changed",
         r_ds == ds0 ? "kept" : "changed", (r_flags >> 6) & 1, r_flags & 1,
@@ -160,16 +166,41 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_cmd)
     entry("missing: COMMDLG", m, 999);
     entry("module 0", 0, 1);
     entry("this program", GetModuleHandle("ENTRYREG"), 1);
+    /* ZF and CF set on entry: does the function clear them? */
+    in_flags = 0x41;
+    entry("KERNEL", k, 1);
+    entry("KERNEL", k, 113);
+    entry("missing: KERNEL", k, 9999);
+    in_flags = 0;
+    /* GetProcAddress, which gives the same addresses. */
+    target = (FARPROC)GetProcAddress;
+    for (i = 0; i < 3; i++) {
+        static WORD of[3] = { 1, 113, 9999 };
+        in_cx = 0x1234; in_bx = 0x0B0B; in_flags = 0x41;
+        nargs = 3; arg[0] = (WORD)k; arg[1] = 0; arg[2] = of[i];
+        call();
+        fprintf(f, "ordinal %u: ", of[i]);
+        show("GetProcAddress(KERNEL, ordinal)");
+    }
+    in_flags = 0;
 
     target = (FARPROC)table[0x10 / 4];
     fprintf(f, "MyAlloc at %08lX\n", (DWORD)target);
-    for (i = 0; i < 9; i++) {
-        static WORD cases[9][3] = {
+    for (i = 0; i < 20; i++) {
+        static WORD cases[20][3] = {
             { 0x0D50, 0x120, 0 }, { 0x0D51, 0x120, 0 }, { 0x1D50, 0x120, 0 },
-            { 0x0C40, 0x120, 0 }, { 0x1D50, 0x12, 4 }, { 0x1D50, 0, 0 },
-            { 0x0C40, 0, 0 }, { 0x1C40, 0x120, 0 },
-            /* 2 GB, more than there is. */
-            { 0x0D50, 0xFFFF, 15 }
+            { 0x0C40, 0x120, 0 }, { 0x1C40, 0x120, 0 }, { 0x1D50, 0x12, 4 },
+            /* Data segments, and those the loader calls allocated or
+               loaded. */
+            { 0x0C41, 0x120, 0 }, { 0x0D53, 0x120, 0 }, { 0x0D55, 0x120, 0 },
+            { 0x0D57, 0x120, 0 }, { 0x0D52, 0x120, 0 },
+            /* Empty blocks. */
+            { 0x1D50, 0, 0 }, { 0x0D50, 0, 0 }, { 0x0D51, 0, 0 },
+            { 0x1D51, 0, 0 }, { 0x0C40, 0, 0 },
+            /* 64 KB, a little more, 128 KB, and 2 GB, more than there
+               is. */
+            { 0x0D50, 0x1000, 4 }, { 0x0D50, 0x1001, 4 },
+            { 0x0D50, 0x2000, 4 }, { 0x0D50, 0xFFFF, 15 }
         };
         char s[60];
         for (in_cx = 0; in_cx < 0x2468; in_cx += 0x1234) {
@@ -183,11 +214,13 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_cmd)
             fprintf(f, "    of dx: GlobalHandle %08lX size %lu flags %04X\n",
                 GlobalHandle(h), GlobalSize((HGLOBAL)h),
                 GlobalFlags((HGLOBAL)h));
+            selector(r_ax);
             if (h) GlobalFree((HGLOBAL)h);
         }
     }
     target = (FARPROC)table[0x24 / 4];
-    fprintf(f, "FarSetOwner at %08lX\n", (DWORD)target);
+    fprintf(f, "FarSetOwner at %08lX, by GetProcAddress %08lX\n",
+        (DWORD)target, (DWORD)GetProcAddress(k, MAKEINTRESOURCE(403)));
     for (i = 0; i < 2; i++) {
         static WORD flags[2] = { GMEM_MOVEABLE, GMEM_FIXED };
         first = (WORD)GlobalAlloc(flags[i], 64);
@@ -200,7 +233,21 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_cmd)
             show("FarSetOwner(block, this module)");
         }
     }
-    /* An empty block, a selector and no block. */
+    /* Fixed and empty blocks from MyAlloc, a selector and no block. */
+    for (i = 0; i < 2; i++) {
+        target = (FARPROC)table[0x10 / 4];
+        in_cx = 0x1234; nargs = 3; arg[0] = i ? 0x1C40 : 0x0C40;
+        arg[1] = 0x120; arg[2] = 0;
+        call();
+        first = r_dx;
+        target = (FARPROC)table[0x24 / 4];
+        in_flags = 0x41; nargs = 2; arg[0] = first;
+        arg[1] = (WORD)GetModuleHandle("ENTRYREG");
+        call();
+        fprintf(f, "MyAlloc's fixed block %04X\n", first);
+        show("FarSetOwner(fixed block, this module)");
+        in_flags = 0;
+    }
     target = (FARPROC)table[0x10 / 4];
     nargs = 3; arg[0] = 0x1D50; arg[1] = arg[2] = 0;
     call();
@@ -233,6 +280,26 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show_cmd)
     arg[0] = 0;
     call();
     show("PatchCodeHandle(0)");
+    in_flags = 0x41;
+    arg[0] = LOWORD(GlobalHandle(first));
+    call();
+    show("PatchCodeHandle(handle)");
+    /* SELFD.DLL's loader segment, and this program's data segment. */
+    arg[0] = (WORD)ge.hBlock;
+    call();
+    show("PatchCodeHandle(another code segment)");
+    _asm mov first, ds
+    arg[0] = LOWORD(GlobalHandle(first));
+    call();
+    show("PatchCodeHandle(data segment)");
+    target = (FARPROC)table[0x10 / 4];
+    nargs = 3; arg[0] = 0x1D50; arg[1] = arg[2] = 0;
+    call();
+    target = GetProcAddress(k, MAKEINTRESOURCE(110));
+    nargs = 1; arg[0] = r_dx;
+    call();
+    show("PatchCodeHandle(empty block)");
+    in_flags = 0;
     fprintf(f, "done\n");
     fclose(f);
     return 0;

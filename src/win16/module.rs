@@ -1562,6 +1562,14 @@ const OFS_MAXPATHNAME: usize = 128;
 /// the file's OFSTRUCT, which the header points to as KRNL386's does.
 /// The handles and the module references are written once the module
 /// has its segments and the modules it imports from (`write_tables`).
+///
+/// The stack's size at 12h has the local heap's added for a program that
+/// loads its own segments, as on Windows 98: a loader that gives the
+/// automatic data segment its minimum allocation and both sizes makes it
+/// 1900h bytes for 100h, a heap of 400h and a stack of 1000h, and a
+/// library's, without a stack, 500h (fixtures/probe-win16-self-loading).
+/// The program's SP is at 1500h (`task::entry_context`), and InitTask's
+/// local heap goes after it.
 fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     let mut db = parsed.tables.clone();
     db.resize(db.len().max(0x40), 0);
@@ -1600,6 +1608,10 @@ fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     db.push(0);
     db[0x08..0x0A].copy_from_slice(&(dgroup_entry as u16).to_le_bytes());
     db[0x0A..0x0C].copy_from_slice(&(fileinfo as u16).to_le_bytes());
+    if parsed.flags & (ne::SELFLOAD | ne::LIBMODULE) == ne::SELFLOAD {
+        let stack = parsed.stack.wrapping_add(parsed.heap);
+        db[0x12..0x14].copy_from_slice(&stack.to_le_bytes());
+    }
     db[0x22..0x24].copy_from_slice(&(segtab as u16).to_le_bytes());
     db
 }
@@ -2062,11 +2074,19 @@ fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
 /// PatchCodeHandle(segment): the prologues of the exported functions of
 /// a module's code segment, which its own loader loaded, patched as the
 /// loader patches the others' (`patch_prologues`). AX what it was given,
-/// a handle or a selector, and DX the segment's selector
-/// (fixtures/probe-win16-loader-registers).
+/// a handle or a selector, DX the segment's selector, or 0 with ZF set for
+/// an empty block and for 0, and CX the segment's number, or an empty
+/// block's flags (fixtures/probe-win16-loader-registers).
 pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
-    let sel = global::handle_to_sel(handle);
+    let sel = super::kernel::selector_with_memory(cpu, handle);
     let result = (sel as u32) << 16 | handle as u32;
+    super::kernel::set_zf(cpu, sel == 0);
+    if sel == 0 {
+        if let Some(flags) = global::empty_flags(cpu, handle) {
+            cpu.set_cx(flags);
+        }
+        return result;
+    }
     let modules = &cpu.bus.win32.win16.modules;
     let found = modules.iter().enumerate().find_map(|(i, m)| {
         let n = (1..=m.segments.len() as u16)
@@ -2076,6 +2096,7 @@ pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
     let Some((index, n)) = found else {
         return result;
     };
+    cpu.set_cx(n);
     let m = &cpu.bus.win32.win16.modules[index];
     let db = m.handle;
     let Some(parsed) = parsed_of(cpu, m) else {
@@ -2127,6 +2148,34 @@ mod tests {
         recount_users(&mut modules);
         let counts: Vec<u16> = modules.iter().map(|m| m.refs).collect();
         assert_eq!(counts, [1, 1, 1, 1, 0, 0]);
+    }
+
+    /// The loader of a program sizes its data segment with the stack's
+    /// size from the database, which has the heap's added on Windows 98
+    /// (fixtures/probe-win16-self-loading). Without it, the local heap
+    /// lies over the stack, and Wages of War's patch 1.8 overwrites its
+    /// own variables. A library's and an ordinary program's stay as the
+    /// file has them.
+    #[test]
+    fn a_self_loading_programs_stack_includes_its_heap() {
+        for (flags, stack) in [
+            (ne::SELFLOAD | ne::PROTMODE, 0x1400),
+            (ne::SELFLOAD | ne::LIBMODULE | ne::PROTMODE, 0x1000),
+            (ne::PROTMODE, 0x1000),
+        ] {
+            let mut b = ne::Builder::new("PROG", flags);
+            let data = b.segment(ne::SegmentSpec {
+                data: vec![0; 0x20],
+                flags: ne::SEG_DATA,
+                alloc: 0x100,
+                relocations: Vec::new(),
+            });
+            b.auto_data(data, 0x400, 0x1000);
+            let parsed = ne::Module::parse(&b.build()).unwrap();
+            let db = database(&parsed, "C:\\PROG.EXE");
+            assert_eq!(db[0x10..0x12], 0x400u16.to_le_bytes(), "{flags:04X}");
+            assert_eq!(db[0x12..0x14], (stack as u16).to_le_bytes(), "{flags:04X}");
+        }
     }
 
     /// A module's file is named by its name and extension in any case,

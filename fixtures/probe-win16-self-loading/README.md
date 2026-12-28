@@ -19,13 +19,13 @@ does:
 | Program | BootApp loads itself | DGROUP's block | BootApp returns |
 |---|---|---|---|
 | SELFP2 | segments 3 and 2 | 100h | 1 |
-| SELFPE | segments 3 and 2 | 1500h | 0 |
-| SELFP16 | segments 3 and 2 | 1500h | the DGROUP's handle |
+| SELFPE | segments 3 and 2 | 1900h | 0 |
+| SELFP16 | segments 3 and 2 | 1900h | the DGROUP's handle |
 | SELFP12 | segments 3 and 2 | 100h | the DGROUP's handle |
 
 BootApp gives each segment a block with MyAlloc and a size of 0, then
 calls its own LoadAppSeg for them, which gives the block its size with
-GlobalReAlloc (with the heap and the stack for the DGROUP, 1500h, where
+GlobalReAlloc (with the heap and the stack for the DGROUP, 1900h, where
 the table says so) and reads the segment from the file. Each logs its
 task, SS and BP. At the program's entry point, segment 2 calls the
 loader's `entry_log`, which logs the registers Windows started it with,
@@ -150,6 +150,12 @@ Handles, selectors and BP differ from run to run.
   `Entry ... ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=24CE bp=0000`,
   `Entry2 sp0=1500 ... ss=24CF ds=24CF ... es=2657`. BX is the header's
   stack and heap added, and SP the minimum allocation and both.
+- The module database's stack size (at 12h) has the heap added too: the
+  loader, which adds the minimum allocation and the database's heap and
+  stack, makes the DGROUP 1900h bytes (`lim=18FF`), 100h + 400h + 1400h.
+  The local heap that InitTask puts at the segment's end is then above
+  the stack. A library's DGROUP, with no stack in the header, is 500h
+  bytes (`lim=04FF`).
 - With a DGROUP block too small for that stack (SELFP12, 100h bytes),
   WinExec never returns: the log stops after the last LoadAppSeg, and
   SELFP12's entry point never logs.
@@ -205,8 +211,8 @@ differences:
 - SELFP12 starts, with SP past the end of its stack segment
   (`sslim=00FF`, `sp0=1500`), where Windows 98's WinExec never returns.
 - The segment table's flags keep the file's bits (`flags=1C16` where
-  Windows has 5456), block sizes are rounded less (1500h where Windows
-  has 1900h), and TOOLHELP's task database is 200h bytes, not 220h.
+  Windows has 5456), block sizes are rounded less, and TOOLHELP's task
+  database is 200h bytes, not 220h.
 - DUNZIP.DLL's third segment has a block as soon as its loader has run.
   On Windows 98 its handle has none yet (`found=0`). Its fourth has the
   type of a DGROUP, where Windows gives that of a code segment.

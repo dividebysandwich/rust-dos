@@ -1644,8 +1644,9 @@ fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
 /// MyAlloc and FarSetOwner for the blocks whose handle and selector don't
 /// differ in bit 0, as on Windows 98 SE
 /// (fixtures/probe-win16-loader-registers): a fixed block, an empty fixed
-/// one, one there is no memory for, and an empty moveable one. The exit
-/// code is the number of the first check that fails.
+/// one, one there is no memory for, and an empty moveable one, whose
+/// flags CX has. The exit code is the number of the first check that
+/// fails.
 #[test]
 fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
     const JE: u8 = 0x74;
@@ -1677,6 +1678,8 @@ fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
     check(&mut code, JE, 6);
     code.emit(&[0x0B, 0xD2]); // or dx, dx
     check(&mut code, JNE, 7);
+    code.emit(&[0x83, 0xF9, 0x49]); // cmp cx, 49h
+    check(&mut code, JE, 10);
     code.emit(&[0x8B, 0xFA, 0x57, 0x57]); // mov di, dx; push di; push di
     code.call("KERNEL", 403); // FarSetOwner(the block, its handle)
     code.emit(&[0x3B, 0xC7]); // cmp ax, di
