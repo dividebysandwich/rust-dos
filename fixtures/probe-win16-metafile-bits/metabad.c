@@ -2,6 +2,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifndef HEADER_WORDS
+#define HEADER_WORDS 7
+#endif
+
 static const char path[] = "C:\\W16PIC.WMF";
 static WORD picture[] = {
     1, 9, 0x0300, 19, 0, 0, 7, 0, 0,
@@ -55,10 +59,14 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd,
     bits[0] = 2;
     _fstrcpy((char FAR *)bits + 32, path);
     GlobalUnlock(memory);
-    picture[1] = 7;
+    picture[1] = HEADER_WORDS;
     if (!write_picture())
         return 1;
+#if HEADER_WORDS == 10
+    fprintf(out, "existing nonempty file with a ten-word header ready\n");
+#else
     fprintf(out, "existing nonempty file with a seven-word header ready\n");
+#endif
     fflush(out);
     play(out, "nonempty malformed file", (HMETAFILE)memory);
     remove(path);

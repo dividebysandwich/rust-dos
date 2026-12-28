@@ -55,7 +55,7 @@ fn record_header(data: &[u8], at: usize) -> Option<(u16, usize)> {
 
 /// Read the records of a Win16 disk metafile through the guest's DOS
 /// filesystem. Use the descriptor's header. The Windows probe plays
-/// from byte 18 even when the file declares a seven-word header.
+/// from byte 18 even when the file declares seven or ten words.
 /// Stop at EOF or the caller's limit on an unterminated file.
 pub(crate) fn read_file(
     cpu: &mut Cpu,
@@ -65,7 +65,10 @@ pub(crate) fn read_file(
 ) -> Vec<u8> {
     let next = Cell::new(HEADER);
     let Ok(mut data) = files::read_while(cpu, name, |data| {
-        if data.len() >= limit {
+        if data.is_empty() {
+            return true;
+        }
+        if data.len() >= limit || !is_metafile_type(data) {
             return false;
         }
         while next.get() + 6 <= data.len() {
@@ -84,6 +87,9 @@ pub(crate) fn read_file(
     }) else {
         return Vec::new();
     };
+    if !is_metafile_type(&data) {
+        return Vec::new();
+    }
     let Some(file_header) = data.get_mut(..HEADER) else {
         return Vec::new();
     };
@@ -96,8 +102,12 @@ pub(crate) fn read_file(
 /// disk (2), 9 words long.
 pub(crate) fn is_metafile(data: &[u8]) -> bool {
     data.len() >= HEADER
-        && matches!(u16::from_le_bytes([data[0], data[1]]), 1 | 2)
+        && is_metafile_type(data)
         && u16::from_le_bytes([data[2], data[3]]) == 9
+}
+
+fn is_metafile_type(data: &[u8]) -> bool {
+    matches!(data.first_chunk().copied().map(u16::from_le_bytes), Some(1 | 2))
 }
 
 pub(super) fn metafile(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {

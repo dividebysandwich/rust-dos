@@ -69,10 +69,14 @@ Use metaalia.c, METAALIA.EXE and METAALIA.TXT for the alias probe.
 Results-alias-win98se.txt records the zero and nonzero returns from
 both setters and the getter for each low-bit value.
 
-Metabad.c tests an existing file whose header changes to seven words
-while the descriptor keeps its nine-word header. Windows still draws
-the pixel record starting at byte 18. Use METABAD.EXE and METABAD.TXT
-and compare results-metabad-win98se.txt.
+Metabad.c tests files that declare seven or ten header words while
+the descriptor keeps its nine-word header. Windows still draws the
+pixel record starting at byte 18 in both cases. Build with the
+normal flags for results-metabad-win98se.txt, and add
+`-dHEADER_WORDS=10` for results-metaten-win98se.txt. Both runs use
+METABAD.EXE and METABAD.TXT. The built-in reader keeps the two file
+types specified by Microsoft [MS-WMF], section
+[2.1.1.18](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/2d09c51e-062b-4d9b-94c4-6ffd0e12dfb6).
 
 Metapath.c tries to make an otherwise valid path whose terminator
 would be at byte 192 of a disk descriptor. The native installation
