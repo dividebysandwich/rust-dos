@@ -622,6 +622,9 @@ fn co_initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CoInitialize, and for OleInitialize OLE's own initialization too,
 /// which has nothing to set up here.
 fn initialize(cpu: &mut Cpu, malloc: u32, ole_too: bool) -> Option<u32> {
+    if active::tearing_down(cpu) {
+        return Some(S_FALSE);
+    }
     let t = this_task_or_new(cpu);
     t.co_inits += 1;
     let first = t.co_inits == 1;
@@ -640,49 +643,24 @@ fn initialize(cpu: &mut Cpu, malloc: u32, ole_too: bool) -> Option<u32> {
 }
 
 fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if active::tearing_down(cpu) {
+        return Some(0);
+    }
     let Some(t) = this_task(cpu) else {
         return Some(0);
     };
-    t.co_inits = t.co_inits.saturating_sub(1);
-    if t.co_inits != 0 {
+    if t.co_inits > 1 {
+        t.co_inits -= 1;
         return Some(0);
     }
-    let task = t.task;
-    let resume = Context::of(cpu);
-    let calls: Vec<_> = active::remove_task(cpu, task)
-        .into_iter()
-        .map(|object| (object, 2))
-        .collect();
-    if start_methods(cpu, 2, 0, &calls, resume) {
-        return None;
-    }
-    finish_uninitialize(cpu, resume)
-}
 
-/// Releases from the active-object table run before their DLLs unload.
-fn finish_uninitialize(cpu: &mut Cpu, resume: Context) -> Option<u32> {
-    let Some(t) = this_task(cpu) else {
-        return Some(0);
-    };
-    if t.co_inits != 0 {
-        return Some(0);
-    }
-    // CoFreeAllLibraries: the in-process servers loaded for the task.
+    t.co_inits = 0;
+    let task = t.task;
+    let malloc = std::mem::take(&mut t.app_malloc);
     let libraries = std::mem::take(&mut *t.libraries);
-    for handle in libraries {
-        super::module::release(cpu, handle);
-    }
-    let Some(t) = this_task(cpu) else {
-        return Some(0);
-    };
-    if t.co_inits == 0 && t.app_malloc != 0 {
-        // The reference CoInitialize took.
-        let malloc = std::mem::take(&mut t.app_malloc);
-        if start_methods(cpu, 1, 0, &[(malloc, 2)], resume) {
-            return None;
-        }
-    }
-    Some(0)
+    let objects = active::remove_task(cpu, task);
+    let resume = Context::of(cpu);
+    active::finish_task(cpu, resume, malloc, &libraries, &objects)
 }
 
 /// OleInitialize(lpMalloc): CoInitialize, and OLE's own initialization.
@@ -691,6 +669,9 @@ fn ole_initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if active::tearing_down(cpu) {
+        return Some(0);
+    }
     if let Some(t) = this_task(cpu) {
         t.ole_inits = t.ole_inits.saturating_sub(1);
     }
@@ -1183,37 +1164,23 @@ pub(super) fn then_block(
 /// (object, method) in turn, then return `value` to the function's
 /// caller.
 pub fn call_all(cpu: &mut Cpu, value: u32, calls: &[(u32, u32)]) -> Option<u32> {
-    let resume = Context::of(cpu);
-    if start_methods(cpu, 1, value, calls, resume) {
-        None
-    } else {
-        Some(value)
-    }
-}
-
-fn start_methods(
-    cpu: &mut Cpu,
-    mode: u32,
-    value: u32,
-    calls: &[(u32, u32)],
-    resume: Context,
-) -> bool {
     let calls: Vec<(u32, u32)> = calls
         .iter()
         .copied()
         .filter(|&(o, m)| method_address(cpu, o, m) != 0)
         .collect();
     let Some((&(object, method), rest)) = calls.split_first() else {
-        return false;
+        return Some(value);
     };
     let target = method_address(cpu, object, method);
-    let mut data = vec![mode, value];
+    let resume = Context::of(cpu);
+    let mut data = vec![1, value];
     for &(o, m) in rest {
         data.extend([o, m]);
     }
     let words = [(object >> 16) as u16, object as u16];
     thunk::call16(cpu, target, &words, 0, resume, thunk::THEN_OLE_METHOD, data);
-    true
+    None
 }
 
 /// The 16:16 address of the method `method` of the 16-bit interface
@@ -1233,25 +1200,21 @@ pub fn method_address(cpu: &Cpu, object: u32, method: u32) -> u32 {
 /// A method `call_method` or `call_all` called returned `value`: the
 /// next of `call_all`'s calls, or DX:AX for the function's caller, as
 /// `data` says: [0, 0] the method's value, [1, value] that value, then
-/// the calls still to make. Mode 2 finishes COM uninitialization.
+/// the calls still to make.
 pub(super) fn then_method(
     cpu: &mut Cpu,
     value: u32,
     data: &[u32],
     ctx: &mut Context,
 ) -> Option<u32> {
-    let mode = data[0];
-    let result = if mode == 0 { value } else { data[1] };
+    let result = if data[0] == 1 { data[1] } else { value };
     if let [object, method, rest @ ..] = &data[2..] {
         let target = method_address(cpu, *object, *method);
-        let mut more = vec![mode, result];
+        let mut more = vec![1, result];
         more.extend_from_slice(rest);
         let words = [(*object >> 16) as u16, *object as u16];
         thunk::call16(cpu, target, &words, 0, *ctx, thunk::THEN_OLE_METHOD, more);
         return None;
-    }
-    if mode == 2 {
-        return finish_uninitialize(cpu, *ctx).and_then(|result| dx_ax(ctx, result));
     }
     dx_ax(ctx, result)
 }

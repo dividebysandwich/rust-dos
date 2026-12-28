@@ -1,6 +1,6 @@
 //! The Win16 Automation active-object table.
 
-use super::{CO_E_NOTINITIALIZED, Class, alloc, call_method, cdecl_words, current, dx_ax, free};
+use super::{CO_E_NOTINITIALIZED, Class, call_method, cdecl_words, current, dx_ax};
 use super::{guid_dwords, method_address, ole, ole_guid, read_guid, this_task, thunk};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
@@ -20,15 +20,20 @@ pub(in crate::win16) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !initialized(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
-    if method_address(cpu, object, 0) == 0
-        || clsid == 0
-        || peek(cpu, clsid, 16).is_none()
-        || out == 0
-    {
+    if out == 0 {
         return Some(E_INVALIDARG16);
     }
-    let scratch = alloc(cpu, 20);
-    if scratch == 0 {
+    write_32(cpu, out, 0);
+    if method_address(cpu, object, 0) == 0 || clsid == 0 || peek(cpu, clsid, 16).is_none() {
+        return Some(E_INVALIDARG16);
+    }
+    let resume = Context::of(cpu);
+    let (ss, sp) = thunk::stack16_for(cpu, &resume);
+    let Some(sp) = sp.checked_sub(20) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    let scratch = (u32::from(ss) << 16) | u32::from(sp);
+    if linear(cpu, scratch) == 0 {
         return Some(E_OUTOFMEMORY);
     }
     let request = Registration {
@@ -40,7 +45,7 @@ pub(in crate::win16) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         identity: 0,
         query: 0,
     };
-    request.query(cpu, Context::of(cpu))
+    request.query(cpu, resume)
 }
 
 pub(in crate::win16) fn revoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -68,7 +73,7 @@ pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [clsid, _reserved, out] = args[..] else {
         unreachable!()
     };
-    if !initialized(cpu) {
+    if !initialized(cpu) && !tearing_down(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
     if out == 0 {
@@ -97,6 +102,13 @@ fn initialized(cpu: &mut Cpu) -> bool {
     this_task(cpu).is_some_and(|task| task.co_inits != 0)
 }
 
+/// COM still answers lookups during the last uninitialize's Release
+/// calls. A nested initialization reports S_FALSE and ends with the
+/// outer one, as the active-object probe on Windows 98 SE shows.
+pub(super) fn tearing_down(cpu: &mut Cpu) -> bool {
+    thunk::call16_pending(cpu, thunk::THEN_OLE_ACTIVE_CLEANUP)
+}
+
 /// Remove the task's cookies and give back its distinct held references.
 pub(super) fn remove_task(cpu: &mut Cpu, task: u16) -> Vec<u32> {
     let mut objects = Vec::new();
@@ -113,7 +125,8 @@ pub(super) fn remove_task(cpu: &mut Cpu, task: u16) -> Vec<u32> {
 }
 
 /// The standard object's registration calls QueryInterface in stages.
-/// The continuation owns the scratch slot and the IUnknown reference.
+/// A slot on the caller's stack survives each query and is discarded
+/// with the stack if the task exits from a callback.
 struct Registration {
     object: u32,
     clsid: [u32; 4],
@@ -151,7 +164,7 @@ impl Registration {
         poke(cpu, at, &ole_guid(QUERIES[self.query]));
         write_32(cpu, at + 16, 0);
         let words = cdecl_words(self.object, &[self.scratch, self.scratch + 16], "ll");
-        thunk::call16(
+        thunk::call16_at(
             cpu,
             target,
             &words,
@@ -159,8 +172,13 @@ impl Registration {
             resume,
             thunk::THEN_OLE_ACTIVE_QUERY,
             self.data(false),
+            self.stack(),
         );
         None
+    }
+
+    fn stack(&self) -> (u16, u16) {
+        ((self.scratch >> 16) as u16, self.scratch as u16)
     }
 
     fn held(&self, cpu: &mut Cpu) -> bool {
@@ -189,7 +207,6 @@ impl Registration {
             task: self.task,
         });
         write_32(cpu, self.out, cookie);
-        free(cpu, self.scratch);
         let result = if duplicate {
             MK_S_MONIKERALREADYREGISTERED
         } else {
@@ -202,12 +219,58 @@ impl Registration {
     }
 
     fn fail(&self, cpu: &mut Cpu, resume: Context, result: u32) -> Option<u32> {
-        free(cpu, self.scratch);
         if self.identity != 0 {
             return release(cpu, self.identity, resume, result);
         }
         Some(result)
     }
+}
+
+/// Release objects before the DLLs and allocator of this initialization.
+/// The resources are detached from the task while guest Release runs,
+/// so a new CoInitialize has its own allocator and library refs.
+pub(super) fn finish_task(
+    cpu: &mut Cpu,
+    resume: Context,
+    malloc: u32,
+    libraries: &[u16],
+    objects: &[u32],
+) -> Option<u32> {
+    for (index, &object) in objects.iter().enumerate() {
+        let target = method_address(cpu, object, 2);
+        if target != 0 {
+            let words = [(object >> 16) as u16, object as u16];
+            let mut data = vec![malloc, libraries.len() as u32];
+            data.extend(libraries.iter().copied().map(u32::from));
+            data.extend_from_slice(&objects[index + 1..]);
+            thunk::call16(
+                cpu,
+                target,
+                &words,
+                0,
+                resume,
+                thunk::THEN_OLE_ACTIVE_CLEANUP,
+                data,
+            );
+            return None;
+        }
+    }
+
+    for &handle in libraries {
+        crate::win16::module::release(cpu, handle);
+    }
+    release(cpu, malloc, resume, 0)
+}
+
+pub(in crate::win16) fn then_finish_task(
+    cpu: &mut Cpu,
+    _: u32,
+    data: &[u32],
+    ctx: &mut Context,
+) -> Option<u32> {
+    let (libraries, objects) = data[2..].split_at(data[1] as usize);
+    let libraries: Vec<_> = libraries.iter().map(|&handle| handle as u16).collect();
+    finish_task(cpu, *ctx, data[0], &libraries, objects).and_then(|result| dx_ax(ctx, result))
 }
 
 fn release(cpu: &mut Cpu, object: u32, resume: Context, result: u32) -> Option<u32> {
@@ -273,7 +336,7 @@ pub(in crate::win16) fn then_query(
             let target = method_address(cpu, interface, 2);
             if target != 0 {
                 let words = [(interface >> 16) as u16, interface as u16];
-                thunk::call16(
+                thunk::call16_at(
                     cpu,
                     target,
                     &words,
@@ -281,6 +344,7 @@ pub(in crate::win16) fn then_query(
                     *ctx,
                     thunk::THEN_OLE_ACTIVE_QUERY,
                     request.data(true),
+                    request.stack(),
                 );
                 return None;
             }

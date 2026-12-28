@@ -33,16 +33,23 @@ typedef LONG (FAR PASCAL *Get)(const ClassId FAR *, void FAR *,
 static const ClassId example = {
     0xD2312B19UL, 0xAFE5, 0x43A3, {0x90, 0x40, 1, 2, 3, 4, 5, 6}
 };
+static const ClassId alternate = {
+    0xD2312B1AUL, 0xAFE5, 0x43A3, {0x90, 0x40, 1, 2, 3, 4, 5, 6}
+};
 static const ClassId unknown = {
     0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}
 };
 static DWORD queries, adds, releases;
-static DWORD queried_ids[32];
+static DWORD queried_ids[64];
 static Object saved;
 static Object sentinel;
 static Register register_object;
 static Revoke revoke_object;
 static Get get_object;
+static Initialize initialize_again;
+static Uninitialize uninitialize_again;
+static unsigned int reenter;
+static LONG nested_result, lookup_before, lookup_after;
 
 static DWORD FAR CDECL __loadds add_ref(Object FAR *object)
 {
@@ -50,10 +57,11 @@ static DWORD FAR CDECL __loadds add_ref(Object FAR *object)
     return ++object->references;
 }
 
-static LONG FAR CDECL __loadds query(Object FAR *object, const ClassId FAR *iid,
+static LONG FAR CDECL __loadds query(Object FAR *object,
+                                     const ClassId FAR *iid,
                              void FAR * FAR *out)
 {
-    if (queries < 32)
+    if (queries < 64)
         queried_ids[queries] = iid->data1;
     ++queries;
     if (memcmp(iid, &unknown, sizeof unknown) != 0) {
@@ -65,10 +73,30 @@ static LONG FAR CDECL __loadds query(Object FAR *object, const ClassId FAR *iid,
     return 0;
 }
 
+static LONG lookup_during_release(void)
+{
+    Object FAR *object = NULL;
+    LONG result = get_object(&example, NULL, &object);
+    if (result == 0 && object)
+        object->methods->release(object);
+    return result;
+}
+
 static DWORD FAR CDECL __loadds release(Object FAR *object)
 {
+    DWORD remaining;
+    unsigned int mode = reenter;
     ++releases;
-    return --object->references;
+    remaining = --object->references;
+    if (mode) {
+        reenter = 0;
+        lookup_before = lookup_during_release();
+        nested_result = initialize_again(NULL);
+        lookup_after = lookup_during_release();
+        if (mode == 2 && nested_result >= 0)
+            uninitialize_again();
+    }
+    return remaining;
 }
 
 static Methods methods = { query, add_ref, release };
@@ -133,6 +161,55 @@ static void check_distinct_duplicate(FILE *out)
             result, other.references);
 }
 
+static void check_alternate_class(FILE *out)
+{
+    DWORD first = 0, second = 0, query_start;
+    LONG result;
+
+    result = register_object(&saved, &example, 0, &first);
+    fprintf(out, "alternate first hr=%08lX refs=%lu\n",
+            result, saved.references);
+    query_start = queries;
+    result = register_object(&saved, &alternate, 0, &second);
+    fprintf(out, "alternate second hr=%08lX refs=%lu queries=%lu\n",
+            result, saved.references, queries - query_start);
+    result = revoke_object(first, NULL);
+    fprintf(out, "alternate revoke first hr=%08lX refs=%lu\n",
+            result, saved.references);
+    result = revoke_object(second, NULL);
+    fprintf(out, "alternate revoke second hr=%08lX refs=%lu\n",
+            result, saved.references);
+}
+
+static void check_invalid_arguments(FILE *out)
+{
+    DWORD cookie = 0x7A6B5C4DUL;
+    LONG result = get_object(&example, NULL, NULL);
+    fprintf(out, "lookup without output hr=%08lX\n", result);
+    result = register_object(NULL, &example, 0, &cookie);
+    fprintf(out, "register without object hr=%08lX cookie=%08lX\n",
+            result, cookie);
+}
+
+static void check_reentry(FILE *out, unsigned int mode)
+{
+    DWORD cookie = 0;
+    LONG result;
+    result = register_object(&saved, &example, 0, &cookie);
+    fprintf(out, "reentry %u register hr=%08lX refs=%lu\n",
+            mode, result, saved.references);
+    reenter = mode;
+    nested_result = 0x7A6B5C4DUL;
+    uninitialize_again();
+    fprintf(out, "reentry %u initialize hr=%08lX refs=%lu\n",
+            mode, nested_result, saved.references);
+    fprintf(out, "reentry %u lookup before=%08lX after=%08lX\n",
+            mode, lookup_before, lookup_after);
+    check_get(out, "lookup after reentry", NULL);
+    if (mode == 1 && nested_result >= 0)
+        uninitialize_again();
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
 {
     HINSTANCE ole = LoadLibrary("COMPOBJ.DLL");
@@ -165,6 +242,8 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         return 2;
     }
 
+    initialize_again = initialize;
+    uninitialize_again = uninitialize;
     saved.methods = &methods;
     saved.references = 1;
     check_get(out, "before initialize", NULL);
@@ -198,13 +277,19 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
             result, saved.references);
     check_get(out, "lookup after duplicate revoke", NULL);
     uninitialize();
-    fprintf(out, "uninitialize with registration refs=%lu\n", saved.references);
+    fprintf(out, "uninitialize with registration refs=%lu\n",
+            saved.references);
     result = initialize(NULL);
     fprintf(out, "second initialize hr=%08lX\n", result);
     check_get(out, "lookup after reinitialize", NULL);
     check_distinct_duplicate(out);
-    uninitialize();
-    for (at = 0; at < queries && at < 32; ++at)
+    check_alternate_class(out);
+    check_invalid_arguments(out);
+    check_reentry(out, 1);
+    result = initialize(NULL);
+    fprintf(out, "initialize for balanced reentry hr=%08lX\n", result);
+    check_reentry(out, 2);
+    for (at = 0; at < queries && at < 64; ++at)
         fprintf(out, "queried[%u]=%08lX\n", at, queried_ids[at]);
     check_get(out, "after uninitialize", NULL);
     fputs("done\n", out);

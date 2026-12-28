@@ -1659,3 +1659,83 @@ fn active_object_lookup_checks_com_and_clears_an_initialized_miss() {
     let (exit, log) = run("ole2_active_object_miss", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
+
+#[test]
+fn active_object_duplicates_keep_one_reference_until_uninitialize() {
+    const CLASS: u16 = 0x40;
+    const COOKIE: u16 = 0x54;
+    const DUPLICATE: u16 = 0x58;
+    let mut code = Code::new();
+    program_object(&mut code);
+
+    let query = server_function(
+        |a| {
+            let mut other = a.create_label();
+            let mut done = a.create_label();
+            a.les(bx, dword_ptr(bp + 10))?;
+            a.cmp(word_ptr(bx).es(), 0)?;
+            a.jne(other)?;
+            a.les(bx, dword_ptr(bp + 6))?;
+            a.inc(word_ptr(bx + 4).es())?;
+            a.mov(ax, bx)?;
+            a.mov(dx, es)?;
+            a.les(bx, dword_ptr(bp + 14))?;
+            a.mov(word_ptr(bx).es(), ax)?;
+            a.mov(word_ptr(bx + 2).es(), dx)?;
+            s_ok(a)?;
+            a.jmp(done)?;
+            a.set_label(&mut other)?;
+            e_nointerface(a)?;
+            a.set_label(&mut done)
+        },
+        0,
+    );
+    let jump = code.here() + 1;
+    code.emit(&[0xE9, 0, 0]);
+    let query_at = code.here();
+    code.emit(&query);
+    let start = code.here();
+    code.patch(jump, start - (jump + 2));
+    set(&mut code, VTABLE, query_at);
+    let segment = VTABLE + 2;
+    code.emit(&[0x8C, 0x0E, lo(segment), hi(segment)]);
+    set(&mut code, CLASS, 0x2B19);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 1);
+    let register = |code: &mut Code, cookie, flags| {
+        push_ds(code, OBJECT);
+        push_ds(code, CLASS);
+        code.push(0).push(flags);
+        push_ds(code, cookie);
+        code.call("OLE2DISP", 35);
+    };
+    register(&mut code, COOKIE, 0);
+    expect_dx_ax(&mut code, 0, 2);
+    expect(&mut code, REFS, 2, 3);
+    register(&mut code, DUPLICATE, 1);
+    expect_dx_ax(&mut code, 0x0004_01E7, 4);
+    expect(&mut code, REFS, 2, 5);
+
+    push_ds(&mut code, CLASS);
+    code.push(0).push(0);
+    push_ds(&mut code, OUT);
+    code.call("OLE2DISP", 37);
+    expect_dx_ax(&mut code, 0, 6);
+    expect(&mut code, OUT, OBJECT, 7);
+    expect_same(&mut code, OUT + 2, OBJECT + 2, 8);
+    expect(&mut code, REFS, 3, 9);
+    call_object(&mut code, OUT, 2, |_| {}, 0);
+
+    push_word(&mut code, DUPLICATE + 2);
+    push_word(&mut code, DUPLICATE);
+    code.push(0).push(0).call("OLE2DISP", 36);
+    expect_dx_ax(&mut code, 0, 10);
+    expect(&mut code, REFS, 2, 11);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    expect(&mut code, REFS, 1, 12);
+
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_active_object_lifetime", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}

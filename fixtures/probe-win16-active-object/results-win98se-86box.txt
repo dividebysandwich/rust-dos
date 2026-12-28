@@ -35,6 +35,21 @@ distinct lookup hr=00000000 first=1 second=0
 distinct revoke first hr=00000000 refs=1 other=2
 distinct lookup after revoke hr=00000000 second=1
 distinct revoke second hr=00000000 other=1
+alternate first hr=00000000 refs=2
+alternate second hr=00000000 refs=2 queries=4
+alternate revoke first hr=00000000 refs=2
+alternate revoke second hr=00000000 refs=1
+lookup without output hr=80000003
+register without object hr=80000003 cookie=00000000
+reentry 1 register hr=00000000 refs=2
+reentry 1 initialize hr=00000001 refs=1
+reentry 1 lookup before=800401E3 after=800401E3
+lookup after reentry hr=800401F0 preserved=1 null=0 same=0
+initialize for balanced reentry hr=00000000
+reentry 2 register hr=00000000 refs=2
+reentry 2 initialize hr=00000001 refs=1
+reentry 2 lookup before=800401E3 after=800401E3
+lookup after reentry hr=800401F0 preserved=1 null=0 same=0
 queried[0]=00000008
 queried[1]=00000003
 queried[2]=0000001B
@@ -67,5 +82,35 @@ queried[28]=00000008
 queried[29]=00000003
 queried[30]=0000001B
 queried[31]=00000000
+queried[32]=00000018
+queried[33]=00000019
+queried[34]=00000008
+queried[35]=00000003
+queried[36]=0000001B
+queried[37]=00000000
+queried[38]=00000018
+queried[39]=00000019
+queried[40]=00000008
+queried[41]=00000003
+queried[42]=0000001B
+queried[43]=00000000
+queried[44]=00000018
+queried[45]=00000019
+queried[46]=00000008
+queried[47]=00000003
+queried[48]=0000001B
+queried[49]=00000000
+queried[50]=00000008
+queried[51]=00000003
+queried[52]=0000001B
+queried[53]=00000000
+queried[54]=00000018
+queried[55]=00000019
+queried[56]=00000008
+queried[57]=00000003
+queried[58]=0000001B
+queried[59]=00000000
+queried[60]=00000018
+queried[61]=00000019
 after uninitialize hr=800401F0 preserved=1 null=0 same=0
 done

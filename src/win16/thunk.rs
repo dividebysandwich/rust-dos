@@ -139,6 +139,7 @@ pub static THENS: &[Then] = &[
     super::gdi::then_packed_driver,
     super::gdi::then_packed_enable,
     super::ole2::active::then_query,
+    super::ole2::active::then_finish_task,
 ];
 
 // Place 13 is then_block, which no call names now.
@@ -172,6 +173,7 @@ pub const THEN_WEP: u16 = 27;
 pub const THEN_PACKED_DRIVER: u16 = 28;
 pub const THEN_PACKED_ENABLE: u16 = 29;
 pub const THEN_OLE_ACTIVE_QUERY: u16 = 30;
+pub const THEN_OLE_ACTIVE_CLEANUP: u16 = 31;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -207,6 +209,13 @@ pub fn set_sp(ctx: &mut Context, value: u16) {
 /// The running task's frames.
 fn frames(cpu: &mut Cpu) -> &mut Vec<Frame> {
     &mut super::task(cpu).frames
+}
+
+/// Whether the running task is inside this system-initiated callback.
+pub(super) fn call16_pending(cpu: &mut Cpu, then: u16) -> bool {
+    frames(cpu).iter().any(|frame| {
+        matches!(frame, Frame::To16 { then: pending, .. } if *pending == then)
+    })
 }
 
 /// Take back the call of 32-bit code `enter32` set up last, before it
