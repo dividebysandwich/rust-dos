@@ -3824,8 +3824,8 @@ impl Gen<'_> {
                 }
             }
             Uop::Flag { mask, set } => {
-                // DF is always in the CPU, the arithmetic flags in W28 once
-                // the code has changed them.
+                // DF is always in the CPU, the arithmetic flags in W28 or,
+                // after a handler ran, in the CPU too (`dirty`).
                 let (arith, other) = (mask & ARITH, mask & !ARITH);
                 if other != 0 {
                     self.flag_op(other, set, false);

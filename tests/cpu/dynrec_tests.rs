@@ -4149,6 +4149,40 @@ fn flags_of_the_block_before_survive_another_stack_top() {
 }
 
 #[test]
+fn flags_are_where_the_code_after_a_jump_within_the_block_has_them() {
+    // The jump goes past an SMSW, which its handler runs: the flags are in
+    // the register at the jump, and in the CPU after the handler.
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        let mut skip = a.create_label();
+        a.jb(skip)?;
+        a.smsw(bx)?;
+        a.set_label(&mut skip)?;
+        a.mov(ebx, ecx)
+    });
+    if AVAILABLE {
+        let ran = handled(&b, Mnemonic::Smsw);
+        assert!((500..2500).contains(&ran), "SMSW ran {ran} times");
+    }
+    // The other way round: DAA's handler leaves other flags than those in
+    // the register in the CPU, where they are at the jump, and the INC it
+    // goes past puts them in the register.
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        let mut skip = a.create_label();
+        a.mov(eax, edi)?;
+        a.daa()?;
+        a.jb(skip)?;
+        a.inc(esi)?;
+        a.set_label(&mut skip)?;
+        a.mov(ebx, ecx)
+    });
+    let ran = b.cpu.esi();
+    assert!((500..2500).contains(&ran), "INC ran {ran} times");
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Daa) > 1000);
+    }
+}
+
+#[test]
 fn flags_of_the_block_before_go_through_calls_returns_and_interrupts() {
     // A call through a register and its return, a far call within the code
     // segment and its return, and INT 60h, whose handler adds the frame's
