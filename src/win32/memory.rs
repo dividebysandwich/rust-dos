@@ -44,14 +44,15 @@ pub const FIRST_USER_PAGE: u32 = 0xA;
 /// The high memory area's first page and its number of pages. A probe on
 /// Windows 98 SE (`fixtures/probe-win32-first-megabytes`) reads and writes
 /// it at its own address, the same memory in every process and in a DOS
-/// program, and again right after it. Hidden & Dangerous reads a dword at a
-/// random place of the BIOS, sometimes across its end.
+/// program, and again right after it, while the A20 line is open, as it is
+/// here. Hidden & Dangerous reads a dword at a random place of the BIOS,
+/// sometimes across its end.
 const HIGH_AREA: u32 = 0x100;
 const HIGH_PAGES: u32 = 0x10;
 
 /// The pages after the high memory area's second place, and a block
-/// further on, that a program reads and writes there too. On Windows they
-/// are memory of their own that processes share, and most hold something.
+/// further on, that a program reads and writes there too. On Windows, the
+/// ones that the probe tried are memory of their own that processes share.
 /// Here all of them are one page of the process's, zeros at first, so a
 /// write to one shows in the others and in no other process.
 const SYSTEM_DATA: [std::ops::Range<u32>; 2] = [0x120..0x125, 0x1A0..0x1C0];

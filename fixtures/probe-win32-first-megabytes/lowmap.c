@@ -189,7 +189,8 @@ static void across(void)
     }
 }
 
-/* Whether a byte written at `a` is at `b` too, on five of their pages. */
+/* Whether a byte written at `a` is at `b` too, on five of their pages, or
+ * five times on one pair of pages where `step` is 0. */
 static void same_memory(DWORD a, DWORD b, DWORD step)
 {
     int i, same = 0, other = 0, faults = 0, lost = 0;

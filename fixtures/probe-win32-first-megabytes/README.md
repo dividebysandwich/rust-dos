@@ -21,16 +21,15 @@ What they show, in all three unless said otherwise:
 - 00100000 to 0010FFFF, the high memory area: a program reads and writes
   it. A byte written there is there for a second process and for a DOS
   program at FFFF:FFF0, and what those write is there for the first.
-  With `DOS=LOW` the A20 line is closed, and the area is the first 64 KB
-  again.
+  With `DOS=LOW` these addresses show the first 64 KB again.
 - 00110000 to 0011FFFF: the same memory as the high memory area. With
   `DOS=LOW` it isn't what 00100000 shows.
 - 00120000 to 00124FFF, and 001A0000 to 001BFFFF: a program reads and
-  writes these too, and most of the pages hold something. On the pages
-  tried, a changed byte stays, and doesn't show in another of them or in
-  the video memory. At 00124FE0 and 001A0FE0, a second process finds what
-  the first wrote and can change it for the first.
-  `win98-first-megabyte.txt`, from another machine, has 001C0000 as well.
+  writes these too, and all of them held something. On the pages tried, a
+  changed byte stays, and doesn't show in another of them or in the video
+  memory. At 00124FE0 and 001A0FE0, a second process finds what the first
+  wrote and can change it for the first. `win98-first-megabyte.txt`, from
+  another machine, has 001C0000 as well.
 - The rest up to 00400000 faults.
 - A dword or word read across 000FFFFF gives the bytes on both sides, and
   a dword can be written there.
@@ -48,11 +47,13 @@ What they show, in all three unless said otherwise:
   0000A000 on. (`win98-first-megabyte.txt` has them call 00001000 good
   and 00000000 bad.)
 - VirtualAlloc of one page fails with error 8, ERROR_NOT_ENOUGH_MEMORY, at
-  the addresses tried below 00400000, in a block, the image or a view, and
-  for MEM_COMMIT where nothing is reserved. So does a range that runs out
-  of a private block, or across 00400000 or 80000000. At C0000000,
-  D0000000 and FFFF0000 a page fails with error 487,
-  ERROR_INVALID_ADDRESS. At 9F000000 and BE000000 the program gets it.
+  the addresses tried below 00400000, in the image and in a view. In a
+  block that the program reserved, MEM_COMMIT alone works, and reserving
+  the page again fails with error 8. So does MEM_COMMIT where nothing is
+  reserved, and a range that runs out of a private block, or across
+  00400000 or 80000000. At C0000000, D0000000 and FFFF0000 a page fails
+  with error 487, ERROR_INVALID_ADDRESS. At 9F000000 and BE000000 the
+  program gets it.
 - A block of one page takes 64 KB: the pages after it are reserved too.
 
 rust-dos has the high memory area in both places. It has one page of zeros
