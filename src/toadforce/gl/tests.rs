@@ -2108,8 +2108,14 @@ fn band(s: &Surface, first: u32, end: u32) -> (u32, u32) {
 #[ignore = "requires a desktop OpenGL context"]
 fn a_read_of_some_rows_brings_them_as_a_whole_read_back_does() {
     bench!(bench, "toadforce rows");
-    for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-        let name = format!("rows {format:?}");
+    let formats = [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5];
+    // At the card's own size and on scaled targets.
+    let each = [1, 2, 3]
+        .into_iter()
+        .flat_map(|scale| formats.map(|f| (scale, f)));
+    for (scale, format) in each {
+        bench.scale.set(scale);
+        let name = format!("rows {format:?} at {scale}");
         let hosted = || {
             let mut rig = Rig::new(format, Some(Format::D16));
             rig.card.set_host(Some(bench.host()), &mut rig.memory);

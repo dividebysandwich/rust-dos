@@ -1347,6 +1347,35 @@ impl Gpu {
         }
     }
 
+    /// Before `read`s of the bytes `range`, all of them: of a surface
+    /// that is ahead, the rows they are in are read back, and `read`
+    /// then finds them in card memory. The surface stays ahead. Nothing
+    /// is done where `read` does as well by itself: for a surface whose
+    /// pixels are fetched already, for bytes in all its rows, and past
+    /// `ROW_READS` and `ROW_SHARE`.
+    pub fn fetch_rows(&mut self, memory: &mut [u8], range: (u32, u32)) {
+        let Gpu {
+            host,
+            ahead,
+            read_backs,
+            fetched,
+            ..
+        } = self;
+        let of = &fetched.get_mut().of;
+        let Some(host) = host.get_mut() else {
+            return;
+        };
+        for a in ahead {
+            if !overlap(range, self::range(&a.surface)) || of.contains(&a.surface) {
+                continue;
+            }
+            if let Some(rows) = rows_of(&a.surface, range) {
+                let _profile = crate::profile::zone(crate::profile::Zone::ToadForceReadBack);
+                Self::read_rows(&mut **host, a, rows, memory, read_backs);
+            }
+        }
+    }
+
     /// The read-backs by cause, for the status.
     pub fn causes(&self) -> serde_json::Value {
         let mut by_cause = self.by_cause;
@@ -1563,11 +1592,17 @@ impl Gpu {
         // leaves them as card memory has them.
         let s = &a.surface;
         let (pitch, row) = (s.pitch.max(1), s.width * s.format.bytes());
+        // Card memory has the rows that were read back, too.
+        let back = |at: u32| {
+            let y = (at - bytes.0) / pitch;
+            a.back.iter().any(|(first, end)| (first..end).contains(&y))
+        };
         let hosts = |at: u32| {
             at >= bytes.0
                 && at < bytes.1
                 && (at - bytes.0) % pitch < row
                 && !a.written.has(at - bytes.0)
+                && !back(at)
         };
         if !(offset..end).any(&hosts) {
             return None;

@@ -101,7 +101,7 @@ fn load_source(
     if x0 < 0 || y0 < 0 || x1 > width || y1 > height || x1 <= x0 || y1 <= y0 {
         return None;
     }
-    let surface = Surface::load(cpu, place.target, y0, y1)?;
+    let surface = Surface::area_to_read(cpu, place.target, Rect::new(0, y0, i32::MAX, y1))?;
     let (bk_color, bk_through) = draw::source_background(cpu, sdc, &surface);
     Some(Source {
         surface,

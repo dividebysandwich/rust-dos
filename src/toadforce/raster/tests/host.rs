@@ -1570,6 +1570,154 @@ fn bands_that_share_rows_read_each_row_once_and_most_rows_read_it_whole() {
     assert_eq!(rows_in(&rig, 0, SIZE), rows_in(&software, 0, SIZE));
 }
 
+/// The rows `first` to before `end` of the rig's target, every byte of
+/// them, as a program reads them through the bus.
+fn seen(rig: &Rig, first: u32, end: u32) -> Vec<u8> {
+    let colour = rig.colour();
+    let at = |y| colour.at(0, y);
+    (at(first)..at(end))
+        .step_by(4)
+        .flat_map(|at| peek(rig, at).to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn a_service_that_says_what_it_reads_gets_those_rows_alone() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    triangles(&mut software);
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let read = band(&rig, 2, 10, 30, 38);
+    rig.card.fetch_rows(&mut rig.memory, read);
+    assert_eq!(host_reads(&log), (0, 1));
+    // The reads that follow find them in card memory, as does a second
+    // service that reads some of them.
+    assert_eq!(seen(&rig, 30, 38), rows_in(&software, 30, 38));
+    let again = band(&rig, 0, SIZE, 31, 33);
+    rig.card.fetch_rows(&mut rig.memory, again);
+    assert_eq!(host_reads(&log), (0, 1));
+    // The other rows are the host's still: card memory hasn't them, and
+    // a read of one fetches the surface.
+    assert_ne!(rows_in(&rig, 38, 40), rows_in(&software, 38, 40));
+    assert_eq!(seen(&rig, 0, SIZE), rows_in(&software, 0, SIZE));
+    assert_eq!(host_reads(&log), (1, 1));
+    // With the whole surface fetched, no rows are read.
+    let other = band(&rig, 0, SIZE, 50, 54);
+    rig.card.fetch_rows(&mut rig.memory, other);
+    assert_eq!(host_reads(&log), (1, 1));
+    // Past the most reads of rows, and for every row at once, the reads
+    // fetch the surface once as they do without the call.
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let all = band(&rig, 0, SIZE, 0, SIZE);
+    rig.card.fetch_rows(&mut rig.memory, all);
+    assert_eq!(host_reads(&log), (0, 0));
+    for y in 0..20 {
+        let row = band(&rig, 0, SIZE, y, y + 1);
+        rig.card.fetch_rows(&mut rig.memory, row);
+        assert_eq!(seen(&rig, y, y + 1), rows_in(&software, y, y + 1));
+    }
+    assert_eq!(host_reads(&log), (1, 8));
+}
+
+/// Something done to the rig after some of its target's rows were read.
+type Work = (&'static str, fn(&mut Rig));
+
+#[test]
+fn rows_read_alone_leave_every_later_read_and_write_right() {
+    // The rows read are 30 to 37. Each step is done on the card's own
+    // renderer too, whose card memory always has the picture. A row taken
+    // for up to date that isn't, or card memory's old pixels put over the
+    // host's, differ from it.
+    fn draw(rig: &mut Rig) {
+        assert_eq!(rig.draw(4, &corner(20.0, 20.0, 30.0, 0.0, 0xFF00_00FF)), 0);
+    }
+    let steps: [Work; 9] = [
+        ("nothing", |_| {}),
+        ("a draw", draw),
+        ("a write into the rows", |rig| {
+            let at = rig.colour().at(4, 33);
+            poke(rig, at, &[1, 2, 3, 4]);
+        }),
+        ("a write beside the rows", |rig| {
+            let at = rig.colour().at(4, 50);
+            poke(rig, at, &[1, 2, 3, 4]);
+        }),
+        ("a write into both, and a draw", |rig| {
+            for y in [29, 30, 37, 38] {
+                let at = rig.colour().at(12, y);
+                poke(rig, at, &[9; 40]);
+            }
+            draw(rig);
+        }),
+        ("parts of pixels, and a draw", |rig| {
+            for y in [31, 50] {
+                let at = rig.colour().at(12, y) + 1;
+                poke(rig, at, &[7, 8]);
+            }
+            draw(rig);
+        }),
+        ("scattered pixels, and a draw", |rig| {
+            for y in 20..60 {
+                for x in (y % 2..SIZE).step_by(2) {
+                    let at = rig.colour().at(x, y);
+                    poke(rig, at, &[x as u8, y as u8, 0, 0]);
+                }
+            }
+            draw(rig);
+        }),
+        ("a draw, and a write", |rig| {
+            draw(rig);
+            let at = rig.colour().at(4, 33);
+            poke(rig, at, &[1, 2, 3, 4]);
+        }),
+        ("a fill over part of the rows", |rig| {
+            let colour = rig.colour();
+            let part = rect(8, 34, 20, 10);
+            let error = rig.run(|w| command::encode::fill(w, &colour, &part, 0x12_3456));
+            assert_eq!(error, 0);
+        }),
+    ];
+    for (name, step) in steps {
+        let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+        triangles(&mut software);
+        step(&mut software);
+        let after = || {
+            let (mut rig, log) = hosted(takes_all);
+            triangles(&mut rig);
+            let read = band(&rig, 2, 10, 30, 38);
+            rig.card.fetch_rows(&mut rig.memory, read);
+            assert_eq!(host_reads(&log), (0, 1), "{name}");
+            step(&mut rig);
+            rig
+        };
+        // The same rows again and others, read by a service.
+        let mut rig = after();
+        for (first, end) in [(30, 38), (34, 42), (0, 4)] {
+            let read = band(&rig, 2, 10, first, end);
+            rig.card.fetch_rows(&mut rig.memory, read);
+            let want = rows_in(&software, first, end);
+            assert_eq!(seen(&rig, first, end), want, "{name}: {first}..{end}");
+        }
+        // The whole surface, read by the program (a lock).
+        let want = rows_in(&software, 0, SIZE);
+        assert_eq!(seen(&rig, 0, SIZE), want, "{name}: read");
+        assert_eq!(seen(&after(), 0, SIZE), want, "{name}: read at once");
+        // Read back whole, as the screen or the card's own work does,
+        // and all of card memory with it.
+        for mut rig in [rig, after()] {
+            rig.card.settle(&mut rig.memory, None);
+            assert!(!rig.card.ahead(), "{name}");
+            assert!(rig.memory == software.memory, "{name}: read back");
+        }
+        // A saved state.
+        let rig = after();
+        if let Some(saved) = rig.card.settled(&rig.memory) {
+            assert!(saved == software.memory, "{name}: saved");
+        }
+    }
+}
+
 #[test]
 fn a_cursor_reading_a_few_bands_a_frame_keeps_the_target_on_the_host() {
     // Evil Islands' cursor: each frame the host draws, and a driver's
