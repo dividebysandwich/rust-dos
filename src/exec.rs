@@ -1990,7 +1990,11 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
                 // Slow disk access: the service returns once it's done.
                 crate::diskio::begin_wait(cpu, vector, disk_time);
             } else {
-                crate::interrupts::return_from_hle(cpu, vector);
+                if vector == 0x21 {
+                    crate::interrupts::return_from_int21(cpu, (ax >> 8) as u8);
+                } else {
+                    crate::interrupts::return_from_hle(cpu, vector);
+                }
                 if mouse_poll && cpu.dos_mode() && !cpu.get_cpu_flag(CpuFlags::IF) {
                     // A synchronous driver call, not a PIC IRQ: no EOI. With
                     // IF set the usual path delivers it. The trampoline

@@ -1,0 +1,44 @@
+# probe-dos-int21-interrupts
+
+Whether a DOS or BIOS call that a program makes with interrupts off lets a
+waiting interrupt through before it returns. Crime Patrol's menu depends on
+it: it waits for the mouse with interrupts off, calling INT 21h AH=0Bh.
+
+`win.asm` (WIN.COM) turns interrupts off, waits until the timer's request is
+up in the interrupt controller, and makes the call. Each line of the log is
+the call, the ticks the BIOS counted during it, and the interrupt flag after
+it.
+
+## Results
+
+MS-DOS 6.22 and Windows 98 SE in its DOS mode agree on INT 21h:
+
+- The timer's interrupt is taken inside the call, for each function tried
+  but 33h, 50h, 51h, 62h, 64h and those DOS doesn't have: 6Dh and up on
+  MS-DOS 6.22, 74h and up on Windows 98 SE. (There, 2Ah and 2Ch set the
+  BIOS's tick count from the real-time clock, so it moves by another
+  number.)
+- The call returns with the caller's flag: interrupts are off again.
+
+INT 16h AH=01h and INT 1Ah AH=00h let the interrupt through too, and
+return with interrupts on. INT 10h AH=0Fh and INT 2Fh AX=1600h let it
+through and return with them off. INT 16h AH=02h does so only on the machine
+that ran Windows 98 SE, which has another BIOS. INT 33h AX=0003h without a
+mouse driver does nothing.
+
+## Files
+
+- `results-msdos622-86box.txt`, `results-win98se-dos-86box.txt`: the systems
+  in 86Box, on `docs/guest-probes.md`'s machines, Windows 98 SE started to
+  its DOS prompt with `BootGUI=0` in MSDOS.SYS. Both had HIMEM.SYS,
+  EMM386.EXE NOEMS and DOS=HIGH,UMB in CONFIG.SYS.
+- `results-rust-dos-main.txt`: rust-dos before INT 21h did this.
+- `results-rust-dos.txt`: rust-dos now. INT 21h is as on the systems; the
+  BIOS's calls still let nothing through.
+
+Build it with `fasm win.asm WIN.COM`, and run it, from the repository's root:
+
+```sh
+python tools/guest_probe.py --kind dos --image <system>.img \
+  --put WIN.COM=C:\\WIN.COM --run C:\\WIN.COM --log C:\\WIN.TXT --done done
+```

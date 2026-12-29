@@ -71,18 +71,7 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
             return;
         }
         if !(0x08..=0x0F).contains(&vector) {
-            let at = cpu.sp().wrapping_add(4) as u32;
-            if let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, at) {
-                let results = (CpuFlags::CF | CpuFlags::ZF | CpuFlags::DF).bits() as u16;
-                let mut flags = stacked & !results;
-                if hle_cf {
-                    flags |= CpuFlags::CF.bits() as u16;
-                }
-                if hle_zf {
-                    flags |= CpuFlags::ZF.bits() as u16;
-                }
-                let _ = cpu.write_u16(crate::cpu::Seg::SS, at, flags);
-            }
+            stack_results(cpu);
         }
         cpu.set_cs(0xF000);
         cpu.set_ip(if !cpu.bus.port_accesses.is_empty() {
@@ -114,6 +103,46 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
         cpu.set_cpu_flag(CpuFlags::CF, hle_cf);
         cpu.set_cpu_flag(CpuFlags::ZF, hle_zf);
     }
+}
+
+/// Put a service's results, CF and ZF, in the flags its IRET will pop, and
+/// clear DF there.
+fn stack_results(cpu: &mut Cpu) {
+    let at = cpu.sp().wrapping_add(4) as u32;
+    let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, at) else {
+        return;
+    };
+    let results = CpuFlags::CF | CpuFlags::ZF;
+    let given = (cpu.get_cpu_flags() & results).bits() as u16;
+    let kept = stacked & !((results | CpuFlags::DF).bits() as u16);
+    let _ = cpu.write_u16(crate::cpu::Seg::SS, at, kept | given);
+}
+
+/// Return from INT 21h's function `ah`, letting the interrupts through
+/// that came while the caller had them off.
+///
+/// MS-DOS turns interrupts on once it is on its own stack, so an interrupt
+/// that waits is taken inside the call, and its IRET then gives the caller
+/// its flags back, interrupts off again
+/// (fixtures/probe-dos-int21-interrupts). A program can rely on that:
+/// Crime Patrol's menu waits for the mouse with interrupts off, calling
+/// AH=0Bh. Here the call has done its work by now, so the interrupt is
+/// taken at the BIOS's IRET, with the caller's frame still on the stack.
+pub fn return_from_int21(cpu: &mut Cpu, ah: u8) {
+    if int21::runs_with_interrupts_on(ah) && cpu.dos_mode() && cpu.bus.interrupt_requested() {
+        let at = cpu.sp().wrapping_add(4) as u32;
+        let off = cpu
+            .read_u16(crate::cpu::Seg::SS, at)
+            .is_ok_and(|flags| !CpuFlags::from_bits_truncate(flags as u32).contains(CpuFlags::IF));
+        if off {
+            stack_results(cpu);
+            cpu.set_cs(0xF000);
+            cpu.set_ip(crate::bios::IRET_HANDLER);
+            cpu.set_cpu_flag(CpuFlags::IF, true);
+            return;
+        }
+    }
+    return_from_hle(cpu, 0x21);
 }
 
 /// Inline emulator services (`FE 39 vv`), which ROM code calls in the middle
