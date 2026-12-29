@@ -13,6 +13,25 @@
     }
   },
   "setups": {
+    "stick-fix": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {
+        "/api/status": [
+          "shell_idle",
+          "video.voodoo.output",
+          "video.voodoo.triangles",
+          "video.voodoo.bus_writes"
+        ],
+        "/api/memory?addr=lin:00a21168&len=36&format=json": [
+          "hex"
+        ]
+      }
+    },
     "builtin": {
       "window": "none",
       "toadforce_gl": false,

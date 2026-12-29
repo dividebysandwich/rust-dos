@@ -1629,14 +1629,22 @@ const JANES_FA18_HAT_WITHOUT_JOYSTICK: CodePatch = CodePatch {
 /// axes, where 8000h is the middle, the hat, where FFFFh is centred, and
 /// the buttons. The setup at 00410D50 asks joyGetPos for each of
 /// joyGetNumDevs' ids and centres the state only where one answers.
-/// Without a joystick the state stays zero: the stick pulled into a
-/// corner and the hat pushed forward. The plane rolls over by itself as
-/// soon as a flight starts, and only the autopilot stops it (#5678).
-/// joyGetPosEx, which the game calls for each picture, fails without a
-/// joystick and leaves the state alone. Windows 98 SE on an emulated PC
-/// without a joystick shows the same: joyGetPos gives JOYERR_PARMS for
-/// every id (`fixtures/probe-joystick-none`), the state holds zeros in
-/// flight and the plane rolls over.
+/// Without a joystick the state stays zero: the stick held all the way
+/// forward and to the left, and the hat pushed forward. The plane rolls
+/// over by itself as soon as a flight starts, and only the autopilot
+/// stops it (#5678). joyGetPosEx, which the game calls for each picture,
+/// fails without a joystick and leaves the state alone. Windows 98 SE on
+/// an emulated PC without a joystick shows the same: joyGetPos gives
+/// JOYERR_PARMS for every id (`fixtures/probe-joystick-none`), the state
+/// holds zeros in flight and the plane rolls over.
+///
+/// The hat doesn't turn the camera, as it does in F/A-18. The game's key
+/// files bind JOY1_HATUP to VIEW_PILOT_FWD, the view ahead that F1 picks.
+/// The test of the bindings (00410370) runs a command once when its hat
+/// or button is pressed, and takes a binding without a modifier as let go
+/// while Shift, Ctrl or Alt is down. So a hat stuck forward runs
+/// VIEW_PILOT_FWD each time one of those keys comes up, and Shift+F8's
+/// view, for one, goes back to the cockpit's.
 ///
 /// The fix centres the state without a joystick too. The setup's two
 /// ways out without one (joyGetNumDevs gives 0, and no id answers) go to
@@ -3257,7 +3265,7 @@ pub const FIXES: &[Fix] = &[
         name: "janes-f15-stick-without-joystick",
         game: "Jane's F-15 1.17F",
         reason: "without a joystick the plane rolls over by itself as soon as a flight \
-                 starts: the stick reads as pulled into a corner",
+                 starts: the stick reads as held forward and to the left",
         kind: Kind::Win32ProgramAtLoad {
             program: "F15.EXE",
             size: 2_011_136,
