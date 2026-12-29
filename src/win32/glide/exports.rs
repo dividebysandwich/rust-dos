@@ -252,7 +252,7 @@ pub(super) fn open(cpu: &mut Cpu, a: &[u32]) -> u32 {
     let Some((w, h)) = api::resolution_size(a[1]) else {
         return FALSE;
     };
-    api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]) as u32
+    api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6], true) as u32
 }
 
 pub(super) fn gr_sst_win_close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
