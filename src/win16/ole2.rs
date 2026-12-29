@@ -44,6 +44,7 @@ use crate::win32::com::{
 };
 
 pub(super) mod active;
+pub(super) mod clipboard;
 mod medium;
 
 const K: &str = "KERNEL32.DLL";
@@ -434,7 +435,7 @@ pub static OLE2: Def = Def {
         missing("MonikerCommonPrefixWith", 47),
         missing("IsAccelerator", 48),
         missing("OleSetClipboard", 49),
-        missing("OleGetClipboard", 50),
+        rust("OleGetClipboard", 50, "l", clipboard::get),
         missing("OleDuplicateData", 51),
         missing("OleGetIconOfFile", 52),
         missing("OleGetIconOfClass", 53),
@@ -458,7 +459,7 @@ pub static OLE2: Def = Def {
         missing("OleConvertOLESTREAMToIStorage", 71),
         missing("ReadFmtUserTypeStg", 74),
         missing("WriteFmtUserTypeStg", 75),
-        missing("OleFlushClipboard", 76),
+        rust("OleFlushClipboard", 76, "", ole_flush_clipboard),
         missing("OleIsCurrentClipboard", 77),
         missing("OleTranslateAccelerator", 78),
         missing("OleDoAutoConvert", 79),
@@ -694,6 +695,22 @@ fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         t.ole_inits = t.ole_inits.saturating_sub(1);
     }
     co_uninitialize(cpu, &[])
+}
+
+/// The built-in Win16 OLE2 doesn't implement OleSetClipboard, so
+/// there's no OLE data object to render. Windows 98 SE returns the
+/// 16-bit E_FAIL once this task has initialized COM, even after
+/// uninitialization, and leaves ordinary clipboard data alone.
+fn ole_flush_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(if task_initialized_com(cpu) {
+        0x8000_0008 // Win16 E_FAIL
+    } else {
+        CO_E_NOTINITIALIZED
+    })
+}
+
+fn task_initialized_com(cpu: &mut Cpu) -> bool {
+    this_task(cpu).is_some_and(|task| *task.co_initialized || task.co_inits != 0)
 }
 
 // The task allocator.

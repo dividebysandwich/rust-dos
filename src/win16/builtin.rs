@@ -732,6 +732,7 @@ fn old_stubs_pop_pascal_arguments_but_guest_edits_survive() {
         ("MSVIDEO", 202, 10),
         ("OLE2", 20, 8),
         ("OLE2", 32, 4),
+        ("OLE2", 50, 4),
         ("OLE2DISP", 35, 16),
         ("OLE2DISP", 36, 8),
         ("OLE2DISP", 37, 12),
@@ -798,7 +799,7 @@ pub(crate) fn mend(
         return Ok(());
     };
     let process = std::mem::take(&mut bus.win32.processes[index]);
-    mend_pascal_stubs(bus, &process, "OLE2", &[32]);
+    mend_pascal_stubs(bus, &process, "OLE2", &[32, 50]);
     if let Some(version) = version {
         if version < super::icm::SAVED {
             mend_pascal_stubs(bus, &process, "MSVIDEO", &[201, 202]);

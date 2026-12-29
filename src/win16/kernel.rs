@@ -3,6 +3,7 @@
 //! string functions, which go on to KERNEL32's.
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
+use super::ole2::clipboard;
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{
     Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
@@ -337,6 +338,24 @@ static APIS: &[Api16] = &[
     variable("THHOOK", 332, &[0; super::thhook::SIZE]),
     // The table of a self-loading module's loader has it, no ordinal.
     rust("LoaderSetOwner", 0, "ww", loader_set_owner),
+    // Use KERNEL's reserved slots in states with an older OLE2 image.
+    cdecl("ClipboardObjectQueryInterface", 0, "lll", clipboard::query_interface),
+    cdecl("ClipboardEnumQueryInterface", 0, "lll", clipboard::enum_query_interface),
+    cdecl("ClipboardAddRef", 0, "l", clipboard::add_ref),
+    cdecl("ClipboardRelease", 0, "l", clipboard::release),
+    cdecl("ClipboardGetData", 0, "lll", clipboard::get_data),
+    cdecl("ClipboardGetDataHere", 0, "lll", clipboard::get_data_here),
+    cdecl("ClipboardQueryGetData", 0, "ll", clipboard::query_get_data),
+    cdecl("ClipboardGetCanonicalFormat", 0, "lll", clipboard::canonical_format),
+    cdecl("ClipboardSetData", 0, "lllw", clipboard::set_data),
+    cdecl("ClipboardEnumFormats", 0, "lll", clipboard::enum_formats),
+    cdecl("ClipboardDAdvise", 0, "lllll", clipboard::advise),
+    cdecl("ClipboardDUnadvise", 0, "ll", clipboard::advise_not_supported),
+    cdecl("ClipboardEnumDAdvise", 0, "ll", clipboard::enum_advise),
+    cdecl("ClipboardEnumNext", 0, "llll", clipboard::enum_next),
+    cdecl("ClipboardEnumSkip", 0, "ll", clipboard::enum_skip),
+    cdecl("ClipboardEnumReset", 0, "l", clipboard::enum_reset),
+    cdecl("ClipboardEnumClone", 0, "ll", clipboard::enum_clone),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a

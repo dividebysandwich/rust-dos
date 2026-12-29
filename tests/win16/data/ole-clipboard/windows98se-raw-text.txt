@@ -1,0 +1,8 @@
+set while closed 0
+set returns original 1
+get returns original 1
+get returns marker 1
+get while closed 0
+empty frees original 1
+empty removes format 1
+done

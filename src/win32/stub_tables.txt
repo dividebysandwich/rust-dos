@@ -8046,6 +8046,23 @@ MsDosExtensions
 BootTask
 THHOOK
 LoaderSetOwner
+ClipboardObjectQueryInterface
+ClipboardEnumQueryInterface
+ClipboardAddRef
+ClipboardRelease
+ClipboardGetData
+ClipboardGetDataHere
+ClipboardQueryGetData
+ClipboardGetCanonicalFormat
+ClipboardSetData
+ClipboardEnumFormats
+ClipboardDAdvise
+ClipboardDUnadvise
+ClipboardEnumDAdvise
+ClipboardEnumNext
+ClipboardEnumSkip
+ClipboardEnumReset
+ClipboardEnumClone
 
 MODULE USER
 MessageBox
