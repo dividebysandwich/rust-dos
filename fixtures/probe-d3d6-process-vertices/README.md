@@ -43,10 +43,14 @@ differs from Direct3D 7's in these:
 - State 137, Direct3D 7's `LIGHTING`, doesn't matter.
 
 rust-dos writes 0 for a black specular color also where no light reaches the
-vertex.
+vertex. With a camera in the projection matrix (`camera: projection`),
+Windows moves the vertices in front of the eye to the left and down from
+where they are with the same camera in the world or view matrix. rust-dos
+puts them in the same place for all three. A vertex out of view and the clip
+status differ as they do for Direct3D 7.
 
-The run of `pv6.c` made a HAL device and then an RGB device, whose 448 lines were the
-same as the HAL's. The file keeps the HAL's.
+The run of `pv6.c` made a HAL device and then an RGB device, whose 448 lines
+were the same as the HAL's. The file keeps the HAL's.
 
 `pv6.c` is built and run as `pv7.c` is, and the machine was the same:
 Windows 98 SE with DirectX 7 in 86Box with a Voodoo3.

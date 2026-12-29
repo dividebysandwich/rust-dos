@@ -58,8 +58,9 @@ and reads the clip status after each call. What
 
 rust-dos differs in these: it limits `EXP`'s factor to 1, gives no highlight
 for a low power whatever came before, and writes the screen position of a
-vertex out of view. Windows also refuses (88760800) to make three
-coordinates for a buffer with room for two, where rust-dos writes two.
+vertex out of view. `D3DVOP_CLIP` doesn't set the clip status there. Windows
+also refuses (88760800) to make three coordinates for a buffer with room for
+two, where rust-dos writes two.
 
 The run of `pv7.c` made a HAL device and then an RGB device, whose 898 lines
 were the same as the HAL's. The file keeps the HAL's. `pvmore.c` does
