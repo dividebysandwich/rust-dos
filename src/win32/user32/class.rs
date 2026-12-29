@@ -535,10 +535,11 @@ fn unregister(cpu: &mut Cpu, args: &[u32], win16: bool) -> Option<u32> {
         return Some(FALSE);
     };
     let state = user(cpu);
-    if state.classes[index as usize]
-        .as_ref()
-        .is_some_and(|c| c.windows > 0)
-    {
+    let class = state.classes[index as usize].as_ref().unwrap();
+    if win16 && class.system {
+        return Some(FALSE);
+    }
+    if class.windows > 0 {
         set_error(cpu, ERROR_CLASS_HAS_WINDOWS);
         return Some(FALSE);
     }

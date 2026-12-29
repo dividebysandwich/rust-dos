@@ -969,7 +969,12 @@ fn create_window_with_class_name(cpu: &mut Cpu, args: &[u32], win16_name: bool) 
     // The same probe shows that Windows 98 SE refuses a local class
     // of another module and leaves the last error alone on a miss.
     let legacy = win16 || !crate::win32::version::is_98(cpu);
-    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid, legacy) else {
+    // A numeric local class belongs to the module that registered it.
+    let numeric_class16 = win16_name && matches!(class_name, Name::Id(1..=0xBFFF));
+    let other_local = legacy && !numeric_class16;
+    let Some(class_index) =
+        super::class::find(user(cpu), &class_name, instance, pid, other_local)
+    else {
         if legacy {
             set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
         }

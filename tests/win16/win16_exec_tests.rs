@@ -1721,6 +1721,28 @@ fn an_integer_window_class_can_be_created_by_its_decimal_name() {
 }
 
 #[test]
+fn an_application_cannot_unregister_the_system_menu_class() {
+    const UNREGISTER_CLASS: u16 = 403;
+    const GET_CLASS_INFO: u16 = 404;
+    let mut code = Code::new();
+    let name = code.here() + 2;
+    code.push_far(0).emit(&[0x57]).call("USER", UNREGISTER_CLASS);
+    code.emit(&[
+        0x09, 0xC0, // or ax,ax
+        0x74, 0x06, // jz over the exit
+        0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21, // exit 1
+    ]);
+    code.push(0).push(0).push(32768).emit(&[0x1E]).push(0x40);
+    code.call("USER", GET_CLASS_INFO);
+    exit_if_zero(&mut code, 2);
+    code.emit(&[0x31, 0xC0]).exit_al(); // exit 0
+    code.patch(name, code.here());
+    code.emit(b"#00032768\0");
+    let (exit, log) = run("system_menu_class_is_retained", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+#[test]
 fn windows_30_classes_return_boolean_registration_results() {
     let mut code = Code::new();
     let cases = [

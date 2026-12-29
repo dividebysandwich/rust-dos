@@ -34,3 +34,11 @@ name of a class owned by the other module. Null and invalid owning
 instances also fail. The additional observations on named atom
 values describe the lifetime of entries in Windows' wider USER atom
 table.
+
+CLSSCOPE.EXE and OWNER.DLL test a direct CreateWindowEx call and a
+local class looked up by a different owner. The same probe observes
+the supplied spelling in GetClassInfo and WM_NCCREATE. Unregistering
+a class with a live window fails. A built-in class remains available
+after an application attempts to unregister its decimal name. The
+library can register its numeric class again after unloading and
+reloading.
