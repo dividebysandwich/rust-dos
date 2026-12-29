@@ -101,7 +101,13 @@ impl Host for Recorder {
         true
     }
 
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
+    fn read_back_rows(
+        &mut self,
+        surface: &Surface,
+        rows: (u32, u32),
+        memory: &mut [u8],
+        _: bool,
+    ) -> bool {
         self.log(format!("read back rows {rows:?} of {surface:?}"));
         let at = |row: u32| (surface.offset + row * surface.pitch) as usize;
         memory[at(rows.0)..at(rows.1)].fill(0x5A);
