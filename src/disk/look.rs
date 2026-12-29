@@ -1,8 +1,8 @@
 //! What one call of the guest's finds of a path on a host drive, kept
 //! until the call ends.
 
-use super::*;
 use super::paths::HostWalk;
+use super::*;
 
 /// The look-ups of the call running now. An open asks for one file several
 /// times: whether it is a folder, whether it is a file, whether another
