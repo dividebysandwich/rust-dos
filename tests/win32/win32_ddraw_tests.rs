@@ -1487,10 +1487,7 @@ fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
 fn a_flip_on_the_toadforce_leaves_another_objects_primary_surface_free() {
     const OTHER_DD: u32 = SOURCE;
     const OTHER_PRIMARY: u32 = OFFSCREEN;
-    let chains = [
-        (Chain::Plain8, DDERR_WASSTILLDRAWING),
-        (Chain::Copied, 0),
-    ];
+    let chains = [(Chain::Plain8, DDERR_WASSTILLDRAWING), (Chain::Copied, 0)];
     for (chain, front) in chains {
         let mut d = chain_data(chain);
         put32(&mut d, LOCKED, 108);
