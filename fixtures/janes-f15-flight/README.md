@@ -62,7 +62,6 @@ for the buttons and the hat.
 | | Stick state in flight | Pictures |
 |---|---|---|
 | Without the fix | all zeros | the plane has rolled over; it is upside down or on its side at each stop |
-| With the fix | FIXED_STATE | FIXED_PICTURES |
 
 Windows 98 SE in 86Box 6.0 (Pentium II 350, Voodoo 3 3000, 3dfx's driver
 4.11.01.1151, DirectX 6.1, no joystick) shows the same as without the
