@@ -1431,6 +1431,110 @@ const JANES_FA18_HAT_WITHOUT_JOYSTICK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// MechCommander 2's flags for a card that isn't in its list, in
+/// MC2REL.EXE (version 00,1,6,2522).
+///
+/// VIDCARD.CSV lists the cards that the game's makers knew, up to the
+/// GeForce 3, with flags for what each can't do. The game reads it into a
+/// table of 24h bytes a card (its address at 76191C, the flags at +20h), and
+/// keeps the card's place in the table at +BCCh of what it knows of the
+/// card: -1 when no line has the card's vendor and device IDs. As it sets
+/// up a full-screen mode (00599A00) it takes the flags from that place
+/// without a look at the -1, so from the four bytes in front of the table,
+/// which it has from malloc. On Windows 98 SE those are the heap's header of
+/// the block, its size, A0001A14h or A0001A16h for the list on the disc
+/// (`fixtures/probe-malloc-header`), and 800h in them is the flag
+/// LowEndCard, for which the game drops the Direct3D device and draws
+/// everything itself, the mission without its panels among it.
+///
+/// With the fix a card at -1 has no flags, as where the game first looks at
+/// the card (005B5159), and as a card has whose line says None. The flags
+/// of a card in the list stay what they are.
+const MC2_UNLISTED_CARD: CodePatch = CodePatch {
+    checks: &[
+        // Before the list is searched for the card: its place is -1,
+        // and its name from the list none.
+        Bytes {
+            at: 0x1B4979,
+            bytes: &[
+                0xB8, 0x14, 0xC5, 0x75, 0x00, 0x89, 0x44, 0x24, 0x14, 0xC7, 0x00, 0xFF, 0xFF, 0xFF,
+                0xFF, 0x89, 0x78, 0x0C,
+            ],
+        },
+        // After the flags are read: a card of one vendor and device ID
+        // that loses one flag, and at 00599AE9 the flags of a
+        // windowed mode, xor eax,eax / mov [761828],eax.
+        Bytes {
+            at: 0x199AD1,
+            bytes: &[
+                0x75, 0x1D, 0x81, 0x79, 0x04, 0x42, 0x47, 0x00, 0x00, 0x75, 0x14, 0x38, 0x1D, 0x64,
+                0x56, 0x77, 0x00, 0x74, 0x0C, 0x83, 0xE0, 0xBF, 0xEB, 0x02, 0x33, 0xC0, 0xA3, 0x28,
+                0x18, 0x76, 0x00,
+            ],
+        },
+        // The end of gos_GetMachineInformation: inc eax between
+        // the pops, and ret 14h.
+        Bytes {
+            at: 0x1956F9,
+            bytes: &[0x5F, 0x5E, 0x5B, 0x40, 0x8B, 0xE5, 0x5D, 0xC2, 0x14, 0x00],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov eax,[ecx+0BCCh] / mov edi,[76191C] / lea eax,[eax+eax*8]
+        // / mov eax,[edi+eax*4+20h] / mov [761828],eax /
+        // mov ecx,[ecx+0BCCh] / lea ecx,[ecx+ecx*8] /
+        // mov esi,[edi+ecx*4] / cmp esi,1002h / lea ecx,[edi+ecx*4]
+        // becomes
+        // mov ecx,[ecx+0BCCh] / mov edi,[76191C] / test ecx,ecx /
+        // js 00599AE9 / lea ecx,[ecx+ecx*8] / lea ecx,[edi+ecx*4] /
+        // mov eax,[ecx+20h] / mov [761828],eax / mov esi,[ecx] /
+        // cmp esi,1002h.
+        (
+            Bytes {
+                at: 0x199AA4,
+                bytes: &[
+                    0x8B, 0x81, 0xCC, 0x0B, 0x00, 0x00, 0x8B, 0x3D, 0x1C, 0x19, 0x76, 0x00, 0x8D,
+                    0x04, 0xC0, 0x8B, 0x44, 0x87, 0x20, 0xA3, 0x28, 0x18, 0x76, 0x00, 0x8B, 0x89,
+                    0xCC, 0x0B, 0x00, 0x00, 0x8D, 0x0C, 0xC9, 0x8B, 0x34, 0x8F, 0x81, 0xFE, 0x02,
+                    0x10, 0x00, 0x00, 0x8D, 0x0C, 0x8F,
+                ],
+            },
+            &[
+                0x8B, 0x89, 0xCC, 0x0B, 0x00, 0x00, 0x8B, 0x3D, 0x1C, 0x19, 0x76, 0x00, 0x85, 0xC9,
+                0x78, 0x35, 0x8D, 0x0C, 0xC9, 0x8D, 0x0C, 0x8F, 0x8B, 0x41, 0x20, 0xA3, 0x28, 0x18,
+                0x76, 0x00, 0x8B, 0x31, 0x81, 0xFE, 0x02, 0x10, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90,
+                0x90, 0x90, 0x90,
+            ],
+        ),
+        // gos_GetMachineInformation, which says 2 for a card with the
+        // flag RenderEqualZ (100h) and 1 for one without:
+        // mov edx,[edx+75C514] / mov ecx,[76191C] /
+        // lea eax,[edx+edx*8] / mov edx,[ecx+eax*4+20h] / test dh,1 /
+        // mov eax,0 / setne al
+        // becomes
+        // mov edx,[edx+75C514] / xor eax,eax / inc edx / je 005956F9 /
+        // lea edx,[edx+edx*8] / mov ecx,[76191C] /
+        // test byte [ecx+edx*4-3],1 / setne al.
+        (
+            Bytes {
+                at: 0x1956DB,
+                bytes: &[
+                    0x8B, 0x92, 0x14, 0xC5, 0x75, 0x00, 0x8B, 0x0D, 0x1C, 0x19, 0x76, 0x00, 0x8D,
+                    0x04, 0xD2, 0x8B, 0x54, 0x81, 0x20, 0xF6, 0xC6, 0x01, 0xB8, 0x00, 0x00, 0x00,
+                    0x00, 0x0F, 0x95, 0xC0,
+                ],
+            },
+            &[
+                0x8B, 0x92, 0x14, 0xC5, 0x75, 0x00, 0x31, 0xC0, 0x42, 0x74, 0x13, 0x8D, 0x14, 0xD2,
+                0x8B, 0x0D, 0x1C, 0x19, 0x76, 0x00, 0xF6, 0x44, 0x91, 0xFD, 0x01, 0x0F, 0x95, 0xC0,
+                0x90, 0x90,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// One of the seven calls of Rebel Assault II's launcher that set or clear
 /// a bit of the Gravis UltraSound's mix control register (base + 0), at
 /// `at` in the file: xor eax,eax / push `bit` / mov al,[port] / push eax /
@@ -2693,6 +2797,17 @@ pub const FIXES: &[Fix] = &[
             program: "F18.ICD",
             size: 2_490_413,
             code: &JANES_FA18_HAT_WITHOUT_JOYSTICK,
+        },
+    },
+    Fix {
+        name: "mechcommander-2-unlisted-card",
+        game: "MechCommander 2",
+        reason: "with a 3D card that isn't in its VIDCARD.CSV, such as the ToadForce, it \
+                 draws everything itself, at a few pictures a second",
+        kind: Kind::Win32ProgramAfterDecrypt {
+            program: "MC2REL.EXE",
+            size: 4_381_195,
+            code: &MC2_UNLISTED_CARD,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
