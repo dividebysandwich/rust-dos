@@ -411,7 +411,7 @@ pub static OLE2: Def = Def {
         missing("OleIsRunning", 16),
         missing("OleLockRunning", 17),
         missing("ReadClassStg", 18),
-        missing("WriteClassStg", 19),
+        rust("WriteClassStg", 19, "ll", write_class_stg),
         rust("ReadClassStm", 20, "SS", read_class_stm),
         missing("WriteClassStm", 21),
         missing("BindMoniker", 22),
@@ -970,6 +970,17 @@ fn malloc_did_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0xFFFF);
     }
     Some(place(cpu, args[1]).is_some() as u32)
+}
+
+/// WriteClassStg gives the class to IStorage::SetClass.
+fn write_class_stg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[storage, class] = args else {
+        unreachable!()
+    };
+    if method_address(cpu, storage, 15) == 0 {
+        return Some(object::E_INVALIDARG);
+    }
+    call_method(cpu, storage, 15, &[class], "l", None)
 }
 
 /// ReadClassStm reads a GUID through IStream::Read into a temporary

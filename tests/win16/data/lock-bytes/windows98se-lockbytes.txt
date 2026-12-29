@@ -31,6 +31,9 @@ existing global flags after release 00000000
 create bytes for compound storage 00000000
 empty bytes IsStorage 00000001
 create compound storage 00000000
+write class to compound storage 00000000
+read class before commit 00000000
+class matches before commit 00000001
 create named stream 00000000
 write named stream 00000000
 named stream byte count 00000007
@@ -39,5 +42,14 @@ compound bytes IsStorage 00000000
 read compound header 00000000
 compound header byte count 00000008
 compound header signature 00000001
+reopen compound storage 00000000
+read committed class 00000000
+class survives reopen 00000001
+open committed stream 00000000
+read committed stream 00000000
+committed stream byte count 00000007
+payload survives reopen 00000001
+bytes references while open 00000002
+bytes references after closing storage 00000001
 last bytes Release 00000000
 done 00000000

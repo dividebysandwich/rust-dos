@@ -9,6 +9,9 @@ typedef HRESULT (FAR PASCAL *CreateBytes)(HGLOBAL, BOOL, LPLOCKBYTES FAR *);
 typedef HRESULT (FAR PASCAL *GetGlobal)(LPLOCKBYTES, HGLOBAL FAR *);
 typedef HRESULT (FAR PASCAL *CreateStorage)(LPLOCKBYTES, DWORD, DWORD, LPSTORAGE FAR *);
 typedef HRESULT (FAR PASCAL *IsStorage)(LPLOCKBYTES);
+typedef HRESULT (FAR PASCAL *ClassStorage)(LPSTORAGE, LPCLSID);
+typedef HRESULT (FAR PASCAL *OpenStorage)(
+    LPLOCKBYTES, LPSTORAGE, DWORD, SNB, DWORD, LPSTORAGE FAR *);
 
 static void report(HFILE log, LPCSTR name, DWORD status)
 {
@@ -89,14 +92,17 @@ static void exercise_bytes(HFILE log, CreateBytes create, GetGlobal global)
 }
 
 static void exercise_doc(HFILE log, CreateBytes create,
-                         CreateStorage storage, IsStorage is_storage)
+                         CreateStorage storage, IsStorage is_storage, OpenStorage open,
+                         ClassStorage write_class, ClassStorage read_class)
 {
     LPLOCKBYTES bytes = 0;
     LPSTORAGE doc = 0;
     LPSTREAM stream = 0;
     static char name[] = "Payload";
     static char data[] = "Bricks";
-    char header[8];
+    static CLSID class = {0x11223344, 0x5566, 0x7788, {0, 1, 2, 3, 4, 5, 6, 7}};
+    CLSID observed;
+    char header[8], payload[12];
     DWORD count = 0;
     HRESULT status;
     const DWORD mode = STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE;
@@ -109,6 +115,10 @@ static void exercise_doc(HFILE log, CreateBytes create,
     status = storage(bytes, mode, 0, &doc);
     report(log, "create compound storage", (DWORD)status);
     if (!status && doc) {
+        report(log, "write class to compound storage", (DWORD)write_class(doc, &class));
+        memset(&observed, 0, sizeof(observed));
+        report(log, "read class before commit", (DWORD)read_class(doc, &observed));
+        report(log, "class matches before commit", !memcmp(&class, &observed, sizeof(class)));
         status = doc->lpVtbl->CreateStream(
             doc, name, STGM_WRITE | STGM_SHARE_EXCLUSIVE, 0, 0, &stream);
         report(log, "create named stream", (DWORD)status);
@@ -129,6 +139,34 @@ static void exercise_doc(HFILE log, CreateBytes create,
     report(log, "compound header signature",
            (BYTE)header[0] == 0xd0 && (BYTE)header[1] == 0xcf &&
            (BYTE)header[2] == 0x11 && (BYTE)header[3] == 0xe0);
+
+    doc = 0;
+    stream = 0;
+    status = open(bytes, 0, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, 0, &doc);
+    report(log, "reopen compound storage", (DWORD)status);
+    if (!status && doc) {
+        memset(&observed, 0, sizeof(observed));
+        report(log, "read committed class", (DWORD)read_class(doc, &observed));
+        report(log, "class survives reopen", !memcmp(&class, &observed, sizeof(class)));
+        status = doc->lpVtbl->OpenStream(doc, name, 0,
+                                         STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &stream);
+        report(log, "open committed stream", (DWORD)status);
+        if (!status && stream) {
+            count = 0;
+            memset(payload, 0xcc, sizeof(payload));
+            status = stream->lpVtbl->Read(stream, payload, sizeof(payload), &count);
+            report(log, "read committed stream", (DWORD)status);
+            report(log, "committed stream byte count", count);
+            report(log, "payload survives reopen", count == sizeof(data) &&
+                   !memcmp(payload, data, sizeof(data)));
+            stream->lpVtbl->Release(stream);
+        }
+        bytes->lpVtbl->AddRef(bytes);
+        report(log, "bytes references while open", bytes->lpVtbl->Release(bytes));
+        doc->lpVtbl->Release(doc);
+    }
+    bytes->lpVtbl->AddRef(bytes);
+    report(log, "bytes references after closing storage", bytes->lpVtbl->Release(bytes));
     report(log, "last bytes Release", bytes->lpVtbl->Release(bytes));
 }
 
@@ -142,6 +180,8 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     GetGlobal global;
     CreateStorage storage;
     IsStorage is_storage;
+    OpenStorage open;
+    ClassStorage write_class, read_class;
     (void)instance;
     (void)previous;
     (void)cmd;
@@ -154,14 +194,19 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     global = (GetGlobal)GetProcAddress(ole, MAKEINTRESOURCE(55));
     storage = (CreateStorage)GetProcAddress(stg, MAKEINTRESOURCE(2));
     is_storage = (IsStorage)GetProcAddress(stg, MAKEINTRESOURCE(6));
-    if (!init || !uninit || !create || !global || !storage || !is_storage)
+
+    open = (OpenStorage)GetProcAddress(stg, MAKEINTRESOURCE(4));
+    write_class = (ClassStorage)GetProcAddress(ole, MAKEINTRESOURCE(19));
+    read_class = (ClassStorage)GetProcAddress(ole, MAKEINTRESOURCE(18));
+    if (!init || !uninit || !create || !global || !storage ||
+        !is_storage || !open || !write_class || !read_class)
         return 2;
     log = _lcreat("C:\\LOCKBYTE.TXT", 0);
     if (log == HFILE_ERROR)
         return 3;
     report(log, "OleInitialize", (DWORD)init(0));
     exercise_bytes(log, create, global);
-    exercise_doc(log, create, storage, is_storage);
+    exercise_doc(log, create, storage, is_storage, open, write_class, read_class);
     report(log, "done", 0);
     _lclose(log);
     uninit();

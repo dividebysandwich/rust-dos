@@ -10,5 +10,7 @@ done line.
 
 The probe creates a lock-bytes object with and without a global
 handle, reads and writes it, changes its size, and releases it.
-It then writes a stream in a compound file on a lock-bytes object
-and reads the compound file signature through that object.
+It sets the file's class and writes a named stream, commits them,
+and reads the compound file signature through the memory object.
+Reopening the compound file checks the class, stream payload, and
+backing object's reference count.

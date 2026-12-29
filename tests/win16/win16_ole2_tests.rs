@@ -658,8 +658,8 @@ fn win16_running_table_registers_and_revokes_equivalent_files() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
-/// A Win16 compound file writes its bytes into the global block owned
-/// by ILockBytes, and its root keeps those bytes alive.
+/// A Win16 compound file commits its class and a named stream to
+/// ILockBytes, then reads them back through a newly opened root.
 #[test]
 fn a_win16_compound_file_writes_to_lock_bytes() {
     const BYTES: u16 = 0x70;
@@ -667,13 +667,28 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
     const GLOBAL: u16 = 0x78;
     const COUNT: u16 = 0x7C;
     const HEADER: u16 = 0x80;
+    const STREAM: u16 = 0x88;
+    const CLASS: u16 = 0x90;
+    const STATS: u16 = 0xA0;
+    const READBACK: u16 = 0xF0;
+    const WRITE_CLASS_STG: u16 = 19;
     const CREATE_LOCK_BYTES: u16 = 54;
     const GLOBAL_FROM_LOCK_BYTES: u16 = 55;
     const CREATE_ON_LOCK_BYTES: u16 = 2;
+    const OPEN_ON_LOCK_BYTES: u16 = 4;
+    const READ_EXCLUSIVE: u16 = 0x0010;
+    const WRITE_EXCLUSIVE: u16 = 0x0011;
     const IS_STORAGE_LOCK_BYTES: u16 = 6;
     const CREATE_READWRITE_EXCLUSIVE: u16 = 0x1012;
 
     let mut code = Code::new();
+    put_text(&mut code, TEXT, b"Payload");
+    put_text(&mut code, SOURCE, b"Bricks");
+    put_guid(
+        &mut code,
+        CLASS,
+        [0x44, 0x33, 0x22, 0x11, 0x66, 0x55, 0x88, 0x77, 0, 1, 2, 3, 4, 5, 6, 7],
+    );
     code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
     expect_dx_ax(&mut code, 0, 1);
     code.push(0).push(1);
@@ -699,9 +714,52 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
     push_ds(&mut code, DOC);
     code.call("STORAGE", CREATE_ON_LOCK_BYTES);
     expect_dx_ax(&mut code, 0, 5);
+    push_pointer(&mut code, DOC);
+    push_ds(&mut code, CLASS);
+    code.call("OLE2", WRITE_CLASS_STG);
+    expect_dx_ax(&mut code, 0, 6);
+    call_object(
+        &mut code,
+        DOC,
+        3,
+        |code| {
+            push_ds(code, STREAM);
+            code.push(0).push(0).push(0).push(0);
+            code.push(0).push(WRITE_EXCLUSIVE);
+            push_ds(code, TEXT);
+        },
+        10,
+    );
+    expect_dx_ax(&mut code, 0, 7);
+    call_object(
+        &mut code,
+        STREAM,
+        4,
+        |code| {
+            push_ds(code, COUNT);
+            code.push(0).push(7);
+            push_ds(code, SOURCE);
+        },
+        6,
+    );
+    expect_dx_ax(&mut code, 0, 8);
+    expect(&mut code, COUNT, 7, 9);
+    call_object(&mut code, STREAM, 2, |_| {}, 0);
+    call_object(
+        &mut code,
+        DOC,
+        9,
+        |code| {
+            code.push(0).push(0);
+        },
+        2,
+    );
+    expect_dx_ax(&mut code, 0, 10);
+    call_object(&mut code, DOC, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 11);
     push_pointer(&mut code, BYTES);
     code.call("STORAGE", IS_STORAGE_LOCK_BYTES);
-    expect_dx_ax(&mut code, 0, 6);
+    expect_dx_ax(&mut code, 0, 12);
     call_object(
         &mut code,
         BYTES,
@@ -714,18 +772,71 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
         },
         10,
     );
-    expect_dx_ax(&mut code, 0, 7);
-    expect(&mut code, COUNT, 8, 8);
-    expect(&mut code, HEADER, 0xCFD0, 9);
-    expect(&mut code, HEADER + 2, 0xE011, 10);
+    expect_dx_ax(&mut code, 0, 13);
+    expect(&mut code, COUNT, 8, 14);
+    expect(&mut code, HEADER, 0xCFD0, 15);
+    expect(&mut code, HEADER + 2, 0xE011, 16);
 
+    push_pointer(&mut code, BYTES);
+    code.push(0).push(0);
+    code.push(0).push(READ_EXCLUSIVE);
+    code.push(0).push(0).push(0).push(0);
+    push_ds(&mut code, DOC);
+    code.call("STORAGE", OPEN_ON_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 17);
+    call_object(
+        &mut code,
+        DOC,
+        17,
+        |code| {
+            code.push(0).push(1);
+            push_ds(code, STATS);
+        },
+        4,
+    );
+    expect_dx_ax(&mut code, 0, 18);
+    for offset in (0..16).step_by(2) {
+        expect_same(&mut code, STATS + 48 + offset, CLASS + offset, 19);
+    }
+
+    call_object(
+        &mut code,
+        DOC,
+        4,
+        |code| {
+            push_ds(code, STREAM);
+            code.push(0).push(0);
+            code.push(0).push(READ_EXCLUSIVE);
+            code.push(0).push(0);
+            push_ds(code, TEXT);
+        },
+        10,
+    );
+    expect_dx_ax(&mut code, 0, 20);
+    call_object(
+        &mut code,
+        STREAM,
+        3,
+        |code| {
+            push_ds(code, COUNT);
+            code.push(0).push(7);
+            push_ds(code, READBACK);
+        },
+        6,
+    );
+    expect_dx_ax(&mut code, 0, 21);
+    expect(&mut code, COUNT, 7, 22);
+    for offset in [0, 2, 4, 6] {
+        expect_same(&mut code, READBACK + offset, SOURCE + offset, 23);
+    }
+    call_object(&mut code, STREAM, 2, |_| {}, 0);
     call_object(&mut code, BYTES, 2, |_| {}, 0);
-    expect_dx_ax(&mut code, 1, 11);
+    expect_dx_ax(&mut code, 1, 24);
     call_object(&mut code, DOC, 2, |_| {}, 0);
-    expect_dx_ax(&mut code, 0, 12);
+    expect_dx_ax(&mut code, 0, 25);
     push_word(&mut code, GLOBAL);
     code.call("KERNEL", 20); // GlobalSize
-    expect_dx_ax(&mut code, 0, 13);
+    expect_dx_ax(&mut code, 0, 26);
     code.call("OLE2", OLE_UNINITIALIZE);
     code.emit(&[0xB0, 0]).exit_al();
 
