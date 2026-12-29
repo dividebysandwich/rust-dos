@@ -617,6 +617,7 @@ mod tests {
     #[test]
     fn free_memory_and_refused_addresses_answer_as_on_windows_98() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_a20(true);
         init_test_pool(&mut cpu.bus);
         let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
         let tib = 0x50_0000;
@@ -651,6 +652,7 @@ mod tests {
             for kind in [MEM_RESERVE, MEM_COMMIT, MEM_RESERVE | MEM_COMMIT] {
                 let got = virtual_alloc(&mut cpu, &[at, PAGE, kind, PAGE_READWRITE]);
                 assert_eq!(got, Some(0), "{at:X}, {kind:X}");
+                assert!(!cpu.bus.guest_faulted(), "{at:X}, {kind:X}");
                 let error = cpu.bus.guest_read_32(tib + TIB_LAST_ERROR);
                 assert_eq!(error, ERROR_NOT_ENOUGH_MEMORY, "{at:X}, {kind:X}");
             }
