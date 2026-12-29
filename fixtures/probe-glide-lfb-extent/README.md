@@ -67,8 +67,11 @@ on Windows 98, where a program may read the card's I/O ports.
   the first buffer to the memory's end, and GR_MEMORY_UMA 16 MB.
 - **Without a display:** before the first one grTexMaxAddress gives
   1FFFF0h, 2 MB less 16, for each unit with Glide 2 and for unit 0 with
-  Glide 3, where unit 1 gets FFFFFFF0h. After one was closed, and after a
-  shutdown, it gives the last answer with Glide 2 and 0 with Glide 3.
+  Glide 3, where unit 1 gets FFFFFFF0h. (The driver 666 gives 0 for both
+  units with Glide 3 there.) After one was closed, and after a shutdown, it
+  gives the last answer with Glide 2 and 0 with Glide 3. The probe opened
+  its Glide 2 displays before it asked Glide 3 the first time, so each
+  library remembers its own.
   Glide 3's grGet gives 10 MB for GR_MEMORY_FB, 2 MB for GR_MEMORY_TMU and
   16 MB for GR_MEMORY_UMA in all three cases.
 - **Behind the memory's 16 MB** it depends on the way there. Through the
@@ -84,13 +87,14 @@ on Windows 98, where a program may read the card's I/O ports.
   8888 the 3D engine's frame buffer ends there, and row 2100 lands behind
   it, in the card's linear window, as written.
 - **A write lock from the lower left** has bit 13 of lfbMode set (00002080h
-  and 00002040h), which is where a row counts from. 86Box's card takes no
-  notice of it without the pixel pipeline, and writes the rows from the
-  top.
+  and 00002040h), and one from the upper left doesn't. In the locks without
+  the pixel pipeline that the probe made, 86Box's card wrote the rows from
+  the top all the same. We take the bit to mean that rows count from the
+  bottom, which this probe doesn't show.
 
 The driver 666 has rows of 8192 bytes in the window, where 1151 has 4096
 (lfbMemoryConfig's stride field). The places' start and the texture memory
-are the same.
+of an open display are the same.
 
 ## rust-dos
 
@@ -119,9 +123,17 @@ Rows behind the memory's end go nowhere here through either way, so they
 don't change the desktop's picture, and read as all ones, where the driver
 gives 000000FFh. Pixels right of the picture in the last row of tiles still
 come out at the memory's start here. A write lock from the lower left
-counts its rows from the bottom, as the driver asks of the card. The view of
-the 3D engine's frame buffer ends after its 16 MB, so in 8888 rows from
-2048 on aren't there.
+counts its rows from the bottom, as we read the bit the driver sets. The
+view of the 3D engine's frame buffer ends after its 16 MB, so in 8888 rows
+from 2048 on aren't there.
 
-The Banshee has the same places here as the Voodoo 3, and one unit with all
-of the texture memory. The probe hasn't run on one.
+Without a display, grTexMaxAddress and grGet answer as 1151 does in a
+program that uses one of the two libraries. Both share what is remembered
+here, so in a program that uses both, Glide 3 gives 0 once Glide 2's
+display was closed, where the driver still gives 1FFFF0h, and Glide 2 gives
+the last answer of Glide 3's. The probe didn't ask that way round, and it
+didn't ask guTexMemQueryAvail without a display.
+
+The Banshee has the same places here as the Voodoo 3, one unit with all
+of the texture memory, and the same answers without a display. The probe
+hasn't run on one, so these are assumptions.

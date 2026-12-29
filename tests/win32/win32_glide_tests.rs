@@ -1391,7 +1391,8 @@ fn rows_past_a_locked_buffers_end_are_the_next_buffers() {
 /// grTexMaxAddress of both units without a display, in Glide 2: 2 MB for
 /// each unit before the first one, and the last one's answer once it is
 /// closed, as with 3dfx's driver on a Voodoo3
-/// (`fixtures/probe-glide-lfb-extent`). A Banshee has no second unit.
+/// (`fixtures/probe-glide-lfb-extent`). A Banshee is taken to do the same,
+/// with nothing for the second unit that it doesn't have.
 #[test]
 fn a_closed_displays_texture_memory_stays_the_answer() {
     for (board, last) in [
@@ -1934,6 +1935,13 @@ fn glide3_program() -> (Vec<u8>, u32) {
         let mut c = Calls { next: 0 };
         c.call(a, l, "_grGlideInit@0", &[])?;
         c.call(a, l, "_grSstSelect@4", &[Arg::I(0)])?;
+        let tex_max = |a: &mut CodeAssembler, tmu: i32, slot: u32| {
+            a.push(tmu)?;
+            a.call(dword_ptr(l.iat[l.import("_grTexMaxAddress@4")] as u64))?;
+            a.mov(dword_ptr(l.at(ANSWERS + 4 * slot)), eax)
+        };
+        tex_max(a, 0, 6)?;
+        tex_max(a, 1, 7)?;
         c.call(
             a,
             l,
@@ -2117,8 +2125,8 @@ fn glide3_program() -> (Vec<u8>, u32) {
         a.mov(eax, dword_ptr(l.at(RESULTS + 4 * context)))?;
         a.push(eax)?;
         a.call(dword_ptr(l.iat[l.import("_grSstWinClose@4")] as u64))?;
-        c.call(a, l, "_grTexMaxAddress@4", &[Arg::I(0)])?;
-        a.mov(dword_ptr(l.at(ANSWERS + 12)), eax)?;
+        tex_max(a, 0, 3)?;
+        tex_max(a, 1, 8)?;
         get(&mut c, a, GR_MEMORY_FB, 4)?;
         get(&mut c, a, GR_MEMORY_TMU, 5)?;
         c.call(a, l, "_grGlideShutdown@0", &[])?;
@@ -2148,13 +2156,16 @@ fn glide3_draws(test: &str, board: Board, hardware: &str, tmus: u32) {
     assert_ne!(result(&cpu, data, 2), 0, "grSstWinOpen's context");
     assert_eq!(result(&cpu, data, 3), 4, "grGet's bytes");
     assert_eq!(peek(&cpu, data + ANSWERS), tmus, "GR_NUM_TMU");
-    // GR_MEMORY_FB and GR_MEMORY_UMA, and with the display closed
-    // grTexMaxAddress, GR_MEMORY_FB and GR_MEMORY_TMU: the driver's on a
-    // Voodoo3 (`fixtures/probe-glide-lfb-extent`).
-    let memory = [1, 2, 3, 4, 5].map(|i| peek(&cpu, data + ANSWERS + 4 * i));
+    // GR_MEMORY_FB and GR_MEMORY_UMA, with the display closed
+    // grTexMaxAddress, GR_MEMORY_FB and GR_MEMORY_TMU, and grTexMaxAddress
+    // of both units before the display and of unit 1 after it: the driver's
+    // on a Voodoo3 (`fixtures/probe-glide-lfb-extent`), and taken to be the
+    // same on a Banshee.
+    let memory = [1, 2, 3, 4, 5, 6, 7, 8].map(|i| peek(&cpu, data + ANSWERS + 4 * i));
     if matches!(board, Board::Voodoo3 | Board::Banshee) {
         let closed = [0x1C_4000, 16 << 20, 0, 10 << 20, 2 << 20];
-        assert_eq!(memory, closed, "the card's memory");
+        assert_eq!(memory[..5], closed, "the card's memory");
+        assert_eq!(memory[5..], [0x1F_FFF0, 0xFFFF_FFF0, 0], "grTexMaxAddress");
     } else {
         assert_eq!(memory[..2], [4 << 20, 0], "the card's memory");
     }

@@ -722,14 +722,19 @@ fn pixel_counter(cpu: &mut Cpu, reg: usize) -> u32 {
     hw::read(cpu, reg) & 0xFF_FFFF
 }
 
-/// The highest address a texture may start at: 0 on a Banshee whose display
-/// was closed, as with 3dfx's Glide 3 on a Voodoo3
-/// (`fixtures/probe-glide-lfb-extent`).
+/// The highest address a texture may start at. On a Banshee it is 0 once the
+/// display was closed, and before the first display FFFFFFF0h for unit 1, as
+/// with 3dfx's Glide 3 on a Voodoo3 (`fixtures/probe-glide-lfb-extent`).
 fn gr_tex_max_address(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     let s = &state(cpu).screen;
-    let was_closed = !s.open && s.tex_size[0] != 0;
-    if was_closed && hw::banshee(cpu) {
-        return Some(0);
+    let (open, was_open) = (s.open, s.tex_size[0] != 0);
+    if !open && hw::banshee(cpu) {
+        if was_open {
+            return Some(0);
+        }
+        if a[0] != 0 {
+            return Some(0u32.wrapping_sub(16));
+        }
     }
     x::gr_tex_max_address(cpu, a)
 }
