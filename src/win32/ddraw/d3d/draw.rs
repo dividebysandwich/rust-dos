@@ -1945,6 +1945,32 @@ mod tests {
         d.load(&mut Reader::new(&w.buf)).unwrap();
         assert!(!Arc::ptr_eq(&kept, &draw(&mut cpu, &d, &screen, 0)));
 
+        // Another layout, with nothing else changed.
+        let first = draw(&mut cpu, &d, &screen, 0);
+        let other = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &other, 0)));
+        // A viewport before Direct3D 7 that changes, which no stamp shows.
+        let made = crate::win32::ddraw::d3d::D3dObject {
+            viewport: Some(Default::default()),
+            ..Default::default()
+        };
+        let object = crate::win32::ddraw::Object {
+            d3d: Some(made),
+            ..Default::default()
+        };
+        let view = crate::win32::ddraw::add_object(&mut cpu, object);
+        let mut in_view = |area| {
+            crate::win32::ddraw::d3d::viewport::set_area(&mut cpu, view, area, [1.0; 2]);
+            let objects = Stamped::stamp(&state(&mut cpu).objects);
+            let made = kept_setup(&mut cpu, &d, 1, Pass::Draw, 3, &other, 0, view);
+            (made, objects)
+        };
+        let (first, objects) = in_view([0, 0, 640, 480]);
+        assert!(Arc::ptr_eq(&first, &in_view([0, 0, 640, 480]).0));
+        let (moved, after) = in_view([10, 0, 320, 240]);
+        assert_eq!(objects, after);
+        assert!(!Arc::ptr_eq(&first, &moved));
+
         d.light_states[LIGHTSTATE_MATERIAL] = 1;
         let first = draw(&mut cpu, &d, &lit, 0);
         assert!(first.lighting.is_some());

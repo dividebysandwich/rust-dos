@@ -423,6 +423,23 @@ impl KeptState {
         }
     }
 
+    /// Hold `l` and its lowered form in place of another state's, copying
+    /// the textures only where they differ: a program with more states than
+    /// places comes here on most of its draws.
+    fn replace(&mut self, l: &Level1, state: Arc<DrawState>) {
+        for (stage, texture) in self.textures.iter_mut().enumerate() {
+            if texture.as_ref() != l.texture(stage) {
+                *texture = l.texture(stage).cloned();
+            }
+        }
+        self.render = l.render;
+        self.stages = l.stages;
+        self.viewport = l.viewport;
+        (self.scissor_on, self.scissor) = (l.scissor_on, l.scissor);
+        self.target = l.target;
+        self.state = state;
+    }
+
     /// Whether `lower` would read from `l` what it read for this.
     fn is_of(&self, l: &Level1) -> bool {
         let mut textures = self.textures.iter().enumerate();
@@ -474,9 +491,13 @@ impl Lowered {
             }
             None => {
                 let state = Arc::new(lower(l)?);
-                let kept = Box::new(KeptState::new(l, state.clone()));
-                l.lowered.kept.resize_with(KEPT_STATES, || None);
-                l.lowered.kept[place] = Some(kept);
+                let mut kept = std::mem::take(&mut l.lowered.kept);
+                kept.resize_with(KEPT_STATES, || None);
+                match &mut kept[place] {
+                    Some(kept) => kept.replace(l, state.clone()),
+                    none => *none = Some(Box::new(KeptState::new(l, state.clone()))),
+                }
+                l.lowered.kept = kept;
                 state
             }
         };
@@ -487,12 +508,14 @@ impl Lowered {
     /// Where the state `l` is kept: by its render and stage states, and by
     /// where the first two textures are in card memory.
     fn place(l: &Level1) -> usize {
-        let at = |stage| {
+        let at = |stage, factor: u64| {
             let image = l.texture(stage).and_then(|t| t.images.first());
-            image.map_or(0, |image| image.0)
+            image.map_or(0, |image| (image.0 as u64 + 1).wrapping_mul(factor))
         };
-        let textures = (at(0) ^ at(1).rotate_left(16)).wrapping_mul(0x9E37_79B1);
-        ((textures >> 16) as usize ^ (l.lowered.hash >> 32) as usize) % KEPT_STATES
+        let textures = at(0, 0x9E37_79B9_7F4A_7C15) ^ at(1, 0xC2B2_AE3D_27D4_EB4F);
+        // The product's high bits depend on all of an address.
+        let mixed = (textures ^ l.lowered.hash).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        (mixed >> (64 - KEPT_STATES.ilog2())) as usize
     }
 }
 
@@ -522,7 +545,7 @@ impl crate::savestate::State for Lowered {
     fn save(&self, _: &mut crate::savestate::Writer) {}
 
     fn load(&mut self, _: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
-        self.forget();
+        *self = Lowered::default();
         Ok(())
     }
 }
@@ -1152,6 +1175,25 @@ mod tests {
             assert_eq!(got, want, "round {round}");
         }
         assert!(again > 500, "{again} states came back");
+    }
+
+    /// Textures near each other in card memory, on either stage, spread
+    /// over the places: a program's lightmaps would push each other out.
+    #[test]
+    fn states_that_differ_in_a_near_texture_have_places_of_their_own() {
+        for stage in 0..2 {
+            for step in [0x400, 0x8000, 0x40_0000] {
+                let mut l = state();
+                bind(&mut l, 0, 0x100_0000);
+                let mut places = std::collections::BTreeSet::new();
+                for i in 0..64 {
+                    bind(&mut l, stage, 0x200_0000 + i * step);
+                    places.insert(Lowered::place(&l));
+                }
+                let places = places.len();
+                assert!(places >= 24, "stage {stage}, {step:X}: {places}");
+            }
+        }
     }
 
     /// A loaded state is lowered anew, whatever was kept for the state it
