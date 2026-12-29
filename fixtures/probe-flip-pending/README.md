@@ -264,8 +264,8 @@ otherwise:
 - After a flip with `DDFLIP_NOVSYNC` no surface is held, where the
   Voodoo3's driver holds them for up to 1 ms, or until the flip at the
   retrace before it has shown.
-- After a flip and `FlipToGDISurface` the ToadForce doesn't hold the back
-  buffer, which both real cards do.
+- The ToadForce doesn't hold the buffer that a flip takes off the screen,
+  after `FlipToGDISurface` either. Both real cards do.
 - Only `svga_s3` and `svga_s3virge` hold the buffer still on the screen, and
   make a flip with `DDFLIP_NOVSYNC` as any other. The plain `svga`, the
   ViRGE/VX, the Vérité and the ATI 3D RAGEs refuse a second flip until the

@@ -2267,8 +2267,10 @@ pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// that it took off the screen, so nothing drawn there can show. A wait for
 /// that buffer would cost a game that asks for it early in each picture
 /// (Jane's F/A-18, a GetDC) the rest of the display's frame each time. The
-/// next flip still waits for this one. The other cards, which weren't probed
-/// either, hold none.
+/// next flip still waits for this one. A primary surface without back
+/// buffers, which another DirectDraw object can have beside the chain that
+/// flips, isn't held. The other cards, which weren't probed either, hold
+/// none.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let s = state(cpu).surface(id)?;
     let (memory, bits, caps) = (s.memory, s.bits, s.caps[0]);
@@ -2284,17 +2286,16 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         return None;
     }
     let (leaving, until) = display::leaving(cpu)?;
-    if !card {
-        let front = state(cpu).surface(id).is_some_and(Surface::is_primary);
-        return front.then_some(until);
-    }
-    if caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE) != 0 {
+    if card && caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE) != 0 {
         return Some(until);
     }
     let cpu = &*cpu;
     let st = &cpu.bus.win32.ddraw;
     let front = links::front_of(st, id);
     let front = front.filter(|&f| st.surface(f).is_some_and(Surface::is_primary));
+    if !card {
+        return (front == Some(id)).then_some(until);
+    }
     if front.is_some() && (front == Some(id) || bits == leaving) {
         return Some(until);
     }
