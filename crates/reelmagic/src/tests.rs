@@ -163,8 +163,11 @@ fn a_joined_film_plays_from_its_start() {
         film.advance(now);
         film.sync(now);
     }
-    let got = film.position() as f64 / one.len() as f64;
-    assert!((1.35..1.65).contains(&got), "{got} films taken in");
+    // The joined film's first pack is due with the last one before it, a
+    // pack's time early. Half a film later, half its packs have followed.
+    let packs = one.len() / PACK_BYTES;
+    let taken = film.position() as usize / PACK_BYTES;
+    assert_eq!(taken, packs + 1 + packs / 2 + 1, "of {packs} a film");
 }
 
 /// Moving pictures: with another key than the film's, they come out wrong.
