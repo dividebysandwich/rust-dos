@@ -7,6 +7,8 @@ extern LRESULT FAR PASCAL ProbeWindow(HWND, UINT, WPARAM, LPARAM);
 extern WORD FAR PASCAL RunProc(FARPROC, WORD);
 extern DWORD FAR PASCAL RunWindowProc(FARPROC, HWND, WORD, WORD FAR *);
 
+extern void FAR PASCAL RunReturn(HWND, DWORD FAR *);
+
 static CATCHBUF back;
 
 static LRESULT FAR PASCAL escape(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
@@ -29,7 +31,7 @@ int PASCAL WinMain(HINSTANCE owner, HINSTANCE previous, LPSTR cmd, int show)
     HWND hwnd;
     WORD after[2];
     int caught;
-    DWORD registers;
+    DWORD registers, changed[8];
 
     (void)previous;
     (void)cmd;
@@ -67,6 +69,15 @@ int PASCAL WinMain(HINSTANCE owner, HINSTANCE previous, LPSTR cmd, int show)
             LOWORD(registers), HIWORD(registers), after[0], after[1]);
     registers = RunWindowProc((FARPROC)ProbeAX, hwnd, other_ds, after);
     fprintf(log, "CallWindowProc raw incoming AX=%04X\n", LOWORD(registers));
+    registers = RunWindowProc((FARPROC)ProbeAX, NULL, other_ds, after);
+    fprintf(log, "CallWindowProc null incoming AX=%04X\n",
+            LOWORD(registers));
+    RunReturn(hwnd, changed);
+    fprintf(log, "changed return EAX=%08lX EDX=%08lX EBX=%08lX ECX=%08lX\n",
+            changed[0], changed[1], changed[2], changed[3]);
+    fprintf(log, "changed return ESI=%08lX EDI=%08lX BP=%04X ES=%04X CF=%u\n",
+            changed[4], changed[5], LOWORD(changed[6]), LOWORD(changed[7]),
+            HIWORD(changed[7]) & 1);
     caught = Catch(back);
     if (!caught)
         RunWindowProc((FARPROC)escape, hwnd, other_ds, after);

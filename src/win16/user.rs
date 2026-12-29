@@ -2202,7 +2202,7 @@ fn def_frame_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// CallWindowProc translates a message for a 32-bit procedure. A 16-bit
 /// procedure sees the original message and the window instance's data
-/// selector in AX, DS and ES. Keep the caller's selectors for the return.
+/// selector in AX, DS and ES. Preserve the caller's DS on return.
 fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[proc, hwnd, msg, wp, lp] = args else { unreachable!() };
     if let Some(t) = thunk::thunk16_of(cpu, proc) {
@@ -2246,13 +2246,19 @@ fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// USER restores the caller's DS and leaves ES as the procedure left it.
 pub(super) fn then_call_window_proc(
     cpu: &mut Cpu,
-    value: u32,
+    _: u32,
     _: &[u32],
     ctx: &mut Context,
 ) -> Option<u32> {
-    ctx.seg[Seg::ES as usize] = Context::of(cpu).seg[Seg::ES as usize];
-    ctx.gpr[thunk::EDX] = ctx.gpr[thunk::EDX] & 0xFFFF_0000 | value >> 16;
-    Some(ctx.gpr[thunk::EAX] & 0xFFFF_0000 | value & 0xFFFF)
+    let returned = Context::of(cpu);
+    let caller_sp = ctx.gpr[thunk::ESP];
+    ctx.gpr = returned.gpr;
+    ctx.gpr[thunk::ESP] = caller_sp;
+    ctx.eflags = returned.eflags;
+    for segment in [Seg::ES, Seg::FS, Seg::GS] {
+        ctx.seg[segment as usize] = returned.seg[segment as usize];
+    }
+    Some(ctx.gpr[thunk::EAX])
 }
 
 fn post_app_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

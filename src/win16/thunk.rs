@@ -533,17 +533,20 @@ fn call16_with_regs(
 /// (fixtures/probe-win16-freed-library, cases 42, 54 and 55): FreeLibrary
 /// goes on, and this gives true.
 pub fn leave_wep(cpu: &mut Cpu) -> bool {
-    let wep = matches!(
-        frames(cpu).last(),
-        Some(Frame::To16 {
-            then: THEN_WEP,
-            ..
+    let frames = frames(cpu);
+    let Some((index, Frame::To16 { then: THEN_WEP, .. })) = frames
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, frame)| {
+            !matches!(frame, Frame::To16 { then: THEN_CALL_WINDOW_PROC, .. })
         })
-    );
-    if wep {
-        call_return16(cpu);
-    }
-    wep
+    else {
+        return false;
+    };
+    frames.truncate(index + 1);
+    call_return16(cpu);
+    true
 }
 
 /// KERNEL's `CallReturn16`: 16-bit code 32-bit code (or the system)

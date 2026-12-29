@@ -2439,6 +2439,15 @@ fn the_last_free_library_calls_the_librarys_wep() {
 /// instance isn't its module's handle.
 #[test]
 fn a_wep_that_frees_its_library_and_faults_ends_alone() {
+    check_wep_fault("freed_wep_faults", false);
+}
+
+#[test]
+fn a_wep_whose_window_callback_faults_ends_alone() {
+    check_wep_fault("freed_wep_callback_faults", true);
+}
+
+fn check_wep_fault(name: &str, through_callback: bool) {
     let [a, b] = HWND.to_le_bytes();
     let [low, high] = LIB.to_le_bytes();
     let mut lib = Code::new();
@@ -2447,8 +2456,18 @@ fn a_wep_that_frees_its_library_and_faults_ends_alone() {
     lib.emit(&[0x36, 0xFF, 0x06, a, b]); // inc word ss:[HWND]
     lib.emit(&[0x36, 0xFF, 0x36, low, high]); // push word ss:[LIB]
     lib.call("KERNEL", FREE_LIBRARY);
+    if through_callback {
+        lib.emit(&[0x0E]); // push cs
+        let address = lib.here() + 1;
+        lib.push(0).push(0).push(0).push(0).push(0).push(0);
+        lib.call("USER", 122); // CallWindowProc
+        lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
+        let procedure = lib.here();
+        lib.patch(address, procedure);
+    }
     lib.emit(&[0xB8, 0xF8, 0xFF, 0x8E, 0xC0]); // mov ax,FFF8h; mov es,ax
-    lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
+    let argument_bytes = if through_callback { 10 } else { 2 };
+    lib.emit(&[0xCA, argument_bytes, 0x00]); // retf, if reached
 
     let mut code = Code::new();
     code.emit(&[0xC7, 0x06, a, b, 0, 0]); // mov word [HWND],0
@@ -2466,7 +2485,7 @@ fn a_wep_that_frees_its_library_and_faults_ends_alone() {
     for at in paths {
         code.patch(at, path);
     }
-    let (exit, log) = run_with("freed_wep_faults", program(&code, CODE), |_, base| {
+    let (exit, log) = run_with(name, program(&code, CODE), |_, base| {
         fs::write(base.join("LIB.DLL"), win16::library("LIB", &lib, &[("WEP", wep)])).unwrap();
     });
     assert_eq!(exit, 2, "{log}");
