@@ -1,0 +1,114 @@
+CreateFileMoniker before OLE init 800401F0
+GetRunningObjectTable before OLE init 800401F0
+pre-initialization output unchanged 00000001
+OleInitialize 00000000
+CreateBindCtx 00000000
+CoGetMalloc 00000000
+relative 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <BLOCKS.BRK>
+dotted alternate 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <Blocks.Brk>
+relative equals dotted alternate 00000000
+GetRunningObjectTable reserved value 1 00000000
+reserved output null 00000000
+GetRunningObjectTable 00000000
+second table query 00000000
+second table pointer matches 00000001
+release second table pointer 00000001
+ROT initial IsRunning 00000001
+ROT Register flags zero 00000000
+ROT register assigns cookie 00000001
+ROT IsRunning through equivalent moniker 00000000
+ROT GetObject through equivalent moniker 00000000
+ROT GetObject returns registered interface 00000000
+ROT Register duplicate moniker 000401E7
+ROT duplicate has another cookie 00000001
+ROT revoke duplicate 00000000
+ROT revoke first 00000000
+ROT IsRunning after both revokes 00000001
+ROT stale cookie revoke 80000003
+Create separate registered object 00000000
+test registration flags 00000000
+separate object references before Register 00000001
+key references before Register 00000001
+Register separate object 00000000
+Register wrote a cookie 00000001
+separate object references after Register 00000001
+key references after Register 00000001
+GetObject 00000000
+GetObject returns original pointer 00000000
+Revoke 00000000
+separate object references after Revoke 00000001
+key references after Revoke 00000001
+test registration flags 00000001
+separate object references before Register 00000001
+key references before Register 00000001
+Register separate object 00000000
+Register wrote a cookie 00000001
+separate object references after Register 00000001
+key references after Register 00000001
+GetObject 00000000
+GetObject returns original pointer 00000000
+Revoke 00000000
+separate object references after Revoke 00000001
+key references after Revoke 00000001
+test registration flags 00000002
+separate object references before Register 00000001
+key references before Register 00000001
+Register separate object 00000000
+Register wrote a cookie 00000001
+separate object references after Register 00000001
+key references after Register 00000001
+GetObject 00000000
+GetObject returns original pointer 00000000
+Revoke 00000000
+separate object references after Revoke 00000001
+key references after Revoke 00000001
+test registration flags 00000004
+separate object references before Register 00000001
+key references before Register 00000001
+Register separate object 80000003
+Register wrote a cookie 00000000
+failed Register output unchanged 00000000
+separate object references after Register 00000001
+key references after Register 00000001
+separate object references after Revoke 00000001
+key references after Revoke 00000001
+release initial table pointer 00000000
+absolute 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\BLOCKS.BRK>
+missing drive 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <Z:\BRICKS\MISSING.BRK>
+empty 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <>
+done

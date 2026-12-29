@@ -15,7 +15,7 @@ const REFS: u32 = 4;
 
 /// Put the vtable and its small state in the task allocator's guest
 /// memory, so the object and its reference count survive a save state.
-fn make_object(cpu: &mut Cpu, methods: &[&str], state: &[u32]) -> Result<u32, u32> {
+pub(super) fn make_object(cpu: &mut Cpu, methods: &[&str], state: &[u32]) -> Result<u32, u32> {
     let vtable_offset = 8 + u32::try_from(state.len())
         .map_err(|_| E_OUTOFMEMORY)?
         .checked_mul(4)
@@ -41,6 +41,19 @@ fn make_object(cpu: &mut Cpu, methods: &[&str], state: &[u32]) -> Result<u32, u3
         write_32(cpu, at + 8 + 4 * i as u32, word);
     }
     Ok(object)
+}
+
+/// The address and size of an object with the named first method.
+pub(super) fn storage(cpu: &mut Cpu, object: u32, method: &str) -> Option<(u32, u32)> {
+    let size = super::size(cpu, object)?;
+    if size < 8 {
+        return None;
+    }
+    let at = linear(cpu, object);
+    let query_slot = output_address(cpu, read_32(cpu, at), 4)?;
+    let kernel = builtin::find("KERNEL")?;
+    let query = builtin::stub_address(cpu, kernel, method)?;
+    (read_32(cpu, query_slot) == query).then_some((at, size))
 }
 
 pub(super) fn output_address(cpu: &Cpu, out: u32, bytes: u32) -> Option<u32> {

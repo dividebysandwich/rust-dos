@@ -5,7 +5,7 @@ use super::object::{
 };
 use super::{CO_E_NOTINITIALIZED, ole_guid, read_guid, task_block, task_initialized_com};
 use crate::cpu::Cpu;
-use crate::win16::{builtin, linear, peek, read_32, selector_base, win16_ref};
+use crate::win16::{peek, read_32, selector_base, win16_ref};
 use crate::win32::com::{S_FALSE, S_OK};
 use crate::win32::kernel32::path::current_directory;
 use crate::win32::nls;
@@ -119,15 +119,7 @@ pub(in crate::win16) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 }
 
 fn read_name(cpu: &mut Cpu, object: u32) -> Option<Vec<u8>> {
-    let size = super::size(cpu, object)?;
-    let at = linear(cpu, object);
-    let vtable = read_32(cpu, at);
-    let query_slot = output_address(cpu, vtable, 4)?;
-    let kernel = builtin::find("KERNEL")?;
-    let query = builtin::stub_address(cpu, kernel, METHODS[0])?;
-    if read_32(cpu, query_slot) != query {
-        return None;
-    }
+    let (at, size) = super::object::storage(cpu, object, METHODS[0])?;
     let len = read_32(cpu, at + NAME_LENGTH);
     (len <= size.checked_sub(NAME)?)
         .then(|| peek(cpu, at + NAME, len as usize))
@@ -196,15 +188,16 @@ fn upper_name(cpu: &Cpu, bytes: &[u8]) -> Vec<u16> {
         .collect()
 }
 
+pub(super) fn comparison_key(cpu: &mut Cpu, object: u32) -> Option<Vec<u16>> {
+    let name = read_name(cpu, object)?;
+    Some(upper_name(cpu, &name))
+}
+
 pub(in crate::win16) fn is_equal(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (Some(a), Some(b)) = (read_name(cpu, args[0]), read_name(cpu, args[1])) else {
+    let (Some(a), Some(b)) = (comparison_key(cpu, args[0]), comparison_key(cpu, args[1])) else {
         return Some(S_FALSE);
     };
-    Some(if upper_name(cpu, &a) == upper_name(cpu, &b) {
-        S_OK
-    } else {
-        S_FALSE
-    })
+    Some(if a == b { S_OK } else { S_FALSE })
 }
 
 pub(in crate::win16) fn hash(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

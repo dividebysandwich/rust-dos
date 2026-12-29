@@ -3,7 +3,7 @@
 //! string functions, which go on to KERNEL32's.
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
-use super::ole2::{clipboard, moniker};
+use super::ole2::{clipboard, moniker, rot};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{
     Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
@@ -365,6 +365,10 @@ static APIS: &[Api16] = &[
     cdecl("FileMonikerGetDisplayName", 0, "llll", moniker::get_display_name),
     cdecl("FileMonikerIsSystemMoniker", 0, "ll", moniker::is_system_moniker),
     cdecl("FileMonikerUnsupported", 0, "l", moniker::unsupported),
+    cdecl("RunningObjectsQueryInterface", 0, "lll", rot::query_interface),
+    cdecl("RunningObjectsRegister", 0, "lllll", rot::register),
+    cdecl("RunningObjectsRevoke", 0, "ll", rot::revoke),
+    cdecl("RunningObjectsIsRunning", 0, "ll", rot::is_running),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a

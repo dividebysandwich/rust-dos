@@ -8072,6 +8072,10 @@ FileMonikerHash
 FileMonikerGetDisplayName
 FileMonikerIsSystemMoniker
 FileMonikerUnsupported
+RunningObjectsQueryInterface
+RunningObjectsRegister
+RunningObjectsRevoke
+RunningObjectsIsRunning
 
 MODULE USER
 MessageBox

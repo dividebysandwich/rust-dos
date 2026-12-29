@@ -16,3 +16,10 @@ Build filemk-paths.c as FILEMK.EXE and run it the same way. It checks
 normalization of dot components, parent components, forward and
 repeated separators, and drive-relative paths. It also checks
 GetDisplayName with a null bind context, IsDirty, Hash and GetSizeMax.
+
+Build rot-table.c as FILEMK.EXE and run it the same way. It checks
+GetRunningObjectTable before initialization and with a reserved value,
+table identity and Release, equivalent file names, distinct duplicate
+cookies, flags 0 through 2 individually, and stale cookies. Registration
+and revocation leave the caller's visible Win16 reference counts alone
+for the separate file monikers used by the probe.

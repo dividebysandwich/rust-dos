@@ -460,6 +460,138 @@ fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
+/// The Win16 running table keeps distinct cookies for equivalent file
+/// monikers and stops reporting the file after the final revocation.
+#[test]
+fn win16_running_table_registers_and_revokes_equivalent_files() {
+    const CREATE_FILE_MONIKER: u16 = 28;
+    const GET_RUNNING_OBJECT_TABLE: u16 = 30;
+    const TABLE: u16 = 0x70;
+    const AGAIN: u16 = 0x74;
+    const KEY: u16 = 0x80;
+    const EQUIVALENT: u16 = 0x84;
+    const OBJECT: u16 = 0x88;
+    const FIRST: u16 = 0x8C;
+    const DUPLICATE: u16 = 0x90;
+
+    let mut code = Code::new();
+    put_text(&mut code, TEXT, b"BLOCKS.BRK");
+    put_text(&mut code, SOURCE, br".\Blocks.Brk");
+    put_text(&mut code, DEST, b"OBJECT.BRK");
+
+    let table = |code: &mut Code, reserved, output| {
+        code.push(0).push(reserved);
+        push_ds(code, output);
+        code.call("OLE2", GET_RUNNING_OBJECT_TABLE);
+    };
+    set(&mut code, TABLE, 0x1111);
+    set(&mut code, TABLE + 2, 0x2222);
+    table(&mut code, 0, TABLE);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+    expect(&mut code, TABLE, 0x1111, 2);
+    expect(&mut code, TABLE + 2, 0x2222, 2);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 3);
+    table(&mut code, 1, TABLE);
+    expect_dx_ax(&mut code, 0, 4);
+    table(&mut code, 0, AGAIN);
+    expect_dx_ax(&mut code, 0, 5);
+    expect_same(&mut code, TABLE, AGAIN, 6);
+    expect_same(&mut code, TABLE + 2, AGAIN + 2, 6);
+    call_object(&mut code, AGAIN, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 1, 7);
+
+    for (name, output) in [(TEXT, KEY), (SOURCE, EQUIVALENT), (DEST, OBJECT)] {
+        push_ds(&mut code, name);
+        push_ds(&mut code, output);
+        code.call("OLE2", CREATE_FILE_MONIKER);
+        expect_dx_ax(&mut code, 0, 8);
+    }
+
+    let is_running = |code: &mut Code| {
+        call_object(
+            code,
+            TABLE,
+            5,
+            |code| {
+                push_word(code, EQUIVALENT + 2);
+                push_word(code, EQUIVALENT);
+            },
+            2,
+        );
+    };
+    let register = |code: &mut Code, flags, output| {
+        call_object(
+            code,
+            TABLE,
+            3,
+            |code| {
+                push_ds(code, output);
+                push_word(code, KEY + 2);
+                push_word(code, KEY);
+                push_word(code, OBJECT + 2);
+                push_word(code, OBJECT);
+                code.push(0).push(flags);
+            },
+            8,
+        );
+    };
+    let revoke = |code: &mut Code, cookie| {
+        call_object(
+            code,
+            TABLE,
+            4,
+            |code| {
+                push_word(code, cookie + 2);
+                push_word(code, cookie);
+            },
+            2,
+        );
+    };
+
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 1, 9);
+    register(&mut code, 0, FIRST);
+    expect_dx_ax(&mut code, 0, 10);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 0, 11);
+    register(&mut code, 0, DUPLICATE);
+    expect_dx_ax(&mut code, 0x0004_01E7, 12);
+    revoke(&mut code, DUPLICATE);
+    expect_dx_ax(&mut code, 0, 13);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 0, 14);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0, 15);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 1, 16);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0x8000_0003, 17);
+
+    register(&mut code, 2, FIRST);
+    expect_dx_ax(&mut code, 0, 18);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0, 19);
+    set(&mut code, DUPLICATE, 0x1111);
+    set(&mut code, DUPLICATE + 2, 0x2222);
+    register(&mut code, 4, DUPLICATE);
+    expect_dx_ax(&mut code, 0x8000_0003, 20);
+    expect(&mut code, DUPLICATE, 0, 21);
+    expect(&mut code, DUPLICATE + 2, 0, 21);
+
+    call_object(&mut code, TABLE, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 22);
+    for object in [KEY, EQUIVALENT, OBJECT] {
+        call_object(&mut code, object, 2, |_| {}, 0);
+    }
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_running_file_monikers", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
 /// A Visual Basic 4 program's first calls: OleInitialize, the task
 /// allocator from CoGetMalloc and a block from it, BSTRs, a VARIANT
 /// changed to text, numbers from and to text, an interface's GUID
