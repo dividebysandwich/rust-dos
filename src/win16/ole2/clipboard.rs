@@ -4,7 +4,7 @@ use super::{CO_E_NOTINITIALIZED, alloc, current, free, ole_guid, read_guid, task
 use crate::cpu::Cpu;
 use crate::win16::{builtin, global, kernel, linear, peek, poke, read_16, read_32, write_32};
 use crate::win32::com::{S_FALSE, S_OK};
-use crate::win32::{nls, user32::input};
+use crate::win32::user32::input;
 
 const E_NOTIMPL: u32 = 0x8000_0001;
 const E_OUTOFMEMORY: u32 = 0x8000_0002;
@@ -13,9 +13,9 @@ const E_NOINTERFACE: u32 = 0x8000_0004;
 const E_FAIL: u32 = 0x8000_0008;
 const OLE_E_ADVISENOTSUPPORTED: u32 = 0x8004_0003;
 const DV_E_FORMATETC: u32 = 0x8004_0064;
-const DV_E_TYMED: u32 = 0x8004_006A;
+const DV_E_TYMED: u32 = 0x8004_0069;
+const DV_E_CLIPFORMAT: u32 = 0x8004_006A;
 const CLIPBRD_E_CANT_OPEN: u32 = 0x8004_01D0;
-const STG_E_MEDIUMFULL: u32 = 0x8003_0070;
 const TYMED_HGLOBAL: u32 = 1;
 const DVASPECT_CONTENT: u32 = 1;
 const DATADIR_GET: u32 = 1;
@@ -189,6 +189,14 @@ fn read_format(cpu: &Cpu, format: u32) -> Result<u16, u32> {
     Ok(read_16(cpu, at))
 }
 
+fn read_data_format(cpu: &Cpu, format: u32) -> Result<(u16, u32), u32> {
+    let at = output_address(cpu, format, FORMATETC_SIZE).ok_or(E_INVALIDARG)?;
+    if read_32(cpu, at + 6) != DVASPECT_CONTENT {
+        return Err(DV_E_FORMATETC);
+    }
+    Ok((read_16(cpu, at), read_32(cpu, at + 14)))
+}
+
 fn has_format(cpu: &mut Cpu, format: u16) -> bool {
     input::clipboard_has_global_data(cpu, format.into())
         || (matches!(format, CF_OEMTEXT | CF_LOCALE)
@@ -203,24 +211,27 @@ pub(in crate::win16) fn query_get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u3
     Some(if has_format(cpu, format) {
         S_OK
     } else {
-        DV_E_TYMED
+        DV_E_CLIPFORMAT
     })
 }
 
 pub(in crate::win16) fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if kernel::bad_range(cpu, args[2], 12) || !write_output(cpu, args[2], &[0; 4]) {
+    if !write_output(cpu, args[2], &[0; 12]) {
         return Some(E_INVALIDARG);
     }
-    let format = match read_format(cpu, args[1]) {
+    let (format, allowed) = match read_data_format(cpu, args[1]) {
         Ok(format) => format,
         Err(status) => return Some(status),
     };
     if clipboard_is_open(cpu) {
         return Some(CLIPBRD_E_CANT_OPEN);
     }
-    let Some(bytes) = clipboard_bytes(cpu, format) else {
+    let Some(bytes) = input::clipboard_bytes(cpu, format.into()) else {
         return Some(DV_E_FORMATETC);
     };
+    if allowed & TYMED_HGLOBAL == 0 {
+        return Some(DV_E_TYMED);
+    }
     let owner = current(cpu);
     let handle = global::alloc(cpu, global::GMEM_MOVEABLE, bytes.len() as u32, owner, false);
     if handle == 0 {
@@ -242,39 +253,16 @@ pub(in crate::win16) fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
-fn clipboard_bytes(cpu: &mut Cpu, format: u16) -> Option<Vec<u8>> {
-    if let Some(bytes) = input::clipboard_bytes(cpu, format.into()) {
-        return Some(bytes);
-    }
-    match format {
-        CF_LOCALE if input::clipboard_has_global_data(cpu, CF_TEXT.into()) => {
-            Some(nls::current(cpu).lcid.to_le_bytes().to_vec())
-        }
-        CF_OEMTEXT => {
-            let bytes = input::clipboard_bytes(cpu, CF_TEXT.into())?;
-            let end = bytes
-                .iter()
-                .position(|&byte| byte == 0)
-                .unwrap_or(bytes.len());
-            let units = nls::ansi(cpu).decode(&bytes[..end]);
-            let mut oem = nls::oem(cpu).encode(&units);
-            oem.push(0);
-            Some(oem)
-        }
-        _ => None,
-    }
-}
-
 /// GetDataHere copies into the caller's existing global block.
 pub(in crate::win16) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let format = match read_format(cpu, args[1]) {
+    let (format, _) = match read_data_format(cpu, args[1]) {
         Ok(format) => format,
         Err(status) => return Some(status),
     };
     if clipboard_is_open(cpu) {
         return Some(CLIPBRD_E_CANT_OPEN);
     }
-    let Some(bytes) = clipboard_bytes(cpu, format) else {
+    let Some(bytes) = input::clipboard_bytes(cpu, format.into()) else {
         return Some(DV_E_FORMATETC);
     };
     let Some(medium) = output_address(cpu, args[2], 12) else {
@@ -284,8 +272,11 @@ pub(in crate::win16) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32
         return Some(DV_E_TYMED);
     }
     let handle = read_16(cpu, medium + 4);
+    if handle == 0 {
+        return Some(S_OK);
+    }
     if (global::size(cpu, handle) as usize) < bytes.len() {
-        return Some(STG_E_MEDIUMFULL);
+        return Some(E_FAIL);
     }
     let destination = linear(cpu, u32::from(global::handle_to_sel(handle)) << 16);
     Some(if poke(cpu, destination, &bytes) {
@@ -299,8 +290,8 @@ pub(in crate::win16) fn set_data(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(E_FAIL)
 }
 
-/// The Win16 clipboard object copies the format and clears its
-/// target device pointer, even for an unavailable format.
+/// The Win16 clipboard object keeps the format and medium mask, and
+/// normalizes the device, aspect and index even for unavailable data.
 pub(in crate::win16) fn canonical_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(input) = output_address(cpu, args[1], FORMATETC_SIZE) else {
         return Some(E_INVALIDARG);
@@ -312,6 +303,8 @@ pub(in crate::win16) fn canonical_format(cpu: &mut Cpu, args: &[u32]) -> Option<
         return Some(E_INVALIDARG);
     };
     format[2..6].fill(0);
+    format[6..10].copy_from_slice(&DVASPECT_CONTENT.to_le_bytes());
+    format[10..14].copy_from_slice(&u32::MAX.to_le_bytes());
     Some(if poke(cpu, out, &format) {
         S_OK
     } else {
@@ -319,7 +312,17 @@ pub(in crate::win16) fn canonical_format(cpu: &mut Cpu, args: &[u32]) -> Option<
     })
 }
 
+pub(in crate::win16) fn advise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    write_output(cpu, args[4], &[0; 4]);
+    Some(OLE_E_ADVISENOTSUPPORTED)
+}
+
 pub(in crate::win16) fn advise_not_supported(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(OLE_E_ADVISENOTSUPPORTED)
+}
+
+pub(in crate::win16) fn enum_advise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    write_output(cpu, args[1], &[0; 4]);
     Some(OLE_E_ADVISENOTSUPPORTED)
 }
 
@@ -368,11 +371,14 @@ pub(in crate::win16) fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let requested = args[1];
     let take = requested.min(count.saturating_sub(position));
     let fetched = output_address(cpu, args[3], 4);
-    if fetched.is_none() && (args[3] != 0 || requested > 1) {
+    if fetched.is_none() && args[3] != 0 {
         return Some(E_INVALIDARG);
     }
     if let Some(fetched) = fetched {
         write_32(cpu, fetched, 0);
+    }
+    if requested == 0 {
+        return Some(E_INVALIDARG);
     }
     if take != 0 {
         let Some(out) = output_address(cpu, args[2], take.saturating_mul(FORMATETC_SIZE)) else {

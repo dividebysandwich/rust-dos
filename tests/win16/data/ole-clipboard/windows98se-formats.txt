@@ -1,0 +1,171 @@
+uninitialized empty 800401F0
+GetClipboard before initialization 800401F0
+  output (0 unchanged, 1 null, 2 object) 00000000
+CoInitialize 00000000
+COM only empty 80000008
+GetClipboard COM only empty 00000000
+  output (0 unchanged, 1 null, 2 object) 00000002
+GetClipboard after CoUninitialize 00000000
+  output (0 unchanged, 1 null, 2 object) 00000002
+initialize 00000000
+initialized empty 80000008
+GetClipboard initialized empty 00000000
+  output (0 unchanged, 1 null, 2 object) 00000002
+initialized CF_TEXT 80000008
+GetClipboard initialized CF_TEXT 00000000
+  output (0 unchanged, 1 null, 2 object) 00000002
+QueryInterface(IDataObject) 00000000
+  same object 00000001
+  Release from QI 00000001
+QueryInterface(IUnknown) 00000000
+  same object 00000001
+  Release from QI 00000001
+QueryInterface(other) 80000004
+  zero output 00000001
+AddRef 00000002
+Release 00000001
+Canonical text 00000000
+  output 1 0 1 -1 1
+Canonical unavailable varied 00000000
+  output 8 0 1 -1 2
+GetData text small buffer 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 000000E9
+  GetDataHere 80000008
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000020
+GetData text fixed buffer 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 000000E9
+  GetDataHere 80000008
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData text null buffer 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 000000E9
+  GetDataHere 00000000
+  GetDataHere same handle 00000001
+GetData text bad medium 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 000000E9
+  GetDataHere 80040069
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData text file icon index 80040064
+  GetData output type 00000000
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  failure medium 12: 00000000 00000000 00000000
+  GetDataHere 80040064
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData text icon only 80040064
+  GetData output type 00000000
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  failure medium 12: 00000000 00000000 00000000
+  GetDataHere 80040064
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData text index only 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 000000E9
+  GetDataHere 80000008
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData text file only 80040069
+  GetData output type 00000000
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  failure medium 12: 00000000 00000000 00000000
+  GetDataHere 80000008
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData text global or file 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 000000E9
+  GetDataHere 80000008
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+Query synthesized OEM 00000000
+GetData synthesized OEM 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 000000A0
+  first byte 00000063
+  fourth byte 00000082
+  GetDataHere 80000008
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+Query synthesized locale 00000000
+GetData synthesized locale 00000000
+  GetData output type 00000001
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  data size 00000020
+  first byte 00000009
+  fourth byte 00000004
+  GetDataHere 00000000
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+GetData absent DIB 80040064
+  GetData output type 00000000
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  failure medium 12: 00000000 00000000 00000000
+  GetDataHere 80040064
+  GetDataHere same handle 00000001
+  GetDataHere result size 00000040
+SetData with transfer 80000008
+  supplied handle size 00000020
+DAdvise with output marker 80040003
+  connection output 00000000
+EnumDAdvise with output marker 80040003
+  advises output 00000000
+DUnadvise varied connection 80040003
+EnumFormatEtc 00000000
+  Next(0) 80000003
+  Next(0) fetched 00000000
+  Next(2,NULL fetched) 00000000
+  Skip(1) 00000000
+  Clone after skip 00000000
+  Clone Next(1) 00000001
+  Reset 00000000
+  Next(5) 00000001
+  Next(5) fetched 00000003
+  record 1 0 1 -1 1
+  record 16 0 1 -1 1
+  record 7 0 1 -1 1
+EnumFormatEtc SET 80000001
+  SET output 00000000
+CF_TEXT preserved 00000001
+Win16 publisher raw locale DWORD 04090409
+while open 80000008
+GetClipboard after OleUninitialize 00000000
+  output (0 unchanged, 1 null, 2 object) 00000002
+done

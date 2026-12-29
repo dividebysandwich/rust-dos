@@ -38,10 +38,7 @@ pub(super) fn set_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// USER.GetClipboardData returns a system-owned Win16 handle.
 pub(super) fn get_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if args[0] != CF_TEXT {
-        return Some(0);
-    }
-    Some(input::get_win16_clipboard_text(cpu).map_or(0, u32::from))
+    Some(input::get_win16_clipboard_text(cpu, args[0]).map_or(0, u32::from))
 }
 
 pub(crate) fn copy_owned_text(cpu: &mut Cpu, bytes: &[u8]) -> Option<u16> {

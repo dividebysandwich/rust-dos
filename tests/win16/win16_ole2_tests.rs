@@ -177,6 +177,7 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
     const FETCHED: u16 = 0xB0;
     const CLONE: u16 = 0xB8;
     const CANONICAL: u16 = 0xC0;
+    const TARGET: u16 = 0xD4;
 
     let mut code = Code::new();
     set(&mut code, OUT, 0x1111);
@@ -199,17 +200,26 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
     push_ds(&mut code, FORMAT);
     clipboard_method(&mut code, OUT, 5, 2); // QueryGetData(CF_TEXT)
     expect_dx_ax(&mut code, 0x8004_006A, 5);
-    set(&mut code, MEDIUM, 0x1111);
-    set(&mut code, MEDIUM + 2, 0x2222);
+    for word in 0..6 {
+        set(&mut code, MEDIUM + 2 * word, 0x1111);
+    }
     push_ds(&mut code, MEDIUM);
     push_ds(&mut code, FORMAT);
     clipboard_method(&mut code, OUT, 3, 4); // GetData(CF_TEXT)
     expect_dx_ax(&mut code, 0x8004_0064, 6);
-    expect(&mut code, MEDIUM, 0, 7);
-    expect(&mut code, MEDIUM + 2, 0, 7);
+    for word in 0..6 {
+        expect(&mut code, MEDIUM + 2 * word, 0, 7);
+    }
 
-    set(&mut code, FORMAT + 2, 0x1111);
-    set(&mut code, FORMAT + 4, 0x2222);
+    for (word, value) in [12, 0, 0, 0, 0, 0].into_iter().enumerate() {
+        set(&mut code, TARGET + 2 * word as u16, value);
+    }
+    set(&mut code, FORMAT + 2, TARGET);
+    code.emit(&[0x8C, 0x1E, lo(FORMAT + 4), hi(FORMAT + 4)]); // mov [ptd+2],ds
+    set(&mut code, FORMAT + 6, 4); // DVASPECT_ICON
+    set(&mut code, FORMAT + 10, 14);
+    set(&mut code, FORMAT + 12, 0);
+    set(&mut code, FORMAT + 14, 2); // TYMED_FILE
     push_ds(&mut code, CANONICAL);
     push_ds(&mut code, FORMAT);
     clipboard_method(&mut code, OUT, 6, 4); // GetCanonicalFormatEtc
@@ -217,7 +227,10 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
     expect(&mut code, CANONICAL, 1, 9);
     expect(&mut code, CANONICAL + 2, 0, 9);
     expect(&mut code, CANONICAL + 4, 0, 9);
-    expect(&mut code, CANONICAL + 14, 1, 9);
+    expect(&mut code, CANONICAL + 6, 1, 9);
+    expect(&mut code, CANONICAL + 10, 0xFFFF, 9);
+    expect(&mut code, CANONICAL + 12, 0xFFFF, 9);
+    expect(&mut code, CANONICAL + 14, 2, 9);
 
     push_ds(&mut code, ENUMERATOR);
     code.push(0).push(1); // DATADIR_GET
@@ -319,6 +332,16 @@ fn ole_clipboard_reads_win16_text_and_empty_releases_the_original() {
     }
     push_word(code, OWNER);
     code.call("USER", OPEN_CLIPBOARD);
+    code.push(16).call("USER", GET_CLIPBOARD_DATA); // CF_LOCALE
+    store_dx_ax(code, BLOCK);
+    push_word(code, BLOCK);
+    code.call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2, 0x8B, 0xD8]);
+    for (i, byte) in [9, 4, 9, 4].into_iter().enumerate() {
+        expect_es_bx(code, i as i8, byte, 17);
+    }
+    push_word(code, BLOCK);
+    code.call("KERNEL", GLOBAL_UNLOCK);
     set(code, BLOCK, 0x1111);
     set(code, BLOCK + 2, 0x2222);
     push_ds(code, BLOCK);

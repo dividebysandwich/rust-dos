@@ -1858,7 +1858,7 @@ mod tests {
         (259, 0x8877_89E0_FC72_F7DE), // Win16 COM initialization history
         (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
         (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
-        (262, 0x157B_C717_6BCB_7205), // clipboard text and converted handles
+        (262, 0xCC09_C8AE_2867_5745), // clipboard text and converted handles
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
