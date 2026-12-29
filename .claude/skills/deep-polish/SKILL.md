@@ -8,9 +8,9 @@ argument-hint: <game> [minutes]
 
 A deep polish is a `game-polish` session with a wider net and a lower
 bar. It follows that skill's phases, setup, watcher, findings, issues,
-worktrees, reviews, validation, regression list and report, so read
-`.claude/skills/game-polish/SKILL.md` first. This file says only what
-changes.
+worktrees, reviews, validation, regression list, almanac entry and
+report, so read `.claude/skills/game-polish/SKILL.md` first. This file
+says only what changes.
 
 For Windows games, follow `game-polish`'s built-in Windows rule for
 every phase, including original-disc installation, earlier issue

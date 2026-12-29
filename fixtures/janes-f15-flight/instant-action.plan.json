@@ -1,0 +1,153 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-06-01 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "install",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "stick-fix": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {
+        "/api/status": [
+          "shell_idle",
+          "video.voodoo.output",
+          "video.voodoo.triangles",
+          "video.voodoo.bus_writes"
+        ],
+        "/api/memory?addr=lin:00a21168&len=36&format=json": [
+          "hex"
+        ]
+      }
+    },
+    "builtin": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {
+        "/api/status": [
+          "shell_idle",
+          "video.voodoo.output",
+          "video.voodoo.triangles",
+          "video.voodoo.bus_writes"
+        ],
+        "/api/memory?addr=lin:00a21168&len=36&format=json": [
+          "hex"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 4000,
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        },
+        {
+          "ms": 3850,
+          "type": "wait"
+        },
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        },
+        {
+          "type": "wait_frame",
+          "hash": "c685367a9fd15197ad10dc2a",
+          "label": "main-menu",
+          "timeout_ms": 90000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "main-menu",
+        "ms": 250,
+        "limit_ms": 110000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 380,
+          "y": 168
+        },
+        {
+          "type": "wait_frame",
+          "hash": "c3045ee63b8b4e3dab023d3c",
+          "label": "instant-action",
+          "timeout_ms": 90000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "instant-action",
+        "ms": 250,
+        "limit_ms": 210000
+      },
+      "shot": "instant-action",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 598,
+          "y": 384
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "instant-action",
+        "ms": 25000,
+        "limit_ms": 275000
+      },
+      "shot": "flight"
+    },
+    {
+      "after": {
+        "wait": "instant-action",
+        "ms": 30000,
+        "limit_ms": 280000
+      },
+      "shot": "flight-5s"
+    },
+    {
+      "after": {
+        "wait": "instant-action",
+        "ms": 35000,
+        "limit_ms": 285000
+      },
+      "shot": "flight-10s"
+    },
+    {
+      "after": {
+        "wait": "instant-action",
+        "ms": 50000,
+        "limit_ms": 300000
+      },
+      "shot": "flight-25s"
+    }
+  ],
+  "click_settle_ms": 50
+}
