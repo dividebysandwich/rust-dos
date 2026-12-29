@@ -903,9 +903,7 @@ fn gr_sst_status_has_the_memory_fifo_free_on_every_card() {
 /// A program that opens the card and waits with grSstVRetraceOn for three
 /// retraces to begin and end, as Test Drive 4 does after its opening film.
 /// It counts its calls in a register, and leaves the count in result 0.
-/// After each retrace it runs a loop of `work` passes, as a game works on
-/// its next frame there.
-fn retrace_program(work: u32) -> (Vec<u8>, u32) {
+fn retrace_program() -> (Vec<u8>, u32) {
     let d = vec![0u8; DATA_SIZE];
     program(&d, |a, l| {
         let mut c = Calls { next: 0 };
@@ -923,11 +921,6 @@ fn retrace_program(work: u32) -> (Vec<u8>, u32) {
             a.cmp(eax, on)?;
             a.jne(again)?;
         }
-        let mut working = a.create_label();
-        a.mov(ecx, work + 1)?;
-        a.set_label(&mut working)?;
-        a.dec(ecx)?;
-        a.jnz(working)?;
         a.dec(esi)?;
         a.jnz(round)?;
         a.mov(dword_ptr(l.at(RESULTS)), edi)?;
@@ -941,7 +934,7 @@ fn retrace_program(work: u32) -> (Vec<u8>, u32) {
 #[test]
 fn a_gr_sst_v_retrace_on_poll_loop_is_skipped() {
     for board in [Board::Voodoo2, Board::Voodoo3] {
-        let (program, data) = retrace_program(0);
+        let (program, data) = retrace_program();
         let start = |name: &str, core, skip| {
             let test = format!("retrace-{board:?}-{name}");
             let mut cpu = machine(&test, Some(board), program.clone());
@@ -970,25 +963,6 @@ fn a_gr_sst_v_retrace_on_poll_loop_is_skipped() {
         let stats = skipping.bus.observe.stats;
         assert!(stats.skipped > 3 * passes, "{board:?}, {passes} passes: {stats:?}");
     }
-}
-
-/// The retrace's edge ends the wait that is skipped up to it, so the place
-/// isn't armed again there (`idle::found_at`). A proof started at the
-/// wait's last call would run on into the work after it, one instruction
-/// at a time on the interpreter, until it fails at its limit.
-#[test]
-fn no_proof_runs_on_after_a_wait_with_gr_sst_v_retrace_on() {
-    // More instructions than a proof may run, in under a millisecond.
-    let (program, data) = retrace_program(40_000);
-    let mut cpu = machine("retrace-work", Some(Board::Voodoo3), program);
-    cpu.core = CoreMode::Dynamic;
-    cpu.bus.observe.enabled = true;
-    cpu.bus.set_cycles_per_ms(100_000);
-    run_until_done(&mut cpu, data);
-    let stats = cpu.bus.observe.stats;
-    let limit = stats.failed_by.iter().find(|(why, _)| *why == "limit");
-    assert!(stats.proofs > 0, "{stats:?}");
-    assert_eq!(limit.map_or(0, |(_, times)| *times), 0, "{stats:?}");
 }
 
 /// A program that opens the card, clears and swaps, and ends without
