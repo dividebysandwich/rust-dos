@@ -42,3 +42,8 @@ a class with a live window fails. A built-in class remains available
 after an application attempts to unregister its decimal name. The
 library can register its numeric class again after unloading and
 reloading.
+
+CLSSYS.EXE checks the system menu and dialog classes. Windows
+refuses to unregister the dialog class when FindWindow finds no
+window of that class. Raw atoms from RegisterWindowMessage and
+RegisterClipboardFormat both fail when passed to RegisterClass.

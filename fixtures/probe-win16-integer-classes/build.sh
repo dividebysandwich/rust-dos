@@ -14,13 +14,16 @@ wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 -dEXTRA \
     -fe=CLSEXTRA.EXE class.c
 wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 \
     -fe=CLSSCOPE.EXE scope.c
+wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 \
+    -fe=CLSSYS.EXE system.c
 python - <<'PY'
 from pathlib import Path
 import struct
 
 for source, target in [("CLASS30.EXE", "CLASS31.EXE"),
                        ("CLSEXTRA.EXE", "CLSEXTRA.EXE"),
-                       ("CLSSCOPE.EXE", "CLSSCOPE.EXE")]:
+                       ("CLSSCOPE.EXE", "CLSSCOPE.EXE"),
+                       ("CLSSYS.EXE", "CLSSYS.EXE")]:
     probe = bytearray(Path(source).read_bytes())
     header = struct.unpack_from("<I", probe, 0x3C)[0]
     assert probe[header:header + 2] == b"NE"
