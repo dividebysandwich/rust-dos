@@ -927,7 +927,7 @@ fn post_key(
     let (message, lparam) = key_message(input, vk, side, scan, flagged, down, was_down);
     let cursor = state.input.cursor;
     let Some(tid) = state.window(target).map(|w| w.tid) else {
-        if target == 0 && !devices_disabled(cpu) {
+        if target == 0 && held.is_some() && !devices_disabled(cpu) {
             crate::win16::flat::desktop_key(cpu, vk as u32, lparam);
         }
         return;

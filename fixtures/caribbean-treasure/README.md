@@ -3,7 +3,7 @@
 `game` is the C drive for the original Win16 release. Supply the ten
 files listed in `files.json`, including the two bundled Klik & Play
 runtime DLLs. The replay uses an overlay and starts from DOS with
-built-in Windows 98 SE, S3, a Pentium, 32 MB, 640×480 in 16-bit color,
+built-in Windows 98 SE, S3, a Pentium, 32 MB, 640×480 in 256 colors,
 30000 cycles, and a fixed startup time.
 
 ```sh

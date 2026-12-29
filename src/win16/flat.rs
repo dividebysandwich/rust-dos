@@ -1804,22 +1804,23 @@ pub fn desktop_hook_done(cpu: &mut Cpu) {
     }
 }
 
-/// End the desktop's client when no Win16 application remains. It
-/// must not keep the Win16 process alive when the last program exits.
+/// End the desktop client when neither a Win16 application nor a
+/// real Win32 client remains, so the Win16 process can exit too.
 pub(super) fn end_desktop_if_alone(cpu: &mut Cpu) {
-    let win16 = &mut cpu.bus.win32.win16;
-    if win16.tasks.iter().any(|t| t.exit_code.is_none() && t.module != 0) {
-        return;
-    }
-    let desktop = win16
+    let win16 = &cpu.bus.win32.win16;
+    let Some(tid) = win16
         .clients
         .iter()
         .find(|c| c.pid == DESKTOP_CLIENT_PID)
-        .map(|c| c.tid);
-    if let Some(tid) = desktop {
-        task_ending(cpu, tid);
-        super::task::end_client_task(cpu, tid);
+        .map(|c| c.tid)
+    else {
+        return;
+    };
+    if win16.tasks.iter().any(|t| t.tid != tid && t.exit_code.is_none()) {
+        return;
     }
+    task_ending(cpu, tid);
+    super::task::end_client_task(cpu, tid);
 }
 
 /// The place in `State::clients` of the client whose task's thread is
@@ -2731,6 +2732,7 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
         let client = clients.remove(c);
         super::task::end_client_task(cpu, client.tid);
         release_modules(cpu, &client);
+        end_desktop_if_alone(cpu);
     }
 }
 

@@ -1,0 +1,72 @@
+{
+  "cycles": 30000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "probe",
+      "how": "overlay"
+    }
+  },
+  "setups": {
+    "win98": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 750,
+      "input": [
+        {
+          "type": "type",
+          "text": "HOST.EXE\n"
+        }
+      ]
+    },
+    {
+      "ms": 6000,
+      "shot": "visible",
+      "input": [
+        {
+          "type": "key",
+          "key": "f2"
+        }
+      ]
+    },
+    {
+      "ms": 8000,
+      "shot": "desktop",
+      "input": [
+        {
+          "type": "key",
+          "key": "f5"
+        }
+      ]
+    },
+    {
+      "ms": 19000,
+      "shot": "after-host-exit",
+      "input": [
+        {
+          "type": "wait_text",
+          "text": "C:\\>",
+          "label": "return-to-dos",
+          "timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "ms": 20500,
+      "shot": "dos-settled"
+    }
+  ]
+}

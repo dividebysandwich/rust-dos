@@ -35,3 +35,7 @@ F5. Notepad processes the same key and inserts the date and time.
 
 The Explorer desktop is a receiver in this native test. The probe
 makes no claim about a Windows session without a desktop shell.
+
+The [Win32 host teardown replay](host/README.md) checks that the
+desktop callback can run after a Win32 host installs the same DLL hook
+and that the DOS shell returns after the host closes.

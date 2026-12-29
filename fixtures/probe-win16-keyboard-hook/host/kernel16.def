@@ -1,0 +1,4 @@
+LIBRARY KERNEL32.DLL
+EXPORTS
+    LoadLibrary16@4 @35 NONAME
+    GetProcAddress16@8 @37 NONAME
