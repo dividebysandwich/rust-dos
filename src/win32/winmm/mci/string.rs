@@ -770,7 +770,7 @@ fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, 
     }
     let kind = match after("type") {
         Some(given) => type_of_name(given),
-        None => match name.split_once('!') {
+        None => match device_and_file(name) {
             Some((given, _)) => type_of_name(given),
             None => type_of_name(name).or_else(|| type_of_file(name)),
         },
@@ -885,7 +885,9 @@ fn send_string(
     let Some(&(_, msg, table)) = VERBS.iter().find(|(v, _, _)| v.eq_ignore_ascii_case(verb)) else {
         return Some(MCIERR_UNRECOGNIZED_COMMAND);
     };
-    let Some(name) = words.get(1) else {
+    // A sound's name isn't a device's (fixtures/probe-mci-empty-element).
+    let given = |name: &&String| msg == MCI_SOUND || !name.is_empty();
+    let Some(name) = words.get(1).filter(given) else {
         return Some(MCIERR_MISSING_DEVICE_NAME);
     };
     let mut p = Parms {
@@ -938,12 +940,14 @@ fn send_string(
                 if flags & MCI_OPEN_TYPE == 0 {
                     return Some(MCIERR_DEVICE_TYPE_REQUIRED);
                 }
-            } else if flags & MCI_OPEN_TYPE == 0 && type_of_name(name).is_some() {
-                flags |= MCI_OPEN_TYPE;
-                p.open_type = name.clone();
-            } else {
+                // The device gets an empty name, as from
+                // mciSendCommand (fixtures/probe-mci-empty-element).
                 flags |= MCI_OPEN_ELEMENT;
-                p.element = name.clone();
+            } else {
+                flags = match open_by_name(name, flags, &mut p) {
+                    Ok(flags) => flags,
+                    Err(e) => return Some(e),
+                };
             }
             open(cpu, flags, &mut p, false)
         }
@@ -1094,13 +1098,7 @@ fn auto_open(cpu: &mut Cpu, name: &str, msg: u32, flags: u32) -> Result<usize, u
         return Err(MCIERR_NOTIFY_ON_AUTO_OPEN);
     }
     let mut p = Parms::default();
-    let open_flags = if type_of_name(name).is_some() {
-        p.open_type = name.to_string();
-        MCI_OPEN_TYPE
-    } else {
-        p.element = name.to_string();
-        MCI_OPEN_ELEMENT
-    };
+    let open_flags = open_by_name(name, 0, &mut p)?;
     match open(cpu, open_flags, &mut p, true) {
         0 => find(cpu, p.ret).ok_or(MCIERR_INTERNAL),
         e => Err(e),

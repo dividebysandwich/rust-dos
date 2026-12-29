@@ -267,7 +267,7 @@ fn read_mouse(cpu: &mut Cpu) {
 pub fn joystick_raw(cpu: &Cpu, index: u32) -> (Vec<u32>, u32) {
     let port = &cpu.bus.joystick;
     let index = index as usize;
-    port.joystick(&cpu.bus.mouse, index)
+    port.joystick(&cpu.bus.mouse_stick(), index)
         .unwrap_or_else(|| (vec![0; port.shape(index).0 as usize], 0))
 }
 

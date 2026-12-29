@@ -73,6 +73,10 @@ impl Bus {
             awe.silence();
         }
         self.reset_adlib_gold();
+        if self.reelmagic.is_some() {
+            self.configure_reelmagic(false);
+            self.configure_reelmagic(true);
+        }
         self.sync_gus_irq();
         self.clock.schedule(self.next_event());
     }

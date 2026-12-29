@@ -42,9 +42,11 @@ pub enum Channel {
     AdlibGold,
     /// The Creative Music System's SAA1099s (a Game Blaster).
     Cms,
+    /// The sound of the ReelMagic card's films.
+    ReelMagic,
 }
 
-pub const CHANNELS: usize = 16;
+pub const CHANNELS: usize = 17;
 
 /// The loudest volume, in percent.
 pub const MAX_LEVEL: u16 = 200;
@@ -75,6 +77,7 @@ impl Channel {
         Channel::Windows,
         Channel::AdlibGold,
         Channel::Cms,
+        Channel::ReelMagic,
     ];
 
     /// Its key in `[mixer]`.
@@ -96,6 +99,7 @@ impl Channel {
             Channel::Windows => "windows",
             Channel::AdlibGold => "adlibgold",
             Channel::Cms => "cms",
+            Channel::ReelMagic => "reelmagic",
         }
     }
 
@@ -122,6 +126,7 @@ impl Channel {
             Channel::Windows => "Windows sound",
             Channel::AdlibGold => "AdLib Gold digital",
             Channel::Cms => "Game Blaster (CMS)",
+            Channel::ReelMagic => "ReelMagic",
         }
     }
 
@@ -302,7 +307,7 @@ pub struct Mixer {
     dsp: Dsp,
     /// The sources left out of the mix for now (the sound visualizer's
     /// mute and solo, never saved), a bit each by `Channel::index`.
-    pub silenced: u16,
+    pub silenced: u32,
     /// What each source played lately, while the sound visualizer shows
     /// it.
     pub scopes: Option<Box<Scopes>>,

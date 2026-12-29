@@ -139,6 +139,7 @@ kernel32.dll!GetModuleHandleExW
 kernel32.dll!GetModuleHandleW
 kernel32.dll!GetOEMCP
 kernel32.dll!GetOverlappedResult
+kernel32.dll!GetPriorityClass
 kernel32.dll!GetProcAddress
 kernel32.dll!GetProcessHeap
 kernel32.dll!GetProcessTimes
@@ -231,6 +232,7 @@ kernel32.dll!SetHandleInformation
 kernel32.dll!SetInformationJobObject
 kernel32.dll!SetLastError
 kernel32.dll!SetNamedPipeHandleState
+kernel32.dll!SetPriorityClass
 kernel32.dll!SetStdHandle
 kernel32.dll!SetThreadErrorMode
 kernel32.dll!SetThreadExecutionState

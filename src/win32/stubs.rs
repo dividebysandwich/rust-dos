@@ -521,19 +521,42 @@ pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
 /// (`com::interface_of`), thousands of times a frame in No One Lives
 /// Forever, so the addresses are worked out once.
 pub fn vtable_at(dll: usize, address: u32) -> Option<usize> {
-    // The first of the vtables at it: one with no methods shares its
-    // address with the next.
-    let by_address = &vtables()[dll].by_address;
-    let i = by_address.partition_point(|&(a, _)| a < address);
-    by_address.get(i).filter(|&&(a, _)| a == address).map(|&(_, v)| v)
+    let tables = &vtables()[dll];
+    let offset = address.wrapping_sub(tables.first);
+    let place = *tables.places.get(offset as usize / 4)?;
+    (offset.is_multiple_of(4) && place != NO_VTABLE).then_some(place as usize)
 }
+
+/// What `VtableAddresses::places` has where no vtable starts.
+const NO_VTABLE: u16 = u16::MAX;
 
 /// The vtables' addresses of one built-in DLL.
 struct VtableAddresses {
     /// By their place in the DLL's list.
     addresses: Vec<u32>,
-    /// Each address with its place, in the order of the addresses.
-    by_address: Vec<(u32, usize)>,
+    /// The lowest of the addresses.
+    first: u32,
+    /// The place of the vtable at each DWORD from there on, or
+    /// `NO_VTABLE`.
+    places: Vec<u16>,
+}
+
+impl VtableAddresses {
+    fn new(addresses: Vec<u32>) -> VtableAddresses {
+        let first = addresses.iter().copied().min().unwrap_or(0);
+        let last = addresses.iter().copied().max().unwrap_or(0);
+        let mut places = vec![NO_VTABLE; ((last - first) / 4) as usize + 1];
+        // From the last: one with no methods shares its address with the
+        // next, and the first of the two is the one there.
+        for (place, &address) in addresses.iter().enumerate().rev() {
+            places[((address - first) / 4) as usize] = place as u16;
+        }
+        VtableAddresses {
+            addresses,
+            first,
+            places,
+        }
+    }
 }
 
 /// The vtables' addresses of every built-in DLL, in `DLLS`' order,
@@ -543,16 +566,8 @@ fn vtables() -> &'static [VtableAddresses] {
     TABLE.get_or_init(|| {
         DLLS.iter()
             .map(|d| {
-                let addresses: Vec<u32> = (0..d.vtables.len())
-                    .map(|v| d.base + CODE_RVA + vtable_offset(d, v))
-                    .collect();
-                let mut by_address: Vec<(u32, usize)> =
-                    addresses.iter().enumerate().map(|(i, &a)| (a, i)).collect();
-                by_address.sort_unstable();
-                VtableAddresses {
-                    addresses,
-                    by_address,
-                }
+                let offsets = (0..d.vtables.len()).map(|v| vtable_offset(d, v));
+                VtableAddresses::new(offsets.map(|at| d.base + CODE_RVA + at).collect())
             })
             .collect()
     })

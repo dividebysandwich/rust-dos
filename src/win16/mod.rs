@@ -16,6 +16,7 @@
 //! processes' threads go on around them.
 
 pub(crate) mod builtin;
+pub(crate) mod clipboard;
 mod ddeml;
 pub(crate) mod comm;
 mod dispdib;
@@ -39,6 +40,8 @@ pub(crate) use misc::bitmap_freed;
 mod notify;
 pub(crate) mod module;
 mod ole2;
+pub(crate) use ole2::clipboard::owner::replaced as ole_clipboard_replaced;
+pub(crate) use ole2::lock_bytes;
 mod ole2disp;
 mod olesvr;
 pub(crate) mod resource;

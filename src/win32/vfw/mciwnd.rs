@@ -285,13 +285,25 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str, no_parent_notify: bool) -> u32 {
     }
     if extra(cpu, hwnd, DEVICE) == 0 {
         let mut p = Parms {
-            element: name.to_string(),
             style: window::WS_CHILD,
             parent: hwnd,
             no_parent_notify,
             ..Parms::default()
         };
-        let flags = mci::MCI_OPEN_ELEMENT | video::MCI_DGV_OPEN_PARENT | video::MCI_DGV_OPEN_WS;
+        let flags = video::MCI_DGV_OPEN_PARENT | video::MCI_DGV_OPEN_WS;
+        let flags = match mci::open_by_name(name, flags, &mut p) {
+            Ok(flags) => flags,
+            // MCIWnd looks for a file of the whole name then
+            // (fixtures/probe-mci-empty-element).
+            Err(_) => match mci::type_of_file(name) {
+                Some(kind) => {
+                    p.open_type = mci::type_name(kind).to_string();
+                    p.element = name.to_string();
+                    flags | mci::MCI_OPEN_TYPE | mci::MCI_OPEN_ELEMENT
+                }
+                None => return mci::MCIERR_FILE_NOT_FOUND,
+            },
+        };
         let error = mci::open(cpu, flags, &mut p, false);
         if error != 0 {
             return error;
@@ -814,6 +826,9 @@ fn open_named(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
         return Some(0);
     }
     let name = read_string(cpu, at, 260)?;
+    if name.is_empty() {
+        return Some(MCIERR_MISSING_DEVICE_NAME);
+    }
     Some(open(cpu, hwnd, &name, false))
 }
 

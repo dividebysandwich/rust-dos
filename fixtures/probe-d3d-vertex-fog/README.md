@@ -145,8 +145,7 @@ but for these, which are the same with and without vertex fog's rule
 - A device made through `IDirect3D2` starts with TEXTUREPERSPECTIVE 0, and in
   rust-dos with 1. It has no `IDirect3DDevice3`, and rust-dos gives one.
 - `ProcessVertices` writes the fog's factor as the specular alpha, by z with
-  its sign, or by the distance with RANGEFOGENABLE. rust-dos leaves the alpha
-  as it is (#5093).
+  its sign, or by the distance with RANGEFOGENABLE, and so does rust-dos.
 - The Ramp device draws 00FF or 0000 in this 16-bit target, with no relation
   to the fog, so the probe doesn't show its fog. rust-dos fogs it as the RGB
   device.

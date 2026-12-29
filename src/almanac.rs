@@ -55,7 +55,7 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// pregap (`cd_pregap`), as some games run with only one of the two, and
 /// how fast they read (`cd_speed`), for games that pace themselves by
 /// their reads.
-pub const KEYS: [(&str, &str); 47] = [
+pub const KEYS: [(&str, &str); 48] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -78,6 +78,7 @@ pub const KEYS: [(&str, &str); 47] = [
     ("emulator", "voodoo_model"),
     ("emulator", "voodoo_memory"),
     ("emulator", "powervr"),
+    ("emulator", "reelmagic"),
     ("emulator", "composite"),
     ("emulator", "monochrome"),
     ("emulator", "hard_disk_speed"),

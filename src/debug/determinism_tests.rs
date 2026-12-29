@@ -1104,6 +1104,7 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     // the two runs compare.
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
+    s.reelmagic = true;
     s.capture_dir = dir.join("capture");
     // The CD drive reads at 4x (`cd_speed`), so the read of the image's
     // sector 16 waits for the drive and its head is in the state (`CDTM`).
@@ -1602,6 +1603,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),
     ("W32", "the built-in Windows runs Win32 programs, which the run doesn't start"),
+    ("MSTK", "the mouse as a joystick while a Windows program steers with it: the run uses DOS"),
     ("CDKP", "the built-in Windows keeps CD file sectors: the run uses DOS"),
     ("RTCA", "the clock's alarm, which the run's program never enables"),
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
@@ -1648,6 +1650,7 @@ const STILL: &[(&str, &str)] = &[
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
     ("GFIX", "the game fixes that applied: no fix is for the run's program"),
+    ("RMGC", "the ReelMagic card's films: the run's program plays none"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the
@@ -1673,6 +1676,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("isapnp", "PNP"),
     ("adlib_gold", "AGLD"),
     ("adlib_gold_line", "AGLD"),
+    ("reelmagic", "RMGC"),
     ("cms", "CMS"),
     ("vfx1", "VFX1"),
     ("win32", "W32"),

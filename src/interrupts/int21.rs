@@ -367,23 +367,49 @@ fn country_info(cpu: &mut Cpu) -> [u8; 34] {
     info
 }
 
+/// The allocation strategy for what EXEC allocates, the child's environment
+/// and its program: the running program's (AH=58h), but upper memory first
+/// or only where that is linked. On MS-DOS 6.22 and Windows 98 SE the
+/// environment goes to upper memory so even when the program is too big
+/// for it (fixtures/probe-dos-resident-child). That the fit counts for the
+/// program too, and that upper memory only (0040h) is conventional memory
+/// where it isn't linked, wasn't tried there.
+fn exec_strategy(cpu: &Cpu) -> u16 {
+    if cpu.bus.umb.is_some_and(|u| u.linked) {
+        cpu.alloc_strategy
+    } else {
+        cpu.alloc_strategy & 0x3F
+    }
+}
+
 /// Allocate a block for a child process about to be loaded via EXEC: the
 /// largest free one, or `wanted` paragraphs of it when that is less.
 /// Returns its first usable paragraph (the new PSP segment).
 /// The MCB owner is temporarily set to the placeholder 0xFFFF and must be
 /// patched to the child's PSP by the caller once the program is loaded.
 /// Returns None if no free memory could be allocated.
-fn find_child_load_segment(cpu: &mut Cpu, wanted: Option<u16>) -> Option<u16> {
-    // Walk the chain to find the largest free block: in conventional
-    // memory, unless the program asked for upper memory and linked it.
-    let upper = cpu.alloc_strategy & 0xC0 != 0 && cpu.bus.umb.is_some_and(|u| u.linked);
+///
+/// With upper memory linked and a strategy that asks for it, a child that
+/// upper memory has `needed` paragraphs for goes there, however much more
+/// conventional memory has. One it hasn't goes low, or with upper memory
+/// only (40h) nowhere (fixtures/probe-dos-resident-child).
+fn find_child_load_segment(cpu: &mut Cpu, wanted: Option<u16>, needed: u16) -> Option<u16> {
+    let strategy = exec_strategy(cpu);
+    if strategy & 0xC0 != 0 {
+        let largest = crate::mcb::largest_free_upper(&mut cpu.bus).map_or(0, |(_, size)| size);
+        if largest >= needed && largest > 0 {
+            let paras = wanted.map_or(largest, |wanted| wanted.min(largest));
+            let only_upper = strategy | 0x40;
+            return crate::mcb::alloc_strategy(&mut cpu.bus, 0xFFFF, paras, only_upper).ok();
+        }
+        if strategy & 0x40 != 0 {
+            return None;
+        }
+    }
+    // Walk the chain to find the largest free block.
     let chain = crate::mcb::walk(&mut cpu.bus);
-    let largest = chain
-        .iter()
-        .filter(|(s, m)| m.is_free() && (upper || *s < crate::mcb::umb_cover_seg(&cpu.bus)))
-        .map(|(_, m)| m.size)
-        .max()
-        .unwrap_or(0);
+    let free = chain.iter().filter(|(_, m)| m.is_free());
+    let largest = free.map(|(_, m)| m.size).max().unwrap_or(0);
 
     if largest == 0 {
         return None;
@@ -392,17 +418,10 @@ fn find_child_load_segment(cpu: &mut Cpu, wanted: Option<u16>) -> Option<u16> {
     // The whole block, unless the program's header asks for less: DOS
     // gives an EXE file no more than its MAXALLOC paragraphs, and a
     // program that counts on that (Millennia's ECGAME.EXE asks for one)
-    // never shrinks its block before starting its own children. A block
-    // smaller than the largest goes where the strategy says, so a program
-    // asking for upper memory first gets it there if it fits.
+    // never shrinks its block before starting its own children.
     let paras = wanted.map_or(largest, |wanted| wanted.min(largest));
-    let strategy = cpu.alloc_strategy;
-    let high = if upper {
-        crate::mcb::alloc_strategy(&mut cpu.bus, 0xFFFF, paras, strategy).ok()
-    } else {
-        None
-    };
-    high.or_else(|| crate::mcb::alloc(&mut cpu.bus, 0xFFFF, paras).ok())
+    let fit = crate::mcb::Fit::from_strategy(strategy);
+    crate::mcb::alloc_fit(&mut cpu.bus, 0xFFFF, paras, fit).ok()
 }
 
 /// 0-based drive for a DOS drive code where 0 = default, 1 = A:, ...
@@ -784,6 +803,16 @@ fn call_break_handler(cpu: &mut Cpu) {
     cpu.push(flags & !entry);
     cpu.push((handler >> 16) as u16);
     cpu.push(handler as u16);
+}
+
+/// Whether MS-DOS turns interrupts on before it runs function `ah`. It
+/// doesn't for five of those that fixtures/probe-dos-int21-interrupts
+/// tried, nor for functions it doesn't have: the last is 6Ch on MS-DOS
+/// 6.22 and 73h on Windows 98 SE's DOS. The functions that the probe
+/// didn't try are taken to be like the most of them.
+pub fn runs_with_interrupts_on(ah: u8, version: crate::config::DosVersion) -> bool {
+    let last = if version.at_least(7, 0) { 0x73 } else { 0x6C };
+    ah <= last && !matches!(ah, 0x33 | 0x50 | 0x51 | 0x62 | 0x64)
 }
 
 /// DOS back from the Ctrl+C handler `call_break_handler` called. With an
@@ -1312,7 +1341,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 // The child's environment gets a memory block of its own,
                 // freed with the child's other memory when it exits.
                 let env_paras = env_block.len().div_ceil(16) as u16;
-                let env_seg = match crate::mcb::alloc(&mut cpu.bus, 0xFFFF, env_paras) {
+                let strategy = exec_strategy(cpu);
+                let env = crate::mcb::alloc_strategy(&mut cpu.bus, 0xFFFF, env_paras, strategy);
+                let env_seg = match env {
                     Ok(seg) => seg,
                     Err(_) => {
                         cpu.set_cpu_flag(CpuFlags::CF, true);
@@ -1339,7 +1370,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 // EXE file.
                 let program = cpu.read_program_file(&target_filename);
                 let wanted = program.as_deref().and_then(crate::cpu::exec_block_paras);
-                let load_segment = match find_child_load_segment(cpu, wanted) {
+                let needed = program.as_deref().map_or(0, crate::cpu::program_paras);
+                let load_segment = match find_child_load_segment(cpu, wanted, needed) {
                     Some(seg) => seg,
                     None => {
                         let _ = crate::mcb::free(&mut cpu.bus, env_seg);
@@ -1597,6 +1629,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let return_code = cpu.get_al();
             let paras_to_keep = cpu.get_reg16(Register::DX);
             let tsr_psp = cpu.current_psp;
+            dos_data::clear_in_dos(&mut cpu.bus);
 
             cpu.bus.log_string(&format!(
                 "[DOS] TSR Terminate (AH=31h) Code={:02X} Paras={:04X} PSP={:04X}",
@@ -2534,7 +2567,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         }
 
         // AH = 34h: Address of the InDOS flag. DOS services run in one step
-        // here, so it's never set when a program looks.
+        // here, so it's only set for an interrupt's handler, when the call
+        // lets the interrupt in (`interrupts::let_interrupts_in`) or waits
+        // for its disk (`diskio::begin_wait`).
         0x34 => {
             cpu.set_es(dos_data::SEGMENT);
             cpu.set_bx(dos_data::INDOS);

@@ -2825,6 +2825,116 @@ fn the_sequencer_takes_win32s_midi_mapper_as_its_port() {
     }
 }
 
+/// MCI_OPEN with an empty element, as JumpStart Typing opens the sequencer
+/// on a screen without music, gives each device's answer on Windows 98 SE
+/// (fixtures/probe-mci-empty-element). When the sequencer opened, that
+/// game played nothing over and over and took no input.
+#[test]
+fn mci_open_answers_an_empty_element_as_windows_98s() {
+    const MCI_OPEN: i32 = 0x803;
+    const MCI_WAIT: i32 = 2;
+    const MCI_OPEN_ELEMENT: i32 = 0x200;
+    const MCI_OPEN_TYPE: i32 = 0x2000;
+    const NOT_WRITTEN: i32 = 0x7777;
+    // The device type, the element, the error and the ID left in
+    // wDeviceID.
+    const OPENS: [(&str, &str, i32, i32); 13] = [
+        ("sequencer", "", 304, 1),
+        ("avivideo", "", 274, 1),
+        ("mpegvideo", "", 277, 1),
+        ("cdaudio", "", 266, NOT_WRITTEN),
+        ("cdaudio", "C:\\X.MID", 266, NOT_WRITTEN),
+        ("sequencer", "NOFILE.MID", 275, 1),
+        ("", "", 281, NOT_WRITTEN),
+        ("", "sequencer", 281, NOT_WRITTEN),
+        ("", "sequencer!", 281, NOT_WRITTEN),
+        ("", "waveaudio!TONE.WAV", 281, NOT_WRITTEN),
+        ("", "TO!NE.WAV", 281, NOT_WRITTEN),
+        ("", "nodevice!TONE.WAV", 281, NOT_WRITTEN),
+        // The last, as it stays open.
+        ("waveaudio", "", 0, 1),
+    ];
+    const STRINGS: [(&str, i32); 18] = [
+        // Its name is "", so its type doesn't name it.
+        ("close waveaudio", 263),
+        ("status \"\" ready", 292),
+        ("sound \"\"", 0),
+        ("close all", 0),
+        ("open \"\" type sequencer alias a", 292),
+        ("open \"\" type waveaudio alias a", 292),
+        ("open new type sequencer alias a", 304),
+        ("open new type avivideo alias a", 274),
+        ("open new type mpegvideo alias a", 277),
+        ("open new type waveaudio alias a", 0),
+        ("close a", 0),
+        ("open sequencer! alias a", 263),
+        ("open TO!NE.WAV alias a", 263),
+        ("open waveaudio!TO!NE.WAV alias a", 0),
+        ("close a", 0),
+        ("open C:\\TO!NE.WAV alias a", 0),
+        // Without an element, each device opens.
+        ("open sequencer alias b", 0),
+        ("open avivideo alias c", 0),
+    ];
+    const PARMS: u32 = 0x00;
+    const TYPES: u32 = 0x20;
+    const ELEMENTS: u32 = 0x100;
+    const COMMANDS: u32 = 0x300;
+    let mut data = vec![0u8; 0x800];
+    for (i, (name, element, _, _)) in OPENS.iter().enumerate() {
+        put(&mut data, TYPES as usize + i * 16, name.as_bytes());
+        put(&mut data, ELEMENTS as usize + i * 32, element.as_bytes());
+    }
+    for (i, (command, _)) in STRINGS.iter().enumerate() {
+        put(&mut data, COMMANDS as usize + i * 0x40, command.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendCommandA", "mciSendStringA"]),
+    ];
+    // EBX, the exit code, gets the number of the first wrong answer: two
+    // for each of OPENS, its error and its ID, then one for each of
+    // STRINGS.
+    let expect = |a: &mut CodeAssembler, value: i32, number: usize| {
+        let mut right = a.create_label();
+        a.cmp(eax, value)?;
+        a.je(right)?;
+        a.test(ebx, ebx)?;
+        a.jne(right)?;
+        a.mov(ebx, number as i32)?;
+        a.set_label(&mut right)?;
+        a.nop()
+    };
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (i, &(name, _, error, id)) in OPENS.iter().enumerate() {
+            // MCI_OPEN_PARMSA's dwCallback, wDeviceID, lpstrDeviceType,
+            // lpstrElementName and lpstrAlias.
+            a.mov(dword_ptr(l.at(PARMS + 4)), NOT_WRITTEN)?;
+            a.mov(dword_ptr(l.at(PARMS + 8)), l.at(TYPES + i as u32 * 16) as i32)?;
+            a.mov(dword_ptr(l.at(PARMS + 12)), l.at(ELEMENTS + i as u32 * 32) as i32)?;
+            let kind = if name.is_empty() { 0 } else { MCI_OPEN_TYPE };
+            let flags = MCI_OPEN_ELEMENT | MCI_WAIT | kind;
+            call(a, l.import(1), &[0, MCI_OPEN, flags, l.at(PARMS) as i32])?;
+            expect(a, error, 2 * i + 1)?;
+            a.mov(eax, dword_ptr(l.at(PARMS + 4)))?;
+            expect(a, id, 2 * i + 2)?;
+        }
+        for (i, &(_, error)) in STRINGS.iter().enumerate() {
+            let command = l.at(COMMANDS + i as u32 * 0x40) as i32;
+            call(a, l.import(2), &[command, 0, 0, 0])?;
+            expect(a, error, 2 * OPENS.len() + i + 1)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("TO!NE.WAV", short_wav())];
+    let mut cpu = machine("mciempty", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0, "the first wrong answer's number");
+}
+
 const AUX_CAPS: u32 = 0x00;
 const AUX_VOLUME: u32 = 0x40;
 

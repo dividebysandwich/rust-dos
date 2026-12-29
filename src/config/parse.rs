@@ -266,6 +266,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.voodoo = Some(on),
                             None => warn(format!("invalid voodoo '{}' (true or false)", value)),
                         },
+                        "reelmagic" => match parse_bool(value) {
+                            Some(on) => config.reelmagic = Some(on),
+                            None => {
+                                warn(format!("invalid reelmagic '{}' (true or false)", value))
+                            }
+                        },
                         "powervr" => match crate::powervr::Chip::parse(value) {
                             Some(chip) => config.powervr = Some(chip),
                             None => {
@@ -619,6 +625,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 "invalid pause_in_settings '{}' (all, not_mixer_stats, true or false)",
                                 value
                             )),
+                        },
+                        "priority" => match crate::priority::Priority::parse(value) {
+                            Some(priority) => config.priority = Some(priority),
+                            None => {
+                                warn(format!("invalid priority '{}' (auto, normal or above)", value))
+                            }
                         },
                         "version_check" => match parse_version_check(value) {
                             Some(setting) => config.version_check = Some(setting),

@@ -938,6 +938,82 @@ fn lar_runs_in_translated_code() {
 }
 
 #[test]
+fn rdtsc_and_sfence_run_in_translated_code() {
+    // RDTSC at several places of a block, with registers and flags before
+    // and after it that it must keep, while the timer interrupts: at a
+    // fixed speed, where it counts instructions, and at one that changes,
+    // where it counts at the model's clock rate. With CR4.TSD its handler
+    // runs it, which level 0 may.
+    use rust_dos::timer::CpuSpeed;
+    for (speed, tsd) in [
+        (CpuSpeed::Fixed(3000), false),
+        (CpuSpeed::Max, false),
+        (CpuSpeed::Fixed(3000), true),
+        (CpuSpeed::Max, true),
+    ] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.cr4 = if tsd { rust_dos::cpu::CR4_TSD } else { 0 };
+            rig.cpu.set_tsc_speed(speed);
+            // Past 32 bits soon, so EDX changes.
+            rig.cpu.set_tsc(0xFFFF_FFFF - 5_000);
+            with_timer(rig, |a| {
+                a.rdtsc()?;
+                a.add(esi, eax)?;
+                a.adc(esi, edx)?;
+                a.mov(ebx, eax)?;
+                a.sfence()?;
+                a.stc()?;
+                a.rdtsc()?;
+                // CF is still the STC's.
+                a.adc(esi, edx)?;
+                a.sub(eax, ebx)?;
+                a.rol(esi, 3)?;
+                a.xor(esi, eax)
+            });
+        });
+        run_both(&mut a, &mut b);
+        assert!(b.cpu.edi() > 10, "IRQ 0 came {} times", b.cpu.edi());
+        assert!(b.cpu.tsc() > 0xFFFF_FFFF, "{speed:?}: {:X}", b.cpu.tsc());
+        if AVAILABLE {
+            assert_eq!(handled(&b, iced_x86::Mnemonic::Sfence), 0);
+            assert_eq!(handled(&b, iced_x86::Mnemonic::Rdtsc) > 0, tsd, "{speed:?}");
+        }
+    }
+}
+
+#[test]
+fn rdtsc_and_sfence_fault_in_a_block_as_in_their_handlers() {
+    // RDTSC at level 3 with CR4.TSD raises #GP(0) with the registers as
+    // they were. A Pentium II has no SFENCE: #UD.
+    use rust_dos::cpu::CpuModel;
+    for (model, vector) in [(CpuModel::PentiumIII, GP), (CpuModel::PentiumII, UD)] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = model;
+            rig.record(vector);
+            rig.cpu.cr4 = rust_dos::cpu::CR4_TSD;
+            rig.ring3(|a| {
+                a.mov(eax, 0x1111u32)?;
+                a.mov(edx, 0x2222u32)?;
+                a.inc(ebx)?;
+                if model == CpuModel::PentiumIII {
+                    a.sfence()?;
+                    a.rdtsc()?;
+                } else {
+                    a.sfence()?;
+                }
+                a.mov(eax, 0x3333u32)?;
+                a.hlt()
+            });
+            rig.load(CODE, &asm32(CODE, to_ring3));
+        });
+        run_both(&mut a, &mut b);
+        assert_eq!(b.recorded().0, vector as u32);
+        assert_eq!(b.recorded(), a.recorded());
+    }
+}
+
+#[test]
 fn xlat_runs_in_translated_code() {
     // XLAT through a table of 256 bytes at DATA with 32-bit addresses, and
     // with a 16-bit address size (67 D7), where BX + AL wraps at 64K and
@@ -8039,7 +8115,7 @@ fn fpu_single_stores_round_as_the_control_word_says_on_both_cores() {
 /// Doubles whose sums round differently at 53 and at 24 bits, and those a
 /// narrow sum leaves to the 80 bits: infinities, a NaN, a denormal, and
 /// numbers whose sums leave a double's or a single's range.
-const NARROW_DOUBLES: [u64; 17] = [
+const NARROW_DOUBLES: [u64; 18] = [
     0x3FF0_0000_0000_0000, // 1
     0x3E70_0000_0001_0000, // 2^-24 + 2^-60
     0x3E70_0000_0000_0000, // 2^-24
@@ -8057,6 +8133,7 @@ const NARROW_DOUBLES: [u64; 17] = [
     0x7FF0_0000_0000_0000, // infinity
     0x7FF8_0000_0000_0001, // a NaN
     0xB690_0000_0000_0000, // -2^-150
+    0x4660_0000_0100_0000, // 2^103 + 2^75
 ];
 /// The control words the sums run with, four to a run: every precision
 /// (53, 24 and 64 bits, and the precision field's unused value) with
@@ -8176,15 +8253,21 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // bits of exponent, where a single's denormals would round up.
     let (min_single, minus_tiny) = (13, 16);
     assert_eq!(sum(min_single, minus_tiny, 1), 2f64.powi(-126) - 2f64.powi(-150));
-    // Sums whose doubles have 24 bits, which the recompiler's code stores
-    // as they are: beyond a single's range, and in its denormals' range,
-    // both kept with the 80 bits' exponent; and zeros, with their signs.
+    // Sums whose doubles have 24 bits: beyond a single's range, and in its
+    // denormals' range, both kept with the 80 bits' exponent (x86-64's code
+    // stores them as they are, and ARM64's leaves them to the routine); and
+    // zeros, with their signs.
     let (minus_one, zero, minus_zero, max_single) = (4, 7, 8, 12);
     assert_eq!(sum(max_single, max_single, 1), 2f64.powi(129) - 2f64.powi(105));
     assert_eq!(sum(minus_tiny, minus_tiny, 1), -2f64.powi(-149));
     assert_eq!(sum(one, minus_one, 1).to_bits(), 0);
     assert_eq!(sum(zero, minus_zero, 1).to_bits(), 0);
     assert_eq!(sum(minus_zero, minus_zero, 1).to_bits(), 0x8000_0000_0000_0000);
+    // The largest single and just over half its last bit round up to
+    // 2^128, which is past the singles: ARM64's code, which rounds through
+    // a single, has to leave the sum to the routine.
+    let over_half = 17;
+    assert_eq!(sum(max_single, over_half, 1), 2f64.powi(128));
     // At 64 bits the sum keeps what a double hasn't, and stores as the
     // double it rounds to.
     assert_eq!(sum(one, more, 2), 1.0 + 2f64.powi(-24));
@@ -8280,8 +8363,15 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
     for hint in [0x027Fu16, 0x007F, 0x0E7F, 0x0C7F] {
         for round in 0..rounds {
             let mut rng = SplitMix(0x4118_0000 ^ u64::from(hint) << 32 ^ round);
-            let operands: Vec<(u64, u64, u32, u32)> =
-                (0..PAIRS).map(|_| sum_operands(&mut rng)).collect();
+            let operands: Vec<(u64, u64, u32, u32)> = (0..PAIRS)
+                .map(|k| {
+                    if k % 16 == 0 {
+                        single_end_operands(&mut rng)
+                    } else {
+                        sum_operands(&mut rng)
+                    }
+                })
+                .collect();
             let (mut a, mut b) = twins(|rig| {
                 rig.write16(control, hint);
                 let bytes: Vec<u8> = operands
@@ -9040,6 +9130,32 @@ fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
         _ => rng.below(64) as u32,
     };
     (x, y, single, int)
+}
+
+/// As `sum_operands`, at the ends of a single's normal range, which
+/// ARM64's inline code to 24 bits to nearest checks for, as it rounds
+/// through a single: x has 24 bits, at or next to a power of two in two
+/// of three, and lies from 2^-127 to 2^-125 or from 2^126 to 2^128. y is
+/// less than x's last bit, so x + y is exact before it is rounded, and
+/// may round up past the end. (Not one of `sum_operands`' kinds: the
+/// sequences of
+/// `fpu_values_kept_through_random_sequences_are_the_handlers` come from
+/// the same numbers, and would all be others.)
+fn single_end_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
+    // The significand bits of a double that a single has too.
+    const MAN: u64 = ((1 << 23) - 1) << 29;
+    let sign = rng.below(2) << 63;
+    let exponent: u64 = [1023 - 127, 1023 - 126, 1023 + 126, 1023 + 127][rng.below(4) as usize];
+    let man = match rng.below(3) {
+        0 => 0,
+        1 => MAN,
+        _ => rng.next() & MAN,
+    };
+    let x = sign | exponent << 52 | man;
+    // From next to nothing to nearly x's last bit, at and around half.
+    let low: u64 = [1, 0x0FFF_FFFF, 0x1000_0000, 0x1000_0001, 0x1FFF_FFFF][rng.below(5) as usize];
+    let y = f64::from_bits(x | low) - f64::from_bits(x);
+    (x, y.to_bits(), (y as f32).to_bits(), rng.next() as u32)
 }
 
 #[test]
@@ -12757,9 +12873,9 @@ fn sse_misaligned_operands_fault_as_the_handlers_fault() {
 }
 
 #[test]
-fn sse_stores_to_video_memory_and_code_pages_are_the_handlers() {
-    // Video memory through `jit_dev_write`, the code's block through the
-    // handlers.
+fn sse_stores_to_video_memory_and_code_pages_are_translated() {
+    // Video memory through `jit_dev_write`, the code's block of RAM a dword
+    // at a time as `Uop::Store` writes there.
     let b = sse_fault_loop(
         UD,
         |rig| {
@@ -12781,6 +12897,67 @@ fn sse_stores_to_video_memory_and_code_pages_are_the_handlers() {
     );
     assert_eq!(b.cpu.ebx(), 100);
     assert_eq!(b.read32(CODE + 0x20), 0x0101_0101u32.wrapping_mul(396));
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movups), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
+}
+
+#[test]
+fn an_sse_store_into_the_rest_of_its_block_is_seen() {
+    // MOVAPS and MOVQ write the 16 and 8 bytes after them in their own
+    // block, with the count as the immediate of an ADD there: EAX and EDX
+    // sum 100..1.
+    let (lp, copy) = (CODE + 0x100, DATA);
+    let adds = |a: &mut CodeAssembler| {
+        a.db(&[0x05, 0, 0, 0, 0])?; // ADD EAX, 0
+        a.db(&[0x90; 11])
+    };
+    let last = |a: &mut CodeAssembler| {
+        a.db(&[0x81, 0xC2, 0, 0, 0, 0])?; // ADD EDX, 0
+        a.db(&[0x90; 2])
+    };
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.cr4 |= 0x200;
+        rig.load(copy, &asm32(copy, adds));
+        rig.load(copy + 16, &asm32(copy, last));
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.xor(eax, eax)?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(lp as u64)
+        }));
+        let start = |a: &mut CodeAssembler| {
+            a.mov(byte_ptr(copy + 1), cl)?;
+            a.mov(byte_ptr(copy + 18), cl)?;
+            a.movaps(xmm0, xmmword_ptr(copy))?;
+            a.movq(mm0, qword_ptr(copy + 16))?;
+            a.movaps(xmmword_ptr(lp + 0x30), xmm0)?;
+            a.movq(qword_ptr(lp + 0x40), mm0)
+        };
+        let len = asm32(lp, start).len();
+        rig.load(lp, &asm32(lp, |a| {
+            start(a)?;
+            for _ in len..0x30 {
+                a.nop()?;
+            }
+            adds(a)?;
+            last(a)?;
+            a.dec(ecx)?;
+            a.jnz(lp as u64)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!((b.cpu.eax(), b.cpu.edx()), (5050, 5050));
+    if AVAILABLE {
+        assert!(stats.smc > 0, "{stats:?}");
+    }
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movaps), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
 }
 
 #[test]

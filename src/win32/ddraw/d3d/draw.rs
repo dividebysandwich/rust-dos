@@ -28,8 +28,10 @@ use super::{
 };
 use crate::bus::guest::GuestPages;
 use crate::cpu::Cpu;
+use crate::win32::ddraw::stamp::Stamped;
 use crate::win32::trace3d::Pass;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 // DrawPrimitive's flags.
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
@@ -187,7 +189,7 @@ pub fn setup(
     version: u32,
     layout: &Layout,
     flags: u32,
-) -> Option<Setup> {
+) -> Option<Arc<Setup>> {
     let viewport = get(cpu, id)?.current.0;
     setup_in(cpu, pass, id, version, layout, flags, viewport)
 }
@@ -202,7 +204,12 @@ pub fn setup_in(
     layout: &Layout,
     flags: u32,
     viewport: u32,
-) -> Option<Setup> {
+) -> Option<Arc<Setup>> {
+    // A draw's flags are the program's, which may have any bit set.
+    let flags = match pass {
+        Pass::Draw => flags & !LIGHT_ALWAYS,
+        Pass::Process => flags,
+    };
     super::device::lend(cpu, id, |cpu, d| {
         if crate::win32::trace3d::on(cpu) {
             let textures: Vec<bool> = d.textures.iter().map(|&t| t != 0).collect();
@@ -212,8 +219,93 @@ pub fn setup_in(
                 cpu, pass, version, layout.fvf, render, stages, &textures, lights,
             );
         }
-        setup_of(cpu, d, pass, version, layout, flags, viewport)
+        kept_setup(cpu, d, id, pass, version, layout, flags, viewport)
     })
+}
+
+/// A setup and all it was made from. Many games draw one or two
+/// triangles a call, with the same states for several calls in a row,
+/// and making the setup is then a large part of a draw.
+#[derive(Clone, Debug)]
+pub struct KeptSetup {
+    from: MadeFrom,
+    setup: Arc<Setup>,
+}
+
+/// What `setup_of` makes a setup from.
+#[derive(Clone, Debug, PartialEq)]
+struct MadeFrom {
+    id: u32,
+    pass: Pass,
+    version: u32,
+    layout: Layout,
+    flags: u32,
+    /// The stamps of the device's states (`Device::stamp`) and of the
+    /// surfaces, whose formats `edge_bias` goes by.
+    device: u64,
+    objects: u64,
+    /// A viewport before Direct3D 7 has no stamp, so what comes from it
+    /// is here by value.
+    view_map: ViewMap,
+    kind: super::hal::Kind,
+}
+
+/// Whether a kept setup is checked by making it again, as `CHECK_KEPT`
+/// in `hal::toadforce` does for a bind.
+const CHECK_KEPT: bool = cfg!(debug_assertions);
+
+/// `setup_of`, or what it gave last if this draw's would be made from
+/// the same.
+#[allow(clippy::too_many_arguments)]
+fn kept_setup(
+    cpu: &mut Cpu,
+    d: &Device,
+    id: u32,
+    pass: Pass,
+    version: u32,
+    layout: &Layout,
+    flags: u32,
+    viewport: u32,
+) -> Arc<Setup> {
+    let view_map = view_map(cpu, d, version, viewport);
+    let kind = super::hal::kind_of(cpu, d);
+    let from = MadeFrom {
+        id,
+        pass,
+        version,
+        layout: *layout,
+        flags,
+        device: d.stamp(),
+        objects: Stamped::stamp(&state(cpu).objects),
+        view_map,
+        kind,
+    };
+    let kept = state(cpu).kept_setup.as_ref();
+    let kept = kept.filter(|k| k.from == from).map(|k| k.setup.clone());
+    if !CHECK_KEPT && let Some(setup) = kept {
+        return setup;
+    }
+    let setup = setup_of(
+        cpu, d, pass, version, layout, flags, viewport, view_map, kind,
+    );
+    if let Some(kept) = kept {
+        // Compared as text too, in which a NaN equals itself.
+        assert!(
+            *kept == setup || format!("{kept:?}") == format!("{setup:?}"),
+            "a setup's input changed without its stamp: {kept:?} kept, {setup:?} made"
+        );
+        return kept;
+    }
+    let setup = Arc::new(setup);
+    // The lights and materials before Direct3D 7 are objects without a
+    // stamp.
+    if version >= 7 || setup.lighting.is_none() {
+        state(cpu).kept_setup = Some(KeptSetup {
+            from,
+            setup: setup.clone(),
+        });
+    }
+    setup
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -230,7 +322,10 @@ pub fn setup_in(
 /// did: DirectX 6.1, which has no such state, can't show what a later
 /// runtime does with it. The probe didn't draw on the Ramp device
 /// (`ramp`), which keeps the rule it had: a vertex with a normal is
-/// lit, and Direct3D 6 ignores DONOTLIGHT.
+/// lit, and Direct3D 6 ignores DONOTLIGHT. ProcessVertices with
+/// D3DVOP_LIGHT (`LIGHT_ALWAYS`) lights a vertex without a normal too,
+/// which gets none of a light's color
+/// (fixtures/probe-d3d6-process-vertices, from 1C4).
 fn lights(
     version: u32,
     layout: &Layout,
@@ -240,7 +335,8 @@ fn lights(
     ramp: bool,
 ) -> bool {
     let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
-    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
+    let normal = layout.normal.is_some() || flags & LIGHT_ALWAYS != 0;
+    let old = normal && asked && (material != 0 || ramp);
     !layout.rhw
         && match version {
             7 | 8 => lighting,
@@ -276,6 +372,33 @@ fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
     } else {
         FogBy::SignedDepth
     }
+}
+
+/// The vertex fog that the states of the device `d` ask for through an
+/// interface of `version`, whatever D3DRENDERSTATE_FOGTABLEMODE says.
+fn vertex_fog(d: &Device, version: u32) -> Option<Fog> {
+    // Vertex fog's range: light states before Direct3D 7.
+    let range = |light: usize, render: u32| {
+        if d.version < 7 {
+            f32::from_bits(d.light_states[light])
+        } else {
+            d.state_f(render)
+        }
+    };
+    let mode = d.state(RS_FOGVERTEXMODE);
+    (d.state(RS_FOGENABLE) != 0 && mode != pipeline::FOG_NONE).then(|| Fog {
+        // Before Direct3D 7 the exponential modes fog as the linear one
+        // does, from the start to the end (`fog_by`'s probe).
+        mode: if version < 7 {
+            pipeline::FOG_LINEAR
+        } else {
+            mode
+        },
+        start: range(5, RS_FOGSTART),
+        end: range(6, RS_FOGEND),
+        density: range(7, RS_FOGDENSITY),
+        by: fog_by(d, version, d.state(48) != 0),
+    })
 }
 
 /// `fog` as a card that transforms vertices itself works it out, which
@@ -315,7 +438,10 @@ fn on_card(fog: Fog, projection: &pipeline::Matrix) -> Fog {
     }
 }
 
-/// The pipeline's setup for the device `d`, as `setup_in` says.
+/// The pipeline's setup for the device `d`, as `setup_in` says, with
+/// the view's mapping and the card that draws. All it reads besides is
+/// in `MadeFrom`, or keeps the setup from being kept.
+#[allow(clippy::too_many_arguments)]
 fn setup_of(
     cpu: &mut Cpu,
     d: &Device,
@@ -324,9 +450,9 @@ fn setup_of(
     layout: &Layout,
     flags: u32,
     viewport: u32,
+    view_map: ViewMap,
+    kind: super::hal::Kind,
 ) -> Setup {
-    let view_map = view_map(cpu, d, version, viewport);
-    let kind = super::hal::kind_of(cpu, d);
     let guard_band = super::hal::vertex_band(kind);
     let s = |r: u32| d.state(r);
     let mut planes = Vec::new();
@@ -339,7 +465,8 @@ fn setup_of(
     }
     let handle = d.light_states[LIGHTSTATE_MATERIAL];
     let ramp = d.model == D3DCOLOR_MONO;
-    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
+    let lighting = s(RS_LIGHTING) != 0 || flags & LIGHT_ALWAYS != 0;
+    let lit = lights(version, layout, flags, lighting, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -372,34 +499,11 @@ fn setup_of(
     } else {
         None
     };
-    // Vertex fog's range: light states before Direct3D 7.
-    let range = |light: usize, render: u32| {
-        if d.version < 7 {
-            f32::from_bits(d.light_states[light])
-        } else {
-            d.state_f(render)
-        }
-    };
-    // Execute buffers and ProcessVertices never go to the card.
+    // A draw with table fog doesn't use the vertices' factors, and
+    // execute buffers and ProcessVertices never go to the card.
     let card = pass == Pass::Draw && super::hal::transforms(kind);
-    let fog = (!layout.rhw
-        && s(RS_FOGENABLE) != 0
-        && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
-        && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
-        .then(|| fog_by(d, version, s(48) != 0))
-        .map(|by| Fog {
-            // Before Direct3D 7 the exponential modes fog as the linear
-            // one does, from the start to the end (`fog_by`'s probe).
-            mode: if version < 7 {
-                pipeline::FOG_LINEAR
-            } else {
-                s(RS_FOGVERTEXMODE)
-            },
-            start: range(5, RS_FOGSTART),
-            end: range(6, RS_FOGEND),
-            density: range(7, RS_FOGDENSITY),
-            by,
-        })
+    let fog = vertex_fog(d, version)
+        .filter(|_| !layout.rhw && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
         .map(|fog| {
             if card {
                 on_card(fog, &d.transforms[3])
@@ -466,12 +570,15 @@ fn setup_of(
 
 /// Whether a lit draw through an interface of Direct3D `version` with
 /// D3DRENDERSTATE_SPECULARENABLE `enable` and a material of `power`
-/// has highlights. Direct3D 7 gives a material whose power is 0.001 or
-/// less none (measured on its vertex pipeline), where Direct3D 8
-/// raises to the power as it is, and a power of 0 gives the whole
-/// highlight.
+/// has highlights. IDirect3DDevice3 and Direct3D 7 give a material whose
+/// power is 0.001 or less none, in draws and in ProcessVertices
+/// (fixtures/probe-d3d7-process-vertices), where Direct3D 8 raises to the
+/// power as it is, and a power of 0 gives the whole highlight. The
+/// interfaces before IDirect3DDevice3 weren't probed and are taken as
+/// Direct3D 8. Once Direct3D 7 has lit with a higher power it goes on with
+/// that one for such a material, which isn't done here.
 fn highlights(version: u32, enable: u32, power: f32) -> bool {
-    enable != 0 && !(version == 7 && power <= 0.001)
+    enable != 0 && (!matches!(version, 3 | 7) || power > 0.001)
 }
 
 /// D3DRENDERSTATE_VERTEXBLEND.
@@ -816,7 +923,7 @@ fn draw_range(
         return Err(DDERR_INVALIDPARAMS);
     };
     if blend.is_some() {
-        setup.blend = blend;
+        Arc::make_mut(&mut setup).blend = blend;
     }
     // A card that transforms blends between its world matrices too,
     // and leaves the pipeline the blending it doesn't have.
@@ -874,7 +981,7 @@ fn draw_from(
         return Err(DDERR_INVALIDPARAMS);
     };
     if buffered && setup.affine.is_some() {
-        setup.affine = Some(pipeline::Affine::Buffered);
+        Arc::make_mut(&mut setup).affine = Some(pipeline::Affine::Buffered);
     }
     let drawn = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dDraw);
@@ -967,7 +1074,7 @@ impl Room {
 fn draw_in_place(
     cpu: &mut Cpu,
     id: u32,
-    setup: &mut Setup,
+    setup: &mut Arc<Setup>,
     layout: &Layout,
     from: &Source,
     prims: &[Prim],
@@ -1154,10 +1261,10 @@ fn draw_clipped(
         return Err(DDERR_INVALIDPARAMS);
     };
     if blend.is_some() {
-        setup.blend = blend;
+        Arc::make_mut(&mut setup).blend = blend;
     }
     if clip.is_some() && setup.affine.is_some() {
-        setup.affine = Some(pipeline::Affine::Buffered);
+        Arc::make_mut(&mut setup).affine = Some(pipeline::Affine::Buffered);
     }
     let sparse = clip
         .is_none()
@@ -1184,7 +1291,7 @@ enum Clip<'a> {
 fn draw_set_up(
     cpu: &mut Cpu,
     id: u32,
-    setup: &mut Setup,
+    setup: &mut Arc<Setup>,
     layout: &Layout,
     range: Range,
     clip: Option<Clip<'_>>,
@@ -1791,7 +1898,24 @@ pub fn compute_sphere_visibility(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The device of the `version` whose state ProcessVertices uses.
+/// D3DDP_ flag of this module's own, for ProcessVertices with D3DVOP_LIGHT:
+/// Direct3D 7 lights the vertices whatever D3DRENDERSTATE_LIGHTING says
+/// (fixtures/probe-d3d7-process-vertices), and Direct3D 6 those without a
+/// normal too (`lights`). `setup_in` takes it out of a draw's flags.
+const LIGHT_ALWAYS: u32 = 0x8000_0000;
+
+/// The version of the device interface that ProcessVertices is given.
+pub fn device_version(cpu: &mut Cpu, device_iface: u32) -> Result<u32, u32> {
+    let (vtable, _) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
+    Ok(version(vtable))
+}
+
+/// The device whose state ProcessVertices uses, by its interface: its id
+/// and the setup, with lighting if `lit`. With table fog on too, Direct3D
+/// still writes the vertex fog's factor, which a later draw without table
+/// fog takes (fixtures/probe-d3d7-process-vertices and
+/// probe-d3d6-process-vertices, as for the other rules here).
+/// Transforms and lights a vertex with an rhw as one without.
 pub fn device_setup(
     cpu: &mut Cpu,
     device_iface: u32,
@@ -1799,11 +1923,28 @@ pub fn device_setup(
     lit: bool,
 ) -> Result<(u32, Setup), u32> {
     let (vtable, id) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
-    let flags = if lit { 0 } else { D3DDP_DONOTLIGHT };
-    let mut setup = setup(cpu, Pass::Process, id, version(vtable), layout, flags)
-        .ok_or(DDERR_INVALIDPARAMS)?;
-    if !lit {
-        setup.lighting = None;
+    let flags = if lit { LIGHT_ALWAYS } else { D3DDP_DONOTLIGHT };
+    let rhw = layout.rhw;
+    let layout = &Layout {
+        rhw: false,
+        ..*layout
+    };
+    let setup =
+        setup(cpu, Pass::Process, id, version(vtable), layout, flags).ok_or(DDERR_INVALIDPARAMS)?;
+    // A copy of its own: the kept setup stays as it was made.
+    let mut setup = Arc::unwrap_or_clone(setup);
+    setup.lighting = setup.lighting.filter(|_| lit);
+    let old = version(vtable) < 7;
+    setup.fog = get(cpu, id).and_then(|d| vertex_fog(d, version(vtable)));
+    for (set, c) in setup.coords.iter_mut().enumerate() {
+        if old {
+            // They keep the sets whatever the stages' states say.
+            *c = pipeline::Coord::set(set);
+        } else if rhw {
+            // A vertex with an rhw has none made for it, but its sets go
+            // through the texture matrices.
+            c.generate = 0;
+        }
     }
     Ok((id, setup.for_sets()))
 }
@@ -1813,6 +1954,78 @@ mod tests {
     use super::super::device::{RS_WRAP0, RS_WRAPU, RS_WRAPV};
     use super::*;
     use crate::savestate::{Reader, State, Writer};
+
+    /// Draws made from the same share one setup, and any change of what it
+    /// is made from makes another. The lights and materials before
+    /// Direct3D 7 change unseen, so a lit draw there keeps none.
+    #[test]
+    fn a_setup_is_kept_until_what_it_is_made_from_changes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let screen = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let lit = Layout::of(pipeline::FVF_VERTEX).unwrap();
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        let draw = |cpu: &mut Cpu, d: &Device, layout: &Layout, flags: u32| {
+            kept_setup(cpu, d, 1, Pass::Draw, 3, layout, flags, 0)
+        };
+        let first = draw(&mut cpu, &d, &screen, 0);
+        assert!(Arc::ptr_eq(&first, &draw(&mut cpu, &d, &screen, 0)));
+        assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &screen, D3DDP_DONOTCLIP)));
+
+        let before = draw(&mut cpu, &d, &screen, 0);
+        d.set_state(RS_CULLMODE, pipeline::CULL_CW);
+        let after = draw(&mut cpu, &d, &screen, 0);
+        assert_ne!(before.cull, after.cull);
+        assert_eq!(after.cull, pipeline::CULL_CW);
+        // A surface changed: another format, another depth buffer, gone.
+        let _ = &mut *state(&mut cpu).objects;
+        assert!(!Arc::ptr_eq(&after, &draw(&mut cpu, &d, &screen, 0)));
+        // Another device with the same states, another version of the
+        // interface, ProcessVertices.
+        let mut makes = |id, pass, version| {
+            let made = kept_setup(&mut cpu, &d, id, pass, version, &screen, 0, 0);
+            let first = kept_setup(&mut cpu, &d, 1, Pass::Draw, 3, &screen, 0, 0);
+            !Arc::ptr_eq(&made, &first)
+        };
+        assert!(makes(2, Pass::Draw, 3) && makes(1, Pass::Draw, 2));
+        assert!(makes(1, Pass::Process, 3) && !makes(1, Pass::Draw, 3));
+        // The same device loaded from a saved state.
+        let mut w = Writer::new();
+        d.save(&mut w);
+        let kept = draw(&mut cpu, &d, &screen, 0);
+        d.load(&mut Reader::new(&w.buf)).unwrap();
+        assert!(!Arc::ptr_eq(&kept, &draw(&mut cpu, &d, &screen, 0)));
+
+        // Another layout, with nothing else changed.
+        let first = draw(&mut cpu, &d, &screen, 0);
+        let other = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &other, 0)));
+        // A viewport before Direct3D 7 that changes, which no stamp shows.
+        let made = crate::win32::ddraw::d3d::D3dObject {
+            viewport: Some(Default::default()),
+            ..Default::default()
+        };
+        let object = crate::win32::ddraw::Object {
+            d3d: Some(made),
+            ..Default::default()
+        };
+        let view = crate::win32::ddraw::add_object(&mut cpu, object);
+        let mut in_view = |area| {
+            crate::win32::ddraw::d3d::viewport::set_area(&mut cpu, view, area, [1.0; 2]);
+            let objects = Stamped::stamp(&state(&mut cpu).objects);
+            let made = kept_setup(&mut cpu, &d, 1, Pass::Draw, 3, &other, 0, view);
+            (made, objects)
+        };
+        let (first, objects) = in_view([0, 0, 640, 480]);
+        assert!(Arc::ptr_eq(&first, &in_view([0, 0, 640, 480]).0));
+        let (moved, after) = in_view([10, 0, 320, 240]);
+        assert_eq!(objects, after);
+        assert!(!Arc::ptr_eq(&first, &moved));
+
+        d.light_states[LIGHTSTATE_MATERIAL] = 1;
+        let first = draw(&mut cpu, &d, &lit, 0);
+        assert!(first.lighting.is_some());
+        assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &lit, 0)));
+    }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v
     /// bits before Direct3D 7, and no state of Direct3D 7's.
@@ -1890,7 +2103,7 @@ mod tests {
             d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_EXP);
             d.set_state(RS_FOGSTART, 100f32.to_bits());
             *d.view_set = set;
-            let setup = setup_of(&mut cpu, &d, Pass::Draw, version, &layout, 0, 0);
+            let setup = kept_setup(&mut cpu, &d, 0, Pass::Draw, version, &layout, 0, 0);
             setup.fog.map(|f| (f.by, f.start, f.end))
         };
         assert_eq!(fog(3, false), Some((FogBy::Zero, 0.0, 0.0)));
@@ -1928,8 +2141,8 @@ mod tests {
             }
             (d.transforms[3][11], d.transforms[3][15]) = (z, camera);
             *d.view_set = true;
-            let setup = setup_of(&mut cpu, &d, pass, version, &layout, 0, 0);
-            let f = setup.fog.unwrap();
+            let setup = kept_setup(&mut cpu, &d, 0, pass, version, &layout, 0, 0);
+            let f = setup.fog.as_ref().unwrap();
             (f.by, f.start, f.end)
         };
         let (draw, process) = (Pass::Draw, Pass::Process);
@@ -1946,16 +2159,19 @@ mod tests {
         );
     }
 
-    /// Direct3D 7 has no highlight for a power of 0.001 or less;
-    /// Direct3D 8 and the versions before 7 have it.
+    /// IDirect3DDevice3 and Direct3D 7 have no highlight for a power of
+    /// 0.001 or less; the interfaces before them and Direct3D 8 have it.
     #[test]
-    fn direct3d_7_drops_the_highlight_of_a_power_up_to_a_thousandth() {
+    fn a_power_up_to_a_thousandth_has_no_highlight_in_direct3d_6_and_7() {
         assert!(highlights(7, 1, 0.0011));
         assert!(!highlights(7, 1, 0.001));
         assert!(!highlights(7, 1, 0.0));
         assert!(!highlights(7, 1, -2.0));
-        assert!(highlights(8, 1, 0.0));
-        assert!(highlights(6, 1, 0.0));
+        assert!(!highlights(3, 1, 0.001));
+        assert!(highlights(3, 1, 0.0011));
+        for version in [1, 2, 8] {
+            assert!(highlights(version, 1, 0.0));
+        }
         assert!(!highlights(8, 0, 10.0));
     }
 
@@ -2007,6 +2223,9 @@ mod tests {
             assert!(!lit(&plain, 0, 7), "v{v} no normal");
         }
         assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // ProcessVertices with D3DVOP_LIGHT doesn't ask for a normal.
+        assert!(lights(3, &plain, LIGHT_ALWAYS, true, 7, false));
+        assert!(!lights(3, &plain, LIGHT_ALWAYS, true, 0, false));
         // Direct3D 7 goes by LIGHTING alone.
         assert!(lights(7, &normal, 0, true, 0, false));
         assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));

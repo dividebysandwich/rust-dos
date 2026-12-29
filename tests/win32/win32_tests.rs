@@ -1425,6 +1425,306 @@ fn janes_fa18_s_hat_works_as_it_shipped_with_a_joystick() {
     }
 }
 
+/// What the joystick setup of Jane's F-15 (00410D50) leaves, in a program
+/// made of the `janes-f15-stick-without-joystick` fix's pieces at their
+/// RVAs in a file of the size the fix wants. joyGetNumDevs gives `ids`,
+/// and joyGetPos finds a joystick at the id `joystick`, if any. The exit
+/// code's bit 0 says that the setup returned 1 for a joystick, bit 1 that
+/// the six axes are in the middle (8000h), bit 2 that the hat is centred,
+/// bit 3 that the state is all zeros, bit 4 that it asked for a
+/// joystick's caps, and bit 5 that it kept the stack and the registers a
+/// caller goes on to use.
+fn f15_joystick_setup(fixes: bool, ids: i32, joystick: Option<i32>) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("janes-f15-stick-without-joystick").unwrap().kind
+    else {
+        panic!("the fix patches a program as it loads");
+    };
+    const TEXT: u32 = 0x1000;
+    const SETUP: u64 = 0x41_0D50;
+    const NUM_DEVS: u32 = 0x40_2000;
+    const GET_POS: u32 = 0x40_2100;
+    const DEV_CAPS: u32 = 0x40_2200;
+    // The game's import slots and its pointer to the state.
+    const NUM_DEVS_SLOT: u64 = 0xC5_77F8;
+    const GET_POS_SLOT: u64 = 0xC5_77FC;
+    const DEV_CAPS_SLOT: u64 = 0xC5_7800;
+    const STATE_POINTER: u64 = 0x58_5D9C;
+    const STATE: u32 = 0xA2_1160;
+    // Ours: whether the caps were asked for, and the stack's level.
+    const CAPS_ASKED: u64 = 0xC5_7900;
+    const LEVEL: u64 = 0xC5_7904;
+    const END: u32 = 0x85_8000;
+    let assemble = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (va - BASE, a.assemble(u64::from(va)).unwrap())
+    };
+    // Sets `bit` in EBP if the state's dwords at `offsets` are `value`.
+    let all = |a: &mut CodeAssembler, offsets: &[u32], value: u32, bit: u32| {
+        let mut differs = a.create_label();
+        for &at in offsets {
+            a.cmp(dword_ptr(u64::from(STATE + at)), value)?;
+            a.jne(differs)?;
+        }
+        a.or(ebp, bit)?;
+        a.set_label(&mut differs)?;
+        a.nop()
+    };
+    let axes = [0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C];
+    let state = [&axes[..], &[0x20, 0x24, 0x28]].concat();
+    let mut parts = vec![
+        assemble(BASE + TEXT, &|a| {
+            a.mov(dword_ptr(NUM_DEVS_SLOT), NUM_DEVS)?;
+            a.mov(dword_ptr(GET_POS_SLOT), GET_POS)?;
+            a.mov(dword_ptr(DEV_CAPS_SLOT), DEV_CAPS)?;
+            a.mov(dword_ptr(STATE_POINTER), STATE)?;
+            a.mov(ebx, 0x5151)?;
+            a.mov(esi, 0x6161)?;
+            a.mov(edi, 0x7171)?;
+            a.mov(ebp, 0)?;
+            a.mov(dword_ptr(LEVEL), esp)?;
+            a.call(SETUP)?;
+            let mut none = a.create_label();
+            a.cmp(eax, 1)?;
+            a.jne(none)?;
+            a.or(ebp, 1)?;
+            a.set_label(&mut none)?;
+            all(a, &axes, 0x8000, 2)?;
+            all(a, &[0x28], 0xFFFF, 4)?;
+            all(a, &state, 0, 8)?;
+            a.or(ebp, dword_ptr(CAPS_ASKED))?;
+            let mut changed = a.create_label();
+            a.cmp(esp, dword_ptr(LEVEL))?;
+            a.jne(changed)?;
+            a.cmp(ebx, 0x5151)?;
+            a.jne(changed)?;
+            a.cmp(esi, 0x6161)?;
+            a.jne(changed)?;
+            a.cmp(edi, 0x7171)?;
+            a.jne(changed)?;
+            a.or(ebp, 32)?;
+            a.set_label(&mut changed)?;
+            a.mov(esp, dword_ptr(LEVEL))?;
+            a.mov(eax, ebp)?;
+            a.ret()
+        }),
+        assemble(NUM_DEVS, &|a| {
+            a.mov(eax, ids)?;
+            a.ret()
+        }),
+        // JOYERR_PARMS, but for the joystick's id.
+        assemble(GET_POS, &|a| {
+            let mut found = a.create_label();
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(esp + 4), joystick.unwrap_or(-1))?;
+            a.je(found)?;
+            a.mov(eax, 165)?;
+            a.set_label(&mut found)?;
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret_1(8)
+        }),
+        assemble(DEV_CAPS, &|a| {
+            a.mov(dword_ptr(CAPS_ASKED), 16)?;
+            a.xor(eax, eax)?;
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret_1(12)
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        END - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("f15_setup_{fixes}_{ids}_{}", joystick.unwrap_or(-1));
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn janes_f15_s_stick_is_centred_without_a_joystick() {
+    // Windows 98's 16 ids, none of them a joystick, and a PC without a
+    // joystick driver. As it shipped, the stick is in a corner.
+    for ids in [16, 0] {
+        assert_eq!(f15_joystick_setup(false, ids, None), 32 | 8, "{ids} ids");
+        assert_eq!(f15_joystick_setup(true, ids, None), 32 | 2 | 4, "{ids} ids");
+    }
+}
+
+#[test]
+fn janes_f15_s_joystick_is_set_up_as_it_shipped() {
+    for fixes in [true, false] {
+        for id in [0, 1] {
+            let left = f15_joystick_setup(fixes, 2, Some(id));
+            assert_eq!(left, 32 | 16 | 1 | 2 | 4, "fixes {fixes}, id {id}");
+        }
+    }
+}
+
+/// What the campaign map's call 8 of MechWarrior 4: Vengeance (00578568)
+/// leaves, in a program made of the `mechwarrior-4-mechlab-after-load`
+/// fix's pieces at their RVAs in a file of the size the fix wants, with
+/// the MechLab's view open or not: bit 0 says the view is closed (83CCE8
+/// is 0), bit 1 that the menus' function draws again (792614), bit 2 that
+/// the call's own work got the object it needs in ECX, and bit 3 that the
+/// view was destroyed. The functions that the pieces call are stand-ins.
+fn mw4_after_campaign_map(fixes: bool, open: bool, shipped: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAfterDecrypt {
+        program,
+        size,
+        code,
+    } = by_name("mechwarrior-4-mechlab-after-load").unwrap().kind
+    else {
+        panic!("the fix patches decrypted code");
+    };
+    const TEXT: u32 = 0x1000;
+    const DESTROY: u32 = 0x64_D0A0;
+    const OBJECT: u32 = 0x1234_5678;
+    // Zeroed memory for the game's table of objects.
+    const TABLE: u32 = 0x83_0000;
+    let text_len = DESTROY + 0x20 - BASE - TEXT;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    let sections = |text: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+        assert_eq!(b.section(".text", text, flags), TEXT);
+        let iat = b.imports(imports)[0][0];
+        // The game's variables, to past 83CCE8h.
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x44_0000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, iat)
+    };
+    let (_, slot) = sections(&vec![0; text_len as usize]);
+
+    let var = |va: u32| dword_ptr(u64::from(va));
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(var(slot)).unwrap();
+    a.mov(var(0x81_A328), OBJECT).unwrap();
+    a.mov(var(0x79_2614), 0x65_0140).unwrap();
+    a.mov(var(0x83_CCE8), if open { TABLE + 0x100 } else { 0 })
+        .unwrap();
+    // The table of objects, whose pointers the game keeps XORed: no
+    // network game at +14h, and an object of zeros at +0Ch.
+    a.mov(var(0x81_7C0C), TABLE).unwrap();
+    a.mov(var(TABLE), TABLE + 0x20).unwrap();
+    a.mov(var(TABLE + 0x34), 0x8573_9531u32).unwrap();
+    a.mov(var(TABLE + 0x2C), (TABLE + 0x80) ^ 0x8573_9531)
+        .unwrap();
+    // The scripts' three arguments, which the call takes off the stack.
+    for _ in 0..3 {
+        a.push(0).unwrap();
+    }
+    a.call(u64::from(0x57_8568u32)).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    a.cmp(eax, OBJECT).unwrap();
+    a.sete(bl).unwrap();
+    a.shl(ebx, 2).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.cmp(var(0x83_CCE8), 0).unwrap();
+    a.sete(al).unwrap();
+    a.or(ebx, eax).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.cmp(var(0x79_2614), 0x59_4E10).unwrap();
+    a.sete(al).unwrap();
+    a.lea(eax, dword_ptr(ebx + eax * 2)).unwrap();
+    a.or(eax, var(TABLE + 0x200)).unwrap();
+    a.ret().unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    let at = |va: u32| (va - BASE - TEXT) as usize;
+    text[..main.len()].copy_from_slice(&main);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // What call 8's function calls first, and the freeing of a block: ret.
+    text[at(0x57_DEA0)] = 0xC3;
+    text[at(0x46_D280)] = 0xC3;
+    // The rest of call 8's function: mov eax,esi / pop esi / ret.
+    text[at(0x57_9A78)..][..4].copy_from_slice(&[0x8B, 0xC6, 0x5E, 0xC3]);
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(var(TABLE + 0x200), 8).unwrap();
+    a.ret().unwrap();
+    let destroy = a.assemble(u64::from(DESTROY)).unwrap();
+    text[at(DESTROY)..][..destroy.len()].copy_from_slice(&destroy);
+    if !shipped {
+        // The first of the bytes the program has as padding.
+        text[at(0x57_9D35)] = 0xCC;
+    }
+
+    let (mut b, iat) = sections(&text);
+    assert_eq!(iat, slot);
+    b.entry(TEXT);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("mw4_campaign_map_{fixes}_{open}_{shipped}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn mechwarrior_4_s_campaign_map_closes_the_mechlab_view_load_left_open() {
+    // As it shipped, the view stays open and the MechLab's function draws.
+    assert_eq!(mw4_after_campaign_map(false, true, true), 0b0100);
+    assert_eq!(mw4_after_campaign_map(true, true, true), 0b1111);
+    // Without an open view the call does what it did.
+    assert_eq!(mw4_after_campaign_map(false, false, true), 0b0101);
+    assert_eq!(mw4_after_campaign_map(true, false, true), 0b0101);
+    // Code that differs from the game's isn't patched.
+    assert_eq!(mw4_after_campaign_map(true, true, false), 0b0100);
+}
+
 /// What `mc2_card_flags` reads of the game.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mc2Reads {
@@ -2071,6 +2371,271 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Free, Lost]), Some(0x11));
     assert_eq!(cyberswine_texture_search(true, &[Lost, Free]), Some(0x11));
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
+}
+
+/// What a run of the pieces of the `myth-tfl-15-3dfx` fix does.
+#[derive(Clone, Copy, Debug)]
+enum MythPiece {
+    /// Cut a panel whose rows have 1280 bytes into tiles.
+    Tiles,
+    /// Push the records of the shadow map (as the mode is set up), of the
+    /// light map (four times), of the shadow map again (twice) and of the
+    /// slots that a new picture frees.
+    Records,
+    /// Draw a picture, with or without the panel.
+    Scene { panel: bool },
+    /// Take the largest size, 800x600, for a mode of this renderer.
+    Size { renderer: u16 },
+}
+
+/// Run one of Myth: The Fallen Lords 1.5's four pieces of code that the
+/// `myth-tfl-15-3dfx` fix changes, in a program made of the fix's bytes at
+/// their RVAs in a file of the size it wants, with `game_fixes` at `fixes`.
+/// The exit code is 1 for what 1.3 does and 2 for what 1.5 does as shipped,
+/// 0 for anything else. For the scene it is the order of what was drawn, in
+/// hexadecimal digits: 1 the scene's start, 2 the panel, 3 its end.
+fn myth_15_3dfx(fixes: bool, piece: MythPiece) -> u8 {
+    myth_3dfx_in_a_file_of(None, fixes, piece)
+}
+
+/// `myth_15_3dfx` in a file of `bytes`, or of the size the fix wants.
+fn myth_3dfx_in_a_file_of(bytes: Option<usize>, fixes: bool, piece: MythPiece) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("myth-tfl-15-3dfx").unwrap().kind
+    else {
+        panic!("myth-tfl-15-3dfx patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    const END: u32 = 0xB1000;
+    // Our code's end of the program, and its data: the entry's stack
+    // pointer, the order, and whether there is a panel.
+    const FINISH: u32 = 0x1100;
+    const SAVED: u32 = 0x1200;
+    const ORDER: u32 = 0x1204;
+    const PANEL: u32 = 0x1208;
+    // The request for a mode, with its renderer at +20h.
+    const REQUEST: u32 = 0x1210;
+    let va = |rva: u32| u64::from(BASE + rva);
+
+    let mut text = vec![0u8; (END - TEXT) as usize];
+    let mut put = |rva: u32, bytes: &[u8]| {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(bytes);
+    };
+    type Emit<'a> = &'a dyn Fn(&mut CodeAssembler) -> Result<(), iced_x86::IcedError>;
+    let assemble = |rva: u32, emit: Emit| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        emit(&mut a).unwrap();
+        a.assemble(va(rva)).unwrap()
+    };
+    let mut ours = |rva: u32, emit: Emit| put(rva, &assemble(rva, emit));
+    let log = |a: &mut CodeAssembler, digit: i32| {
+        a.shl(dword_ptr(va(ORDER)), 4)?;
+        a.or(dword_ptr(va(ORDER)), digit)
+    };
+
+    ours(TEXT, &|a| {
+        a.mov(dword_ptr(va(SAVED)), esp)?;
+        a.sub(esp, 0x40)?;
+        match piece {
+            MythPiece::Tiles => {
+                a.mov(eax, 1280)?;
+                a.jmp(va(0x178F3))
+            }
+            MythPiece::Records => a.jmp(va(0x6EEAC)),
+            MythPiece::Scene { panel } => {
+                a.mov(dword_ptr(va(PANEL)), i32::from(panel))?;
+                a.push(0x22)?;
+                a.push(0x11)?;
+                a.jmp(va(0x17D1D))
+            }
+            MythPiece::Size { renderer } => {
+                a.mov(ebp, va(REQUEST) as u32)?;
+                a.mov(word_ptr(ebp + 0x20), i32::from(renderer))?;
+                a.mov(dword_ptr(esp + 0x14), 600)?;
+                a.mov(dword_ptr(esp + 0x18), 800)?;
+                a.jmp(va(0x7AB4E))
+            }
+        }
+    });
+    ours(FINISH, &|a| {
+        a.mov(esp, dword_ptr(va(SAVED)))?;
+        a.ret()
+    });
+    // The program ends with 1 if each of `values` is its first number, with
+    // 2 if each is its second.
+    let either = |a: &mut CodeAssembler, values: &[(AsmRegister32, i32, i32)]| {
+        let mut other = a.create_label();
+        let mut done = a.create_label();
+        let mut neither = a.create_label();
+        for &(r, fixed, _) in values {
+            a.cmp(r, fixed)?;
+            a.jne(other)?;
+        }
+        a.mov(eax, 1)?;
+        a.jmp(done)?;
+        a.set_label(&mut other)?;
+        for &(r, _, shipped) in values {
+            a.cmp(r, shipped)?;
+            a.jne(neither)?;
+        }
+        a.mov(eax, 2)?;
+        a.jmp(done)?;
+        a.set_label(&mut neither)?;
+        a.xor(eax, eax)?;
+        a.set_label(&mut done)?;
+        a.jmp(va(FINISH))
+    };
+    // The tiles: how many, from `mov dword [esp+1Ch],count`, and the bytes
+    // of a tile's row.
+    ours(0x17901, &|a| {
+        a.jmp(va(0x1300))?;
+        a.nop()
+    });
+    ours(0x1300, &|a| {
+        a.mov(ecx, dword_ptr(va(0x17907)))?;
+        either(a, &[(ecx, 10, 32), (edi, 128, 40)])
+    });
+    // The records: each push goes on to the next one.
+    let pushes = [
+        0x6EEAC, 0x6F270, 0x6F27F, 0x6F29F, 0x6F2AA, 0x703EA, 0x703F6, 0x704F8,
+    ];
+    for next in pushes.windows(2) {
+        ours(next[0] + 2, &|a| a.jmp(va(next[1])));
+    }
+    ours(0x704FA, &|a| a.jmp(va(0x1400)));
+    ours(0x1400, &|a| {
+        // The freed one, the shadow's two, the light's four and the
+        // shadow's from the set-up.
+        a.xor(edx, edx)?;
+        for _ in pushes {
+            a.pop(ecx)?;
+            a.shl(edx, 4)?;
+            a.or(edx, ecx)?;
+        }
+        either(a, &[(edx, 0x2332_2223, 0x3223_3332)])
+    });
+    // The scene, which starts with the panel in 1.5, the panel and the
+    // question whether there is one.
+    ours(0x704A0, &|a| a.jmp(va(0x1500)));
+    ours(0x1500, &|a| {
+        let mut wrong = a.create_label();
+        a.cmp(dword_ptr(esp + 4), 0x11)?;
+        a.jne(wrong)?;
+        a.cmp(dword_ptr(esp + 8), 0x22)?;
+        a.jne(wrong)?;
+        log(a, 1)?;
+        a.set_label(&mut wrong)?;
+        a.jmp(va(0x70502))
+    });
+    ours(0x70507, &|a| {
+        log(a, 3)?;
+        a.ret()
+    });
+    ours(0x6EF20, &|a| {
+        log(a, 2)?;
+        a.ret()
+    });
+    ours(0x871C0, &|a| {
+        a.mov(eax, dword_ptr(va(PANEL)))?;
+        a.ret()
+    });
+    // The exit code has room for two digits, so of three the first is left
+    // out if it is the scene's start. Any other order gives FFh.
+    ours(0x17D22, &|a| a.jmp(va(0x1600)));
+    ours(0x1600, &|a| {
+        let mut done = a.create_label();
+        a.mov(eax, dword_ptr(va(ORDER)))?;
+        a.cmp(eax, 0x13)?;
+        a.je(done)?;
+        a.sub(eax, 0x100)?;
+        a.cmp(eax, 0x100)?;
+        a.jb(done)?;
+        a.mov(eax, 0xFF)?;
+        a.set_label(&mut done)?;
+        a.jmp(va(FINISH))
+    });
+    // The size: the height in EDX and the width in EAX.
+    ours(0x7AB56, &|a| a.jmp(va(0x1700)));
+    ours(0x1700, &|a| either(a, &[(edx, 480, 600), (eax, 640, 800)]));
+
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        put(b.at as u32, b.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    let size = bytes.unwrap_or(size);
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let mut cpu = Cpu::new(scratch(
+        &format!("myth_15_3dfx_{size}_{fixes}_{piece:?}").replace([' ', '{', '}', ':'], ""),
+        &[(program, file)],
+    ));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{piece:?} doesn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_uses_the_textures_that_1_3_does() {
+    for piece in [MythPiece::Tiles, MythPiece::Records] {
+        assert_eq!(myth_15_3dfx(true, piece), 1, "{piece:?}");
+        assert_eq!(myth_15_3dfx(false, piece), 2, "{piece:?} as shipped");
+    }
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_draws_the_panel_over_the_scene() {
+    let scene = |panel| MythPiece::Scene { panel };
+    assert_eq!(myth_15_3dfx(true, scene(true)), 0x32);
+    assert_eq!(myth_15_3dfx(true, scene(false)), 0x13);
+    // As shipped, the scene hides the panel.
+    assert_eq!(myth_15_3dfx(false, scene(true)), 0x23);
+}
+
+/// Bungie's 1.3 has the same file name and 729088 bytes, and none of the
+/// four faults.
+#[test]
+fn myth_1_3_s_program_is_left_alone() {
+    for piece in [
+        MythPiece::Tiles,
+        MythPiece::Records,
+        MythPiece::Size { renderer: 1 },
+    ] {
+        let code = myth_3dfx_in_a_file_of(Some(729_088), true, piece);
+        assert_eq!(code, 2, "{piece:?} was patched");
+    }
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_is_laid_out_for_640x480() {
+    let size = |renderer| MythPiece::Size { renderer };
+    assert_eq!(myth_15_3dfx(true, size(1)), 1);
+    assert_eq!(myth_15_3dfx(false, size(1)), 2);
+    // Software and OpenGL keep the desktop's size.
+    assert_eq!(myth_15_3dfx(true, size(0)), 2);
+    assert_eq!(myth_15_3dfx(true, size(3)), 2);
 }
 
 /// Run Fur Fighters' pool reset (53EF49) once, in a program made of the

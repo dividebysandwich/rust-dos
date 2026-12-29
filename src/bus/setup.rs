@@ -146,6 +146,7 @@ impl Bus {
             gus: Some(crate::gus::Gus::new(crate::gus::GusConfig::default(), 0)),
             gus_line: None,
             adlib_gold: None,
+            reelmagic: None,
             adlib_gold_line: None,
             awe: None,
             awe_rom: std::sync::Arc::from([]),
@@ -416,6 +417,23 @@ impl Bus {
         }
         let equipment = self.read_16(0x0410) & !0x1000;
         self.write_16(0x0410, equipment | if self.joystick.present() { 0x1000 } else { 0 });
+    }
+
+    /// The mouse as the game port's joystick A (`joysticktype=mouse`): its
+    /// travel is the screen the program shows, in Windows the desktop's or
+    /// DirectDraw's mode and in DOS the mouse driver's virtual screen
+    /// (`MouseState::virtual_screen`), or the part of it that the mouse
+    /// can reach (`MouseState::stick_travel`). With another `joysticktype`
+    /// the game port doesn't look at the mouse, and this is all zeros.
+    pub fn mouse_stick(&self) -> crate::joystick::MouseStick {
+        if self.joystick.settings().kind != crate::joystick::JoystickType::Mouse {
+            return Default::default();
+        }
+        crate::joystick::MouseStick {
+            at: self.mouse.stick_position(self.clock.now_ns()),
+            travel: self.mouse.stick_travel(self.mouse.virtual_screen(self)),
+            buttons: self.mouse.buttons,
+        }
     }
 
     /// Power-on state of the PIT channel 0 and the PIC, so a program that

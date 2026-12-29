@@ -226,6 +226,7 @@ fn fixed_function_ok(d: &Decl) -> bool {
 }
 
 /// An input's value from the bytes of its vertex, as four floats.
+#[inline]
 pub fn fetch(kind: u32, b: &[u8]) -> [f32; 4] {
     let f = |k: usize| {
         b.get(4 * k..4 * k + 4)
