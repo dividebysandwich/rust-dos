@@ -803,6 +803,16 @@ fn call_break_handler(cpu: &mut Cpu) {
     cpu.push(handler as u16);
 }
 
+/// Whether MS-DOS turns interrupts on before it runs function `ah`. It
+/// doesn't for five of those that fixtures/probe-dos-int21-interrupts
+/// tried, nor for functions it doesn't have: the last is 6Ch on MS-DOS
+/// 6.22 and 73h on Windows 98 SE's DOS. The functions that the probe
+/// didn't try are taken to be like the most of them.
+pub fn runs_with_interrupts_on(ah: u8, version: crate::config::DosVersion) -> bool {
+    let last = if version.at_least(7, 0) { 0x73 } else { 0x6C };
+    ah <= last && !matches!(ah, 0x33 | 0x50 | 0x51 | 0x62 | 0x64)
+}
+
 /// DOS back from the Ctrl+C handler `call_break_handler` called. With an
 /// IRET, or a RETF and CF clear, the call it interrupted runs again from
 /// DOS's entry, with the registers the handler left; a RETF with CF set
@@ -1617,6 +1627,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let return_code = cpu.get_al();
             let paras_to_keep = cpu.get_reg16(Register::DX);
             let tsr_psp = cpu.current_psp;
+            dos_data::clear_in_dos(&mut cpu.bus);
 
             cpu.bus.log_string(&format!(
                 "[DOS] TSR Terminate (AH=31h) Code={:02X} Paras={:04X} PSP={:04X}",
@@ -2554,7 +2565,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         }
 
         // AH = 34h: Address of the InDOS flag. DOS services run in one step
-        // here, so it's never set when a program looks.
+        // here, so it's only set for an interrupt's handler, when the call
+        // lets the interrupt in (`interrupts::let_interrupts_in`) or waits
+        // for its disk (`diskio::begin_wait`).
         0x34 => {
             cpu.set_es(dos_data::SEGMENT);
             cpu.set_bx(dos_data::INDOS);

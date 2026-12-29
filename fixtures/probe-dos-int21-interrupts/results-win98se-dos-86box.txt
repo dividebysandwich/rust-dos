@@ -1,0 +1,67 @@
+21h AH=50h   0 0 0 P
+21h AH=71h   1 0 1 D
+21h AH=72h   1 0 1 D
+21h AH=73h   1 0 1 D
+21h AH=74h   0 0 0 P
+21h AH=6Ch   1 0 1 D
+21h AH=6Dh   1 0 1 D
+21h AH=0Bh   1 0 1 D
+21h AH=06h   1 0 1 D
+21h AH=2Ch   0 0 1 D
+21h AH=2Ah   / 0 1 D
+21h AH=30h   1 0 1 D
+21h AH=33h   0 0 0 P
+21h AH=51h   0 0 0 P
+21h AH=62h   0 0 0 P
+21h AH=64h   0 0 0 P
+21h AH=35h   1 0 1 D
+21h AH=48h   1 0 1 D
+21h AH=19h   1 0 1 D
+21h AH=4400h 1 0 1 D
+21h AH=3Fh   1 0 1 D
+21h AH=FFh   0 0 0 P
+16h AH=01h   1 1 0 P
+16h AH=02h   1 1 0 P
+33h AX=3     0 0 0 P
+10h AH=0Fh   1 0 0 P
+1Ah AH=0     1 1 0 P
+2Fh AX=1600h 1 0 0 P
+no call      0 0 0 P
+21h AH=3Dh   1 0 1 D
+21h AH=3Eh   1 0 1 D
+21h AH=49h   1 0 1 D
+21h AH=34h   1 0 1 D
+21h AH=25h   1 0 1 D
+21h AH=0Dh   1 0 1 D
+21h AH=18h   1 0 1 D
+21h AH=32h   1 0 1 D
+21h AH=3306h 0 0 0 P
+21h AH=59h   1 0 1 D
+INT 28h      0 0 0 P
+in handler   2 0 1 D
+21h 25 hook  1 0 1 D
+21h 25 undo  1 0 N D
+sti AH=0Bh   1 0 1 D
+sti 25 hook  1 0 1 D
+sweep
+  1          11 
+        11  111 
+1         1 1  1
+1 1.1111 1111111
+1111111 111  111
+ .1 1 1111111   
+ 1.1 1111 111 11
+1111............
+................
+................
+................
+................
+................
+................
+................
+................
+long read 02 1 1
+child C  0 0
+child K  0 0
+child T  0 0
+done
