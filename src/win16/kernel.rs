@@ -3,7 +3,7 @@
 //! string functions, which go on to KERNEL32's.
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
-use super::ole2::clipboard;
+use super::ole2::{clipboard, moniker, rot};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{
     Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
@@ -356,6 +356,20 @@ static APIS: &[Api16] = &[
     cdecl("ClipboardEnumSkip", 0, "ll", clipboard::enum_skip),
     cdecl("ClipboardEnumReset", 0, "l", clipboard::enum_reset),
     cdecl("ClipboardEnumClone", 0, "ll", clipboard::enum_clone),
+    cdecl("FileMonikerQueryInterface", 0, "lll", moniker::query_interface),
+    cdecl("FileMonikerGetClassID", 0, "ll", moniker::get_class_id),
+    cdecl("FileMonikerIsDirty", 0, "l", moniker::is_dirty),
+    cdecl("FileMonikerGetSizeMax", 0, "ll", moniker::get_size_max),
+    cdecl("FileMonikerIsEqual", 0, "ll", moniker::is_equal),
+    cdecl("FileMonikerHash", 0, "ll", moniker::hash),
+    cdecl("FileMonikerGetDisplayName", 0, "llll", moniker::get_display_name),
+    cdecl("FileMonikerIsSystemMoniker", 0, "ll", moniker::is_system_moniker),
+    cdecl("FileMonikerUnsupported", 0, "l", moniker::unsupported),
+    cdecl("RunningObjectsQueryInterface", 0, "lll", rot::query_interface),
+    cdecl("RunningObjectsRegister", 0, "lllll", rot::register),
+    cdecl("RunningObjectsRevoke", 0, "ll", rot::revoke),
+    cdecl("RunningObjectsIsRunning", 0, "ll", rot::is_running),
+    cdecl("RunningObjectsGetObject", 0, "lll", rot::get_object),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a

@@ -40,7 +40,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 262;
+const WIN32_VERSION: u16 = 263;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -210,7 +210,7 @@ const WIN32_VERSION: u16 = 262;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 120] = [
+const WIN32_LOADS: [u16; 121] = [
     136,
     137,
     138,
@@ -330,6 +330,7 @@ const WIN32_LOADS: [u16; 120] = [
     259,
     260,
     261,
+    262,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1859,6 +1860,7 @@ mod tests {
         (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
         (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
         (262, 0xCC09_C8AE_2867_5745), // clipboard text and converted handles
+        (263, 0x8C93_72CE_A2CE_E576), // Win16 running file objects
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

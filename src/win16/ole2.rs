@@ -46,6 +46,9 @@ use crate::win32::com::{
 pub(super) mod active;
 pub(super) mod clipboard;
 mod medium;
+pub(super) mod moniker;
+mod object;
+pub(super) mod rot;
 
 const K: &str = "KERNEL32.DLL";
 
@@ -113,6 +116,7 @@ pub struct Ole16 {
     active_objects: Since<ACTIVE_OBJECTS_SAVED, Vec<Class>>,
     active_proxies: Since<ACTIVE_OBJECTS_SAVED, Vec<active::proxy::Proxy>>,
     next_active_proxy: Since<ACTIVE_OBJECTS_SAVED, u32>,
+    rot: Since<{ rot::SAVED }, rot::Table>,
 }
 
 crate::state_fields!(Ole16 {
@@ -126,7 +130,8 @@ crate::state_fields!(Ole16 {
     guid_seed,
     active_objects,
     active_proxies,
-    next_active_proxy
+    next_active_proxy,
+    rot
 });
 
 /// What COMPOBJ, OLE2 and OLE2DISP keep for one task, as the real ones
@@ -242,6 +247,7 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
         super::module::release(cpu, handle);
     }
     active::remove_task(cpu, task);
+    rot::remove_task(cpu, task);
     let o = ole(cpu);
     o.tasks.retain(|t| t.task != task);
     o.classes.retain(|c| c.task != task);
@@ -413,9 +419,9 @@ pub static OLE2: Def = Def {
         missing("OleLoadFromStream", 25),
         missing("CreateBindCtx", 26),
         missing("CreateItemMoniker", 27),
-        missing("CreateFileMoniker", 28),
+        rust("CreateFileMoniker", 28, "ll", moniker::create_file),
         missing("CreateGenericComposite", 29),
-        missing("GetRunningObjectTable", 30),
+        rust("GetRunningObjectTable", 30, "ll", rot::get_table),
         missing("OleGetMalloc", 31),
         rust("ReleaseStgMedium", 32, "S", medium::release),
         missing("ReadStringStream", 33),
@@ -678,6 +684,7 @@ fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let malloc = std::mem::take(&mut t.app_malloc);
     let libraries = std::mem::take(&mut *t.libraries);
     let objects = active::remove_task(cpu, task);
+    rot::remove_task(cpu, task);
     let resume = Context::of(cpu);
     active::finish_task(cpu, resume, malloc, &libraries, &objects)
 }
