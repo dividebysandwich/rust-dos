@@ -59,6 +59,7 @@ static ULONG STDMETHODCALLTYPE __loadds release_stream(IStream FAR *self)
     return 1;
 }
 
+#ifndef CUSTOM_ONLY
 static void probe_memory(ULONG size)
 {
     HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
@@ -87,6 +88,8 @@ static void probe_memory(ULONG size)
         GlobalFree(memory);
     }
 }
+
+#endif
 
 static IStreamVtbl methods = {
     query_stream, retain_stream, release_stream, read_bytes
@@ -124,8 +127,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     CoUninitialize();
     probe("after initial teardown", 16, S_OK, TRUE);
     fprintf(log_file, "CoInitialize=%08lX\n", CoInitialize(NULL));
+#ifndef CUSTOM_ONLY
     probe_memory(16);
     probe_memory(7);
+#endif
     probe("full success", 16, S_OK, TRUE);
     probe("short success", 7, S_OK, TRUE);
     probe("short S_FALSE", 7, (HRESULT)S_FALSE, TRUE);

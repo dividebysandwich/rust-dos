@@ -23,3 +23,7 @@ stream without QueryInterface, and whether the method calls
 QueryInterface, AddRef or Release.
 
 The message-filter result is a separate control before initialization.
+
+Define CUSTOM_ONLY with -dCUSTOM_ONLY to exercise the custom stream
+without depending on CreateStreamOnHGlobal. The corresponding
+native cases are the same in both variants.
