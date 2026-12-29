@@ -51,8 +51,9 @@ const HIGH_PAGES: u32 = 0x10;
 
 /// The pages after the high memory area's second place, and a block
 /// further on, that a program reads and writes there too. They hold data of
-/// the system. All of them are one page of the process's here, zeros at
-/// first: what a program writes there would have broken the system.
+/// the system. Here all of them are one page of the process's, zeros at
+/// first, so a write to one shows in the others, which it doesn't on
+/// Windows: a program that writes there breaks the system.
 const SYSTEM_DATA: [std::ops::Range<u32>; 2] = [0x120..0x125, 0x1A0..0x1C0];
 
 /// Windows 95's arenas: the private one of each process from 4 MB to

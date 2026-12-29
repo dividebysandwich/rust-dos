@@ -24,20 +24,29 @@ What they show, in all three unless said otherwise:
   again.
 - 00110000 to 0011FFFF: the same memory as the high memory area. With
   `DOS=LOW` it isn't what 00100000 shows.
-- 00120000 to 00124FFF: data of the system's.
-- 001A0000 to 001BFFFF: the system's too. In `win98-first-megabyte.txt`,
-  from another machine, such a block is at 00190000 to 001C0FFF.
+- 00120000 to 00124FFF, and 001A0000 to 001BFFFF: a program reads and
+  writes these too. They hold data of the system's.
+  `win98-first-megabyte.txt`, from another machine, has 001C0000 as well.
 - The rest up to 00400000 faults.
 - A dword or word read across 000FFFFF gives the bytes on both sides, and
   a dword can be written there.
-- The first page a program may read below 000A0000 depends on
-  `CONFIG.SYS` too: 0000A000, 00010000 with `DOS=LOW`, 00008000 with
-  `EMM386.EXE`.
-- VirtualQuery calls all of it free, and IsBadReadPtr and IsBadWritePtr
-  go by whether the page is there.
+- The pages below 0000A000 (00010000 with `DOS=LOW`, 00008000 with
+  `EMM386.EXE`) fault on a program's first read. Nearly all of them can be
+  read after that, as the second map shows, and a write faults still.
+  That is why the log for `DOS=LOW` can compare the high memory area with
+  them. rust-dos has them fault on every read.
+- VirtualQuery calls free all that isn't allocated, whether it can be read
+  or not, with protection 0 and type MEM_PRIVATE. Above 00400000 it gives
+  an AllocationBase too, whose meaning the probe doesn't show.
+  IsBadReadPtr and IsBadWritePtr go by whether the page is there. (Below
+  0000A000, `win98-first-megabyte.txt` has them call 00001000 good.)
+- VirtualAlloc of an address below 00400000, of one that is taken, and
+  MEM_COMMIT where nothing is reserved fail with error 8,
+  ERROR_NOT_ENOUGH_MEMORY.
 
-rust-dos has the pages up to 00124FFF. Those from 00120000 on are zeros
-there. It doesn't have the block at 001A0000, whose place differs.
+rust-dos has the high memory area in both places, and one page of zeros
+for all pages of the system's data, so that a write to one of them shows
+in the others.
 
 ## Building
 

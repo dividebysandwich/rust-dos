@@ -101,6 +101,23 @@ page tables at FF800000: ring 3 can't read them
 001BD000 w data
 001BE000 w data
 001BF000 w data
+the map again
+00000000 ..........wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00040000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00080000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+000C0000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00100000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww...........................
+00140000 ................................................................
+00180000 ................................wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+001C0000 ................................................................
+00200000 ................................................................
+00240000 ................................................................
+00280000 ................................................................
+002C0000 ................................................................
+00300000 ................................................................
+00340000 ................................................................
+00380000 ................................................................
+003C0000 ................................................................
 000FFFFC size 4: reads, equals its bytes, writes
 000FFFFD size 4: reads, equals its bytes, writes
 000FFFFE size 4: reads, equals its bytes, writes
@@ -113,14 +130,59 @@ a write at 00100000 shows at 00110000: on 5 pages of 5, not on 0, 0 fault
 a write at 000A0000 shows at 001A0000: on 0 pages of 5, not on 5, 0 fault
 a write at 000B0000 shows at 001B0000: on 0 pages of 5, not on 5, 0 fault
 a write at 0000A000 shows at 0010A000: on 0 pages of 5, not on 5, 0 fault
-000F0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000F0000 size 00310000, IsBadReadPtr 0 IsBadWritePtr 0
-00100000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00100000 size 00300000, IsBadReadPtr 0 IsBadWritePtr 0
-0010F000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 0010F000 size 002F1000, IsBadReadPtr 0 IsBadWritePtr 0
-00110000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00110000 size 002F0000, IsBadReadPtr 0 IsBadWritePtr 0
-00124000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00124000 size 002DC000, IsBadReadPtr 0 IsBadWritePtr 0
-00125000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00125000 size 002DB000, IsBadReadPtr 1 IsBadWritePtr 1
-00190000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00190000 size 00270000, IsBadReadPtr 1 IsBadWritePtr 1
-001C1000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001C1000 size 0023F000, IsBadReadPtr 1 IsBadWritePtr 1
+00000000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00000000 size 00400000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+00010000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00010000 size 003F0000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+000B0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000B0000 size 00350000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+000F0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000F0000 size 00310000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+00100000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00100000 size 00300000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+0010F000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 0010F000 size 002F1000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+00110000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00110000 size 002F0000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+00120000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00120000 size 002E0000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+00124000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00124000 size 002DC000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+00125000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00125000 size 002DB000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+00190000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00190000 size 00270000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+001A0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001A0000 size 00260000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+001BF000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001BF000 size 00241000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
+001C0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001C0000 size 00240000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+001C1000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001C1000 size 0023F000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+30000000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 30000000 size 50000000 allocation 00660000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+9F000000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 9F000000 size 20DF0000 allocation 82B25000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc 00010000 type 2000: 00000000, error 8
+VirtualAlloc 00010000 type 1000: 00000000, error 8
+VirtualAlloc 00010000 type 3000: 00000000, error 8
+VirtualAlloc 000B0000 type 2000: 00000000, error 8
+VirtualAlloc 000B0000 type 1000: 00000000, error 8
+VirtualAlloc 000B0000 type 3000: 00000000, error 8
+VirtualAlloc 00100000 type 2000: 00000000, error 8
+VirtualAlloc 00100000 type 1000: 00000000, error 8
+VirtualAlloc 00100000 type 3000: 00000000, error 8
+VirtualAlloc 00110000 type 2000: 00000000, error 8
+VirtualAlloc 00110000 type 1000: 00000000, error 8
+VirtualAlloc 00110000 type 3000: 00000000, error 8
+VirtualAlloc 00120000 type 2000: 00000000, error 8
+VirtualAlloc 00120000 type 1000: 00000000, error 8
+VirtualAlloc 00120000 type 3000: 00000000, error 8
+VirtualAlloc 00130000 type 2000: 00000000, error 8
+VirtualAlloc 00130000 type 1000: 00000000, error 8
+VirtualAlloc 00130000 type 3000: 00000000, error 8
+VirtualAlloc 001A0000 type 2000: 00000000, error 8
+VirtualAlloc 001A0000 type 1000: 00000000, error 8
+VirtualAlloc 001A0000 type 3000: 00000000, error 8
+VirtualAlloc 001D0000 type 2000: 00000000, error 8
+VirtualAlloc 001D0000 type 1000: 00000000, error 8
+VirtualAlloc 001D0000 type 3000: 00000000, error 8
+VirtualAlloc 00300000 type 2000: 00000000, error 8
+VirtualAlloc 00300000 type 1000: 00000000, error 8
+VirtualAlloc 00300000 type 3000: 00000000, error 8
+VirtualAlloc 003F0000 type 2000: 00000000, error 8
+VirtualAlloc 003F0000 type 1000: 00000000, error 8
+VirtualAlloc 003F0000 type 3000: 00000000, error 8
+VirtualAlloc 00400000 type 2000: 00000000, error 8
+VirtualAlloc 00400000 type 1000: 00000000, error 8
+VirtualAlloc 00400000 type 3000: 00000000, error 8
+VirtualAlloc 30000000 type 2000: 30000000, error 0
+VirtualAlloc 30000000 type 1000: 00000000, error 8
+VirtualAlloc 30000000 type 3000: 30000000, error 0
 this process writes A5 at 0010FFE0
 the second process reads A5 and writes 3C
 after the second process, this one reads 3C

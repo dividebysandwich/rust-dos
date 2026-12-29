@@ -20,7 +20,8 @@
  *   second process and a DOS program (HMADOS.COM, which reads FFFF:FFF0)
  *   find what this one wrote, and whether this one finds what they wrote.
  *   The byte is put back.
- * - VirtualQuery and IsBadReadPtr of some addresses.
+ * - VirtualQuery and IsBadReadPtr of some addresses, and whether
+ *   VirtualAlloc reserves or commits memory there, asked for by address.
  *
  * The log is lowmap.txt in the current folder; its last line is "done".
  * README.md says how it is built and run. */
@@ -207,10 +208,25 @@ static void query(DWORD at)
     MEMORY_BASIC_INFORMATION m;
     memset(&m, 0, sizeof m);
     VirtualQuery((void *)at, &m, sizeof m);
-    fprintf(out, "%08lX: VirtualQuery state %08lX protect %08lX type %08lX base %08lX size %08lX, "
+    fprintf(out, "%08lX: VirtualQuery state %08lX protect %08lX type %08lX base %08lX size %08lX "
+            "allocation %08lX %08lX, "
             "IsBadReadPtr %d IsBadWritePtr %d\n",
             at, m.State, m.Protect, m.Type, (DWORD)m.BaseAddress, m.RegionSize,
-            IsBadReadPtr((void *)at, 4), IsBadWritePtr((void *)at, 4));
+            (DWORD)m.AllocationBase, m.AllocationProtect, IsBadReadPtr((void *)at, 4), IsBadWritePtr((void *)at, 4));
+}
+
+static void alloc(DWORD at)
+{
+    static const DWORD kinds[] = {MEM_RESERVE, MEM_COMMIT, MEM_RESERVE | MEM_COMMIT};
+    int i;
+    for (i = 0; i < 3; i++) {
+        void *p;
+        SetLastError(0);
+        p = VirtualAlloc((void *)at, 0x1000, kinds[i], PAGE_READWRITE);
+        fprintf(out, "VirtualAlloc %08lX type %04lX: %08lX, error %lu\n", at, kinds[i],
+                (DWORD)p, p ? 0 : GetLastError());
+        if (p) VirtualFree(p, 0, MEM_RELEASE);
+    }
 }
 
 /* Start `cmd` and wait for it, with the log closed meanwhile. */
@@ -258,8 +274,13 @@ static void shared(const char *self)
 int main(int argc, char **argv)
 {
     OSVERSIONINFOA v;
-    static const DWORD queries[] = {0xF0000, 0x100000, 0x10F000, 0x110000,
-                                    0x124000, 0x125000, 0x190000, 0x1C1000};
+    static const DWORD queries[] = {0x0, 0x10000, 0xB0000, 0xF0000, 0x100000, 0x10F000, 0x110000,
+                                    0x120000, 0x124000, 0x125000, 0x190000,
+                                    0x1A0000, 0x1BF000, 0x1C0000, 0x1C1000,
+                                    0x30000000, 0x9F000000};
+    static const DWORD allocs[] = {0x10000, 0xB0000, 0x100000, 0x110000, 0x120000, 0x130000,
+                                   0x1A0000, 0x1D0000, 0x300000,
+                                   0x3F0000, 0x400000, 0x30000000};
     int i;
 
     SetUnhandledExceptionFilter(filter);
@@ -290,6 +311,7 @@ int main(int argc, char **argv)
     same_memory(0x0B0000, 0x1B0000, 0x3000);
     same_memory(0x00A000, 0x10A000, 0x1000);
     for (i = 0; i < sizeof queries / sizeof queries[0]; i++) query(queries[i]);
+    for (i = 0; i < sizeof allocs / sizeof allocs[0]; i++) alloc(allocs[i]);
     shared(argv[0]);
     fprintf(out, "done\n");
     fclose(out);
