@@ -59,7 +59,8 @@ mouse driver does nothing.
 - `results-rust-dos-main.txt`: rust-dos before INT 21h did this.
 - `results-rust-dos.txt`: rust-dos now. INT 21h's map is Windows 98
   SE's. The handler runs on the program's stack there, and the BIOS's calls
-  still let nothing through (#5650).
+  still let nothing through (#5650). There is no long read, as its C: has no
+  COMMAND.COM.
 
 Not tried, and unchanged in rust-dos: INT 20h, 25h, 26h and 27h, the calls
 of a DPMI program that reach DOS through its host, and those of a program
