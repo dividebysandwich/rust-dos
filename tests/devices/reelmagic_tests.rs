@@ -386,16 +386,18 @@ fn a_program_plays_a_film_that_its_routine_brings() {
     assert!(run(&mut cpu, 20.0, ended));
     let out = std::fs::read(dir.join("OUT.BIN")).unwrap();
     let count = |event: usize| u16::from_le_bytes([out[2 * event], out[2 * event + 1]]);
-    // One each of moved, opening and stopped; closing came before the file
-    // was written; bytes as often as 4 KB go into the film.
-    assert_eq!([3, 4, 5, 7].map(count), [1; 4]);
+    // It moved to its start when it was opened and when it played, and
+    // stopped at its end and when it was closed, before the file was
+    // written. Bytes came as often as 4 KB go into the film.
+    assert_eq!([3, 4, 5, 7].map(count), [2, 1, 1, 2]);
     let pieces = std::fs::metadata(dir.join("FILM.MPG")).unwrap().len() / PIECE as u64;
     let asked = count(2) as u64;
     assert!(
         (pieces..=pieces + 3).contains(&asked),
         "{asked} for {pieces}"
     );
-    assert_eq!(count(1), count(2));
+    // Reading ahead comes after each of them, and after each move.
+    assert_eq!(count(1), count(2) + 2);
     assert_eq!(out[(LAST_STATE - OUT) as usize], 1, "paused at its end");
     assert_eq!(out[(BAD - OUT) as usize], 0, "the program's own reads");
     assert_eq!(cpu.bus.sync_film(), None, "the film closed");

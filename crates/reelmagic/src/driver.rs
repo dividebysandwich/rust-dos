@@ -19,10 +19,11 @@ pub const PLAYING: u32 = 4;
 
 /// The events, and what each one's value is.
 pub mod event {
-    /// Read ahead; no value.
+    /// Read ahead: the film has gone on to another place, or has used the
+    /// bytes of the program's buffer up to item 302h. No value.
     pub const READ_AHEAD: u8 = 1;
     /// The film's bytes from here on are wanted: the routine sets the
-    /// items 302h to 307h.
+    /// items 303h, 304h and 307h.
     pub const DATA: u8 = 2;
     /// The film goes on from this byte.
     pub const MOVED: u8 = 3;
@@ -39,6 +40,7 @@ mod item {
     pub const STATE: u16 = 0x204;
     pub const POSITION: u16 = 0x206;
     pub const KEY: u16 = 0x210;
+    pub const READ_AHEAD_AT: u16 = 0x302;
     pub const BUFFER_OFFSET: u16 = 0x303;
     pub const BUFFER_SIZE: u16 = 0x304;
     pub const BUFFER: u16 = 0x307;
@@ -55,11 +57,16 @@ mod item {
 }
 
 mod error {
+    /// DOS's error 2 for the file, with 100h.
+    pub const NO_FILE: u16 = 0x102;
     pub const KIND_OF_OPEN: u16 = 0x200;
     pub const HANDLE: u16 = 0x300;
     pub const COMMAND: u16 = 0x500;
     pub const ITEM: u16 = 0x700;
+    /// The film has no items of this hundred.
+    pub const ITEMS: u16 = 0x800;
     pub const READ_ONLY: u16 = 0x900;
+    pub const NO_ROUTINE: u16 = 0xD00;
 }
 
 /// What happens at a film's end: the low byte of play's function.
@@ -112,17 +119,19 @@ pub struct Call {
     pub value: u32,
 }
 
-/// An event for the program's routine.
+/// An event, and the program's routine that takes it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Event {
     pub code: u8,
     pub handle: u8,
     pub value: u32,
+    pub routine: Routine,
 }
 state_fields!(Event {
     code,
     handle,
-    value
+    value,
+    routine
 });
 
 /// What comes next for a call: an event to send first, or its result and
@@ -158,6 +167,8 @@ struct Handle {
     film: Film,
     /// The file it is in, or none if the program brings its bytes.
     file: Option<String>,
+    /// The program's routine for its events.
+    routine: Option<Routine>,
     items: BTreeMap<u16, u32>,
     state: u32,
     /// What happens at the end, and the state play was called in.
@@ -167,17 +178,21 @@ struct Handle {
     steps: u32,
     /// The program has been asked for bytes.
     asked: bool,
+    /// The place in the film at which it is told to read ahead.
+    ahead_at: Option<u64>,
     closing: bool,
 }
 state_fields!(Handle {
     film,
     file,
+    routine,
     items,
     state,
     end,
     before,
     steps,
     asked,
+    ahead_at,
     closing
 });
 
@@ -206,11 +221,16 @@ fn default(item: u16) -> Option<u32> {
     Some(match item {
         0x207 => 0x0001_0001,
         item::KEY => fcode::DEFAULT_KEY,
-        0x208 | 0x302..=0x307 | 0x401 | 0x402 | item::SOURCE_AT..=item::LOW_COLOUR => 0,
+        0x208 | 0x302..=0x305 | 0x307 | 0x402 | item::SOURCE_AT..=item::LOW_COLOUR => 0,
         item::INDEX_IGNORED => 0xFF00,
         item::INDEX => 0,
         item::ORDER => keys::ON_TOP,
-        0x502..=0x50F => 100,
+        // The volumes, which change nothing yet.
+        0x502 | 0x504 | 0x507 | 0x509 => 0,
+        0x503 => 0x0064_0064,
+        0x505 | 0x506 => 100,
+        0x508 => 1,
+        0x510 => 6000,
         _ => return None,
     })
 }
@@ -220,6 +240,7 @@ pub struct Driver {
     handles: BTreeMap<u8, Handle>,
     /// What handle 0's items are: a new film's.
     defaults: BTreeMap<u16, u32>,
+    /// The routine a new film has.
     routine: Option<Routine>,
     /// The film whose pictures the card shows: it has one channel.
     channel: Option<u8>,
@@ -255,11 +276,6 @@ state_fields!(Driver {
 const LOOKS: u64 = 64 << 10;
 
 impl Driver {
-    /// The routine for events.
-    pub fn routine(&self) -> Option<Routine> {
-        self.routine
-    }
-
     /// Whether a call hasn't returned.
     pub fn busy(&self) -> bool {
         !self.results.is_empty()
@@ -321,22 +337,13 @@ impl Driver {
     }
 
     fn send(&mut self, code: u8, handle: u8, value: u32) {
-        if self.routine.is_some() {
+        if let Some(routine) = self.handles.get(&handle).and_then(|h| h.routine) {
             self.events.push_back(Event {
                 code,
                 handle,
                 value,
+                routine,
             });
-        }
-    }
-
-    /// There is no routine any more: the events that wait go, and no film
-    /// waits for an answer to one.
-    fn forget_events(&mut self) {
-        self.events.clear();
-        self.handles.retain(|_, h| !h.closing);
-        for h in self.handles.values_mut() {
-            h.asked = false;
         }
     }
 
@@ -364,8 +371,12 @@ impl Driver {
                     let (buffer, offset) = (h.item(item::BUFFER), h.item(item::BUFFER_OFFSET));
                     h.film.feed(&host.buffer(buffer, offset, size));
                 }
+                h.ahead_at = Some(match h.item(item::READ_AHEAD_AT) {
+                    0 => 0,
+                    used => event.value as u64 + used as u64,
+                });
                 let looks = !h.film.look() && h.film.wants() < LOOKS;
-                self.send(event::READ_AHEAD, id, 0);
+                self.read_ahead(id, false);
                 if self.opening == Some(id) && looks {
                     self.ask(id);
                 }
@@ -378,15 +389,30 @@ impl Driver {
         }
     }
 
+    /// Tell the program to read ahead where the film has come to the place
+    /// for it, or in any case with `now`.
+    fn read_ahead(&mut self, id: u8, now: bool) {
+        if let Some(h) = self.handles.get_mut(&id)
+            && let Some(at) = h.ahead_at
+            && (now || h.film.position() >= at)
+        {
+            h.ahead_at = None;
+            self.send(event::READ_AHEAD, id, 0);
+        }
+    }
+
     /// Ask the program for the film's next bytes.
     fn ask(&mut self, id: u8) {
+        if self.handles.get(&id).is_some_and(|h| !h.asked) {
+            self.read_ahead(id, true);
+        }
         let Some(h) = self.handles.get_mut(&id) else {
             return;
         };
         if h.asked {
             return;
         }
-        if self.routine.is_none() {
+        if h.routine.is_none() {
             // Nobody will bring any.
             h.film.feed(&[]);
             return;
@@ -440,7 +466,9 @@ impl Driver {
             }
             low |= h.film.ahead() < LOW;
             let ended = h.state == PLAYING && h.film.ends_at().is_some_and(|end| end <= now);
-            if low && h.file.is_none() && !h.film.fed() {
+            let asks = low && h.file.is_none() && !h.film.fed();
+            self.read_ahead(id, false);
+            if asks {
                 self.ask(id);
             }
             if ended {
@@ -461,17 +489,20 @@ impl Driver {
         let Some(h) = self.handles.get_mut(&id) else {
             return;
         };
-        if h.end == at_end::REPEAT {
+        let state = match h.end {
+            at_end::CLOSE => return self.close(now, id),
+            at_end::REPEAT => PLAYING,
+            at_end::KEEP => h.before,
+            at_end::PAUSE => PAUSED,
+            _ => STOPPED,
+        };
+        if state == PLAYING {
+            // To the film's end from now on.
+            h.film.stop_at(None);
             self.jump(now, id, 0);
-            return;
-        }
-        let (end, before) = (h.end, h.before);
-        self.send(event::STOPPED, id, PLAYING);
-        match end {
-            at_end::PAUSE => self.rest(now, id, PAUSED),
-            at_end::KEEP => self.rest(now, id, before),
-            at_end::CLOSE => self.close(now, id),
-            _ => self.rest(now, id, STOPPED),
+        } else {
+            self.send(event::STOPPED, id, PLAYING);
+            self.rest(now, id, state);
         }
     }
 
@@ -517,17 +548,26 @@ impl Driver {
         h.film.jump(at as u64);
         h.film.run(now, h.state == PLAYING);
         if h.file.is_none() {
+            h.ahead_at = Some(0);
             self.send(event::MOVED, id, at);
+            self.read_ahead(id, true);
         }
     }
 
-    fn close(&mut self, now: u64, id: u8) {
+    fn stop(&mut self, now: u64, id: u8) {
+        if let Some(h) = self.handles.get(&id).filter(|h| h.state != STOPPED) {
+            self.send(event::STOPPED, id, h.state);
+        }
         self.rest(now, id, STOPPED);
+    }
+
+    fn close(&mut self, now: u64, id: u8) {
+        self.stop(now, id);
         let Some(h) = self.handles.get_mut(&id) else {
             return;
         };
         // The routine may still ask for the film's items.
-        if h.file.is_none() && self.routine.is_some() {
+        if h.file.is_none() && h.routine.is_some() {
             h.closing = true;
             self.send(event::CLOSING, id, 0);
         } else {
@@ -543,27 +583,31 @@ impl Driver {
             value,
         } = call;
         match command {
-            0x01 => return self.open(function, value, host),
+            0x01 => return self.open(now, function, value, host),
             0x09 => return self.set(id, function, value),
             0x0A => return self.get(id, function),
+            // A film's own routine, or with handle 0 what new films have.
             0x0B => {
-                self.routine = (value != 0).then_some(Routine {
+                let routine = (value != 0).then_some(Routine {
                     address: value,
                     form: function,
                 });
-                if self.routine.is_none() {
-                    self.forget_events();
+                match self.handles.get_mut(&id) {
+                    Some(h) => h.routine = routine,
+                    None if id == 0 => self.routine = routine,
+                    None => return (0, error::HANDLE),
                 }
                 return (0, 0);
             }
+            // Unload (what is resident goes too, `reelmagic::service`), and
+            // start anew. The films' programs still hear of it.
             0x0D | 0x0E => {
-                // Not the calls that are under way.
-                let results = std::mem::take(&mut self.results);
-                *self = Driver {
-                    results,
-                    opened: self.opened,
-                    ..Driver::default()
-                };
+                let open = self.handles.iter().filter(|(_, h)| !h.closing);
+                for id in open.map(|(&id, _)| id).collect::<Vec<_>>() {
+                    self.close(now, id);
+                }
+                self.defaults.clear();
+                self.routine = None;
                 return (0, 0);
             }
             0x10 => return (0, 0),
@@ -575,19 +619,16 @@ impl Driver {
         };
         let state = h.state;
         let place = match function & 0xF00 {
-            0x200 => Some(value),
-            0x400 => Some(h.position().saturating_add(value)),
-            _ => None,
+            0 | 0x200 => value,
+            0x400 => h.position().saturating_add(value),
+            _ => 0,
         };
         match command {
             0x02 => self.close(now, id),
             0x03 => {
                 h.end = function as u8;
-                // Play called again changes nothing of what came before.
-                if state != PLAYING {
-                    h.before = state;
-                }
-                h.film.stop_at(place.map(|at| at as u64));
+                h.before = state;
+                h.film.stop_at((place != 0).then_some(place as u64));
                 h.state = PLAYING;
                 h.steps = 0;
                 if state == STOPPED {
@@ -602,18 +643,20 @@ impl Driver {
                 self.send(event::STOPPED, id, state);
                 self.rest(now, id, PAUSED);
             }
-            0x05 if state != STOPPED => {
-                self.send(event::STOPPED, id, state);
-                self.rest(now, id, STOPPED);
-            }
+            0x05 => self.stop(now, id),
             0x06 => {
-                if state != PLAYING {
+                if state == PLAYING {
+                    // As if paused and played again, which can't close it.
+                    if h.end == at_end::CLOSE {
+                        h.end = 0;
+                    }
+                    self.send(event::STOPPED, id, state);
+                } else {
                     h.state = PAUSED;
                     // Where the last play was to stop is no bound here.
                     h.film.stop_at(None);
-                    self.take_channel(now, id);
                 }
-                self.jump(now, id, place.unwrap_or(0));
+                self.jump(now, id, place);
                 self.advance(now, host);
             }
             0x04 | 0x07 if state == STOPPED => {
@@ -624,9 +667,14 @@ impl Driver {
                 self.step(now, id, if command == 7 { value.max(1) } else { 1 }, host);
             }
             0x07 => {
+                // A film with sound goes on by one picture at least.
+                let pictures = value.max(h.film.is_system() as u32);
+                if state == PLAYING {
+                    self.send(event::STOPPED, id, state);
+                }
                 self.rest(now, id, PAUSED);
                 self.take_channel(now, id);
-                self.step(now, id, value, host);
+                self.step(now, id, pictures, host);
             }
             _ => {}
         }
@@ -640,17 +688,24 @@ impl Driver {
         }
     }
 
-    fn open(&mut self, function: u16, value: u32, host: &mut dyn Host) -> (u32, u16) {
+    fn open(
+        &mut self,
+        now: u64,
+        function: u16,
+        value: u32,
+        host: &mut dyn Host,
+    ) -> (u32, u16) {
         let refused = (0, error::KIND_OF_OPEN);
         let file = match function & 0xFF {
             1 => {
                 let name = host.name(value, function & 0x1000 != 0);
                 if function & 0x100 == 0 && !host.exists(&name) {
-                    return refused;
+                    return (0, error::NO_FILE);
                 }
                 Some(name)
             }
             2 if self.routine.is_some() => None,
+            2 => return (0, error::NO_ROUTINE),
             _ => return refused,
         };
         let Some(id) = (1..=255).find(|id| !self.handles.contains_key(id)) else {
@@ -659,6 +714,7 @@ impl Driver {
         let items = self.defaults.clone();
         let mut h = Handle {
             file,
+            routine: self.routine,
             items,
             state: STOPPED,
             ..Handle::default()
@@ -681,32 +737,49 @@ impl Driver {
                 self.opening = Some(id);
             }
             if !deferred {
+                self.jump(now, id, 0);
                 self.ask(id);
             }
         }
         (id as u32, 0)
     }
 
+    /// Why the film `id` has no such item, or 0. Handle 0 has a new film's.
+    fn no_item(&self, id: u8, item: u16) -> u16 {
+        let file = match self.handles.get(&id) {
+            Some(h) => h.file.is_some(),
+            None if id == 0 => false,
+            None => return error::HANDLE,
+        };
+        match item >> 8 {
+            3 if file => error::ITEMS,
+            2..=5 => match (item, default(item)) {
+                (item::KIND | item::STATE | item::POSITION | item::SIZE, _) => 0,
+                (_, Some(_)) => 0,
+                _ => error::ITEM,
+            },
+            _ => error::ITEMS,
+        }
+    }
+
     fn get(&self, id: u8, item: u16) -> (u32, u16) {
         let Some(h) = self.handles.get(&id) else {
-            return match (id, item) {
-                (0, item::STATE | item::KIND | item::POSITION | item::SIZE) => (0, 0),
-                (0, _) => match self.defaults.get(&item).copied().or(default(item)) {
-                    Some(value) => (value, 0),
-                    None => (0, error::ITEM),
-                },
-                _ => (0, error::HANDLE),
-            };
+            // Handle 0's are set and not told.
+            return (0, if id == 0 { error::ITEM } else { error::HANDLE });
         };
         let value = match item {
             item::KIND => h.film.kind(),
             item::STATE => h.state,
             item::POSITION => h.position(),
-            item::SIZE => h.film.video.map_or(0, |v| v.width | v.height << 16),
-            _ if default(item).is_none() => return (0, error::ITEM),
+            item::SIZE if !h.items.contains_key(&item) => {
+                h.film.video.map_or(0, |v| v.width | v.height << 16)
+            }
             _ => h.item(item),
         };
-        (value, 0)
+        match self.no_item(id, item) {
+            0 => (value, 0),
+            error => (0, error),
+        }
     }
 
     /// Set an item of a film's, or with handle 0 what new films have; with
@@ -714,13 +787,19 @@ impl Driver {
     /// for the ones that belong to it, which nothing here needs.
     fn set(&mut self, id: u8, function: u16, value: u32) -> (u32, u16) {
         let item = function & 0xFFF;
-        if matches!(item, item::KIND | item::STATE | item::POSITION | item::SIZE) {
+        if matches!(item, item::KIND | item::STATE | item::POSITION) {
             return (0, error::READ_ONLY);
         }
-        let old = self.get(id, item);
-        if old.1 != 0 {
-            return old;
+        let error = self.no_item(id, item);
+        if error != 0 {
+            return (0, error);
         }
+        let old = match self.handles.get(&id) {
+            // A film with sound doesn't say what it had before.
+            Some(h) if h.film.is_system() && item >= 0x400 => 0,
+            Some(_) => self.get(id, item).0,
+            None => self.defaults.get(&item).copied().or(default(item)).unwrap_or(0),
+        };
         let set = |h: &mut Handle| {
             h.items.insert(item, value);
             if item == item::KEY {
@@ -739,7 +818,7 @@ impl Driver {
                 self.handles.values_mut().for_each(set);
             }
         }
-        old
+        (old, 0)
     }
 
     /// The film as it shows over the VGA's picture since the last call or

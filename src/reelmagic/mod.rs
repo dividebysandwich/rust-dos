@@ -219,10 +219,14 @@ pub fn multiplex(cpu: &mut Cpu) {
                 // The mark that the card is there.
                 0 => 0x524D,
                 1 => VERSION,
-                // Its port, its interrupt line, and its loudness settings.
+                // Its port, its DMA channel and interrupt line (Sigma's
+                // defaults), and its loudness settings.
                 2 => 0x260,
-                4 => 11,
+                5 => 7,
+                6 => 11,
                 0x10..=0x1D => 100,
+                0x1F => 0x200,
+                0x20 => 0x113,
                 _ => 0,
             };
             cpu.set_ax(answer);
@@ -248,6 +252,11 @@ pub fn multiplex(cpu: &mut Cpu) {
             cpu.bus.guest_write_8(at + room as u32, 0);
             cpu.set_ax(0);
         }
+        // The loudness that a program sets isn't kept.
+        0x01 => cpu.set_ax(100),
+        // Return to Zork asks 1Eh. It gets the 1 that RMDEV.SYS 1.11 gives
+        // to all of these.
+        0x05..=0xFF => cpu.set_ax(1),
         _ => cpu.set_ax(0),
     }
 }
@@ -284,8 +293,17 @@ pub fn service(cpu: &mut Cpu, service: u8) {
             {
                 card.owner = cpu.current_psp;
             }
-            cpu.bus
-                .with_reelmagic(|driver, now, machine| driver.call(now, call, machine))
+            let next = cpu
+                .bus
+                .with_reelmagic(|driver, now, machine| driver.call(now, call, machine));
+            // Unload. The code that runs has its memory until the call is
+            // over: nothing else is loaded before.
+            if call.command == 0x0D
+                && let Some(at) = resident(&mut cpu.bus)
+            {
+                take_out(&mut cpu.bus, at);
+            }
+            next
         }
         crate::bios::SERVICE_REELMAGIC_EVENTS => {
             cpu.bus.with_reelmagic(|driver, _, _| driver.send_events())
@@ -320,14 +338,12 @@ fn send(cpu: &mut Cpu, event: Event) {
     let Some(card) = &mut cpu.bus.reelmagic else {
         return;
     };
-    let Some(routine) = card.driver.routine() else {
-        return;
-    };
     card.stack = stack;
     let Event {
         code,
         handle,
         value,
+        routine,
     } = event;
     let mut words = [
         code as u16,
@@ -352,6 +368,12 @@ fn send(cpu: &mut Cpu, event: Event) {
     cpu.set_cpu_flag(CpuFlags::CF, true);
 }
 
+/// Give back the interrupt and the memory of the resident driver.
+fn take_out(bus: &mut Bus, (vector, segment): (u8, u16)) {
+    bus.guest_write_32(vector as u32 * 4, 0);
+    let _ = crate::mcb::free(bus, segment);
+}
+
 /// FMPDRV.EXE starts: stay resident on a free interrupt, or with /U take
 /// the driver that is resident out. DX gets the message's offset, BL the
 /// exit code, and CF says whether to stay.
@@ -364,11 +386,10 @@ fn load(cpu: &mut Cpu) {
     let there = resident(&mut cpu.bus);
     let free = |cpu: &mut Cpu| (0x80..=0xFFu32).find(|v| cpu.bus.guest_read_32(v * 4) == 0);
     let (message, code, stay) = match (there, unload) {
-        (Some((vector, segment)), true) => {
+        (Some(at), true) => {
             cpu.bus
                 .with_reelmagic(|driver, _, _| driver.program_ended());
-            cpu.bus.guest_write_32(vector as u32 * 4, 0);
-            let _ = crate::mcb::free(&mut cpu.bus, segment);
+            take_out(&mut cpu.bus, at);
             ("unloaded", 0, false)
         }
         (Some(_), false) => ("already", 1, false),
@@ -497,18 +518,22 @@ mod tests {
         assert_eq!((cpu.cs(), cpu.ip()), (0x1000, driver::offset("events")));
     }
 
-    /// A program may take its routine out while events wait: there is
-    /// nothing to call then, and the call returns.
+    /// Command 0Dh takes the driver out of memory, after the program heard
+    /// that its film closes.
     #[test]
-    fn a_routine_taken_out_gets_no_more_events() {
+    fn a_program_unloads_the_driver() {
         let mut cpu = machine();
-        cpu.set_bx(0x0B00);
-        cpu.set_cx(0);
-        cpu.set_dx(0);
-        cpu.set_ax(0);
-        cpu.set_cpu_flag(CpuFlags::CF, true);
+        cpu.set_bx(0x0D00);
         service(&mut cpu, crate::bios::SERVICE_REELMAGIC_CALL);
-        assert!(!cpu.get_cpu_flag(CpuFlags::CF), "no routine to call");
+        assert_eq!(cpu.bus.read_32(0x80 * 4), 0);
+        let mut events = 0;
+        while cpu.get_cpu_flag(CpuFlags::CF) {
+            events += 1;
+            assert!(events < 9);
+            cpu.set_ax(0);
+            service(&mut cpu, crate::bios::SERVICE_REELMAGIC_ANSWER);
+        }
+        assert!(events > 1);
         let card = cpu.bus.reelmagic.as_ref().unwrap();
         assert!(!card.wants_program() && !card.driver.busy());
     }

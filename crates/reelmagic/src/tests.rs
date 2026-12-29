@@ -284,6 +284,8 @@ struct Program {
     events: Vec<Event>,
     /// What its routine answers to the event for an opening film.
     refuses: bool,
+    /// How many bytes its routine brings at a time.
+    brings: u32,
 }
 
 impl Program {
@@ -294,6 +296,7 @@ impl Program {
             now: 0,
             events: Vec::new(),
             refuses: false,
+            brings: 4096,
         }
     }
 
@@ -318,7 +321,7 @@ impl Program {
                         let left = self.machine.film.len() as u32 - e.value;
                         // From within the routine.
                         for (item, value) in
-                            [(0x307, 0x20007), (0x303, e.value), (0x304, left.min(4096))]
+                            [(0x307, 0x20007), (0x303, e.value), (0x304, left.min(self.brings))]
                         {
                             let set = Call {
                                 command: 9,
@@ -426,20 +429,16 @@ fn a_program_brings_the_bytes_itself() {
     let h = p.call(1, 0, 2, 77) as u8;
     assert_eq!(h, 1);
     assert_eq!(
-        p.events[0],
-        Event {
-            code: event::OPENING,
-            handle: 1,
-            value: 77
-        }
-    );
-    assert_eq!(
-        p.events[1],
-        Event {
-            code: event::DATA,
-            handle: 1,
-            value: 0
-        }
+        p.events[..4]
+            .iter()
+            .map(|e| (e.code, e.handle, e.value))
+            .collect::<Vec<_>>(),
+        [
+            (event::OPENING, 1, 77),
+            (event::MOVED, 1, 0),
+            (event::READ_AHEAD, 1, 0),
+            (event::DATA, 1, 0),
+        ]
     );
     assert_eq!(p.get(h, 0x202), 3);
     p.told();
@@ -453,6 +452,7 @@ fn a_program_brings_the_bytes_itself() {
     let told = [
         (event::MOVED, 0),
         (event::STOPPED, PLAYING),
+        (event::STOPPED, PAUSED),
         (event::CLOSING, 0),
     ];
     assert_eq!(p.told(), told);
@@ -571,10 +571,10 @@ fn a_seek_leaves_the_end_of_the_last_play_behind() {
     assert!(p.get(h, 0x206) > second as u32);
 }
 
-/// Play called again on a film that plays: at its end it goes back to the
-/// state from before the first call, and the routine is told once.
+/// Play called again on a film that plays, with "go back to the state
+/// before": that is playing, so it starts again.
 #[test]
-fn a_film_played_twice_ends_once() {
+fn a_film_played_twice_goes_on() {
     let mut p = Program::new(sample::film(10));
     p.call(0x0B, 0, 0x2000, 0x1000_0000);
     let h = p.call(1, 0, 1, 0) as u8;
@@ -582,30 +582,87 @@ fn a_film_played_twice_ends_once() {
     p.wait(0.2);
     p.call(3, h, 2, 0);
     p.wait(1.5);
-    assert_eq!(p.get(h, 0x204), STOPPED);
-    assert_eq!(p.told(), [(event::STOPPED, PLAYING)]);
+    assert_eq!(p.get(h, 0x204), PLAYING);
+    assert_eq!(p.told(), []);
 }
 
-/// A program takes its routine out while events wait for it, and brings
-/// another one later.
+/// A film keeps the routine that was there when it was opened, until it
+/// gets one of its own.
 #[test]
-fn events_go_with_the_routine() {
+fn each_film_has_its_routine() {
     let mut p = Program::new(sample::film(50));
     p.call(0x0B, 0, 0x2000, 0x1000_0000);
-    let h = p.call(1, 0, 2, 77) as u8;
-    p.call(3, h, 1, 0);
-    while !p.driver.has_events() {
-        p.now += at(0.01);
-        p.driver.advance(p.now, &mut p.machine);
-    }
-    p.events.clear();
+    let a = p.call(1, 0, 1, 0) as u8;
+    p.call(0x0B, 0, 0x1000, 0x2000_0000);
+    let b = p.call(1, 0, 1, 0) as u8;
     p.call(0x0B, 0, 0, 0);
-    assert!(p.events.is_empty(), "{:?}", p.events);
-    assert!(!p.driver.busy() && !p.driver.has_events());
-    p.call(0x0B, 0, 0x2000, 0x2000_0000);
-    p.call(6, h, 0x201, 0);
-    let asked = |e: &Event| e.code == event::DATA;
-    assert!(p.events.iter().any(asked), "{:?}", p.events);
+    let c = p.call(1, 0, 1, 0) as u8;
+    let mut stopped = |h| {
+        p.events.clear();
+        p.call(3, h, 0, 0);
+        p.call(5, h, 0, 0);
+        let events = std::mem::take(&mut p.events);
+        events.iter().map(|e| e.routine.address).collect::<Vec<_>>()
+    };
+    assert_eq!(stopped(a), [0x1000_0000]);
+    assert_eq!(stopped(b), [0x2000_0000]);
+    assert_eq!(stopped(c), []);
+    p.call(0x0B, a, 0, 0x3000_0000);
+    p.call(3, a, 0, 0);
+    p.call(4, a, 0, 0);
+    p.call(0x0E, 0, 0, 0);
+    let told = p.events.iter().map(|e| (e.routine.address, e.value));
+    let told: Vec<_> = told.collect();
+    assert_eq!(told, [(0x3000_0000, PLAYING), (0x3000_0000, PAUSED)]);
+    assert_eq!(p.get(a, 0x204), 0, "a reset closes the films");
+}
+
+/// A seek pauses a playing film for its routine, and lets it play on.
+#[test]
+fn a_seek_tells_of_a_pause() {
+    let mut p = Program::new(sample::film(50));
+    p.call(0x0B, 0, 0x2000, 0x1000_0000);
+    let h = p.call(1, 0, 2, 0) as u8;
+    p.call(3, h, 1, 0);
+    p.told();
+    p.call(6, h, 0x201, 2 * PACK_BYTES as u32);
+    let told = [
+        (event::STOPPED, PLAYING),
+        (event::MOVED, 2 * PACK_BYTES as u32),
+    ];
+    assert_eq!(p.told(), told);
+    assert_eq!(p.get(h, 0x204), PLAYING);
+}
+
+/// Item 302h says how much of the buffer is used before the program is
+/// told to read ahead.
+#[test]
+fn reading_ahead_waits_for_its_place() {
+    let open = |place: u32| {
+        let mut p = Program::new(sample::film(100));
+        p.brings = 40 << 10;
+        p.call(0x0B, 0, 0x2000, 0x1000_0000);
+        p.call(9, 0, 0x302, place);
+        let h = p.call(1, 0, 2, 0) as u8;
+        let codes: Vec<u8> = p.events.iter().map(|e| e.code).collect();
+        p.events.clear();
+        (p, h, codes)
+    };
+    let first = [event::OPENING, event::MOVED, event::READ_AHEAD, event::DATA];
+    let (_, _, codes) = open(0);
+    assert_eq!(codes, [&first[..], &[event::READ_AHEAD]].concat());
+    let (mut p, h, codes) = open(20 << 10);
+    assert_eq!(codes, first);
+    p.call(3, h, 1, 0);
+    // Playing starts at the beginning once more.
+    p.events.clear();
+    while p.events.is_empty() {
+        p.wait(0.01);
+        assert!(p.now < at(2.0));
+    }
+    assert_eq!(p.events[0].code, event::READ_AHEAD);
+    let place = p.get(h, 0x206);
+    assert!((20 << 10..24 << 10).contains(&place), "{place}");
 }
 
 /// Whoever draws the films tells a picture from the one before by its
@@ -652,7 +709,12 @@ fn items_answer_as_the_driver_does() {
             other => panic!("{other:?}"),
         }
     };
-    assert_eq!(error(0x0A, h, 0x7FF), 0x700);
+    assert_eq!(error(0x0A, h, 0x2FF), 0x700);
+    assert_eq!(error(0x0A, h, 0x7FF), 0x800);
+    assert_eq!(error(0x0A, h, 0x304), 0x800, "it is in a file");
+    assert_eq!(error(0x0A, 0, 0x40D), 0x700, "handle 0's are only set");
+    assert_eq!(error(0x0B, 9, 0), 0x300);
+    assert_eq!(error(0x01, 0, 2), 0xD00);
     assert_eq!(error(0x09, h, 0x204), 0x900);
     assert_eq!(error(0x0A, 9, 0x204), 0x300);
     assert_eq!(error(0x20, h, 0), 0x500);

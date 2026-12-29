@@ -136,6 +136,10 @@ pub struct Film {
     /// cut off before a sequence header or a group.
     sequence: Vec<u8>,
     in_step: bool,
+    /// The film was joined in an open group (ISO/IEC 11172-2, closed_gop):
+    /// whether its first I or P picture came. The B pictures before the
+    /// second one need a picture from the group before, and are left out.
+    open: Option<bool>,
     /// When the current group's first picture shows, and when the last
     /// picture so far has been shown.
     group: i64,
@@ -252,6 +256,11 @@ impl Film {
             Some(false) => 2,
             None => 0,
         }
+    }
+
+    /// Whether it is a system stream, as films with sound are.
+    pub fn is_system(&self) -> bool {
+        self.system == Some(true)
     }
 
     /// Finds out what the film is made of from its first bytes, as far as
@@ -543,6 +552,8 @@ impl Film {
                     // Its first picture shows after the last one, unless a
                     // time stamp says otherwise.
                     self.group = self.last.unwrap_or(self.group);
+                    let closed = self.coded.get(start + 7).is_some_and(|b| b & 0x40 != 0);
+                    self.open = (self.last.is_none() && !closed).then_some(false);
                     self.in_step = true;
                 }
                 PICTURE => self.cut_picture(start, end),
@@ -587,6 +598,13 @@ impl Film {
         };
         if let Some(time) = stamp {
             self.group = time - video.time(n as i64);
+        }
+        if let Some(anchor) = self.open {
+            // The picture's type: 3 is a B picture.
+            if region.get(5).is_some_and(|b| b >> 3 & 7 == 3) {
+                return;
+            }
+            self.open = (!anchor).then_some(true);
         }
         let at = self.group + video.time(n as i64);
         self.last = self.last.max(Some(self.group + video.time(n as i64 + 1)));
@@ -850,6 +868,7 @@ impl State for Film {
         self.stamps.save(w);
         self.sequence.save(w);
         self.in_step.save(w);
+        self.open.save(w);
         self.group.save(w);
         self.last.save(w);
         self.first.save(w);
@@ -898,6 +917,7 @@ impl State for Film {
         self.stamps.load(r)?;
         self.sequence.load(r)?;
         self.in_step.load(r)?;
+        self.open.load(r)?;
         self.group.load(r)?;
         self.last.load(r)?;
         self.first.load(r)?;
@@ -927,5 +947,39 @@ impl State for Film {
             self.shown = Some(Picture { width, height, rgb });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sample;
+
+    /// B pictures that need the group before the place a film goes on from
+    /// are left out.
+    #[test]
+    fn an_open_group_starts_with_its_i_picture() {
+        let one = sample::coded(&[sample::flat(32, 32, 90)], 1);
+        let find = |code: u8| one.windows(4).position(|w| w == [0, 0, 1, code]).unwrap();
+        let (group, first) = (find(GROUP), find(PICTURE));
+        let kept = |closed: u8| {
+            let mut coded = one[..first].to_vec();
+            coded[group + 7] = coded[group + 7] & !0x40 | closed << 6;
+            for (n, kind) in [(2, 1), (0, 3), (1, 3), (5, 2), (3, 3), (4, 3)] {
+                // Its number, type, and f_codes of 7.
+                let bits: u32 = n << 22 | kind << 19 | 3;
+                coded.extend([0, 0, 1, PICTURE]);
+                coded.extend(bits.to_be_bytes());
+                coded.extend([0xB8, 0, 0, 0]);
+            }
+            let mut film = Film::new(0);
+            film.coded = coded;
+            film.cut_pictures(true);
+            let kept = film.waiting.iter();
+            kept.map(|w| picture::temporal_reference(&w.data).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(kept(1), [2, 0, 1, 5, 3, 4]);
+        assert_eq!(kept(0), [2, 5, 3, 4]);
     }
 }
