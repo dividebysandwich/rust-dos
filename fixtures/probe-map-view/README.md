@@ -196,9 +196,9 @@ where another view or that page lies before it: before a 0x20000-byte
 view the branch has a readable page where Windows 98 SE had the
 system's reserved pages. The branch answers FlushViewOfFile,
 UnmapViewOfFile and VirtualAlloc(MEM_COMMIT) on the system's page as
-Windows 98 SE does. VirtualAlloc(MEM_COMMIT) on an
-ordinary view, on a free address and on a committed private page with
-another protection keeps main's answers (#4504), and so does
+Windows 98 SE does, and VirtualAlloc(MEM_COMMIT) on a free address.
+VirtualAlloc(MEM_COMMIT) on an ordinary view and on a committed private
+page with another protection answers otherwise (#4504), and so does
 CreateFileMappingA with a bad file handle (#4505). The second process
 doesn't see the first one's view (#4489), so its first view goes on
 the page after that view, with an unmapped page before it.

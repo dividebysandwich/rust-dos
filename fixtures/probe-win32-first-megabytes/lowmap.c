@@ -14,19 +14,28 @@
  * - dword, word and byte reads across 000FFFFF, compared with the bytes on
  *   both sides, and a dword write there that puts back what it read;
  * - whether a byte written at 00100000 shows at 00110000, one of the video
- *   memory at 001A0000 and 001B0000, and one at 0000A000 at 0010A000. The
- *   bytes are put back at once;
+ *   memory at 001A0000 and 001B0000 and the other way round, one at
+ *   0000A000 at 0010A000, and one of the pages from 00120000 and 001A0000
+ *   on in the next page or in the other block. Each is read back at its own
+ *   address first ("doesn't stay" if it isn't there), and put back at once;
  * - a byte at 0010FFE0, near the end of the high memory area: whether a
  *   second process and a DOS program (HMADOS.COM, which reads FFFF:FFF0)
  *   find what this one wrote, and whether this one finds what they wrote.
- *   The byte is put back.
- * - VirtualQuery and IsBadReadPtr of some addresses, and whether
- *   VirtualAlloc reserves or commits memory there, asked for by address.
+ *   The byte is put back. The same for a byte at 00124FE0 and 001A0FE0
+ *   and a second process;
+ * - VirtualQuery and IsBadReadPtr of some addresses, and of free ones
+ *   around a block that was just reserved. Each is asked twice, with the
+ *   structure filled with CC and with 33 before: a field that differs is
+ *   one that Windows left alone, and is written as "left";
+ * - whether VirtualAlloc reserves or commits memory, asked for by address:
+ *   free, taken, in a view, and across the end of a block or an arena;
+ * - the lines of C:\CONFIG.SYS, first.
  *
  * The log is lowmap.txt in the current folder; its last line is "done".
  * README.md says how it is built and run. */
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <setjmp.h>
 
@@ -183,50 +192,121 @@ static void across(void)
 /* Whether a byte written at `a` is at `b` too, on five of their pages. */
 static void same_memory(DWORD a, DWORD b, DWORD step)
 {
-    int i, same = 0, other = 0, faults = 0;
+    int i, same = 0, other = 0, faults = 0, lost = 0;
     for (i = 0; i < 5; i++) {
         DWORD off = 0xFE0 + i * step;
-        BYTE was, there, now;
+        BYTE was, there, now, own;
         if (!try_read(a + off, &was) || !try_read(b + off, &there)) {
             faults++;
             continue;
         }
-        if (!try_write(a + off, (BYTE)~there) || !try_read(b + off, &now)) {
+        if (!try_write(a + off, (BYTE)~there) || !try_read(a + off, &own)
+            || !try_read(b + off, &now)) {
             faults++;
             continue;
         }
         try_write(a + off, was);
-        if (now == (BYTE)~there) same++;
+        if (own != (BYTE)~there) lost++;
+        else if (now == (BYTE)~there) same++;
         else other++;
     }
-    fprintf(out, "a write at %08lX shows at %08lX: on %d pages of 5, not on %d, %d fault\n",
-            a, b, same, other, faults);
+    fprintf(out, "a write at %08lX shows at %08lX: on %d pages of 5, not on %d, "
+            "%d fault, on %d it doesn't stay\n",
+            a, b, same, other, faults, lost);
 }
 
 static void query(DWORD at)
 {
-    MEMORY_BASIC_INFORMATION m;
-    memset(&m, 0, sizeof m);
-    VirtualQuery((void *)at, &m, sizeof m);
-    fprintf(out, "%08lX: VirtualQuery state %08lX protect %08lX type %08lX base %08lX size %08lX "
-            "allocation %08lX %08lX, "
-            "IsBadReadPtr %d IsBadWritePtr %d\n",
-            at, m.State, m.Protect, m.Type, (DWORD)m.BaseAddress, m.RegionSize,
-            (DWORD)m.AllocationBase, m.AllocationProtect, IsBadReadPtr((void *)at, 4), IsBadWritePtr((void *)at, 4));
+    static const char *const names[] = {"base", "allocation", "allocation protect", "size",
+                                        "state", "protect", "type"};
+    DWORD a[7], b[7];
+    DWORD sizes[2];
+    int i;
+    memset(a, 0xCC, sizeof a);
+    memset(b, 0x33, sizeof b);
+    sizes[0] = VirtualQuery((void *)at, (MEMORY_BASIC_INFORMATION *)a, sizeof a);
+    sizes[1] = VirtualQuery((void *)at, (MEMORY_BASIC_INFORMATION *)b, sizeof b);
+    fprintf(out, "%08lX: VirtualQuery %lu %lu", at, sizes[0], sizes[1]);
+    for (i = 0; i < 7; i++) {
+        if (a[i] == 0xCCCCCCCC && b[i] == 0x33333333) fprintf(out, ", %s left", names[i]);
+        else if (a[i] == b[i]) fprintf(out, ", %s %08lX", names[i], a[i]);
+        else fprintf(out, ", %s %08lX then %08lX", names[i], a[i], b[i]);
+    }
+    fprintf(out, "; IsBadReadPtr %d IsBadWritePtr %d\n", IsBadReadPtr((void *)at, 4),
+            IsBadWritePtr((void *)at, 4));
 }
 
-static void alloc(DWORD at)
+/* VirtualAlloc of `size` bytes at `at`, reserved, committed and both. */
+static void alloc(DWORD at, DWORD size)
 {
     static const DWORD kinds[] = {MEM_RESERVE, MEM_COMMIT, MEM_RESERVE | MEM_COMMIT};
     int i;
     for (i = 0; i < 3; i++) {
         void *p;
         SetLastError(0);
-        p = VirtualAlloc((void *)at, 0x1000, kinds[i], PAGE_READWRITE);
-        fprintf(out, "VirtualAlloc %08lX type %04lX: %08lX, error %lu\n", at, kinds[i],
-                (DWORD)p, p ? 0 : GetLastError());
-        if (p) VirtualFree(p, 0, MEM_RELEASE);
+        p = VirtualAlloc((void *)at, size, kinds[i], PAGE_READWRITE);
+        fprintf(out, "VirtualAlloc %08lX size %lX type %04lX: %08lX, error %lu\n", at, size,
+                kinds[i], (DWORD)p, p ? 0 : GetLastError());
+        if (p && kinds[i] != MEM_COMMIT) VirtualFree(p, 0, MEM_RELEASE);
     }
+}
+
+/* Free memory around a block of 128 KB at 30000000, and what VirtualAlloc
+ * says of ranges that touch it, a view, and the ends of the arenas. */
+static void blocks(void)
+{
+    static const DWORD around[] = {0x20000000, 0x2FFF0000, 0x30000000, 0x30010000, 0x30020000,
+                                   0x30021000, 0x40000000, 0x7FFF0000};
+    static const DWORD far_away[] = {0x80000000, 0x9F000000, 0xBE000000, 0xBFFF0000, 0xC0000000,
+                                     0xD0000000, 0xFFFF0000};
+    HANDLE file;
+    BYTE *view;
+    void *p = VirtualAlloc((void *)0x30000000, 0x20000, MEM_RESERVE, PAGE_READWRITE);
+    void *q;
+    int i;
+    fprintf(out, "reserved %08lX size 20000\n", (DWORD)p);
+    for (i = 0; i < sizeof around / sizeof around[0]; i++) query(around[i]);
+    alloc(0x30010000, 0x1000);
+    alloc(0x30010000, 0x20000);
+    alloc(0x2FFF0000, 0x20000);
+    q = VirtualAlloc((void *)0x30040000, 0x10000, MEM_RESERVE, PAGE_READWRITE);
+    fprintf(out, "reserved %08lX size 10000 too\n", (DWORD)q);
+    query(0x30020000);
+    query(0x30030000);
+    query(0x30050000);
+    if (q) VirtualFree(q, 0, MEM_RELEASE);
+    if (p) VirtualFree(p, 0, MEM_RELEASE);
+    fprintf(out, "both released\n");
+    query(0x30020000);
+    p = VirtualAlloc((void *)0x30000000, 0x1000, MEM_RESERVE, PAGE_READWRITE);
+    fprintf(out, "reserved %08lX size 1000\n", (DWORD)p);
+    query(0x30000000);
+    query(0x30001000);
+    query(0x30010000);
+    if (p) VirtualFree(p, 0, MEM_RELEASE);
+    file = CreateFileMappingA((HANDLE)0xFFFFFFFF, NULL, PAGE_READWRITE, 0, 0x10000, NULL);
+    view = (BYTE *)MapViewOfFile(file, FILE_MAP_WRITE, 0, 0, 0);
+    fprintf(out, "a view of 10000 bytes: %s\n", view ? "mapped" : "fails");
+    if (view) {
+        /* Where it is differs from run to run: say it relative to it. */
+        static const DWORD kinds[] = {MEM_RESERVE, MEM_COMMIT, MEM_RESERVE | MEM_COMMIT};
+        for (i = 0; i < 3; i++) {
+            SetLastError(0);
+            q = VirtualAlloc(view, 0x1000, kinds[i], PAGE_READWRITE);
+            fprintf(out, "VirtualAlloc of the view type %04lX: %s, error %lu\n", kinds[i],
+                    !q ? "0" : q == view ? "the view" : "elsewhere", q ? 0 : GetLastError());
+        }
+        UnmapViewOfFile(view);
+    }
+    if (file) CloseHandle(file);
+    for (i = 0; i < sizeof far_away / sizeof far_away[0]; i++) {
+        query(far_away[i]);
+        alloc(far_away[i], 0x1000);
+    }
+    alloc(0x1000, 0x1000);
+    alloc(0x8000, 0x1000);
+    alloc(0x3F0000, 0x20000);
+    alloc(0x7FFF0000, 0x20000);
 }
 
 /* Start `cmd` and wait for it, with the log closed meanwhile. */
@@ -271,6 +351,40 @@ static void shared(const char *self)
     *MARK = before;
 }
 
+/* Whether a byte this process writes in one of the pages after the high
+ * memory area is there for a second process, and the other way round. */
+static void shared_system(const char *self, DWORD at)
+{
+    BYTE was, now;
+    char cmd[MAX_PATH + 32];
+    if (!try_read(at, &was) || !try_write(at, (BYTE)(was ^ 0xFF))) {
+        fprintf(out, "%08lX isn't there for the program\n", at);
+        return;
+    }
+    sprintf(cmd, "\"%s\" at %lX %X", self, at, was);
+    run(cmd);
+    if (!try_read(at, &now)) fprintf(out, "%08lX faults now\n", at);
+    else fprintf(out, "after it, this one finds %s at %08lX\n",
+                 now == (BYTE)(was ^ 0x0F) ? "what the second wrote"
+                 : now == (BYTE)(was ^ 0xFF) ? "what it wrote itself" : "something else", at);
+    try_write(at, was);
+}
+
+static void config(void)
+{
+    char line[256];
+    FILE *f = fopen("C:\\CONFIG.SYS", "r");
+    if (!f) {
+        fprintf(out, "no C:\\CONFIG.SYS\n");
+        return;
+    }
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        fprintf(out, "CONFIG.SYS: %s\n", line);
+    }
+    fclose(f);
+}
+
 int main(int argc, char **argv)
 {
     OSVERSIONINFOA v;
@@ -287,6 +401,19 @@ int main(int argc, char **argv)
     if (argc > 1) {
         BYTE seen;
         out = fopen("lowmap.txt", "a");
+        if (argc > 3) {
+            DWORD at = strtoul(argv[2], NULL, 16);
+            BYTE was = (BYTE)strtoul(argv[3], NULL, 16);
+            if (try_read(at, &seen) && try_write(at, (BYTE)(was ^ 0x0F))) {
+                fprintf(out, "the second process finds %s at %08lX\n",
+                        seen == (BYTE)(was ^ 0xFF) ? "what the first wrote"
+                        : seen == was ? "what was there before" : "something else", at);
+            } else {
+                fprintf(out, "%08lX isn't there for the second process\n", at);
+            }
+            fclose(out);
+            return 0;
+        }
         if (try_read((DWORD)MARK, &seen) && try_write((DWORD)MARK, 0x3C)) {
             fprintf(out, "the second process reads %02X and writes 3C\n", seen);
         } else {
@@ -301,6 +428,7 @@ int main(int argc, char **argv)
     GetVersionExA(&v);
     fprintf(out, "Windows %lu.%lu.%lu %s\n", v.dwMajorVersion, v.dwMinorVersion,
             v.dwBuildNumber & 0xFFFF, v.szCSDVersion);
+    config();
     map();
     entries();
     fprintf(out, "the map again\n");
@@ -308,11 +436,20 @@ int main(int argc, char **argv)
     across();
     same_memory(0x100000, 0x110000, 0x3000);
     same_memory(0x0A0000, 0x1A0000, 0x7000);
+    same_memory(0x1A0000, 0x0A0000, 0x7000);
     same_memory(0x0B0000, 0x1B0000, 0x3000);
+    same_memory(0x1B0000, 0x0B0000, 0x3000);
+    same_memory(0x120000, 0x121000, 0x0000);
+    same_memory(0x120000, 0x1A0000, 0x1000);
+    same_memory(0x1A0000, 0x1A1000, 0x6000);
+    same_memory(0x1A0000, 0x1B0000, 0x3000);
     same_memory(0x00A000, 0x10A000, 0x1000);
     for (i = 0; i < sizeof queries / sizeof queries[0]; i++) query(queries[i]);
-    for (i = 0; i < sizeof allocs / sizeof allocs[0]; i++) alloc(allocs[i]);
+    for (i = 0; i < sizeof allocs / sizeof allocs[0]; i++) alloc(allocs[i], 0x1000);
+    blocks();
     shared(argv[0]);
+    shared_system(argv[0], 0x124FE0);
+    shared_system(argv[0], 0x1A0FE0);
     fprintf(out, "done\n");
     fclose(out);
     return 0;

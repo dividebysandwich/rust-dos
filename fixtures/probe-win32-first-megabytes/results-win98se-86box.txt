@@ -102,7 +102,7 @@ page tables at FF800000: ring 3 can't read them
 001BE000 w data
 001BF000 w data
 the map again
-00000000 ..........wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00000000 rrrr...rrrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
 00040000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
 00080000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
 000C0000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
@@ -126,67 +126,149 @@ the map again
 000FFFFF size 1: reads, equals its bytes
 00100000 size 1: reads, equals its bytes
 00100000 size 4: reads, equals its bytes, writes
-a write at 00100000 shows at 00110000: on 5 pages of 5, not on 0, 0 fault
-a write at 000A0000 shows at 001A0000: on 0 pages of 5, not on 5, 0 fault
-a write at 000B0000 shows at 001B0000: on 0 pages of 5, not on 5, 0 fault
-a write at 0000A000 shows at 0010A000: on 0 pages of 5, not on 5, 0 fault
-00000000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00000000 size 00400000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-00010000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00010000 size 003F0000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-000B0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000B0000 size 00350000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-000F0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000F0000 size 00310000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-00100000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00100000 size 00300000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-0010F000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 0010F000 size 002F1000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-00110000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00110000 size 002F0000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-00120000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00120000 size 002E0000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-00124000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00124000 size 002DC000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-00125000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00125000 size 002DB000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-00190000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00190000 size 00270000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-001A0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001A0000 size 00260000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-001BF000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001BF000 size 00241000 allocation 00000000 00000000, IsBadReadPtr 0 IsBadWritePtr 0
-001C0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001C0000 size 00240000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-001C1000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001C1000 size 0023F000 allocation 00000000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-30000000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 30000000 size 50000000 allocation 00660000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-9F000000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 9F000000 size 20DF0000 allocation 82B25000 00000000, IsBadReadPtr 1 IsBadWritePtr 1
-VirtualAlloc 00010000 type 2000: 00000000, error 8
-VirtualAlloc 00010000 type 1000: 00000000, error 8
-VirtualAlloc 00010000 type 3000: 00000000, error 8
-VirtualAlloc 000B0000 type 2000: 00000000, error 8
-VirtualAlloc 000B0000 type 1000: 00000000, error 8
-VirtualAlloc 000B0000 type 3000: 00000000, error 8
-VirtualAlloc 00100000 type 2000: 00000000, error 8
-VirtualAlloc 00100000 type 1000: 00000000, error 8
-VirtualAlloc 00100000 type 3000: 00000000, error 8
-VirtualAlloc 00110000 type 2000: 00000000, error 8
-VirtualAlloc 00110000 type 1000: 00000000, error 8
-VirtualAlloc 00110000 type 3000: 00000000, error 8
-VirtualAlloc 00120000 type 2000: 00000000, error 8
-VirtualAlloc 00120000 type 1000: 00000000, error 8
-VirtualAlloc 00120000 type 3000: 00000000, error 8
-VirtualAlloc 00130000 type 2000: 00000000, error 8
-VirtualAlloc 00130000 type 1000: 00000000, error 8
-VirtualAlloc 00130000 type 3000: 00000000, error 8
-VirtualAlloc 001A0000 type 2000: 00000000, error 8
-VirtualAlloc 001A0000 type 1000: 00000000, error 8
-VirtualAlloc 001A0000 type 3000: 00000000, error 8
-VirtualAlloc 001D0000 type 2000: 00000000, error 8
-VirtualAlloc 001D0000 type 1000: 00000000, error 8
-VirtualAlloc 001D0000 type 3000: 00000000, error 8
-VirtualAlloc 00300000 type 2000: 00000000, error 8
-VirtualAlloc 00300000 type 1000: 00000000, error 8
-VirtualAlloc 00300000 type 3000: 00000000, error 8
-VirtualAlloc 003F0000 type 2000: 00000000, error 8
-VirtualAlloc 003F0000 type 1000: 00000000, error 8
-VirtualAlloc 003F0000 type 3000: 00000000, error 8
-VirtualAlloc 00400000 type 2000: 00000000, error 8
-VirtualAlloc 00400000 type 1000: 00000000, error 8
-VirtualAlloc 00400000 type 3000: 00000000, error 8
-VirtualAlloc 30000000 type 2000: 30000000, error 0
-VirtualAlloc 30000000 type 1000: 00000000, error 8
-VirtualAlloc 30000000 type 3000: 30000000, error 0
+a write at 00100000 shows at 00110000: on 5 pages of 5, not on 0, 0 fault, on 0 it doesn't stay
+a write at 000A0000 shows at 001A0000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 001A0000 shows at 000A0000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 000B0000 shows at 001B0000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 001B0000 shows at 000B0000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 00120000 shows at 00121000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 00120000 shows at 001A0000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 001A0000 shows at 001A1000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 001A0000 shows at 001B0000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+a write at 0000A000 shows at 0010A000: on 0 pages of 5, not on 5, 0 fault, on 0 it doesn't stay
+00000000: VirtualQuery 28 28, base 00000000, allocation 00000000, allocation protect 00000000, size 00400000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+00010000: VirtualQuery 28 28, base 00010000, allocation 00000000, allocation protect 00000000, size 003F0000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+000B0000: VirtualQuery 28 28, base 000B0000, allocation 00000000, allocation protect 00000000, size 00350000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+000F0000: VirtualQuery 28 28, base 000F0000, allocation 00000000, allocation protect 00000000, size 00310000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+00100000: VirtualQuery 28 28, base 00100000, allocation 00000000, allocation protect 00000000, size 00300000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+0010F000: VirtualQuery 28 28, base 0010F000, allocation 00000000, allocation protect 00000000, size 002F1000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+00110000: VirtualQuery 28 28, base 00110000, allocation 00000000, allocation protect 00000000, size 002F0000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+00120000: VirtualQuery 28 28, base 00120000, allocation 00000000, allocation protect 00000000, size 002E0000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+00124000: VirtualQuery 28 28, base 00124000, allocation 00000000, allocation protect 00000000, size 002DC000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+00125000: VirtualQuery 28 28, base 00125000, allocation 00000000, allocation protect 00000000, size 002DB000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+00190000: VirtualQuery 28 28, base 00190000, allocation 00000000, allocation protect 00000000, size 00270000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+001A0000: VirtualQuery 28 28, base 001A0000, allocation 00000000, allocation protect 00000000, size 00260000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+001BF000: VirtualQuery 28 28, base 001BF000, allocation 00000000, allocation protect 00000000, size 00241000, state 00010000, protect left, type 00020000; IsBadReadPtr 0 IsBadWritePtr 0
+001C0000: VirtualQuery 28 28, base 001C0000, allocation 00000000, allocation protect 00000000, size 00240000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+001C1000: VirtualQuery 28 28, base 001C1000, allocation 00000000, allocation protect 00000000, size 0023F000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30000000: VirtualQuery 28 28, base 30000000, allocation 00660000, allocation protect 00000000, size 50000000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+9F000000: VirtualQuery 28 28, base 9F000000, allocation 82A24000, allocation protect 00000000, size 20DF0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc 00010000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00010000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00010000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 000B0000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 000B0000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 000B0000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00100000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00100000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00100000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00110000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00110000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00110000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00120000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00120000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00120000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00130000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00130000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00130000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 001A0000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 001A0000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 001A0000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 001D0000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 001D0000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 001D0000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00300000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00300000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00300000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 003F0000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 003F0000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 003F0000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00400000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00400000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00400000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 30000000 size 1000 type 2000: 30000000, error 0
+VirtualAlloc 30000000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 30000000 size 1000 type 3000: 30000000, error 0
+reserved 30000000 size 20000
+20000000: VirtualQuery 28 28, base 20000000, allocation 00660000, allocation protect 00000000, size 10000000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+2FFF0000: VirtualQuery 28 28, base 2FFF0000, allocation 00660000, allocation protect 00000000, size 00010000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30000000: VirtualQuery 28 28, base 30000000, allocation 30000000, allocation protect 00000004, size 00020000, state 00002000, protect 00000001, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30010000: VirtualQuery 28 28, base 30010000, allocation 30000000, allocation protect 00000004, size 00010000, state 00002000, protect 00000001, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30020000: VirtualQuery 28 28, base 30020000, allocation 30020000, allocation protect 00000000, size 4FFE0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30021000: VirtualQuery 28 28, base 30021000, allocation 30020000, allocation protect 00000000, size 4FFDF000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+40000000: VirtualQuery 28 28, base 40000000, allocation 30020000, allocation protect 00000000, size 40000000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+7FFF0000: VirtualQuery 28 28, base 7FFF0000, allocation 30020000, allocation protect 00000000, size 00010000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc 30010000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 30010000 size 1000 type 1000: 30010000, error 0
+VirtualAlloc 30010000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 30010000 size 20000 type 2000: 00000000, error 8
+VirtualAlloc 30010000 size 20000 type 1000: 00000000, error 8
+VirtualAlloc 30010000 size 20000 type 3000: 00000000, error 8
+VirtualAlloc 2FFF0000 size 20000 type 2000: 00000000, error 8
+VirtualAlloc 2FFF0000 size 20000 type 1000: 00000000, error 8
+VirtualAlloc 2FFF0000 size 20000 type 3000: 00000000, error 8
+reserved 30040000 size 10000 too
+30020000: VirtualQuery 28 28, base 30020000, allocation 30020000, allocation protect 00000000, size 00020000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30030000: VirtualQuery 28 28, base 30030000, allocation 30020000, allocation protect 00000000, size 00010000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30050000: VirtualQuery 28 28, base 30050000, allocation 30050000, allocation protect 00000000, size 4FFB0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+both released
+30020000: VirtualQuery 28 28, base 30020000, allocation 00660000, allocation protect 00000000, size 4FFE0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+reserved 30000000 size 1000
+30000000: VirtualQuery 28 28, base 30000000, allocation 30000000, allocation protect 00000004, size 00010000, state 00002000, protect 00000001, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30001000: VirtualQuery 28 28, base 30001000, allocation 30000000, allocation protect 00000004, size 0000F000, state 00002000, protect 00000001, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+30010000: VirtualQuery 28 28, base 30010000, allocation 30010000, allocation protect 00000000, size 4FFF0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+a view of 10000 bytes: mapped
+VirtualAlloc of the view type 2000: 0, error 8
+VirtualAlloc of the view type 1000: 0, error 8
+VirtualAlloc of the view type 3000: 0, error 8
+80000000: VirtualQuery 28 28, base 80000000, allocation 80000000, allocation protect 00000001, size 00001000, state 00002000, protect 00000001, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc 80000000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 80000000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 80000000 size 1000 type 3000: 00000000, error 8
+9F000000: VirtualQuery 28 28, base 9F000000, allocation 82A24000, allocation protect 00000000, size 20DF0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc 9F000000 size 1000 type 2000: 9F000000, error 0
+VirtualAlloc 9F000000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 9F000000 size 1000 type 3000: 9F000000, error 0
+BE000000: VirtualQuery 28 28, base BE000000, allocation 82A24000, allocation protect 00000000, size 01DF0000, state 00010000, protect left, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc BE000000 size 1000 type 2000: BE000000, error 0
+VirtualAlloc BE000000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc BE000000 size 1000 type 3000: BE000000, error 0
+BFFF0000: VirtualQuery 28 28, base BFFF0000, allocation BFF70000, allocation protect 00000001, size 0000F000, state 00002000, protect 00000001, type 00020000; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc BFFF0000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc BFFF0000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc BFFF0000 size 1000 type 3000: 00000000, error 8
+C0000000: VirtualQuery 0 0, base left, allocation left, allocation protect left, size left, state left, protect left, type left; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc C0000000 size 1000 type 2000: 00000000, error 487
+VirtualAlloc C0000000 size 1000 type 1000: 00000000, error 487
+VirtualAlloc C0000000 size 1000 type 3000: 00000000, error 487
+D0000000: VirtualQuery 0 0, base left, allocation left, allocation protect left, size left, state left, protect left, type left; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc D0000000 size 1000 type 2000: 00000000, error 487
+VirtualAlloc D0000000 size 1000 type 1000: 00000000, error 487
+VirtualAlloc D0000000 size 1000 type 3000: 00000000, error 487
+FFFF0000: VirtualQuery 0 0, base left, allocation left, allocation protect left, size left, state left, protect left, type left; IsBadReadPtr 1 IsBadWritePtr 1
+VirtualAlloc FFFF0000 size 1000 type 2000: 00000000, error 487
+VirtualAlloc FFFF0000 size 1000 type 1000: 00000000, error 487
+VirtualAlloc FFFF0000 size 1000 type 3000: 00000000, error 487
+VirtualAlloc 00001000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00001000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00001000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 00008000 size 1000 type 2000: 00000000, error 8
+VirtualAlloc 00008000 size 1000 type 1000: 00000000, error 8
+VirtualAlloc 00008000 size 1000 type 3000: 00000000, error 8
+VirtualAlloc 003F0000 size 20000 type 2000: 00000000, error 8
+VirtualAlloc 003F0000 size 20000 type 1000: 00000000, error 8
+VirtualAlloc 003F0000 size 20000 type 3000: 00000000, error 8
+VirtualAlloc 7FFF0000 size 20000 type 2000: 00000000, error 8
+VirtualAlloc 7FFF0000 size 20000 type 1000: 00000000, error 8
+VirtualAlloc 7FFF0000 size 20000 type 3000: 00000000, error 8
 this process writes A5 at 0010FFE0
 the second process reads A5 and writes 3C
 after the second process, this one reads 3C
 this process writes 5A there
 the DOS program reads 5A at FFFF:FFF0 and writes C3, 0000:FFE0 stays
 after the DOS program, this one reads C3
+the second process finds what the first wrote at 00124FE0
+after it, this one finds what the second wrote at 00124FE0
+the second process finds what the first wrote at 001A0FE0
+after it, this one finds what the second wrote at 001A0FE0
 done
