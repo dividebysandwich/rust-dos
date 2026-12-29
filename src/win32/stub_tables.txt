@@ -1553,6 +1553,10 @@ _wfullpath
 _wgetdcwd
 _wgetenv
 _wputenv
+_except_handler2
+__GetMainArgs
+_stat_crtdll
+_fstat_crtdll
 
 DLL USER32.DLL
 RegisterClassA
@@ -2126,6 +2130,11 @@ MessageBoxDlgProc
 WINNLSEnableIME
 WINNLSGetEnableStatus
 WINNLSGetIMEHotkey
+RegisterClass16
+UnregisterClass16
+GetClassInfo16
+CreateWindowEx16
+FindWindow16
 
 DLL GDI32.DLL
 GetStockObject
@@ -2580,6 +2589,52 @@ IOleAdviseHolder_EnumAdvise
 IOleAdviseHolder_SendOnRename
 IOleAdviseHolder_SendOnSave
 IOleAdviseHolder_SendOnClose
+CreateBindCtx
+IBindCtx_QueryInterface
+IBindCtx_AddRef
+IBindCtx_Release
+IBindCtx_RegisterObjectBound
+IBindCtx_RevokeObjectBound
+IBindCtx_ReleaseBoundObjects
+IBindCtx_SetBindOptions
+IBindCtx_GetBindOptions
+IBindCtx_GetRunningObjectTable
+IBindCtx_RegisterObjectParam
+IBindCtx_GetObjectParam
+IBindCtx_EnumObjectParam
+IBindCtx_RevokeObjectParam
+OleLockRunning
+OleIsRunning
+OleSetContainedObject
+CreateDataAdviseHolder
+IDataAdviseHolder_QueryInterface
+IDataAdviseHolder_AddRef
+IDataAdviseHolder_Release
+IDataAdviseHolder_Advise
+IDataAdviseHolder_Unadvise
+IDataAdviseHolder_EnumAdvise
+IDataAdviseHolder_SendOnDataChange
+IEnumSTATDATA_QueryInterface
+IEnumSTATDATA_AddRef
+IEnumSTATDATA_Release
+IEnumSTATDATA_Next
+IEnumSTATDATA_Skip
+IEnumSTATDATA_Reset
+IEnumSTATDATA_Clone
+OleRegGetUserType
+OleRegEnumVerbs
+IEnumOLEVERB_QueryInterface
+IEnumOLEVERB_AddRef
+IEnumOLEVERB_Release
+IEnumOLEVERB_Next
+IEnumOLEVERB_Skip
+IEnumOLEVERB_Reset
+IEnumOLEVERB_Clone
+OleDuplicateData
+WriteFmtUserTypeStg
+ReadFmtUserTypeStg
+DoDragDrop
+CreateDataCache
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -3660,6 +3715,8 @@ GetOpenFileName16
 GetSaveFileName16
 PrintDlgProc
 PrintDlg16
+FontDlgProc
+ChooseFont16
 
 DLL WSOCK32.DLL
 accept
@@ -4302,6 +4359,7 @@ VarBstrFromBool
 VarR8FromCy
 VarR8FromDec
 VarI1FromI2
+OleCreatePropertyFrame
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -4988,6 +5046,7 @@ ICSeqCompressFrameStart
 ICSeqCompressFrame
 ICSeqCompressFrameEnd
 ICCompressorFree
+FilmOpen
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -5478,6 +5537,20 @@ RegEnum_Next
 RegEnum_Skip
 RegEnum_Reset
 RegEnum_Clone
+FilterEnum_Next
+FilterEnum_Skip
+FilterEnum_Reset
+FilterEnum_Clone
+Overlay_GetPalette
+Overlay_SetPalette
+Overlay_GetDefaultColorKey
+Overlay_GetColorKey
+Overlay_SetColorKey
+Overlay_GetWindowHandle
+Overlay_GetClipList
+Overlay_GetVideoPosition
+Overlay_Advise
+Overlay_Unadvise
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow
@@ -6454,6 +6527,122 @@ Picked_AddRef
 Picked_Release
 Picked_GetSize
 Picked_GetPick
+MeshBuilder_QueryInterface
+MeshBuilder_AddRef
+MeshBuilder_Release
+MeshBuilder_Clone
+MeshBuilder_AddDestroyCallback
+MeshBuilder_DeleteDestroyCallback
+MeshBuilder_SetAppData
+MeshBuilder_GetAppData
+MeshBuilder_SetName
+MeshBuilder_GetName
+MeshBuilder_GetClassName
+MeshBuilder_Load
+MeshBuilder_Save
+MeshBuilder_Scale
+MeshBuilder_Translate
+MeshBuilder_SetColorSource
+MeshBuilder_GetBox
+MeshBuilder_GenerateNormals
+MeshBuilder_GetColorSource
+MeshBuilder_AddMesh
+MeshBuilder_AddMeshBuilder
+MeshBuilder_AddFrame
+MeshBuilder_AddFace
+MeshBuilder_AddFaces
+MeshBuilder_ReserveSpace
+MeshBuilder_SetColorRGB
+MeshBuilder_SetColor
+MeshBuilder_SetTexture
+MeshBuilder_SetMaterial
+MeshBuilder_SetTextureTopology
+MeshBuilder_SetQuality
+MeshBuilder_SetPerspective
+MeshBuilder_SetVertex
+MeshBuilder_SetNormal
+MeshBuilder_SetTextureCoordinates
+MeshBuilder_SetVertexColor
+MeshBuilder_SetVertexColorRGB
+MeshBuilder_GetFaces
+MeshBuilder_GetVertices
+MeshBuilder_GetTextureCoordinates
+MeshBuilder_AddVertex
+MeshBuilder_AddNormal
+MeshBuilder_CreateFace
+MeshBuilder_GetQuality
+MeshBuilder_GetPerspective
+MeshBuilder_GetFaceCount
+MeshBuilder_GetVertexCount
+MeshBuilder_GetVertexColor
+MeshBuilder_CreateMesh
+MeshBuilder_GenerateNormals2
+MeshBuilder_GetFace
+MeshBuilder3_GenerateNormals
+MeshBuilder3_AddMeshBuilder
+MeshBuilder3_GetGeometry
+MeshBuilder3_GetVertex
+MeshBuilder3_GetNormal
+MeshBuilder3_DeleteVertices
+MeshBuilder3_DeleteNormals
+MeshBuilder3_DeleteFace
+MeshBuilder3_Empty
+MeshBuilder3_Optimize
+MeshBuilder3_AddFacesIndexed
+MeshBuilder3_CreateSubMesh
+MeshBuilder3_GetParentMesh
+MeshBuilder3_GetSubMeshes
+MeshBuilder3_DeleteSubMesh
+MeshBuilder3_Enable
+MeshBuilder3_GetEnable
+MeshBuilder3_AddTriangles
+MeshBuilder3_SetVertices
+MeshBuilder3_GetVertices
+MeshBuilder3_SetNormals
+MeshBuilder3_GetNormals
+MeshBuilder3_GetNormalCount
+UserVisual_QueryInterface
+UserVisual_AddRef
+UserVisual_Release
+UserVisual_Clone
+UserVisual_AddDestroyCallback
+UserVisual_DeleteDestroyCallback
+UserVisual_SetAppData
+UserVisual_GetAppData
+UserVisual_SetName
+UserVisual_GetName
+UserVisual_GetClassName
+UserVisual_Init
+Face_QueryInterface
+Face_AddRef
+Face_Release
+Face_Clone
+Face_AddDestroyCallback
+Face_DeleteDestroyCallback
+Face_SetAppData
+Face_GetAppData
+Face_SetName
+Face_GetName
+Face_GetClassName
+Face_AddVertex
+Face_AddVertexAndNormalIndexed
+Face_SetColorRGB
+Face_SetColor
+Face_SetTexture
+Face_SetTextureCoordinates
+Face_SetMaterial
+Face_SetTextureTopology
+Face_GetVertex
+Face_GetVertices
+Face_GetTextureCoordinates
+Face_GetTextureTopology
+Face_GetNormal
+Face_GetTexture
+Face_GetMaterial
+Face_GetVertexCount
+Face_GetVertexIndex
+Face_GetTextureCoordinateIndex
+Face_GetColor
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -7856,6 +8045,7 @@ VddPmApi
 MsDosExtensions
 BootTask
 THHOOK
+LoaderSetOwner
 
 MODULE USER
 MessageBox
@@ -8180,6 +8370,7 @@ DlgDirSelectEx
 DlgDirSelectComboBoxEx
 keybd_event
 mouse_event
+ActiveObjectWindow
 
 MODULE GDI
 SetBkColor
@@ -8402,6 +8593,8 @@ GetCharABCWidths
 GetGlyphOutline
 GetKerningPairs
 CreateHalftonePalette
+FastWindowFrame
+SetMetaFileBitsBetter
 
 MODULE KEYBOARD
 ToAscii
@@ -8623,6 +8816,9 @@ mciDriverYield
 mciDriverNotify
 DrvDefDriverProc
 mciExecute
+DriverCallback
+mciLoadCommandResource
+mciFreeCommandResource
 
 MODULE LZEXPAND
 LZCopy
@@ -8779,6 +8975,9 @@ IMalloc_Free
 IMalloc_GetSize
 IMalloc_DidAlloc
 IMalloc_HeapMinimize
+ActiveQueryInterface
+ActiveAddRef
+ActiveRelease
 
 MODULE STORAGE
 StgCreateDocfile
@@ -9390,9 +9589,20 @@ ctype_locale 514
 ??_7istream_withassign@@6B@ 4
 ??_7ostream_withassign@@6B@ 4
 standard_filebufs 352
+_fileinfo 4
+_aexit_rtn 4
+_basemajor_dll 4
+_baseminor_dll 4
+_baseversion_dll 4
+_cpumode_dll 4
+_osmajor_dll 4
+_osminor_dll 4
+_osmode_dll 4
+_osversion_dll 4
 
 VARS DDRAW.DLL
 IsLostCache 4096
+Direct3DDevices 512
 
 VARS DPLAYX.DLL
 providerGuids 32

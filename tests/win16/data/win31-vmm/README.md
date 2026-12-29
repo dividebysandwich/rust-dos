@@ -85,9 +85,9 @@ same values, apart from these:
   ignores and only VMM's own code reads; the built-in's are 027h.
 - The probe's NE header asks for an 0800h-byte stack. WfW 3.11 starts
   the task with 1400h, its 5 KB minimum (BX, and DS 0C20h bytes bigger:
-  LSL 191Fh), the built-in Windows with the header's 0800h (LSL 0CFFh).
-  That is the built-in Windows' loader for every Win16 program, not the
-  shim (#3508).
+  LSL 191Fh). The built-in Windows gave it the header's 0800h (LSL 0CFFh)
+  when this ran, and gives every program that minimum now, as Windows 98
+  does (`fixtures/probe-win16-self-loading`).
 
 ## What isn't shown
 

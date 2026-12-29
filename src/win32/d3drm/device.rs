@@ -196,7 +196,8 @@ pub(super) fn render_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }))
 }
 
-/// SetBufferCount(count): a number that the program can read back.
+/// SetBufferCount(count): a number that the program can read back, and how
+/// many Ticks ago one drew in the same buffer.
 pub(super) fn set_buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = base(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -205,6 +206,10 @@ pub(super) fn set_buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::BAD_VALUE);
     }
     super::scene::state(cpu, |s| s.buffers.insert(at, args[1]));
+    // A Tick clears the whole viewport again.
+    for port in super::viewport::of_device(cpu, at)? {
+        super::render::new_buffers(cpu, port);
+    }
     Some(0)
 }
 
@@ -384,7 +389,6 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::scene::state(cpu, |s| {
         s.render_modes.remove(&at);
         s.buffers.remove(&at);
-        s.shone.retain(|&device| device != at);
         s.devices.retain(|&device| device != at);
     });
     let owner = cpu.bus.guest_read_32(at + ROOT);

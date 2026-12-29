@@ -1,0 +1,290 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  },
+  "E": {
+   "arg": "patches",
+   "how": "read-only"
+  }
+ },
+ "setups": {
+  "launch": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/frame/hash": [
+     "hash"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "ba1e5e83caf834c814caf3a1",
+     "label": "welcome",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "welcome",
+    "ms": 500,
+    "limit_ms": 90000
+   },
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ce77e062966747b08b538d4c",
+     "label": "directx",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "directx",
+    "ms": 500,
+    "limit_ms": 180000
+   },
+   "shot": "directx",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8260a76069d2b372409ad502",
+     "label": "type",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "type",
+    "ms": 500,
+    "limit_ms": 270000
+   },
+   "shot": "type",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 268,
+     "y": 152
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e3238e02939ad2cc9abed841",
+     "label": "folder",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "folder",
+    "ms": 500,
+    "limit_ms": 360000
+   },
+   "shot": "folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    },
+    {
+     "type": "wait_frame",
+     "hash": "333006b92a43a6e7ae830dd4",
+     "label": "register",
+     "timeout_ms": 120000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "register",
+    "ms": 500,
+    "limit_ms": 450000
+   },
+   "shot": "register",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 355,
+     "y": 316
+    },
+    {
+     "type": "wait_frame",
+     "hash": "20830a743fda4a4996fb2205",
+     "label": "net",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "net",
+    "ms": 500,
+    "limit_ms": 540000
+   },
+   "shot": "net",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 356,
+     "y": 279
+    },
+    {
+     "type": "wait_frame",
+     "hash": "6bb04984bd2c6b532aa0ab9b",
+     "label": "readme",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "readme",
+    "ms": 500,
+    "limit_ms": 630000
+   },
+   "shot": "readme",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 356,
+     "y": 269
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8a172f8d9a05513ce0d12c03",
+     "label": "finish",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "finish",
+    "ms": 500,
+    "limit_ms": 720000
+   },
+   "shot": "finish",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "de248928e59cd9db5ce260a4",
+     "label": "patch",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "patch",
+    "ms": 500,
+    "limit_ms": 810000
+   },
+   "shot": "patch",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "bd633dcad5fc35f108806b4e",
+     "label": "patched",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "patched",
+    "ms": 500,
+    "limit_ms": 900000
+   },
+   "shot": "patched",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "patched",
+    "ms": 12000,
+    "limit_ms": 990000
+   },
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "patched",
+    "ms": 18000,
+    "limit_ms": 1080000
+   },
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "patched",
+    "ms": 30000,
+    "limit_ms": 1170000
+   },
+   "shot": "menu"
+  }
+ ]
+}

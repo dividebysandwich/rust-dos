@@ -65,7 +65,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "4a18d14a6cf02b8772596892",
+     "hash": "64ce1062602e768e6ade9c96",
      "label": "install-type",
      "timeout_ms": 30000
     }
@@ -87,7 +87,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "e99eedd7bead531d3e1324c8",
+     "hash": "91bc0a95821d7a39d9ef0c57",
      "label": "folder",
      "timeout_ms": 30000
     }

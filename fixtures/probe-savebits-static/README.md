@@ -61,10 +61,9 @@ size and place, the BM_SETSTYLE messages the buttons get as the focus
 comes and goes (and the Advanced button's repaint after them), and what
 Windows 98 SE invalidates as the second box closes after part of the
 dialog was invalidated under it (also the static's part under the box),
-all three in #3726. Windows 98 SE sends the dialog WM_ACTIVATE (active)
-as it is restored, which rust-dos doesn't (#3740). The dialog also gets
-a WM_ACTIVATE (inactive) after its EndDialog in rust-dos, which Windows
-98 SE doesn't send (#797). The
-86Box machine ran at 8 bits a pixel with a palette and rust-dos at 32,
-and Windows 98 SE's lines before the click include its welcome window,
-which the probe closes.
+all three in #3726. The log has no WM_ACTIVATE (active) for the dialog as
+it is restored, which Windows 98 SE sends and rust-dos does since (#3740).
+The dialog also gets a WM_ACTIVATE (inactive) after its EndDialog in
+rust-dos, which Windows 98 SE doesn't send (#797). The 86Box machine ran at
+8 bits a pixel with a palette and rust-dos at 32, and Windows 98 SE's lines
+before the click include its welcome window, which the probe closes.

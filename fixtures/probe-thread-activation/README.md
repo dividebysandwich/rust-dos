@@ -94,9 +94,10 @@ focus. Build it like `activation.c`. It writes `C:\PRB\JOINS.TXT`, and
 
 What rust-dos does differently:
 
-- A window joins the threads of one process alone. The probes have no
-  windows of two processes. AttachThreadInput joins threads of two processes
-  by the same rules as those of one.
+- A window joins the threads of one process alone. The probes here have no
+  windows of two processes. `fixtures/probe-second-window` has them, and
+  there Windows 98 SE joins the threads too. AttachThreadInput joins threads
+  of two processes by the same rules as those of one.
 - A thread's unowned window comes in front, unless the thread has shown a
   message box that another thread's window owns
   (`fixtures/probe-thread-msgbox`), or parted from a queue that stayed in

@@ -1,0 +1,89 @@
+{
+  "cycles": 25000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    }
+  },
+  "setups": {
+    "big-one": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "shell_idle",
+          "process_depth"
+        ],
+        "/api/frame/hash": [
+          "hash"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 700,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "CD BIGONE\nBIGONE\n"
+        }
+      ]
+    },
+    {
+      "ms": 6000,
+      "shot": "welcome",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 164,
+          "y": 422
+        }
+      ]
+    },
+    {
+      "ms": 7200,
+      "shot": "earthquake-map",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 52,
+          "y": 306
+        }
+      ]
+    },
+    {
+      "ms": 9500,
+      "shot": "quake"
+    },
+    {
+      "ms": 11500,
+      "shot": "aftershocks",
+      "input": [
+        {
+          "label": "earthquake-view",
+          "hash": "e2c9f597d095e96b9289d348",
+          "type": "wait_frame",
+          "timeout_ms": 1500
+        }
+      ]
+    },
+    {
+      "after": {
+        "ms": 0,
+        "wait": "earthquake-view",
+        "limit_ms": 14000
+      },
+      "shot": "checked-earthquake-view"
+    }
+  ]
+}

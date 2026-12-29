@@ -5,7 +5,9 @@
 use crate::win16;
 
 use rust_dos_ne as ne;
-use win16::{CODE, Code, program, program_named, run, run_with, run_with_prompts};
+use win16::{
+    CODE, Code, program, program_named, program_with_resources, run, run_with, run_with_prompts,
+};
 
 /// ExitWindows's code for restarting Windows.
 const EW_RESTARTWINDOWS: u16 = 0x42;
@@ -1811,6 +1813,80 @@ const D_COM: [u8; 15] = [
     0xCD, 0x21, // int 21h
 ];
 
+/// The owner-drawn item of the menu a window gets from its class points to
+/// its text in the module's resource, as LoadMenu's do on Windows 98 SE
+/// (fixtures/probe-menu-template-data). Its data was 1 before, and a
+/// program that takes it for that pointer, as Chessmaster 4000 Turbo does,
+/// ended with a protection fault.
+#[test]
+fn a_class_menus_owner_drawn_item_points_to_its_text() {
+    const RT_MENU: u16 = 4;
+    const WC: u8 = 0x20;
+    // One item on the bar: MF_OWNERDRAW | MF_END, the ID 101, "One".
+    let menu = b"\0\0\0\0\x80\x01\x65\0One\0";
+    let mut p = Program::default();
+    p.code.emit(&[0x89, 0x3E, WC + 10, 0x00]); // mov [WC+10],di: the instance
+    let proc_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 2, 0x00, 0x00, 0x00]) // its procedure
+        .emit(&[0x8C, 0x0E, WC + 4, 0x00]) // mov [WC+4],cs
+        .emit(&[0xC7, 0x06, WC + 18, 0x00, 0x01, 0x00]); // its menu, 1
+    let name_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 22, 0x00, 0x00, 0x00]) // its name
+        .emit(&[0x8C, 0x0E, WC + 24, 0x00])
+        .emit(&[0x1E])
+        .push(WC as u16)
+        .call("USER", REGISTER_CLASS)
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the next
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    p.push_string(b"ODMENU\0");
+    p.push_string(b"\0");
+    p.code.push((POPUP >> 16) as u16).push(POPUP as u16);
+    for v in [0, 0, 200, 100, 0, 0] {
+        p.code.push(v);
+    }
+    p.code
+        .emit(&[0x57]) // push di: the instance
+        .push(0)
+        .push(0)
+        .call("USER", CREATE_WINDOW)
+        .emit(&[0xB0, 3]) // the owner was never asked
+        .exit_al();
+    // The window procedure ends the program with the first letter of the
+    // text that WM_MEASUREITEM's itemData points to.
+    let proc = p.code.here();
+    p.code
+        .emit(&[0x55, 0x8B, 0xEC]) // push bp; mov bp,sp
+        .emit(&[0x83, 0x7E, 0x0C, 0x2C]) // cmp word [bp+0Ch],WM_MEASUREITEM
+        .emit(&[0x75, 0x0E]) // jne default
+        .emit(&[0xC4, 0x5E, 0x06]) // les bx,[bp+6]
+        .emit(&[0x26, 0xC4, 0x5F, 0x0A]) // les bx,es:[bx+0Ah]
+        .emit(&[0x26, 0x8A, 0x07]) // mov al,es:[bx]
+        .exit_al()
+        .emit(&[
+            0xFF, 0x76, 0x0E, // default: push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam)
+            0xFF, 0x76, 0x06, // push [bp+6]
+        ])
+        .call("USER", DEF_WINDOW_PROC)
+        .emit(&[0x5D, 0xCA, 0x0A, 0x00]); // pop bp; retf 0Ah
+    p.code.patch(proc_at, proc);
+    let name = p.code.here();
+    p.code.emit(b"ODMENU\0");
+    p.code.patch(name_at, name);
+    p.place_strings();
+    let exe = program_with_resources(
+        &p.code,
+        CODE,
+        &[(ne::ResId::Int(RT_MENU), ne::ResId::Int(1), menu)],
+    );
+    let (exit, log) = run("class_menu_owner_drawn", exe);
+    assert_eq!(exit, b'O', "{log}");
+}
+
 /// A program whose top-level window, of the class NOEND, refuses
 /// WM_QUERYENDSESSION when its lParam is 0, as Windows 3.1's and
 /// Windows 98's are for a 16-bit ExitWindows. It ends with 2 or 3 when
@@ -2579,6 +2655,7 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
     // high word of GetMessageExtraInfo's long. Exit code 1, or which
     // check failed.
     const CLIP_CURSOR: u16 = 16;
+    const VALIDATE_RECT: u16 = 127;
     const OPEN_CLIPBOARD: u16 = 137;
     const LOAD_MENU_INDIRECT: u16 = 220;
     const GET_OPEN_CLIPBOARD_WINDOW: u16 = 248;
@@ -2641,7 +2718,13 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
     expect_buffer(&mut p.code, b"\xEC\xFF\xE2\xFF\xDC\0\x82\0", 10);
 
     // The strip on the left that a scroll by 5 uncovers. The list box's
-    // client area is 98 by 98 at most.
+    // client area is 98 by 98 at most. It has nothing to paint, or no part
+    // of it would be copied.
+    p.code
+        .emit(&[0x56]) // push si
+        .push(0)
+        .push(0)
+        .call("USER", VALIDATE_RECT);
     p.code.emit(&[0x56]).push(5).push(0); // push si
     p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
     p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
@@ -2827,4 +2910,122 @@ fn a_null_rectangle_for_get_clip_cursor_ends_the_program() {
 #[should_panic(expected = "ended: a general protection fault")]
 fn a_null_template_for_load_menu_indirect_ends_the_program() {
     null_pointer("user_31_null_menu", 220);
+}
+
+/// And for LoadMenuIndirect with a selector that isn't there.
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_bad_selector_for_load_menu_indirect_ends_the_program() {
+    let mut p = Program::default();
+    p.code.push(0xFFF7).push(0).call("USER", 220);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    run("user_31_bad_menu", p.build());
+}
+
+/// SetWindowWord(GWL_STYLE) changes the style's low half alone, as on
+/// Windows 98 (fixtures/probe-window-word): the window stays a child.
+/// Chessmaster 4000 Turbo's lists do this as they are created, and the
+/// game then asks for their parent. Another window has its menu in place of
+/// an ID, and the window procedure stays.
+#[test]
+fn set_window_word_changes_the_styles_low_half() {
+    const GET_PARENT: u16 = 46;
+    const GET_WINDOW_WORD: u16 = 133;
+    const SET_WINDOW_WORD: u16 = 134;
+    const CREATE_MENU: u16 = 151;
+    const GET_MENU: u16 = 157;
+    const SET_MENU: u16 = 158;
+    const GWL_WNDPROC: u16 = 0xFFFC;
+    const GWL_ID: u16 = 0xFFF4;
+    const GWL_STYLE: u16 = 0xFFF0;
+    const PUSH_SI: u8 = 0x56;
+    const PUSH_DI: u8 = 0x57;
+    fn get(p: &mut Program, window: u8, index: u16) {
+        p.code.emit(&[window]).push(index).call("USER", GET_WINDOW_WORD);
+    }
+    fn set(p: &mut Program, window: u8, index: u16, value: u16) {
+        p.code.emit(&[window]).push(index).push(value).call("USER", SET_WINDOW_WORD);
+    }
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP, [0, 0, 100, 60], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    p.create_window(b"STATIC\0", CHILD | 0x0002, [0, 0, 50, 20], true, 0x1234);
+    p.code.emit(&[0x8B, 0xF8]); // mov di,ax
+    set(&mut p, PUSH_DI, GWL_STYLE, 0x0001);
+    expect_ax(&mut p.code, 0x0002, 2);
+    get(&mut p, PUSH_DI, GWL_STYLE);
+    expect_ax(&mut p.code, 0x0001, 3);
+    p.code
+        .emit(&[PUSH_DI])
+        .call("USER", GET_PARENT)
+        .emit(&[0x2B, 0xC6]); // sub ax,si
+    expect_ax(&mut p.code, 0, 4);
+    set(&mut p, PUSH_DI, GWL_ID, 0x0077);
+    expect_ax(&mut p.code, 0x1234, 5);
+    get(&mut p, PUSH_DI, GWL_ID);
+    expect_ax(&mut p.code, 0x0077, 6);
+    set(&mut p, PUSH_SI, GWL_ID, 0x0077);
+    get(&mut p, PUSH_SI, GWL_ID);
+    expect_ax(&mut p.code, 0, 7);
+    // With a menu from SetMenu, the word is that menu. A number that is
+    // none takes it away.
+    p.code
+        .call("USER", CREATE_MENU)
+        .emit(&[0x50, PUSH_SI, 0x50]) // push ax: kept, then the arguments
+        .call("USER", SET_MENU);
+    get(&mut p, PUSH_SI, GWL_ID);
+    p.code.emit(&[0x59, 0x51, 0x2B, 0xC1]); // pop cx; push cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 10);
+    set(&mut p, PUSH_SI, GWL_ID, 0x0077);
+    p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 11);
+    p.code.emit(&[PUSH_SI]).call("USER", GET_MENU);
+    expect_ax(&mut p.code, 0, 12);
+    // Its offset is the same before and after.
+    get(&mut p, PUSH_DI, GWL_WNDPROC);
+    p.code.emit(&[0x50]); // push ax
+    set(&mut p, PUSH_DI, GWL_WNDPROC, 0x0099);
+    expect_ax(&mut p.code, 0, 8);
+    get(&mut p, PUSH_DI, GWL_WNDPROC);
+    p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_window_word", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// In a program for Windows 4.0 SetWindowWord(GWL_STYLE) replaces the whole
+/// style (fixtures/probe-window-word): the high word, WS_POPUP here, goes.
+#[test]
+fn set_window_word_replaces_the_style_for_a_program_for_windows_4() {
+    const SET_WINDOW_WORD: u16 = 134;
+    const GET_WINDOW_LONG: u16 = 135;
+    const GWL_STYLE: u16 = 0xFFF0;
+    const PUSH_DI: u8 = 0x57;
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP | 0x0002, [0, 0, 50, 20], false, 0);
+    p.code
+        .emit(&[0x8B, 0xF8, PUSH_DI]) // mov di,ax
+        .push(GWL_STYLE)
+        .push(0x0001)
+        .call("USER", SET_WINDOW_WORD);
+    expect_ax(&mut p.code, 0x0002, 2);
+    p.code
+        .emit(&[PUSH_DI])
+        .push(GWL_STYLE)
+        .call("USER", GET_WINDOW_LONG);
+    expect_ax(&mut p.code, 0x0001, 3);
+    p.code
+        .emit(&[PUSH_DI])
+        .push(GWL_STYLE)
+        .call("USER", GET_WINDOW_LONG)
+        // The high half, without what USER adds to a top-level window.
+        .emit(&[0x8B, 0xC2, 0x25, 0x00, 0x80]); // mov ax,dx; and ax,8000h
+    expect_ax(&mut p.code, 0, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let mut exe = p.build();
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    exe[ne + 0x3E..ne + 0x40].copy_from_slice(&0x0400u16.to_le_bytes());
+    let (exit, log) = run("user_window_word_40", exe);
+    assert_eq!(exit, 1, "{log}");
 }

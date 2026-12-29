@@ -1,0 +1,16 @@
+{
+ "args": {
+  "disc": {
+   ".": "088f718a6a93d93153c4309fb7edaaa9",
+   "Grand Theft Auto 2 (USA) (En,Es) (Rev 1).bin": "2b7d70c551fc12c91a6712e4f0c5baac"
+  },
+  "game": {
+   "Program Files/GTA2/gta2.exe": "c60b5c505e8a21a5d718b3487c946447",
+   "Program Files/GTA2/gta2.icd": "6f692017a3f6f500fb07fc1ffd90f3d7",
+   "Program Files/GTA2/gta2 manager.exe": "4b553321066358ee821dd1716419bf7f",
+   "Program Files/GTA2/3dfx.dll": "2646faa6ba073708fd2ca72e548a9d0f",
+   "Program Files/GTA2/DMAGlide.dll": "66245ba4ee55d44f002ddc400ac3eb9e",
+   "REGISTRY.REG": "a0cdeb2d272bec51b9ce7a7a09510d1d"
+  }
+ }
+}

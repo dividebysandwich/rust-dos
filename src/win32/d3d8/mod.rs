@@ -51,6 +51,7 @@ macro_rules! hr {
 
 pub mod caps;
 pub mod copy;
+pub mod cursor;
 pub mod device;
 pub mod direct3d;
 pub mod draw;
@@ -183,10 +184,10 @@ static APIS: &[Api] = &[
     method(
         "Device8_SetCursorProperties",
         4,
-        device::set_cursor_properties,
+        cursor::set_cursor_properties,
     ),
-    method("Device8_SetCursorPosition", 4, device::set_cursor_position),
-    method("Device8_ShowCursor", 2, device::show_cursor),
+    method("Device8_SetCursorPosition", 4, cursor::set_cursor_position),
+    method("Device8_ShowCursor", 2, cursor::show_cursor),
     method(
         "Device8_CreateAdditionalSwapChain",
         3,
@@ -796,6 +797,8 @@ pub struct State {
     /// How many of D3D9.DLL's D3DPERF_BeginEvent calls no EndEvent has
     /// matched yet.
     pub perf_events: Since<D3D9_SAVED, u32>,
+    /// The devices' own cursors, for each device that has one.
+    pub cursors: Since<{ cursor::CURSORS_SAVED }, Vec<cursor::DeviceCursor>>,
 }
 
 /// The W32 version whose states have what Direct3D 9 added: the flag
@@ -1057,6 +1060,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
             *slot = None;
         }
     }
+    cursor::process_ended(state(cpu));
 }
 
 // The exported functions.
@@ -1201,5 +1205,6 @@ crate::state_fields!(Object {
 } skip { program });
 crate::state_fields!(State {
     objects,
-    perf_events
+    perf_events,
+    cursors
 });

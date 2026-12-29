@@ -35,8 +35,10 @@ Executable`). `files.json` gives the XXH3-128 of `Mc2Rel.exe`,
   captures the highlighted OPTIONS button with its tooltip text.
 - **Setups:** `voodoo3.conf`, built-in Windows 98 SE with an 800x600
   desktop, `pentium_ii`, 128 MB, `svga_voodoo3` drawing in software
-  (checked at every stop via `video.voodoo.renderer`). 150000 cycles, from
-  2001-07-01 12:00:00, `click_settle_ms` 50, with `audio_peak`.
+  (checked at every stop via `video.voodoo.renderer`). It takes none of
+  the game's fixes (`game_fixes=none`), since the Voodoo 3 is in the
+  game's list of cards. 150000 cycles, from 2001-07-01 12:00:00,
+  `click_settle_ms` 50, with `audio_peak`.
 - **What it shows:** SafeDisc 2 unpacking, `GameOS.vxd` loading
   (`MSVCRT.isleadbyte`, VMM `Out_Debug_String`, P6 `CR4.PCE`),
   `DPNET.Lobbied_Initialize` clearing `pdphConnection` (#4662), Bink video
@@ -51,21 +53,19 @@ Executable`). `files.json` gives the XXH3-128 of `Mc2Rel.exe`,
 
 ### Results
 
-Build: `--profile quick` build of `origin/main` `fa02a7e75` (includes
-#4661, #4663, and #4668), XXH3-128 `5226570d2e9deaf2c008503ae4caab76`,
-runner `41e6932ad4990d50a181c334e4d900ca`. Replayed from power-on with
-`--no-state-cache` (Voodoo 3 software renderer).
+Build: a `--profile quick` build of the branch of #5439 at 9aadc8376, whose
+dither the menu shows. Played from power-on (Voodoo3, software renderer).
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 70000 | 70000000003 | 9514273770 | `7afd9abdc17c016598f6947f91f43641` | `0201ac4ed125d3a89c41868f171f67ae` | 28566 |
-| 80000 | 80000000010 | 9659642685 | `748e81dd6bbab86be62ffb756b38067e` | `f68afe3bb123071a82f653f2eea1e7c2` | 21629 |
-| main-menu+1000 | 96000000010 | 10253747529 | `c7fce8f149d779dba2d8521dd376ef70` | `c05a2c26c59d66b7d087f9ba4d5bb427` | 12652 |
-| main-menu+5000 | 100000000003 | 10826542539 | `89d0f6e3a22c5e96b09a1f0bd2ff0ba4` | `8a425aa60685ab3576f67aaed9c356a6` | 10963 |
+| 70000 | 70000000003 | 9518576331 | `0a7e6e3b68c0fedaf2f048b349c160dd` | `99fa72da1f24e204a0af9ace00314d46` | 28569 |
+| 80000 | 80000000010 | 9667838105 | `2997336667224cc7acf543600907353d` | `ee0de8bbf3fe82ce2273cc325199eeed` | 24935 |
+| main-menu+1000 | 96000000010 | 10262941227 | `8b0968a46d38ad5f0a959f36f77d05fb` | `35778e35d9bdfc4fdf85e7caf7fbd0ea` | 12506 |
+| main-menu+5000 | 100000000003 | 10833948497 | `20d16e22ec1c9297b8ad540664fe0cce` | `7696ec3b99729d7c36337541b259cb89` | 11287 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| main-menu | wait_frame | 95000000003 | 10216670978 | 14870 |
+| main-menu | wait_frame | 95000000003 | 10225813198 | 14869 |
 
 ## Scene: mission
 
@@ -89,6 +89,9 @@ runner `41e6932ad4990d50a181c334e4d900ca`. Replayed from power-on with
 ### Results
 
 Build: main at 042a5a6aa. One run from power-on, without the state cache.
+#5439 changed the menu's and the mission's dithering, so the wait has a
+newer picture than this table. A run of its branch at 9aadc8376 met the
+wait at the same emulated time and walked the same way.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -107,3 +110,49 @@ Build: main at 042a5a6aa. One run from power-on, without the state cache.
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
 | main-menu | wait_frame | 95000000003 | 10221298162 | 14869 |
+
+## Scene: unlisted-card
+
+    python fixtures/run.py \
+        fixtures/mechcommander-2/unlisted-card.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the steps of the scene above on the ToadForce, with a
+  wait for the menu's picture on that card: past the films, Load Game, the
+  Carver V campaign, the first mission, and the order to walk. The install
+  is that of `files.json`.
+- **Setups:** `toadforce.conf`, as `voodoo3.conf` with `svga_toadforce`
+  drawing in software and the fix below in its `game_fixes` line.
+  `fixoff.conf` is the same with `game_fixes=none`. A build from before
+  the fix refuses the line of `toadforce.conf`, but takes that of
+  `fixoff.conf`: play it there with `--setup fixoff`.
+- **What it shows:** the game fix `mechcommander-2-unlisted-card`. The
+  card isn't in the game's VIDCARD.CSV. Without the fix the game draws
+  everything itself and never flips (`activity.flips` stays 0), the film
+  still plays 80 s after power-on, and the wait for the menu fails: the
+  menu comes much later, and its picture is another.
+- **Limits:** as the scene above.
+
+### Results
+
+Build: the fix's branch at ec0d0f8f4, setup toadforce. One run from
+power-on, without the state cache.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 70000 | 70000000003 | 9539850167 | `85b6a92f2d025b1f7fde8b2db7384b1d` | `57c386f3d7b68b6ec3a7b26956257c3a` | 28377 |
+| 80000 | 80000000003 | 9686405696 | `272cd46b7d929e5378b9e84262e7215b` | `ae5aa402ee4d48bd0dc145e957bde862` | 21042 |
+| main-menu+1000 | 96000000003 | 10277082555 | `e338d75e0a885cb116a062862f10b0a2` | `daa4a55b468432efdaf8f8d7cde74a96` | 12305 |
+| main-menu+5000 | 100000000003 | 10412465380 | `19f044d73ba0452a6fc2035404b7aefb` | `71112a7eac0e33b9f45d517b087e422e` | 13007 |
+| main-menu+15000 | 110000000003 | 11230369029 | `dcad3e74bdcb4720aa5e18b5ad92e28c` | `58779c3b1440ada6418c6998457e5ae2` | 32767 |
+| main-menu+25000 | 120000000003 | 12549224055 | `ead6ff1de42c38fa5dc105b2b6775aa2` | `f8c876164769c920eeb550a07e61ef0b` | 31076 |
+| main-menu+45000 | 140000000003 | 15474805226 | `055ba62991a41bb8c5e70ee48386b50e` | `f8c876164769c920eeb550a07e61ef0b` | 4657 |
+| main-menu+55000 | 150000000003 | 16944599639 | `5f543941f748c1c77c59289253e24cf4` | `f8c876164769c920eeb550a07e61ef0b` | 5412 |
+| main-menu+65000 | 160000000003 | 18413650393 | `c86adc5d5dabffe5f66b9a56efefc00d` | `522e6795c5029cc3e37164fb235adb3f` | 6589 |
+| main-menu+75000 | 170000000003 | 19883140415 | `f9e9a60cc425b375f6c1ce9e4d50934e` | `ff743ebeb8b0abe99d03982fcc0f192a` | 12026 |
+| main-menu+90000 | 185000000003 | 21837137938 | `ff7845061af270c3d9660f2553fec11e` | `0f8db7a989e4ad6955eaaeaf69bcda11` | 24272 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| main-menu | wait_frame | 95000000003 | 10240083523 | 14869 |

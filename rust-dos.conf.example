@@ -12,6 +12,8 @@
 # Start with --no-config to ignore all configuration files.
 #
 # Lines starting with # or ; are comments. Remove the # to use a setting.
+# With the value "default" (an empty one for paths, names and the prompt's
+# colors), a setting follows the default of the rust-dos that runs.
 
 [emulator]
 # Window scale factor. -s/--scale overrides it.
@@ -98,7 +100,9 @@
 # game as much speed as makes its frames come faster, up to the
 # display's refresh rate, and runs programs with no frames to go by at
 # 3000 in real mode and at max in protected mode. "auto 10000" makes
-# 10000 the least it runs at. Lower it for old games that run too fast.
+# 10000 the least it runs at, and "auto 10000-60000" runs a game at 60000,
+# or at what the host holds under it, but at 10000 at least.
+# Lower it for old games that run too fast.
 # --cycles overrides it.
 #cycles=auto
 # The frame rate cycles=auto aims for: auto (the default) for the
@@ -118,12 +122,11 @@
 # pentium_iii with machine=svga_toadforce.
 #cpu=486
 # What runs the programs' instructions:
-#   auto     the interpreter, and the dynamic recompiler for a program
-#            from when it switches to protected mode until it ends (the
-#            default, as in DOSBox)
+#   auto     the dynamic recompiler where it can run, else the
+#            interpreter (the default). With cycles=max, real-mode
+#            programs get no more than 200000: some fail at more
 #   dynamic  the dynamic recompiler, which translates the programs' code
-#            into the host's and runs protected-mode games several times
-#            faster
+#            into the host's and runs it several times faster
 #   normal   the interpreter
 # Both run programs exactly the same way. The recompiler needs an x86-64
 # or ARM64 host; on others the interpreter runs everything. --core
@@ -344,17 +347,17 @@
 # but the Mixer and Stats pages, where Space pauses it, or false.
 #pause_in_settings=all
 # Ask rust-dos.com at startup whether a newer version is out, and say so
-# over the picture and under the box above the first prompt: true (the
-# default), false (the default in a Linux distribution's package), or
+# over the picture and under the box above the first prompt. Rust-DOS asks
+# you once before it does. true (the default), false (the default in a Linux distribution's package), or
 # never (off, and left out of the settings window, for a copy shipped with
 # a game and kept at one version).
 #version_check=true
 # Look a game up in almanac.rust-dos.com as it starts, by its program
 # file's name, size and checksums, and offer the settings players found
-# best: ask (the default), apply (programs from the prompt get them
+# best. Rust-DOS asks you once before it does. ask (the default), apply (programs from the prompt get them
 # without a question), off (the default in a Linux distribution's
 # package), or never (off, and left out of the settings window).
-#almanac=ask
+#almanac_auto_lookup=ask
 # What batch files and programs can mount: inside (the default), only what
 # is in the folders you mounted, or anywhere (CONFIGURATION.md, "What
 # programs can mount"). Read from your own configuration file only.
@@ -461,7 +464,7 @@
 # The MT-32's ROMs for midisynth=mt32: a directory with a control ROM and a
 # PCM ROM of the same model, whatever the files are called. Without it
 # rust-dos looks in mt32-roms beside this file's default location, in
-# DOSBox's mt32-roms and in /usr/share/mt32-rom-data. munt's library
+# DOSBox Staging's mt32-roms and in /usr/share/mt32-rom-data. munt's library
 # (libmt32emu) must be installed; mt32lib gives its path if the system
 # doesn't find it.
 #mt32roms=~/mt32-roms

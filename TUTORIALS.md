@@ -557,6 +557,25 @@ midisynth=sc55
 midisynth=mt32
 ```
 
+The MT-32's ROMs don't come with Rust-DOS: a control ROM (64 or 128 KB)
+and a PCM ROM (512 KB, or 1 MB for the CM-32L) of the same model. Unpack
+them into one of these folders, which you may have to make. The files'
+names don't matter, but zip archives and subfolders aren't searched:
+
+- Windows: `%APPDATA%\rust-dos\mt32-roms`
+- Linux: `~/.config/rust-dos/mt32-roms`
+- Linux, the Flatpak: `mt32-roms` in
+  `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos`
+- macOS: `~/Library/Application Support/rust-dos/mt32-roms`
+- in [portable mode](CONFIGURATION.md#portable-mode): `mt32-roms` in the
+  portable data folder
+- with a `rust-dos.conf` beside the Rust-DOS program: `mt32-roms` beside
+  it too
+
+Or pick any folder at *MT-32 ROMs* on the settings window's Sound page.
+With the MT-32 chosen, that row shows `(MT-32)` or `(CM-32L)` once the
+ROMs are found, and `(none found)` until then.
+
 The MT-32 needs munt's library: it comes with the Windows download and
 the Flatpak, and is `munt` on Arch (from the AUR) and `brew install
 mt32emu` on macOS. Debian and Ubuntu have no package of it: build it from
@@ -1026,10 +1045,10 @@ the folder. This makes a `windows=builtin` profile that runs the
 program GOG's launcher starts, with the game's folder as C: and the
 Windows settings of step 3 above, plus `memsize=128` and `cycles=auto`.
 Edit the profile (in the `games` folder) when a game wants another
-card, such as `machine=svga_toadforce` on desktop OpenGL 3.2. If the
-game loads a GOG wrapper in place of a built-in component, move the
-wrapper files out of the game's folder. For example, the GOG release of
-Allods needs its DirectDraw wrapper files (`ddraw.dll` and
+card, such as `machine=svga_toadforce` on desktop OpenGL 3.2 or OpenGL
+ES 3.0. If the game loads a GOG wrapper in place of a built-in component,
+move the wrapper files out of the game's folder. For example, the GOG
+release of Allods needs its DirectDraw wrapper files (`ddraw.dll` and
 `aqrit.cfg`) moved out. See [compatibility.md](docs/compatibility.md)
 for what particular GOG games need.
 

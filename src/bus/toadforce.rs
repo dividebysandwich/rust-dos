@@ -776,7 +776,7 @@ impl Bus {
             return;
         };
         if card.set_screen_gamma(gamma) && card.display.direct_colour() {
-            self.vga.mark_dirty_full();
+            self.vga.request_repaint();
         }
     }
 
@@ -1040,6 +1040,8 @@ mod tests {
     struct ClearsOnly(Rc<Cell<u32>>);
 
     impl Host for ClearsOnly {
+        fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
         fn name(&self) -> &str {
             "clears only"
         }

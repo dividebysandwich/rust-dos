@@ -7,7 +7,7 @@
 use super::api::{self, LfbInfo, TexInfo, Vertex};
 use super::file3df;
 use super::gu::{self, MipMap};
-use super::{hw, state};
+use super::{hw, state, window};
 use crate::cpu::Cpu;
 use crate::win32::stubs::{Api, Conv, Handler};
 
@@ -90,6 +90,9 @@ missing!(
 
 /// The vertex (GrVertex) at `at`, or None if a page isn't there.
 fn vertex(cpu: &mut Cpu, at: u32) -> Option<Vertex> {
+    if let Some(bytes) = cpu.program_bytes(at) {
+        return Some(Vertex::from_bytes(bytes));
+    }
     let mut bytes = [0; Vertex::SIZE];
     cpu.bus.guest_read_bytes(at, &mut bytes);
     (!cpu.bus.guest_faulted()).then(|| Vertex::from_bytes(&bytes))
@@ -150,13 +153,10 @@ pub(super) fn gr_glide_init(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// grGlideShutdown: the screen back, if this process has the card.
+/// grGlideShutdown: the screen back, as grSstWinClose gives it, if this
+/// process has the card.
 pub(super) fn gr_glide_shutdown(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let pid = crate::win32::user32::current_pid(cpu);
-    if state(cpu).owner == pid {
-        api::close(cpu);
-    }
-    Some(0)
+    close(cpu, 0)
 }
 
 pub(super) fn gr_glide_get_version(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
@@ -241,19 +241,31 @@ pub(super) fn gr_sst_select(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// grSstWinOpen: resolutions by number only (GR_RESOLUTION_NONE, a
 /// window's size, is for the Voodoo Rush).
 pub(super) fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    let Some((w, h)) = api::resolution_size(a[1]) else {
+    if api::resolution_size(a[1]).is_none() {
         return Some(FALSE);
+    }
+    window::opening(cpu, window::GLIDE2, a)
+}
+
+/// grSstWinOpen once its window covers the screen: whether it opened.
+pub(super) fn open(cpu: &mut Cpu, a: &[u32]) -> u32 {
+    let Some((w, h)) = api::resolution_size(a[1]) else {
+        return FALSE;
     };
-    let ok = api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]);
-    Some(ok as u32)
+    api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]) as u32
 }
 
 pub(super) fn gr_sst_win_close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    close(cpu, 0)
+}
+
+/// grSstWinClose, which returns `value`: Glide 3's returns TRUE.
+pub(super) fn close(cpu: &mut Cpu, value: u32) -> Option<u32> {
     let pid = crate::win32::user32::current_pid(cpu);
-    if state(cpu).owner == pid {
-        api::close(cpu);
+    if state(cpu).owner != pid {
+        return Some(value);
     }
-    Some(0)
+    window::closing(cpu, value, api::close)
 }
 
 pub(super) fn gr_sst_screen_width(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -275,12 +287,11 @@ pub(super) fn gr_sst_control(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     if state(cpu).owner != pid {
         return Some(TRUE);
     }
-    let done = match a[0] {
-        ACTIVATE => hw::set_active(cpu, true),
-        DEACTIVATE => hw::set_active(cpu, false),
-        _ => true,
-    };
-    Some(if done { TRUE } else { FALSE })
+    match a[0] {
+        ACTIVATE => window::changing(cpu, |cpu| hw::set_active(cpu, true) as u32),
+        DEACTIVATE => window::changing(cpu, |cpu| hw::set_active(cpu, false) as u32),
+        _ => Some(TRUE),
+    }
 }
 
 pub(super) fn gr_sst_idle(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -295,8 +306,25 @@ pub(super) fn gr_sst_status(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(api::sst_status(cpu))
 }
 
+/// grSstVRetraceOn: a program calls it in a loop to wait for the retrace,
+/// or for its end. It changes nothing, and its answer stays the same up to
+/// the retrace's next edge, so such a loop's passes are skipped up to there
+/// (`idle::pure_call`), as DirectDraw's GetVerticalBlankStatus has them.
+/// Unlike there, the calls arm the loop themselves
+/// (`idle::message_peeked`): one retrace is all many a program waits for.
+/// Finding that edge goes over up to a frame's lines, so a call does it
+/// only while a proof runs, which alone uses it.
 pub(super) fn gr_sst_v_retrace_on(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(api::sst_vretrace_on(cpu) as u32)
+    let on = api::sst_vretrace_on(cpu);
+    if let Some(card) = &cpu.bus.voodoo {
+        if *cpu.bus.observe.on {
+            let until = card.next_vretrace_change(cpu.bus.voodoo_now());
+            let until = cpu.bus.clock.icount_at_ns(until);
+            crate::idle::pure_call(cpu, Some(until));
+        }
+        cpu.bus.observe.peeked = true;
+    }
+    Some(on as u32)
 }
 
 pub(super) fn gr_sst_video_line(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

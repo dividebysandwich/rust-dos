@@ -103,6 +103,7 @@ pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
     if user(cpu).input.cursor_handle == handle {
         return handle;
     }
+    crate::win16::shapes::cursor_shown(cpu, handle);
     let image = image_of(cpu, handle).unwrap_or_default();
     let now = cpu.bus.clock.now_micros();
     let input = &mut user(cpu).input;
@@ -111,8 +112,20 @@ pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
     std::mem::replace(&mut input.cursor_handle, handle)
 }
 
+/// ShowCursor shows the cursor again. Windows 98 SE then draws what a
+/// 16-bit program wrote into its memory, which it does neither at the
+/// unlock nor as the cursor is set again or moves
+/// (fixtures/probe-win16-cursor-memory, `curshow.c`).
+pub fn shown_again(cpu: &mut Cpu) {
+    let handle = user(cpu).input.cursor_handle;
+    if crate::win16::shapes::cursor_shown(cpu, handle) {
+        refresh(cpu);
+    }
+}
+
 /// The current cursor's picture is built again from its bitmaps, which
-/// SetSystemCursor replaced, and its animation goes on running.
+/// SetSystemCursor replaced or `shown_again` found changed, and its
+/// animation goes on running.
 pub fn refresh(cpu: &mut Cpu) {
     let handle = user(cpu).input.cursor_handle;
     let image = image_of(cpu, handle).unwrap_or_default();
@@ -194,16 +207,41 @@ pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i3
     .then(|| (input.cursor_image.at(since), input.cursor))
 }
 
+/// The cursor of a full-screen Direct3D 8 or 9 device, if one shows
+/// (`d3d8::cursor`): its picture and where its hot spot is, in the
+/// screen's pixels. It shows beside Windows' own.
+pub fn device_shown(win32: &crate::win32::Win32) -> Option<(&CursorImage, (i32, i32))> {
+    crate::win32::d3d8::cursor::shown(win32).filter(|_| has_screen(win32))
+}
+
+/// Whether the pointer is over the bare desktop, which has the arrow on
+/// Windows, as its icons' window has it, and not the cursor that a program
+/// set for its own windows (fixtures/probe-d3d8-cursor). For a program that
+/// took the screen this says no, which no probe asked.
+pub fn over_desktop(win32: &crate::win32::Win32) -> bool {
+    let state = &win32.user;
+    state.desktop
+        && win32.ddraw.display.mode.0 == 0
+        && !win32.glide_open()
+        && super::input::under_cursor(state) == super::DESKTOP
+}
+
 /// Whether Windows hides the cursor for a Win32 program while the
 /// desktop, a DirectDraw mode or Glide is on the screen: the program
-/// brought ShowCursor's count below 0, or DirectInput has the mouse
-/// exclusively, which hides it too (`shown`). Windows then shows no
+/// brought ShowCursor's count below 0, DirectInput has the mouse
+/// exclusively, which hides it too (`shown`), or a full-screen Direct3D
+/// 8 or 9 device has a cursor of its own and Windows' is set to none
+/// (`d3d8::cursor`). Windows then shows no
 /// pointer at all: a program that draws its own cursor shows the only
 /// one, where it puts it, which need not be where Windows has the mouse
 /// (Test Drive: Off-Road 3's menus draw it lower, #3557).
 pub fn hidden(win32: &crate::win32::Win32) -> bool {
     let on_screen = pointer_screen(win32).is_some() || win32.glide_open();
-    let hides = super::input::display_cursor_count(win32) < 0 || win32.dinput.mouse_taken();
+    let replaced =
+        win32.user.input.cursor_handle == 0 && crate::win32::d3d8::cursor::has_own(win32);
+    let hides = super::input::display_cursor_count(win32) < 0
+        || win32.dinput.mouse_taken()
+        || replaced;
     has_screen(win32) && on_screen && hides
 }
 

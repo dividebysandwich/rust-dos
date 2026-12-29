@@ -1,0 +1,15 @@
+register integer 500=01F4
+integer 500 info=1 name=500 create=1 create_name=500
+unregister with window=0
+padded text info=1 name=1 create=1 create_name=1
+unregister with window=0
+library loaded=1
+foreign owner of 500 info=0 name=0 create=0 create_name=0
+foreign code segment registration=0001
+library registers 503=0001
+library reload registers 503=0001
+system integer info=1
+system padded info=1
+unregister system=0
+system retained=1
+done

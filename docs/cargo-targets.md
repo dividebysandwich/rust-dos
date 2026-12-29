@@ -2,11 +2,12 @@
 
 The reasons for the rules about target directories and `-j`, a tool
 that hands out reusable target directories, a tool that makes two of
-the checks on cargo's output, and the check to make before a build
-starts beside others. The short rules are in [AGENTS.md](../AGENTS.md),
-"Several agents on one machine". This page has the checks on cargo's
-output, the rules on limits and the check before a build starts in
-full, and replaces none of AGENTS.md's rules.
+the checks on cargo's output, when to build or push at all, and the
+check to make before a build starts beside others. The short rules are
+in [AGENTS.md](../AGENTS.md), "Several agents on one machine". This page
+has the checks on cargo's output, the rules on fewer builds and on
+limits, and the check before a build starts in full, and replaces none
+of AGENTS.md's rules.
 
 ## Separate and reused directories
 
@@ -201,6 +202,47 @@ parts.** The rest of AGENTS.md's rules still apply. It can't show:
 - builds of `libretro/` or `web/`, which aren't in the root's workspace
 
 `tools/test_build_origin.py` tests it on made-up logs.
+
+## Fewer builds
+
+Builds and CI runs are what most work here waits for: a build takes many
+minutes and several GB of memory, and CI's jobs wait in a line that all
+pull requests share. So use them for what a decision needs:
+
+- **Build for a decision.** Before a build, name what it decides. If a
+  build of equal code can answer that, or if no answer would change what
+  you do next, don't build. Code is equal where `git diff --stat` between
+  the two commits lists nothing that is compiled into the program or, for
+  a test, nothing that the test compiles or reads. The features and the
+  profile have to fit too.
+- **One build, several questions.** Collect a review's fixes before you
+  build. To explore or measure, related branches of your own or trusted
+  code can share a build, with a switch for each. Where pull requests
+  build on each other, a build of the last one validates all of them if
+  they merge together. Build only the program or the test folder that the
+  run needs.
+- **Don't repeat a test** that CI or another agent has passed on equal
+  code, nor after merging a main that changed only other parts.
+- **No local check of the web version (wasm)** unless the change is for it
+  or for code that only it compiles. CI builds it once the pull request
+  is ready, and on main. Don't wait for that job. If it has already
+  failed, fix it before the merge. A break found later is fixed on main.
+- **Push once,** with the commits collected. A push cancels the pull
+  request's older run by itself, except one started by marking it ready.
+  Cancel by hand only a run that your own push started, on a commit that
+  is no longer the head or that your next push is about to replace. Never
+  cancel the only test run of a commit that may merge, a run on main, or
+  one of someone else's push.
+- **Take your own waiting build out of the line** when its question is
+  settled.
+- **Order:** first what lets a pull request merge, then measurements that
+  decide the next step, then the rest.
+
+This doesn't cut the checks that a pull request needs: clippy, its
+review, its evidence pass, its game check, the tests that cover a changed
+behaviour, and the runs that a claim about speed rests on ("Checks in
+proportion to the change" in AGENTS.md). Repeat one of them only where
+these rules ask for it.
 
 ## Sharing the processors
 

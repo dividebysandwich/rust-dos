@@ -345,6 +345,11 @@ pub fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let device = match device_of(cpu, id) {
         Ok(device) => device,
         Err(MMSYSERR_BADDEVICEID) if at == 0 => return Some(MMSYSERR_INVALPARAM),
+        // An open wave device's handle isn't a bad one ("open wave=11" in
+        // fixtures/probe-winmm-device-id).
+        Err(_) if at == 0 && super::wave::is_handle(cpu, id) => {
+            return Some(MMSYSERR_INVALPARAM);
+        }
         Err(error) => return Some(error),
     };
     if at == 0 {

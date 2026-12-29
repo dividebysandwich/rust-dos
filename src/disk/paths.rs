@@ -6,6 +6,7 @@ use super::*;
 type HostEntries = Rc<[(String, String)]>;
 
 /// A DOS path on a host drive, as `DiskController::walk_host` finds it.
+#[derive(Clone)]
 pub(super) struct HostWalk {
     /// The host path: each component the entry's long name, or the name
     /// to create it under where it matches none.
@@ -45,7 +46,9 @@ impl DiskController {
 
     /// Logical path components of `rest` on `drive`, applying the drive's
     /// current directory for relative paths and folding "." / "..". Each
-    /// component is the name DOS packs it into (`dos_component`).
+    /// component is the name DOS packs it into (`dos_component`). INT 21h's
+    /// long name calls fold "..." and longer ones too (`folds_dots`), two
+    /// folders up and more (fixtures/probe-lfn-paths).
     pub(super) fn logical_components<'a>(
         &self,
         drive: &'a Drive,
@@ -62,6 +65,9 @@ impl DiskController {
                 "" | "." => {}
                 ".." => {
                     components.pop();
+                }
+                dots if self.folds_dots && dots.bytes().all(|b| b == b'.') => {
+                    components.truncate(components.len().saturating_sub(dots.len() - 1));
                 }
                 _ => components.push(part),
             }
@@ -294,9 +300,12 @@ impl DiskController {
     /// The drive a DOS path is on, and the path as `walk_host` finds it
     /// there.
     pub(super) fn locate_walk(&self, dos_path: &str) -> Option<(u8, HostWalk)> {
-        let path_str = dos_path.replace('/', "\\");
-        let (drive, rest) = self.split_drive(&path_str)?;
-        Some((drive, self.walk_host(drive, rest)?))
+        let names = (self.long_call, self.folds_dots);
+        self.host_dirs.look.walk(dos_path, names, || {
+            let path_str = dos_path.replace('/', "\\");
+            let (drive, rest) = self.split_drive(&path_str)?;
+            Some((drive, self.walk_host(drive, rest)?))
+        })
     }
 
     /// The host path of a DOS path, None where it names nothing on the
@@ -545,7 +554,10 @@ impl DiskController {
             return found.is_ok_and(|e| !e.is_dir());
         }
         self.is_virtual_file(dos_path)
-            || self.resolve_found(dos_path).is_some_and(|p| hostfs::is_file(&p))
+            || self
+                .resolve_found(dos_path)
+                .and_then(|p| self.look_at(&p))
+                .is_some_and(|m| m.is_file())
     }
 
     /// Whether a DOS path names a directory the drive has.
@@ -555,7 +567,10 @@ impl DiskController {
         }
         match self.locate_in_memory(dos_path) {
             Some((_, drive, path)) => drive.tree().is_some_and(|files| files.is_dir(&path)),
-            None => self.resolve_found(dos_path).is_some_and(|p| hostfs::is_dir(&p)),
+            None => self
+                .resolve_found(dos_path)
+                .and_then(|p| self.look_at(&p))
+                .is_some_and(|m| m.is_dir),
         }
     }
 

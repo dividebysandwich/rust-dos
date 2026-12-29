@@ -724,7 +724,7 @@ impl Player {
         let counts = bitmap::stretch_report(cpu, &args, false, blit);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
-        let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi)?;
+        let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi, blit)?;
         if bitmap::stretch_leaves(cpu, args[0], counts, drawn) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }

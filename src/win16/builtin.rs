@@ -678,19 +678,25 @@ pub fn missing_address(cpu: &mut Cpu, name: String) -> u32 {
     ((code.selector as u32) << 16) | ((stubs_in(kernel) + k) as u32 * STUB)
 }
 
-/// Before the Win16 codec manager, both registration calls trapped as
-/// missing exports. Replace only those complete, unmodified stubs so a
-/// Pascal return pops the caller's arguments even in an older image.
-fn codec_stub(module: usize, i: usize, bytes: &[u8]) -> Option<[u8; STUB as usize]> {
-    let api = &MODULES[module].apis[i];
+/// Replace only a complete, unmodified missing stub so a Pascal
+/// return pops the caller's arguments even in an older image.
+fn formerly_missing_stub(module: usize, i: usize, bytes: &[u8]) -> Option<[u8; STUB as usize]> {
     let trap = id(module, i);
-    (matches!(api.ordinal, 201 | 202) && bytes == missing_stub(trap as usize))
-        .then(|| stub(trap, api))
+    (bytes == missing_stub(trap as usize)).then(|| stub(trap, &MODULES[module].apis[i]))
 }
 
-fn mend_codecs(bus: &mut crate::bus::Bus, process: &crate::win32::Process) {
+fn mend_pascal_stubs(
+    bus: &mut crate::bus::Bus,
+    process: &crate::win32::Process,
+    module_name: &str,
+    ordinals: &[u16],
+) {
     let win16 = &bus.win32.win16;
-    let Some(m) = win16.modules.iter().find(|m| m.builtin.is_some() && m.name == "MSVIDEO") else {
+    let Some(m) = win16
+        .modules
+        .iter()
+        .find(|m| m.builtin.is_some() && m.name == module_name)
+    else {
         return;
     };
     let module = m.builtin.unwrap() as usize;
@@ -703,12 +709,12 @@ fn mend_codecs(bus: &mut crate::bus::Bus, process: &crate::win32::Process) {
     let base = arena.base;
     let mut patches = Vec::new();
     for (i, api) in MODULES[module].apis.iter().enumerate() {
-        if matches!(api.ordinal, 201 | 202)
+        if ordinals.contains(&api.ordinal)
             && let Some(offset) = stub_offset(m, i)
         {
             let at = base.wrapping_add(offset as u32);
             if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, STUB as usize)
-                && let Some(new) = codec_stub(module, i, &bytes)
+                && let Some(new) = formerly_missing_stub(module, i, &bytes)
             {
                 patches.push((at, new));
             }
@@ -720,24 +726,32 @@ fn mend_codecs(bus: &mut crate::bus::Bus, process: &crate::win32::Process) {
 }
 
 #[test]
-fn old_codec_stubs_pop_pascal_arguments_but_guest_edits_survive() {
-    let module = MODULES.iter().position(|m| m.name == "MSVIDEO").unwrap();
-    for (ordinal, pop) in [(201, 18), (202, 10)] {
+fn old_stubs_pop_pascal_arguments_but_guest_edits_survive() {
+    for (name, ordinal, pop) in [
+        ("MSVIDEO", 201, 18),
+        ("MSVIDEO", 202, 10),
+        ("OLE2", 20, 8),
+        ("OLE2", 32, 4),
+        ("OLE2DISP", 35, 16),
+        ("OLE2DISP", 36, 8),
+        ("OLE2DISP", 37, 12),
+    ] {
+        let module = MODULES.iter().position(|m| m.name == name).unwrap();
         let i = MODULES[module]
             .apis
             .iter()
             .position(|a| a.ordinal == ordinal)
             .unwrap();
         let mut old = missing_stub(id(module, i) as usize);
-        let new = codec_stub(module, i, &old).unwrap();
+        let new = formerly_missing_stub(module, i, &old).unwrap();
         assert_eq!(&new[TRAP_LEN..], &[0xCA, pop, 0]);
-        assert_eq!(codec_stub(module, i, &new), None);
+        assert_eq!(formerly_missing_stub(module, i, &new), None);
         old[TRAP_LEN + 1] = 0xCC;
-        assert_eq!(codec_stub(module, i, &old), None);
+        assert_eq!(formerly_missing_stub(module, i, &old), None);
     }
 }
 
-/// Mend the Win16 KERNEL and MSVIDEO of a state just loaded.
+/// Mend Win16 built-in stubs in a state just loaded.
 ///
 /// In a state from before #1599, the stubs for imports nothing has
 /// follow KERNEL's own and trap with the ids of their places, which a
@@ -784,8 +798,17 @@ pub(crate) fn mend(
         return Ok(());
     };
     let process = std::mem::take(&mut bus.win32.processes[index]);
-    if version.is_some_and(|v| v < super::icm::SAVED) {
-        mend_codecs(bus, &process);
+    mend_pascal_stubs(bus, &process, "OLE2", &[32]);
+    if let Some(version) = version {
+        if version < super::icm::SAVED {
+            mend_pascal_stubs(bus, &process, "MSVIDEO", &[201, 202]);
+        }
+        if version < super::ole2::COM_HISTORY_SAVED {
+            mend_pascal_stubs(bus, &process, "OLE2", &[20]);
+        }
+        if version < super::ole2::ACTIVE_OBJECTS_SAVED {
+            mend_pascal_stubs(bus, &process, "OLE2DISP", &[35, 36, 37]);
+        }
     }
     let at = |slot: usize| base + slot as u32 * STUB;
     let has = |bus: &crate::bus::Bus, slot: usize, bytes: &[u8]| {
@@ -1067,7 +1090,10 @@ fn auto_thunk(cpu: &mut Cpu, target: u32, args: &str, raw: &[u32], ret: u8) {
                     super::linear(cpu, v)
                 }
             }
-            b'i' => super::handles::icon32(v as u16),
+            b'i' => {
+                super::shapes::changed(cpu, v as u16);
+                super::handles::icon32(v as u16)
+            }
             b'm' => super::handles::menu32(v as u16),
             b'a' => super::handles::accel32(v as u16),
             b'n' => super::handles::instance32(cpu, v as u16),

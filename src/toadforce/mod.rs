@@ -45,10 +45,11 @@ pub mod regs;
 pub const SETUP_MARK: &str = "toadforce-opengl-setup";
 
 /// Why OpenGL doesn't draw the ToadForce after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the OpenGL renderer on this \
-    graphics driver last time, so the software renderer draws. A new graphics driver or a \
-    new rust-dos tries OpenGL again, as does a start with renderer=opengl";
+    graphics driver last time. A start with renderer=opengl tries it again (as does a new \
+    graphics driver or a new rust-dos)";
 
 use command::Command;
 pub use display::{Change, Live};
@@ -316,6 +317,14 @@ impl ToadForce {
     pub fn set_host(&mut self, host: Option<Box<dyn gpu::Host>>, memory: &mut [u8]) {
         self.gpu.settle(memory, None, gpu::Cause::Other);
         self.gpu.set_host(host, self.memory);
+        self.tell_screen();
+    }
+
+    /// Tell the host renderer the size of the picture the card shows
+    /// (`gpu::Host::screen`).
+    fn tell_screen(&mut self) {
+        let shown = self.display.shown();
+        self.gpu.screen(shown.map(|s| (s.width, s.height)));
     }
 
     /// Whether the host renderer has pixels card memory hasn't, which
@@ -394,6 +403,7 @@ impl ToadForce {
     /// jumped to isn't in it and a replay would go on from the old one.
     pub fn forget(&mut self) {
         self.gpu.forget();
+        self.tell_screen();
         self.record_end();
         // What the drivers gave back while the state's queue was filled
         // isn't known: all of card memory may be in use by it.
@@ -696,7 +706,12 @@ impl ToadForce {
             | regs::PALETTE..regs::PALETTE_END
             | regs::GAMMA..regs::GAMMA_END => {
                 match self.display.write(offset, value, self.memory, live) {
-                    Ok(change) => fx.display = fx.display.max(change),
+                    Ok(change) => {
+                        if change == Change::Mode {
+                            self.tell_screen();
+                        }
+                        fx.display = fx.display.max(change);
+                    }
                     Err(error) => self.latch(error, regs::AT_REGISTER),
                 }
             }
@@ -718,6 +733,7 @@ impl ToadForce {
         self.error = 0;
         self.error_at = 0;
         self.display.reset(live);
+        self.tell_screen();
         fx.display = Change::Mode;
     }
 
@@ -925,12 +941,19 @@ impl ToadForce {
                 // what the host drew in them is read back: the depth
                 // buffer is read where a part of its bits is written.
                 let (rects, buffers) = self.level1.clear(flags, colour, z, stencil, rects)?;
+                let target = self.level1.target;
                 for (surface, value, mask) in buffers {
+                    let other = target.map(|t| (t.colour, t.depth_surface()));
+                    let beside = other.and_then(|(colour, depth)| match depth {
+                        Some(depth) if depth == surface => Some(colour),
+                        depth => depth,
+                    });
                     let clear = gpu::Clear {
                         surface,
                         rects: &rects,
                         value,
                         mask,
+                        beside,
                     };
                     let spans = rects.iter().map(|rect| surface.span(rect));
                     if !self.gpu.clear(&clear, memory) {

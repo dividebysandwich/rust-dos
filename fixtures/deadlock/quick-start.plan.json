@@ -1,0 +1,230 @@
+{
+ "cycles": 60000,
+ "start_time": "1996-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "color256": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 31000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "input": [
+    {
+     "type": "key",
+     "key": "Escape",
+     "action": "press"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "35aa42df7c60bee626dadcd9",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 70000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 404,
+     "y": 129
+    },
+    {
+     "type": "wait_frame",
+     "hash": "255e5917a4061bcf54e29ee6",
+     "label": "race",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "race",
+    "ms": 500,
+    "limit_ms": 111000
+   },
+   "shot": "race",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 374,
+     "y": 408
+    },
+    {
+     "type": "wait_frame",
+     "hash": "79e8b73e10246f3d7983bdf2",
+     "label": "landing",
+     "timeout_ms": 90000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "landing",
+    "ms": 500,
+    "limit_ms": 202000
+   },
+   "shot": "landing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 173,
+     "y": 427
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8350fa74877767ac00f092e7",
+     "label": "colony",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "colony",
+    "ms": 500,
+    "limit_ms": 243000
+   },
+   "shot": "colony",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "colony",
+    "ms": 15000,
+    "limit_ms": 274000
+   },
+   "shot": "turn1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 404,
+     "y": 346
+    },
+    {
+     "type": "wait_frame",
+     "hash": "d8184b89d94e441a8dc1be4d",
+     "label": "colony2",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "colony2",
+    "ms": 500,
+    "limit_ms": 300000
+   },
+   "shot": "colony2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "colony2",
+    "ms": 15000,
+    "limit_ms": 331000
+   },
+   "shot": "turn2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 404,
+     "y": 346
+    },
+    {
+     "type": "wait_frame",
+     "hash": "89b35a92cd4e0ea8669bc69d",
+     "label": "colony3",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "colony3",
+    "ms": 500,
+    "limit_ms": 357000
+   },
+   "shot": "colony3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "colony3",
+    "ms": 15000,
+    "limit_ms": 388000
+   },
+   "shot": "turn3"
+  }
+ ]
+}

@@ -146,6 +146,15 @@ pub fn icon(cpu: &mut Cpu, handle: u32) -> Option<Icon> {
     user(cpu).icons.get((i / STEP) as usize)?.clone()
 }
 
+/// The hot spot of the icon or cursor `handle` changed in the memory a
+/// 16-bit program has of it.
+pub(crate) fn set_hotspot(cpu: &mut Cpu, handle: u32, hotspot: (i32, i32)) {
+    let i = (handle.wrapping_sub(ICON_BASE) / STEP) as usize;
+    if let Some(Some(ic)) = user(cpu).icons.get_mut(i) {
+        ic.hotspot = hotspot;
+    }
+}
+
 /// A new icon or cursor takes the first free slot, but never the slot of
 /// the cursor that is set. A program can destroy that cursor
 /// (DestroyCursor, SetSystemCursor) while its handle stays the one set,
@@ -498,6 +507,27 @@ fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
     system_image_said(cpu, id, cursor).0
 }
 
+/// A cursor of 32x32 made of `pixel`'s colors, as COLORREFs (None where
+/// the screen shows), with its hot spot, for the running process: its
+/// handle.
+pub(crate) fn cursor_of(
+    cpu: &mut Cpu,
+    hotspot: (i32, i32),
+    pixel: &dyn Fn(i32, i32) -> Option<u32>,
+) -> u32 {
+    let ic = icon_of(cpu, 32, 32, false, pixel);
+    let pid = current_pid(cpu);
+    add_icon(
+        cpu,
+        Icon {
+            cursor: true,
+            hotspot,
+            pid,
+            ..ic
+        },
+    )
+}
+
 /// `system_image`, and whether it was made before.
 fn system_image_said(cpu: &mut Cpu, id: u32, cursor: bool) -> (u32, bool) {
     if let Some(handle) = made_system_image(user(cpu), id, cursor) {
@@ -554,6 +584,7 @@ pub fn set_system_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         let i = ((handle - ICON_BASE) / STEP) as usize;
         user(cpu).icons[i] = None;
+        crate::win16::shapes::destroyed(cpu, handle);
         ic
     };
     for b in new.bitmaps() {
@@ -1713,7 +1744,23 @@ pub fn destroy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// A 16-bit program frees the memory of the icon or cursor `handle`, which
+/// destroys a shared one too.
+pub(crate) fn free_memory(cpu: &mut Cpu, handle: u32) {
+    if let Some(ic) = icon(cpu, handle) {
+        free_icon(cpu, handle, &ic);
+    }
+}
+
+/// Makes the icon or cursor `handle` one that LoadIcon or LoadCursor gave.
+#[cfg(test)]
+pub(crate) fn share(cpu: &mut Cpu, handle: u32) {
+    let i = ((handle - ICON_BASE) / STEP) as usize;
+    user(cpu).icons[i].as_mut().unwrap().shared = true;
+}
+
 fn free_icon(cpu: &mut Cpu, handle: u32, ic: &Icon) {
+    crate::win16::shapes::destroyed(cpu, handle);
     for b in ic.bitmaps() {
         gdi32::delete_object_now(cpu, b);
     }
@@ -2090,6 +2137,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         if let Some(slot) = user(cpu).icons.get_mut(i) {
             *slot = None;
         }
+        crate::win16::shapes::destroyed(cpu, handle);
         let _ = ic;
     }
 }

@@ -25,6 +25,12 @@ const DRV_REMOVE: u32 = 10;
 /// What DriverProc returns to DRV_LOAD when the driver can run.
 const DRV_SUCCESS: u32 = 1;
 
+/// The last errors of a DLL that isn't there: LoadLibrary's and
+/// OpenDriver's; and of one without a DriverProc.
+const ERROR_DLL_NOT_FOUND: u32 = 1157;
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PROC_NOT_FOUND: u32 = 127;
+
 /// An installable driver a process opened (OpenDriver): its handle, its
 /// DLL and the DLL's DriverProc, the id its DRV_OPEN returned and the
 /// argument it got. `opening` while its DLL loads, for the thread `tid`
@@ -158,8 +164,11 @@ pub fn open_driver(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The DLL of the driver OpenDriver opens is loaded at `base` (0: it
 /// wasn't): its DriverProc gets the messages that open it, or OpenDriver
-/// returns 0 to `resume`. The driver is the one this thread's
-/// OpenDriver is opening: the DLL's entry points ran on this thread.
+/// returns 0 to `resume`, with Windows 98 SE's last errors for a file
+/// that isn't there and for a DLL without a DriverProc
+/// (fixtures/probe-vfw-installed-codec). The driver is the one this
+/// thread's OpenDriver is opening: the DLL's entry points ran on this
+/// thread.
 pub(in crate::win32) fn loaded(cpu: &mut Cpu, resume: (u32, u32), base: u32) {
     let pid = crate::win32::user32::current_pid(cpu);
     let tid = crate::win32::user32::current_tid(cpu);
@@ -173,6 +182,9 @@ pub(in crate::win32) fn loaded(cpu: &mut Cpu, resume: (u32, u32), base: u32) {
     };
     if base == 0 {
         drivers.remove(i);
+        if crate::win32::last_error(cpu) == ERROR_DLL_NOT_FOUND {
+            crate::win32::set_last_error(cpu, ERROR_FILE_NOT_FOUND);
+        }
         call::finish(cpu, resume, 0);
         return;
     }
@@ -181,6 +193,7 @@ pub(in crate::win32) fn loaded(cpu: &mut Cpu, resume: (u32, u32), base: u32) {
     let drivers = &mut cpu.bus.win32.winmm.drivers;
     let Some(proc) = proc else {
         drivers.remove(i);
+        crate::win32::set_last_error(cpu, ERROR_PROC_NOT_FOUND);
         crate::win32::kernel32::module::free_then(cpu, base, resume, 0);
         return;
     };
@@ -202,7 +215,8 @@ pub(in crate::win32) fn loaded(cpu: &mut Cpu, resume: (u32, u32), base: u32) {
 /// What a driver's DriverProc was called for (`send`), which `returned`
 /// goes on from: opening it (DRV_LOAD, DRV_ENABLE, DRV_OPEN),
 /// SendDriverMessage, and closing it (DRV_CLOSE, then for the last
-/// driver of its DLL DRV_DISABLE and DRV_FREE).
+/// driver of its DLL DRV_DISABLE and DRV_FREE). One that refuses
+/// DRV_OPEN gets those two as well, and then OpenDriver returns 0.
 const STEP_LOAD: u32 = 0;
 const STEP_ENABLE: u32 = 1;
 const STEP_OPEN: u32 = 2;
@@ -210,6 +224,8 @@ const STEP_SEND: u32 = 3;
 const STEP_CLOSE: u32 = 4;
 const STEP_DISABLE: u32 = 5;
 const STEP_FREE: u32 = 6;
+const STEP_REFUSED_DISABLE: u32 = 7;
+const STEP_REFUSED_FREE: u32 = 8;
 
 /// Call the DriverProc of the driver `handle` with `message`, `p1` and
 /// `p2`, for `step`; `resume` is where the function of WinMM that called
@@ -219,18 +235,40 @@ fn send(cpu: &mut Cpu, handle: u32, step: u32, message: u32, p1: u32, p2: u32, r
         call::finish(cpu, resume, 0);
         return;
     };
+    // As on Windows 98 SE (fixtures/probe-vfw-installed-codec): DRV_DISABLE
+    // and DRV_FREE are the DLL's, not a driver's, and have no id. DRV_OPEN
+    // has 3, and 4 with the DLL open already. How it counts drivers of
+    // several DLLs isn't known: here each open one counts. The first
+    // parameter of OpenDriver's DRV_OPEN is a text, which is empty.
     let (proc, id) = (driver.proc, driver.id);
-    let args = [id, handle, message, p1, p2];
-    if !call::call(cpu, proc, &args, call::DRIVER, resume, vec![step, handle]) {
+    let id = match step {
+        STEP_DISABLE | STEP_FREE | STEP_REFUSED_DISABLE | STEP_REFUSED_FREE => 0,
+        STEP_OPEN => 3 + others_open(cpu, handle),
+        _ => id,
+    };
+    let text = match step {
+        STEP_OPEN => crate::win32::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 4)),
+        _ => None,
+    };
+    if let Some(text) = text {
+        cpu.bus.guest_write_32(text, 0);
+    }
+    let args = [id, handle, message, text.unwrap_or(p1), p2];
+    let data = vec![step, handle, text.unwrap_or(0)];
+    if !call::call(cpu, proc, &args, call::DRIVER, resume, data) {
         crate::win32::fatal(cpu, "a thread's stack isn't there", None);
     }
 }
 
 /// A DriverProc returned `value`: the next step.
 pub(in crate::win32) fn returned(cpu: &mut Cpu, value: u32, call: Call) {
-    let &[step, handle] = call.data.as_slice() else {
+    // A state of an older version has no text.
+    let &[step, handle, ref text @ ..] = call.data.as_slice() else {
         return;
     };
+    if let Some(&text) = text.first().filter(|&&text| text != 0) {
+        crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, text));
+    }
     let resume = call.resume;
     let Some(driver) = find(cpu, handle) else {
         call::finish(cpu, resume, 0);
@@ -241,7 +279,12 @@ pub(in crate::win32) fn returned(cpu: &mut Cpu, value: u32, call: Call) {
         STEP_LOAD if value != DRV_SUCCESS => fail(cpu, handle, module, resume),
         STEP_LOAD => send(cpu, handle, STEP_ENABLE, DRV_ENABLE, 0, 0, resume),
         STEP_ENABLE => send(cpu, handle, STEP_OPEN, DRV_OPEN, 0, param, resume),
+        STEP_OPEN if value == 0 && last_of_dll(cpu, handle, module) => {
+            send(cpu, handle, STEP_REFUSED_DISABLE, DRV_DISABLE, 0, 0, resume);
+        }
         STEP_OPEN if value == 0 => fail(cpu, handle, module, resume),
+        STEP_REFUSED_DISABLE => send(cpu, handle, STEP_REFUSED_FREE, DRV_FREE, 0, 0, resume),
+        STEP_REFUSED_FREE => fail(cpu, handle, module, resume),
         STEP_OPEN => {
             if let Some(driver) = find(cpu, handle) {
                 driver.id = value;
@@ -249,15 +292,7 @@ pub(in crate::win32) fn returned(cpu: &mut Cpu, value: u32, call: Call) {
             call::finish(cpu, resume, handle);
         }
         STEP_CLOSE => {
-            let pid = crate::win32::user32::current_pid(cpu);
-            let last = !cpu
-                .bus
-                .win32
-                .winmm
-                .drivers
-                .iter()
-                .any(|d| d.handle != handle && d.pid == pid && d.module == module);
-            if last {
+            if last_of_dll(cpu, handle, module) {
                 send(cpu, handle, STEP_DISABLE, DRV_DISABLE, 0, 0, resume);
             } else {
                 remove(cpu, handle, module, resume, TRUE);
@@ -267,6 +302,26 @@ pub(in crate::win32) fn returned(cpu: &mut Cpu, value: u32, call: Call) {
         STEP_FREE => remove(cpu, handle, module, resume, TRUE),
         _ => call::finish(cpu, resume, value),
     }
+}
+
+/// How many drivers the running process has open besides `handle`.
+fn others_open(cpu: &mut Cpu, handle: u32) -> u32 {
+    let pid = crate::win32::user32::current_pid(cpu);
+    let drivers = &cpu.bus.win32.winmm.drivers;
+    drivers
+        .iter()
+        .filter(|d| d.pid == pid && d.handle != handle)
+        .count() as u32
+}
+
+/// Whether the running process has no driver but `handle` of the DLL at
+/// `module`.
+fn last_of_dll(cpu: &Cpu, handle: u32, module: u32) -> bool {
+    let pid = crate::win32::user32::current_pid(cpu);
+    let drivers = &cpu.bus.win32.winmm.drivers;
+    !drivers
+        .iter()
+        .any(|d| d.handle != handle && d.pid == pid && d.module == module)
 }
 
 /// The driver `handle` couldn't be opened: it goes, and OpenDriver
@@ -292,6 +347,17 @@ fn find(cpu: &mut Cpu, handle: u32) -> Option<&mut Driver> {
         .drivers
         .iter_mut()
         .find(|d| d.pid == pid && d.handle == handle && !d.opening)
+}
+
+/// The DriverProc of the running process's driver `handle`, for a DLL
+/// that calls it itself, as MSVFW32 does its codecs'.
+pub(in crate::win32) fn proc_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    find(cpu, handle).map(|d| d.proc)
+}
+
+/// Where the DLL of the running process's driver `handle` is.
+pub(in crate::win32) fn module_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    find(cpu, handle).map(|d| d.module)
 }
 
 /// CloseDriver(driver, p1, p2): DRV_CLOSE, and for the last driver of its

@@ -35,6 +35,7 @@ use rust_dos_hostdirs::profile_dir;
 #[cfg(test)]
 use rust_dos_hostdirs::user_dir_for;
 
+mod chosen;
 mod confine;
 mod edit;
 mod own;
@@ -46,19 +47,22 @@ pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
+pub use chosen::{Chosen, DEFAULT, chosen_values};
 pub(crate) use confine::{
     confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
     without_game_keys, without_mounts,
 };
 pub use confine::{
-    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
-    is_inside, needed_drive,
+    Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, drives_outside, is_inside, needed_drive,
 };
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
-    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
-    on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
-    update_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
+    DriveChange, Saving, SettingKey, autoexec_lines, change_text, changed_keys, changed_values,
+    complete_text,
+    load_autoexec, name_defaults, on_its_line, replace_file, save, save_autoexec, save_gamepad,
+    set_keys, update_profile,
+    update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
+    with_named_defaults,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
@@ -77,11 +81,11 @@ pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingE
         .map(|(section, key, value)| (section.name(), key, value))
         .collect()
 }
-pub(crate) use types::parse_bool;
+pub use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
-    Win32Trace, WindowsVersion,
+    Win32Trace, WindowTimers, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -206,6 +210,9 @@ pub struct Config {
     /// user's own, has to keep to, and with it the game profiles beside it
     /// (`games::keep_profiles_to`).
     pub kept_to: Option<PathBuf>,
+    /// `source` isn't the user's own file (`own_file`): one that `--config`
+    /// names, or that was found in the current folder.
+    pub foreign: bool,
     /// True if `source` was just created from the template.
     pub created: bool,
     /// The registry keys in the `.reg` file beside `source`, with the
@@ -306,6 +313,9 @@ pub struct Config {
     pub verite_irq: Option<u8>,
     /// The megabytes of memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: Option<u32>,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at (`toadforce_scale`).
+    pub toadforce_scale: Option<u32>,
     /// The gamma a ToadForce's picture is shown with (`toadforce_gamma`):
     /// Some(None) for off.
     pub toadforce_gamma: Option<Option<f32>>,
@@ -365,6 +375,8 @@ pub struct Config {
     pub win32_trace: Option<Win32Trace>,
     /// The compatibility shims every program gets (`windows_shims`).
     pub win32_shims: Option<crate::win32::shims::Shims>,
+    /// When its window timers come (`window_timers`).
+    pub window_timers: Option<WindowTimers>,
     /// DOS's tables packed low, as DOS=HIGH has them (`dos_high`).
     pub dos_high: Option<bool>,
     /// The DOS version programs are told (`dos_version`).
@@ -405,8 +417,8 @@ pub struct Config {
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
     pub run_lock: Option<RunLockSetting>,
-    /// Whether a start looks the game up in the almanac (`almanac`,
-    /// almanac_note.rs).
+    /// Whether a start looks the game up in the almanac
+    /// (`almanac_auto_lookup`, almanac_note.rs).
     pub almanac: Option<crate::almanac_note::Setting>,
     /// The setting it replaces, `almanac_auto`: the settings window wrote
     /// its `false` into every file it saved, so only `true` counts, but in
@@ -465,6 +477,9 @@ pub struct Config {
     pub hotkeys: crate::hotkeys::HotkeySettings,
     /// `[drives]` entries in file order, at most one per drive.
     pub drives: Vec<MountSpec>,
+    /// `[drives]` has `C=` with nothing after it: C: starts empty, where
+    /// it is the current folder without a line.
+    pub empty_c: bool,
     /// `[autoexec]` command lines in file order.
     pub autoexec: Vec<String>,
     /// A game profile's name (`[game]`, see games.rs).
@@ -518,6 +533,8 @@ pub struct Config {
     /// A game profile's `[gamepad]` lines, as written (padmap.rs reads
     /// them).
     pub game_pad: Vec<(String, String)>,
+    /// A game profile's `[touch]` settings.
+    pub game_touch: crate::touch::Touch,
     /// Which Windows a game profile runs in (`[game]`'s `windows`, see
     /// games.rs): `builtin` or `image`.
     pub game_windows: Option<String>,
@@ -529,6 +546,14 @@ pub struct Config {
     pub launch: Option<crate::launch::Launch>,
     /// Problems worth telling the user about; none of them are fatal.
     pub warnings: Vec<String>,
+    /// The settings that lines set to a value, and those that a line says
+    /// are at their default (chosen.rs).
+    pub(crate) named: std::collections::BTreeSet<SettingKey>,
+    pub(crate) defaults: std::collections::BTreeSet<SettingKey>,
+    /// The cards that the lines ask for and another one leaves no room for
+    /// (`SoundConfig::check`): the settings have them off, which is an
+    /// AdLib Gold's default.
+    pub(crate) no_room: std::collections::BTreeSet<SettingKey>,
     /// Problems that keep the configuration from being used: rust-dos
     /// doesn't start with a configuration file that has one, nor launch a
     /// game whose profile has one.
@@ -580,7 +605,17 @@ impl Config {
     /// renderer is `below`: its own value (`renderer`), or `below` when it
     /// has no line for it.
     pub fn renderer_over(&self, below: Renderer) -> Renderer {
+        let below = if self.says_default("emulator", "renderer") {
+            Renderer::default()
+        } else {
+            below
+        };
         self.renderer().unwrap_or(below)
+    }
+
+    /// Whether a line says that `key` of `section` is at its default.
+    pub fn says_default(&self, section: &str, key: &str) -> bool {
+        self.defaults.iter().any(|&(s, k)| s == section && k == key)
     }
 
     /// The error for lines that ask for two renderers, the 3dfx cards on
@@ -665,8 +700,10 @@ pub const RENDERER_OLD_NAMES: [&str; 2] = ["voodoo_renderer", "toadforce_rendere
 ///
 /// The `win32` names went in 1.11.0: they read as if the settings were
 /// only for 32-bit programs, while they set up the built-in Windows for
-/// its 16-bit programs too.
-pub const OLD_NAMES: [(&str, &str, &str); 13] = [
+/// its 16-bit programs too. `almanac` was the name in development builds
+/// of 1.11.1 only, and doesn't count beside the new name
+/// (`rename::overridden_almanac`).
+pub const OLD_NAMES: [(&str, &str, &str); 14] = [
     ("emulator", "voodoo_fps_cap", "fps_cap"),
     ("emulator", "win32", "builtin_windows"),
     ("emulator", "win32_version", "windows_version"),
@@ -680,6 +717,7 @@ pub const OLD_NAMES: [(&str, &str, &str); 13] = [
     ("emulator", "win32_indeo3_dither", "windows_indeo3_dither"),
     ("emulator", "win32_setup_list", "open_games_after_setup"),
     ("emulator", "win32_trace", "windows_call_log"),
+    ("emulator", "almanac", "almanac_auto_lookup"),
 ];
 
 /// The current name of the setting `key` (in lower case) of `section`.
@@ -722,6 +760,8 @@ enum Section {
     Game,
     /// A game profile's gamepad mapping (padmap.rs).
     Gamepad,
+    /// A game profile's settings for a touchscreen (touch.rs).
+    Touch,
     /// A game profile's installer archives (install.rs).
     Install,
     /// The game's program and installer (launch.rs).
@@ -752,6 +792,7 @@ impl Section {
             "autoexec" => Section::Autoexec,
             "game" => Section::Game,
             "gamepad" => Section::Gamepad,
+            "touch" => Section::Touch,
             "install" => Section::Install,
             "launch" => Section::Launch,
             "almanac" => Section::Almanac,
@@ -778,6 +819,7 @@ impl Section {
             Section::Autoexec => "autoexec",
             Section::Game => "game",
             Section::Gamepad => "gamepad",
+            Section::Touch => "touch",
             Section::Install => "install",
             Section::Launch => "launch",
             Section::Almanac => "almanac",
@@ -880,7 +922,7 @@ pub fn load(
         left_out.extend(confined.notes.into_iter().map(|note| format!("{note} {allow}")));
         kept_to = Some(base_dir.to_path_buf());
     }
-    let mut config = parse(&text, base_dir, home);
+    let mut config = parse(&text, base_dir, home).as_main("");
     if !config.errors.is_empty() {
         let errors: Vec<String> =
             config.errors.iter().map(|e| format!("{}: {}", path.display(), e)).collect();
@@ -894,6 +936,7 @@ pub fn load(
     config.warnings.extend(left_out.iter().map(|note| format!("{}: {note}", path.display())));
     config.left_out = left_out;
     config.kept_to = kept_to;
+    config.foreign = foreign;
     if foreign && own::given_host_access(&text) == Some(true) {
         let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
         config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));

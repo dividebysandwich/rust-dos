@@ -115,7 +115,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             u.push(Uop::FLoad80 { m: T1 });
         }
         Fchs => {
-            guard(u, 0);
+            guard(u, 1);
             u.push(Uop::FChs);
         }
         Fstp_m80fp => {

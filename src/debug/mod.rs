@@ -685,6 +685,10 @@ pub enum InputEvent {
     Swap {
         drive: Option<String>,
     },
+    /// What a player's Ctrl+F4 does: the next disc of a list or a set, or
+    /// the small window that asks for one. The front end does it, at its
+    /// next look: not at an input point.
+    NextDisc,
     /// Wait until an instruction at linear address `lin` (CS base plus
     /// EIP) is about to run, with `code`'s bytes there if given.
     WaitAddress {
@@ -777,6 +781,8 @@ pub(crate) enum LowInput {
     /// The next image in every drive with a list of images, or in this
     /// drive's alone (`InputEvent::Swap`).
     Swap { drive: Option<u8> },
+    /// The front end's Ctrl+F4 (`InputEvent::NextDisc`).
+    NextDisc,
     Wait(Duration),
     /// A wait for an event in the machine (`wait::Until`).
     Until(Box<wait::Until>),
@@ -910,14 +916,27 @@ pub struct DebugHub {
     step_budget: Option<u64>,
     breakpoints: HashSet<Spot>,
     temp_breakpoint: Option<Spot>,
-    /// Skip the breakpoint check for the first instruction after resuming,
-    /// so continuing from a breakpoint doesn't immediately re-trigger it.
-    skip_bp_once: bool,
+    /// Where the machine resumed and hasn't run the instruction yet, the
+    /// last one last: it runs without a stop at its breakpoint, so that
+    /// going on from one doesn't stop there again. More than one when an
+    /// interrupt came first and the machine stopped in its handler.
+    resumed: Vec<run::Resumed>,
+    /// The one of them that the last instruction the hook saw was, and
+    /// `Cpu::exceptions` then.
+    went_on: Option<(run::Resumed, u64)>,
     /// Whether a breakpoint, the run-to target, an override or a call
     /// back is set, as `begin_batch` found them: the per-instruction hook
     /// looks for none of them otherwise. Only requests, which come between
     /// batches, set them.
     stops_armed: bool,
+    /// Whether the hook has to see every instruction of the batch, not
+    /// only those the stops can be at, as `begin_batch` found it.
+    every_instruction: bool,
+    /// Where in a page the breakpoints, the run-to target and the
+    /// overrides are, as `begin_batch` found them. (A call back's return
+    /// is looked for by itself, before this.) A stop that goes during a
+    /// batch leaves its bit set, which only costs a look.
+    stop_offsets: crate::exec::PageOffsets,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -1029,6 +1048,8 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
+    /// `next_disc` came in: do what Ctrl+F4 does.
+    next_disc: bool,
     /// Changes to the virtual host gamepad, for the front end.
     host_pad_requests: Vec<HostPadRequest>,
     /// Keys for the host's keyboard to hold, for the front end.
@@ -1115,8 +1136,11 @@ impl DebugHub {
             step_budget: None,
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
-            skip_bp_once: false,
+            resumed: Vec::new(),
+            went_on: None,
             stops_armed: false,
+            every_instruction: false,
+            stop_offsets: crate::exec::PageOffsets::NONE,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,
@@ -1174,6 +1198,7 @@ impl DebugHub {
             host_pad_requests: Vec::new(),
             host_keys_requests: Vec::new(),
             sound_viz_key: false,
+            next_disc: false,
             closed_program: false,
             state_requests: Vec::new(),
             speed_requests: Vec::new(),

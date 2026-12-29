@@ -102,6 +102,9 @@
 //! (`idle::win31_tick_count`), and its timeGetTime 4390 ms ahead of
 //! them, moving on every millisecond, as on the probe's machine
 //! (`idle::win31_mm_tick_count`).
+//! Its timeSetEvent timers first come as a millisecond starts, as after
+//! timeBeginPeriod(1) there (`winmm::timer::first_due`,
+//! fixtures/probe-timer-phase).
 //!
 //! The times the task gets with its messages follow the same clock, so
 //! that none runs ahead of the GetTickCount it reads, which a program
@@ -127,10 +130,12 @@
 //! and one of 55 or 110 ms a tick later when a step of 54 ms falls in it
 //! (`timers.c` there), with GetTickCount's time then (`msgtime.c`). The
 //! built-in Windows sends it at its period, so a timer of 10 ms came five
-//! times a tick. With the shim, the task's timers come at those ticks
-//! (`idle::win31_timer_due`), counted, as without it, from when the
-//! program takes the message. The probe takes each one at once, so where
-//! Windows 3.1 counts from when one is taken late isn't known (#3708).
+//! times a tick, or with `window_timers=win98` at Windows 98's ticks, 55
+//! ms apart (`idle::window_timer_due`). With the shim, the task's timers
+//! come at Windows 3.1's ticks (`idle::win31_timer_due`), counted from
+//! when the program takes the message. The probe takes each one at once,
+//! so where Windows 3.1 counts from when one is taken late isn't known
+//! (#3708).
 //!
 //! COMMDLG's file dialog differs too. Measured on Windows for Workgroups
 //! 3.11 and Windows 98 on 86Box (fixtures/probe-old-file-dialog/), with
@@ -140,6 +145,19 @@
 //! shows it as the program gives it and leaves it in upper case after
 //! Cancel. The shim ([`super::Shim::Win31FileDialog`]) gives a Win16
 //! task Windows 3.1's (`comdlg32::old`).
+//!
+//! When a program destroys the active window, not a popup with an owner,
+//! whose palette is in front on a desktop of 256 colours, Windows for
+//! Workgroups 3.11 sends WM_PALETTECHANGED, then WM_QUERYNEWPALETTE to the
+//! next window, and a palette realized behind afterwards gets its colours.
+//! Windows 98 SE leaves the destroyed window's colours on the screen when
+//! the next window has a palette too, even after DeleteObject of their
+//! palette, so the other palette finds no entries free. Measured with one
+//! program on both in 86Box (fixtures/probe-close-palette). Hell Cab's film
+//! player closes a window that way before the first place, which stays black
+//! and white on Windows 98 SE. The shim
+//! ([`super::Shim::Win31PaletteAtDestroy`]) gives a Win16 task Windows 3.1's
+//! (`user32::palette`).
 //!
 //! Some of Windows 3.1's calls take longer than Windows 98's, and a
 //! program made for it can show more frames than it was made to. The
@@ -187,4 +205,5 @@ pub const WIN31: Shims = Shims::of(&[
     Shim::Win31FileDialog,
     Shim::Win31DibCosts,
     Shim::Win31ResourceCosts,
+    Shim::Win31PaletteAtDestroy,
 ]);

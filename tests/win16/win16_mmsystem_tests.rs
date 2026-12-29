@@ -3,6 +3,7 @@
 //! byte by byte (tests/common/win16).
 
 use crate::win16;
+use rust_dos::win32::shims::{Shim, Shims};
 use rust_dos_ne as ne;
 
 use win16::{CODE, Code, program, run, run_with};
@@ -22,6 +23,12 @@ const WAVE_OUT_GET_PITCH: u16 = 413;
 const WAVE_OUT_SET_PITCH: u16 = 414;
 const WAVE_OUT_GET_PLAYBACK_RATE: u16 = 417;
 const WAVE_OUT_SET_PLAYBACK_RATE: u16 = 418;
+const JOY_GET_DEV_CAPS: u16 = 102;
+const JOY_GET_POS: u16 = 103;
+const JOY_GET_THRESHOLD: u16 = 104;
+const JOY_RELEASE_CAPTURE: u16 = 105;
+const JOY_SET_CAPTURE: u16 = 106;
+const JOY_SET_THRESHOLD: u16 = 107;
 const MIDI_OUT_GET_ID: u16 = 215;
 const AUX_GET_NUM_DEVS: u16 = 350;
 const AUX_GET_DEV_CAPS: u16 = 351;
@@ -35,6 +42,7 @@ const CREATE_WINDOW: u16 = 41;
 const REGISTER_CLASS: u16 = 57;
 const DEF_WINDOW_PROC: u16 = 107;
 const PEEK_MESSAGE: u16 = 109;
+const GET_DESKTOP_WINDOW: u16 = 286;
 
 /// MM_WOM_DONE, and waveOutOpen's flags for a window or a task to be
 /// told, their high words.
@@ -276,6 +284,130 @@ fn wave_out_get_id_writes_a_16_bit_uint() {
         .emit(&[0xB0, 0x01])
         .exit_al();
     let (exit, log) = run("wave_get_id", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// Call MMSYSTEM's `ordinal` with the joystick `id` and a pointer to TIME.
+fn joy_call(code: &mut Code, ordinal: u16, id: u16) {
+    code.push(id)
+        .emit(&[0x1E]) // push ds
+        .push(TIME)
+        .call("MMSYSTEM", ordinal);
+}
+
+/// joySetCapture of the joystick `id` for the desktop's window, with a
+/// message a second.
+fn joy_capture(code: &mut Code, id: u16) {
+    code.call("USER", GET_DESKTOP_WINDOW)
+        .emit(&[0x50]) // push ax
+        .push(id)
+        .push(1000)
+        .push(0)
+        .call("MMSYSTEM", JOY_SET_CAPTURE);
+}
+
+/// Without a controller there is no joystick for a 16-bit program either.
+/// The calls answer as they did for JOYN16.EXE on Windows 98 SE
+/// (fixtures/probe-joystick-none), for the first id, the last one and the
+/// one past it.
+#[test]
+fn without_a_controller_a_16_bit_program_finds_no_joystick() {
+    let mut code = Code::new();
+    let ids = [
+        (0, [165, 165, 0, 0, 165, 0]),
+        (15, [165, 165, 0, 0, 165, 0]),
+        (16, [6, 6, 11, 11, 11, 11]),
+    ];
+    for (i, (id, answers)) in ids.into_iter().enumerate() {
+        let fail = 2 + 8 * i as u8;
+        code.push(id)
+            .emit(&[0x1E]) // push ds
+            .push(CAPS)
+            .push(54) // sizeof(JOYCAPS) in Windows 3.1
+            .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+        expect_ax(&mut code, answers[0], fail);
+        mark(&mut code);
+        joy_call(&mut code, JOY_GET_POS, id);
+        expect_ax(&mut code, answers[1], fail + 1);
+        // What was in JOYINFO stays, where Windows leaves chance contents.
+        expect(&mut code, TIME, 0xEEEE, true, 50);
+        expect(&mut code, TIME + 2, 0xFFFF, true, 51);
+        mark(&mut code);
+        joy_call(&mut code, JOY_GET_THRESHOLD, id);
+        expect_ax(&mut code, answers[2], fail + 2);
+        if answers[2] == 0 {
+            // A 16-bit UINT, and nothing past it.
+            expect(&mut code, TIME, 0, true, fail + 3);
+            expect(&mut code, TIME + 2, 0xFFFF, true, fail + 4);
+        }
+        code.push(id).push(5).call("MMSYSTEM", JOY_SET_THRESHOLD);
+        expect_ax(&mut code, answers[3], fail + 5);
+        joy_capture(&mut code, id);
+        expect_ax(&mut code, answers[4], fail + 6);
+        code.push(id).call("MMSYSTEM", JOY_RELEASE_CAPTURE);
+        expect_ax(&mut code, answers[5], fail + 7);
+    }
+    // A null pointer comes before the id, and the id -1 has the driver's
+    // caps, 54 bytes of them.
+    code.push(16).push(0).push(0).call("MMSYSTEM", JOY_GET_POS);
+    expect_ax(&mut code, 11, 52);
+    code.push(0xFFFF)
+        .emit(&[0x1E]) // push ds
+        .push(CAPS)
+        .push(54)
+        .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+    expect_ax(&mut code, 0, 53);
+    expect(&mut code, CAPS, 1, true, 54);
+    expect(&mut code, CAPS + 2, 12, true, 55);
+    expect(&mut code, CAPS + 50, 10, true, 56);
+    expect(&mut code, CAPS + 52, 1000, true, 57);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("joystick_none", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// With a controller, a 16-bit program gets back the threshold it set and
+/// the joystick's caps, and can capture the joystick and release it.
+#[test]
+fn a_16_bit_program_uses_a_joystick() {
+    let mut code = Code::new();
+    code.push(0)
+        .push(0x1234)
+        .call("MMSYSTEM", JOY_SET_THRESHOLD);
+    expect_ax(&mut code, 0, 2);
+    mark(&mut code);
+    joy_call(&mut code, JOY_GET_THRESHOLD, 0);
+    expect_ax(&mut code, 0, 3);
+    expect(&mut code, TIME, 0x1234, true, 4);
+    // Its caps in Windows 3.1's 54 bytes: the last word is the longest
+    // period, and the four bytes after it stay.
+    set(&mut code, CAPS + 54, 0xEEEE);
+    code.push(0)
+        .emit(&[0x1E]) // push ds
+        .push(CAPS)
+        .push(54)
+        .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+    expect_ax(&mut code, 0, 7);
+    expect(&mut code, CAPS + 38, 0xFFFF, true, 8);
+    expect(&mut code, CAPS + 50, 10, true, 9);
+    expect(&mut code, CAPS + 52, 1000, true, 10);
+    expect(&mut code, CAPS + 54, 0xEEEE, true, 11);
+    // The driver's own caps, for the id -1.
+    code.push(0xFFFF)
+        .emit(&[0x1E]) // push ds
+        .push(CAPS)
+        .push(54)
+        .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+    expect_ax(&mut code, 0, 12);
+    joy_capture(&mut code, 0);
+    expect_ax(&mut code, 0, 5);
+    code.push(0).call("MMSYSTEM", JOY_RELEASE_CAPTURE);
+    expect_ax(&mut code, 0, 6);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run_with("joystick_threshold", program(&code, CODE), |cpu, _| {
+        let pad = rust_dos::joystick::PadState::default();
+        cpu.bus.joystick.set_pad(0, Some(pad));
+    });
     assert_eq!(exit, 1, "{log}");
 }
 
@@ -1395,6 +1527,95 @@ fn a_timers_function_is_called_by_its_task() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// A multimedia timer's call that comes due with a window timer runs
+/// first, and the message it posts is taken while the WM_TIMER waits, as
+/// on Windows for Workgroups 3.11 (fixtures/probe-timer-phase), whose
+/// ticks the program gets. Bad Mojo's films never ended without that. A
+/// call each millisecond posts 401h, and a timer of 10 ms comes at every
+/// tick, 54.925 ms apart. The exit code is how often a WM_TIMER waited as
+/// the program had taken 401h, by the tenth.
+#[test]
+fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
+    const MESSAGE: u16 = MSG + 2;
+    let mut code = Code::new();
+    set(&mut code, SECOND, 0);
+    code.call("KERNEL", 36) // GetCurrentTask
+        .emit(&[0xA3, lo(FIRST), hi(FIRST)]); // mov [FIRST],ax
+    // SetTimer(NULL, 0, 10, NULL)
+    code.push(0).push(0).push(10).push(0).push(0).call("USER", 10);
+    let callback_at = set_timer(&mut code, 1, 1, 99); // TIME_PERIODIC
+    code.emit(&[0xBE, 10, 0]); // mov si,10
+    let next = code.here();
+    // GetMessage(&msg, NULL, 0, 0)
+    code.emit(&[0x1E]).push(MSG).push(0).push(0).push(0).call("USER", 108);
+    code.emit(&[0x81, 0x3E, lo(MESSAGE), hi(MESSAGE), 0x13, 0x01]) // cmp [MESSAGE],113h
+        .emit(&[0x75, 0x0D]) // jne to the check for 401h
+        .emit(&[0x4E]) // dec si
+        .emit(&[0x75, 0x07]) // jnz over the exit
+        .emit(&[0xA0, lo(SECOND), hi(SECOND)]) // mov al,[SECOND]
+        .exit_al();
+    let again = code.here();
+    let back = next.wrapping_sub(again + 3);
+    code.emit(&[0xE9, lo(back), hi(back)]); // jmp next
+    let to_again = |code: &Code| (again as i32 - (code.here() as i32 + 2)) as i8 as u8;
+    code.emit(&[0x81, 0x3E, lo(MESSAGE), hi(MESSAGE), 0x01, 0x04]); // cmp [MESSAGE],401h
+    let jump = to_again(&code);
+    code.emit(&[0x75, jump]); // jne again
+    // PeekMessage(&msg, NULL, WM_TIMER, WM_TIMER, PM_NOREMOVE)
+    code.emit(&[0x1E]).push(MSG).push(0).push(0x113).push(0x113).push(0);
+    code.call("USER", PEEK_MESSAGE).emit(&[0x85, 0xC0]); // test ax,ax
+    let jump = to_again(&code);
+    code.emit(&[0x74, jump]) // jz again
+        .emit(&[0xFF, 0x06, lo(SECOND), hi(SECOND)]); // inc word [SECOND]
+    let jump = to_again(&code);
+    code.emit(&[0xEB, jump]); // jmp again
+    // The timer's function: PostAppMessage(task, 401h, 0, 0).
+    let callback = code.here();
+    code.emit(&[0x36, 0xFF, 0x36, lo(FIRST), hi(FIRST)]); // push word ss:[FIRST]
+    code.push(0x401).push(0).push(0).push(0).call("USER", 116);
+    code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
+    code.patch(callback_at, callback);
+    let (exit, log) = run_with("time_set_event_first", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.shims = Shims::of(&[Shim::Win31Ticks]);
+    });
+    assert!((9..=10).contains(&exit), "{exit}\n{log}");
+}
+
+/// A multimedia timer's function runs while a message box waits, though
+/// the box's loop is USER32's own and, without an owner to send
+/// WM_ENTERIDLE to, runs none of the task's 16-bit code. The function
+/// posts WM_QUIT, which ends the box with its default button, IDOK (1). A
+/// call left in the queue would leave the box open, or its loop asking
+/// for ever: the harness's "didn't end".
+#[test]
+fn a_multimedia_timers_function_runs_while_a_message_box_waits() {
+    const WM_QUIT: u16 = 0x12;
+    let mut code = Code::new();
+    code.call("KERNEL", GET_CURRENT_TASK)
+        .emit(&[0xA3, lo(FIRST), hi(FIRST)]); // mov [FIRST],ax
+    let callback_at = set_timer(&mut code, 100, 0, 99); // once
+    code.push(0); // no owner
+    let text_at = code.here() + 2;
+    code.push_far(0);
+    let caption_at = code.here() + 2;
+    code.push_far(0)
+        .push(0) // MB_OK
+        .call("USER", MESSAGE_BOX)
+        .exit_al();
+    // The timer's function: PostAppMessage(task, WM_QUIT, 0, 0).
+    let callback = code.here();
+    code.emit(&[0x36, 0xFF, 0x36, lo(FIRST), hi(FIRST)]); // push word ss:[FIRST]
+    code.push(WM_QUIT).push(0).push(0).push(0).call("USER", 116);
+    code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
+    let text = code.here();
+    code.emit(b"Waiting\0");
+    code.patch(callback_at, callback);
+    code.patch(text_at, text);
+    code.patch(caption_at, text);
+    let (exit, log) = run("time_set_event_box", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 const MCI_SEND_COMMAND: u16 = 701;
 
 /// The commands and flags the MCI tests send, and what they get.
@@ -2167,15 +2388,15 @@ const COMMAND: u16 = 0xC0;
 
 #[test]
 fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
-    // The Magic School Bus Explores the Solar System draws its scenes
-    // and its movies through one identity palette: it sends
-    // `setvideo <alias> palette handle to <hpal> wait`, made with
-    // wsprintf, and `setaudio <alias> off wait`. MCIAVI then draws with
-    // that palette, so `status palette handle` gives it, and closing the
-    // device leaves it to the program. The built-in Windows didn't know
-    // the commands (MCIERR_UNRECOGNIZED_COMMAND) and realized a palette
-    // of its own in the program's window, which sent the program's to
-    // the background. Exit code 1, or the check that failed.
+    // The Magic School Bus Explores the Solar System draws its scenes and
+    // its movies through one identity palette: it sends `setvideo <alias>
+    // palette handle to <hpal> wait`, made with wsprintf, and `setaudio
+    // <alias> off wait`. MCIAVI draws the next play with that palette
+    // (fixtures/probe-mciwnd-palette), so `status palette handle` gives it
+    // then, and closing the device leaves it to the program. The built-in
+    // Windows didn't know the commands (MCIERR_UNRECOGNIZED_COMMAND) and
+    // realized a palette of its own in the program's window, which sent the
+    // program's to the background. Exit code 1, or the check that failed.
     let mut code = Code::new();
     let open = mci_string(&mut code, 2);
     code.emit(&[0x0E]); // push cs
@@ -2204,11 +2425,18 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
     code.emit(&[0x1E]).push(BUFFER).push(32).push(0); // push ds
     code.call("MMSYSTEM", MCI_SEND_STRING);
     expect_ax(&mut code, 0, 5);
-    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the program's palette.
+    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the device's own palette
+    // until the play, and then the program's.
     set(&mut code, STATUS, 0);
     set(&mut code, STATUS + 2, 0);
     set(&mut code, STATUS + 8, MCI_DGV_STATUS_HPAL);
     set(&mut code, STATUS + 10, 0);
+    mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
+    code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
+    code.emit(&[0x3B, 0x06, lo(STATUS + 4), hi(STATUS + 4)]);
+    code.emit(&[0x75, 0x06]) // jne over the next
+        .emit(&[0xB0, 20, 0xB4, 0x4C, 0xCD, 0x21]);
+    mci(&mut code, MCI_PLAY, 0, 0, 0, 5);
     mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
     // mov ax,[HPAL]; cmp ax,[STATUS+4]
     code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
@@ -2230,6 +2458,7 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
         }
         let flags = MCI_DGV_SETVIDEO_ITEM | MCI_DGV_SETVIDEO_VALUE;
         mci(&mut code, MCI_SETVIDEO, flags, SETVIDEO, 0, fail);
+        mci(&mut code, MCI_PLAY, 0, 0, 0, fail);
         mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, fail + 1);
         // mov ax,[HPAL]; cmp ax,[STATUS+4]
         code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
@@ -2404,4 +2633,98 @@ fn a_programs_own_io_procedure_reads_its_files() {
     }
     let (exit, log) = run("mmio_io_proc16", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// The numbers of MCI drivers' command tables, for each load and free the
+/// lowest that is free, and what DriverCallback leaves in AX and DX and
+/// gives a function: as Windows 98 SE has them
+/// (fixtures/probe-win16-mcitable). QuickTime for Windows' driver, which
+/// Critical Path plays its movies with, ended the program without them.
+#[test]
+fn an_mci_driver_loads_command_tables_and_calls_its_program_back() {
+    const DRIVER_CALLBACK: u16 = 31;
+    const MCI_LOAD_COMMAND_RESOURCE: u16 = 705;
+    const MCI_FREE_COMMAND_RESOURCE: u16 = 713;
+    const RT_RCDATA: u16 = 10;
+    const DCB_FUNCTION: u16 = 3;
+
+    // mciLoadCommandResource(instance, name, 0).
+    let load = |code: &mut Code, name: u16, table: u16, fail: u8| {
+        code.emit(&[0x57]) // push di: instance
+            .push(0)
+            .push(name)
+            .push(0)
+            .call("MMSYSTEM", MCI_LOAD_COMMAND_RESOURCE);
+        expect_ax(code, table, fail);
+    };
+    let free = |code: &mut Code, table: u16, freed: u16, fail: u8| {
+        code.push(table).call("MMSYSTEM", MCI_FREE_COMMAND_RESOURCE);
+        expect_ax(code, freed, fail);
+    };
+    let mut code = Code::new();
+    load(&mut code, 1, 1, 1);
+    load(&mut code, 1, 2, 2);
+    load(&mut code, 2, 3, 3);
+    load(&mut code, 3, 0xFFFF, 4); // no such resource
+    free(&mut code, 2, 1, 5);
+    free(&mut code, 2, 1, 6);
+    load(&mut code, 1, 2, 7);
+    free(&mut code, 0, 0, 8);
+    free(&mut code, 4, 0, 9);
+
+    // A function, and then none, with 7777h in AX and 8888h in DX.
+    let mut function = 0;
+    for kind in [DCB_FUNCTION, 0] {
+        if kind == DCB_FUNCTION {
+            function = code.here() + 2;
+            code.push_far(0);
+        } else {
+            code.push(0).push(0);
+        }
+        code.push(kind)
+            .push(0x1234)
+            .push(0x405)
+            .push(0x1111)
+            .push(0x2222)
+            .push(0x3333)
+            .push(0x4444)
+            .push(0x5555)
+            .push(0x6666)
+            .emit(&[0xB8, 0x77, 0x77]) // mov ax,7777h
+            .emit(&[0xBA, 0x88, 0x88]) // mov dx,8888h
+            .call("MMSYSTEM", DRIVER_CALLBACK)
+            .emit(&[0x89, 0x16, lo(TIME), hi(TIME)]); // mov [TIME],dx
+        expect_ax(&mut code, 0x7777, 10);
+        expect(&mut code, TIME, 0x8888, true, 11);
+    }
+    // What the function had: the device, the message and three longs.
+    let words = [
+        0x6666, 0x5555, 0x4444, 0x3333, 0x2222, 0x1111, 0x405, 0x1234,
+    ];
+    for (i, word) in words.into_iter().enumerate() {
+        let i = i as u16;
+        expect(&mut code, HEADER + 2 * i, word, true, 12 + i as u8);
+    }
+    code.emit(&[0xB0, 0x2A]).exit_al();
+
+    let called = code.here();
+    code.patch(function, called);
+    code.emit(&[0x55, 0x8B, 0xEC]); // push bp; mov bp,sp
+    for i in 0..8u8 {
+        code.emit(&[0x8B, 0x46, 6 + 2 * i]); // mov ax,[bp+6+2*i]
+        code.emit(&[0xA3, lo(HEADER) + 2 * i, hi(HEADER)]); // mov [HEADER+2*i],ax
+    }
+    code.emit(&[0x33, 0xC0, 0x33, 0xD2]); // xor ax,ax; xor dx,dx
+    code.emit(&[0x5D, 0xCA, 0x10, 0x00]); // pop bp; retf 16
+
+    let exe = win16::program_with_resources(
+        &code,
+        CODE,
+        &[
+            (ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), b"one"),
+            (ne::ResId::Int(RT_RCDATA), ne::ResId::Int(2), b"two"),
+        ],
+    );
+    let (exit, log) = run("mci_command_tables", exe);
+    assert_eq!(exit, 0x2A, "{log}");
 }

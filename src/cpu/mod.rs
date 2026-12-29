@@ -193,15 +193,16 @@ impl CpuModel {
 
     /// The most `cycles=auto` gives a real-mode program for its frames, in
     /// instructions per ms: what the model ran. `autospeed`'s least speed
-    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions
-    /// per ms for each MHz. At that rate the 486DX2-66, the 486 most PCs
-    /// of 1993 and 1994 had, runs 52,800. The 386 does about half the
-    /// 486's work a clock, so a 386DX-40 runs 16,000. The Pentium does
-    /// about twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), more
-    /// than hosts run the emulator at, and the later models more still:
-    /// they have none. A real-mode game paces its main loop by the timer
-    /// ticks a pass takes, and at a speed past its CPU's a pass can end
-    /// inside one tick: Ultimate Domain divides by the count (#1813).
+    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions per
+    /// ms for each MHz. At that rate the 486DX2-66, the 486 most PCs of
+    /// 1993 and 1994 had, runs 52,800. The 386 does about half the 486's
+    /// work a clock, so a 386DX-40 runs 16,000. The Pentium does about
+    /// twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), and the later
+    /// models more still: they have none here, and an old program stays
+    /// within what the recompiler gives it (`autospeed::REAL_HOST_MOST`). A
+    /// real-mode game paces its main loop by the timer ticks a pass takes,
+    /// and at a speed past its CPU's a pass can end inside one tick:
+    /// Ultimate Domain divides by the count (#1813).
     pub fn auto_real_most(self) -> Option<u32> {
         match self {
             CpuModel::I386 => Some(16_000),
@@ -303,9 +304,8 @@ impl CpuModel {
 /// Which core runs the instructions (the `core` setting).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CoreMode {
-    /// The interpreter until a program switches to protected mode, then
-    /// the dynamic recompiler until that program ends, as DOSBox's
-    /// `core=auto` does.
+    /// The dynamic recompiler where translated code can run on this host
+    /// (`dynrec::usable`), else the interpreter.
     #[default]
     Auto,
     /// The dynamic recompiler throughout.
@@ -701,9 +701,8 @@ pub struct Cpu {
     pub hle_retry: bool,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
+    /// A program switched to protected mode since it started: `cycles=auto`
+    /// runs it at max speed until it ends.
     pub pm_latched: bool,
     /// How many instructions of 16-bit code with an operand-size or
     /// address-size prefix (66h, 67h) the running program has run since
@@ -985,36 +984,35 @@ impl Cpu {
         })
     }
 
-    /// Whether the dynamic recompiler runs the instructions now: always
-    /// with `core=dynamic`, and with `core=auto` once the running program
-    /// has switched to protected mode or while the CPU is in big real mode
-    /// (`big_real`). Never on a host it has no code generator for.
-    #[inline(always)]
+    /// Whether the dynamic recompiler runs the instructions: never on a
+    /// host it has no code generator for, and with `core=auto` only where
+    /// the host also lets translated code run. The core changes between
+    /// batches only (`exec::run_batch`).
     pub fn dynamic_active(&self) -> bool {
-        crate::dynrec::AVAILABLE
-            && match self.core {
-                CoreMode::Dynamic => true,
-                CoreMode::Auto => self.pm_latched || self.big_real(),
-                CoreMode::Normal => false,
-            }
+        match self.core {
+            CoreMode::Auto => crate::dynrec::usable(),
+            CoreMode::Dynamic => crate::dynrec::AVAILABLE,
+            CoreMode::Normal => false,
+        }
     }
 
-    /// Real mode with a data segment whose limit is above 64 KB ("big
-    /// real mode"). Only code that switched to protected mode sets such a
-    /// limit, and a load in real mode keeps it, so the program running now
-    /// may not have switched itself: Ultima VII's U7.EXE runs in the 4 GB
-    /// limits MAINMENU.EXE set before it ended, as on a real machine. Such
-    /// a program was written for a 386, as a protected-mode one was, and
-    /// `core=auto` runs it on the recompiler too. The limits stay until
-    /// something switches to protected mode again and sets others, so the
-    /// programs after it do as well, as they all do after the first
-    /// switch under DOSBox's `core=auto`.
-    #[inline(always)]
-    pub fn big_real(&self) -> bool {
-        !self.pe()
-            && [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
+    /// Whether the running program is an old one, written for the speeds
+    /// of its day (`autospeed::REAL_HOST_MOST`): a real-mode one, except in
+    /// big real mode.
+    ///
+    /// That is real mode with a data segment whose limit is above 64 KB.
+    /// Only code that switched to protected mode sets such a limit, and a
+    /// load in real mode keeps it: Ultima VII's U7.EXE runs in the 4 GB
+    /// limits MAINMENU.EXE set before it ended, as on a real machine. A
+    /// program that uses them runs 386 code (`code386`). One that doesn't
+    /// was only started after one that did.
+    pub fn old_program(&self) -> bool {
+        let big = || {
+            [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
                 .iter()
                 .any(|&s| self.seg[s as usize].limit > 0xFFFF)
+        };
+        !self.pm_latched && (self.code386 < crate::autospeed::CODE386 || !big())
     }
 
     /// Switch the FPU between exact and fast arithmetic (`fpu_fast`). The
@@ -1453,8 +1451,7 @@ impl Cpu {
 
     /// Back to the parent's context `context`, taken off `process_stack`.
     fn restore_context(&mut self, context: ProcessContext) {
-        // The program ended: `core=auto` goes back to the interpreter and
-        // `cycles=auto` to the real-mode speed.
+        // The program ended: `cycles=auto` goes back to the real-mode speed.
         self.pm_latched = false;
         self.code386 = context.code386;
         self.os_idles = false;
@@ -1551,7 +1548,9 @@ impl Cpu {
     pub fn set_tsc_speed(&mut self, speed: crate::timer::CpuSpeed) {
         let hz = match speed {
             crate::timer::CpuSpeed::Fixed(_) => None,
-            crate::timer::CpuSpeed::Max | crate::timer::CpuSpeed::Auto(_) => self.model.tsc_hz(),
+            crate::timer::CpuSpeed::Max
+            | crate::timer::CpuSpeed::Auto(_)
+            | crate::timer::CpuSpeed::Range(_) => self.model.tsc_hz(),
         };
         self.bus.clock.set_tsc_hz(hz);
     }
@@ -1728,6 +1727,23 @@ impl Cpu {
     pub fn fpu_set_f64(&mut self, index: usize, val: f64) {
         let actual_idx = (self.fpu_top + index) & 7;
         self.fpu_stack.set_f64(actual_idx, val);
+    }
+
+    /// Change ST(0)'s sign (FCHS). An empty register becomes the indefinite
+    /// `fpu_get` reads, with its sign changed.
+    pub fn fpu_neg(&mut self) {
+        if self.fpu_is_empty(0) {
+            self.fpu_set(0, self.fpu_get(0));
+        }
+        self.fpu_stack.neg(self.fpu_top & 7);
+    }
+
+    /// Clear ST(0)'s sign (FABS), an empty register's as `fpu_neg`.
+    pub fn fpu_abs(&mut self) {
+        if self.fpu_is_empty(0) {
+            self.fpu_set(0, self.fpu_get(0));
+        }
+        self.fpu_stack.abs(self.fpu_top & 7);
     }
 
     /// Physical register `i`'s 80 bits, whatever its tag, and setting them.
@@ -1942,8 +1958,8 @@ impl Cpu {
             self.resident_upper.clear();
             self.bus.log_string("[BOOT] The booted system is off; DOS starts again");
         }
-        // No program runs: `core=auto` is back on the interpreter, and the
-        // dynamic recompiler's code for the last program goes.
+        // No program runs: the dynamic recompiler's code for the last one
+        // goes.
         self.pm_latched = false;
         self.code386 = 0;
         self.os_idles = false;
@@ -2382,8 +2398,9 @@ impl Cpu {
         if loaded && !matches!(placement, Placement::Child(_)) {
             // A program started from the shell gets the master environment
             // in the shell's environment area. (EXEC gives a child its own
-            // copy of the parent's environment.)
-            let path = self.program_path(filename);
+            // copy of the parent's environment.) COMMAND.COM runs it by
+            // its path in 8.3 names (fixtures/probe-dos-command-line).
+            let path = crate::win32::short_path(self, &self.program_path(filename));
             self.apply_env_rules();
             let mut block = self.environment_block(&path);
             let layout = crate::dos_data::layout(&self.bus);
@@ -2569,14 +2586,9 @@ impl Cpu {
     }
 
     /// Write a program's command tail to its PSP (offset 80h: length, the
-    /// text, CR). DOS passes the arguments with their leading space.
+    /// text, CR): `args` as `exec::command_tail` has them.
     pub fn set_command_tail(&mut self, psp: u16, args: &str) {
-        let args = args.trim();
-        let mut tail = Vec::new();
-        if !args.is_empty() {
-            tail.push(b' ');
-            tail.extend(crate::dosstr::to_bytes(args).into_iter().take(125));
-        }
+        let tail = crate::exec::command_tail(args);
         let psp_phys = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_write_8(psp_phys + 0x80, tail.len() as u8);
         self.bus.guest_write_bytes(psp_phys + 0x81, &tail);

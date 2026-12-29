@@ -689,7 +689,13 @@ pub fn open(
     for buffer in [BUFFER_FRONTBUFFER, BUFFER_BACKBUFFER] {
         render_buffer(cpu, buffer);
         let mask = gc(cpu).fbz_mode;
-        set_fbz_mode(cpu, mask | RGBWRMASK | ZAWRMASK);
+        // A Banshee without an auxiliary buffer would clear other memory.
+        let aux = if auxes > 0 || !hw::banshee(cpu) {
+            ZAWRMASK
+        } else {
+            0
+        };
+        set_fbz_mode(cpu, mask | RGBWRMASK | aux);
         buffer_clear(cpu, 0, 0, 0);
         set_fbz_mode(cpu, mask);
     }
@@ -2080,7 +2086,9 @@ pub fn draw_line(cpu: &mut Cpu, a: &Vertex, b: &Vertex) {
 }
 
 /// Draw a point (grDrawPoint): a triangle from the centre of the pixel
-/// the vertex is in, its parameters the vertex's.
+/// the vertex is in, its parameters the vertex's. The OpenGL renderer
+/// knows a point by these exact places (`fill_points` in src/voodoo/gl.rs)
+/// and draws the whole pixel, as the card does.
 pub fn draw_point(cpu: &mut Cpu, p: &Vertex) {
     if !active(cpu) {
         return;

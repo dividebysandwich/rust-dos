@@ -1416,6 +1416,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     // The command tail, as the parent has it: DOS puts no CR
                     // behind it (fixtures/probe-dos-load-memory).
                     cpu.bus.guest_write_bytes(psp_phys + 0x80, &tail);
+                    crate::win32::started_by_exec(cpu, &target_filename);
 
                     if mode == 0x01 {
                         // Hand the child's entry point and stack, with the

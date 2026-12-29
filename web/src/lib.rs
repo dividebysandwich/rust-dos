@@ -316,7 +316,8 @@ impl Machine {
             combined.push('\n');
             combined.push_str(layer);
         }
-        let config = config::parse(&combined, Path::new("/"), None);
+        let over = combined.get(text.len()..).unwrap_or("");
+        let config = config::parse(&combined, Path::new("/"), None).as_main(over);
         let settings = Settings::from_config(&config);
         let mut warnings = own_warnings(&own, false);
         warnings.extend(config.warnings.iter().filter(|w| !w.starts_with("line ")).cloned());
@@ -594,6 +595,13 @@ impl Machine {
         if let Some(notice) = self.ui.take_notice() {
             self.osd.show(notice);
         }
+        // What the machine has to say, such as of MIDI that nothing plays.
+        let sound = &mut self.hardware.sound;
+        for (title, detail) in
+            rust_dos::sound::take_notices(&mut self.cpu, sound, &self.settings.sound)
+        {
+            self.osd.notify(title, detail, true);
+        }
         // Processor and sound changes wait for the running program to end.
         if !self.ui.is_open() && self.cpu.shell_idle() && self.hardware.differs(&self.settings) {
             for warning in self.hardware.apply(&mut self.cpu, &self.settings) {
@@ -797,6 +805,7 @@ impl Machine {
             CpuSpeed::Fixed(n) => format!("CPU speed {} cycles", n),
             CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "CPU speed auto".to_string(),
             CpuSpeed::Auto(n) => format!("CPU speed auto, at least {} cycles", n),
+            CpuSpeed::Range(r) => format!("CPU speed auto, {} to {} cycles", r.minimum(), r.ideal()),
         });
     }
 
@@ -1888,7 +1897,7 @@ impl Machine {
         bus.sync_display();
         let (width, height) = video::frame_size(bus);
         if self.picture.resize(width, height) {
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
         }
         let base_rows = if bus.vga.dirty {
             let rows = video::render_screen_rows(&mut self.picture, bus);
@@ -2098,6 +2107,7 @@ impl PageHost<'_> {
         let message = format!("Starting {}", prepared.name);
         // The page presses no keys for a game and maps no gamepad.
         *self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             base,
@@ -2144,10 +2154,8 @@ impl Host for PageHost<'_> {
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);
-            // At max, the pacer tunes the speed from the current one, and
-            // at auto, it picks the speed at the end of the frame.
-            if let CpuSpeed::Fixed(n) = new.cycles {
-                self.cpu.bus.set_cycles_per_ms(n);
+            if let Some(rate) = new.cycles.switched_from(self.cpu.bus.clock.cycles_per_ms()) {
+                self.cpu.bus.set_cycles_per_ms(rate);
             }
         }
         if new.auto_fps != old.auto_fps {
@@ -2167,6 +2175,9 @@ impl Host for PageHost<'_> {
         self.cpu.bus.win32.version = new.win32_version;
         self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.desktop = new.win32_desktop();
+        // This one is for the programs that run too, as Mayday's profile
+        // sets it.
+        self.cpu.bus.win32.window_timers = new.window_timers;
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.

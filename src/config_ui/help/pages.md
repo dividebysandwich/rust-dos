@@ -9,9 +9,14 @@ mounted as **C:**, with the game in it.
   CD or floppy when a game asks for it.
   Give **C:** another folder this way, and **F2** keeps it for the next
   start.
-- **Del** unmounts a drive.
+- **Del** unmounts a drive. C: stays in the list, empty: **Enter** on it
+  picks what it holds next.
 - **B** boots from a floppy or hard disk image, as `BOOT` does: for
   Windows 95, 3.1 or a game on its own boot disk.
+
+To have another folder, or your whole disk, as **C:** and keep the one it
+has now: **Enter** on C:, change *Drive* to another letter and mount.
+Then **Enter** on the empty C: picks the folder, and **F2** saves both.
 
 A drive marked *boot* boots when Rust-DOS starts, in place of DOS: set
 it with *Auto-boot* under **Enter**. One marked *ovl* keeps its folder or
@@ -27,8 +32,9 @@ goes into its CD-ROM drive as a disc (marked *CD*), at any time; **R**
 puts it in again with what the folder holds now.
 
 Mounts made here last until Rust-DOS quits; **F2** saves them for the
-next start. **Ctrl+F4** puts in the next disk of a drive mounted with
-several images.
+next start. **Ctrl+F4** changes the CD or floppy without this window: to
+the next of a list, and in the rust-dos program also to the next of its
+set (`Game (Disc 1).cue`, `Game (Disc 2).cue`) or to one you pick.
 
 > You can also drop a game's folder, a CD image or a zip file onto the
 > window.
@@ -40,6 +46,8 @@ several images.
   disks **0** and **1** (floppies 00h and 01h) and **2** and **3** (hard
   disks 80h and 81h): an image there has no DOS drive, but a system
   booted from the disks finds it, as with `IMGMOUNT 2 disk.img`.
+  Another letter for a mounted drive moves it there as it is. C: is then
+  empty, for another folder.
 - **Path**: a folder, a zip or 7z archive, or an image file: a CD
   (`.cue`, `.iso`, `.bin`), a floppy or a hard disk image (`.img`,
   `.vhd`).
@@ -49,7 +57,9 @@ several images.
   **floppy** for floppy disks; **hdd** for the rest.
 - **Label**: the volume name (not for a BIOS disk). Some games check
   their CD's label; leave it empty to use the image's own.
-- **Read-only**: keeps programs from changing the files.
+- **Read-only**: keeps programs from changing the files. Without it or
+  *Write to*, what they write and delete in a folder is written and
+  deleted on your disk.
 - **IDE slot**: where a system booted from an image, such as Windows 95,
   finds a hard disk or CD-ROM drive: the primary or secondary channel's
   master or slave. *first free* suits most.

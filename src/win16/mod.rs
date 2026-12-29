@@ -22,6 +22,7 @@ mod dispdib;
 pub mod dos;
 pub(crate) mod dpmi;
 pub(crate) mod flat;
+mod freed;
 mod gdi;
 pub(crate) mod global;
 mod handles;
@@ -42,6 +43,7 @@ mod ole2disp;
 mod olesvr;
 pub(crate) mod resource;
 mod setupx;
+pub(crate) mod shapes;
 mod storage;
 pub mod task;
 mod thhook;
@@ -187,6 +189,12 @@ pub struct State {
     /// The control word a program gave WIN87EM last, which the module has
     /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
     pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
+    /// Which command tables the MCI drivers have loaded, from number 1
+    /// (`misc::mci_load_command_resource`).
+    pub mci_tables: crate::savestate::Since<{ misc::MCI_TABLES_SAVED }, Vec<bool>>,
+    /// The global blocks of the icons and cursors that programs locked
+    /// (shapes.rs).
+    pub shapes: crate::savestate::Since<{ shapes::SHAPES_SAVED }, Vec<shapes::Shape>>,
     /// The linear address of THHOOK's selector table, once KERNEL has
     /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
     /// again after a load.
@@ -523,6 +531,7 @@ pub fn is_task(win32: &crate::win32::Win32, tid: u32) -> bool {
 pub use ddeml::free_dde_copy;
 pub use kernel::{atom_name, atom_of};
 pub use message::send_message_slot;
+pub use user::{dialog_hook32, menu_loaded};
 
 /// The bytes of the global block `handle`, as a 16-bit program passes
 /// one in a DDE message: None if it isn't a block that is there.
@@ -717,6 +726,11 @@ pub fn string(cpu: &Cpu, at: u32) -> String {
     crate::dosstr::from_bytes(&string_bytes(cpu, at, 0x1_0000))
 }
 
+/// The path of the file of the module at `index`.
+pub fn module_path(cpu: &Cpu, index: usize) -> &str {
+    &cpu.bus.win32.win16.modules[index].path
+}
+
 const MSDOS_MODULE_SENTINEL: u16 = 1;
 
 /// The module whose handle is `handle`, or whose instance or one of
@@ -777,10 +791,19 @@ pub fn expects_win3(cpu: &Cpu, pid: u32, instance: u32) -> bool {
 /// no task has that thread. The system's modules don't count, as in
 /// `expects_win3`.
 pub fn task_expects_win3(cpu: &Cpu, tid: u32) -> Option<bool> {
+    let m = task_module(cpu, tid)?;
+    Some(m.builtin.is_none() && m.expected_version < 0x0400)
+}
+
+/// Whether that task's program expects a version of Windows before 3.10.
+pub fn task_expects_win30(cpu: &Cpu, tid: u32) -> bool {
+    task_module(cpu, tid).is_some_and(|m| m.builtin.is_none() && m.expected_version < 0x030A)
+}
+
+fn task_module(cpu: &Cpu, tid: u32) -> Option<&Module16> {
     let win16 = &cpu.bus.win32.win16;
     let task = win16.tasks.iter().find(|t| t.tid == tid)?;
-    let m = win16.modules.iter().find(|m| m.handle == task.module)?;
-    Some(m.builtin.is_none() && m.expected_version < 0x0400)
+    win16.modules.iter().find(|m| m.handle == task.module)
 }
 
 crate::state_fields!(State {
@@ -828,7 +851,9 @@ crate::state_fields!(State {
     win31_vmm,
     last_task,
     icm,
-    em_control
+    em_control,
+    mci_tables,
+    shapes
 } skip {
     thhook_table
 });

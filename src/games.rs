@@ -236,12 +236,14 @@ pub fn with_drive(new: &NewGame, drive: u8) -> NewGame {
 /// `mounted` has it now, also where the configuration mounts it the
 /// same, so the game plays with it whatever the configuration mounts
 /// later. A folder or image given as a relative path gets its full path,
-/// as the profile's folder isn't the one it was relative to.
+/// as the profile's folder isn't the one it was relative to. An empty C:
+/// isn't a drive that the game plays with, and no line of its profile.
 pub fn profile_drives(
     mut changes: Vec<DriveChange>,
     mounted: &std::collections::BTreeMap<u8, MountSpec>,
     keep: impl IntoIterator<Item = u8>,
 ) -> Vec<DriveChange> {
+    changes.retain(|(drive, spec)| *drive != crate::disk::DRIVE_C || spec.is_some());
     for drive in keep {
         if !changes.iter().any(|(d, _)| *d == drive)
             && let Some(spec) = mounted.get(&drive)
@@ -362,10 +364,11 @@ pub fn launch_profile_text(
 
 /// Of the profiles `profiles` (each its id and text, in the games folder
 /// `dir`), the one that starts what the new profile `new` would: the same
-/// `[launch]`, and each of its drives among the profile's, the same
-/// letter, options and folder, however the folder is spelt (`~/`, a
-/// relative path, case where the host ignores it). A setup run again, or
-/// a program added twice, gets that one instead of a second.
+/// program in its `[launch]`, whatever installs and patches it there, and
+/// each of its drives among the profile's, the same letter, options and
+/// folder, however the folder is spelt (`~/`, a relative path, case where
+/// the host ignores it). A setup run again, or a program added twice, gets
+/// that one instead of a second.
 pub fn same_launch<'a>(
     profiles: &'a [(GameEntry, String)],
     new: &str,
@@ -383,7 +386,7 @@ pub fn same_launch<'a>(
         .iter()
         .find(|(_, text)| {
             let have = config::parse(text, dir, home);
-            have.launch.as_ref() == Some(launch)
+            have.launch.as_ref().is_some_and(|have| have.starts_as(launch))
                 && new.drives.iter().all(|d| {
                     have.drives
                         .iter()
@@ -405,6 +408,8 @@ pub struct Prepared {
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
     pub autoexec: Vec<String>,
+    /// The one of them that starts the game, if `[launch]` made them.
+    pub game_command: Option<String>,
     /// The disk images that its BOOT lines name, which it may use too.
     /// Those outside its folder were left out with their lines
     /// (`config::confine`), unless the player allowed them.
@@ -421,6 +426,9 @@ pub struct Prepared {
     pub input: Option<String>,
     /// Its gamepad mapping's lines (`[gamepad]`, padmap.rs).
     pub pad: Vec<(String, String)>,
+    /// How it is played on a touchscreen (`[touch]`, touch.rs), its own
+    /// settings over the almanac's.
+    pub touch: crate::touch::Touch,
     /// Whether its package has launch configurations to choose from
     /// (`variants=`).
     pub variants: bool,
@@ -499,7 +507,8 @@ pub fn prepare_with_launcher(
     let machine = if let (Some(file), Some(configure)) = (&own.game_launcher, configure) {
         let bytes = hostfs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let folder = file.parent().unwrap_or(dir);
-        let config = config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home);
+        let config =
+            config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home).as_main("");
         if !config.errors.is_empty() {
             return Err(format!("{}: {}", file.display(), config.errors.join("; ")));
         }
@@ -513,7 +522,11 @@ pub fn prepare_with_launcher(
     let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
-    let base_text = format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
+    let mut base_text =
+        format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
+    if crate::almanac_note::Note::is_in(text) {
+        base_text.push_str(&crate::almanac::machine_lines());
+    }
     let layered = config::parse(&format!("{}{}", base_text, text), dir, home);
     let mut settings = Settings::from_config(&layered);
     // The profile's renderer is its own lines' alone, which replaces the
@@ -531,9 +544,13 @@ pub fn prepare_with_launcher(
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
     warnings.extend(left_out);
+    if own.empty_c {
+        let warning = "C= without a folder or image is for the configuration file: \
+                       the game starts with the C: there is";
+        warnings.push(warning.to_string());
+    }
     let boot_images = boots_of(&own);
-    let imported = own.game_source.is_some() || own.game_checked.is_some();
-    let came_with = imported || kept_profiles(dir).is_some();
+    let came_with = came_with(&own, dir);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -557,6 +574,18 @@ pub fn prepare_with_launcher(
         }
         _ => {}
     }
+    let own_win32_depth =
+        own.win32_depth.is_some() || own.says_default("emulator", "windows_color_depth");
+    // The player's own mapping, with one line even, goes before the
+    // almanac's, which they said yes to.
+    let mut pad = own.game_pad;
+    if pad.is_empty() {
+        match crate::almanac_note::Note::pad_of(text) {
+            Ok(almanac) => pad = almanac,
+            Err(problem) => warnings.push(problem),
+        }
+    }
+    let touch = own.game_touch.over(crate::almanac_note::Note::of_profile(text).touch);
     let (install, install_warnings) = crate::install::parse(&own.game_install);
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
@@ -569,16 +598,18 @@ pub fn prepare_with_launcher(
         base: base.clone(),
         settings,
         drives: own.drives,
+        game_command: own.launch.as_ref().map(|launch| launch.game_command()),
         autoexec: own.autoexec,
         achievements: own.game_achievements,
         overlay: own.game_overlay,
         input: own.game_input,
-        pad: own.game_pad,
+        pad,
+        touch,
         variants: own.game_variants,
         install,
         registry,
         warnings,
-        own_win32_depth: own.win32_depth.is_some(),
+        own_win32_depth,
         saves_lock: None,
     })
 }
@@ -692,6 +723,13 @@ fn kept_profiles(dir: &Path) -> Option<(PathBuf, Vec<MountSpec>)> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     let kept = kept.as_ref().filter(|kept| kept.are_in(dir))?;
     Some((kept.root.clone(), kept.allowed.clone()))
+}
+
+/// Whether the profile read as `own`, in the folder `dir`, came with a
+/// game: it was made from a package or another configuration, or is beside
+/// a configuration that isn't the user's own (`keep_profiles_to`).
+pub(crate) fn came_with(own: &config::Config, dir: &Path) -> bool {
+    own.game_source.is_some() || own.game_checked.is_some() || kept_profiles(dir).is_some()
 }
 
 /// The drives of the profile `text`, and the images it boots.
@@ -1930,6 +1968,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         text.push_str(&format!("input={}\n", input));
     }
     for value in &conf.game_manuals {
+        // Its folder's name stays: that folder can move.
+        if crate::frontend_dirs::named(value) {
+            text.push_str(&format!("manual={value}\n"));
+            continue;
+        }
         let manual = crate::manuals::Manual::parse(value, &package, None);
         text.push_str(&format!("manual={}|{}\n", manual.path.display(), manual.title));
     }
@@ -1938,9 +1981,9 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         // A [launch] that reads is written after the commands, below. One
         // with a mistake is copied, so that the profile reports it.
         None if conf.launch.is_some() => {
-            without_sections(&own, &["game", "gamepad", "drives", "autoexec", "launch"])
+            without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec", "launch"])
         }
-        None => without_sections(&own, &["game", "gamepad", "drives", "autoexec"]),
+        None => without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec"]),
     };
     let settings = config::keep_package_almanac(&settings);
     // A path among them is from the package's root too.
@@ -1963,6 +2006,12 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         text.push_str("\n[gamepad]\n");
         for (key, value) in &pad {
             text.push_str(&format!("{}={}\n", key, value));
+        }
+    }
+    if !conf.game_touch.is_empty() {
+        text.push_str("\n[touch]\n");
+        for (key, value) in conf.game_touch.lines() {
+            text.push_str(&format!("{key}={value}\n"));
         }
     }
     text.push_str("\n[drives]\n");
@@ -2182,12 +2231,12 @@ pub struct ActiveGame {
     pub saved: Settings,
     /// What each drive had before it (`drives_before`), to put back what
     /// it, its commands or its player changed: SUBST and REMOUNT too.
-    pub replaced: DrivesBefore,
+    pub replaced: Vec<DriveBefore>,
     /// `Cpu::programs_loaded` as it was launched.
     pub programs_before: u64,
     /// The keys it presses once its program has started (`input=`), until
     /// the front end takes them (`take_input`).
-    pub input: Option<Vec<crate::autoinput::Step>>,
+    pub input: Option<GameKeys>,
     /// Its gamepad mapping (`[gamepad]`), which the first pad plays with.
     pub pad: Option<crate::padmap::PadMapping>,
     /// It is a tool of the game's (its setup program, say): when it ends,
@@ -2201,6 +2250,22 @@ pub struct ActiveGame {
     /// What it did with the LAN its profile names (`start_lan`), which its
     /// end undoes (`end_lan`).
     pub lan: Option<GameLan>,
+    /// The settings that its profile gets a line for at the next save, also
+    /// one that says `default` (`config::with_named_defaults`).
+    pub to_name: Vec<config::SettingKey>,
+}
+
+/// The keys a game's profile presses (`input=`), kept until its program has
+/// started.
+#[derive(Clone, Debug)]
+pub struct GameKeys {
+    steps: Vec<crate::autoinput::Step>,
+    /// The command that starts the game, if `[launch]` made it, as the
+    /// batch file has it. The installer and the patches run before it, and
+    /// get no keys.
+    command: Option<String>,
+    /// `Cpu::programs_loaded` when that command was last seen waiting.
+    loaded: u64,
 }
 
 /// What the settings window shows of where a running game's settings come
@@ -2216,7 +2281,9 @@ pub struct ProfileLayer {
     pub saved: Settings,
     /// The settings that lines of its profile set.
     pub own: Vec<config::SettingKey>,
-    /// Those that the profile's `windows=` sets, with or without a line.
+    /// Those that the profile's `windows=` sets, with or without a line,
+    /// and with the almanac's settings the machine (`almanac::machine_of`),
+    /// which never is `base`'s then.
     pub implied: Vec<config::SettingKey>,
     /// Those without a line whose values in `saved` aren't `base`'s all
     /// the same: the profile's `cpu=386` takes 64 MB of a larger
@@ -2245,9 +2312,24 @@ pub fn off_other_shares(drives: &[MountSpec], near: &[PathBuf]) -> hostfs::OffSh
     hostfs::keep_off_shares(&own.chain(near).collect::<Vec<_>>())
 }
 
+/// Unmount the drives on other letters that have an image of `spec`, which
+/// couldn't be mounted otherwise: the player can have moved it there. Those
+/// of `keep` stay, and `spec`'s mount then says what is wrong.
+pub fn make_way(cpu: &mut Cpu, spec: &MountSpec, keep: &[MountSpec]) {
+    for drive in cpu.bus.disk.others_with(spec) {
+        let stays = keep.iter().any(|kept| kept.drive == drive);
+        if !stays && cpu.bus.shell_unmount(drive).is_ok() {
+            let [was, now] = [drive, spec.drive].map(crate::disk::drive_name);
+            let path = spec.path.display();
+            cpu.bus.log_string(&format!("[DISK] {path} goes from drive {was} to drive {now}"));
+        }
+    }
+}
+
 /// Mount a game profile's `drives` as it starts, each over what the
-/// letter had. What couldn't be mounted, one line a drive: the front end
-/// ends the start with it, since the game would run without the drive.
+/// letter had. An image that another letter has leaves it until the game
+/// ends. What couldn't be mounted, one line a drive: the front end ends the
+/// start with it, since the game would run without the drive.
 ///
 /// `saves` is the game's folder in the saves, for what its batch files
 /// mount.
@@ -2259,7 +2341,8 @@ pub fn mount_profile_drives(
 ) -> Vec<String> {
     let _off = near.map(|near| off_other_shares(drives, near));
     let mut failed = Vec::new();
-    for spec in drives {
+    for (at, spec) in drives.iter().enumerate() {
+        make_way(cpu, spec, &drives[..at]);
         if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
             let key = crate::disk::drive_key(spec.drive);
             let path = spec.path.display();
@@ -2273,15 +2356,29 @@ pub fn mount_profile_drives(
     failed
 }
 
-/// The drives as a game starts: what each has mounted (None: nothing, or a
-/// drive held in memory), and whether a batch file or a program did it.
-pub type DrivesBefore = Vec<(u8, Option<MountSpec>, bool)>;
+/// What a drive had as a game started (`drives_before`).
+#[derive(Clone, Debug)]
+pub struct DriveBefore {
+    pub drive: u8,
+    /// Its mount: None for nothing, or a drive held in memory.
+    pub mount: Option<MountSpec>,
+    /// Whether a batch file or a program mounted it.
+    by_guest: bool,
+    /// The discs that had joined those of the mount, and which was in
+    /// (`DiskController::joined`).
+    joined: Option<crate::disk::Discs>,
+}
 
-pub fn drives_before(cpu: &Cpu) -> DrivesBefore {
+/// What each drive has mounted, as a game starts.
+pub fn drives_before(cpu: &Cpu) -> Vec<DriveBefore> {
     let disk = &cpu.bus.disk;
-    let mount = |drive| disk.drive_info(drive).and_then(|info| info.mount);
     (0..crate::disk::DRIVE_SLOTS)
-        .map(|drive| (drive, mount(drive), disk.is_by_guest(drive)))
+        .map(|drive| DriveBefore {
+            drive,
+            mount: disk.drive_info(drive).and_then(|info| info.mount),
+            by_guest: disk.is_by_guest(drive),
+            joined: disk.joined(drive),
+        })
         .collect()
 }
 
@@ -2352,33 +2449,59 @@ pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
 
 /// The drives as they were (`drives_before`) again, where they changed.
 /// Returns what couldn't be put back.
-pub fn restore_drives(cpu: &mut Cpu, mut before: DrivesBefore) -> Vec<String> {
+pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String> {
     cpu.bus.disk.guard.keep_changes_in(None);
+    // What the mount doesn't tell: the discs that joined the drive's, and
+    // which one is in.
+    let discs_of = |joined: &Option<crate::disk::Discs>| {
+        joined
+            .as_ref()
+            .map(|discs| (discs.images.clone(), discs.at))
+    };
     let mut errors = Vec::new();
+    let current = cpu.bus.disk.get_current_drive();
     // The player's first: a batch file has the others from those.
-    before.sort_by_key(|&(drive, _, by_guest)| (by_guest, std::cmp::Reverse(drive)));
+    before.sort_by_key(|before| (before.by_guest, std::cmp::Reverse(before.drive)));
     let guard = cpu.bus.disk.guard.clone();
-    for (drive, spec, by_guest) in before {
+    let mounts: Vec<MountSpec> = before.iter().filter_map(|b| b.mount.clone()).collect();
+    for DriveBefore { drive, mount: spec, by_guest, joined } in before {
         let _opening = match by_guest {
             true => Opening::of_given(&guard),
             false => Opening::as_player(),
         };
         let info = cpu.bus.disk.drive_info(drive);
         let now = info.as_ref().and_then(|i| i.mount.clone());
-        if now == spec {
+        if now == spec && discs_of(&cpu.bus.disk.joined(drive)) == discs_of(&joined) {
             cpu.bus.disk.set_by_guest(drive, by_guest);
             continue;
         }
         let result = match spec {
-            Some(spec) => cpu.bus.mount_drive(drive, &spec.path, spec.opts, true).map(|_| ()),
+            Some(spec) => {
+                // The player can have had one archive on two letters.
+                let mut back = mounts.clone();
+                back.retain(|mount| {
+                    let info = cpu.bus.disk.drive_info(mount.drive);
+                    info.and_then(|info| info.mount).as_ref() == Some(mount)
+                });
+                make_way(cpu, &spec, &back);
+                match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
+                    Ok(_) => joined.map_or(Ok(()), |joined| cpu.bus.rejoin_discs(drive, joined)),
+                    Err(e) => Err(e),
+                }
+            }
             // Drives held in memory (the Ultrasound's patches) are the
             // settings', which are back already.
             None if info.is_some_and(|i| i.kind == crate::disk::DriveKind::Virtual) => continue,
-            None => cpu.bus.unmount_drive(drive),
+            // C: was empty.
+            None => cpu.bus.shell_unmount(drive),
         };
         if let Err(e) = result {
             errors.push(format!("drive {}: {}", crate::disk::drive_key(drive), e));
         }
+    }
+    // The prompt stays where it was, if there is still something there.
+    if !cpu.bus.disk.is_free(current) {
+        cpu.bus.disk.set_current_drive(current);
     }
     errors
 }
@@ -2391,28 +2514,48 @@ impl ActiveGame {
         let own = config::set_keys(text);
         let mut affected = config::changed_keys(&self.saved, &self.below, None);
         affected.retain(|key| !own.contains(key));
+        let mut implied = if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() };
+        if crate::almanac_note::Note::is_in(text) {
+            implied.extend(crate::almanac::machine_unnamed(&[]));
+        }
         ProfileLayer {
             run: (self.id.clone(), self.programs_before),
             base: self.below.clone(),
             saved: self.saved.clone(),
             own,
-            implied: if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() },
+            implied,
             affected,
         }
     }
 
     /// The keys to press, once the game's program has started.
     pub fn take_input(&mut self, cpu: &Cpu) -> Option<crate::autoinput::AutoInput> {
-        if cpu.programs_loaded > self.programs_before { self.input.take().map(crate::autoinput::AutoInput::new) } else { None }
+        let keys = self.input.as_mut()?;
+        if let Some(command) = &keys.command
+            && cpu.batch.pending_lines().contains(command)
+        {
+            keys.loaded = cpu.programs_loaded;
+        }
+        if cpu.programs_loaded <= self.programs_before.max(keys.loaded) {
+            return None;
+        }
+        self.input.take().map(|keys| crate::autoinput::AutoInput::new(keys.steps))
     }
 
-    /// The keys a profile presses (`Prepared::input`), and what in them
+    /// The keys a profile presses (`Prepared::input`) once the program that
+    /// `command` starts (`Prepared::game_command`) runs, and what in them
     /// couldn't be read.
-    pub fn input_steps(input: Option<&str>) -> (Option<Vec<crate::autoinput::Step>>, Vec<String>) {
+    pub fn game_keys(
+        input: Option<&str>,
+        command: Option<&str>,
+    ) -> (Option<GameKeys>, Vec<String>) {
         match input {
             Some(text) => {
                 let (steps, warnings) = crate::autoinput::parse(text);
-                ((!steps.is_empty()).then_some(steps), warnings)
+                let command = command
+                    .map(|c| crate::dosstr::from_bytes(&crate::dosstr::encode_cp437(c)));
+                let keys = GameKeys { steps, command, loaded: 0 };
+                ((!keys.steps.is_empty()).then_some(keys), warnings)
             }
             None => (None, Vec::new()),
         }
@@ -2587,8 +2730,15 @@ mod tests {
                     [autoexec]\nC:\nA\n";
         let whole = text.replace("C=../DOS", "C=../../outside");
         assert_eq!(start(text).unwrap().drives.len(), 2, "the user's own");
+        // Whose gamepad mapping goes with a report, unlike a download's.
+        let imported = || {
+            let pad = crate::almanac::OwnPad::of_profile("[gamepad]\nx=space\n", &games);
+            pad.unwrap().imported
+        };
+        assert!(!imported());
 
         keep_profiles_to(Some((root.clone(), games.clone())));
+        assert!(imported());
         let kept = start(text).unwrap();
         assert_eq!(kept.drives.len(), 1, "{:?}", kept.drives);
         let told = |w: &String| w.contains("drive E") && w.contains("--config rust-dos.conf");
@@ -2901,6 +3051,259 @@ mod tests {
         assert!(cpu.bus.disk.is_by_guest(4) && !cpu.bus.disk.is_by_guest(2));
     }
 
+    /// A game with a C: of its own starts from an empty one, which is empty
+    /// again after it.
+    #[test]
+    fn an_empty_c_is_empty_again_after_a_game() {
+        let dir = crate::test_dir::path("games").join("empty-c");
+        for folder in ["home", "game"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        cpu.bus.remount_drive(2, 3).unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\nD=game\n", &dir, None).drives;
+        let failed = mount_profile_drives(&mut cpu, &drives, None, None);
+        assert_eq!(failed, Vec::<String>::new());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert!(cpu.bus.disk.is_free(2));
+        let d = cpu.bus.disk.drive_info(3).unwrap();
+        assert!(d.root.unwrap().ends_with("home"));
+        // What was moved can go back to it.
+        cpu.bus.remount_drive(3, 2).unwrap();
+        let c = cpu.bus.disk.drive_info(2).unwrap();
+        assert!(c.root.unwrap().ends_with("home") && cpu.bus.disk.is_free(3));
+    }
+
+    /// A game's disc that the player has moved to another letter since its
+    /// profile was made: the game has it on its own letter, and the player
+    /// has it back after it.
+    #[test]
+    fn a_game_gets_its_disc_from_another_letter() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("other-letter");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        std::fs::write(dir.join("Play.iso"), disc).unwrap();
+        let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
+        let mut cpu = Cpu::new(dir.join("home"));
+        let own = drives("E=Play.iso cdrom\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &own, None, None), Vec::<String>::new());
+        let before = drives_before(&cpu);
+        let game = drives("D=Play.iso cdrom\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &game, None, None), Vec::<String>::new());
+        assert!(!cpu.bus.disk.is_free(3) && cpu.bus.disk.is_free(4));
+        // A profile that has it twice is still wrong.
+        let twice = drives("D=Play.iso cdrom\nE=Play.iso cdrom\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &twice, None, None).len(), 1);
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert!(cpu.bus.disk.is_free(3) && !cpu.bus.disk.is_free(4));
+    }
+
+    /// The same for a disk image in an archive, whose changes are in a
+    /// folder: the game finds what was saved on the other letter, and the
+    /// player what the game saved. Both letters had the image, each with
+    /// changes of its own.
+    #[test]
+    fn a_game_gets_its_zipped_disk_with_its_changes_from_another_letter() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("other-letter-zip");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let disk = crate::diskimage::DiskImage::blank_hard_disk("hd.img", 8 << 20, None).unwrap();
+        disk.copy_to(&dir.join("hd.img")).unwrap();
+        let image = std::fs::read(dir.join("hd.img")).unwrap();
+        let zip = crate::archive::zip::tests::zip(&[("hd.img", &image, false)]);
+        std::fs::write(dir.join("disk.zip"), zip).unwrap();
+        // Read beside the archive, so it has to be said for whom.
+        let dosc = crate::archive::zip::tests::zip(&[("NOTE.TXT", b"note", false)]);
+        std::fs::write(dir.join("disk.dosc"), dosc).unwrap();
+        let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
+        let save = |cpu: &mut Cpu, name: &str| {
+            let file = cpu.bus.disk.create_file(name, 0x100).unwrap();
+            assert!(cpu.bus.disk.close_file(file));
+        };
+        // By the archive, and by the image in it.
+        for (at, path) in ["disk.zip", "disk.zip/hd.img"].into_iter().enumerate() {
+            let mut cpu = Cpu::new(dir.join("home"));
+            let own = drives(&format!("E=disk.zip -overlay changes{at}\n"));
+            assert_eq!(mount_profile_drives(&mut cpu, &own, None, None), Vec::<String>::new());
+            save(&mut cpu, "E:\\OWN.SAV");
+            let before = drives_before(&cpu);
+            let game = drives(&format!("D={path} -overlay changes{at}\n"));
+            assert_eq!(mount_profile_drives(&mut cpu, &game, None, None), Vec::<String>::new());
+            assert!(cpu.bus.disk.is_free(4) && cpu.bus.disk.exists("D:\\OWN.SAV"), "{path}");
+            save(&mut cpu, "D:\\GAME.SAV");
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            assert!(cpu.bus.disk.is_free(3) && cpu.bus.disk.exists("E:\\GAME.SAV"), "{path}");
+        }
+        // The player's archive on two letters is on both again, whichever
+        // of them the game had.
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        for game in ["D=other\n", "E=other\n", "D=disk.zip\n", "F=disk.zip -overlay changes2\n"] {
+            let mut cpu = Cpu::new(dir.join("home"));
+            let own = drives("D=disk.zip\nE=disk.zip -overlay changes2\n");
+            for spec in &own {
+                let opts = spec.opts.clone();
+                cpu.bus.mount_drive(spec.drive, &spec.path, opts, false).unwrap();
+            }
+            let before = drives_before(&cpu);
+            let failed = mount_profile_drives(&mut cpu, &drives(game), None, None);
+            assert_eq!(failed, Vec::<String>::new());
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            for spec in &own {
+                let info = cpu.bus.disk.drive_info(spec.drive);
+                assert_eq!(info.and_then(|info| info.mount).as_ref(), Some(spec), "{game}");
+            }
+            assert!(cpu.bus.disk.is_free(5), "{game}");
+        }
+    }
+
+    /// A drive that the player moved to a lower letter while a game played
+    /// is on its own again after it: its image was still on the other then,
+    /// and couldn't be mounted.
+    #[test]
+    fn a_drive_moved_during_a_game_goes_back() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("moved");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let iso = dir.join("Play.iso");
+        std::fs::write(&iso, crate::cdrom::iso9660::primary_iso_disc()).unwrap();
+        let mut cpu = Cpu::new(dir.join("home"));
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions {
+            kind,
+            ..Default::default()
+        };
+        cpu.bus.mount_drive(4, &iso, opts, false).unwrap();
+        let before = drives_before(&cpu);
+        cpu.bus.remount_drive(4, 3).unwrap();
+        cpu.bus.remount_drive(2, 5).unwrap();
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        let on = |drive| cpu.bus.disk.drive_info(drive).and_then(|info| info.mount);
+        assert_eq!(on(4).unwrap().path, iso);
+        assert!(on(2).unwrap().path.ends_with("home"));
+        assert!(on(3).is_none() && on(5).is_none());
+    }
+
+    /// A disc that the player picks while a game plays is in its drive
+    /// until the game ends. The drive's mount, which a profile is made of,
+    /// doesn't name it, and at the next start the machine hasn't got it.
+    #[test]
+    fn a_disc_picked_during_a_game_is_gone_at_its_next_start() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("picked");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "Game/discs", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        for name in ["Game/discs/Play.iso", "other/Tactics.iso"] {
+            std::fs::write(dir.join(name), &disc).unwrap();
+        }
+        let picked = dir.join("other/Tactics.iso");
+        let mut cpu = Cpu::new(dir.join("home"));
+        let lines = "[drives]\nC=Game\nD=Game/discs/Play.iso cdrom\n";
+        let drives = config::parse(lines, &dir, None).drives;
+        let mount = |cpu: &Cpu| cpu.bus.disk.drive_info(3).and_then(|info| info.mount);
+        let has = |cpu: &Cpu| cpu.bus.disk.guard.access(&picked).is_some();
+        for _ in 0..2 {
+            let before = drives_before(&cpu);
+            assert_eq!(mount_profile_drives(&mut cpu, &drives, None, None), Vec::<String>::new());
+            assert!(!has(&cpu));
+            assert_eq!(cpu.bus.disk.images(3).unwrap().0.len(), 1);
+            let asked = mount(&cpu);
+            cpu.bus.insert_disc(3, &picked, crate::disk::Picked::Named).unwrap();
+            assert!(has(&cpu));
+            assert_eq!(mount(&cpu), asked);
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            assert!(!cpu.bus.disk.is_mounted(3));
+        }
+    }
+
+    /// The disc that a player had put in a batch file's drive is in again
+    /// after a game that had that letter.
+    #[test]
+    fn the_end_of_a_game_puts_a_picked_disc_back() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("picked_back");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "game", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        for name in ["home/Play.iso", "other/Tactics.iso"] {
+            std::fs::write(dir.join(name), &disc).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        let guard = cpu.bus.disk.guard.clone();
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions { kind, ..Default::default() };
+        {
+            let _opening = Opening::of_given(&guard);
+            cpu.bus.mount_drive(3, &dir.join("home/Play.iso"), opts, false).unwrap();
+        }
+        let picked = dir.join("other/Tactics.iso");
+        cpu.bus.insert_disc(3, &picked, crate::disk::Picked::Named).unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\nD=game\n", &dir, None).drives;
+        assert_eq!(mount_profile_drives(&mut cpu, &drives, None, None), Vec::<String>::new());
+        assert!(guard.access(&picked).is_none());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+        assert!(cpu.bus.disk.is_by_guest(3));
+        cpu.bus.select_image(3, 0).unwrap();
+        cpu.bus.select_image(3, 1).unwrap();
+    }
+
+    /// What the player puts in a drive of their own while a game plays is
+    /// gone from it with the game, also with the disc from before in again.
+    #[test]
+    fn a_disc_that_joined_during_a_game_leaves_with_it() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("picked_own");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "game"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        let discs = ["Play.iso", "Tactics.iso", "Extras.iso"].map(|name| dir.join(name));
+        for path in &discs {
+            std::fs::write(path, &disc).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions {
+            kind,
+            ..Default::default()
+        };
+        cpu.bus.mount_drive(3, &discs[0], opts, false).unwrap();
+        cpu.bus
+            .insert_disc(3, &discs[1], crate::disk::Picked::Named)
+            .unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\n", &dir, None).drives;
+        assert_eq!(
+            mount_profile_drives(&mut cpu, &drives, None, None),
+            Vec::<String>::new()
+        );
+        cpu.bus
+            .insert_disc(3, &discs[2], crate::disk::Picked::Named)
+            .unwrap();
+        cpu.bus.select_image(3, 1).unwrap();
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        let (images, at) = cpu.bus.disk.images(3).unwrap();
+        assert_eq!((images.len(), at), (2, 1));
+        // And the next game's machine hasn't got it.
+        assert_eq!(
+            mount_profile_drives(&mut cpu, &drives, None, None),
+            Vec::<String>::new()
+        );
+        assert!(cpu.bus.disk.guard.access(&discs[1]).is_some());
+        assert!(cpu.bus.disk.guard.access(&discs[2]).is_none());
+    }
+
     /// A `.dosz` goes over the archive beside it that it names: another
     /// game's, or the player is asked about it.
     #[test]
@@ -3047,6 +3450,13 @@ mod tests {
             Some("same")
         );
         assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
+        // The player had its installer and a patch added.
+        let set_up = "[launch]\ninstaller=D:\\SETUP.EXE\npatch=D:\\P.EXE\n";
+        let set_up = [profile("set-up", &new.replace("[launch]\n", set_up))];
+        assert_eq!(
+            same_launch(&set_up, new, dir, home).map(|e| e.id.as_str()),
+            Some("set-up")
+        );
     }
 
     /// A profile made for a program a setup installed: `windows=builtin` in
@@ -3277,6 +3687,20 @@ mod tests {
         assert_eq!(prepared.autoexec, ["PLAY"]);
     }
 
+    /// As in the main configuration, which a launcher's file stands in for
+    /// (`Config::as_main`).
+    #[test]
+    fn a_launcher_1_11_0_wrote_whole_chooses_none_of_its_defaults() {
+        let file = crate::test_dir::path("whole-launcher.conf");
+        std::fs::write(&file, include_str!("config/whole-1.11.0.conf")).unwrap();
+        let profile = "[game]\nlauncher=whole-launcher.conf\n[emulator]\nfpu=exact\n[autoexec]\nPLAY\n";
+        let (base, dir) = (Settings::default(), file.parent().unwrap());
+        let prepared =
+            prepare_with_launcher("game", &base, profile, dir, None, Some(&|_| Ok(()))).unwrap();
+        assert!(prepared.settings.follows_default(&[("emulator", "cycles"), ("emulator", "core")]));
+        assert!(!prepared.settings.follows_default(&[("emulator", "fpu")]));
+    }
+
     #[test]
     fn a_profile_is_layered_over_the_base() {
         let base = Settings { scale: 3, cycles: CpuSpeed::Fixed(3000), ..Settings::default() };
@@ -3288,6 +3712,75 @@ mod tests {
         assert_eq!(prepared.drives[0].path, PathBuf::from("/games/stunts"));
         assert_eq!(prepared.autoexec, ["D:", "STUNTS"]);
         assert!(prepare("empty", &base, "[game]\nname=Empty\n", Path::new("/"), None).is_err());
+    }
+
+    /// A game that has the almanac's settings runs on the default machine
+    /// where neither they nor the profile name another, and nothing of that
+    /// is written.
+    #[test]
+    fn a_game_with_the_almanacs_settings_leaves_the_base_s_machine() {
+        let own = "[emulator]\nmachine=tandy\ncpu=386\nmemsize=8\nems=false\n";
+        let base = Settings::from_config(&config::parse(own, Path::new("/cfg"), None));
+        let start = "\n[autoexec]\nKEEN4\n";
+        let note = "[almanac]\nentry=keen-4\nemulator.cycles=3000\n";
+        let machine = |profile: &str| {
+            let text = format!("{profile}{start}");
+            let s = prepare("keen4", &base, &text, Path::new("/cfg/games"), None).unwrap().settings;
+            (s.machine, s.cpu, s.memsize, s.ems)
+        };
+        use crate::cpu::CpuModel::I386;
+        use crate::video::adapter::Adapter::{Svga, Tandy};
+        let own = "[emulator]\ncycles=3000\n";
+        assert_eq!(machine(own), (Tandy, Some(I386), Some(8), false));
+        assert_eq!(machine(&format!("{own}{note}")), (Svga, None, None, false));
+        // A Windows game without reports still has a recommendation.
+        let unreported = format!("{own}{note}source={}\n", crate::almanac::UNREPORTED);
+        assert_eq!(machine(&unreported), (Tandy, Some(I386), Some(8), false));
+        let tandy = format!("{own}machine=tandy\nmemsize=8\n{note}");
+        assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
+    }
+
+    /// Each of the profile's own `[touch]` settings goes before the
+    /// almanac's, and one that isn't known is a message.
+    #[test]
+    fn a_game_s_own_touch_settings_go_before_the_almanacs() {
+        let touch = |sections: &str| {
+            let text = format!("[game]\nname=Doom\n{sections}[autoexec]\nDOOM\n");
+            let base = Settings::default();
+            let made = prepare("doom", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (made.touch.lines(), made.warnings.len())
+        };
+        let almanacs = "[almanac]\nentry=doom\ntouch.direct_touch=on\ntouch.touch_hold=right\n";
+        let taken = vec![("direct_touch", "on"), ("touch_hold", "right")];
+        assert_eq!(touch(almanacs), (taken.clone(), 0));
+        let mixed = vec![("direct_touch", "hidden"), ("touch_hold", "right")];
+        let own = format!("{almanacs}[touch]\ndirect_touch=hidden\n");
+        assert_eq!(touch(&own), (mixed, 0));
+        let newer = format!("{almanacs}[touch]\nscroll=two\ntouch_hold=middle\n");
+        assert_eq!(touch(&newer), (taken, 2));
+        assert_eq!(touch(""), (vec![], 0));
+    }
+
+    /// The gamepad plays what the profile's own `[gamepad]` says, else the
+    /// almanac's mapping that the player took, never a mix of the two.
+    #[test]
+    fn a_game_s_own_gamepad_mapping_goes_before_the_almanacs() {
+        let pad = |sections: &str| {
+            let text = format!("[game]\nname=Doom\n{sections}[autoexec]\nDOOM\n");
+            let base = Settings::default();
+            let made = prepare("doom", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (made.pad, made.warnings.len())
+        };
+        let line = |key: &str, value: &str| vec![(key.to_string(), value.to_string())];
+        let note = "[almanac]\nentry=doom\ngamepad.b=ctrl Fire\n";
+        assert_eq!(pad(note), (line("b", "ctrl Fire"), 0));
+        assert_eq!(
+            pad(&format!("[gamepad]\nx=space\n{note}")),
+            (line("x", "space"), 0)
+        );
+        // Somebody edited it into something the almanac never sends.
+        let (lines, warnings) = pad(&note.replace("ctrl", "quit"));
+        assert_eq!((lines.len(), warnings), (0, 1));
     }
 
     /// The upscaler is a setting of its own, however the configuration
@@ -3683,6 +4176,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let conf = "[game]\nname=Pool of Radiance\nmanual=DOCS/Rules.pdf|Rule book\n\n[emulator]\ncycles=8000\n\n\
+                    [touch]\ndirect_touch=on\ntouch_hold=right\n\n\
                     [drives]\nD=CD cdrom\n\n[autoexec]\nC:\nSTART\n";
         let data = crate::archive::zip::tests::zip(&[
             ("POOL/rust-dos.conf", conf.as_bytes(), false),
@@ -3706,6 +4200,9 @@ mod tests {
         assert_eq!(prepared.drives[1].opts.kind, crate::disk::DriveKind::CdRom);
         assert_eq!(prepared.settings.cycles, crate::config::Settings::from_config(&config::parse("[emulator]\ncycles=8000\n", &dir, None)).cycles);
         assert_eq!(prepared.autoexec, ["C:", "START"]);
+        assert_eq!(prepared.touch.lines(), [("direct_touch", "on"), ("touch_hold", "right")]);
+        let (_, imported) = crate::almanac::touch_to_report(&text, &games).unwrap();
+        assert!(imported, "they came with the game");
         assert!(prepared.overlay);
         let shown: Vec<(String, PathBuf)> = manuals(&games, &id, &text, None).into_iter().map(|m| (m.title, m.path)).collect();
         assert_eq!(
@@ -3821,6 +4318,7 @@ mod tests {
         let mut cpu = Cpu::new(PathBuf::from("."));
         cpu.load_shell();
         let game = ActiveGame {
+            to_name: Vec::new(),
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),
@@ -3844,6 +4342,46 @@ mod tests {
         assert!(install.done(&cpu), "a batch file that only copied has installed it");
         cpu.programs_loaded += 1;
         assert!(game.done(&cpu));
+    }
+
+    /// The installer and the patches of `[launch]` run before the game,
+    /// and the profile's keys are the game's: ESC would cancel a patch,
+    /// which doesn't run a second time.
+    #[test]
+    fn the_keys_wait_for_the_game_after_its_patches() {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.load_shell();
+        let text = "[game]\nname=X\ninput=(ESC)\n[launch]\npatch=D:\\P.EXE\n\
+                    game=C:\\X\\X.EXE\nargs=\u{e9}\n";
+        let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
+        let command = prepared.game_command.as_deref();
+        assert_eq!(command, Some("X.EXE \u{e9}"));
+        let (input, _) = ActiveGame::game_keys(prepared.input.as_deref(), command);
+        let mut game = ActiveGame {
+            to_name: Vec::new(),
+            id: "x".into(),
+            name: "X".into(),
+            base: Settings::default(),
+            below: Settings::default(),
+            saved: Settings::default(),
+            replaced: Vec::new(),
+            programs_before: cpu.programs_loaded,
+            input,
+            pad: None,
+            choose_after: false,
+            installs: false,
+            saves_lock: None,
+            lan: None,
+        };
+        // The patch runs, with the game's command still to come.
+        cpu.queue_batch_lines([command.unwrap()]);
+        cpu.programs_loaded += 1;
+        assert!(game.take_input(&cpu).is_none(), "the patch");
+        // The command went to the shell, and the game isn't loaded yet.
+        cpu.batch.clear();
+        assert!(game.take_input(&cpu).is_none(), "the prompt");
+        cpu.programs_loaded += 1;
+        assert!(game.take_input(&cpu).is_some(), "the game");
     }
 
     #[test]

@@ -190,6 +190,42 @@
    ]
   },
   {
+   "ms": 18400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 18500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 18700,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 18800,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
    "ms": 19000,
    "shot": "s019000",
    "input": [

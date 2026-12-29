@@ -1,0 +1,343 @@
+version A03, 8 bits, caps 6F99
+as the game
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+no third palette
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+flags 5
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+SYSPAL_STATIC
+  game realizes: 236
+  game: 0-9 other 10-245 G0 246-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-9 other 10-245 F0 246-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-9 other 10-245 F0 246-255 other
+  game realizes: 0
+  game again: 0-9 other 10-245 G0 246-255 other
+  drawn: 1:11 10:20 50:60 100:110 200:210 254:0
+  game animates: 0-9 other 10-10 G0 11-245 N1 246-255 other
+  game realizes once more: 0
+  at the end: 0-9 other 10-10 G0 11-245 N1 246-255 other
+deleted, window stays
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 254
+  game again: 0-0 other 1-254 F0 255-255 other
+  drawn: 1:0 10:0 50:0 100:0 200:0 254:254
+  game animates: 0-0 other 1-254 F0 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-254 F0 255-255 other
+window closed, palette stays
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+both stay
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 254
+  game again: 0-0 other 1-254 F0 255-255 other
+  drawn: 1:0 10:0 50:0 100:0 200:0 254:254
+  game animates: 0-0 other 1-254 F0 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-254 F0 255-255 other
+both stay, SYSPAL_STATIC
+  game realizes: 236
+  game: 0-9 other 10-245 G0 246-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-9 other 10-245 F0 246-255 other
+  after the film: 0-9 other 10-245 F0 246-255 other
+  game realizes: 236
+  game again: 0-9 other 10-245 F0 246-255 other
+  drawn: 1:0 10:0 50:0 100:0 200:0 254:245
+  game animates: 0-9 other 10-245 F0 246-255 other
+  game realizes once more: 0
+  at the end: 0-9 other 10-245 F0 246-255 other
+UnrealizeObject
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+film palette of 100
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 100
+  film: 0-0 other 1-100 F0 101-254 G100 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-100 F0 101-254 G100 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+film palette of 100, both stay
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 100
+  film: 0-0 other 1-100 F0 101-254 G100 255-255 other
+  after the film: 0-0 other 1-100 F0 101-254 G100 255-255 other
+  game realizes: 254
+  game again: 0-0 other 1-100 F0 101-254 G0 255-255 other
+  drawn: 1:0 10:0 50:0 100:1 200:101 254:254
+  game animates: 0-0 other 1-100 F0 101-101 G0 102-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-100 F0 101-101 G0 102-254 N1 255-255 other
+game's palette without flags
+  game realizes: 256
+  game realizes, no static: 255
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:254
+  game realizes once more: 0
+  at the end: 0-0 other 1-254 G0 255-255 other
+without flags, both stay
+  game realizes: 256
+  game realizes, no static: 255
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 256
+  game again: 0-0 other 1-254 F0 255-255 other
+  drawn: 1:0 10:0 50:0 100:0 200:0 254:0
+  game realizes once more: 0
+  at the end: 0-0 other 1-254 F0 255-255 other
+game in front again
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  message 311 to game, wParam game
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+as the game, again
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+SYSPAL_STATIC, palette stays
+  game realizes: 236
+  game: 0-9 other 10-245 G0 246-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-9 other 10-245 F0 246-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  after the film: 0-9 other 10-245 F0 246-255 other
+  game realizes: 0
+  game again: 0-9 other 10-245 G0 246-255 other
+  drawn: 1:11 10:20 50:60 100:110 200:210 254:0
+  game animates: 0-9 other 10-10 G0 11-245 N1 246-255 other
+  game realizes once more: 0
+  at the end: 0-9 other 10-10 G0 11-245 N1 246-255 other
+owned film window
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 254
+  game again: 0-0 other 1-254 F0 255-255 other
+  drawn: 1:0 10:0 50:0 100:0 200:0 254:254
+  game animates: 0-0 other 1-254 F0 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-254 F0 255-255 other
+minimized film window
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 30F to game, wParam -
+  after the film: 0-0 other 1-254 F0 255-255 other
+  game realizes: 254
+  game again: 0-0 other 1-254 F0 255-255 other
+  drawn: 1:0 10:0 50:0 100:0 200:0 254:254
+  game animates: 0-0 other 1-254 F0 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-254 F0 255-255 other
+game realizes when asked
+  game realizes: 236
+  game realizes, no static: 254
+  game: 0-0 other 1-254 G0 255-255 other
+  message 30F to film, wParam -
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  film realizes: 256
+  film: 0-0 other 1-254 F0 255-255 other
+  message 311 to film, wParam film
+  message 311 to game, wParam film
+  message 30F to game, wParam -
+  message 311 to film, wParam game
+  message 311 to game, wParam game
+  game realizes when asked: 0
+  after the film: 0-0 other 1-254 G0 255-255 other
+  game realizes: 0
+  game again: 0-0 other 1-254 G0 255-255 other
+  drawn: 1:2 10:11 50:51 100:101 200:201 254:0
+  game animates: 0-0 other 1-1 G0 2-254 N1 255-255 other
+  game realizes once more: 0
+  at the end: 0-0 other 1-1 G0 2-254 N1 255-255 other
+done

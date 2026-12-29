@@ -114,10 +114,11 @@ These differences stay, and the change leaves them alone:
   (54), and keep SWP_SHOWWINDOW for a visible one; the built-in
   Windows passes 8034h and 8074h. So Windows 98 SE may move the window
   in the z-order, which the probe doesn't log (40 has SWP_NOZORDER).
-- SW_SHOWNOACTIVATE of a minimized hidden window (56) activates it on
-  Windows 98 SE, after it is restored. Restoring a window from
-  minimized gives it WM_NCACTIVATE (0) then WM_ACTIVATE (1) there (30),
-  and a second WM_ACTIVATE after WM_SIZE (9, 30, 42, 46).
+- Restoring a window from minimized gives it WM_NCACTIVATE (0) then
+  WM_ACTIVATE (1) on Windows 98 SE (30). SW_SHOWNOACTIVATE of a minimized
+  hidden window (56) activates it there after it is restored, and a second
+  WM_ACTIVATE comes after WM_SIZE (9, 30, 42, 46). The built-in Windows
+  does these two since #3740, after the logs here.
 - After a window restored from minimized is hidden (32), Windows 98 SE
   keeps it the active window, and SW_NORMALNA (CCh) does nothing (34,
   35); the built-in Windows deactivates it and shows it.

@@ -1,0 +1,30 @@
+before, idle: viewer made after -1 ms, shown after -1 ms
+  own WM_PAINT 2, own WM_TIMER 18, other own 2, for other windows 0, empty 168
+caller idle: WinHelp 1
+  first: viewer made after 0 ms, shown after -1 ms
+  own WM_PAINT 0, own WM_TIMER 273, other own 6, for other windows 0, empty 2960
+  shown: #32770 "Windows Help", in front
+  then idle: viewer made after 0 ms, shown after -1 ms
+  own WM_PAINT 0, own WM_TIMER 91, other own 0, for other windows 0, empty 999
+  shown: #32770 "Windows Help", in front
+  after HELP_QUIT, idle: viewer made after 0 ms, shown after 199 ms
+  own WM_PAINT 1, own WM_TIMER 53, other own 4, for other windows 0, empty 562
+caller busy: WinHelp 1
+  first: viewer made after 0 ms, shown after -1 ms
+  own WM_PAINT 674273, own WM_TIMER 0, other own 1, for other windows 0, empty 0
+  shown: #32770 "Windows Help", in front
+  then idle: viewer made after 0 ms, shown after -1 ms
+  own WM_PAINT 0, own WM_TIMER 92, other own 0, for other windows 0, empty 999
+  shown: #32770 "Windows Help", in front
+  after HELP_QUIT, idle: viewer made after 0 ms, shown after 26 ms
+  own WM_PAINT 2, own WM_TIMER 54, other own 3, for other windows 0, empty 590
+caller busy again: WinHelp 1
+  first: viewer made after 0 ms, shown after -1 ms
+  own WM_PAINT 677698, own WM_TIMER 0, other own 1, for other windows 0, empty 0
+  shown: #32770 "Windows Help", in front
+  then idle: viewer made after 0 ms, shown after -1 ms
+  own WM_PAINT 0, own WM_TIMER 91, other own 0, for other windows 0, empty 999
+  shown: #32770 "Windows Help", in front
+  after HELP_QUIT, idle: viewer made after 0 ms, shown after 26 ms
+  own WM_PAINT 2, own WM_TIMER 54, other own 3, for other windows 0, empty 590
+done

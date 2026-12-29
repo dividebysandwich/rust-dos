@@ -16,6 +16,7 @@ const CORE_VERSION: u16 = 11;
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
 const PANNING_VERSION: u16 = 1;
+const MODE_SWITCH_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
 /// right OPL2 of a dual OPL2 (`Opl::save_right`): on a machine with one,
@@ -24,11 +25,13 @@ const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const CD_TIMING_VERSION: u16 = 1;
+const CD_KEPT_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
+const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const OPEN_DISC_VERSION: u16 = 1;
 const IMAGES_VERSION: u16 = 1;
@@ -37,7 +40,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 241;
+const WIN32_VERSION: u16 = 261;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -164,13 +167,50 @@ const WIN32_VERSION: u16 = 241;
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`). The mode a DirectDraw object
 /// set is missing through 239 (`ddraw::OWN_MODE_SAVED`). Whether a wave out
 /// device was opened as the mapper is missing through 240
-/// (`winmm::wave::MAPPER_SAVED`).
+/// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
+/// depth modes and lights' attenuation are missing through 241
+/// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
+/// (`d3drm::scene::BUILDERS_SAVED`). The installed video codecs that a
+/// process has open and the codecs of MCI's films are missing through 243
+/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), the
+/// window that Glide made as large as its mode through 244
+/// (`glide::window::WINDOW_SAVED`), and the numbers of the 16-bit MCI
+/// drivers' command tables through 245 (`win16::misc::MCI_TABLES_SAVED`).
+/// Which of a filter graph's filters joined it after RenderFile's, and the
+/// enumerators of its filters, are missing through 246
+/// (`dshow::graph::NEWER_SAVED`).
+/// The threads whose window in front closed are missing through 247
+/// (`user32::input::CLOSED_FRONT_SAVED`).
+/// When a window timer's seen message is new again is missing through 248
+/// (`user32::message::TIMER_NEW_AGAIN_SAVED`): with
+/// `window_timers=win98` such a message is new once more after the load.
+/// The window that was active before the active one is missing through 249
+/// (`user32::input::FRONTS_SAVED`).
+/// The memory of the cursors that Win16 programs locked is missing through
+/// 250 (`win16::shapes::SHAPES_SAVED`).
+/// Which blocks have an owner that FarSetOwner gave them is missing
+/// through 251 (`win16::global::OWNER_GIVEN_SAVED`).
+/// Retained Mode's user visuals, the textures it read from files and what a
+/// Render keeps during a call are missing through 252
+/// (`d3drm::scene::USERS_SAVED`).
+/// The system palette's entries that a palette has on the screen, and
+/// whether they still hold, are missing through 253
+/// (`gdi32::palette::SCREEN_SAVED`).
+/// The 16-bit module that a font file added holds is missing through 254
+/// (`gdi32::fnt::MODULE_SAVED`), and so is the height of each window's menu
+/// bar (`user32::window::BAR_ROOM_SAVED`).
+/// The palette that waits for an AVI device's next play is missing through
+/// 255 (`winmm::mci::video::GIVEN_SAVED`).
+/// Decoder progress for a truncated SZDD stream is missing through 256
+/// (`win32::kernel32::lz::TRUNCATED_SAVED`).
+/// The cursors of Direct3D 8's and 9's devices are missing through 260
+/// (`d3d8::cursor::CURSORS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 100] = [
+const WIN32_LOADS: [u16; 119] = [
     136,
     137,
     138,
@@ -270,6 +310,25 @@ const WIN32_LOADS: [u16; 100] = [
     238,
     239,
     240,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248,
+    249,
+    250,
+    251,
+    252,
+    253,
+    254,
+    255,
+    256,
+    257,
+    259,
+    260,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -479,9 +538,12 @@ impl Bus {
             log_file: _,
             disknoise: _,
             monitor_noise: _,
+            cpu_draws_told: _,
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             // The printer is the host's: loading a state takes back no
             // paper.
@@ -577,6 +639,11 @@ impl Bus {
         // The panning the display latched, in a section of its own so
         // states saved before it load.
         w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
+        // A mode change through the registers is pending until the
+        // next retrace. Leave settled states in their original layout.
+        if vga.mode_switched {
+            w.section(b"VMSW", MODE_SWITCH_VERSION, |_| {});
+        }
         // That plane 2 holds the text modes' font, in a section only when
         // it does, so states saved before it load with the ROM's fonts.
         if vga.font_loaded {
@@ -633,6 +700,13 @@ impl Bus {
         if !discs.is_empty() {
             w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
         }
+        // The discs that joined those drives were mounted from, only with
+        // any, so other states are as they were. Before the drives, which get
+        // them as they are mounted.
+        let joined = disk.saved_joined();
+        if !joined.is_empty() {
+            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
+        }
         // The images that a booted system writes to, only with any, so
         // other states are as they were. Before the drives, which are
         // checked against them.
@@ -657,6 +731,9 @@ impl Bus {
         // so other states are as they were.
         if mscdex.has_timing() {
             w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
+        }
+        if mscdex.kept.iter().any(|kept| !kept.is_empty()) {
+            w.section(b"CDKP", CD_KEPT_VERSION, |w| mscdex.save_kept(w));
         }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
@@ -942,9 +1019,12 @@ impl Bus {
             log_file: _,
             disknoise: _,
             monitor_noise: _,
+            cpu_draws_told: _,
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             printer: _,
             spool: _,
@@ -1097,6 +1177,12 @@ impl Bus {
         } else {
             vga.panning_from_register();
         }
+        // Older saves have no pending switch. In particular, a switch
+        // queued on the machine being replaced must not survive a load.
+        vga.mode_switched = r.next_is(b"VMSW");
+        if vga.mode_switched && !r.section(b"VMSW", MODE_SWITCH_VERSION)?.is_empty() {
+            return Err(StateError::Invalid("extra VGA mode switch data".into()));
+        }
         vga.font_loaded = r.next_is(b"FONT");
         if vga.font_loaded {
             r.section(b"FONT", FONT_VERSION)?;
@@ -1163,6 +1249,10 @@ impl Bus {
             discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
             disk.discs_from_state = Some(discs);
         }
+        disk.joined_from_state.clear();
+        if r.next_is(b"JOIN") {
+            disk.joined_from_state.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
+        }
         disk.images_from_state.clear();
         if r.next_is(b"DIMG") {
             disk.images_from_state.load(&mut r.section(b"DIMG", IMAGES_VERSION)?)?;
@@ -1184,6 +1274,13 @@ impl Bus {
         } else {
             mscdex.load_timing(None)?;
         }
+        if r.next_is(b"CDKP") {
+            mscdex.load_kept(Some(&mut r.section(b"CDKP", CD_KEPT_VERSION)?))?;
+        } else {
+            mscdex.load_kept(None)?;
+        }
+        // A time of the session's clock before the load.
+        disk_io.cd_held_until = 0;
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
         } else {
@@ -1376,6 +1473,9 @@ impl Bus {
         if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
             crate::win16::resource::restore_legacy(&mut self.win32.win16);
         }
+        if w32_version.is_some_and(|v| v < crate::win16::global::OWNER_GIVEN_SAVED) {
+            crate::win32::mend_wing_blocks(&mut self.win32);
+        }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
@@ -1462,6 +1562,9 @@ impl Bus {
         self.sb_irq = self.sb_irq_now();
         self.refresh_irq();
         self.vga.after_load();
+        // Whether the program has drawn is the state's, whatever the cards
+        // below work out again.
+        let drawn = self.vga.drawn;
         // A Banshee's video timing, which its swaps wait on, isn't in the
         // state: it comes from its VGA core's registers.
         if self.banshee().is_some() {
@@ -1472,6 +1575,7 @@ impl Bus {
             awe.after_load();
         }
         self.verite_after_load();
+        self.vga.drawn = drawn;
         // The mouse's mickeys count for the state's picture and range.
         crate::mouse::update_mickey_scale(self);
         // The built-in DLLs' files are of the version of Windows the
@@ -1734,6 +1838,25 @@ mod tests {
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
+        (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
+        (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
+        (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
+        (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
+        (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
+        (247, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
+        (248, 0x0D50_1C0F_F4C6_DBAD), // the threads that may come back in front
+        (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
+        (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
+        (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
+        (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
+        (253, 0xEA4C_DEEA_2C2B_7062), // Retained Mode's user visuals and loaded textures
+        (254, 0x5618_3490_BF40_DE77), // the entries a palette has on the screen
+        (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
+        (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
+        (257, 0x975C_2A7D_0904_4DC9), // truncated LZRead output windows
+        (259, 0x8877_89E0_FC72_F7DE), // Win16 COM initialization history
+        (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
+        (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

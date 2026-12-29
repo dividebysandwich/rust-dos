@@ -77,12 +77,14 @@ mod ntdll;
 pub(crate) mod object;
 #[cfg(test)]
 mod ordinals;
+#[cfg(test)]
+pub(crate) mod test_machine;
 pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
 pub(crate) mod olesvr32;
-mod opengl32;
+pub(crate) mod opengl32;
 mod pace;
 mod pif;
 mod advpack;
@@ -127,7 +129,7 @@ pub(crate) mod vfw;
 mod wing32;
 pub(crate) use wing32::{
     create_halftone_palette16 as wing_create_halftone_palette, dib_section_bits,
-    info_header as wing_info_header, stretch_blt as wing_stretch_blt,
+    info_header as wing_info_header, mend_wing_blocks, stretch_blt as wing_stretch_blt,
 };
 mod wininet;
 pub(crate) mod winmm;
@@ -142,6 +144,8 @@ mod wsock32;
 pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
 #[doc(hidden)]
 pub use heap::churn_bench_run as heap_churn_bench_run;
+#[doc(hidden)]
+pub use gdi32::draw::{FilmBlitBench, film_blit_bench, film_blit_bench_run};
 #[doc(hidden)]
 pub use gdi32::draw::{SpriteBlitBench, sprite_blit_bench, sprite_blit_bench_run};
 #[doc(hidden)]
@@ -734,6 +738,10 @@ pub struct Win32 {
     /// The shims every program gets as it starts (the `windows_shims`
     /// setting).
     pub shims: shims::Shims,
+    /// When window timers come (the `window_timers` setting), for the
+    /// programs that run too: a state doesn't hold it, and one that is
+    /// loaded goes on with the machine's (`has_fast_window_timers`).
+    pub window_timers: crate::config::WindowTimers,
     /// Where Arial, Times New Roman and Courier New are drawn from (the
     /// `windows_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
@@ -847,6 +855,10 @@ pub struct Win32 {
     /// in a save state, and kept when a program ends or a state loads
     /// (`reset`), so that they count from the emulator's start.
     pub call_counts: CallCounts,
+    /// The place in the running process's `stub_pages` of the page that
+    /// the last call came from, where `in_stub_page` looks first: calls
+    /// come from the same DLL's stubs many times in a row.
+    last_stub_page: std::cell::Cell<usize>,
 
     /// The current directories SetCurrentDirectoryA was given with long
     /// names, as (the directory in short names, as DOS has it; as given),
@@ -941,6 +953,7 @@ impl Win32 {
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
+            window_timers: self.window_timers,
             outlines: self.outlines.for_next_program(),
             indeo3_dither: self.indeo3_dither,
             dll_files: self.dll_files.take(),
@@ -961,12 +974,15 @@ impl Win32 {
 
     /// Make again what a state doesn't keep and the section's code
     /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
-    /// is looked up again when it is next needed. The WebBrowser
-    /// controls' frames of an older state get the keys they have now.
+    /// is looked up again when it is next needed. In an older state, the
+    /// WebBrowser controls' frames get the keys they have now, and the
+    /// windows the paint flags.
     pub fn after_load(&mut self) {
         self.last_words = LastWords::default();
         self.d3d8.after_load();
+        user32::paint::after_load(&mut self.user);
         self.win16.thhook_table = 0;
+        user32::input::fronts_after_load(&mut self.user);
         for process in &mut self.processes {
             shdocvw::after_load(&mut process.shdocvw.0);
         }
@@ -1452,14 +1468,16 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
 /// A draw that uses few of a long range of transformed vertices, all of
 /// which count in the clip status's extents, as Project IGI makes
 /// thousands of a second. For the instruction-count benchmark of that
-/// count (`ddraw::d3d::draw::clip_codes`, `benches/icount.rs`).
+/// count (`ddraw::d3d::draw::clip_codes_in_place`, `benches/icount.rs`).
 #[doc(hidden)]
 pub struct ClipStatusBench {
     setup: ddraw::d3d::pipeline::Setup,
     layout: ddraw::d3d::pipeline::Layout,
-    bytes: Vec<u8>,
+    /// The vertices, in the RAM that `pages` are of.
+    ram: Vec<u8>,
+    pages: crate::bus::guest::GuestPages,
     kept: Vec<ddraw::d3d::pipeline::Processed>,
-    used: Vec<bool>,
+    count: usize,
 }
 
 /// A `ClipStatusBench` of `count` vertices, the first 64 of them used.
@@ -1468,16 +1486,20 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex};
     let setup = Setup::default();
     let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
-    let bytes: Vec<u8> = (0..count)
+    let ram: Vec<u8> = (0..count)
         .flat_map(|k| {
             let (x, y) = ((k * 37 % 640) as f32, (k * 53 % 480) as f32);
             [x, y, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0].map(f32::to_le_bytes)
         })
         .flatten()
         .collect();
-    let used: Vec<bool> = (0..count).map(|k| k < 64).collect();
+    let pages = crate::bus::guest::GuestPages {
+        first: 0,
+        len: ram.len(),
+        pages: (0..ram.len()).step_by(0x1000).collect(),
+    };
     let size = layout.size as usize;
-    let vertices: Vec<Vertex> = bytes
+    let vertices: Vec<Vertex> = ram
         .chunks(size)
         .take(64)
         .map(|b| layout.read(b))
@@ -1486,16 +1508,17 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     ClipStatusBench {
         setup,
         layout,
-        bytes,
+        ram,
+        pages,
         kept,
-        used,
+        count,
     }
 }
 
 /// Take the vertices of `b` in once. Gives their extents.
 #[doc(hidden)]
 pub fn clip_status_bench_run(b: &ClipStatusBench) -> Option<[f32; 4]> {
-    ddraw::d3d::draw::sparse_clip_codes(&b.setup, &b.bytes, &b.layout, &b.kept, &b.used).1
+    ddraw::d3d::draw::clip_codes_in_place(&b.setup, &b.pages, &b.ram, &b.layout, &b.kept, b.count).1
 }
 
 /// The vtables of the built-in DLL with the most of them, by address,
@@ -1749,6 +1772,32 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     true
 }
 
+/// A DOS program started a program with EXEC, by the name `name`, and its
+/// PSP is ready. If it is the Win32 program just prepared, it gets its
+/// command line and path here, as nothing else keeps that name.
+pub fn started_by_exec(cpu: &mut Cpu, name: &str) {
+    let path = match &cpu.bus.win32.pending {
+        Some(p) if !p.win16 && p.line.is_none() && p.engine_arguments.is_none() => p.path.clone(),
+        _ => return,
+    };
+    if path != cpu.program_path(name) {
+        return;
+    }
+    let line = loader::dos_command_line(cpu, &path, Some(name));
+    let was = cpu.bus.disk.set_long_name_call(true);
+    let path = loader::dos_module_path(cpu, path);
+    cpu.bus.disk.set_long_name_call(was);
+    if let Some(program) = &mut cpu.bus.win32.pending {
+        program.line = Some(line);
+        program.path = path;
+    }
+}
+
+/// The DOS path `path` with each name its 8.3 one.
+pub(crate) fn short_path(cpu: &Cpu, path: &str) -> String {
+    kernel32::path::short_path(cpu, path)
+}
+
 /// The DOS stub of a Windows program at least this long can be a program
 /// of its own (`stub_is_own_program`). Of about 2,700 Windows 3.1 and
 /// Win32 programs and DLLs from games and their setups, all but six have
@@ -1812,7 +1861,17 @@ pub(crate) fn in_stub_page(cpu: &Cpu, phys_ip: usize) -> bool {
     let Some(process) = running(cpu) else {
         return false;
     };
-    cpu.pm() && cpu.cpl == 3 && process.stub_pages.contains(&((phys_ip >> 12) as u32))
+    if !cpu.pm() || cpu.cpl != 3 {
+        return false;
+    }
+    let page = (phys_ip >> 12) as u32;
+    let last = &cpu.bus.win32.last_stub_page;
+    if process.stub_pages.get(last.get()) == Some(&page) {
+        return true;
+    }
+    let found = process.stub_pages.iter().position(|&p| p == page);
+    last.set(found.unwrap_or(0));
+    found.is_some()
 }
 
 /// Run the trap with id `id` (see `accepts`).
@@ -1865,6 +1924,7 @@ fn start(cpu: &mut Cpu) {
     nls::start(win32);
     if first {
         screen::log_depth_fallback(cpu);
+        cpu.bus.joystick.windows_starts();
     }
     dll_files::sync(&mut cpu.bus);
     dll_files::show_fonts(&mut cpu.bus);
@@ -2033,7 +2093,9 @@ pub(crate) fn running_shows_console(cpu: &Cpu) -> bool {
 const SW_HIDE: u16 = 0;
 
 /// The command line `program` starts with: its own, or the PSP's, which
-/// DOS has written by now. An InstallShield engine that DOS started in
+/// DOS has written by now. A Windows 3.1 program gets its path and the
+/// tail, of which only the tail is its command line
+/// (`win16::task::start`). An InstallShield engine that DOS started in
 /// its launcher's place gets the launcher's command tail before its own
 /// arguments (`launcher`).
 fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
@@ -2044,17 +2106,26 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
             let arguments = launcher::own_first(&tail, arguments.clone());
             format!("{} {}", program.path, arguments)
         }
-        (None, None) => loader::dos_command_line(cpu, &program.path),
+        (None, None) if program.win16 => {
+            format!("{}{}", program.path, loader::dos_command_tail(cpu))
+        }
+        (None, None) => loader::dos_command_line(cpu, &program.path, None),
     }
 }
 
 /// Start `program` as the session's process, with DOS's environment and
 /// the variables Windows 98 SE adds to it (`boot::with_boot_variables`):
 /// its process id, or a message for the user.
-fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
+fn start_program(cpu: &mut Cpu, mut program: boot::Program) -> Result<u32, String> {
+    // A Windows 3.1 program that DOS started has its path in 8.3 names,
+    // for GetModuleFileName too (fixtures/probe-dos-command-line).
+    if program.win16 && program.line.is_none() {
+        program.path = short_path(cpu, &program.path);
+    }
     let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
-    let path = program.path;
+    let by_dos = program.line.is_none() && program.engine_arguments.is_none();
+    let mut path = program.path;
     if program.win16 {
         crate::win16::task::start(cpu, &path, &line, environment)?;
         return Ok(cpu.bus.win32.win16.pid);
@@ -2063,6 +2134,9 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    if by_dos {
+        path = loader::dos_module_path(cpu, path);
+    }
     // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
     // SE gives a GUI program started from a DOS box a standard handle for
     // each, and none for those on the console (the probe's `redir` run in
@@ -2271,7 +2345,38 @@ fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::
         let set = shims::name_of(all).unwrap_or("?");
         cpu.bus.log_string(&format!("[W32] windows_shims={}: {} gets {}", set, path, names));
     }
+    if cpu.bus.win32.window_timers == crate::config::WindowTimers::Win98 {
+        cpu.bus.log_string(&format!(
+            "[W32] window_timers=win98: {path}'s window timers come at Windows 98's ticks"
+        ));
+    }
     all.union(fixed_shims(cpu, path, file.len(), finder))
+}
+
+impl Win32 {
+    /// How many window timers the programs have, for the tests.
+    #[doc(hidden)]
+    pub fn window_timer_count(&self) -> usize {
+        self.user.timers.len()
+    }
+}
+
+/// Whether the window timers of the thread `tid` come each after its own
+/// period, as in rust-dos 1.11: the setting `window_timers` says so, or its
+/// program has the shim `FastWindowTimers`.
+pub(crate) fn has_fast_window_timers(win32: &Win32, tid: u32) -> bool {
+    win32.window_timers == crate::config::WindowTimers::Fast
+        || thread_has_shim(win32, tid, shims::Shim::FastWindowTimers)
+}
+
+/// Whether the thread `tid` finds the shim `shim`: its process has it, or
+/// it is a Win16 task that has it, as a game fix gives it to one task.
+fn thread_has_shim(win32: &Win32, tid: u32, shim: shims::Shim) -> bool {
+    crate::win16::thread_has_task_shim(win32, tid, shim)
+        || win32
+            .processes
+            .iter()
+            .any(|p| p.shims.has(shim) && p.threads.iter().any(|t| t.id == tid))
 }
 
 /// What a set of shims is given to, which decides the shims of it that
@@ -2295,7 +2400,7 @@ impl ShimFinder {
         match self {
             ShimFinder::Win32 => !shim.is_task_only(),
             ShimFinder::Win16Process => true,
-            ShimFinder::Win16Task => shim.is_task_only(),
+            ShimFinder::Win16Task => shim.is_for_tasks(),
         }
     }
 
@@ -2870,6 +2975,11 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if process.id == cpu.bus.win32.win16.pid {
         crate::win16::dos::release(cpu);
         cpu.bus.win32.win16 = crate::win16::State::default();
+        // The font files the programs added stay, without their modules:
+        // the next Win16 process can load one of them at the same handle.
+        for file in &mut cpu.bus.win32.gdi.font_files {
+            file.module = 0;
+        }
     }
     true
 }
@@ -3080,6 +3190,15 @@ fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<
     not_written_here(cpu, dll, function, failed, "")
 }
 
+/// Say in the log that the program called `function` of the built-in DLL
+/// `dll`, which only stands in for the real one and does `what`.
+fn log_stand_in(cpu: &mut Cpu, dll: &str, function: &str, what: &str) {
+    let caller = peek_32(cpu, cpu.esp()).unwrap_or(0);
+    cpu.bus.log_string(&format!(
+        "[W32] {dll}'s {function} (called from {caller:08X}) is a stand-in: it {what}"
+    ));
+}
+
 /// `not_written`, for a function the built-in DLL has under other
 /// settings. `hint` goes on the end of the message the program ends with,
 /// before its full stop, and names the setting that has the function.
@@ -3250,6 +3369,8 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         }
         last_words(cpu);
         cpu.bus.win32.user = user32::State::default();
+        // What it kept is by window handles, which start over.
+        cpu.bus.win32.comctl32 = comctl32::State::default();
         cpu.bus.win32.gdi = gdi32::State::default();
         cpu.bus.win32.ole = ole32::State::default();
         cpu.bus.win32.oleaut32 = oleaut32::State::default();
@@ -3463,6 +3584,7 @@ crate::state_fields!(Win32 {
     desktop,
     locale,
     shims,
+    window_timers,
     outlines,
     indeo3_dither,
     dll_files,
@@ -3478,6 +3600,7 @@ crate::state_fields!(Win32 {
     older_images,
     mappings_due,
     call_counts,
+    last_stub_page,
     last_words,
 });
 

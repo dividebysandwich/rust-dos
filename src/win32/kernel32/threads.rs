@@ -251,6 +251,18 @@ pub(super) fn get_exit_code_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     get_exit_code(cpu, args, true)
 }
 
+/// The exit code of the thread or process, or STILL_ACTIVE, written to
+/// `args[1]`. An idle proof follows the call: it reads only its arguments
+/// and changes nothing else, and it finds the same until a call ends the
+/// thread or process, or a DOS program's end does. The proof can't follow
+/// such a call, and another thread or a DOS program gets to run only
+/// after a switch or an event, where the proof ends too
+/// (`sync::found_none`). An exit code never changes once it is there.
+///
+/// A loop that finds STILL_ACTIVE waits, as one whose PeekMessage finds
+/// nothing does, and arms an idle proof in the same way
+/// (`idle::message_peeked`): Magic: The Gathering waits for the player in
+/// a loop of GetExitCodeThread and PeekMessageA.
 fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
     let Some(code) = exit_code_of(cpu, args[0], process) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
@@ -261,6 +273,9 @@ fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+    cpu.bus.observe.peeked = code.is_none();
     Some(TRUE)
 }
 

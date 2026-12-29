@@ -365,6 +365,7 @@ impl Item {
             VeriteRom => "verite-rom",
             VeriteIrq => "verite-irq",
             ToadForceMemory => "toadforce-memory",
+            ToadForceScale => "toadforce-scale",
             ToadForceGamma => "toadforce-gamma",
             ToadForceIdentity => "toadforce-identity",
             Memsize => "memsize",
@@ -500,7 +501,7 @@ impl Pick {
     /// The help topic on what the file browser picks.
     pub(super) fn help(self) -> &'static str {
         match self {
-            Pick::MountPath => "mount",
+            Pick::MountPath | Pick::Disc => "mount",
             Pick::SoundFont => "soundfont",
             Pick::VrScene => "vr-scene",
             Pick::Mt32Roms => "mt32-roms",

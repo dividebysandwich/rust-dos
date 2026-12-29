@@ -79,6 +79,131 @@ fn a_whole_file_isnt_written_by_a_name_ending_in_a_slash() {
     assert_eq!(fs::read(base.join("EXF.TXT")).unwrap(), b"ORIG");
 }
 
+/// `>>` adds to what the file has, in place of the ^Z it ends with.
+#[test]
+fn an_append_goes_after_what_the_file_has() {
+    let base = scratch("append");
+    let mut disk = DiskController::new(base.clone());
+    for (had, has) in [(&b"one\x1A"[..], "onetwo"), (b"one", "onetwo"), (b"", "two")] {
+        fs::write(base.join("A.TXT"), had).unwrap();
+        assert_eq!(disk.append_to_file(r"C:\A.TXT", b"two"), Ok(()));
+        assert_eq!(fs::read_to_string(base.join("A.TXT")).unwrap(), has);
+    }
+    // More than one write call takes.
+    assert_eq!(disk.append_to_file(r"C:\A.TXT", &[b'x'; 100_000]), Ok(()));
+    assert_eq!(fs::read(base.join("A.TXT")).unwrap().len(), 100_003);
+}
+
+/// A frontend that keeps what it is given, as a C stream does, and finds
+/// the disk full only when it is asked to write it out.
+struct Late;
+
+struct LateFile(std::io::Cursor<Vec<u8>>);
+
+impl Read for LateFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for LateFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::StorageFull.into())
+    }
+}
+
+impl Seek for LateFile {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+impl hostfs::Handle for LateFile {
+    fn len(&mut self) -> std::io::Result<u64> {
+        Ok(self.0.get_ref().len() as u64)
+    }
+
+    fn set_len(&mut self, len: u64) -> std::io::Result<()> {
+        self.0.get_mut().resize(len as usize, 0);
+        Ok(())
+    }
+}
+
+/// Its one file is `A.TXT`.
+impl hostfs::Backend for Late {
+    fn open(&self, _path: &Path, _mode: hostfs::Mode) -> std::io::Result<Box<dyn hostfs::Handle>> {
+        Ok(Box::new(LateFile(std::io::Cursor::new(b"old".to_vec()))))
+    }
+
+    fn metadata(&self, path: &Path) -> std::io::Result<hostfs::Meta> {
+        let (is_dir, len) = match hostfs::layer_path(path).as_str() {
+            "" => (true, 0),
+            "A.TXT" => (false, 3),
+            _ => return Err(std::io::ErrorKind::NotFound.into()),
+        };
+        Ok(hostfs::Meta {
+            is_dir,
+            len,
+            modified: None,
+            readonly: false,
+        })
+    }
+
+    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<hostfs::Listed>> {
+        Ok(vec![hostfs::Listed {
+            name: "A.TXT".into(),
+            is_dir: false,
+            len: None,
+        }])
+    }
+
+    fn create_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn remove_file(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn remove_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn rename(&self, _from: &Path, _to: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+/// An append that never reaches the disk fails: the shell says so, where
+/// the text would be gone without a word.
+#[test]
+fn an_append_that_isnt_written_out_fails() {
+    let layer = hostfs::add_layer(std::sync::Arc::new(Late));
+    let mut disk = DiskController::new(layer.root().to_path_buf());
+    assert_eq!(disk.append_to_file(r"C:\A.TXT", b"x"), Err(0x05));
+}
+
+/// A file that is replaced (`replace_whole_file`) is whole at any time,
+/// but one that a program has open changes for its handle too.
+#[test]
+fn a_replaced_file_changes_for_an_open_handle() {
+    let base = scratch("replace_open");
+    fs::write(base.join("A.INI"), b"old").unwrap();
+    let mut disk = DiskController::new(base.clone());
+    assert_eq!(disk.replace_whole_file(r"C:\A.INI", b"new"), Ok(()));
+    assert_eq!(fs::read(base.join("A.INI")).unwrap(), b"new");
+    let file = disk.open_file(r"C:\A.INI", 0, PSP).unwrap();
+    assert_eq!(disk.replace_whole_file(r"C:\A.INI", b"newer"), Ok(()));
+    assert_eq!(disk.read_file(file, 10).unwrap(), b"newer");
+    disk.close_file(file);
+    let left: Vec<_> = fs::read_dir(&base).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["A.INI"]);
+}
+
 #[test]
 fn a_device_name_may_end_in_a_colon() {
     assert_eq!(char_device("NUL"), Some(CharDevice::Nul));
@@ -645,6 +770,11 @@ fn closing_a_program_resets_every_drive_to_its_root_and_c() {
     assert_eq!(disk.get_current_drive(), DRIVE_C);
     assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
     assert_eq!(disk.get_current_directory_of(3).as_deref(), Some(""));
+
+    // An empty C: has nothing to start in.
+    disk.empty_drive_c();
+    disk.reset_current_directories();
+    assert_eq!(disk.get_current_drive(), DRIVE_Z);
 }
 
 #[test]
@@ -2735,6 +2865,106 @@ fn a_find_next_after_a_delete_does_not_stat_every_file_left() {
         assert!(disk.find_entry_from(&spec, next, 0).is_err());
         assert_eq!(find_rest(&disk, &spec, 0).len(), 19, "{drive}: the files left");
     }
+}
+
+/// The look-ups CreateFileA makes for the file it opens, in one call
+/// (`Look`), and the open.
+fn open_as_win32(disk: &mut DiskController, name: &str) -> Result<u16, u8> {
+    disk.start_look();
+    let opened = if disk.is_directory(name) {
+        Err(0x05)
+    } else {
+        let _ = (disk.is_file(name), disk.file_key(name));
+        disk.open_file(name, 0, PSP)
+    };
+    disk.end_look();
+    opened
+}
+
+/// The Art of Magic opens 3,500 files in its loading, and each open asked
+/// the host three times about the file before it opened it, twice that on
+/// an overlay, where a stat looks above and then below. An open asks once,
+/// and so does an attribute call.
+#[test]
+fn an_open_asks_the_host_about_its_file_once() {
+    let (base, mut disk) = overlay_drive("open_stats");
+    fs::create_dir_all(base.join("c/DATA/ART")).unwrap();
+    fs::write(base.join("c/DATA/ART/ART.PAK"), b"x").unwrap();
+    // (the drive's file, host calls of an open, of an attribute call): the
+    // overlay's open looks above and below by itself.
+    for (name, open, attr) in [
+        (r"C:\DATA\ART\ART.PAK", 1, 1),
+        (r"D:\DATA\ART\ART.PAK", 4, 2),
+    ] {
+        assert!(disk.is_file(name), "{name}: its folders are kept now");
+        let (sft, stats) = host_stats(|| open_as_win32(&mut disk, name));
+        disk.close_file(sft.unwrap());
+        assert_eq!(stats, open, "{name}: an open");
+        let (sft, stats) = host_stats(|| disk.open_file(name, 0, PSP));
+        disk.close_file(sft.unwrap());
+        assert_eq!(stats, open, "{name}: DOS's open");
+        let (found, stats) = host_stats(|| disk.get_file_attribute(name));
+        assert_eq!(found, Ok(0x20));
+        assert_eq!(stats, attr, "{name}: an attribute call");
+    }
+}
+
+/// What a call found of a file is gone when the call ends, so the next one
+/// sees what another program did to it at once: a file deleted, made a
+/// folder, or made read-only.
+#[test]
+fn a_look_ends_with_its_call() {
+    let (base, mut disk) = overlay_drive("look_ends");
+    fs::write(base.join("c/A.DAT"), b"x").unwrap();
+    for (name, host) in [
+        (r"C:\A.DAT", "c/A.DAT"),
+        (r"D:\DATA\ART\ART.PAK", "game/DATA/ART/ART.PAK"),
+    ] {
+        let host = base.join(host);
+        let sft = open_as_win32(&mut disk, name).unwrap();
+        disk.close_file(sft);
+
+        let mut access = fs::metadata(&host).unwrap().permissions();
+        access.set_readonly(true);
+        fs::set_permissions(&host, access.clone()).unwrap();
+        assert_eq!(disk.get_file_attribute(name), Ok(0x21), "{name}: read-only");
+        #[allow(clippy::permissions_set_readonly_false)]
+        access.set_readonly(false);
+        fs::set_permissions(&host, access).unwrap();
+        assert_eq!(disk.get_file_attribute(name), Ok(0x20), "{name}: writable again");
+
+        fs::remove_file(&host).unwrap();
+        assert_eq!(open_as_win32(&mut disk, name), Err(0x02), "{name}: deleted");
+        fs::create_dir(&host).unwrap();
+        assert_eq!(open_as_win32(&mut disk, name), Err(0x05), "{name}: a folder now");
+        assert_eq!(disk.get_file_attribute(name), Ok(0x10));
+    }
+}
+
+/// A call that changes what it looked up sees the change: a file it made,
+/// one it deleted. And one call that takes a name as DOS cuts it, and then
+/// as a long name, finds each its own.
+#[test]
+fn a_look_sees_the_calls_own_changes() {
+    let (base, mut disk) = overlay_drive("look_changes");
+    for name in [r"C:\NEW.DAT", r"D:\DATA\NEW.DAT"] {
+        disk.start_look();
+        assert!(!disk.is_file(name));
+        let sft = disk.create_file(name, PSP).unwrap();
+        assert!(disk.is_file(name), "{name}: made");
+        disk.close_file(sft);
+        disk.delete_file(name).unwrap();
+        assert!(!disk.is_file(name), "{name}: deleted");
+        disk.end_look();
+    }
+
+    fs::write(base.join("c/MM_SLIDE.GXA"), b"x").unwrap();
+    disk.host_dirs.expire();
+    disk.start_look();
+    assert!(disk.is_file(r"C:\MM_SLIDER.GXA"), "DOS cuts the name");
+    assert!(!disk.long_name_call(|disk| disk.is_file(r"C:\MM_SLIDER.GXA")));
+    assert!(disk.is_file(r"C:\MM_SLIDER.GXA"));
+    disk.end_look();
 }
 
 /// What the guest does to a folder it searches shows in the FindNexts that
@@ -4889,8 +5119,13 @@ fn a_long_name_call_finds_and_makes_long_names_on_a_disk_image() {
         assert!(!disk.exists(r"D:\My Saves"));
     });
 
-    // A whole-file write, as CopyFileA's, makes long names on its way.
+    // A whole-file write, as CopyFileA's, makes a long name, in a folder
+    // that is there: it makes none, as on a host folder.
     disk.long_name_call(|disk| {
+        let missing = disk.write_whole_file(r"D:\New Folder\Copied file.txt", b"copy", None);
+        assert_eq!(missing, Err(0x03));
+        assert!(!disk.exists(r"D:\New Folder"));
+        disk.create_directory(r"D:\New Folder").unwrap();
         disk.write_whole_file(r"D:\New Folder\Copied file.txt", b"copy", None)
             .unwrap();
         let data = disk.file_data(r"D:\new folder\copied FILE.TXT").unwrap();
@@ -5641,6 +5876,338 @@ fn a_state_finds_an_open_files_disc_in_its_archive() {
     disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
     assert!(!disk.disc_out(kept));
     assert!(state_with_discs(&disk).1.is_empty());
+}
+
+/// Load a state of `disk` into `loaded`, with the discs that joined its
+/// drives, as the bus does (bus/state.rs).
+fn load_with_joined(disk: &DiskController, loaded: &mut DiskController) -> Vec<String> {
+    let state = state_with_discs(disk);
+    loaded.joined_from_state = disk.saved_joined();
+    load_with_discs(loaded, state)
+}
+
+/// Discs that joined a drive's (`set_images`) leave its mount, which the
+/// configuration keeps, as it was, also in a state loaded in another run.
+/// The state has the one that is in, a file open on another, and the rest
+/// to change to but for those that are gone.
+#[test]
+fn a_state_keeps_the_discs_that_joined_a_drive() {
+    let base = scratch("joined_discs");
+    let (first, second) = two_discs();
+    for (name, bytes) in [("one.iso", &first), ("two.iso", &second), ("three.iso", &first)] {
+        fs::write(base.join(name), bytes).unwrap();
+    }
+    let discs = ["one.iso", "two.iso", "three.iso"].map(|name| base.join(name));
+    let mut disk = DiskController::new(base.clone());
+    let opts = MountOptions { label: Some("MINE".into()), ..cdrom() };
+    disk.mount(3, &discs[0], opts, true).unwrap();
+    let mount = |disk: &DiskController| disk.drive_info(3).unwrap().mount;
+    let asked = mount(&disk);
+    assert!(disk.saved_joined().is_empty());
+    let kept = disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+    disk.set_images(3, &discs).unwrap();
+    assert!(!disk.is_list(3));
+    disk.select_image(3, 1).unwrap();
+    assert_ne!(disk.volume_label(3).as_deref(), Some("MINE"), "the label is disc one's");
+    assert_eq!(mount(&disk), asked);
+
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_joined(&disk, &mut loaded);
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 7]);
+    assert_eq!(loaded.images(3).unwrap().1, 1);
+    assert_eq!(loaded.images(3).unwrap().0.len(), 3);
+    assert_eq!(mount(&loaded), asked);
+    assert!(!loaded.is_list(3));
+
+    // Into the machine that saved it, with another of them in since.
+    let state = (state_with_discs(&disk), disk.saved_joined());
+    disk.select_image(3, 2).unwrap();
+    disk.joined_from_state = state.1;
+    load_with_discs(&mut disk, state.0);
+    assert_eq!(disk.images(3).unwrap().1, 1);
+    assert_eq!(mount(&disk), asked);
+
+    // One that isn't in is gone.
+    fs::remove_file(&discs[2]).unwrap();
+    let mut loaded = DiskController::new(base.clone());
+    load_with_joined(&disk, &mut loaded);
+    assert_eq!((loaded.images(3).unwrap().0.len(), loaded.images(3).unwrap().1), (2, 1));
+    assert_eq!(mount(&loaded), asked);
+}
+
+/// A disc put in a drive that is mounted from an archive is in the state by
+/// its own path: the archive's image has one of this run's only.
+#[test]
+fn a_state_keeps_a_disc_put_in_an_archives_drive() {
+    let base = scratch("joined_archive");
+    let (first, second) = two_discs();
+    let zip = crate::archive::zip::tests::zip(&[("GAME.ISO", &first, false)]);
+    fs::write(base.join("one.zip"), zip).unwrap();
+    fs::write(base.join("two.iso"), &second).unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
+    let asked = disk.drive_info(3).unwrap().mount;
+    let own = disk.images(3).unwrap().0[0].clone();
+    disk.set_images(3, &[own, base.join("two.iso")]).unwrap();
+
+    for (at, bytes) in [(1, [44; 7]), (0, [33; 7])] {
+        disk.select_image(3, at).unwrap();
+        let mut loaded = DiskController::new(base.clone());
+        load_with_joined(&disk, &mut loaded);
+        let file = loaded.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+        assert_eq!(loaded.read_file(file, 8).unwrap(), bytes);
+        assert_eq!(loaded.drive_info(3).unwrap().mount, asked);
+        // Both are there to change to, the archive's own among them.
+        assert_eq!(loaded.images(3).unwrap().0.len(), 2);
+        loaded.select_image(3, 1 - at).unwrap();
+        assert!(!loaded.is_list(3));
+    }
+}
+
+/// Two floppies called alike (`Disk 1/GAME.IMG`, `Disk 2/GAME.IMG`) keep
+/// their changes apart in the drive's overlay folder: neither is set aside
+/// for the other's when they are changed. The second is in the list that
+/// the drive was mounted from, or joined the first.
+#[test]
+fn floppies_called_alike_keep_their_changes_apart() {
+    let base = scratch("joined_alike");
+    let images = ["Disk 1", "Disk 2"].map(|folder| base.join(folder).join("GAME.IMG"));
+    for (image, byte) in images.iter().zip([1u8, 2]) {
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(image, vec![byte; 368_640]).unwrap();
+    }
+    for saves in ["list", "joined"].map(|name| base.join(name)) {
+        let more_images = if saves.ends_with("list") { vec![images[1].clone()] } else { vec![] };
+        let opts =
+            MountOptions { overlay: Some(saves.clone()), more_images, ..MountOptions::default() };
+        change_between(&base, &images, opts);
+        assert!(saves.join("GAME.IMG.rdelta").exists());
+        assert!(saves.join("GAME.IMG.2.rdelta").exists());
+    }
+}
+
+/// Mount the first of `images` with `opts`, write to both, and find both
+/// writes again.
+fn change_between(base: &Path, images: &[PathBuf], opts: MountOptions) {
+    let drive = numbered_drive(0);
+    let mut disk = DiskController::new(base.to_path_buf());
+    disk.mount(drive, &images[0], opts, false).unwrap();
+    disk.set_images(drive, images).unwrap();
+    let write = |disk: &DiskController, byte: u8| {
+        disk.bios_image(drive).unwrap().write(10, &[byte; 512]).unwrap();
+    };
+    write(&disk, 0xA1);
+    disk.select_image(drive, 1).unwrap();
+    write(&disk, 0xA2);
+    for (at, byte) in [(0, 0xA1), (1, 0xA2)] {
+        disk.select_image(drive, at).unwrap();
+        let mut sector = [0u8; 512];
+        disk.bios_image(drive).unwrap().read(10, &mut sector).unwrap();
+        assert_eq!(sector, [byte; 512]);
+    }
+}
+
+/// A program can have a file open on the floppy that is no longer in the
+/// drive: what it writes there and what goes to the one with the same name
+/// that is in now are kept apart, whichever is written first.
+#[test]
+fn a_file_open_on_a_floppy_keeps_its_changes_from_another_of_that_name() {
+    let base = scratch("alike_open");
+    let images = ["Disk 1", "Disk 2"].map(|folder| base.join(folder).join("GAME.IMG"));
+    let spec = crate::makeimg::ImageSpec {
+        preset: crate::makeimg::preset("fd_360kb"),
+        ..Default::default()
+    };
+    let plan = crate::makeimg::plan(&spec).unwrap();
+    for image in &images {
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        crate::makeimg::write(image, &plan, false).unwrap();
+        let mut disk = DiskController::new(base.clone());
+        disk.mount(0, image, MountOptions::default(), false)
+            .unwrap();
+        let file = disk.create_file("A:\\SAVE.DAT", PSP).unwrap();
+        disk.write_file(file, b"none").unwrap();
+        disk.close_file(file);
+    }
+    for (saves, first_is_first) in [("one", true), ("two", false)] {
+        let mut disk = DiskController::new(base.clone());
+        let overlay = Some(base.join(saves));
+        let more_images = vec![images[1].clone()];
+        let opts = MountOptions {
+            overlay,
+            more_images,
+            ..MountOptions::default()
+        };
+        disk.mount(0, &images[0], opts, false).unwrap();
+        let on_first = disk.open_file("A:\\SAVE.DAT", 2, PSP).unwrap();
+        disk.select_image(0, 1).unwrap();
+        let on_second = disk.open_file("A:\\SAVE.DAT", 2, PSP).unwrap();
+        let mut writes = [(on_first, b"1st "), (on_second, b"2nd ")];
+        if !first_is_first {
+            writes.reverse();
+        }
+        for (file, bytes) in writes {
+            assert_eq!(disk.write_file(file, bytes), Ok(4), "{saves}");
+            disk.close_file(file);
+        }
+        for (at, bytes) in [(0, b"1st "), (1, b"2nd ")] {
+            disk.select_image(0, at).unwrap();
+            assert_eq!(read_all(&mut disk, "A:\\SAVE.DAT"), bytes, "{saves}");
+        }
+    }
+}
+
+/// A file that stays open on a floppy while another is in the drive is on
+/// the same disk as the files made there once it is back: what both write
+/// is there, in the image and in a delta file.
+#[test]
+fn a_floppy_that_comes_back_is_the_disk_of_its_open_files() {
+    let base = scratch("comes_back");
+    let spec = crate::makeimg::ImageSpec {
+        preset: crate::makeimg::preset("fd_360kb"),
+        ..Default::default()
+    };
+    let plan = crate::makeimg::plan(&spec).unwrap();
+    let images = ["disk1.img", "disk2.img"].map(|name| base.join(name));
+    for image in &images {
+        crate::makeimg::write(image, &plan, false).unwrap();
+    }
+    for overlay in [None, Some(base.join("saves"))] {
+        let mut disk = DiskController::new(base.clone());
+        let opts = MountOptions {
+            overlay,
+            more_images: vec![images[1].clone()],
+            ..MountOptions::default()
+        };
+        disk.mount(0, &images[0], opts, false).unwrap();
+        let first = disk.create_file("A:\\FIRST.DAT", PSP).unwrap();
+        assert_eq!(disk.write_file(first, &[1; 1500]), Ok(1500));
+        disk.select_image(0, 1).unwrap();
+        disk.select_image(0, 0).unwrap();
+        let second = disk.create_file("A:\\SECOND.DAT", PSP).unwrap();
+        assert_eq!(disk.write_file(second, &[2; 1500]), Ok(1500));
+        assert_eq!(disk.write_file(first, &[1; 1500]), Ok(1500));
+        disk.close_file(second);
+        disk.close_file(first);
+        disk.select_image(0, 1).unwrap();
+        disk.select_image(0, 0).unwrap();
+        assert_eq!(read_all(&mut disk, "A:\\FIRST.DAT"), [1u8; 3000]);
+        assert_eq!(read_all(&mut disk, "A:\\SECOND.DAT"), [2u8; 1500]);
+    }
+}
+
+/// An image in an archive has the name that another on the host has: the
+/// changes of that one aren't set aside for it.
+#[test]
+fn an_archives_floppy_leaves_the_changes_of_one_called_alike() {
+    let base = scratch("alike_archive");
+    let image = base.join("GAME.IMG");
+    fs::write(&image, vec![1; 368_640]).unwrap();
+    let inside = vec![2; 368_640];
+    let zip = crate::archive::zip::tests::zip(&[("GAME.IMG", &inside, true)]);
+    fs::write(base.join("game.zip"), zip).unwrap();
+    let drive = numbered_drive(0);
+    let opts = MountOptions {
+        overlay: Some(base.join("saves")),
+        ..MountOptions::default()
+    };
+    let mounted = |path: &Path| {
+        let mut disk = DiskController::new(base.clone());
+        disk.mount(drive, path, opts.clone(), false).unwrap();
+        disk
+    };
+    let sector = |disk: &DiskController| {
+        let mut sector = [0u8; 512];
+        disk.bios_image(drive)
+            .unwrap()
+            .read(10, &mut sector)
+            .unwrap();
+        sector[0]
+    };
+    let write = |disk: &DiskController, byte: u8| {
+        disk.bios_image(drive)
+            .unwrap()
+            .write(10, &[byte; 512])
+            .unwrap();
+    };
+    write(&mounted(&image), 0xA1);
+    let archive = mounted(&base.join("game.zip"));
+    assert_eq!(sector(&archive), 2);
+    write(&archive, 0xA2);
+    drop(archive);
+    assert_eq!(sector(&mounted(&image)), 0xA1);
+    assert_eq!(sector(&mounted(&base.join("game.zip"))), 0xA2);
+    assert_eq!(fs::read_dir(base.join("saves")).unwrap().count(), 2);
+}
+
+/// Before each had a file of its own, the changes of two floppies called
+/// alike went to one: it is that of the disk written last, and the other's
+/// was set aside, or both were. Each finds its own again, whichever goes in
+/// first, and one whose file is deleted then starts again.
+#[test]
+fn changes_of_floppies_called_alike_are_still_found() {
+    use crate::diskdelta::Delta;
+    let base = scratch("alike_before");
+    let images = ["Disk 1", "Disk 2"].map(|folder| base.join(folder).join("GAME.IMG"));
+    for (image, byte) in images.iter().zip([1u8, 2]) {
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(image, vec![byte; 368_640]).unwrap();
+    }
+    let drive = numbered_drive(0);
+    let cases = [([0, 1], false), ([1, 0], false), ([0, 1], true), ([1, 0], true)];
+    for (n, (order, both)) in cases.into_iter().enumerate() {
+        let saves = base.join(n.to_string());
+        let plain = saves.join("GAME.IMG.rdelta");
+        let write = |image: &PathBuf, byte: u8| {
+            let delta = Delta::open(&hostfs::canonicalize(image).unwrap(), &plain, false).unwrap();
+            delta.write_at(5120, &[byte; 512]).unwrap();
+        };
+        write(&images[0], 0xA1);
+        // This sets the first's aside.
+        write(&images[1], 0xA2);
+        if both {
+            let first = hostfs::canonicalize(&images[0]).unwrap();
+            Delta::open(&first, &plain, false).unwrap();
+            assert!(!plain.exists());
+        }
+        assert_eq!(fs::read_dir(&saves).unwrap().count(), 2);
+        // Each alone, as a player mounts them in two runs.
+        let read = |at: usize| {
+            let mut disk = DiskController::new(base.clone());
+            let opts = MountOptions { overlay: Some(saves.clone()), ..MountOptions::default() };
+            disk.mount(drive, &images[at], opts, false).unwrap();
+            let mut sector = [0u8; 512];
+            disk.bios_image(drive).unwrap().read(10, &mut sector).unwrap();
+            assert!(sector.iter().all(|&byte| byte == sector[0]));
+            sector[0]
+        };
+        for at in order {
+            assert_eq!(read(at), [0xA1, 0xA2][at]);
+        }
+        assert_eq!(fs::read_dir(&saves).unwrap().count(), 2);
+        assert!(plain.exists() && saves.join("GAME.IMG.2.rdelta").exists());
+        fs::remove_file(&plain).unwrap();
+        fs::remove_file(saves.join("GAME.IMG.2.rdelta")).unwrap();
+        assert_eq!(order.map(read), order.map(|at| at as u8 + 1));
+    }
+}
+
+/// Whether a drive boots is told and saved with its mount, also once other
+/// images joined its own.
+#[test]
+fn a_drive_that_discs_joined_can_be_made_the_one_that_boots() {
+    let base = scratch("joined_boot");
+    let (first, second) = two_discs();
+    fs::write(base.join("one.iso"), &first).unwrap();
+    fs::write(base.join("two.iso"), &second).unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.mount(3, &base.join("one.iso"), cdrom(), true).unwrap();
+    disk.set_images(3, &["one.iso", "two.iso"].map(|name| base.join(name))).unwrap();
+    for boots in [true, false] {
+        disk.set_boots(3, boots);
+        assert_eq!(disk.drive_info(3).unwrap().mount.unwrap().opts.boot, boots);
+    }
 }
 
 /// A state loaded into the machine that saved it takes the disc from the

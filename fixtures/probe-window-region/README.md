@@ -64,12 +64,57 @@ without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
   returns. rust-dos sends none of these three and erases with the next
   WM_PAINT.
 
+`rgnbegin.c` has a window that gives itself a new region between BeginPaint
+and EndPaint, as the arrow of LEGO Creator: Knights' Kingdom does, and logs
+the messages, the DC's clip box and the picture. It also logs what is to
+paint after a show and other changes. `results-rgnbegin-rust-dos.txt` is
+rust-dos's log. `results-rgnbegin-win98se-86box.txt` shows:
+
+- A show has all of the window painted, also outside its region, and its
+  children, one that the region hides too. So has InvalidateRect. If the
+  window's region lies off the screen, or for a child outside its parent,
+  neither the window nor its children have anything to paint. A child that is
+  shown by itself where its parent's region hides it has nothing either, also
+  once it comes into view without a redraw. A window that goes away from
+  over a popup has only what shows of the popup painted.
+- A framed child whose region cuts its frame off still gets WM_NCPAINT as
+  it is shown.
+- BeginPaint's DC stays clipped to what was to paint when the window gets a
+  new region, and to that region too. The arrow is whole there because all
+  of its window was to paint after the show.
+- So it does when the region changes in WM_ERASEBKGND. BeginPaint's rcPaint
+  is still the box from before it.
+- For a popup with a class or own DC, a new region with a redraw clips the
+  DC to the new region alone. rust-dos keeps the clipping there.
+- A CS_PARENTDC child's DC isn't clipped to its region.
+- The parent's region, a move, another size, a window over a part of the
+  window, a hide and show, and SWP_FRAMECHANGED don't end the clipping to
+  the update region either.
+- A DC from GetDCEx with DCX_INTERSECTRGN keeps the region it was given.
+- rust-dos differs in what follows from the way it moves windows and lists
+  what they cover. A move or a larger size of a window with a region leaves
+  nothing to paint on Windows 98 SE. A child from over which another window goes is to paint
+  there also outside its region, and one that is shown wholly under another
+  window has nothing to paint. `rcPaint` is taken after WM_ERASEBKGND in
+  rust-dos.
+- In the game's case Windows 98 SE erases the child after its parent has
+  painted, so the erased part of the old region stays on the screen.
+  rust-dos erases it before, and the parent paints over it. A window without
+  a frame gets no WM_NCPAINT here as it is shown (#3905, #3824) or gets a
+  region with a redraw. As a popup hides, the window behind it gets
+  WM_WINDOWPOSCHANGING, WM_NCPAINT and WM_ERASEBKGND on Windows 98 SE before
+  the popup's WM_WINDOWPOSCHANGED, and in rust-dos only WM_ERASEBKGND, after
+  it.
+- GetDCEx with DCX_INTERSECTUPDATE didn't clip to the update region, which
+  no program at hand uses and rust-dos doesn't look at.
+
 The programs are built with OpenWatcom:
 
 ```sh
 wcl386 -bt=nt -l=nt_win -fe=childrgn.exe childrgn.c
 wcl386 -bt=nt -l=nt_win -fe=rgnmove.exe rgnmove.c
 wcl386 -bt=nt -l=nt_win -fe=rgnpaint.exe rgnpaint.c
+wcl386 -bt=nt -l=nt_win -fe=rgnbegin.exe rgnbegin.c
 ```
 
 The results are from Windows 98 SE in 86Box, `childrgn.c`'s with a

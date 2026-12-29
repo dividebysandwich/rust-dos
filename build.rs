@@ -101,9 +101,12 @@ fn version_resource(out_dir: &Path) {
 /// Sets RUST_DOS_GIT_COMMIT (the full hash of HEAD), RUST_DOS_GIT_COMMIT_SHORT,
 /// RUST_DOS_GIT_DIRTY ("true" when a tracked file differs from HEAD) and
 /// RUST_DOS_GIT_DESCRIBE ("1a2b3c4" or "1a2b3c4-dirty") for
-/// src/build_info.rs. The first three are empty and the last "unknown"
-/// when the source is not a git checkout of its own (a crate tarball, a
-/// copy, a directory inside some other repository) or git can't be run.
+/// src/build_info.rs. When the source is not a git checkout of its own (a
+/// source archive, a copy, a directory inside some other repository) or
+/// git can't be run, the hashes come from src/source_commit.txt and
+/// RUST_DOS_GIT_DIRTY is empty, since nothing shows whether a file was
+/// changed. Without a hash there, the others are empty too, and
+/// RUST_DOS_GIT_DESCRIBE is "unknown".
 ///
 /// The script reruns when HEAD moves (a commit, a checkout, a reset), when
 /// the index changes, and when a file the program is compiled from changes:
@@ -120,7 +123,10 @@ fn git_commit() {
             }
             (commit, short, dirty.to_string())
         }
-        None => Default::default(),
+        None => {
+            let (commit, short) = archive_commit(&dir).unwrap_or_default();
+            (commit, short, String::new())
+        }
     };
     for path in [
         "src",
@@ -134,8 +140,11 @@ fn git_commit() {
     ] {
         // Only those that exist: cargo reruns the script at every build for
         // a path that doesn't, and a packaged crate has no crates/.
-        if dir.join(path).exists() {
-            println!("cargo::rerun-if-changed={}", path);
+        // With the whole path, a build in another worktree that uses the
+        // same target directory runs it again too.
+        let path = dir.join(path);
+        if path.exists() {
+            println!("cargo::rerun-if-changed={}", path.display());
         }
     }
     for var in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
@@ -160,9 +169,9 @@ struct GitState {
     /// Whether a tracked file differs from HEAD.
     dirty: bool,
     /// The files whose change means any of the above may have changed:
-    /// HEAD, HEAD's reflog, the branch's ref, the packed refs and the index
-    /// (those that exist: cargo reruns the script at every build for a path
-    /// that doesn't).
+    /// HEAD, the index, the branch's ref, its reflog and HEAD's. One that
+    /// doesn't exist is left out, since cargo reruns the script at every
+    /// build for it, unless no other one shows that HEAD moved.
     watch: Vec<PathBuf>,
 }
 
@@ -182,8 +191,7 @@ fn git_state(dir: &Path) -> Option<GitState> {
         return None;
     }
     let commit = git(&["rev-parse", "--verify", "HEAD"])?;
-    // 40 digits for SHA-1, 64 in a SHA-256 repository.
-    if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !is_full_hash(&commit) {
         return None;
     }
     let short = git(&["rev-parse", "--short", "HEAD"]).filter(|s| commit.starts_with(s.as_str()))?;
@@ -192,16 +200,46 @@ fn git_state(dir: &Path) -> Option<GitState> {
     // refs in the common one; `--git-path` knows which. A relative answer
     // is relative to `dir`. logs/HEAD gets a line at every move of HEAD,
     // also when the branch's ref is only in packed-refs and the move
-    // creates its file.
+    // creates its file, and the branch's reflog when another worktree
+    // moves it. packed-refs itself isn't watched: worktrees share it, and
+    // a fetch in any of them that rewrites it would rebuild the crate in
+    // all of them. A repository in the reftable format has none of these
+    // files, and its list of tables changes instead.
     let branch = git(&["symbolic-ref", "-q", "HEAD"]);
-    let mut args = vec!["rev-parse"];
-    for name in ["HEAD", "logs/HEAD", "index", "packed-refs"].into_iter().chain(branch.as_deref()) {
-        args.extend(["--git-path", name]);
-    }
-    let watch = git(&args)
-        .map(|paths| paths.lines().map(|p| dir.join(p)).filter(|p| p.exists()).collect())
-        .unwrap_or_default();
+    let log = branch.as_ref().map(|b| format!("logs/{b}"));
+    let path = |name: &str| git(&["rev-parse", "--git-path", name]).map(|p| dir.join(p));
+    let mut watch: Vec<PathBuf> =
+        ["HEAD", "index"].into_iter().filter_map(path).filter(|p| p.exists()).collect();
+    let moves: Vec<PathBuf> = ["logs/HEAD", "reftable/tables.list"]
+        .into_iter()
+        .chain(branch.as_deref())
+        .chain(log.as_deref())
+        .filter_map(path)
+        .collect();
+    // Without a reflog and a file for the branch's ref nothing shows its
+    // next commit, so the missing file makes the script run every time.
+    let missing = branch.is_some() && !moves.iter().any(|p| p.exists());
+    watch.extend(moves.into_iter().filter(|p| missing || p.exists()));
     Some(GitState { commit, short, dirty, watch })
+}
+
+/// The commit a source archive was made from, in full and short: `git
+/// archive` writes it into src/source_commit.txt (.gitattributes), and so
+/// do GitHub's source downloads. Elsewhere the file has the placeholder
+/// that git replaces, which is no hash. The script reruns for this file
+/// too, as it's in src/.
+fn archive_commit(dir: &Path) -> Option<(String, String)> {
+    let text = std::fs::read_to_string(dir.join("src/source_commit.txt")).ok()?;
+    let commit = text.trim();
+    // 7 digits, as git gives the release's own builds, whose checkouts
+    // have one commit.
+    is_full_hash(commit).then(|| (commit.to_string(), commit[..7].to_string()))
+}
+
+/// Whether this is a commit's whole hash: 40 digits for SHA-1, 64 in a
+/// SHA-256 repository.
+fn is_full_hash(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn same_dir(a: &Path, b: &Path) -> bool {

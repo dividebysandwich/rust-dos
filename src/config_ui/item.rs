@@ -3,8 +3,10 @@
 
 use super::Frontend;
 use super::values::{
-    DEADZONE_UNIT, SCREEN_GLOW_UNIT, awe32, bar, describe_blocksize, host_midi, memsize_bar, mt32, on_off, percent_bar,
-    add_on_overlay, ram_size, sc55_found, soundfonts, voodoo_add_on, voodoo_opengl,
+    DEADZONE_UNIT, SCREEN_GLOW_UNIT, awe32, bar, describe_blocksize, host_midi, memsize_bar,
+    mt32, mt32_found, on_off, percent_bar, add_on_overlay, ram_size, sc55_found, soundfonts,
+    toadforce_opengl, voodoo_add_on,
+    voodoo_opengl,
 };
 use crate::config::{MidiSynth, Settings};
 use crate::cpu::CoreMode;
@@ -167,6 +169,9 @@ pub(super) enum Item {
     VeriteIrq,
     /// The megabytes of memory a ToadForce has.
     ToadForceMemory,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at.
+    ToadForceScale,
     /// The gamma a ToadForce's picture is shown with.
     ToadForceGamma,
     /// The identity the built-in Windows reports for a ToadForce.
@@ -507,6 +512,7 @@ impl Item {
             VeriteRom => "  Board ROM",
             VeriteIrq => "  Vérité IRQ",
             ToadForceMemory => "  ToadForce memory",
+            ToadForceScale => "  ToadForce OpenGL size",
             ToadForceGamma => "  ToadForce gamma",
             ToadForceIdentity => "  ToadForce identity",
             Ems => "Expanded memory (EMS)",
@@ -538,7 +544,7 @@ impl Item {
             SaveShellHistory => "Save shell history",
             PortableMode => "Portable mode",
             VersionCheck => "Check for updates",
-            Almanac => "Almanac lookups",
+            Almanac => "Automatic almanac lookup",
             GameFixes => "Game fixes",
             KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
@@ -634,8 +640,10 @@ impl Item {
     pub(super) fn available(self, frontend: Frontend) -> bool {
         match self {
             Item::Scale | Item::Fullscreen | Item::Vrr => frontend.window,
-            // The libretro core's ports have their own devices.
-            Item::PadMode | Item::PadMouse => frontend.window,
+            // The browser's gamepads are joysticks only.
+            Item::PadMode => frontend.osk,
+            // The libretro core has an option for it.
+            Item::PadMouse => frontend.window,
             // The window's OpenGL draws the scene.
             Item::VrMode
             | Item::VrScene
@@ -684,7 +692,8 @@ impl Item {
             | Item::VoodooScaleShader
             | Item::VoodooMsaa
             | Item::VoodooDither
-            | Item::VoodooAnisotropy => frontend.window,
+            | Item::VoodooAnisotropy
+            | Item::ToadForceScale => frontend.window,
             // Only the window plays the monitor's effects.
             Item::MonitorEffects | Item::Post => frontend.window,
             // A thread of its own packs rewind's states.
@@ -800,7 +809,11 @@ impl Item {
             Item::VoodooOverlay => add_on_overlay(s).is_some_and(|o| o.find().is_none()),
             Item::VoodooScale | Item::VoodooMsaa | Item::VoodooDither | Item::VoodooAnisotropy => voodoo_opengl(s),
             // At 1x the lines are the card's own, whatever the look.
-            Item::VoodooScaleShader => voodoo_opengl(s) && s.voodoo.scale > 1,
+            Item::VoodooScaleShader => {
+                voodoo_opengl(s) && s.voodoo.scale > 1
+                    || toadforce_opengl(s) && s.toadforce_scale > 1
+            }
+            Item::ToadForceScale => toadforce_opengl(s),
             Item::Relay => s.network.online,
             Item::Win32SetupList => s.win32.runs_programs(),
             Item::SerialIrq(n) => s.serial.ports[n as usize] != crate::serial::PortType::Off,
@@ -826,6 +839,7 @@ impl Item {
             | Renderer
             | Win32SetupList
             | ToadForceGamma
+            | ToadForceScale
             | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooGlideFile | VoodooOverlay | PowerVrFilter => Applies::Now,
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
@@ -979,6 +993,7 @@ impl Item {
                 CpuSpeed::Fixed(n) => format!("{} per ms", n),
                 CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "auto".to_string(),
                 CpuSpeed::Auto(n) => format!("auto (at least {})", n),
+                CpuSpeed::Range(r) => format!("auto ({} to {})", r.minimum(), r.ideal()),
             },
             AutoFps => match s.auto_fps {
                 None => "auto (display refresh)".to_string(),
@@ -986,7 +1001,7 @@ impl Item {
             },
             AutoBusyOs => if s.auto_busy_os { "on" } else { "off" }.to_string(),
             Core => match s.core {
-                CoreMode::Auto => "auto (recomp. in prot. mode)",
+                CoreMode::Auto => "auto (recompiler)",
                 CoreMode::Dynamic => "dynamic recompiler",
                 CoreMode::Normal => "normal (interpreter)",
             }
@@ -1053,6 +1068,7 @@ impl Item {
             VeriteIrq => s.verite.irq.to_string(),
             ToadForceMemory => format!("{} MB", s.toadforce_memory),
             ToadForceIdentity => s.toadforce_identity.describe().to_string(),
+            ToadForceScale => format!("{}x", s.toadforce_scale),
             ToadForceGamma => match s.toadforce_gamma {
                 None => "Off".to_string(),
                 Some(g) => format!("{}", g),
@@ -1204,7 +1220,19 @@ impl Item {
             }
             .to_string(),
             SoundFont => s.sound.soundfont.as_deref().map_or("none".to_string(), |p| contract_home(p, home)),
-            Mt32Roms => s.sound.mt32roms.as_deref().map_or("default".to_string(), |p| contract_home(p, home)),
+            Mt32Roms => {
+                let place = match &s.sound.mt32roms {
+                    Some(dir) => contract_home(dir, home),
+                    None => "default".to_string(),
+                };
+                // munt's library knows the ROMs, and is loaded only for
+                // one who wants the MT-32.
+                if s.sound.midisynth != MidiSynth::Mt32 {
+                    return place;
+                }
+                let found = mt32_found(s).unwrap_or_else(|(state, _)| state);
+                format!("{} ({})", place, found)
+            }
             Mt32Model => s.sound.mt32model.describe().to_string(),
             Sc55Roms => {
                 let found = sc55_found(s).map_or("none found".to_string(), |f| f.romset.display_name());

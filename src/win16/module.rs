@@ -38,11 +38,12 @@ use rust_dos_ne as ne;
 
 /// A module's segment's selector, and the entry points' addresses: a
 /// constant's selector.
-const CONSTANT_SEL: u16 = 0xFFFF;
+pub const CONSTANT_SEL: u16 = 0xFFFF;
 
 /// The loader's errors LoadLibrary returns, below 32: the file (or one
 /// it imports from) wasn't found, or isn't a Windows module it can load.
 pub const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 pub const ERROR_BAD_FORMAT: u32 = 11;
 
 /// Why a module didn't load: the error LoadLibrary returns for it, and
@@ -493,6 +494,19 @@ fn load_file(
         return Err(bad(format!("{} is an OS/2 program.", file_name)));
     }
     let self_loading = parsed.flags & ne::SELFLOAD != 0;
+    // WinExec gives 8 for a program whose data, stack and heap don't fit
+    // into a segment on Windows 98 (fixtures/probe-win16-self-loading).
+    // What it does with one that loads its own segments isn't known: such
+    // a program is left to its loader.
+    if is_program(&parsed) && !self_loading && !dgroup_fits(&parsed) {
+        return Err(LoadError::new(
+            ERROR_NOT_ENOUGH_MEMORY,
+            format!(
+                "{} needs more memory for its data, stack and heap than a segment has.",
+                file_name
+            ),
+        ));
+    }
     if self_loading && parsed.segments.first().is_none_or(|s| s.offset == 0) {
         return Err(bad(format!("{} has no loader segment.", file_name)));
     }
@@ -562,10 +576,7 @@ fn load_file(
             size = (size + added).min(0x1_0000);
         }
         if parsed.auto_data as usize == i + 1 {
-            let mut extra = parsed.heap as u32;
-            if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
-                extra += parsed.stack as u32;
-            }
+            let extra = dgroup_size(&parsed) - seg.size();
             size = (size + extra).min(0x1_0000);
         }
         let handle = if builtin.is_some() && !seg.is_data() {
@@ -613,7 +624,7 @@ fn load_file(
         resources32: 0,
         image32: None,
         deps: Vec::new(),
-        flags: parsed.flags,
+        flags: parsed.flags & !EXITING,
         expected_version: parsed.expected_version,
         loaded: Vec::new(),
         unbooted: self_loading,
@@ -774,11 +785,13 @@ fn free_segments(cpu: &mut Cpu, segments: &[Segment16]) {
     }
 }
 
-/// Set the owner of the block `handle`.
+/// Set the owner of the block `handle`, a module or a task that has it as
+/// one it allocated. `global::give` is FarSetOwner's.
 pub(super) fn set_owner(cpu: &mut Cpu, handle: u16, owner: u16) {
     let sel = global::handle_to_sel(handle);
     if let Some(a) = cpu.bus.win32.win16.arena.get_mut(&ldt::index(sel)) {
         a.owner = owner;
+        *a.owner_given = false;
     }
 }
 
@@ -1231,6 +1244,10 @@ pub fn release(cpu: &mut Cpu, handle: u16) {
     let mut gone = Vec::new();
     for index in users_of(cpu, handle) {
         let m = &mut cpu.bus.win32.win16.modules[index];
+        // Nobody holds it any more (`let_go`).
+        if m.refs == 0 {
+            continue;
+        }
         // The system's own modules stay; the other built-in libraries go
         // when the last user frees them, as DLLs do.
         if is_system(m) {
@@ -1256,9 +1273,68 @@ pub fn going(cpu: &Cpu, handle: u16) -> Vec<u16> {
     users_of(cpu, handle)
         .into_iter()
         .map(|index| &modules[index])
-        .filter(|m| !is_system(m) && m.refs <= 1)
+        .filter(|m| !is_system(m) && m.refs == 1)
         .map(|m| m.handle)
         .collect()
+}
+
+/// The mark in a module's flags that its exit has begun
+/// (`freed::next_module`). It is ours: `install` clears the bit of the
+/// file's header, which nothing here reads.
+const EXITING: u16 = 0x4000;
+
+/// Mark the module `handle`. Whether it had no mark yet.
+pub(super) fn begin_exit(cpu: &mut Cpu, handle: u16) -> bool {
+    let Some(index) = super::module_index(cpu, handle) else {
+        return false;
+    };
+    let flags = &mut cpu.bus.win32.win16.modules[index].flags;
+    let first = *flags & EXITING == 0;
+    *flags |= EXITING;
+    first
+}
+
+pub(super) fn exiting(cpu: &Cpu, index: usize) -> bool {
+    cpu.bus.win32.win16.modules[index].flags & EXITING != 0
+}
+
+/// `release` for a FreeLibrary whose modules go one after the other
+/// (`freed::free_library`): the handles of those whose count is 0 now, each
+/// after the ones it imports from, of which the one loaded last goes first,
+/// as Windows 98 SE frees them (fixtures/probe-win16-freed-library). A
+/// module whose count is 0 already is on its way or stays, and the ones it
+/// imports from were let go of with it. The modules are in the order they
+/// were loaded.
+pub(super) fn let_go(cpu: &mut Cpu, handle: u16) -> Vec<u16> {
+    fn visit(modules: &[Module16], index: usize, seen: &mut Vec<usize>, order: &mut Vec<usize>) {
+        if seen.contains(&index) || modules[index].refs == 0 {
+            return;
+        }
+        seen.push(index);
+        let exiting = modules[index].flags & EXITING != 0;
+        for i in (0..modules.len()).rev().filter(|_| !exiting) {
+            if modules[index].deps.contains(&modules[i].handle) {
+                visit(modules, i, seen, order);
+            }
+        }
+        order.push(index);
+    }
+    let Some(start) = super::module_index(cpu, handle) else {
+        return Vec::new();
+    };
+    let modules = &mut cpu.bus.win32.win16.modules;
+    let mut order = Vec::new();
+    visit(modules, start, &mut Vec::new(), &mut order);
+    let mut gone = Vec::new();
+    for index in order {
+        let m = &mut modules[index];
+        let least = is_system(m) as u16;
+        m.refs = m.refs.saturating_sub(1).max(least);
+        if m.refs == 0 {
+            gone.push(m.handle);
+        }
+    }
+    gone
 }
 
 /// Whether `m` is one of the system's own modules, which stay loaded.
@@ -1303,10 +1379,12 @@ pub(crate) fn recount_users(modules: &mut [Module16]) {
     }
 }
 
-/// Take the module at `index` away: its window classes, its blocks, and
-/// its entry.
-fn unload(cpu: &mut Cpu, index: usize) {
+/// Take the module at `index` away: its windows and their classes, its
+/// blocks, and its entry.
+pub(super) fn unload(cpu: &mut Cpu, index: usize) {
+    super::freed::detach(cpu, index);
     free_classes(cpu, index);
+    super::freed::keep_instances(cpu, index);
     let m = cpu.bus.win32.win16.modules.remove(index);
     let loaders = &mut cpu.bus.win32.win16.loaders;
     loaders.running.retain(|&module| module != m.handle);
@@ -1321,12 +1399,7 @@ fn unload(cpu: &mut Cpu, index: usize) {
             t.instance = 0;
         }
     }
-    let code: Vec<u16> = m
-        .segments
-        .iter()
-        .filter(|s| s.flags & ne::SEG_DATA == 0)
-        .map(|s| s.selector | 3)
-        .collect();
+    let code = code_selectors(&m);
     super::hook::module_unloaded(cpu, &code);
     for s in &m.segments {
         global::free(cpu, s.handle);
@@ -1359,16 +1432,23 @@ fn unload(cpu: &mut Cpu, index: usize) {
             p.memory.release_region(bus, m.resources32);
             p.modules.retain(|x| x.base != m.resources32);
         });
+        cpu.tlb.flush();
     }
 }
 
-/// Unregister the window classes the module at `index` registered, as
-/// Windows 3.1's and Windows 95's USER does when KERNEL frees a module:
-/// a later program may register the same names with the same handles.
-/// A class is the module's when it was registered with the module's
-/// 32-bit image or with one of its 16-bit handles (the module's, an
-/// instance's, a segment's).
-fn free_classes(cpu: &mut Cpu, index: usize) {
+/// The selectors of the module's code segments.
+pub(super) fn code_selectors(m: &Module16) -> Vec<u16> {
+    m.segments
+        .iter()
+        .filter(|s| s.flags & ne::SEG_DATA == 0)
+        .map(|s| s.selector | 3)
+        .collect()
+}
+
+/// The instances that window classes of the module at `index` were
+/// registered with: its 32-bit image, or its 16-bit handles (the
+/// module's, an instance's, a segment's).
+pub(super) fn class_instances(cpu: &mut Cpu, index: usize) -> Vec<u32> {
     let pid = cpu.bus.win32.win16.pid;
     let image = cpu.bus.win32.win16.modules[index].resources32;
     let mut instances: Vec<u32> = crate::win32::user32::user(cpu)
@@ -1384,27 +1464,23 @@ fn free_classes(cpu: &mut Cpu, index: usize) {
         (image != 0 && i == image)
             || (i != 0 && i < 0x1_0000 && super::module_index(cpu, i as u16) == Some(index))
     });
+    instances
+}
+
+/// Unregister the window classes the module at `index` registered, as
+/// Windows 98 SE does (fixtures/probe-win16-freed-library): a later program
+/// may register the same names with the same handles.
+/// Windows of theirs that are left go first, without messages.
+fn free_classes(cpu: &mut Cpu, index: usize) {
+    let pid = cpu.bus.win32.win16.pid;
+    let instances = class_instances(cpu, index);
     if instances.is_empty() {
         return;
     }
+    crate::win32::user32::destroy_class_windows(cpu, pid, &instances);
     let user = crate::win32::user32::user(cpu);
-    let mut gone = crate::win32::user32::class::module_freed(user, pid, &instances);
-    // GetClassInfo's menu names of those classes, which pointed into the
-    // module's segments. They are kept by name alone, so a name that
-    // another module's class of the process still has keeps its entry.
-    gone.retain(|(name, _)| {
-        !user
-            .classes
-            .iter()
-            .flatten()
-            .any(|c| !c.system && c.pid == pid && c.name.eq_ignore_ascii_case(name))
-    });
-    let menus = &mut cpu.bus.win32.win16.class_menus;
-    for (name, atom) in gone {
-        let name = name.to_ascii_uppercase();
-        let atom = format!("#{}", atom);
-        menus.retain(|(k, _)| *k != name && *k != atom);
-    }
+    let gone = crate::win32::user32::class::module_freed(user, pid, &instances);
+    crate::win32::user32::class::forget_win16_menus(cpu, gone);
 }
 
 /// A new instance of the program module at `index`: its automatic data
@@ -1434,7 +1510,10 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
     let Some(seg) = parsed.segments.get(n - 1) else {
         return 0;
     };
+    // A state saved before a program's stack was at least 5 KB has the
+    // smaller size.
     let size = m.segments[n - 1].size;
+    let size = size.max(dgroup_size(&parsed).min(0x1_0000));
     let mut flags = global::GMEM_ZEROINIT;
     if seg.flags & ne::SEG_MOVEABLE != 0 {
         flags |= global::GMEM_MOVEABLE;
@@ -1477,11 +1556,87 @@ const SEGMENT_ENTRY: u32 = 10;
 const OFSTRUCT_HEAD: usize = 8;
 const OFS_MAXPATHNAME: usize = 128;
 
+/// The least stack that Windows gives a program, 5 KB.
+const MIN_STACK: u16 = 0x1400;
+
+/// Whether `parsed` is a program. The built-in KERNEL, USER and GDI
+/// aren't flagged as libraries, but have no entry point.
+fn is_program(parsed: &ne::Module) -> bool {
+    parsed.flags & ne::LIBMODULE == 0 && parsed.cs_ip.0 != 0
+}
+
+/// The size of the stack of `parsed`: a program's is at least
+/// `MIN_STACK`, whatever its header says, on Windows 98 and Windows for
+/// Workgroups 3.11 (fixtures/probe-win16-self-loading,
+/// tests/win16/data/win31-vmm). A library's is the header's.
+pub fn stack_size(parsed: &ne::Module) -> u16 {
+    if is_program(parsed) {
+        parsed.stack.max(MIN_STACK)
+    } else {
+        parsed.stack
+    }
+}
+
+/// The size of the automatic data segment of `parsed`: its data, the
+/// local heap and the stack, unless the header puts the stack into
+/// another segment. 0 without one.
+fn dgroup_size(parsed: &ne::Module) -> u32 {
+    let data = (parsed.auto_data as usize)
+        .checked_sub(1)
+        .and_then(|i| parsed.segments.get(i));
+    data.map_or(0, |seg| seg.size() + stack_and_heap(parsed))
+}
+
+/// What the stack and the local heap of `parsed` take in its automatic
+/// data segment.
+fn stack_and_heap(parsed: &ne::Module) -> u32 {
+    let stack = if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
+        stack_size(parsed) as u32
+    } else {
+        0
+    };
+    parsed.heap as u32 + stack
+}
+
+/// Whether Windows 98 has room for the automatic data segment of the
+/// program `parsed`: it starts one whose data, stack and heap take FFF0h
+/// bytes and refuses one with FFFEh. It starts one with a minimum
+/// allocation of 0, which stands for 64 KB, too
+/// (fixtures/probe-win16-self-loading, SELFND, SELFN9 and SELFNA).
+/// Between the two sizes, and for 0 with any stack and heap, this has
+/// room.
+fn dgroup_fits(parsed: &ne::Module) -> bool {
+    let data = (parsed.auto_data as usize)
+        .checked_sub(1)
+        .and_then(|i| parsed.segments.get(i));
+    data.is_none_or(|seg| {
+        seg.min_alloc == 0x1_0000 || seg.min_alloc + stack_and_heap(parsed) < 0xFFFE
+    })
+}
+
+/// The SP that the program `parsed` starts with: the header's, or for 0
+/// the end of the stack, which lies after the automatic data segment's
+/// minimum allocation.
+pub fn initial_sp(parsed: &ne::Module) -> u16 {
+    match parsed.ss_sp.1 {
+        0 => {
+            let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
+            (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(stack_size(parsed))
+        }
+        sp => sp,
+    }
+}
+
 /// The module database of `parsed`, loaded from `path`: the file's header
 /// and tables, then the segment table with a handle in each entry and
 /// the file's OFSTRUCT, which the header points to as KRNL386's does.
 /// The handles and the module references are written once the module
 /// has its segments and the modules it imports from (`write_tables`).
+///
+/// The stack's size at 12h is the one that a program gets (`stack_size`),
+/// from which a self-loading program's loader sizes its automatic data
+/// segment, and an SP of 0 at 18h becomes the one it starts with
+/// (`initial_sp`), as on Windows 98 (fixtures/probe-win16-self-loading).
 fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     let mut db = parsed.tables.clone();
     db.resize(db.len().max(0x40), 0);
@@ -1520,6 +1675,10 @@ fn database(parsed: &ne::Module, path: &str) -> Vec<u8> {
     db.push(0);
     db[0x08..0x0A].copy_from_slice(&(dgroup_entry as u16).to_le_bytes());
     db[0x0A..0x0C].copy_from_slice(&(fileinfo as u16).to_le_bytes());
+    db[0x12..0x14].copy_from_slice(&stack_size(parsed).to_le_bytes());
+    if is_program(parsed) && parsed.auto_data != 0 {
+        db[0x18..0x1A].copy_from_slice(&initial_sp(parsed).to_le_bytes());
+    }
     db[0x22..0x24].copy_from_slice(&(segtab as u16).to_le_bytes());
     db
 }
@@ -1579,7 +1738,7 @@ fn fill_loader_table(cpu: &mut Cpu, sel: u16) {
     for (offset, name) in [
         (0x10, "MyAlloc"),
         (0x14, "EntryAddrProc"),
-        (0x24, "FarSetOwner"),
+        (0x24, "LoaderSetOwner"),
     ] {
         let address = builtin::stub_address(cpu, 0, name).unwrap_or(0);
         super::write_32(cpu, at + offset, address);
@@ -1981,22 +2140,39 @@ fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
 
 /// PatchCodeHandle(segment): the prologues of the exported functions of
 /// a module's code segment, which its own loader loaded, patched as the
-/// loader patches the others' (`patch_prologues`). As Wine's, it returns
-/// the segment's selector and handle in DX:AX.
+/// loader patches the others' (`patch_prologues`). AX what it was given,
+/// a handle or a selector, and DX the segment's selector, or 0 with ZF set
+/// for an empty block and for 0. CX has the number of a segment that its
+/// module owns, or an empty block's flags, and CF is clear. For a task's
+/// block CX stays as it was and CF is set
+/// (fixtures/probe-win16-loader-registers), and here for any other block
+/// that is no segment of its owner too.
 pub fn patch_code_handle(cpu: &mut Cpu, handle: u16) -> u32 {
-    let sel = global::handle_to_sel(handle);
+    let sel = super::kernel::selector_with_memory(cpu, handle);
     let result = (sel as u32) << 16 | handle as u32;
+    super::kernel::set_zf(cpu, sel == 0);
+    if sel == 0 {
+        if let Some(flags) = global::empty_flags(cpu, handle) {
+            cpu.set_cx(flags);
+        }
+        return result;
+    }
     let modules = &cpu.bus.win32.win16.modules;
     let found = modules.iter().enumerate().find_map(|(i, m)| {
         let n = (1..=m.segments.len() as u16)
             .find(|&n| global::handle_to_sel(db_segment(cpu, m.handle, n).1) == sel)?;
         Some((i, n))
     });
+    let db = found.map_or(0, |(i, _)| modules[i].handle);
+    let owned = db != 0 && global::get(cpu, handle).is_some_and(|a| a.owner == db);
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, !owned);
     let Some((index, n)) = found else {
         return result;
     };
+    if owned {
+        cpu.set_cx(n);
+    }
     let m = &cpu.bus.win32.win16.modules[index];
-    let db = m.handle;
     let Some(parsed) = parsed_of(cpu, m) else {
         return result;
     };
@@ -2046,6 +2222,50 @@ mod tests {
         recount_users(&mut modules);
         let counts: Vec<u16> = modules.iter().map(|m| m.refs).collect();
         assert_eq!(counts, [1, 1, 1, 1, 0, 0]);
+    }
+
+    /// The database has the heap, the stack and SP that Windows 98 gives
+    /// a program (fixtures/probe-win16-self-loading): 5 KB of stack at
+    /// least, whatever the heap, and SP at its end unless the header has
+    /// one. The loader of Wages of War's patch 1.8 sizes its data segment
+    /// with them, and with a stack that has the heap added in SP alone the
+    /// local heap lies over the stack.
+    #[test]
+    fn a_programs_stack_is_at_least_5_kb() {
+        const PROGRAM: u16 = ne::PROTMODE;
+        const SELF: u16 = ne::SELFLOAD | ne::PROTMODE;
+        const LIBRARY: u16 = ne::SELFLOAD | ne::LIBMODULE | ne::PROTMODE;
+        for (flags, heap, asked, sp, stack, initial) in [
+            (SELF, 0x400, 0x1000, 0, 0x1400, 0x1500),
+            (SELF, 0x400, 0x4000, 0, 0x4000, 0x4100),
+            (SELF, 0x200, 0x0800, 0, 0x1400, 0x1500),
+            (SELF, 0x2000, 0x1000, 0, 0x1400, 0x1500),
+            (SELF, 0x400, 0x1000, 0x1100, 0x1400, 0x1100),
+            (SELF, 0x400, 0, 0, 0x1400, 0x1500),
+            (LIBRARY, 0x400, 0x1000, 0, 0x1000, 0),
+            (PROGRAM, 0x400, 0x0800, 0, 0x1400, 0x1500),
+            (PROGRAM, 0x400, 0x4000, 0, 0x4000, 0x4100),
+        ] {
+            let case = format!("{flags:04X} {heap:04X} {asked:04X} {sp:04X}");
+            let mut b = ne::Builder::new("PROG", flags);
+            let data = b.segment(ne::SegmentSpec {
+                data: vec![0; 0x20],
+                flags: ne::SEG_DATA,
+                alloc: 0x100,
+                relocations: Vec::new(),
+            });
+            b.auto_data(data, heap, asked);
+            b.initial_stack(data, sp);
+            b.entry_point(data, 0);
+            let parsed = ne::Module::parse(&b.build()).unwrap();
+            let db = database(&parsed, "C:\\PROG.EXE");
+            let word = |at: usize| u16::from_le_bytes([db[at], db[at + 1]]);
+            assert_eq!(
+                (word(0x10), word(0x12), word(0x18)),
+                (heap, stack, initial),
+                "{case}"
+            );
+        }
     }
 
     /// A module's file is named by its name and extension in any case,

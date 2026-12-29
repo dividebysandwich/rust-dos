@@ -81,18 +81,18 @@ static APIS: &[Api] = &[
     stdcall("DrawDibTime", 16, 2, zero),
     stdcall("DrawDibProfileDisplay", 11, 1, profile_display),
     stdcall("ICInfo", 33, 3, ic_info),
-    stdcall("ICOpen", 37, 3, ic_open),
-    stdcall("ICClose", 22, 1, ic_close),
-    stdcall("ICLocate", 35, 5, ic_locate),
-    stdcall("ICSendMessage", 40, 4, ic_send_message),
+    stdcall("ICOpen", 37, 3, super::driver::ic_open),
+    stdcall("ICClose", 22, 1, super::driver::ic_close),
+    stdcall("ICLocate", 35, 5, super::driver::ic_locate),
+    stdcall("ICSendMessage", 40, 4, super::driver::ic_send_message),
     Api {
         name: "ICDecompress",
         ordinal: 26,
         args: 6,
         conv: Conv::Cdecl,
-        handler: ic_decompress,
+        handler: super::driver::ic_decompress,
     },
-    stdcall("ICGetInfo", 30, 3, ic_get_info),
+    stdcall("ICGetInfo", 30, 3, super::driver::ic_get_info),
     stdcall("VideoForWindowsVersion", 2, 0, video_for_windows_version),
     cdecl("MCIWndCreateA", 45, 4, super::mciwnd::create),
     cdecl("MCIWndCreate", 44, 4, super::mciwnd::create),
@@ -103,7 +103,18 @@ static APIS: &[Api] = &[
     stdcall("ICSeqCompressFrame", 41, 5, super::compress::seq_frame),
     stdcall("ICSeqCompressFrameEnd", 42, 1, super::compress::seq_end),
     stdcall("ICCompressorFree", 25, 1, super::compress::compressor_free),
+    // For MCI, AVIFIL32 and DrawDib, which isn't exported.
+    stdcall("FilmOpen", 0, 3, super::driver::film_open),
 ];
+
+/// Where a program calls the function `name`.
+pub(crate) fn address_of(cpu: &Cpu, name: &str) -> u32 {
+    let dll = crate::win32::stubs::DLLS
+        .iter()
+        .position(|d| d.name == DLL.name)
+        .expect("MSVFW32 is built in");
+    crate::win32::stub_tables::address(cpu, dll, api_index(name))
+}
 
 /// The place of the function `name` in the table.
 pub fn api_index(name: &str) -> usize {
@@ -134,10 +145,10 @@ fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// ICINFO's size: six DWORDs, then szName[16], szDescription[128] and
 /// szDriver[128] in UTF-16.
-const ICINFO: u32 = 24 + 2 * (16 + 128 + 128);
-const ICTYPE_VIDEO: u32 = u32::from_le_bytes(*b"vidc");
+pub(super) const ICINFO: u32 = 24 + 2 * (16 + 128 + 128);
+pub(super) const ICTYPE_VIDEO: u32 = u32::from_le_bytes(*b"vidc");
 /// ICINFO's dwVersionICM: the ICM version, 1.04.
-const ICVERSION: u32 = 0x0104;
+pub(super) const ICVERSION: u32 = 0x0104;
 
 /// ICInfo(fccType, fccHandler, lpicinfo): whether a codec of the type
 /// (`vidc`, or any with 0) is installed. A handler under 256 is an index
@@ -155,9 +166,9 @@ const ICVERSION: u32 = 0x0104;
 /// such line by index, in the file's order with the FourCC in lower case,
 /// and finds it by its FourCC, whether its driver's file is there or not
 /// (the same probe; its own list is these lines alone). A process keeps
-/// the list by index it read first (`listed_ini_codecs`). No decoder here
-/// takes one that isn't built in, so ICOpen still fails, as it does on
-/// Windows 98 SE without the file. Close Combat's setup installs
+/// the list by index it read first (`listed_ini_codecs`). ICOpen loads
+/// the driver (`driver::ic_open`), and fails without the file, as on
+/// Windows 98 SE. Close Combat's setup installs
 /// `VIDC.YVU9=iyvu9_32.dll`, and the game counts the codecs by index and
 /// stops with "requires Indeo 4.1" unless `yvu9` is among them. A FourCC
 /// that isn't installed fails with the type, the handler and
@@ -206,7 +217,7 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// each FourCC in lower case with its driver's file. A FourCC that a
 /// built-in codec has, or that an earlier line named, is left out, so
 /// each codec is listed once.
-fn ini_codecs(cpu: &mut Cpu) -> Vec<([u8; 4], String)> {
+pub(super) fn ini_codecs(cpu: &mut Cpu) -> Vec<([u8; 4], String)> {
     let mut codecs: Vec<([u8; 4], String)> = Vec::new();
     for (key, value) in crate::win32::kernel32::profile_entries(cpu, b"SYSTEM.INI", b"drivers32") {
         let Some(fourcc) = key
@@ -282,14 +293,14 @@ fn write_info(
 }
 
 /// Whether `kind` is `vidc`, the type of the codecs here, in either case.
-fn video(kind: u32) -> bool {
+pub(super) fn video(kind: u32) -> bool {
     codec::upper(kind) == codec::upper(ICTYPE_VIDEO)
 }
 
 /// The installed codec of FourCC `handler`, compared without regard to
 /// case, as Windows finds `vidc.<FourCC>` among SYSTEM.INI's [drivers32]
 /// keys.
-fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> {
+pub(super) fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> {
     let handler = codec::upper(handler);
     codec::INSTALLED
         .iter()
@@ -299,14 +310,14 @@ fn installed(handler: u32) -> Option<&'static (&'static [u8; 4], &'static str)> 
 /// ICOpen's modes a decompressor takes: ICMODE_DECOMPRESS,
 /// ICMODE_FASTDECOMPRESS and ICMODE_QUERY; and those a compressor
 /// takes, ICMODE_COMPRESS and ICMODE_FASTCOMPRESS.
-const ICMODE_COMPRESS: u32 = 1;
-const ICMODE_FASTCOMPRESS: u32 = 5;
-const ICMODE_DECOMPRESS: u32 = 2;
-const ICMODE_FASTDECOMPRESS: u32 = 3;
+pub(super) const ICMODE_COMPRESS: u32 = 1;
+pub(super) const ICMODE_FASTCOMPRESS: u32 = 5;
+pub(super) const ICMODE_DECOMPRESS: u32 = 2;
+pub(super) const ICMODE_FASTDECOMPRESS: u32 = 3;
 const ICMODE_QUERY: u32 = 4;
 /// ICClose's ICERR_OK and ICERR_BADHANDLE.
-const ICERR_OK: u32 = 0;
-const ICERR_BADHANDLE: u32 = -8i32 as u32;
+pub(super) const ICERR_OK: u32 = 0;
+pub(super) const ICERR_BADHANDLE: u32 = -8i32 as u32;
 
 /// ICOpen(fccType, fccHandler, wMode): a handle to the installed codec,
 /// or 0 when there is none. Microsoft Video 1 opens to compress as well
@@ -367,13 +378,8 @@ fn set_given_palette(vfw: &mut super::State, slot: usize, palette: Option<Vec<u3
     vfw.palettes[slot] = palette;
 }
 
-/// ICClose(hic): ICERR_OK, or ICERR_BADHANDLE for a handle that isn't
-/// open.
-fn ic_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(ic_close_handle(cpu, args[0]))
-}
-
-/// Close the codec handle `hic`, as ICClose does.
+/// Close the handle `hic` of a built-in codec, as ICClose does: ICERR_OK,
+/// or ICERR_BADHANDLE for a handle that isn't open.
 pub(crate) fn ic_close_handle(cpu: &mut Cpu, hic: u32) -> u32 {
     let vfw = &mut crate::win32::process(cpu).vfw;
     let slot = (hic as usize).checked_sub(1);
@@ -450,8 +456,8 @@ const VIDCF_QUALITY: u32 = 1;
 const VIDCF_TEMPORAL: u32 = 4;
 
 /// ICM_GETINFO, and MMSYSERR_INVALPARAM.
-const ICM_GETINFO: u32 = 0x5002;
-const MMSYSERR_INVALPARAM: u32 = 11;
+pub(super) const ICM_GETINFO: u32 = 0x5002;
+pub(super) const MMSYSERR_INVALPARAM: u32 = 11;
 
 /// The name and description of the installed codec of FourCC `fourcc`
 /// (in capitals), as Windows 98's drivers give them. The Indeo drivers'
@@ -498,12 +504,12 @@ const IV50: u32 = u32::from_le_bytes(*b"IV50");
 /// The decompression messages: ICM_DECOMPRESS_GET_FORMAT, _QUERY,
 /// _BEGIN, ICM_DECOMPRESS itself, _END, _SET_PALETTE and _GET_PALETTE.
 const ICM_DECOMPRESS_GET_FORMAT: u32 = 0x400A;
-const ICM_DECOMPRESS_QUERY: u32 = 0x400B;
+pub(super) const ICM_DECOMPRESS_QUERY: u32 = 0x400B;
 const ICM_DECOMPRESS_BEGIN: u32 = 0x400C;
-const ICM_DECOMPRESS: u32 = 0x400D;
+pub(super) const ICM_DECOMPRESS: u32 = 0x400D;
 const ICM_DECOMPRESS_END: u32 = 0x400E;
 const ICM_DECOMPRESS_SET_PALETTE: u32 = 0x401D;
-const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
+pub(super) const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
 /// ICERR_UNSUPPORTED, ICERR_BADFORMAT and ICERR_BADPARAM.
 const ICERR_UNSUPPORTED: u32 = -1i32 as u32;
 const ICERR_BADFORMAT: u32 = -2i32 as u32;
@@ -693,7 +699,8 @@ fn decompress_query(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 
 /// ICMODE_DECOMPRESS and ICMODE_FASTDECOMPRESS find one, since no codec
 /// here compresses or draws. Biosys finds the decoder of its Microsoft
 /// Video 1 films so, and Outlaw Racers that of its Cinepak ones, and
-/// both stop or show nothing when there is none.
+/// both stop or show nothing when there is none. `driver::ic_locate`
+/// asks the installed codecs too.
 pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, input, output, mode] = args else {
         unreachable!()
@@ -701,20 +708,41 @@ pub(crate) fn ic_locate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !video(kind) || !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS) {
         return Some(0);
     }
-    let compression = read_info(cpu, input).map_or(0, |i| i.compression);
-    let listed = codec::INSTALLED
-        .iter()
-        .map(|(f, _)| u32::from_le_bytes(**f));
-    for fourcc in [handler, compression].into_iter().chain(listed) {
-        let Some((name, _)) = installed(fourcc) else {
-            continue;
-        };
-        let fourcc = codec::upper(u32::from_le_bytes(**name));
-        if decompress_query(cpu, fourcc, input, output) == ICERR_OK {
-            return Some(open(cpu, fourcc));
-        }
+    let compression = compression_at(cpu, input);
+    let found = locate(cpu, handler, input, output, mode)
+        .or_else(|| locate(cpu, compression, input, output, mode))
+        .or_else(|| locate_any(cpu, input, output, mode));
+    Some(found.unwrap_or(0))
+}
+
+/// The biCompression of the BITMAPINFOHEADER at `at`, or 0.
+pub(super) fn compression_at(cpu: &mut Cpu, at: u32) -> u32 {
+    read_info(cpu, at).map_or(0, |i| i.compression)
+}
+
+/// A new handle to the built-in codec `fourcc`, when it decompresses
+/// `input` to `output` and `mode` asks for that.
+pub(super) fn locate(
+    cpu: &mut Cpu,
+    fourcc: u32,
+    input: u32,
+    output: u32,
+    mode: u32,
+) -> Option<u32> {
+    if !matches!(mode, ICMODE_DECOMPRESS | ICMODE_FASTDECOMPRESS) {
+        return None;
     }
-    Some(0)
+    let (name, _) = installed(fourcc)?;
+    let fourcc = codec::upper(u32::from_le_bytes(**name));
+    let takes = decompress_query(cpu, fourcc, input, output) == ICERR_OK;
+    takes.then(|| open(cpu, fourcc))
+}
+
+/// `locate` of the first built-in codec that does.
+pub(super) fn locate_any(cpu: &mut Cpu, input: u32, output: u32, mode: u32) -> Option<u32> {
+    codec::INSTALLED
+        .iter()
+        .find_map(|(f, _)| locate(cpu, u32::from_le_bytes(**f), input, output, mode))
 }
 
 /// ICSendMessage(hic, msg, dw1, dw2): the codec's answer. Every codec
@@ -1158,7 +1186,9 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// 5, changes nothing: IR41.DLL and ir50_32.dll write the same indexes.
 /// ir50_32.dll goes by the 224 colours it writes: a palette that differs
 /// from its own only at 234 to 245 changes nothing either, and one that
-/// differs at one of the 224 is another (fixtures/probe-indeo5-8-bit).
+/// differs at one of the 224 is another (fixtures/probe-indeo5-8-bit). So it
+/// is for transparent pixels, which can take the static colours too
+/// (fixtures/probe-indeo5-transparent).
 /// Another is kept (`State::palettes`). Indeo 4's frames are dithered to it
 /// by a model of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo
 /// 3's and Indeo 5's go out here as the nearest of its colours, where
@@ -1362,7 +1392,7 @@ fn decompress_picture(
     let Some(picture) = picture else {
         return ICERR_OK;
     };
-    let pixels = if indeo_4_indexes || indeo_3_indexes || indeo_5_indexes {
+    let mut pixels = if indeo_4_indexes || indeo_3_indexes || indeo_5_indexes {
         indexes_dib(&picture, zoom * width, top_down)
     } else {
         let picture = match zoom {
@@ -1385,6 +1415,13 @@ fn decompress_picture(
         let (w, h) = (zoom * width, zoom * height);
         from_rgb24(&picture, w, h, layout, top_down, &colours)
     };
+    // `Codec::picture` gave the colour in 16 bits and more.
+    let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
+    if indexes && let Some((colour, mask)) = decoder.indeo_5_transparency(width, height) {
+        let statics = crate::win32::gdi32::static_colors();
+        let index = super::indeo5::transparent_index(given.as_deref(), statics, colour);
+        fill_indexes(&mut pixels, index, &mask, (width, zoom), top_down);
+    }
     // The pixels the codec leaves as the output has them, when the
     // program asked for that (`set_state`).
     let vfw = &crate::win32::process(cpu).vfw;
@@ -1442,6 +1479,30 @@ fn indexes_dib(rows: &[u8], width: u32, top_down: bool) -> Vec<u8> {
         out[row * stride..][..w].copy_from_slice(source);
     }
     out
+}
+
+/// Give the transparent pixels of a frame `width` wide the index `index` in
+/// the 8-bit DIB of the frame at `zoom` times its size, whose rows go from
+/// the top when `top_down`. `mask` has a flag for each of the frame's
+/// pixels, from the top left row by row.
+fn fill_indexes(
+    dib: &mut [u8],
+    index: u8,
+    mask: &[bool],
+    (width, zoom): (u32, u32),
+    top_down: bool,
+) {
+    let (w, z) = (width as usize, zoom as usize);
+    let stride = crate::win32::gdi32::surface::dib_stride((width * zoom) as i32, 8);
+    let rows = dib.len() / stride.max(1);
+    for (i, row) in dib.chunks_exact_mut(stride.max(1)).enumerate() {
+        let y = if top_down { i } else { rows - 1 - i };
+        for (x, pixel) in row[..w * z].iter_mut().enumerate() {
+            if mask[y / z * w + x / z] {
+                *pixel = index;
+            }
+        }
+    }
 }
 
 /// The 24-bit DIB `picture` of `width` by `height` at twice its size,
@@ -2009,6 +2070,7 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ],
         halftone,
         crate::win32::gdi32::draw::Stretch::DrawDib,
+        false,
     );
     if let Some(old) = old {
         crate::win32::gdi32::palette::select_palette(cpu, &[hdc, old, 1]);
@@ -2262,6 +2324,265 @@ mod tests {
         // A frame that fills the DIB is in the same place either way, as
         // Leadfoot's films are.
         assert_eq!(frame_top(IV50, 0, 480, 480), 0);
+    }
+
+    /// The bytes of the frame `name` of fixtures/probe-indeo5-transparent.
+    fn probe_frame(name: &str) -> Vec<u8> {
+        let source = include_str!("../../../fixtures/probe-indeo5-transparent/ir50tr.c");
+        let start = format!("static const BYTE {name}[] = {{");
+        let (_, rest) = source.split_once(&start).unwrap();
+        let bytes = rest.split('}').next().unwrap().split(',');
+        bytes.map(|b| b.trim().parse().unwrap()).collect()
+    }
+
+    /// Row 17 of the output's memory in the results of
+    /// fixtures/probe-indeo5-transparent for the case `case`, after its
+    /// first frame and after `inter`: runs of pixels, and their values.
+    fn probe_rows(case: &str) -> [Vec<u32>; 2] {
+        let results = include_str!(
+            "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
+        );
+        let start = format!("{case}: open 1");
+        let mut lines = results.lines().skip_while(|l| *l != start);
+        std::array::from_fn(|_| {
+            let row = lines.find_map(|l| l.trim().strip_prefix("row 17: "));
+            let runs = row.unwrap().split(' ').map(|run| {
+                let (count, value) = run.split_once('x').unwrap();
+                let value = u32::from_str_radix(value, 16).unwrap();
+                vec![value; count.parse().unwrap()]
+            });
+            runs.collect::<Vec<_>>().concat()
+        })
+    }
+
+    /// The transparent pixels of an Indeo 5 frame take the stream's
+    /// colour, or black without one, as ir50_32.dll writes them: the
+    /// colour itself in 24 and 16 bits, and in 8 bits the index nearest to
+    /// it. A frame that changes only the mask gives pixels their picture
+    /// back.
+    #[test]
+    fn transparent_indeo_5_pixels_are_windows() {
+        const CUBE: &str = "8 bits, the cube's palette";
+        // The case in the probe, its depth, whether its output is
+        // top-down, its zoom, and how far from the left it puts the frame.
+        let cases = [
+            ("24 bits", 24, false, 1, 0),
+            ("24 bits top-down", 24, true, 1, 0),
+            ("24 bits at (1, 1)", 24, false, 1, 1),
+            ("24 bits twice the size", 24, false, 2, 0),
+            ("16 bits", 16, false, 1, 0),
+            ("16 bits top-down", 16, true, 1, 0),
+            ("16 bits at (1, 1)", 16, false, 1, 1),
+            ("16 bits twice the size", 16, false, 2, 0),
+            ("8 bits", 8, false, 1, 0),
+            ("8 bits top-down", 8, true, 1, 0),
+            ("8 bits at (1, 1)", 8, false, 1, 1),
+            ("8 bits twice the size", 8, false, 2, 0),
+            (CUBE, 8, false, 1, 0),
+        ];
+        let cases = cases.map(|case| [("colour", case), ("no_colour", case)]);
+        let mut cpu = crate::win32::test_machine::spinning("indeo-5-transparent");
+        let cpu = &mut *cpu;
+        let memory = crate::win32::kernel32::alloc_pages(cpu, 0x2_0000).unwrap();
+        let [input, output, frame, palette, bits] =
+            [0, 0x1000, 0x2000, 0x3000, 0x4000].map(|at| memory + at);
+        for (first, (case, depth, top_down, zoom, left)) in cases.into_iter().flatten() {
+            let side: u32 = 64 * zoom + 4 * left;
+            let height = if top_down { side.wrapping_neg() } else { side };
+            let hic = open(cpu, IV50);
+            if case == CUBE {
+                give_probe_cube(cpu, hic, palette);
+            }
+            let windows = probe_rows(&format!("{first}, {case}"));
+            for (name, windows) in [first, "inter"].into_iter().zip(windows) {
+                let data = probe_frame(name);
+                bitmap_info(cpu, input, 64, 24, IV50, data.len() as u32);
+                bitmap_info(cpu, output, side, depth, 0, 0);
+                cpu.bus.guest_write_32(output + 8, height);
+                cpu.bus.guest_write_bytes(frame, &data);
+                let given = Frame {
+                    flags: 0,
+                    data: frame,
+                };
+                // The rectangle's top at 1 is a row above the bottom.
+                let at = Some(Place {
+                    left,
+                    top: 3 * left,
+                    zoom,
+                });
+                cpu.bus.guest_write_bytes(bits, &vec![0xEE; (side * side * 3) as usize]);
+                let r = decompress_picture(cpu, hic, IV50, input, given, output, bits, at);
+                assert_eq!(r, ICERR_OK);
+                let row_17 = bits + 17 * (side * depth / 8).next_multiple_of(4);
+                let ours = read_pixels(cpu, row_17, side as usize, depth);
+                let (z, left) = (zoom as usize, left as usize);
+                let transparent = match name {
+                    "inter" => left + 40 * z..left + 64 * z,
+                    _ => left..left + 24 * z,
+                };
+                let what = format!("{first}, {case}, {name}");
+                let colour = windows[transparent.start];
+                assert!(windows[transparent.clone()].iter().all(|&v| v == colour));
+                assert_eq!(ours[transparent.clone()], windows[transparent], "{what}");
+                // The rest is the picture. The DLL dithers it in 24 and 16
+                // bits, which rust-dos doesn't, and in 8 bits otherwise
+                // than one of a stream without transparency (#3960).
+                assert_eq!(ours.iter().filter(|&&v| v == colour).count(), 24 * z, "{what}");
+            }
+        }
+    }
+
+    /// The frames of a film between one ICM_DECOMPRESS_BEGIN and END in
+    /// fixtures/probe-indeo5-transparent: masks of a part of the picture
+    /// and of nothing, a key frame without a colour or without
+    /// transparency, and a palette given on the way. The two calls with no
+    /// data are left out, and the frame that the probe sent with
+    /// ICDECOMPRESS_NULLFRAME, which the DLL decodes, goes without it here:
+    /// rust-dos answers those otherwise (#3960).
+    #[test]
+    fn an_indeo_5_film_with_transparency_goes_on_like_windows() {
+        let results = include_str!(
+            "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
+        );
+        const CUBE: &str = "colour after SET_PALETTE of the cube";
+        let frames = [
+            ("colour", "colour"),
+            ("part, ICDECOMPRESS_NULLFRAME", "part"),
+            ("null", "null"),
+            ("no_colour", "no_colour"),
+            ("plain", "plain"),
+            ("part", "part"),
+            ("empty", "empty"),
+            ("colour", "colour"),
+            ("part_type_2", "part_type_2"),
+            (CUBE, "colour"),
+            ("colour after the next BEGIN", "colour"),
+            ("no_colour after the next BEGIN", "no_colour"),
+        ];
+        let mut cpu = crate::win32::test_machine::spinning("indeo-5-film");
+        let cpu = &mut *cpu;
+        let memory = crate::win32::kernel32::alloc_pages(cpu, 0x2_0000).unwrap();
+        let [input, output, data, palette, bits] =
+            [0, 0x1000, 0x2000, 0x3000, 0x4000].map(|at| memory + at);
+        for (depth, own, filled) in [(24, 0xC8_285A, 0xEE_EEEE), (8, 0xC5, 0xEE)] {
+            let start = format!("\nfilm, {depth} bits\n");
+            let mut lines = results.split_once(&start).unwrap().1.lines().peekable();
+            let hic = open(cpu, IV50);
+            for (what, name) in frames {
+                if what == CUBE {
+                    if depth == 24 {
+                        continue;
+                    }
+                    give_probe_cube(cpu, hic, palette);
+                }
+                let bytes = probe_frame(name);
+                if depth == 24 && what == "colour after the next BEGIN" {
+                    continue;
+                }
+                bitmap_info(cpu, input, 64, 24, IV50, bytes.len() as u32);
+                bitmap_info(cpu, output, 64, depth, 0, 0);
+                cpu.bus.guest_write_bytes(data, &bytes);
+                cpu.bus.guest_write_bytes(bits, &[0xEE; 64 * 64 * 3]);
+                let frame = Frame { flags: 0, data };
+                let r = decompress_picture(cpu, hic, IV50, input, frame, output, bits, None);
+                let pixels = read_pixels(cpu, bits, 64 * 64, depth);
+                // Its line has the answer and the first pixel, and each
+                // line after it rows and their runs.
+                let left_out = |l: &&str| l.contains("no data");
+                while lines.next_if(left_out).is_some() {
+                    while lines.next_if(|l| l.starts_with("    rows ")).is_some() {}
+                }
+                let line = lines.next().unwrap();
+                let (at, rest) = line.trim().split_once(": ").unwrap();
+                let (answer, first) = rest.split_once(", first pixel ").unwrap();
+                assert_eq!(at, what);
+                let what = format!("{what} in {depth} bits");
+                assert_eq!(r as i32, answer.parse::<i32>().unwrap(), "{what}");
+                // The DLL dithers the picture in 24 bits.
+                if name != "plain" || depth == 8 {
+                    assert_eq!(pixels[0], u32::from_str_radix(first, 16).unwrap(), "{what}");
+                }
+                while let Some(line) = lines.next_if(|l| l.starts_with("    rows ")) {
+                    let (rows, runs) = line.trim()[5..].split_once(": ").unwrap();
+                    let (from, to) = rows.split_once(" to ").unwrap();
+                    let kinds: String = runs
+                        .split(' ')
+                        .map(|run| run.split_at(run.len() - 1))
+                        .map(|(count, kind)| kind.repeat(count.parse().unwrap()))
+                        .collect();
+                    for row in from.parse::<usize>().unwrap()..=to.parse().unwrap() {
+                        let kind = |v: &u32| match *v {
+                            0 => '0',
+                            v if v == own => 'C',
+                            v if v == filled => 'E',
+                            _ => '.',
+                        };
+                        let ours: String = pixels[row * 64..][..64].iter().map(kind).collect();
+                        assert_eq!(ours, kinds, "{what}, row {row}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The codec's own palette given back is its own, whatever stands at
+    /// the entries that aren't its 224, and with another at one of those it
+    /// is given, as in fixtures/probe-indeo5-transparent.
+    #[test]
+    fn indeo_5s_own_palette_given_back_is_its_own() {
+        use super::super::indeo5;
+        let own = indeo5::palette_8(crate::win32::gdi32::static_colors());
+        let mut cpu = crate::win32::test_machine::spinning("indeo-5-own-palette");
+        let cpu = &mut *cpu;
+        let at = crate::win32::kernel32::alloc_pages(cpu, 0x1000).unwrap();
+        let hic = open(cpu, IV50);
+        let mut given = |entries: &[usize]| {
+            let mut palette = own.to_vec();
+            for &i in entries {
+                palette[i] = 0x27_4B03;
+            }
+            give_palette(cpu, hic, at, &palette);
+            let palettes = &crate::win32::process(cpu).vfw.palettes;
+            palettes.get(hic as usize - 1).cloned().flatten()
+        };
+        let others: Vec<usize> = (0..10).chain(234..256).collect();
+        assert_eq!(given(&[]), None);
+        assert_eq!(given(&others), None);
+        assert_eq!(given(&[100]).unwrap()[100], 0x27_4B03);
+    }
+
+    /// Write a BITMAPINFOHEADER of `side` by `side` at `at`.
+    fn bitmap_info(cpu: &mut Cpu, at: u32, side: u32, depth: u32, fourcc: u32, size: u32) {
+        let info = [40, side, side, 1 | depth << 16, fourcc, size, 0, 0, 0, 0];
+        let bytes = info.map(u32::to_le_bytes).concat();
+        cpu.bus.guest_write_bytes(at, &bytes);
+    }
+
+    /// The `n` pixels of `depth` bits at `at`.
+    fn read_pixels(cpu: &mut Cpu, at: u32, n: usize, depth: u32) -> Vec<u32> {
+        let size = depth as usize / 8;
+        let mut bytes = vec![0; n * size];
+        cpu.bus.guest_read_bytes(at, &mut bytes);
+        let value = |p: &[u8]| p.iter().rev().fold(0, |v, &b| v << 8 | u32::from(b));
+        bytes.chunks(size).map(value).collect()
+    }
+
+    /// Give the codec of `hic` the palette of fixtures/probe-indeo5-transparent,
+    /// through the BITMAPINFO at `at`.
+    fn give_probe_cube(cpu: &mut Cpu, hic: u32, at: u32) {
+        give_palette(cpu, hic, at, &super::super::indeo5::tests::probe_cube());
+    }
+
+    /// Give the codec of `hic` a palette of COLORREFs, through the
+    /// BITMAPINFO at `at`.
+    fn give_palette(cpu: &mut Cpu, hic: u32, at: u32, palette: &[u32]) {
+        let mut info = [40, 64, 64, 1 | 8 << 16, 0, 0, 0, 0, 256, 0].to_vec();
+        // RGBQUADs have blue in the low byte.
+        let swap = |c: u32| c.swap_bytes() >> 8;
+        info.extend(palette.iter().copied().map(swap));
+        let bytes: Vec<u8> = info.into_iter().flat_map(u32::to_le_bytes).collect();
+        cpu.bus.guest_write_bytes(at, &bytes);
+        assert_eq!(decompress_set_palette(cpu, hic, IV50, at), ICERR_OK);
     }
 
     /// DrawDib stretches with code of its own, not in the DC's stretch

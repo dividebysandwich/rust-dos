@@ -88,8 +88,49 @@ pub const SIZES: [(u32, u32); 6] = [
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
 
+/// The sizes of the modes that 3dfx's Windows 98 driver 4.12.01.0666 for a
+/// Voodoo3 gives DirectDraw, each at 8, 16 and 32 bits a pixel
+/// (fixtures/probe-display-modes), up to the largest that `card_set_mode`
+/// sets. The driver has five more, up to 1920x1440 (#5509).
+const VOODOO3_SIZES: [(u32, u32); 16] = [
+    (320, 200),
+    (320, 240),
+    (400, 300),
+    (512, 384),
+    (640, 400),
+    (640, 480),
+    (720, 480),
+    (720, 576),
+    (800, 600),
+    (960, 720),
+    (1024, 768),
+    (1152, 864),
+    (1280, 960),
+    (1280, 1024),
+    (1600, 1024),
+    (1600, 1200),
+];
+
+/// Whether the display adapter is a Voodoo3, whose driver has a list of
+/// modes of its own (`voodoo3_modes`).
+pub(super) fn is_voodoo3(cpu: &Cpu) -> bool {
+    cpu.bus
+        .banshee()
+        .is_some_and(|b| b.kind == card::Kind::Voodoo3)
+}
+
+/// The modes DirectDraw offers on a Voodoo3, in the driver's order: all
+/// sizes at 8 bits a pixel, then at 16, then at 32.
+pub(super) fn voodoo3_modes() -> Vec<(u32, u32, u32)> {
+    [8, 16, 32]
+        .into_iter()
+        .flat_map(|bpp| VOODOO3_SIZES.map(|(w, h)| (w, h, bpp)))
+        .collect()
+}
+
 /// The display driver's modes at the given base sizes, followed by
-/// the adapter's larger modes. DirectDraw and USER32 use the same
+/// the adapter's larger modes. A Voodoo3 has its driver's own list
+/// instead (`voodoo3_modes`). DirectDraw and USER32 use the same
 /// extensions to their base lists, in the same order.
 pub(super) fn modes_at_sizes(cpu: &Cpu, sizes: &[(u32, u32)]) -> Vec<(u32, u32, u32)> {
     let extra_sizes = if is_toadforce(cpu) {
@@ -98,17 +139,11 @@ pub(super) fn modes_at_sizes(cpu: &Cpu, sizes: &[(u32, u32)]) -> Vec<(u32, u32, 
         &[]
     };
     let depths = [8, 16, true_color(cpu)];
-    let mut modes: Vec<_> = sizes
+    sizes
         .iter()
         .chain(extra_sizes)
         .flat_map(|&(w, h)| depths.map(|bpp| (w, h, bpp)))
-        .collect();
-    if cpu.bus.banshee().is_some_and(|b| b.kind == card::Kind::Voodoo3) {
-        // The Windows 95 Voodoo3 driver has this paletted mode, which
-        // Age of Kings offers when DirectDraw lists it.
-        modes.push((1280, 1024, 8));
-    }
-    modes
+        .collect()
 }
 
 /// Whether the display adapter is a Banshee or Voodoo3, whose own memory
@@ -1072,6 +1107,9 @@ fn put_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
 pub fn gdi_mode(cpu: &Cpu) -> Option<Mode> {
     if cpu.bus.win32.ddraw.display.mode.0 == 0 {
         return Some(desktop(cpu));
+    }
+    if super::ddraw::display::glide_picture(cpu) {
+        return None;
     }
     let (width, height, bpp) = super::ddraw::display::screen_mode(cpu)?;
     let pitch = mode(cpu)

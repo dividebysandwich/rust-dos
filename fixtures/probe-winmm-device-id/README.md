@@ -92,8 +92,9 @@ For a 16-bit program MMSYSTEM has rules of its own:
   Windows gives 6 (MMSYSERR_NODRIVER) for the wave and MIDI mapper, 2 for
   an aux one and 5 for a high word. The id each writes with an error
   differs too (#5336).
-- With no place for the answer, a caps function gives 11 for an open
-  device's handle of another kind on Windows, and 5 here.
+- With a place for the answer, an input caps function gives 2 for an open
+  output device's handle. The probe doesn't ask for that; Wine's midi.c
+  expects it.
 - A closed handle isn't given again at once, so in the 16-bit program's
   log the closed MIDI handle is none, where Windows had the open wave
   device behind it.

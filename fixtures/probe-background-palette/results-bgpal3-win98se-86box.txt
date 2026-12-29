@@ -1,0 +1,1055 @@
+Windows c0000a04
+  mode 640x480x8: 0
+in the owner's DC: the old one's handle, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  new, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+bForceBackground: the old one's handle, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  new, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+in GetDC(NULL): the old one's handle, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  new, behind (0bfe): realize 236, changed 3 by another
+    system 10-245=77:0 (1)
+in a memory DC: the old one's handle, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+in another window: the old one's handle, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  new, behind (0bfe): realize 236, changed 3 by other
+    system 10-245=77:0 (1)
+a brush and a region after the deletion, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  brush 0c02
+  region 0324
+  new, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  one after they went (0c02): realize 236, changed 3 by owner
+    system 10-245=44:0 (1)
+deleted, 16 bits and back, then made, flags 5
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  mode 640x480x16: 0
+  mode 640x480x8: 0
+  new, behind (0c0e): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (09ce): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+deleted, another 8-bit mode, then made, flags 5
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 09ce
+  mode 800x600x8: 0
+  new, behind (08a6): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c0e): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  mode 640x480x8: 0
+deleted while selected, then released, flags 5
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  DeleteObject 0001
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  DeleteObject again 0001
+  third, behind (0c0e): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+a child that leaves its palette, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c0e
+  the child's palette 0c0e
+  new, behind (0c0e): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+  third, behind (0c16): realize 0, changed 0 by none
+    system 10-245=77:0 (1)
+  old again (0c02): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+a child that deletes its palette, flags 5
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c16
+  the child's palette 0c16
+  new, behind (0c16): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+  third, behind (0c02): realize 0, changed 0 by none
+    system 10-245=77:0 (1)
+  old again (0c0e): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+the one in front goes behind, flags 5
+  old, front (0c16): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  old, behind (0c16): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  selected in front, was 0756
+  old, behind (0c16): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  old again (0c16): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  new, front (0c02): realize 236, changed 3 by dialog
+    system 10-245=77:0 (1)
+  old, behind (0c16): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+another selected in front, not realized, flags 5
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c02
+  new, behind (0c02): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  selected in front, was 0756
+  new again (0c02): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+UnrealizeObject behind 100 colours, flags 5
+  old, front (0c02): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c0e
+  new, behind (0c0e): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  unrealized (0c0e): realize 50
+    dibpal 0-49@160 (1)
+    dibrgb 0-49@160 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@160 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=77:0 210-245=ee:200 (4)
+  unrealized (0c0e): realize 50
+    dibpal 0-35@210 36-36@0 37-37@0 38-38@0 39-39@0 40-40@0 41-41@0 42-42@0 43-43@0 44-44@0 45-45@0 46-46@0 (15)
+    dibrgb 0-35@210 36-36@0 37-37@0 38-38@0 39-39@0 40-40@0 41-41@0 42-42@0 43-43@0 44-44@0 45-45@0 46-46@0 (15)
+    pixel  0-49@10 (1)
+    brush  0-35@210 36-36@0 37-37@0 38-38@0 39-39@0 40-40@0 41-41@0 42-42@0 43-43@0 44-44@0 45-45@0 46-46@0 (15)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=77:0 210-245=77:0 (4)
+  unrealized (0c0e): realize 36
+    dibpal 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (50)
+    dibrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (50)
+    pixel  0-49@10 (1)
+    brush  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (50)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=77:0 210-245=77:0 (4)
+  unrealized (0c0e): realize 0
+    dibpal 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (50)
+    dibrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (50)
+    pixel  0-49@10 (1)
+    brush  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (50)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=77:0 210-245=77:0 (4)
+  third, behind (0c0e): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=77:0 210-245=77:0 (4)
+some new colours behind 100, flags 5
+  old, front (0c02): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c0e
+  new, behind (0c0e): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  5 other colours (0c0e): realize 50
+    dibpal 0-49@160 (1)
+    dibrgb 0-49@160 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@160 (1)
+    nearest 0:5a7700/808000 12:5a4402/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-169=77:0 170-174=44:0 175-209=77:15 210-245=ee:200 (6)
+  resized to 40 (0c0e): realize 0
+    dibpal 0-39@160 (1)
+    dibrgb 0-39@160 (1)
+    pixel  0-39@10 (1)
+    brush  0-39@160 (1)
+    nearest 0:5a7700/808000 10:5a4400/808000 20:5a7714/808000 30:5a771e/808000
+    ddb    0-39@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-169=77:0 170-174=44:0 175-209=77:15 210-245=ee:200 (6)
+drawn without realizing, flags 5
+  old, front (0c02): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c0e
+  never realized
+    dibpal 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    dibrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    pixel  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    brush  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    nearest 0:5a7700/808000 37:5a7725/808000 74:5a774a/808080 111:5a776f/808080 148:5a7794/808080
+    palrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    pen    0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    textbk 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    text   0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    dib24  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    diboff 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    blt    0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    nearest in a memory DC 5a7795
+    nearest palrgb 5a7795/5a7795 past the end 5a7700
+    ddb    0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+  new, behind (0c0e): realize 136, changed 0 by none
+    system 10-109=11:0 110-245=77:0 (2)
+  behind
+    dibpal 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    dibrgb 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    pixel  0-149@10 (1)
+    brush  0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    nearest 0:5a7700/808000 37:5a7725/808000 74:5a774a/808080 111:5a776f/808080 148:5a7794/808080
+    palrgb 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    pen    0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    textbk 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    text   0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    dib24  0-0@114 1-1@114 2-2@114 3-3@114 4-4@114 5-5@114 6-6@114 7-7@114 8-8@122 9-9@122 10-10@122 11-11@122 (150)
+    diboff 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    blt    0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    nearest in a memory DC 5a7795
+    nearest palrgb 5a7795/5a7795 past the end 5a7700
+    ddb    0-149@10 (1)
+  third, front (0c22): realize 120, changed 3 by dialog
+    system 10-129=33:0 130-245=77:20 (2)
+  behind another now
+    dibpal 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    dibrgb 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    pixel  0-149@10 (1)
+    brush  0-149@10 (1)
+    nearest 0:5a7700/808000 37:5a7725/808000 74:5a774a/808080 111:5a776f/808080 148:5a7794/808080
+    palrgb 0-149@10 (1)
+    pen    0-149@10 (1)
+    textbk 0-149@10 (1)
+    text   0-149@10 (1)
+    dib24  0-0@114 1-1@114 2-2@114 3-3@114 4-4@114 5-5@114 6-6@114 7-7@114 8-8@122 9-9@122 10-10@122 11-11@122 (150)
+    diboff 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (15)
+    blt    0-149@10 (1)
+    nearest in a memory DC 5a7795
+    nearest palrgb 5a7795/5a7795 past the end 5a7700
+    ddb    0-149@10 (1)
+in the owner's DC: the old one's handle, flags 0
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  new, behind (0c0e): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+bForceBackground: the old one's handle, flags 0
+  old, front (0c22): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c0e
+  new, behind (0c22): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+in GetDC(NULL): the old one's handle, flags 0
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  new, behind (0c0e): realize 236, changed 3 by another
+    system 10-245=77:0 (1)
+in a memory DC: the old one's handle, flags 0
+  old, front (0c22): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c0e
+  new, behind (0c22): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+in another window: the old one's handle, flags 0
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  new, behind (0c0e): realize 236, changed 3 by other
+    system 10-245=77:0 (1)
+a brush and a region after the deletion, flags 0
+  old, front (0c22): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c0e
+  brush 0c22
+  region 0410
+  new, behind (0c0e): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  one after they went (0c22): realize 236, changed 3 by owner
+    system 10-245=44:0 (1)
+deleted, 16 bits and back, then made, flags 0
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  mode 640x480x16: 0
+  mode 640x480x8: 0
+  new, behind (0c26): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (08a2): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+deleted, another 8-bit mode, then made, flags 0
+  old, front (0c26): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 08a2
+  mode 800x600x8: 0
+  new, behind (08a6): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c26): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  mode 640x480x8: 0
+deleted while selected, then released, flags 0
+  old, front (0c26): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  DeleteObject 0001
+  new, behind (0c22): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  DeleteObject again 0001
+  third, behind (0c26): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+a child that leaves its palette, flags 0
+  old, front (0c22): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c26
+  the child's palette 0c26
+  new, behind (0c26): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+  third, behind (0bfe): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+  old again (0c22): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+a child that deletes its palette, flags 0
+  old, front (0c26): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  the child's palette 0bfe
+  new, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+  third, behind (0c22): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+  old again (0c26): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+the one in front goes behind, flags 0
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  old, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  selected in front, was 0756
+  old, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  old again (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  new, front (0c22): realize 236, changed 3 by dialog
+    system 10-245=77:0 (1)
+  old, behind (0bfe): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+another selected in front, not realized, flags 0
+  old, front (0bfe): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c22
+  new, behind (0c22): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0bfe): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  new again (0c22): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  selected in front, was 0756
+  new again (0c22): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  new again (0c22): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+UnrealizeObject behind 100 colours, flags 0
+  old, front (0c22): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  unrealized (0c26): realize 0
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  unrealized (0c26): realize 0
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  unrealized (0c26): realize 0
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  unrealized (0c26): realize 0
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (0c26): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+some new colours behind 100, flags 0
+  old, front (0c22): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  5 other colours (0c26): realize 5
+    dibpal 0-9@110 10-14@160 15-49@125 (3)
+    dibrgb 0-9@110 10-14@160 15-49@125 (3)
+    pixel  0-49@10 (1)
+    brush  0-9@110 10-14@160 15-49@125 (3)
+    nearest 0:5a7700/808000 12:5a4402/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-164=44:0 165-245=ee:155 (4)
+  resized to 40 (0c26): realize 0
+    dibpal 0-9@110 10-14@160 15-39@125 (3)
+    dibrgb 0-9@110 10-14@160 15-39@125 (3)
+    pixel  0-39@10 (1)
+    brush  0-9@110 10-14@160 15-39@125 (3)
+    nearest 0:5a7700/808000 10:5a4400/808000 20:5a7714/808000 30:5a771e/808000
+    ddb    0-39@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-164=44:0 165-245=ee:155 (4)
+drawn without realizing, flags 0
+  old, front (0c22): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  never realized
+    dibpal 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    dibrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    pixel  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    brush  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    nearest 0:5a7700/808000 37:5a7725/808000 74:5a774a/808080 111:5a776f/808080 148:5a7794/808080
+    palrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    pen    0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    textbk 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    text   0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    dib24  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    diboff 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    blt    0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+    nearest in a memory DC 5a7795
+    nearest palrgb 5a7795/5a7795 past the end 5a7700
+    ddb    0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (150)
+  new, behind (0c26): realize 150, changed 0 by none
+    system 10-109=11:0 110-245=77:0 (2)
+  behind
+    dibpal 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    dibrgb 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    pixel  0-149@10 (1)
+    brush  0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    nearest 0:5a7700/808000 37:5a7725/808000 74:5a774a/808080 111:5a776f/808080 148:5a7794/808080
+    palrgb 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    pen    0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    textbk 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    text   0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    dib24  0-0@114 1-1@114 2-2@114 3-3@114 4-4@114 5-5@114 6-6@114 7-7@114 8-8@122 9-9@122 10-10@122 11-11@122 (150)
+    diboff 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    blt    0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    nearest in a memory DC 5a7795
+    nearest palrgb 5a7795/5a7795 past the end 5a7700
+    ddb    0-149@10 (1)
+  third, front (0c16): realize 120, changed 3 by dialog
+    system 10-129=33:0 130-245=77:20 (2)
+  behind another now
+    dibpal 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    dibrgb 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    pixel  0-149@10 (1)
+    brush  0-149@10 (1)
+    nearest 0:5a7700/808000 37:5a7725/808000 74:5a774a/808080 111:5a776f/808080 148:5a7794/808080
+    palrgb 0-149@10 (1)
+    pen    0-149@10 (1)
+    textbk 0-149@10 (1)
+    text   0-149@10 (1)
+    dib24  0-0@114 1-1@114 2-2@114 3-3@114 4-4@114 5-5@114 6-6@114 7-7@114 8-8@122 9-9@122 10-10@122 11-11@122 (150)
+    diboff 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (15)
+    blt    0-149@10 (1)
+    nearest in a memory DC 5a7795
+    nearest palrgb 5a7795/5a7795 past the end 5a7700
+    ddb    0-149@10 (1)
+50 entries, flags 0, repeats 0: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    changed 3 by dialog
+    system 10-30=77:0 31-35=77:25 36-52=77:33 53-109=11:43 110-245=ee:100 (5)
+50 entries, flags 0, repeats 0: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-20@110 21-21@130 22-22@130 23-23@130 24-29@130 30-30@112 31-31@112 32-32@112 33-49@136 (9)
+    dibrgb 0-20@110 21-21@130 22-22@130 23-23@130 24-29@130 30-30@112 31-31@112 32-32@112 33-49@136 (9)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    brush  0-20@110 21-21@130 22-22@130 23-23@130 24-29@130 30-30@112 31-31@112 32-32@112 33-49@136 (9)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-135=77:25 136-152=77:33 153-245=ee:143 (5)
+  new, front (0c26): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    changed 3 by dialog
+    system 10-30=77:0 31-35=77:25 36-52=77:33 53-109=11:43 110-130=77:0 131-135=77:25 136-152=77:33 153-245=ee:143 (8)
+50 entries, flags 1, repeats 1: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-245=ee:100 (12)
+50 entries, flags 1, repeats 1: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-131=77:20 132-132=77:20 133-133=77:20 134-134=77:20 135-139=77:25 140-140=77:2 141-141=77:2 142-142=77:2 143-159=77:33 160-245=ee:150 (12)
+  new, front (0c26): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-130=77:0 (22)
+50 entries, flags 4, repeats 4: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-245=ee:100 (12)
+50 entries, flags 4, repeats 4: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-131=77:20 132-132=77:20 133-133=77:20 134-134=77:20 135-139=77:25 140-140=77:2 141-141=77:2 142-142=77:2 143-159=77:33 160-245=ee:150 (12)
+  new, front (0c26): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-130=77:0 (22)
+50 entries, flags 5, repeats 5: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-245=ee:100 (12)
+50 entries, flags 5, repeats 5: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-131=77:20 132-132=77:20 133-133=77:20 134-134=77:20 135-139=77:25 140-140=77:2 141-141=77:2 142-142=77:2 143-159=77:33 160-245=ee:150 (12)
+  new, front (0c26): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-130=77:0 (22)
+50 entries, flags 4, repeats 0: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    changed 3 by dialog
+    system 10-30=77:0 31-35=77:25 36-52=77:33 53-109=11:43 110-245=ee:100 (5)
+50 entries, flags 4, repeats 0: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-20@110 21-21@130 22-22@130 23-23@130 24-29@130 30-30@112 31-31@112 32-32@112 33-49@136 (9)
+    dibrgb 0-20@110 21-21@130 22-22@130 23-23@130 24-29@130 30-30@112 31-31@112 32-32@112 33-49@136 (9)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    brush  0-20@110 21-21@130 22-22@130 23-23@130 24-29@130 30-30@112 31-31@112 32-32@112 33-49@136 (9)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-135=77:25 136-152=77:33 153-245=ee:143 (5)
+  new, front (0c26): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-29@30 30-30@12 31-31@12 32-32@12 33-49@36 (9)
+    changed 3 by dialog
+    system 10-30=77:0 31-35=77:25 36-52=77:33 53-109=11:43 110-130=77:0 131-135=77:25 136-152=77:33 153-245=ee:143 (8)
+50 entries, flags 0, repeats 4: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-245=ee:100 (12)
+50 entries, flags 0, repeats 4: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-131=77:20 132-132=77:20 133-133=77:20 134-134=77:20 135-139=77:25 140-140=77:2 141-141=77:2 142-142=77:2 143-159=77:33 160-245=ee:150 (12)
+  new, front (0c26): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-130=77:0 (22)
+50 entries, flags 1, repeats 0: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    changed 3 by dialog
+    system 10-30=77:0 31-35=77:25 36-36=77:2 37-53=77:33 54-109=11:44 110-245=ee:100 (6)
+50 entries, flags 1, repeats 0: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-20@110 21-21@130 22-22@130 23-23@130 24-30@130 31-31@136 32-49@136 (7)
+    dibrgb 0-20@110 21-21@130 22-22@130 23-23@130 24-30@130 31-31@136 32-49@136 (7)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    brush  0-20@110 21-21@130 22-22@130 23-23@130 24-30@130 31-31@136 32-49@136 (7)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-135=77:25 136-136=77:2 137-153=77:33 154-245=ee:144 (6)
+  new, front (0c26): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-30@30 31-31@36 32-49@36 (7)
+    changed 3 by dialog
+    system 10-30=77:0 31-35=77:25 36-36=77:2 37-53=77:33 54-109=11:44 110-130=77:0 131-135=77:25 136-136=77:2 137-153=77:33 154-245=ee:144 (10)
+50 entries, flags 0, repeats 1: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-245=ee:100 (12)
+50 entries, flags 0, repeats 1: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-130=77:0 131-131=77:20 132-132=77:20 133-133=77:20 134-134=77:20 135-139=77:25 140-140=77:2 141-141=77:2 142-142=77:2 143-159=77:33 160-245=ee:150 (12)
+  new, front (0c26): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-30=77:0 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-39=77:25 40-40=77:2 41-41=77:2 42-42=77:2 43-59=77:33 60-109=11:50 110-130=77:0 (22)
+256 entries, flags 0, repeats 0: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    dibrgb 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 3 by dialog
+    system 10-20=77:10 21-25=77:25 26-26=77:2 27-239=77:33 240-245=ee:230 (5)
+256 entries, flags 0, repeats 0: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 255
+    dibpal 0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    dibrgb 0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-125=77:25 126-126=77:2 127-245=77:33 (5)
+  new, front (0c26): realize 236
+    dibpal 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    dibrgb 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 3 by dialog
+    system 10-20=77:10 21-25=77:25 26-26=77:2 27-239=77:33 240-245=77:146 (5)
+256 entries, flags 1, repeats 1: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 1, repeats 1: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 155
+    dibpal 0-9@0 10-145@110 146-146@0 147-147@0 148-148@0 149-149@0 150-150@0 151-151@0 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    dibrgb 0-9@0 10-145@110 146-146@0 147-147@0 148-148@0 149-149@0 150-150@0 151-151@0 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    pixel  0-255@0 (1)
+    brush  0-9@0 10-145@110 146-146@0 147-147@0 148-148@0 149-149@0 150-150@0 151-151@0 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-121=77:20 122-122=77:20 123-123=77:20 124-124=77:20 125-129=77:25 130-130=77:2 131-131=77:2 132-132=77:2 133-245=77:33 (11)
+  new, front (0c26): realize 236
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 4, repeats 4: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 4, repeats 4: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 255
+    dibpal 0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    dibrgb 0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    pixel  0-255@0 (1)
+    brush  0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-121=77:20 122-122=77:20 123-123=77:20 124-124=77:20 125-129=77:25 130-130=77:2 131-131=77:2 132-132=77:2 133-245=77:33 (11)
+  new, front (0c26): realize 235
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 5, repeats 5: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 5, repeats 5: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 155
+    dibpal 0-9@0 10-145@110 146-146@0 147-147@0 148-148@0 149-149@0 150-150@0 151-151@0 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    dibrgb 0-9@0 10-145@110 146-146@0 147-147@0 148-148@0 149-149@0 150-150@0 151-151@0 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    pixel  0-255@0 (1)
+    brush  0-9@0 10-145@110 146-146@0 147-147@0 148-148@0 149-149@0 150-150@0 151-151@0 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-121=77:20 122-122=77:20 123-123=77:20 124-124=77:20 125-129=77:25 130-130=77:2 131-131=77:2 132-132=77:2 133-245=77:33 (11)
+  new, front (0c26): realize 236
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 4, repeats 0: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    dibrgb 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 3 by dialog
+    system 10-20=77:10 21-25=77:25 26-26=77:2 27-239=77:33 240-245=ee:230 (5)
+256 entries, flags 4, repeats 0: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 255
+    dibpal 0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    dibrgb 0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-125=77:25 126-126=77:2 127-245=77:33 (5)
+  new, front (0c26): realize 236
+    dibpal 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    dibrgb 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 3 by dialog
+    system 10-20=77:10 21-25=77:25 26-26=77:2 27-239=77:33 240-245=77:146 (5)
+256 entries, flags 0, repeats 4: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 0, repeats 4: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 255
+    dibpal 0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    dibrgb 0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    pixel  0-255@0 (1)
+    brush  0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-121=77:20 122-122=77:20 123-123=77:20 124-124=77:20 125-129=77:25 130-130=77:2 131-131=77:2 132-132=77:2 133-245=77:33 (11)
+  new, front (0c26): realize 235
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 1, repeats 0: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    dibrgb 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 3 by dialog
+    system 10-20=77:10 21-25=77:25 26-26=77:2 27-239=77:33 240-245=ee:230 (5)
+256 entries, flags 1, repeats 0: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 161
+    dibpal 0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    dibrgb 0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-9@0 10-20@110 21-21@120 22-22@120 23-23@120 24-30@120 31-31@126 32-151@126 152-152@0 153-153@0 154-154@0 155-155@0 (103)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-125=77:25 126-126=77:2 127-245=77:33 (5)
+  new, front (0c26): realize 236
+    dibpal 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    dibrgb 0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    pixel  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    brush  0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-20@0 21-21@20 22-22@20 23-23@20 24-30@20 31-31@26 32-245@26 246-255@246 (8)
+    changed 3 by dialog
+    system 10-20=77:10 21-25=77:25 26-26=77:2 27-239=77:33 240-245=77:146 (5)
+256 entries, flags 0, repeats 1: first in front, flags 0
+  old, front (0c26): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, front (0c16): realize 256
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+256 entries, flags 0, repeats 1: first behind, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c26
+  new, behind (0c26): realize 255
+    dibpal 0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    dibrgb 0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    pixel  0-255@0 (1)
+    brush  0-9@0 10-145@110 146-146@245 147-147@245 148-148@245 149-149@245 150-150@245 151-151@245 152-152@245 153-153@245 154-154@245 155-155@245 (102)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 0 by none
+    system 10-109=11:0 110-120=77:10 121-121=77:20 122-122=77:20 123-123=77:20 124-124=77:20 125-129=77:25 130-130=77:2 131-131=77:2 132-132=77:2 133-245=77:33 (11)
+  new, front (0c26): realize 235
+    dibpal 0-255@0 (1)
+    dibrgb 0-255@0 (1)
+    pixel  0-255@0 (1)
+    brush  0-255@0 (1)
+    nearest 0:000000/000000 64:5a7740/808000 128:5a7780/808080 192:5a77c0/808080
+    ddb    0-255@0 (1)
+    changed 3 by dialog
+    system 10-20=77:10 21-21=77:20 22-22=77:20 23-23=77:20 24-24=77:20 25-29=77:25 30-30=77:2 31-31=77:2 32-32=77:2 33-245=77:33 (10)
+done

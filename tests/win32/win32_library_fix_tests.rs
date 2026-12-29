@@ -256,3 +256,96 @@ fn lego_island_s_reader_leaves_a_read_it_no_longer_has() {
     assert_eq!(lego_island_deletes_the_read(false), 1);
     assert_eq!(lego_island_deletes_the_read(true), 0);
 }
+
+/// Hugo: Wild River's code that starts a streamed sound, with a slot whose
+/// last sound looped: its two flags after it, the loop flag in the low
+/// four bits and the streaming flag in the high ones. 80h more when ECX
+/// doesn't point to the slots, as the game's code after it needs.
+fn hugo_starts_a_stream(fixes: bool) -> u8 {
+    const NAME: &str = "hugo-stream-loop";
+    let (name, ..) = fix(NAME);
+    let start = |a: &mut CodeAssembler| {
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.sub(esp, 0x500)?;
+        // The slots are at ESP+400h, and the second one is taken.
+        a.mov(esi, esp)?;
+        a.lea(ebx, dword_ptr(esp + 0x400))?;
+        a.mov(dword_ptr(esi + 0x478), ebx)?;
+        a.mov(edi, 0x50)?;
+        a.mov(byte_ptr(ebx + 0x50 + 0x19), 1)?;
+        a.mov(byte_ptr(ebx + 0x50 + 0x1A), 0)?;
+        a.jmp(u64::from(LIBRARY) + 0x1B31)
+    };
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut end = || {
+        a.xor(edx, edx)?;
+        a.cmp(ecx, ebx)?;
+        a.setne(dl)?;
+        a.shl(edx, 7)?;
+        a.movzx(eax, byte_ptr(ebx + 0x50 + 0x1A))?;
+        a.shl(eax, 4)?;
+        a.or(al, byte_ptr(ebx + 0x50 + 0x19))?;
+        a.or(eax, edx)?;
+        a.add(esp, 0x500)?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    };
+    end().unwrap();
+    let end = a.assemble(u64::from(LIBRARY) + 0x1B42).unwrap();
+    let test = format!("hugo_stream_loop_{fixes}");
+    let file = library(NAME, start, &[(0x1B42, &end)]);
+    run(&test, name, file, fixes).0
+}
+
+#[test]
+fn a_sound_hugo_streams_starts_without_the_last_ones_loop_flag() {
+    assert_eq!(hugo_starts_a_stream(false), 0x11);
+    assert_eq!(hugo_starts_a_stream(true), 0x10);
+}
+
+/// QuickTime's `rpza` decoder after a run of `blocks` blocks, with its
+/// pointer 8 bytes under a multiple of 64 KB: the 64 KB the pointer is in
+/// then, counted from the one before the multiple. `patch` is which copy
+/// of the code.
+fn rpza_goes_on_in(patch: usize, blocks: u32, fixes: bool) -> u8 {
+    const NAME: &str = "quicktime-rpza-bars";
+    let (name, _, code) = fix(NAME);
+    let at = code.patches[patch].0.at;
+    let run_ends = |a: &mut CodeAssembler| {
+        // What the code pops: the pointer, and the blocks left in the row.
+        a.push(edi)?;
+        a.push(9)?;
+        a.push(0x0100_FFF8)?;
+        a.mov(eax, blocks)?;
+        a.jmp(u64::from(LIBRARY) + at as u64)
+    };
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut end = || {
+        a.mov(eax, edi)?;
+        a.shr(eax, 16)?;
+        a.sub(eax, 0x100)?;
+        a.pop(edi)?;
+        a.ret()
+    };
+    end().unwrap();
+    let end = a.assemble(0).unwrap();
+    let test = format!("quicktime_rpza_{patch}_{blocks}_{fixes}");
+    let file = library(NAME, run_ends, &[(at + 8, &end)]);
+    run(&test, name, file, fixes).0
+}
+
+#[test]
+fn a_quicktime_film_s_row_goes_on_over_a_multiple_of_64_kb() {
+    for patch in 0..fix("quicktime-rpza-bars").2.patches.len() {
+        // In the same 64 KB: no block.
+        assert_eq!(rpza_goes_on_in(patch, 0, false), 0, "copy {patch}");
+        assert_eq!(rpza_goes_on_in(patch, 0, true), 0, "copy {patch}");
+        // Past them: the shipped code starts the same 64 KB again.
+        assert_eq!(rpza_goes_on_in(patch, 2, false), 0, "copy {patch}");
+        assert_eq!(rpza_goes_on_in(patch, 2, true), 1, "copy {patch}");
+    }
+}

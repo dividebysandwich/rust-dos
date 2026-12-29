@@ -14,7 +14,11 @@
 //! with ACN_START and ACN_STOP. Clicks go through the control to the
 //! window under it (HTTRANSPARENT). Windows plays the clip on a thread
 //! of its own unless ACS_TIMER is set; here a timer always does, which
-//! draws the same frames.
+//! draws the same frames. With `window_timers=win98` it comes at the ticks
+//! of window timers if ACS_TIMER is set, and at the clip's own pace
+//! otherwise, as the thread doesn't wait for the ticks. On Windows 98 SE
+//! the thread's frames took 14 to 23 ms more than the clip asks for, on
+//! average, which may be the drawing (fixtures/probe-window-timers).
 //!
 //! Ported from Wine's animate.c:
 //!
@@ -53,6 +57,7 @@ const ACM_ISPLAYING: u32 = 0x0468;
 const ACS_CENTER: u32 = 0x01;
 const ACS_TRANSPARENT: u32 = 0x02;
 const ACS_AUTOPLAY: u32 = 0x04;
+const ACS_TIMER: u32 = 0x08;
 
 const ACN_START: u32 = 1;
 const ACN_STOP: u32 = 2;
@@ -124,6 +129,14 @@ crate::state_fields!(Animate {
 
 fn get(cpu: &mut Cpu, hwnd: u32) -> Option<&mut Animate> {
     state(cpu).animate.get_mut(&hwnd)
+}
+
+/// Whether the timer `id` of the window `hwnd` plays a clip that Windows
+/// plays on a thread, and so doesn't wait for the ticks of window timers.
+pub(crate) fn plays_on_a_thread(cpu: &mut Cpu, hwnd: u32, id: u32) -> bool {
+    id == ID_TIMER
+        && get(cpu, hwnd).is_some_and(|a| a.playing)
+        && super::style(cpu, hwnd) & ACS_TIMER == 0
 }
 
 /// The clip's frames, size and format, from its bytes: None if it isn't

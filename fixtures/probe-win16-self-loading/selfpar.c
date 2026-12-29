@@ -21,7 +21,9 @@
  * blocks' owner as MyAlloc made it. It logs those libraries' segments
  * too. Last, it loads SELFD.DLL itself. As SELFRES.EXE and SELFREI.EXE
  * it starts and loads modules that import from libraries whose BootApp
- * gives 0 or 1 (README.md). (WIN.INI's run= line takes no arguments.)
+ * gives 0 or 1 (README.md). As SELFSTK.EXE it starts programs with
+ * other stacks and heaps, and logs those sizes in their module database.
+ * (WIN.INI's run= line takes no arguments.)
  */
 #include <windows.h>
 #include <toolhelp.h>
@@ -42,6 +44,7 @@ static void log_line(const char *text)
 }
 
 static char line[160];
+static BOOL sizes;
 
 static void segments(HMODULE module)
 {
@@ -49,6 +52,12 @@ static void segments(HMODULE module)
     WORD count = db[0x1C / 2];
     BYTE FAR *table = (BYTE FAR *)MAKELP(module, db[0x22 / 2]);
     WORD n;
+    if (sizes) {
+        sprintf(line, "Database flags=%04X heap=%04X stack=%04X ss:sp=%04X:%04X",
+                db[0x0C / 2], db[0x10 / 2], db[0x12 / 2], db[0x1A / 2],
+                db[0x18 / 2]);
+        log_line(line);
+    }
     for (n = 1; n <= count; n++) {
         WORD FAR *e = (WORD FAR *)(table + 10 * (n - 1));
         GLOBALENTRY ge;
@@ -130,6 +139,12 @@ static void run(const char *name, int how, int wait)
                             (WORD)te.hTask, (WORD)te.hInst, te.wSS, te.wSP,
                             te.wStackTop, te.wStackBottom);
                     log_line(line);
+                    if (sizes) {
+                        WORD FAR *ds = (WORD FAR *)MAKELP(te.hInst, 0);
+                        sprintf(line, "Local heap at %04X, stack %04X %04X %04X",
+                                ds[3], ds[5], ds[6], ds[7]);
+                        log_line(line);
+                    }
                 }
             } while (TaskNext(&te));
         }
@@ -159,17 +174,17 @@ static void run(const char *name, int how, int wait)
 }
 
 /* Load the library `name` and log its segments. */
-static void library(const char *name)
+static void library(const char *name, const char *type)
 {
     char path[40];
     HINSTANCE h;
 
-    sprintf(path, "C:\\PRB\\%s.DLL", name);
+    sprintf(path, "C:\\PRB\\%s.%s", name, type);
     h = LoadLibrary(path);
     sprintf(line, "Parent LoadLibrary %s = %04X, module=%04X", name, (WORD)h,
             (WORD)GetModuleHandle(name));
     log_line(line);
-    if (h > HINSTANCE_ERROR)
+    if (h >= HINSTANCE_ERROR)
         segments(GetModuleHandle(name));
 }
 
@@ -231,19 +246,45 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         run("SELFI", 0, 1);
         run("SELFN", 0, 1);
         run("SELFM", 0, 1);
-        library("SELFD");
+        library("SELFD", "DLL");
     } else if (strstr(path, "SELFRES") != NULL) {
         run("SELFO", 0, 1);
-        library("SELFL2");
-        library("SELFLE");
-        library("SELFLF");
+        library("SELFL2", "DLL");
+        library("SELFLE", "DLL");
+        library("SELFLF", "DLL");
         run("SELFM2", 0, 1);
         run("SELFME", 0, 1);
+    } else if (strstr(path, "SELFSTK") != NULL) {
+        sizes = TRUE;
+        run("SELFP16", 0, 1);
+        run("SELFT1", 0, 1);
+        run("SELFT2", 0, 1);
+        run("SELFT3", 0, 1);
+        run("SELFT4", 0, 1);
+        library("SELFT5", "DLL");
+        run("SELFN1", 0, 1);
+        run("SELFN2", 0, 1);
+        run("SELFT6", 0, 1);
+        run("SELFN3", 0, 1);
+        run("SELFN4", 0, 1);
+        run("SELFN5", 0, 1);
+        run("SELFN6", 0, 1);
+        run("SELFN7", 0, 1);
+        run("SELFN8", 0, 1);
+        run("SELFN9", 0, 1);
+        run("SELFNB", 0, 1);
+        run("SELFNC", 0, 1);
+        run("SELFND", 0, 1);
+        library("SELFN3", "EXE");
+        library("SELFN5", "EXE");
+        /* It faults on Windows 98, and the box that says so stops every
+         * 16-bit program: it comes last. */
+        run("SELFNA", 0, 1);
     } else if (strstr(path, "SELFREI") != NULL) {
         run("SELFM2", 0, 1);
-        library("SELFDE");
+        library("SELFDE", "DLL");
         run("SELFOE", 0, 1);
-        library("SELFD2");
+        library("SELFD2", "DLL");
     } else {
         run("SELFP2", 0, 1);
         run("SELFPE", 0, 1);

@@ -2870,8 +2870,9 @@ REQUESTS AND THE JOURNAL
   GET  /api/version                        name, version, build, api_version, instance, features
                    build: {"commit","commit_short","dirty"}, the git commit the
                    program was built from and whether a tracked file differed
-                   from it; all null when the build had no git checkout. The
-                   journal's "started" entry has it too.
+                   from it. A build from a source archive has the archive's
+                   commit, and "dirty" is null. All null when neither names
+                   one. The journal's "started" entry has it too.
   GET  /api/journal?after=S[&type=paused,resumed&op=N&cause=N&limit=200&wait=MS&allow_gap=true]
                    the entries after S, oldest first: {"instance","first","last",
                    "state_seq","stop_seq","entries","next","timed_out"}. With
@@ -2998,6 +2999,9 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"swap","drive":"D"}: the next image in that drive's
                          list (every drive's without "drive"), as /api/drive/swap,
                          at its place in the batch
+                         {"type":"next_disc"}: Ctrl+F4 as a player presses it,
+                         which finds the other discs of a set or opens a
+                         window to pick one (not in deterministic mode)
                          Waits for the machine, each with "timeout_ms" (60000) and "label":
                          {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
                          {"type":"wait_text","text":"Press any key","row":24}

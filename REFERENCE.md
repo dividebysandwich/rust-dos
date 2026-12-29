@@ -61,6 +61,7 @@ programs, the prompt has these commands:
 | `REMOUNT from to` | move a mounted drive to another letter |
 | `SUBST drive: path` | make a folder a drive of its own (`/D` removes it) |
 | `MAKEIMG` | make a new floppy or hard disk image, as in DOSBox Staging; see [New disk images](CONFIGURATION.md#new-disk-images) |
+| `PATCHONCE game [patch [arguments]]` | run a patch of a game the first time only, as the `patch` lines of `[launch]` do; see [Patches](CONFIGURATION.md#patches) |
 | `BOOT [image ...] [-l drive]` | start a system from a disk image; see [Booting a disk image](CONFIGURATION.md#booting-a-disk-image) |
 | `MIXER` | see [`[mixer]`](CONFIGURATION.md#mixer) |
 | `LAN [HOST\|JOIN\|LIST\|LEAVE\|DISBAND\|STOP]` | join rust-dos instances into a LAN; see [Playing over a LAN](CONFIGURATION.md#playing-over-a-lan) |
@@ -75,9 +76,13 @@ programs, the prompt has these commands:
 `|` pipes one command's output into the next (`TYPE README.TXT | MORE`,
 `DIR | SORT | FIND "EXE"`), as DOS does, through `PIPEn.$$$` files in `TEMP`
 or the current drive's root, deleted once the line has run. `MORE`, `FIND`
-and `SORT` read a pipe, `<file` or the file they are given; `PAUSE`,
-`CHOICE`, `DATE` and `TIME` take their keys or lines from a pipe too
-(`ECHO Y | CHOICE`). `PROMPT` takes DOS's `$` codes (`$P$G` is the
+and `SORT` read a pipe, `<file` or the file they are given. `IF` looks at
+its condition before the file after `>` is made, so `IF NOT EXIST X.CFG
+ECHO text >X.CFG` writes the text; Windows 98 makes the file first, and the
+line writes nothing there.
+
+`PAUSE`, `CHOICE`, `DATE` and `TIME` take their keys or lines from a pipe
+too (`ECHO Y | CHOICE`). `PROMPT` takes DOS's `$` codes (`$P$G` is the
 default), and ANSI colors after `$E` (`$E[1;33m`). DOS's output, `ECHO`'s
 and programs', takes ANSI.SYS's escape sequences as DOSBox's does:
 colors (`ESC[1;33m`), moving the cursor (`ESC[r;cH`, `ESC[nA` to
@@ -142,7 +147,7 @@ running in the machine.
 | Ctrl+Shift+F3 | Pick the previous slot |
 | Ctrl+F9 | Open the settings window on the save states |
 | Ctrl+Shift+M | Show the running game's [manuals and extras](CONFIGURATION.md#manuals-and-extras) over the picture, and hide them |
-| Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
+| Ctrl+F4 | Put the next disc or floppy in, or pick one ([more](CONFIGURATION.md#changing-discs)) |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
 | Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`). In the pause, Alt+F11 or Left (arrow key, d-pad, left stick) steps back a state and Right steps forward one, up to where rewinding started |
@@ -322,9 +327,16 @@ server hands it games, and its size limits.
   There are no host directories to mount.
 * Save states, screenshots (*Screenshot*) and video recordings (*Record*,
   WebM or MP4) work as in the program; rewind doesn't.
-* Gamepads work as joysticks once a button is pressed on them. On phones
-  and tablets, *Touch* shows a D-pad and buttons, a finger moves the mouse
-  like a trackpad, and *Keyboard* shows a PC keyboard.
+* Gamepads work as joysticks once a button is pressed on them. Press one
+  before you start a Windows game, since many look for a joystick only
+  when they start. On phones and tablets, *Touch* shows a D-pad and
+  buttons, a finger moves the mouse like a trackpad, and *Keyboard* shows
+  a PC keyboard.
+* Clicking the page's name, *Rust-DOS* in the bar, opens *Theme*: the
+  default look, or Turbo Vision, the look of DOS programs in text mode,
+  for everything around the DOS screen. The browser remembers it.
+  `?theme=tv` picks it from the page address (see
+  [web/README.md](web/README.md#themes)).
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 

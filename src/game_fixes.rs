@@ -217,9 +217,10 @@ pub enum Kind {
     /// shims don't touch its code. A Win16 program's shims are its task's,
     /// and only those checked on the task ([`Shim::Win31Version`],
     /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`],
-    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`]) change what
-    /// it finds: the others are checked on the process, which the 16-bit
-    /// programs share (`win32::shims`).
+    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`],
+    /// [`Shim::Win31PaletteAtDestroy`]) change what it finds: the others are
+    /// checked on the process, which the 16-bit programs share
+    /// (`win32::shims`).
     Shims {
         program: &'static str,
         size: usize,
@@ -1430,6 +1431,115 @@ const JANES_FA18_HAT_WITHOUT_JOYSTICK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// MechCommander 2's flags for a card that isn't in its list, in
+/// MC2REL.EXE (version 00,1,6,2522).
+///
+/// VIDCARD.CSV lists the cards that the game's makers knew, up to the
+/// GeForce 3, with flags for what each can't do. The game reads it into a
+/// table of 24h bytes a card (its address at 76191C, the flags at +20h), and
+/// keeps the card's place in the table at +BCCh of what it knows of the
+/// card: -1 when no line has the card's vendor and device IDs. As it sets
+/// up a full-screen mode (00599A00) it takes the flags from that place
+/// without a look at the -1, so from the four bytes in front of the table,
+/// which it has from malloc. On Windows 98 SE those are the heap's header of
+/// the block, its size, A0001A14h or A0001A16h for the list on the disc
+/// (`fixtures/probe-malloc-header`), and 800h in them is the flag
+/// LowEndCard, for which the game drops the Direct3D device and draws
+/// everything itself, the mission without its panels among it.
+///
+/// With the fix a card at -1 has no flags, as where the game first looks at
+/// the card (005B5159), and as a card has whose line says None. The flags
+/// of a card in the list stay what they are.
+///
+/// One read at -1 stays: with the switch `/gosconfig "A B"` on its command
+/// line, which clears the bits A of a card's flags and sets the bits B
+/// (the numbers count only in quotes), the game takes them in code of its
+/// own (00599A75), which the fix doesn't patch.
+const MC2_UNLISTED_CARD: CodePatch = CodePatch {
+    checks: &[
+        // Before the list is searched for the card: its place is -1,
+        // and its name from the list none.
+        Bytes {
+            at: 0x1B4979,
+            bytes: &[
+                0xB8, 0x14, 0xC5, 0x75, 0x00, 0x89, 0x44, 0x24, 0x14, 0xC7, 0x00, 0xFF, 0xFF, 0xFF,
+                0xFF, 0x89, 0x78, 0x0C,
+            ],
+        },
+        // After the flags are read: a card of one vendor and device ID
+        // that loses one flag, and at 00599AE9 the flags of a
+        // windowed mode, xor eax,eax / mov [761828],eax.
+        Bytes {
+            at: 0x199AD1,
+            bytes: &[
+                0x75, 0x1D, 0x81, 0x79, 0x04, 0x42, 0x47, 0x00, 0x00, 0x75, 0x14, 0x38, 0x1D, 0x64,
+                0x56, 0x77, 0x00, 0x74, 0x0C, 0x83, 0xE0, 0xBF, 0xEB, 0x02, 0x33, 0xC0, 0xA3, 0x28,
+                0x18, 0x76, 0x00,
+            ],
+        },
+        // The end of gos_GetMachineInformation: inc eax between
+        // the pops, and ret 14h.
+        Bytes {
+            at: 0x1956F9,
+            bytes: &[0x5F, 0x5E, 0x5B, 0x40, 0x8B, 0xE5, 0x5D, 0xC2, 0x14, 0x00],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov eax,[ecx+0BCCh] / mov edi,[76191C] / lea eax,[eax+eax*8]
+        // / mov eax,[edi+eax*4+20h] / mov [761828],eax /
+        // mov ecx,[ecx+0BCCh] / lea ecx,[ecx+ecx*8] /
+        // mov esi,[edi+ecx*4] / cmp esi,1002h / lea ecx,[edi+ecx*4]
+        // becomes
+        // mov ecx,[ecx+0BCCh] / mov edi,[76191C] / test ecx,ecx /
+        // js 00599AE9 / lea ecx,[ecx+ecx*8] / lea ecx,[edi+ecx*4] /
+        // mov eax,[ecx+20h] / mov [761828],eax / mov esi,[ecx] /
+        // cmp esi,1002h.
+        (
+            Bytes {
+                at: 0x199AA4,
+                bytes: &[
+                    0x8B, 0x81, 0xCC, 0x0B, 0x00, 0x00, 0x8B, 0x3D, 0x1C, 0x19, 0x76, 0x00, 0x8D,
+                    0x04, 0xC0, 0x8B, 0x44, 0x87, 0x20, 0xA3, 0x28, 0x18, 0x76, 0x00, 0x8B, 0x89,
+                    0xCC, 0x0B, 0x00, 0x00, 0x8D, 0x0C, 0xC9, 0x8B, 0x34, 0x8F, 0x81, 0xFE, 0x02,
+                    0x10, 0x00, 0x00, 0x8D, 0x0C, 0x8F,
+                ],
+            },
+            &[
+                0x8B, 0x89, 0xCC, 0x0B, 0x00, 0x00, 0x8B, 0x3D, 0x1C, 0x19, 0x76, 0x00, 0x85, 0xC9,
+                0x78, 0x35, 0x8D, 0x0C, 0xC9, 0x8D, 0x0C, 0x8F, 0x8B, 0x41, 0x20, 0xA3, 0x28, 0x18,
+                0x76, 0x00, 0x8B, 0x31, 0x81, 0xFE, 0x02, 0x10, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90,
+                0x90, 0x90, 0x90,
+            ],
+        ),
+        // gos_GetMachineInformation, which says 2 for a card with the
+        // flag RenderEqualZ (100h) and 1 for one without:
+        // mov edx,[edx+75C514] / mov ecx,[76191C] /
+        // lea eax,[edx+edx*8] / mov edx,[ecx+eax*4+20h] / test dh,1 /
+        // mov eax,0 / setne al
+        // becomes
+        // mov edx,[edx+75C514] / xor eax,eax / inc edx / je 005956F9 /
+        // lea edx,[edx+edx*8] / mov ecx,[76191C] /
+        // test byte [ecx+edx*4-3],1 / setne al.
+        (
+            Bytes {
+                at: 0x1956DB,
+                bytes: &[
+                    0x8B, 0x92, 0x14, 0xC5, 0x75, 0x00, 0x8B, 0x0D, 0x1C, 0x19, 0x76, 0x00, 0x8D,
+                    0x04, 0xD2, 0x8B, 0x54, 0x81, 0x20, 0xF6, 0xC6, 0x01, 0xB8, 0x00, 0x00, 0x00,
+                    0x00, 0x0F, 0x95, 0xC0,
+                ],
+            },
+            &[
+                0x8B, 0x92, 0x14, 0xC5, 0x75, 0x00, 0x31, 0xC0, 0x42, 0x74, 0x13, 0x8D, 0x14, 0xD2,
+                0x8B, 0x0D, 0x1C, 0x19, 0x76, 0x00, 0xF6, 0x44, 0x91, 0xFD, 0x01, 0x0F, 0x95, 0xC0,
+                0x90, 0x90,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// One of the seven calls of Rebel Assault II's launcher that set or clear
 /// a bit of the Gravis UltraSound's mix control register (base + 0), at
 /// `at` in the file: xor eax,eax / push `bit` / mov al,[port] / push eax /
@@ -1905,6 +2015,242 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The decoder of Apple Video films ("Road Pizza", `rpza`) of QuickTime
+/// 2.1.1 and 2.1.2 for Windows, RPZA32.QTC, on a desktop of 16-bit color
+/// with 6 bits of green (565). It decodes a film 4 rows at a time. After
+/// each run of blocks of 4x4 pixels, six of its loops move their pointer on
+/// with `lea di,[edi+eax*8]`, which changes only the pointer's low 16 bits.
+/// In a row of blocks whose first row of pixels crosses a multiple of 64
+/// KB, the blocks after it are written 64 KB too low: over the film's own
+/// rows, or before the film over other memory of the program's heap. A bar
+/// of the film 4 pixels high stays black or keeps older blocks. Where the
+/// film's memory lies decides whether there is one: QuickTime takes it from
+/// the heap with GlobalAlloc, and it lies at any address there, on Windows
+/// 98 SE too. Where the display driver has DCI, QuickTime draws on the
+/// screen itself, whose lines can all lie clear of it.
+///
+/// The fix makes the six copies of the instruction change the whole
+/// pointer, as the decoder's loops for other pictures do: a NOP takes the
+/// place of the operand size prefix.
+///
+/// Offsets are RVAs. RPZA32.QTC of 229376 bytes in both versions, which
+/// have the same code: 2.1.1.57, from the CD of Over the Reich, SHA-256
+/// 2e03e7affdd62d1d0b0992c3460f6c335f675a9a5cb7cb7befef82b99cdf1b61, and
+/// 2.1.2.59, from Great Adventures: Pirate Ship's,
+/// 5cd43f0ff9b81a892b1f013ec7b9dbfe7adc67bd147b60c96667320a327502b2.
+const QUICKTIME_RPZA_BARS: CodePatch = CodePatch {
+    // The first copy's bytes from one row of pixels to the next, 2 a pixel
+    // and a multiple of 2, and from one row of blocks to the next.
+    checks: &[Bytes {
+        at: 0x2_1039,
+        bytes: &[
+            0x03, 0xC0, 0x40, 0x24, 0xFE, 0x89, 0x45, 0xD4, 0xC1, 0xE0, 0x02, 0x89, 0x45, 0xCC,
+        ],
+    }],
+    irq_handler: None,
+    // pop edi / lea di,[edi+eax*8] / pop ecx / sub ecx,eax: the lea's 66h.
+    patches: &[
+        (
+            Bytes {
+                at: 0x2_1760,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_2BB0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_35D0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_3DF0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_4600,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_4DB0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+    ],
+    data: &[],
+};
+
+const RPZA_NEXT_BLOCKS: [u8; 8] = [0x5F, 0x66, 0x8D, 0x3C, 0xC7, 0x59, 0x2B, 0xC8];
+const RPZA_NEXT_BLOCKS_32: [u8; 8] = [0x5F, 0x90, 0x8D, 0x3C, 0xC7, 0x59, 0x2B, 0xC8];
+
+/// The start of a sound that Hugo: Wild River streams from its data file
+/// (SFX32DIRX.DLL, 34601830), for a slot of 50h bytes: EDI is the slot's
+/// offset, and [ESI+478h] the slots. The buffer holds two seconds, and a
+/// fill (34601550) writes half a second of it. The game makes the first
+/// two fills before it clears the slot's loop flag (+19h, at 34601C39) and
+/// sets it for a sound that loops.
+///
+/// So those two fills go by the flag of the slot's last sound. After a
+/// looping one, such as the cart's in the mine, a sound shorter than the
+/// second that they write starts again at its end. A fill takes all it
+/// still needs from the sound's start in one read. For a sound shorter
+/// than a quarter of a second, the first fill's goes past the sound's end
+/// and leaves its position (+40h) past its length (+44h). The second fill
+/// then asks the game's heap for the negative rest, gets 0 and copies from
+/// there: a page fault at 346016B9. One shorter than a third of a second
+/// ends the game there too, in the third fill, as it plays. A game left
+/// alone ends so within a minute or two, with a sound of 0.2 s.
+///
+/// The fix clears the flag with the slot's streaming flag (+1Ah), before
+/// the fills. The sound then gets its own flag as before. The room comes
+/// from the load of ECX that follows, whose value EAX already has.
+///
+/// Offsets are RVAs: the DLL loads at 34600000h. SFX32DIRX.DLL of 53248
+/// bytes, from the Finnish CD (Hugo Classic 4), SHA-256
+/// 0d17427a38d442cf434637b895a5543b47f85a7ecd35f520ab14769c842cf3ac.
+const HUGO_STREAM_LOOP: CodePatch = CodePatch {
+    checks: &[
+        // mov eax,[esi+478h] before the streaming flag.
+        Bytes {
+            at: 0x1B31,
+            bytes: &[0x8B, 0x86, 0x78, 0x04, 0x00, 0x00],
+        },
+        // mov eax,[esi+478h] / mov byte [edi+eax+19h],0: the clearing
+        // that comes too late.
+        Bytes {
+            at: 0x1C33,
+            bytes: &[
+                0x8B, 0x86, 0x78, 0x04, 0x00, 0x00, 0xC6, 0x44, 0x07, 0x19, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // mov byte [edi+eax+1Ah],1 / mov ecx,[esi+478h], to
+        // mov word [edi+eax+19h],100h / mov ecx,eax / a two-byte nop.
+        Bytes {
+            at: 0x1B37,
+            bytes: &[
+                0xC6, 0x44, 0x07, 0x1A, 0x01, 0x8B, 0x8E, 0x78, 0x04, 0x00, 0x00,
+            ],
+        },
+        &[
+            0x66, 0xC7, 0x44, 0x07, 0x19, 0x00, 0x01, 0x8B, 0xC8, 0x66, 0x90,
+        ],
+    )],
+    data: &[],
+};
+
+/// The walk through the mouse events that wait for a menu's screen in
+/// M.I.A.: Missing in Action, version 1.02 (4CB9F0 in MIAREL.EXE). The
+/// events are a ring at [ESP+10h]. For each the walk calls the item under
+/// the pointer, and only after the last does it free them all.
+///
+/// Mission Briefing plays the campaign's film from inside that call. The
+/// film turns the menu's mouse off, but Esc pressed as the film opens
+/// turns it on again and marks its events as old. The next Esc, which
+/// skips the film, frees the old events (4CBD50) as it goes down, and
+/// after the film the walk goes on with one of them. Once its memory has
+/// been used for something else, that is a page fault at 4CBA43, with text
+/// for its address. The ring can have events again by then: from that
+/// press of Esc to the film's end, the mouse adds new ones to it.
+///
+/// After each call, the fix looks for the walk's event in the ring. When
+/// it is there, the walk goes on as before. When it isn't, the walk
+/// returns, and new events stay for the next frame's walk. If a new event
+/// has taken the freed one's memory, the walk goes on with the one after
+/// it. The search is in the padding after the walk's jump table. The room
+/// for the jump to it comes from the second load of the ring's address,
+/// which EAX has already; the jump that skips the walk for an empty ring
+/// went to that load and now goes past it.
+///
+/// The three programs, all from the patch of 15 December 1998, have the
+/// same bytes at other places. SHA-256 of MIAREL.EXE (1364480 bytes):
+/// c294ac9af70ffde42ae1b3af2d6bdfc37cfad23e12ff62beaac83bf852854e4b.
+macro_rules! mia_mouse_events {
+    ($walk:literal) => {
+        CodePatch {
+            checks: &[
+                // xor ebx,ebx / mov ebp,[esi+8] / mov eax,[ebp+4].
+                Bytes {
+                    at: $walk,
+                    bytes: &[0x33, 0xDB, 0x8B, 0x6E, 0x08, 0x8B, 0x45, 0x04],
+                },
+                // The return: mov eax,[esp+18h] / pop ebp, edi, esi, ebx /
+                // add esp,0Ch / ret.
+                Bytes {
+                    at: $walk + 0x289,
+                    bytes: &[
+                        0x8B, 0x44, 0x24, 0x18, 0x5D, 0x5F, 0x5E, 0x5B, 0x83, 0xC4, 0x0C, 0xC3,
+                    ],
+                },
+            ],
+            irq_handler: None,
+            patches: &[
+                (
+                    // mov esi,[eax] / cmp esi,eax / je, four bytes further.
+                    Bytes {
+                        at: $walk - 10,
+                        bytes: &[0x8B, 0x30, 0x3B, 0xF0, 0x0F, 0x84, 0x5F, 0x02, 0x00, 0x00],
+                    },
+                    &[0x8B, 0x30, 0x3B, 0xF0, 0x0F, 0x84, 0x63, 0x02, 0x00, 0x00],
+                ),
+                (
+                    // mov esi,[esi] / mov eax,[esp+10h] / cmp esi,eax /
+                    // jne to the next event / mov eax,[esp+10h], to
+                    // mov eax,[esp+10h] / mov ecx,eax / jmp to the
+                    // search / found: mov esi,[esi] / cmp esi,eax / jne
+                    // to the next event.
+                    Bytes {
+                        at: $walk + 0x251,
+                        bytes: &[
+                            0x8B, 0x36, 0x8B, 0x44, 0x24, 0x10, 0x3B, 0xF0, 0x0F, 0x85, 0xA3, 0xFD,
+                            0xFF, 0xFF, 0x8B, 0x44, 0x24, 0x10,
+                        ],
+                    },
+                    &[
+                        0x8B, 0x44, 0x24, 0x10, 0x8B, 0xC8, 0xEB, 0x7A, 0x8B, 0x36, 0x3B, 0xF0,
+                        0x0F, 0x85, 0x9F, 0xFD, 0xFF, 0xFF,
+                    ],
+                ),
+                (
+                    // Padding, to the search: mov ecx,[ecx] / cmp ecx,esi /
+                    // je found / cmp ecx,eax / jne back to the mov / jmp to
+                    // the return.
+                    Bytes {
+                        at: $walk + 0x2D3,
+                        bytes: &[0xCC; 12],
+                    },
+                    &[
+                        0x8B, 0x09, 0x3B, 0xCE, 0x74, 0x80, 0x3B, 0xC8, 0x75, 0xF6, 0xEB, 0xAA,
+                    ],
+                ),
+            ],
+            data: &[],
+        }
+    };
+}
+
+const MIA_MOUSE_EVENTS: CodePatch = mia_mouse_events!(0xC_BA41);
+const MIA_MOUSE_EVENTS_SA: CodePatch = mia_mouse_events!(0xD_C4C1);
+const MIA_MOUSE_EVENTS_SW: CodePatch = mia_mouse_events!(0x16_2341);
+
 /// The handler that closes InventorLabs' light bulb experiment, in
 /// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
@@ -2091,6 +2437,50 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     )],
     data: &[],
 };
+
+// Brickbuster's BUSTER.EXE (79,872 bytes), segment 2. A successful
+// PeekMessage reaches the comparison with WM_MOUSEMOVE. Check for WM_QUIT
+// there as well, so the existing return at 08EFh uses MSG.wParam and the
+// game returns before drawing in the WM_QUIT iteration.
+const BRICKBUSTER_QUIT: CodePatch = CodePatch {
+    checks: &[
+        // or ax,ax / je 087Eh: an empty peek still goes around the patch.
+        Bytes {
+            at: 0x085F,
+            bytes: &[0x0B, 0xC0, 0x74, 0x1B],
+        },
+        // je 087Eh, the original skip for WM_MOUSEMOVE.
+        Bytes {
+            at: 0x0868,
+            bytes: &[0x74, 0x14],
+        },
+        // mov ax,[bp-14h] / jmp 0806h, the return with MSG.wParam.
+        Bytes {
+            at: 0x08EF,
+            bytes: &[0x8B, 0x46, 0xEC, 0xE9, 0x11, 0xFF],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // cmp word [bp-16h],0200h, to jmp 0933h / nop / nop.
+        Bytes {
+            at: 0x0863,
+            bytes: &[0x81, 0x7E, 0xEA, 0x00, 0x02],
+        },
+        &[0xE9, 0xCD, 0x00, 0x90, 0x90],
+    )],
+    data: &[],
+};
+
+// At 0933h, preserve the original comparison for every other message.
+// The jump back to 0868h preserves its flags for the original branch.
+const BRICKBUSTER_QUIT_ADDED: &[u8] = &[
+    0x83, 0x7E, 0xEA, 0x12, // cmp word [bp-16h],WM_QUIT
+    0x74, 0x08, // je 0941h
+    0x81, 0x7E, 0xEA, 0x00, 0x02, // cmp word [bp-16h],WM_MOUSEMOVE
+    0xE9, 0x27, 0xFF, // jmp 0868h
+    0xE9, 0xAB, 0xFF, // jmp 08EFh
+];
 
 /// NFL Football's NFL.EXE (295,040 bytes), segment 1: the routine that
 /// changes the screen (02EEh). As it leaves the coin toss (state 3), it
@@ -2352,6 +2742,57 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "hugo-stream-loop",
+        game: "Hugo: Wild River",
+        reason: "a short sound after a looping one can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "SFX32DIRX.DLL",
+            size: 53_248,
+            code: &HUGO_STREAM_LOOP,
+        },
+    },
+    Fix {
+        name: "quicktime-rpza-bars",
+        game: "QuickTime 2.1 (Over the Reich)",
+        reason: "a film can have black bars 4 pixels high, where its memory crosses a multiple \
+                 of 64 KB",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "RPZA32.QTC",
+            size: 229_376,
+            code: &QUICKTIME_RPZA_BARS,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIAREL.EXE",
+            size: 1_364_480,
+            code: &MIA_MOUSE_EVENTS,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film-sa",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIARELSA.EXE",
+            size: 1_431_040,
+            code: &MIA_MOUSE_EVENTS_SA,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film-sw",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIARELSW.EXE",
+            size: 1_979_904,
+            code: &MIA_MOUSE_EVENTS_SW,
+        },
+    },
+    Fix {
         name: "fur-fighters-level-effects",
         game: "Fur Fighters 1.2",
         reason: "a level started from the front end quits to the desktop at the end of its \
@@ -2405,6 +2846,17 @@ pub const FIXES: &[Fix] = &[
             program: "F18.ICD",
             size: 2_490_413,
             code: &JANES_FA18_HAT_WITHOUT_JOYSTICK,
+        },
+    },
+    Fix {
+        name: "mechcommander-2-unlisted-card",
+        game: "MechCommander 2",
+        reason: "with a 3D card that isn't in its VIDCARD.CSV, such as the ToadForce, it \
+                 draws everything itself, at a few pictures a second",
+        kind: Kind::Win32ProgramAfterDecrypt {
+            program: "MC2REL.EXE",
+            size: 4_381_195,
+            code: &MC2_UNLISTED_CARD,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
@@ -2483,6 +2935,25 @@ pub const FIXES: &[Fix] = &[
             program: "PAJAMA.HE1",
             size: 124_416_431,
             code: &PAJAMA_SAM_BRANCH_SOCK,
+        },
+    },
+    Fix {
+        name: "brickbuster-quit",
+        game: "Brickbuster (1995)",
+        reason: "closing the game destroys its window but leaves its message loop running",
+        kind: Kind::Win16ProgramAtLoad {
+            program: "BUSTER.EXE",
+            size: 79_872,
+            patches: &[Win16Patch {
+                segment: 2,
+                code: &BRICKBUSTER_QUIT,
+                added: Some(Bytes {
+                    at: 0x0933,
+                    bytes: BRICKBUSTER_QUIT_ADDED,
+                }),
+                selectors: &[],
+                imports: &[],
+            }],
         },
     },
     Fix {
@@ -2566,6 +3037,19 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "bad-mojo-win31-ticks",
+        game: "Bad Mojo",
+        reason: "its films end when QuickTime's work, which a multimedia timer starts every \
+                 35 ms, finds a WM_TIMER of the game waiting: the two can miss each other for \
+                 ever, as on Windows 98 SE, whose ticks are 55 ms apart, so the screen stays \
+                 black, where Windows 3.1's ticks of 54.925 ms soon meet the other timer",
+        kind: Kind::Shims {
+            program: "BADMOJO.EXE",
+            size: 511_760,
+            shims: Shims::of(&[Shim::Win31Ticks]),
+        },
+    },
+    Fix {
         name: "vampires-coffin-win31-ticks",
         game: "The Vampire's Coffin (Victor Vector & Yondo)",
         reason: "its scenes wait for GetTickCount to pass a time, which moves on in steps of \
@@ -2574,6 +3058,19 @@ pub const FIXES: &[Fix] = &[
             program: "VAMPIRE.EXE",
             size: 370_837,
             shims: Shims::of(&[Shim::Win31Ticks]),
+        },
+    },
+    Fix {
+        name: "hell-cab-win31-palette",
+        game: "Hell Cab",
+        reason: "the airport hall after the intro is black and white on a desktop of 256 colours, \
+                 on Windows 98 SE too: its film player closes a window whose palette holds \
+                 254 entries, which Windows 98 leaves on the screen since the game's own \
+                 window has a palette, where Windows 3.1 lets the game's palette have them",
+        kind: Kind::Shims {
+            program: "HELLCAB.EXE",
+            size: 375_246,
+            shims: Shims::of(&[Shim::Win31PaletteAtDestroy]),
         },
     },
     Fix {
