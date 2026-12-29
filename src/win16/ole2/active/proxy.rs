@@ -176,6 +176,11 @@ pub(in crate::win16) fn post(
     }
     if let Some(i) = proxy {
         let proxy = &mut ole(cpu).active_proxies[i];
+        if proxy.client == 0 {
+            // A reentrant CoUninitialize can cancel the lookup while
+            // the owner is in AddRef. The queued release still owns it.
+            return Some(MK_E_UNAVAILABLE);
+        }
         if result == 1 && proxy.held {
             proxy.ready = true;
             let pointer = proxy.pointer;
@@ -328,5 +333,32 @@ pub(super) fn drop_client(cpu: &mut Cpu, task: u16) {
         } else {
             remove(cpu, i);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_client_that_uninitializes_during_addref_gets_no_proxy() {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        ole(&mut cpu).active_proxies.push(Proxy {
+            id: 1,
+            pointer: 0x1234_5678,
+            owner: 2,
+            held: true,
+            ..Default::default()
+        });
+        let mut resume = Context::of(&cpu);
+
+        assert_eq!(
+            post(&mut cpu, 1, &[1, 0x100], &mut resume),
+            Some(MK_E_UNAVAILABLE)
+        );
+        let proxy = &ole(&mut cpu).active_proxies[0];
+        assert!(proxy.held);
+        assert!(!proxy.ready);
     }
 }
