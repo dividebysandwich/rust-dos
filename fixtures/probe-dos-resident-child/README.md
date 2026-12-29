@@ -60,7 +60,8 @@ sets strategy 0 after each program.
   gone, and the next program has its memory, in every case but `pu3s3` and
   `pl3s3`, where the parent stays resident in conventional memory itself.
 
-The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and FILES=30 in
+The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and
+FILES=30 in
 CONFIG.SYS, and no resident programs of the systems' own.
 
 `build.cmd` builds the programs with FASM. The run, from the repository's
