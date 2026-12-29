@@ -44,7 +44,7 @@ use crate::win32::com::{
 };
 
 pub(super) mod active;
-mod clipboard;
+pub(super) mod clipboard;
 mod medium;
 
 const K: &str = "KERNEL32.DLL";
@@ -519,23 +519,6 @@ pub static OLE2: Def = Def {
         variable("_IID_IOleCache2", 159, &ole_guid(0x128)),
         variable("_IID_IOleCacheControl", 160, &ole_guid(0x129)),
         variable("_IID_IRunnableObject", 161, &ole_guid(0x126)),
-        cdecl("ClipboardObjectQueryInterface", 0, "lll", clipboard::query_interface),
-        cdecl("ClipboardEnumQueryInterface", 0, "lll", clipboard::enum_query_interface),
-        cdecl("ClipboardAddRef", 0, "l", clipboard::add_ref),
-        cdecl("ClipboardRelease", 0, "l", clipboard::release),
-        cdecl("ClipboardGetData", 0, "lll", clipboard::get_data),
-        cdecl("ClipboardGetDataHere", 0, "lll", clipboard::get_data_here),
-        cdecl("ClipboardQueryGetData", 0, "ll", clipboard::query_get_data),
-        cdecl("ClipboardGetCanonicalFormat", 0, "lll", clipboard::canonical_format),
-        cdecl("ClipboardSetData", 0, "lllw", clipboard::set_data),
-        cdecl("ClipboardEnumFormats", 0, "lll", clipboard::enum_formats),
-        cdecl("ClipboardDAdvise", 0, "lllll", clipboard::advise_not_supported),
-        cdecl("ClipboardDUnadvise", 0, "ll", clipboard::advise_not_supported),
-        cdecl("ClipboardEnumDAdvise", 0, "ll", clipboard::advise_not_supported),
-        cdecl("ClipboardEnumNext", 0, "llll", clipboard::enum_next),
-        cdecl("ClipboardEnumSkip", 0, "ll", clipboard::enum_skip),
-        cdecl("ClipboardEnumReset", 0, "l", clipboard::enum_reset),
-        cdecl("ClipboardEnumClone", 0, "ll", clipboard::enum_clone),
     ],
     library: true,
 };

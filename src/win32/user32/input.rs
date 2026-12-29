@@ -5112,18 +5112,24 @@ pub fn empty_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let clip = &mut user(cpu).clipboard;
-    let mut gone: Vec<u32> = clip
-        .formats
-        .drain(..)
+    let formats = std::mem::take(&mut clip.formats);
+    clip.owner = clip.open_hwnd;
+    let mut gone: Vec<u32> = formats
+        .iter()
         .filter(|f| ENH_META_FILES.contains(&f.0))
         .map(|f| f.1)
         .collect();
     // Both formats may hold the same metafile.
     gone.dedup();
-    clip.owner = clip.open_hwnd;
     for h in gone {
         free_enh_meta_file(cpu, h);
     }
+    for (format, handle) in formats {
+        if format == crate::win16::clipboard::CF_TEXT {
+            crate::win16::clipboard::free_owned_text(cpu, handle);
+        }
+    }
+
     Some(TRUE)
 }
 
@@ -5155,6 +5161,9 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
     };
+    if format == crate::win16::clipboard::CF_TEXT && old != data {
+        crate::win16::clipboard::free_owned_text(cpu, old);
+    }
     if ENH_META_FILES.contains(&format) && old != data {
         crate::win32::gdi32::emf::give_to_system(cpu, data);
         // The old one goes even where the other format holds it too, as
@@ -5165,19 +5174,66 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if data == 0 { format } else { data })
 }
 
-/// GetClipboardData(format).
-pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// The native handle in the system clipboard, when this task opened it.
+pub(crate) fn clipboard_handle(cpu: &mut Cpu, format: u32) -> Option<u32> {
     if !open_by_me(cpu) {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
-        return Some(0);
+        return None;
     }
-    let clip = &user(cpu).clipboard;
-    Some(
-        clip.formats
-            .iter()
-            .find(|f| f.0 == args[0])
-            .map_or(0, |f| f.1),
-    )
+    user(cpu).clipboard.formats.iter().find(|f| f.0 == format).map(|f| f.1)
+}
+
+/// GetClipboardData(format).
+pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(handle) = clipboard_handle(cpu, args[0]) else {
+        return Some(0);
+    };
+    if args[0] == crate::win16::clipboard::CF_TEXT
+        && let Some(bytes) = crate::win16::clipboard::owned_text_bytes(cpu, handle)
+    {
+        return Some(crate::win32::kernel32::global_moveable_of(cpu, &bytes).unwrap_or(0));
+    }
+    Some(handle)
+}
+
+/// The producer's handle and, when there is an owner window, its
+/// process. A Win32 global handle belongs to that process's heap.
+fn clipboard_entry(cpu: &mut Cpu, format: u32) -> Option<(u32, Option<u32>)> {
+    let state = user(cpu);
+    let handle = state.clipboard.formats.iter().find(|f| f.0 == format)?.1;
+    let owner = state.window(state.clipboard.owner).map(|window| window.pid);
+    Some((handle, owner))
+}
+
+pub(crate) fn clipboard_has_global_data(cpu: &mut Cpu, format: u32) -> bool {
+    let Some((handle, owner)) = clipboard_entry(cpu, format) else {
+        return false;
+    };
+    if format == crate::win16::clipboard::CF_TEXT
+        && crate::win16::clipboard::owned_text_handle(cpu, handle).is_some()
+    {
+        return true;
+    }
+    let block = match owner {
+        Some(pid) => crate::win32::kernel32::global_block_in(cpu, pid, handle),
+        None => crate::win32::kernel32::global_block(cpu, handle),
+    };
+    block.is_some_and(|(_, size)| size != 0)
+}
+
+/// Clipboard contents used by the Win16 OLE data object, without
+/// passing a source process's handle to a different process.
+pub(crate) fn clipboard_bytes(cpu: &mut Cpu, format: u32) -> Option<Vec<u8>> {
+    let (handle, owner) = clipboard_entry(cpu, format)?;
+    if format == crate::win16::clipboard::CF_TEXT
+        && let Some(bytes) = crate::win16::clipboard::owned_text_bytes(cpu, handle)
+    {
+        return Some(bytes);
+    }
+    match owner {
+        Some(pid) => crate::win32::kernel32::global_bytes_in(cpu, pid, handle),
+        None => crate::win32::kernel32::global_bytes(cpu, handle),
+    }
 }
 
 /// IsClipboardFormatAvailable(format).

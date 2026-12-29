@@ -4,7 +4,7 @@ use super::{CO_E_NOTINITIALIZED, alloc, current, free, ole_guid, read_guid, task
 use crate::cpu::Cpu;
 use crate::win16::{builtin, global, kernel, linear, peek, poke, read_16, read_32, write_32};
 use crate::win32::com::{S_FALSE, S_OK};
-use crate::win32::{kernel32, nls, user32};
+use crate::win32::{nls, user32::input};
 
 const E_NOTIMPL: u32 = 0x8000_0001;
 const E_OUTOFMEMORY: u32 = 0x8000_0002;
@@ -55,20 +55,24 @@ const ENUM_METHODS: &[&str] = &[
 
 /// Put the vtable and its small state in the task allocator's guest
 /// memory, so the object and its reference count survive a save state.
-fn make_object(cpu: &mut Cpu, methods: &[&str], state: &[u32]) -> Option<u32> {
-    let vtable_offset = 8 + u32::try_from(state.len()).ok()?.checked_mul(4)?;
+fn make_object(cpu: &mut Cpu, methods: &[&str], state: &[u32]) -> Result<u32, u32> {
+    let vtable_offset = 8 + u32::try_from(state.len())
+        .map_err(|_| E_OUTOFMEMORY)?
+        .checked_mul(4)
+        .ok_or(E_OUTOFMEMORY)?;
     let bytes = vtable_offset + 4 * methods.len() as u32;
     if bytes > u16::MAX.into() {
-        return None;
+        return Err(E_OUTOFMEMORY);
     }
-    let module = builtin::find("OLE2")?;
+    let module = builtin::find("KERNEL").ok_or(E_NOTIMPL)?;
     let addresses: Vec<_> = methods
         .iter()
         .map(|name| builtin::stub_address(cpu, module, name))
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .ok_or(E_NOTIMPL)?;
     let object = alloc(cpu, bytes);
     if object == 0 {
-        return None;
+        return Err(E_OUTOFMEMORY);
     }
     let at = linear(cpu, object);
     write_32(cpu, at, object + vtable_offset);
@@ -76,29 +80,43 @@ fn make_object(cpu: &mut Cpu, methods: &[&str], state: &[u32]) -> Option<u32> {
     for (i, &word) in state.iter().chain(&addresses).enumerate() {
         write_32(cpu, at + 8 + 4 * i as u32, word);
     }
-    Some(object)
+    Ok(object)
 }
 
 fn output_address(cpu: &Cpu, out: u32, bytes: u32) -> Option<u32> {
     (!kernel::bad_range(cpu, out, bytes)).then(|| linear(cpu, out))
 }
 
+fn write_output(cpu: &mut Cpu, out: u32, bytes: &[u8]) -> bool {
+    output_address(cpu, out, bytes.len() as u32).is_some_and(|at| poke(cpu, at, bytes))
+}
+
+fn return_object(cpu: &mut Cpu, out: u32, methods: &[&str], state: &[u32]) -> u32 {
+    let object = match make_object(cpu, methods, state) {
+        Ok(object) => object,
+        Err(status) => return status,
+    };
+    // Allocating an object can move the Win16 heap that holds the
+    // caller's output. Resolve that far pointer after the allocation.
+    if write_output(cpu, out, &object.to_le_bytes()) {
+        S_OK
+    } else {
+        free(cpu, object);
+        E_INVALIDARG
+    }
+}
+
 /// Before initialization, Windows 98 SE leaves the output untouched.
 /// An initialized Win16 task gets an IDataObject even on an empty
 /// clipboard. The object can answer queries and enumerate its formats.
-pub(super) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !task_initialized_com(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
-    let Some(out) = output_address(cpu, args[0], 4) else {
+    if !write_output(cpu, args[0], &[0; 4]) {
         return Some(E_INVALIDARG);
-    };
-    write_32(cpu, out, 0);
-    let Some(object) = make_object(cpu, OBJECT_METHODS, &[]) else {
-        return Some(E_OUTOFMEMORY);
-    };
-    write_32(cpu, out, object);
-    Some(S_OK)
+    }
+    Some(return_object(cpu, args[0], OBJECT_METHODS, &[]))
 }
 
 fn query_interface_of(cpu: &mut Cpu, args: &[u32], iid: u32) -> Option<u32> {
@@ -124,15 +142,15 @@ fn query_interface_of(cpu: &mut Cpu, args: &[u32], iid: u32) -> Option<u32> {
     Some(S_OK)
 }
 
-pub(super) fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     query_interface_of(cpu, args, 0x10E)
 }
 
-pub(super) fn enum_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn enum_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     query_interface_of(cpu, args, 0x103)
 }
 
-pub(super) fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !super::size(cpu, args[0]).is_some_and(|size| size >= 8) {
         return Some(0);
     }
@@ -142,7 +160,7 @@ pub(super) fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(refs)
 }
 
-pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !super::size(cpu, args[0]).is_some_and(|size| size >= 8) {
         return Some(0);
     }
@@ -161,23 +179,13 @@ fn read_format(cpu: &Cpu, format: u32) -> Result<u16, u32> {
     Ok(read_16(cpu, at))
 }
 
-fn global_format(cpu: &mut Cpu, format: u16) -> Option<u32> {
-    let handle = user32::user(cpu)
-        .clipboard
-        .formats
-        .iter()
-        .find(|entry| entry.0 == u32::from(format))?
-        .1;
-    let (_, size) = kernel32::global_block(cpu, handle)?;
-    (size != 0).then_some(handle)
-}
-
 fn has_format(cpu: &mut Cpu, format: u16) -> bool {
-    global_format(cpu, format).is_some()
-        || (matches!(format, CF_OEMTEXT | CF_LOCALE) && global_format(cpu, CF_TEXT).is_some())
+    input::clipboard_has_global_data(cpu, format.into())
+        || (matches!(format, CF_OEMTEXT | CF_LOCALE)
+            && input::clipboard_has_global_data(cpu, CF_TEXT.into()))
 }
 
-pub(super) fn query_get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn query_get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let format = match read_format(cpu, args[1]) {
         Ok(format) => format,
         Err(status) => return Some(status),
@@ -189,11 +197,10 @@ pub(super) fn query_get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-pub(super) fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(medium) = output_address(cpu, args[2], 12) else {
+pub(in crate::win16) fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if kernel::bad_range(cpu, args[2], 12) || !write_output(cpu, args[2], &[0; 4]) {
         return Some(E_INVALIDARG);
-    };
-    write_32(cpu, medium, 0);
+    }
     let format = match read_format(cpu, args[1]) {
         Ok(format) => format,
         Err(status) => return Some(status),
@@ -212,21 +219,26 @@ pub(super) fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         global::free(cpu, handle);
         return Some(E_OUTOFMEMORY);
     }
-    write_32(cpu, medium, TYMED_HGLOBAL);
-    write_32(cpu, medium + 4, u32::from(handle));
-    write_32(cpu, medium + 8, 0);
+    let mut medium = [0; 12];
+    medium[..4].copy_from_slice(&TYMED_HGLOBAL.to_le_bytes());
+    medium[4..6].copy_from_slice(&handle.to_le_bytes());
+    if !write_output(cpu, args[2], &medium) {
+        global::free(cpu, handle);
+        return Some(E_INVALIDARG);
+    }
     Some(S_OK)
 }
 
 fn clipboard_bytes(cpu: &mut Cpu, format: u16) -> Option<Vec<u8>> {
-    if let Some(handle) = global_format(cpu, format) {
-        return kernel32::global_bytes(cpu, handle);
+    if let Some(bytes) = input::clipboard_bytes(cpu, format.into()) {
+        return Some(bytes);
     }
-    let text = global_format(cpu, CF_TEXT)?;
     match format {
-        CF_LOCALE => Some(nls::current(cpu).lcid.to_le_bytes().to_vec()),
+        CF_LOCALE if input::clipboard_has_global_data(cpu, CF_TEXT.into()) => {
+            Some(nls::current(cpu).lcid.to_le_bytes().to_vec())
+        }
         CF_OEMTEXT => {
-            let bytes = kernel32::global_bytes(cpu, text)?;
+            let bytes = input::clipboard_bytes(cpu, CF_TEXT.into())?;
             let end = bytes
                 .iter()
                 .position(|&byte| byte == 0)
@@ -241,7 +253,7 @@ fn clipboard_bytes(cpu: &mut Cpu, format: u16) -> Option<Vec<u8>> {
 }
 
 /// GetDataHere copies into the caller's existing global block.
-pub(super) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let format = match read_format(cpu, args[1]) {
         Ok(format) => format,
         Err(status) => return Some(status),
@@ -267,13 +279,13 @@ pub(super) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-pub(super) fn set_data(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn set_data(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(E_FAIL)
 }
 
 /// The Win16 clipboard object copies the format and clears its
 /// target device pointer, even for an unavailable format.
-pub(super) fn canonical_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn canonical_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(input) = output_address(cpu, args[1], FORMATETC_SIZE) else {
         return Some(E_INVALIDARG);
     };
@@ -291,24 +303,21 @@ pub(super) fn canonical_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-pub(super) fn advise_not_supported(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn advise_not_supported(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(OLE_E_ADVISENOTSUPPORTED)
 }
 
-pub(super) fn enum_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(out) = output_address(cpu, args[2], 4) else {
+pub(in crate::win16) fn enum_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !write_output(cpu, args[2], &[0; 4]) {
         return Some(E_INVALIDARG);
-    };
-    write_32(cpu, out, 0);
+    }
     if args[1] != DATADIR_GET {
         return Some(E_NOTIMPL);
     }
-    let clipboard = user32::user(cpu).clipboard.formats.clone();
+    let clipboard = crate::win32::user32::user(cpu).clipboard.formats.clone();
     let mut state = vec![0, 0];
-    for (format, handle) in clipboard {
-        if u16::try_from(format).is_ok()
-            && kernel32::global_block(cpu, handle).is_some_and(|(_, size)| size != 0)
-        {
+    for (format, _) in clipboard {
+        if u16::try_from(format).is_ok() && input::clipboard_has_global_data(cpu, format) {
             state.push(format);
         }
     }
@@ -320,11 +329,7 @@ pub(super) fn enum_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     state[1] = (state.len() - 2) as u32;
-    let Some(enumerator) = make_object(cpu, ENUM_METHODS, &state) else {
-        return Some(E_OUTOFMEMORY);
-    };
-    write_32(cpu, out, enumerator);
-    Some(S_OK)
+    Some(return_object(cpu, args[2], ENUM_METHODS, &state))
 }
 
 /// The enumerator's saved cursor and the format list in its block.
@@ -337,7 +342,7 @@ fn enum_state(cpu: &mut Cpu, pointer: u32) -> Option<(u32, u32, u32)> {
     (position <= count && count <= capacity).then_some((at, position, count))
 }
 
-pub(super) fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((enumerator, position, count)) = enum_state(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
@@ -374,7 +379,7 @@ pub(super) fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if take == requested { S_OK } else { S_FALSE })
 }
 
-pub(super) fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((enumerator, position, count)) = enum_state(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
@@ -383,7 +388,7 @@ pub(super) fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if take == args[1] { S_OK } else { S_FALSE })
 }
 
-pub(super) fn enum_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn enum_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((enumerator, _, _)) = enum_state(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
@@ -391,14 +396,13 @@ pub(super) fn enum_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
-pub(super) fn enum_clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win16) fn enum_clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((enumerator, _, count)) = enum_state(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    let Some(out) = output_address(cpu, args[1], 4) else {
+    if !write_output(cpu, args[1], &[0; 4]) {
         return Some(E_INVALIDARG);
-    };
-    write_32(cpu, out, 0);
+    }
     if count == 0 {
         return Some(E_OUTOFMEMORY);
     }
@@ -411,9 +415,5 @@ pub(super) fn enum_clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .iter()
         .map(|word| u32::from_le_bytes(*word))
         .collect();
-    let Some(clone) = make_object(cpu, ENUM_METHODS, &state) else {
-        return Some(E_OUTOFMEMORY);
-    };
-    write_32(cpu, out, clone);
-    Some(S_OK)
+    Some(return_object(cpu, args[1], ENUM_METHODS, &state))
 }

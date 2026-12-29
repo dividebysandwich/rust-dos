@@ -13,7 +13,7 @@ use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_erro
 use crate::cpu::Cpu;
 use crate::win32::heap::Moveable;
 use crate::win32::shims::Shim;
-use crate::win32::{process, with_process};
+use crate::win32::{Process, process, with_process};
 
 /// GlobalAlloc's flags (LocalAlloc's LMEM_ ones have the same values;
 /// its LMEM_DISCARDABLE, F00h, has GMEM_DISCARDABLE's bit in it).
@@ -107,21 +107,22 @@ pub(super) fn global_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// it is one, with its lock count and the last error left as they are. A
 /// moveable block that has no memory is one with address and size 0.
 pub(super) fn block_of(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    block_in_process(process(cpu), handle)
+}
+
+pub(super) fn block_in_process(process: &Process, handle: u32) -> Option<(u32, u32)> {
     if handle == 0 {
         return None;
     }
-    let heap = heap(cpu);
     let block = if is_moveable(handle) {
-        let i = moveable(cpu, handle)?;
-        match process(cpu).moveables[i].block {
-            0 => return Some((0, 0)),
-            block => block,
-        }
+        process.moveables.iter().find(|block| block.handle == handle)?.block
     } else {
         handle
     };
-    let size = memory::size(cpu, heap, block).ok()?;
-    Some((block, size))
+    if block == 0 {
+        return Some((0, 0));
+    }
+    Some((block, process.heap.size(block)?))
 }
 
 /// The bytes of the block `handle` of the running process, read without a

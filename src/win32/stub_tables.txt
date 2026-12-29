@@ -8046,6 +8046,23 @@ MsDosExtensions
 BootTask
 THHOOK
 LoaderSetOwner
+ClipboardObjectQueryInterface
+ClipboardEnumQueryInterface
+ClipboardAddRef
+ClipboardRelease
+ClipboardGetData
+ClipboardGetDataHere
+ClipboardQueryGetData
+ClipboardGetCanonicalFormat
+ClipboardSetData
+ClipboardEnumFormats
+ClipboardDAdvise
+ClipboardDUnadvise
+ClipboardEnumDAdvise
+ClipboardEnumNext
+ClipboardEnumSkip
+ClipboardEnumReset
+ClipboardEnumClone
 
 MODULE USER
 MessageBox
@@ -9159,23 +9176,6 @@ _IID_IViewObject2
 _IID_IOleCache2
 _IID_IOleCacheControl
 _IID_IRunnableObject
-ClipboardObjectQueryInterface
-ClipboardEnumQueryInterface
-ClipboardAddRef
-ClipboardRelease
-ClipboardGetData
-ClipboardGetDataHere
-ClipboardQueryGetData
-ClipboardGetCanonicalFormat
-ClipboardSetData
-ClipboardEnumFormats
-ClipboardDAdvise
-ClipboardDUnadvise
-ClipboardEnumDAdvise
-ClipboardEnumNext
-ClipboardEnumSkip
-ClipboardEnumReset
-ClipboardEnumClone
 
 MODULE OLE2NLS
 GetUserDefaultLCID

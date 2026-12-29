@@ -155,6 +155,17 @@ fn ole_flush_clipboard_checks_com_initialization_history() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
+/// The test pushes any arguments first, in reverse order, then
+/// the object's far pointer. Its methods are far cdecl calls.
+fn clipboard_method(code: &mut Code, object: u16, index: u8, words: u8) {
+    push_word(code, object + 2);
+    push_word(code, object);
+    les_bx(code, object);
+    code.emit(&[0x26, 0xC4, 0x1F]) // les bx, es:[bx]
+        .emit(&[0x26, 0xFF, 0x5F, 4 * index])
+        .emit(&[0x83, 0xC4, 2 * (words + 2)]);
+}
+
 /// Windows 98 SE leaves the output untouched before COM starts.
 /// An initialized task gets an empty IDataObject and an enumerator.
 #[test]
@@ -166,17 +177,6 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
     const FETCHED: u16 = 0xB0;
     const CLONE: u16 = 0xB8;
     const CANONICAL: u16 = 0xC0;
-
-    // The test pushes any arguments first, in reverse order, then
-    // the object's far pointer. Its methods are far cdecl calls.
-    fn method(code: &mut Code, object: u16, index: u8, words: u8) {
-        push_word(code, object + 2);
-        push_word(code, object);
-        les_bx(code, object);
-        code.emit(&[0x26, 0xC4, 0x1F]) // les bx, es:[bx]
-            .emit(&[0x26, 0xFF, 0x5F, 4 * index])
-            .emit(&[0x83, 0xC4, 2 * (words + 2)]);
-    }
 
     let mut code = Code::new();
     set(&mut code, OUT, 0x1111);
@@ -197,13 +197,13 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
         set(&mut code, FORMAT + 2 * i as u16, word);
     }
     push_ds(&mut code, FORMAT);
-    method(&mut code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    clipboard_method(&mut code, OUT, 5, 2); // QueryGetData(CF_TEXT)
     expect_dx_ax(&mut code, 0x8004_006A, 5);
     set(&mut code, MEDIUM, 0x1111);
     set(&mut code, MEDIUM + 2, 0x2222);
     push_ds(&mut code, MEDIUM);
     push_ds(&mut code, FORMAT);
-    method(&mut code, OUT, 3, 4); // GetData(CF_TEXT)
+    clipboard_method(&mut code, OUT, 3, 4); // GetData(CF_TEXT)
     expect_dx_ax(&mut code, 0x8004_0064, 6);
     expect(&mut code, MEDIUM, 0, 7);
     expect(&mut code, MEDIUM + 2, 0, 7);
@@ -212,7 +212,7 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
     set(&mut code, FORMAT + 4, 0x2222);
     push_ds(&mut code, CANONICAL);
     push_ds(&mut code, FORMAT);
-    method(&mut code, OUT, 6, 4); // GetCanonicalFormatEtc
+    clipboard_method(&mut code, OUT, 6, 4); // GetCanonicalFormatEtc
     expect_dx_ax(&mut code, 0, 8);
     expect(&mut code, CANONICAL, 1, 9);
     expect(&mut code, CANONICAL + 2, 0, 9);
@@ -221,28 +221,116 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
 
     push_ds(&mut code, ENUMERATOR);
     code.push(0).push(1); // DATADIR_GET
-    method(&mut code, OUT, 8, 4);
+    clipboard_method(&mut code, OUT, 8, 4);
     expect_dx_ax(&mut code, 0, 10);
     set(&mut code, FORMAT, 0x1111);
     set(&mut code, FETCHED, 99);
     push_ds(&mut code, FETCHED);
     push_ds(&mut code, FORMAT);
     code.push(0).push(1);
-    method(&mut code, ENUMERATOR, 3, 6); // Next(1, &format, &fetched)
+    clipboard_method(&mut code, ENUMERATOR, 3, 6); // Next(1, &format, &fetched)
     expect_dx_ax(&mut code, 1, 11);
     expect(&mut code, FETCHED, 0, 12);
     expect(&mut code, FORMAT, 0x1111, 13);
     push_ds(&mut code, CLONE);
-    method(&mut code, ENUMERATOR, 6, 2);
+    clipboard_method(&mut code, ENUMERATOR, 6, 2);
     expect_dx_ax(&mut code, 0x8000_0002, 14);
-    method(&mut code, ENUMERATOR, 2, 0);
+    clipboard_method(&mut code, ENUMERATOR, 2, 0);
     expect_dx_ax(&mut code, 0, 15);
-    method(&mut code, OUT, 2, 0);
+    clipboard_method(&mut code, OUT, 2, 0);
     expect_dx_ax(&mut code, 0, 16);
     code.call("OLE2", OLE_UNINITIALIZE);
     code.emit(&[0xB0, 0]).exit_al();
 
     let (exit, log) = run("ole2_empty_clipboard_object", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// A Win16-owned plain text block stays on the clipboard across
+/// OleFlushClipboard and is copied by the native IDataObject path.
+#[test]
+fn ole_clipboard_reads_win16_text_and_empty_releases_the_original() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_LOCK: u16 = 18;
+    const GLOBAL_UNLOCK: u16 = 19;
+    const GLOBAL_SIZE: u16 = 20;
+    const OPEN_CLIPBOARD: u16 = 137;
+    const CLOSE_CLIPBOARD: u16 = 138;
+    const EMPTY_CLIPBOARD: u16 = 139;
+    const SET_CLIPBOARD_DATA: u16 = 141;
+    const GET_CLIPBOARD_DATA: u16 = 142;
+    const OLE_GET_CLIPBOARD: u16 = 50;
+    const OLE_FLUSH_CLIPBOARD: u16 = 76;
+    const HGLOBAL: u16 = 0x70;
+    const OWNER: u16 = 0x74;
+    const FORMAT: u16 = 0x80;
+    const MEDIUM: u16 = 0x98;
+
+    let mut guest = crate::task_program::Program::default();
+    guest.create_window(b"Clipboard owner\0");
+    let code = &mut guest.code;
+    store_dx_ax(code, OWNER);
+    code.push(2).push(0).push(4).call("KERNEL", GLOBAL_ALLOC);
+    store_dx_ax(code, HGLOBAL);
+    push_word(code, HGLOBAL);
+    code.call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2, 0x8B, 0xD8]) // mov es,dx; mov bx,ax
+        .emit(&[0x26, 0xC7, 0x07, b'A', b'B'])
+        .emit(&[0x26, 0xC7, 0x47, 2, b'C', 0]);
+    push_word(code, HGLOBAL);
+    code.call("KERNEL", GLOBAL_UNLOCK);
+    push_word(code, OWNER);
+    code.call("USER", OPEN_CLIPBOARD);
+    store_dx_ax(code, BLOCK);
+    expect(code, BLOCK, 1, 1);
+    code.call("USER", EMPTY_CLIPBOARD);
+    code.push(1);
+    push_word(code, HGLOBAL);
+    code.call("USER", SET_CLIPBOARD_DATA);
+    store_dx_ax(code, BLOCK);
+    expect_same(code, BLOCK, HGLOBAL, 2);
+    code.push(1).call("USER", GET_CLIPBOARD_DATA);
+    store_dx_ax(code, BLOCK);
+    expect_same(code, BLOCK, HGLOBAL, 3);
+    code.call("USER", CLOSE_CLIPBOARD);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(code, 0x8000_0008, 4);
+    push_ds(code, OUT);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(code, 0, 5);
+    for (i, word) in [1, 0, 0, 1, 0, 0xFFFF, 0xFFFF, 1, 0].into_iter().enumerate() {
+        set(code, FORMAT + 2 * i as u16, word);
+    }
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    expect_dx_ax(code, 0, 6);
+    push_ds(code, MEDIUM);
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 3, 4); // GetData(CF_TEXT)
+    expect_dx_ax(code, 0, 7);
+    expect(code, MEDIUM, 1, 8);
+    push_word(code, MEDIUM + 4);
+    code.call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2, 0x8B, 0xD8]);
+    for (i, byte) in b"ABC\0".iter().copied().enumerate() {
+        expect_es_bx(code, i as i8, byte, 9);
+    }
+    clipboard_method(code, OUT, 2, 0);
+    expect_dx_ax(code, 0, 10);
+
+    push_word(code, OWNER);
+    code.call("USER", OPEN_CLIPBOARD);
+    code.call("USER", EMPTY_CLIPBOARD);
+    code.call("USER", CLOSE_CLIPBOARD);
+    push_word(code, HGLOBAL);
+    code.call("KERNEL", GLOBAL_SIZE);
+    expect_dx_ax(code, 0, 11);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_clipboard_win16_text", guest.build(None));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
