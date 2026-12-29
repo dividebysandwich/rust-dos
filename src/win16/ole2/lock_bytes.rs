@@ -1,7 +1,7 @@
 //! Win16 OLE2's ILockBytes over a moveable global block.
 
 use super::object::{
-    E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, add_ref, output_address, return_object, storage,
+    E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, add_ref, make_object, output_address, storage,
     write_output,
 };
 use super::{current, ole_guid, read_guid};
@@ -40,6 +40,34 @@ fn backing(cpu: &mut Cpu, this: u32) -> Option<(u32, u16, u32)> {
     Some((at, handle, length))
 }
 
+pub(super) fn make(cpu: &mut Cpu, input: u16, delete_on_release: u32) -> Result<u32, u32> {
+    let (handle, length) = if input == 0 {
+        let owner = current(cpu);
+        let handle = global::alloc(cpu, global::GMEM_MOVEABLE, 0, owner, false);
+        if handle == 0 {
+            return Err(E_OUTOFMEMORY);
+        }
+        (handle, 0)
+    } else {
+        let block = global::get(cpu, input).ok_or(E_INVALIDARG)?;
+        (block.handle, global::size(cpu, input))
+    };
+    let result = make_object(cpu, METHODS, &[handle.into(), delete_on_release, length]);
+    if result.is_err() && input == 0 {
+        global::free(cpu, handle);
+    }
+    result
+}
+
+pub(super) fn abandon(cpu: &mut Cpu, this: u32, owns_handle: bool) {
+    if owns_handle
+        && let Some((_, handle, _)) = backing(cpu, this)
+    {
+        global::free(cpu, handle);
+    }
+    super::free(cpu, this);
+}
+
 pub(in crate::win16) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, delete_on_release, out] = args else {
         unreachable!()
@@ -47,30 +75,16 @@ pub(in crate::win16) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !write_output(cpu, out, &[0; 4]) {
         return Some(E_INVALIDARG);
     }
-    let handle = handle as u16;
-    let (handle, length) = if handle == 0 {
-        let owner = current(cpu);
-        let handle = global::alloc(cpu, global::GMEM_MOVEABLE, 0, owner, false);
-        if handle == 0 {
-            return Some(E_OUTOFMEMORY);
-        }
-        (handle, 0)
-    } else {
-        let Some(block) = global::get(cpu, handle) else {
-            return Some(E_INVALIDARG);
-        };
-        (block.handle, global::size(cpu, handle))
+    let this = match make(cpu, handle as u16, delete_on_release) {
+        Ok(this) => this,
+        Err(error) => return Some(error),
     };
-    let result = return_object(
-        cpu,
-        out,
-        METHODS,
-        &[handle.into(), delete_on_release, length],
-    );
-    if result != S_OK && args[0] == 0 {
-        global::free(cpu, handle);
+    if write_output(cpu, out, &this.to_le_bytes()) {
+        Some(S_OK)
+    } else {
+        abandon(cpu, this, handle == 0);
+        Some(E_INVALIDARG)
     }
-    Some(result)
 }
 
 pub(in crate::win16) fn get_global(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -162,6 +176,28 @@ pub(crate) fn replace(cpu: &mut Cpu, this: u32, data: &[u8]) -> Result<(), u32> 
     }
     let at = address(cpu, handle, 0, length).ok_or(STG_E_WRITEFAULT)?;
     poke(cpu, at, data).then_some(()).ok_or(STG_E_WRITEFAULT)
+}
+
+pub(super) fn len(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    backing(cpu, this).map(|(_, _, length)| length)
+}
+
+pub(super) fn span(cpu: &mut Cpu, this: u32, start: u32, count: u32) -> Option<Vec<u8>> {
+    let (_, handle, len) = backing(cpu, this)?;
+    if start.checked_add(count)? > len {
+        return None;
+    }
+    let at = address(cpu, handle, start, count)?;
+    peek(cpu, at, count as usize)
+}
+
+pub(super) fn write_span(cpu: &mut Cpu, this: u32, start: u32, bytes: &[u8]) -> Result<(), u32> {
+    let count = u32::try_from(bytes.len()).map_err(|_| STG_E_MEDIUMFULL)?;
+    let end = start.checked_add(count).ok_or(STG_E_MEDIUMFULL)?;
+    let length = len(cpu, this).ok_or(E_INVALIDARG)?;
+    let handle = resized(cpu, this, length.max(end))?;
+    let at = address(cpu, handle, start, count).ok_or(STG_E_WRITEFAULT)?;
+    poke(cpu, at, bytes).then_some(()).ok_or(STG_E_WRITEFAULT)
 }
 
 fn transferred(cpu: &mut Cpu, out: u32, count: u32) -> bool {

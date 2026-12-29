@@ -1799,6 +1799,9 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             e.data[at..at + n].copy_from_slice(&bytes);
             doc(cpu, to_doc).dirty = true;
             if let Err(error) = synchronize_direct(cpu, to_doc, before) {
+                obj(cpu, id).position = position;
+                report(cpu, read, 0);
+                report(cpu, written, 0);
                 return Some(error);
             }
             obj(cpu, to).position = (at + n) as u64;

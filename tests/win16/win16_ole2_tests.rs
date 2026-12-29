@@ -671,6 +671,7 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
     const CLASS: u16 = 0x90;
     const STATS: u16 = 0xA0;
     const READBACK: u16 = 0xF0;
+    const READ_CLASS_STG: u16 = 18;
     const WRITE_CLASS_STG: u16 = 19;
     const CREATE_LOCK_BYTES: u16 = 54;
     const GLOBAL_FROM_LOCK_BYTES: u16 = 55;
@@ -784,19 +785,12 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
     push_ds(&mut code, DOC);
     code.call("STORAGE", OPEN_ON_LOCK_BYTES);
     expect_dx_ax(&mut code, 0, 17);
-    call_object(
-        &mut code,
-        DOC,
-        17,
-        |code| {
-            code.push(0).push(1);
-            push_ds(code, STATS);
-        },
-        4,
-    );
+    push_pointer(&mut code, DOC);
+    push_ds(&mut code, STATS);
+    code.call("OLE2", READ_CLASS_STG);
     expect_dx_ax(&mut code, 0, 18);
     for offset in (0..16).step_by(2) {
-        expect_same(&mut code, STATS + 48 + offset, CLASS + offset, 19);
+        expect_same(&mut code, STATS + offset, CLASS + offset, 19);
     }
 
     call_object(
@@ -850,16 +844,20 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
-/// OLE2 returns the ANSI name for a registered Win16 class.
+/// OLE2 reads the ANSI name and status bits of a registered class.
 #[test]
 fn win16_ole_reads_registered_class_names() {
     const OLE_REG_GET_USER_TYPE: u16 = 89;
+    const OLE_REG_GET_MISC_STATUS: u16 = 90;
     const REG_SET_VALUE: u16 = 5;
     const NAME: u16 = 0x74;
     const CLASS: u16 = 0x90;
     const UNREGISTERED: u16 = 0xA0;
     const FULL_KEY: u16 = 0x120;
     const SHORT_KEY: u16 = 0x180;
+    const MISC_KEY: u16 = 0x1C0;
+    const ASPECT_KEY: u16 = 0x220;
+    const STATUS: u16 = 0xB0;
 
     let mut code = Code::new();
     let mut class = [
@@ -876,7 +874,24 @@ fn win16_ole_reads_registered_class_names() {
     );
     put_text(&mut code, TEXT, b"Full Thing");
     put_text(&mut code, SOURCE, b"Short Thing");
-    for (key, name, size) in [(FULL_KEY, TEXT, 11), (SHORT_KEY, SOURCE, 12)] {
+    put_text(
+        &mut code,
+        MISC_KEY,
+        br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}\MiscStatus",
+    );
+    put_text(
+        &mut code,
+        ASPECT_KEY,
+        br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}\MiscStatus\1",
+    );
+    put_text(&mut code, DEST, b" +321 tail");
+    put_text(&mut code, DEST + 16, b"17");
+    for (key, name, size) in [
+        (FULL_KEY, TEXT, 11),
+        (SHORT_KEY, SOURCE, 12),
+        (MISC_KEY, DEST, 11),
+        (ASPECT_KEY, DEST + 16, 3),
+    ] {
         code.push(0).push(1);
         push_ds(&mut code, key);
         code.push(0).push(1);
@@ -890,6 +905,18 @@ fn win16_ole_reads_registered_class_names() {
         push_ds(code, NAME);
         code.call("OLE2", OLE_REG_GET_USER_TYPE);
     };
+    let misc = |code: &mut Code, class, aspect| {
+        push_ds(code, class);
+        code.push(0).push(aspect);
+        push_ds(code, STATUS);
+        code.call("OLE2", OLE_REG_GET_MISC_STATUS);
+    };
+    set(&mut code, STATUS, 0x3344);
+    set(&mut code, STATUS + 2, 0x1122);
+    misc(&mut code, CLASS, 1);
+    expect_dx_ax(&mut code, 0x8004_01F0, 9);
+    expect(&mut code, STATUS, 0x3344, 10);
+    expect(&mut code, STATUS + 2, 0x1122, 10);
     set(&mut code, NAME, 0x1111);
     set(&mut code, NAME + 2, 0x2222);
     query(&mut code, CLASS, 1);
@@ -911,6 +938,16 @@ fn win16_ole_reads_registered_class_names() {
     expect_dx_ax(&mut code, 0x8004_0154, 7);
     expect(&mut code, NAME, 0, 8);
     expect(&mut code, NAME + 2, 0, 8);
+    for (aspect, expected) in [(1, 17), (2, 321)] {
+        misc(&mut code, CLASS, aspect);
+        expect_dx_ax(&mut code, 0, 11);
+        expect(&mut code, STATUS, expected, 12);
+        expect(&mut code, STATUS + 2, 0, 12);
+    }
+    misc(&mut code, UNREGISTERED, 1);
+    expect_dx_ax(&mut code, 0x8004_0154, 13);
+    expect(&mut code, STATUS, 0, 14);
+    expect(&mut code, STATUS + 2, 0, 14);
     code.call("OLE2", OLE_UNINITIALIZE);
     code.emit(&[0xB0, 0]).exit_al();
 

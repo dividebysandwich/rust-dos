@@ -9,4 +9,5 @@ of the installed system disk. Read C:\REGTYPE.TXT after its final
 done line.
 
 The probe writes invented class keys and asks OleRegGetUserType for
-the full, short, and application names before and after OLE starts.
+the full, short, and application names. It also checks class and
+aspect values for OleRegGetMiscStatus, including before OLE starts.

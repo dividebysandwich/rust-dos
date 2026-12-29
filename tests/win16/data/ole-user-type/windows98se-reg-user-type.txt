@@ -5,6 +5,8 @@ create only auxiliary short name 00000000
 create empty auxiliary app name 00000000
 full name before COM init 800401F0
   output kind (0 unchanged, 1 null, 2 object) 00000000
+misc before COM init 800401F0
+  misc status 11223344
 OleInitialize 00000000
 get task allocator 00000000
 named form 0 00000000
@@ -32,4 +34,20 @@ unnamed application 00000000
   name <>
 missing class 80040154
   output kind (0 unchanged, 1 null, 2 object) 00000001
+misc with no key 00000000
+  misc status 00000000
+misc with no class 80040154
+  misc status 00000000
+create misc default 00000000
+create misc aspect 00000000
+create empty misc aspect 00000000
+misc content aspect 00000000
+  misc status 00000011
+misc fallback 00000000
+  misc status 00000141
+misc empty aspect 00000000
+  misc status 00000000
+replace misc default with negative overflow 00000000
+misc negative overflow 00000000
+  misc status 80000000
 done 00000000

@@ -243,10 +243,21 @@ pub(in crate::win16) fn then_enum(
 ) -> Option<u32> {
     let phase = data[0];
     let mut enumeration = Enumeration::from_data(data);
-    let result = if current(cpu) != enumeration.provider.task || !initialized(cpu) {
-        Some(CO_E_NOTINITIALIZED)
+    if current(cpu) != enumeration.provider.task {
+        return dx_ax(resume, CO_E_NOTINITIALIZED);
+    }
+    let at = linear(cpu, enumeration.scratch);
+    let result = if !initialized(cpu) {
+        if phase == ENUMERATE && value == S_OK {
+            enumeration.iterator = read_32(cpu, at + ENUM_OUT);
+        }
+        if phase != RELEASE && enumeration.iterator != 0 {
+            enumeration.result = CO_E_NOTINITIALIZED;
+            enumeration.call(cpu, *resume, RELEASE, enumeration.iterator, 2, &[])
+        } else {
+            Some(CO_E_NOTINITIALIZED)
+        }
     } else {
-        let at = linear(cpu, enumeration.scratch);
         match phase {
             ENUMERATE if value == S_OK => {
                 enumeration.iterator = read_32(cpu, at + ENUM_OUT);
@@ -332,7 +343,9 @@ impl Rendering {
     }
 
     fn finish(self, cpu: &mut Cpu) -> u32 {
-        if current_object(cpu) != self.object || self.handles.is_empty() {
+        if current_object(cpu) != self.object
+            || self.handles.len() != ole(cpu).clipboard_provider.formats.len()
+        {
             self.free_handles(cpu);
             return E_FAIL;
         }
@@ -421,6 +434,14 @@ pub(in crate::win16) fn flush(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     }
     if super::clipboard_is_open(cpu) {
         return Some(CLIPBRD_E_CANT_OPEN);
+    }
+    let formats = &ole(cpu).clipboard_provider.formats;
+    if formats.is_empty()
+        || formats
+            .iter()
+            .any(|format| format.media & TYMED_HGLOBAL == 0)
+    {
+        return Some(E_FAIL);
     }
     let resume = Context::of(cpu);
     let (ss, sp) = thunk::stack16_for(cpu, &resume);

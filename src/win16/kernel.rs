@@ -3,7 +3,7 @@
 //! string functions, which go on to KERNEL32's.
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
-use super::ole2::{clipboard, lock_bytes, moniker, rot};
+use super::ole2::{clipboard, link_moniker, lock_bytes, memory_stream, moniker, rot};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{
     Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
@@ -379,6 +379,28 @@ static APIS: &[Api16] = &[
     cdecl("LockBytesLockRegion", 0, "llllll", lock_bytes::no_action),
     cdecl("LockBytesUnlockRegion", 0, "llllll", lock_bytes::no_action),
     cdecl("LockBytesStat", 0, "lll", lock_bytes::stat),
+    cdecl("MemoryStreamQueryInterface", 0, "lll", memory_stream::query_interface),
+    cdecl("MemoryStreamRelease", 0, "l", memory_stream::release),
+    cdecl("MemoryStreamRead", 0, "llll", memory_stream::read),
+    cdecl("MemoryStreamWrite", 0, "llll", memory_stream::write),
+    cdecl("MemoryStreamSeek", 0, "lllll", memory_stream::seek),
+    cdecl("MemoryStreamSetSize", 0, "lll", memory_stream::set_size),
+    cdecl("MemoryStreamCopyTo", 0, "llllll", memory_stream::copy_to),
+    cdecl("MemoryStreamCommit", 0, "ll", memory_stream::no_action),
+    cdecl("MemoryStreamRevert", 0, "l", memory_stream::no_action),
+    cdecl("MemoryStreamLockRegion", 0, "llllll", memory_stream::lock_region),
+    cdecl("MemoryStreamUnlockRegion", 0, "llllll", memory_stream::lock_region),
+    cdecl("MemoryStreamStat", 0, "lll", memory_stream::stat),
+    cdecl("MemoryStreamClone", 0, "ll", memory_stream::clone_stream),
+    cdecl("FileMonikerSave", 0, "lll", moniker::save),
+    cdecl("LinkMonikerQueryInterface", 0, "lll", link_moniker::query_moniker),
+    cdecl("LinkMonikerGetClassID", 0, "ll", link_moniker::class_id),
+    cdecl("LinkMonikerSave", 0, "lll", link_moniker::save),
+    cdecl("LinkMonikerGetSizeMax", 0, "ll", link_moniker::size_max),
+    cdecl("LinkMonikerGetDisplayName", 0, "llll", link_moniker::display_name),
+    cdecl("LinkMonikerIsSystemMoniker", 0, "ll", link_moniker::system_kind),
+    cdecl("BindContextQueryInterface", 0, "lll", link_moniker::query_bind_ctx),
+    cdecl("BindContextGetRunningObjectTable", 0, "ll", link_moniker::get_running_table),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a

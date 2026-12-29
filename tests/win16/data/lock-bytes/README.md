@@ -15,3 +15,8 @@ and reads the compound file signature through the memory object.
 The probe reads the payload before Commit and checks the global
 block size after Release. Reopening checks the class, payload, and
 backing object's reference count.
+
+Build stream-global.c as STRM16.EXE and read STREAM16.TXT. It
+checks an IStream on a Win16 global block, including independent
+clone positions, short reads and duplication of ANSI clipboard
+bytes.
