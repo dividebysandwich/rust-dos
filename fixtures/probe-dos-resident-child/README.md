@@ -1,0 +1,65 @@
+# probe-dos-resident-child
+
+What becomes of a program that stays resident when the program that started
+it ends, and where DOS puts the next one: #5647. A loader such as
+FMPLOAD.COM, started with LOADHIGH, starts a driver that stays, and ends.
+rust-dos loaded the next program over the driver.
+
+`rc.asm` is one program under three names: PAR starts KID, KID stays
+resident by INT 21h AH=31h or INT 27h, and RC writes the chain of memory
+blocks with their owners to the log, before and after. Its comment gives the
+letters that `R.BAT` passes, which are the names of the cases in the log.
+KIDX.EXE is the same child as an .EXE file, and BIGX.EXE one that needs
+more memory than upper memory has.
+
+## Results
+
+MS-DOS 6.22 and Windows 98 SE in its DOS mode do the same, in every case
+here:
+
+- The child keeps each block it owns, a second one it allocated included,
+  after its parent has ended, by INT 21h AH=4Ch, AH=00h, INT 20h or AH=31h.
+  The vector it hooked still leads to it, and it is whole.
+- The parent's own blocks are free again, also below the child's. The next
+  program from the prompt gets the largest free block, which is the one
+  above the child.
+- LOADHIGH runs its program with upper memory linked and the strategy 0080h
+  (upper memory first), also a program that is too big for upper memory and
+  runs low. Both are back as they were after it.
+- With upper memory linked and strategy 0080h, a child goes to upper memory
+  if what it needs fits there, though conventional memory has a larger block
+  free, both as a .COM and as an .EXE that asks for all there is. If it
+  doesn't fit, it goes low. With 0040h (upper memory only) EXEC then fails
+  with error 8.
+- A program that is started without LOADHIGH and sets the link and the
+  strategy leaves both set for the next program from the prompt.
+
+## What rust-dos does
+
+With #5647's fix, the first four are as on the two systems. The last isn't: rust-dos's prompt
+unlinks upper memory and sets strategy 0 after each program.
+
+## Files
+
+- `results-msdos622-86box.txt`: MS-DOS 6.22 in 86Box, on the standard
+  machine of `docs/guest-probes.md`, as the next.
+- `results-win98se-dos-86box.txt`: Windows 98 SE, started to its DOS prompt
+  with `BootGUI=0` in MSDOS.SYS.
+- `results-rust-dos-main.txt`: rust-dos before #5647's fix. The child is
+  gone in every case, and the next program has its memory.
+
+The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and FILES=30 in
+CONFIG.SYS, and no resident programs of the systems' own.
+
+`build.cmd` builds the programs with FASM. The run, from the repository's
+root, with that CONFIG.SYS (and on Windows 98 its MSDOS.SYS) given by `--put`
+as well:
+
+```sh
+P=fixtures/probe-dos-resident-child
+python tools/guest_probe.py --kind dos --image <system>.img \
+  --put $P/RC.COM=C:\\RC\\RC.COM --put $P/RC.COM=C:\\RC\\PAR.COM \
+  --put $P/RC.COM=C:\\RC\\KID.COM --put $P/KIDX.EXE=C:\\RC\\KIDX.EXE \
+  --put $P/BIGX.EXE=C:\\RC\\BIGX.EXE --put $P/R.BAT=C:\\RC\\R.BAT \
+  --run 'CALL C:\RC\R.BAT' --log C:\\RC.TXT --done done --out results.txt
+```
