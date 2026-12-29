@@ -144,7 +144,7 @@
         {
           "type": "wait_frame",
           "label": "install-result",
-          "hash": "3666b0bc8065497cbe406ee3",
+          "hash": "a1e30433c5316f64f1d7abf4",
           "timeout_ms": 30000
         }
       ],

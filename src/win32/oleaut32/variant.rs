@@ -1233,6 +1233,16 @@ pub(crate) fn date_from_text(
     .ok_or(OLE16_E_UNKNOWNLCID)?;
     let info = locale.info;
     let mut words: Vec<_> = text.split_whitespace().collect();
+    let meridiem = |word: &str| {
+        let marker = word.to_lowercase();
+        if marker == "pm" || (!info.pm.is_empty() && marker == info.pm.to_lowercase()) {
+            Some(true)
+        } else if marker == "am" || (!info.am.is_empty() && marker == info.am.to_lowercase()) {
+            Some(false)
+        } else {
+            None
+        }
+    };
     let time_separator = |word: &str| {
         if word.contains(':') {
             Some(":")
@@ -1252,7 +1262,17 @@ pub(crate) fn date_from_text(
     let (mut hour, mut minute, mut second) = (0, 0, 0);
     if let Some((at, separator)) = clock {
         let token = words.remove(at);
-        let mut parts = token.split(separator);
+        let (time, pm) = if let Some(marker_at) = token.find(char::is_alphabetic) {
+            let (time, marker) = token.split_at(marker_at);
+            (time, Some(meridiem(marker).ok_or(DISP_E_TYPEMISMATCH)?))
+        } else {
+            let pm = words.get(at).and_then(|marker| meridiem(marker));
+            if pm.is_some() {
+                words.remove(at);
+            }
+            (token, pm)
+        };
+        let mut parts = time.split(separator);
         let parse = |s: Option<&str>| s.and_then(|s| s.parse::<u16>().ok());
         hour = parse(parts.next()).ok_or(DISP_E_TYPEMISMATCH)?;
         minute = parse(parts.next()).ok_or(DISP_E_TYPEMISMATCH)?;
@@ -1262,17 +1282,11 @@ pub(crate) fn date_from_text(
         if parts.next().is_some() {
             return Err(DISP_E_TYPEMISMATCH);
         }
-        if let Some(marker) = words.get(at) {
-            let marker = marker.to_lowercase();
-            let pm = marker == "pm" || marker == info.pm.to_lowercase();
-            let am = marker == "am" || marker == info.am.to_lowercase();
-            if am || pm {
-                if !(1..=12).contains(&hour) {
-                    return Err(DISP_E_TYPEMISMATCH);
-                }
-                hour = hour % 12 + if pm { 12 } else { 0 };
-                words.remove(at);
+        if let Some(pm) = pm {
+            if !(1..=12).contains(&hour) {
+                return Err(DISP_E_TYPEMISMATCH);
             }
+            hour = hour % 12 + if pm { 12 } else { 0 };
         }
         if hour > 23 || minute > 59 || second > 59 {
             return Err(DISP_E_TYPEMISMATCH);
@@ -1282,49 +1296,83 @@ pub(crate) fn date_from_text(
     let (year, month, day) = if words.is_empty() && clock.is_some() {
         (1899, 12, 30)
     } else {
-        let fields: Vec<_> = words
-            .iter()
-            .flat_map(|word| {
-                word.split(|c| {
-                    matches!(c, '/' | '-' | '.' | ',') || info.date_separator.contains(c)
-                })
-            })
-            .filter(|field| !field.is_empty())
-            .collect();
-        let [_, _, _] = fields.as_slice() else {
-            return Err(DISP_E_TYPEMISMATCH);
+        use chrono::Datelike;
+        let date = words.join(" ");
+        let mut rest = date.as_str();
+        let is_separator = |c| {
+            matches!(c, '/' | '-' | '.' | ',') || info.date_separator.contains(c)
         };
-        let preferred = match info.date_order {
-            "1" => (2, 1, 0),
-            "2" => (0, 1, 2),
-            _ => (2, 0, 1),
+        let mut fields = Vec::new();
+        while !rest.is_empty() {
+            let end = rest
+                .find(|c: char| c.is_whitespace() || is_separator(c))
+                .unwrap_or(rest.len());
+            if end == 0 {
+                return Err(DISP_E_TYPEMISMATCH);
+            }
+            fields.push(&rest[..end]);
+            rest = rest[end..].trim_start();
+            if let Some(after) = rest.strip_prefix(is_separator) {
+                rest = after.trim_start();
+                if rest.is_empty() {
+                    return Err(DISP_E_TYPEMISMATCH);
+                }
+            }
+        }
+        let year = |field: &str| {
+            let year = field.parse::<u16>().ok()?;
+            let year = if year < 100 { year + 2000 } else { year };
+            (year <= 9999).then_some(year)
         };
-        [preferred, (2, 0, 1), (2, 1, 0), (0, 1, 2)]
-            .into_iter()
-            .find_map(|(y, m, d)| {
-                let mut year = fields[y].parse::<u16>().ok()?;
-                if year < 100 {
-                    year += 2000;
-                }
-                if year > 9999 {
-                    return None;
-                }
-                let month = fields[m].parse::<u16>().ok().or_else(|| {
-                    let name = fields[m].to_lowercase();
-                    info.months
-                        .iter()
-                        .zip(info.abbrev_months)
-                        .position(|(full, short)| {
-                            full.to_lowercase() == name
-                                || short.trim_end_matches('.').to_lowercase() == name
-                        })
-                        .map(|index| index as u16 + 1)
-                })?;
-                let day = fields[d].parse::<u16>().ok()?;
-                NaiveDate::from_ymd_opt(year.into(), month.into(), day.into())?;
-                Some((year, month, day))
+        let month = |field: &str| {
+            field.parse::<u16>().ok().or_else(|| {
+                let name = field.to_lowercase();
+                info.months
+                    .iter()
+                    .zip(info.abbrev_months)
+                    .position(|(full, short)| {
+                        full.to_lowercase() == name
+                            || short.trim_end_matches('.').to_lowercase() == name
+                    })
+                    .map(|index| index as u16 + 1)
             })
-            .ok_or(DISP_E_TYPEMISMATCH)?
+        };
+        let make_date = |year: u16, month: u16, day: u16| {
+            NaiveDate::from_ymd_opt(year.into(), month.into(), day.into())?;
+            Some((year, month, day))
+        };
+        match fields.as_slice() {
+            [_, _, _] => {
+                let preferred = match info.date_order {
+                    "1" => (2, 1, 0),
+                    "2" => (0, 1, 2),
+                    _ => (2, 0, 1),
+                };
+                [preferred, (0, 1, 2), (2, 0, 1), (2, 1, 0)]
+                    .into_iter()
+                    .find_map(|(y, m, d)| {
+                        make_date(year(fields[y])?, month(fields[m])?, fields[d].parse().ok()?)
+                    })
+            }
+            [_, _] => {
+                let current_year = cpu.bus.cmos.now().year() as u16;
+                let month_first = info.date_order != "1";
+                let preferred = usize::from(!month_first);
+                [preferred, 1 - preferred]
+                    .into_iter()
+                    .find_map(|m| {
+                        make_date(current_year, month(fields[m])?, fields[1 - m].parse().ok()?)
+                    })
+                    .or_else(|| {
+                        let preferred = usize::from(info.date_order == "2");
+                        [preferred, 1 - preferred]
+                            .into_iter()
+                            .find_map(|m| make_date(year(fields[1 - m])?, month(fields[m])?, 1))
+                    })
+            }
+            _ => None,
+        }
+        .ok_or(DISP_E_TYPEMISMATCH)?
     };
     let (year, month, day) = if flags & VAR_TIMEVALUEONLY != 0 {
         (1899, 12, 30)
