@@ -1,0 +1,22 @@
+# Win16 Automation date conversion
+
+`date16.c` calls the real OLE2DISP VarDateFromStr and
+VariantChangeTypeEx, using the ANSI input and Win16 VARIANT layout.
+It records the HRESULT and all eight bytes of the date. A failed
+VarDateFromStr leaves the sentinel date in place. The fixture includes
+the AFL Finals Fever setup date, orders from three locales, Gregorian
+limits, named months, time flags and rejected non-date text.
+
+Build it with Open Watcom's Win16 compiler from this directory.
+
+```text
+wcl -q -bt=windows -l=windows -ml -fe=DATE16.EXE date16.c
+```
+
+Run it with `tools/guest_probe.py` on a private copy of an installed
+Windows 98 SE disk. Use the standard Windows machine in 86Box 6.0
+build 9001. Put DATE16.EXE at the root and run `C:\DATE16.EXE`.
+The output is `C:\AFLLDATE.TXT` and its last line is `done`.
+`windows98se-86box.txt` is the output used by the Win16 integration
+test. It contains only the supplied inputs and the probe's return
+values.

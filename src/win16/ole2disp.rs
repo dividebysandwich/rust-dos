@@ -43,7 +43,8 @@ use super::thunk;
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::com::{E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, S_FALSE, S_OK};
-use crate::win32::oleaut32::variant::{Out, Val, change, format_g};
+use crate::win32::nls::{self, LOCALE_USER_DEFAULT};
+use crate::win32::oleaut32::variant::{Out, Val, change, date_from_text, format_g};
 
 const VT_EMPTY: u16 = 0;
 const VT_NULL: u16 = 1;
@@ -865,14 +866,21 @@ fn copy(cpu: &mut Cpu, heap: &mut Heap, dest: u32, src: u32, indirect: bool) -> 
 }
 
 fn variant_change_type(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
-    change_type(cpu, heap, args[0], args[1], args[2], args[3] as u16)
+    change_type(
+        cpu,
+        heap,
+        args[0],
+        args[1],
+        LOCALE_USER_DEFAULT,
+        args[2],
+        args[3] as u16,
+    )
 }
 
-/// VariantChangeTypeEx(dest, src, lcid, flags, vt): the locale's own
-/// formats aren't taken; those of English (United States) are, as the
-/// built-in OLEAUT32's.
+/// VariantChangeTypeEx(dest, src, lcid, flags, vt): date strings take
+/// the supplied locale. Other conversions use the existing coercions.
 fn variant_change_type_ex(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
-    change_type(cpu, heap, args[0], args[1], args[3], args[4] as u16)
+    change_type(cpu, heap, args[0], args[1], args[2], args[3], args[4] as u16)
 }
 
 /// VariantChangeType(dest, src, flags, vt).
@@ -881,13 +889,14 @@ fn change_type(
     heap: &mut Heap,
     dest: u32,
     src: u32,
+    lcid: u32,
     flags: u32,
     vt: u16,
 ) -> Result<u32, Stop> {
     if dest == 0 || src == 0 {
         return Ok(E_INVALIDARG);
     }
-    match changed(cpu, src, vt, flags) {
+    match changed_in_locale(cpu, src, vt, lcid, flags) {
         Ok(out) => store(cpu, heap, dest, out).map(|()| S_OK),
         Err(e) => Ok(e),
     }
@@ -896,6 +905,10 @@ fn change_type(
 /// The value of the VARIANT at `src` (flat) changed to the type `vt`,
 /// as VariantChangeType changes it.
 pub(super) fn changed(cpu: &Cpu, src: u32, vt: u16, flags: u32) -> Result<Out, u32> {
+    changed_in_locale(cpu, src, vt, LOCALE_USER_DEFAULT, flags)
+}
+
+fn changed_in_locale(cpu: &Cpu, src: u32, vt: u16, lcid: u32, flags: u32) -> Result<Out, u32> {
     let from = super::read_16(cpu, src);
     read_variant(cpu, src, 0).and_then(|v| {
         // A VT_R4's text is "%.7G" of the single value.
@@ -905,8 +918,18 @@ pub(super) fn changed(cpu: &Cpu, src: u32, vt: u16, flags: u32) -> Result<Out, u
         {
             return Ok(Out::Str(units(format_g(f, 7).as_bytes())));
         }
+        if vt == VT_DATE && let Val::Str(text) = &v {
+            return date_from_ansi(cpu, text, lcid, 0);
+        }
         change(&v, vt, flags & 0xFFFF)
     })
+}
+
+fn date_from_ansi(cpu: &Cpu, text: &[u16], lcid: u32, flags: u32) -> Result<Out, u32> {
+    let bytes = ansi(text);
+    let bytes = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
+    let text = String::from_utf16_lossy(&nls::ansi(cpu).decode(bytes));
+    date_from_text(cpu, &text, lcid, flags).map(|date| Out::Bits(VT_DATE, date.to_bits()))
 }
 
 // VarXxxFromYyy.
@@ -977,7 +1000,9 @@ fn var_from(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
     } else {
         0
     };
-    let result = if to == VT_BSTR && from == VT_R4 {
+    let result = if to == VT_DATE && let Val::Str(text) = &v {
+        date_from_ansi(cpu, text, args[1], flags)
+    } else if to == VT_BSTR && from == VT_R4 {
         let Val::Real(f) = v else { unreachable!() };
         Ok(Out::Str(units(format_g(f, 7).as_bytes())))
     } else {

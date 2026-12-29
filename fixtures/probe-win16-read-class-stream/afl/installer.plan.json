@@ -1,0 +1,34 @@
+{
+  "cycles": 45000,
+  "start_time": "1998-06-25 12:00:00",
+  "setups": {
+    "afl": {
+      "renderer": ["video.adapter", "svga_s3"],
+      "answers": {"/api/status": ["program", "shell_idle"]}
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {"ms": 750, "shot": "dos", "input": [
+      {"type": "type", "text": "D:\\SETUP.EXE\n"}
+    ]},
+    {"ms": 6500, "shot": "launcher", "input": [
+      {"type": "mouse", "action": "click", "x": 143, "y": 324}
+    ]},
+    {"ms": 9500, "shot": "close-applications", "input": [
+      {"type": "mouse", "action": "click", "x": 323, "y": 269}
+    ]},
+    {"ms": 12500, "shot": "license", "input": [
+      {"type": "type", "text": "Local Test"},
+      {"type": "wait", "ms": 600},
+      {"type": "mouse", "action": "click", "x": 438, "y": 395}
+    ]},
+    {"ms": 15500, "shot": "welcome", "input": [
+      {"type": "mouse", "action": "click", "x": 248, "y": 294}
+    ]},
+    {"ms": 18000, "shot": "destination", "input": [
+      {"type": "mouse", "action": "click", "x": 127, "y": 164}
+    ]},
+    {"ms": 29000, "shot": "install-result"}
+  ]
+}
