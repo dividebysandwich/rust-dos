@@ -2258,11 +2258,20 @@ pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// that was to be shown instead of the one on the screen
 /// (`display::flip_refused_to`). At 16 bits a chain made with
 /// DDSCAPS_3DDEVICE holds every surface in video memory
-/// (`fixtures/probe-flip-chains`). The ToadForce, whose card wasn't probed,
-/// holds the buffer on the screen and the front one of any chain. A surface
-/// in system memory is the program's own. S3's drivers hold the
-/// buffer that is still on the screen, from blits to it and 3D drawing too
-/// (`drawing_held`). The other cards, which weren't probed, hold none.
+/// (`fixtures/probe-flip-chains`). A surface in system memory is the
+/// program's own. S3's drivers hold the buffer that is still on the screen,
+/// from blits to it and 3D drawing too (`drawing_held`).
+///
+/// The ToadForce holds the front buffer alone, which is a choice and no
+/// card's behaviour: no GeForce was probed, and each driver that was holds
+/// the buffer still on the screen, S3's that one alone. Here the display
+/// goes over to the front buffer at the flip and no longer reads the other,
+/// so nothing drawn there can show. A wait for it would cost a game that
+/// asks for it early in each picture (Jane's F/A-18, a GetDC) the rest of
+/// the display's frame each time. The next flip still waits for this one.
+/// A primary surface without back buffers, which another DirectDraw object
+/// can have beside the chain that flips, isn't held: no probe has that
+/// case. The other cards, which weren't probed either, hold none.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let s = state(cpu).surface(id)?;
     let (memory, bits, caps) = (s.memory, s.bits, s.caps[0]);
@@ -2285,11 +2294,11 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let st = &cpu.bus.win32.ddraw;
     let front = links::front_of(st, id);
     let front = front.filter(|&f| st.surface(f).is_some_and(Surface::is_primary));
+    if !card {
+        return (front == Some(id)).then_some(until);
+    }
     if front.is_some() && (front == Some(id) || bits == leaving) {
         return Some(until);
-    }
-    if !card {
-        return None;
     }
     let chain = match front {
         Some(f) => st.surface(f),
