@@ -58,13 +58,17 @@ sound and `emulated_speed` all look fine. So this has a check of its own:
 1. Load the same saved scene at MIN and at IDEAL.
 2. Send the same input at the same emulated times, or none.
 3. After the same emulated time, 30 to 60 seconds, compare how far the
-   game has got: a message that goes away, a clock or a counter in the
-   game, how far a unit has walked, where a scripted scene stands.
+   game has got: how far a unit has walked, a clock or a counter in the
+   game, where a scripted scene stands.
 
-If the game is behind at MIN, raise MIN until it keeps up. In Star
-Command: Revolution, a message that is gone within 5 seconds at 300000
-was still there after 40 seconds at 24000, though the pictures and the
-sound at 24000 were good enough.
+Compare something that happens once and takes a known way, such as a
+unit's walk between two places. A message that comes and goes in turns
+proves nothing. Standing still or idle movement isn't enough either.
+
+If the game is behind at MIN, raise MIN until it keeps up. Star Command:
+Revolution moves its ships by a fixed distance in each picture. The same
+flight takes about 3.2 seconds at 24000, 2 at 50000 and 1.2 from 120000
+on, though the pictures and the sound at 24000 were good enough.
 
 Check at IDEAL and above it too that the game doesn't run too fast, as
 some games without a clock of their own do. IDEAL then has to stay below
