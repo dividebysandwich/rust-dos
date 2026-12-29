@@ -2,6 +2,7 @@
 //! breakpoints and watchpoints on pages of a program's own memory that
 //! are in the page file, or go out to it and come back.
 
+use super::super::Spot;
 use super::*;
 
 const WIN32_BASE: u32 = 0x40_0000;
@@ -714,6 +715,32 @@ fn linear_breakpoints_and_watchpoints_go_when_their_process_ends() {
     write_lin(&mut cpu, &mut hub, at, &returns(0x66)).unwrap();
     go(&mut cpu, &mut hub, data, 1);
     assert_eq!(exit_code(&mut cpu, &mut hub), 0x66);
+}
+
+/// The breakpoints of a process that ends within a batch go at the next
+/// instruction, wherever it is: later another process may have its page
+/// tables, and they would look like that one's.
+#[test]
+fn linear_breakpoints_of_an_ended_process_go_before_the_batch_does() {
+    let (mut cpu, mut hub, _, block) = paging_machine("lin-ended-batch", 32, 4, false);
+    let kept = Spot::Lin {
+        cr3: cpu.cr3,
+        lin: block + 0x100,
+    };
+    hub.breakpoints.insert(kept);
+    assert!(hub.begin_batch(&cpu));
+    // One in page tables that no process has any more.
+    let ended = Spot::Lin {
+        cr3: 0xFFFF_F000,
+        lin: block + 0x100,
+    };
+    hub.breakpoints.insert(ended);
+    let elsewhere = 0x200;
+    assert!(!exec::ExecHook::before_exec(&mut hub, &cpu, elsewhere, &[]));
+    assert!(hub.breakpoints.contains(&ended), "no process ended yet");
+    cpu.programs.processes_ended += 1;
+    assert!(!exec::ExecHook::before_exec(&mut hub, &cpu, elsewhere, &[]));
+    assert_eq!(hub.breakpoints.iter().collect::<Vec<_>>(), [&kept]);
 }
 
 /// A watchpoint kept by linear address reads its process's memory

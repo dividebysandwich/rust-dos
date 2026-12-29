@@ -24,10 +24,16 @@ settings window's Emulator page) picks what runs the instructions:
 | `normal` | The interpreter. |
 
 `Cpu::dynamic_active()` says which applies. `run_batch` picks its loop by
-it at the start of a batch. The debugger's per-instruction hooks
-(breakpoints, stepping, tracing) run on the interpreter; a hook whose
-`ExecHook::per_instruction` is false (the tests' `StopAtHlt`) sees the
-instructions the execution loop dispatches, which include every HLT.
+it at the start of a batch. The debugger's hooks that need every
+instruction (stepping, tracing, watchpoints) run on the interpreter. A
+hook whose `ExecHook::per_instruction` is false sees the instructions the
+execution loop dispatches, which include every HLT and those at the page
+offsets it names (`ExecHook::stop_offsets`): no block holds an instruction
+at one (`DynState::stop_at`). The debugger does that while only
+breakpoints, a run-to target or overrides are set. An address's low 12
+bits are the same in linear and physical memory, so the offset of a stop
+finds its instruction wherever its page is mapped, and the hook then looks
+at the whole address.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the
@@ -134,13 +140,16 @@ runs isn't asked: all of a thread's state is in the `Cpu`, where the code
 after the trap reads it.
 
 OpenGL's immediate-mode calls (glBegin, glVertex, glColor, glNormal,
-glTexCoord and glMultiTexCoordARB) don't go through `exec::win32_trap`
-where nothing has to look at them: `opengl32::direct::call` reads their
-arguments and the values they point at, changes the context and goes on
-in the block. It leaves a call to `win32_trap`, with nothing changed,
-where a display list is being compiled, the 3D trace is on, a proof
-watches the run, the call is an error, the memory it reads isn't in the
-TLB and in plain RAM, or the call log has more to do than to count it.
+glTexCoord, glMultiTexCoordARB and glEnd) don't go through
+`exec::win32_trap` where nothing has to look at them:
+`opengl32::direct::call` reads their arguments and the values they point
+at, changes the context and goes on in the block. It leaves a call to
+`win32_trap`, with nothing changed, where a display list is being
+compiled, the 3D trace is on, a proof watches the run, the call is an
+error, the memory it reads isn't in the TLB and in plain RAM, or the call
+log has more to do than to count it. A glEnd is done this way only where
+its draw joins those that wait for the card (`draw::Waiting`), and not
+with `cycles=max`, which charges a draw the time it took the host.
 A stub's trap for one of these functions calls `helpers::jit_direct`
 in place of `jit_fallback`. What a call has to ask that the calls done
 this way can't change (the running process's stub pages, the thread's
@@ -913,9 +922,12 @@ takes more care:
     the execution loop.
     On ARM64 the table comes first, through a routine the blocks share
     (`a64::return_routine`): the check of four links in each block that
-    returns took 440 bytes. The block's own links, for places that take
-    each other's entry in the table, are looked at in Rust (`jit_return`),
-    which gives the place it finds there its entry back.
+    returns took 440 bytes. A near call has the host fetch the table's entry
+    for its return address, which the return might wait for otherwise: the
+    table's 512 KB compete with the program for a small host's caches. The
+    block's own links, for places that take each other's entry in the table,
+    are looked at in Rust (`jit_return`), which gives the place it finds
+    there its entry back.
   - A return after a segment load in its block may have links to blocks of
     more than one mode at the same EIP, as the load leaves the segments
     flat or not: it takes only the one made in the mode it is in

@@ -65,7 +65,7 @@ impl VgaCard {
         if settings != self.composite {
             self.composite = settings;
             self.refresh_composite();
-            self.mark_dirty_full();
+            self.request_repaint();
         }
     }
 

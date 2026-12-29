@@ -25,7 +25,8 @@ mod common;
 #[cfg(target_os = "linux")]
 mod counted {
     use crate::common::{
-        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, scratch, vga, vshader,
+        awe32, banshee, glide, guest, memory as mem, opengl, overlay, pool, raster, scratch, vga,
+        vshader,
     };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
@@ -368,9 +369,20 @@ mod counted {
         b
     }
 
+    // A slice of a Win32 program that draws small triangles through the
+    // built-in OpenGL on a ToadForce drawing on this thread, each with a
+    // glBegin and a glEnd of its own and 32 between changes of the state:
+    // the way from translated code into each call, and the draws joined.
+    #[library_benchmark]
+    #[bench::single(opengl::drawing("icount_opengl_triangles"))]
+    fn opengl_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        glide::slice(&mut cpu);
+        cpu
+    }
+
     library_benchmark_group!(
         name = win32;
-        benchmarks = heap_churn, sprite_blit, film_blit, dynamic_cast
+        benchmarks = heap_churn, sprite_blit, film_blit, dynamic_cast, opengl_triangles
     );
 }
 

@@ -2130,6 +2130,11 @@ MessageBoxDlgProc
 WINNLSEnableIME
 WINNLSGetEnableStatus
 WINNLSGetIMEHotkey
+RegisterClass16
+UnregisterClass16
+GetClassInfo16
+CreateWindowEx16
+FindWindow16
 
 DLL GDI32.DLL
 GetStockObject

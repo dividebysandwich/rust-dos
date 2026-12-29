@@ -90,6 +90,9 @@ missing!(
 
 /// The vertex (GrVertex) at `at`, or None if a page isn't there.
 fn vertex(cpu: &mut Cpu, at: u32) -> Option<Vertex> {
+    if let Some(bytes) = cpu.program_bytes(at) {
+        return Some(Vertex::from_bytes(bytes));
+    }
     let mut bytes = [0; Vertex::SIZE];
     cpu.bus.guest_read_bytes(at, &mut bytes);
     (!cpu.bus.guest_faulted()).then(|| Vertex::from_bytes(&bytes))

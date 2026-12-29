@@ -1,0 +1,90 @@
+{
+  "cycles": 20000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "copy"
+    }
+  },
+  "setups": {
+    "bang": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "shell_idle",
+          "process_depth"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 700,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "BANGBANG\n"
+        }
+      ]
+    },
+    {
+      "ms": 2500,
+      "shot": "title",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 110,
+          "y": 41
+        }
+      ]
+    },
+    {
+      "ms": 3000,
+      "shot": "game-menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 126,
+          "y": 62
+        }
+      ]
+    },
+    {
+      "ms": 4000,
+      "shot": "turn",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 146,
+          "y": 42
+        }
+      ]
+    },
+    {
+      "ms": 4600,
+      "shot": "aim",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 449,
+          "y": 145
+        }
+      ]
+    },
+    {
+      "ms": 7300,
+      "shot": "first-shot"
+    }
+  ]
+}
