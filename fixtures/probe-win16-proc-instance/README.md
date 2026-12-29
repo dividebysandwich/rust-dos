@@ -5,18 +5,25 @@ CTL3DV2 subclass. The callback is private and loads AX from DS in
 its prologue. A different DS makes it read the subclass's data.
 
 This probe makes two private procedures with that prologue and
-calls them with a separate data selector. MakeProcInstance leaves
-their prologues intact. An ordinary call through the instance thunk
-still enters with the caller's DS. On Windows 98 SE, CallWindowProc
-passes the window's instance selector in AX, DS, and ES. A null
-window supplies null DS and ES. The caller regains its DS, and ES
-retains the selector left by the callback. A Throw from the
-callback returns to the caller's Catch with value 7.
+calls them with a separate data selector. Direct calls, including
+through a MakeProcInstance result, observe the caller's DS. On
+Windows 98 SE, CallWindowProc passes the window's instance selector
+in AX, DS, and ES. A null window supplies null DS and ES. The
+caller regains its DS, and ES retains the selector left by the
+callback. A Throw returns to the caller's Catch with value 7.
 
 The expanded run clears ES inside the callback and observes null
 ES on return. It also checks AX=0 at entry for a raw null-window
 call and records the callback's register and carry-flag results.
-Windows 98 SE can change the low word of ECX on return.
+With a valid window, two callbacks set different ECX values.
+Windows 98 SE returns their high words with the same low word,
+0430h in this run. The two null-window calls return a different
+ECX value. CX is scratch under the Win16 calling convention
+(Microsoft Windows Programmer's Reference, Volume 1, chapter 12,
+"32-Bit Memory Management Library", p. 301). The built-in wrapper
+keeps the callback's CX, as the previous direct jump already did.
+
+[Microsoft Windows Programmer's Reference, Volume 1](https://bitsavers.trailing-edge.com/pdf/microsoft/windows_3.1/Microsoft_Windows_3.1_SDK_1992/PC28915-0492_Programmers_Reference_Volume_1_199204.pdf#page=319)
 
 Build with Open Watcom 2.0 beta (2026-10-01). Set WATCOM to the
 compiler's install directory and run `sh build.sh` in Git Bash.

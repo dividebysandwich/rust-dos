@@ -2558,9 +2558,11 @@ fn check_wep_fault(name: &str, through_callback: bool) {
         let address = lib.here() + 1;
         lib.push(0).push(0).push(0).push(0).push(0).push(0);
         lib.call("USER", 122); // CallWindowProc
+        lib.emit(&[0x36, 0x83, 0x06, a, b, 32]); // add word ss:[HWND],32
         lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
         let procedure = lib.here();
         lib.patch(address, procedure);
+        lib.emit(&[0x36, 0x83, 0x06, a, b, 4]); // add word ss:[HWND],4
     }
     lib.emit(&[0xB8, 0xF8, 0xFF, 0x8E, 0xC0]); // mov ax,FFF8h; mov es,ax
     let argument_bytes = if through_callback { 10 } else { 2 };
@@ -2585,7 +2587,9 @@ fn check_wep_fault(name: &str, through_callback: bool) {
     let (exit, log) = run_with(name, program(&code, CODE), |_, base| {
         fs::write(base.join("LIB.DLL"), win16::library("LIB", &lib, &[("WEP", wep)])).unwrap();
     });
-    assert_eq!(exit, 2, "{log}");
+    // Each callback contributes four before its fault. A normal return
+    // to the WEP would contribute another 32.
+    assert_eq!(exit, if through_callback { 10 } else { 2 }, "{log}");
 }
 
 /// LIB.DLL, whose WEP ends the program with its argument and the word at

@@ -2216,7 +2216,6 @@ fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
     let mut resume = Context::of(cpu);
     let mut regs = resume;
-    let ss = resume.seg[Seg::SS as usize];
     let sp = cpu.sp();
     let ret = super::read_32(cpu, cpu.seg_cache(Seg::SS).base.wrapping_add(sp as u32));
     let sp = sp.wrapping_add(18); // Return address and the five arguments.
@@ -2242,12 +2241,14 @@ fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         resume,
         thunk::THEN_CALL_WINDOW_PROC,
         Vec::new(),
-        (ss, sp),
+        sp,
     );
     None
 }
 
 /// USER restores the caller's DS and leaves ES as the procedure left it.
+/// CX is scratch and keeps the value left by the procedure, as it did
+/// when this call jumped directly to the procedure.
 pub(super) fn then_call_window_proc(
     cpu: &mut Cpu,
     _: u32,

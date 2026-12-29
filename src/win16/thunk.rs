@@ -476,8 +476,8 @@ pub fn call16_regs(
     call16_with_regs(cpu, target, args, regs, resume, then, data, stack, true);
 }
 
-/// Enter a procedure from a 16-bit caller with its supplied registers,
-/// including null data selectors. The continuation restores the caller.
+/// Enter a procedure on the caller's current stack with its supplied
+/// registers, including null data selectors.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn call16_exact(
     cpu: &mut Cpu,
@@ -487,9 +487,12 @@ pub(super) fn call16_exact(
     resume: Context,
     then: u16,
     data: Vec<u32>,
-    stack: (u16, u16),
+    stack_end: u16,
 ) {
-    call16_with_regs(cpu, target, args, regs, resume, then, data, stack, false);
+    let ss = cpu.ss();
+    call16_with_regs(
+        cpu, target, args, regs, resume, then, data, (ss, stack_end), false,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -508,7 +511,11 @@ fn call16_with_regs(
     let mut words: Vec<u16> = args.to_vec();
     words.push((ret >> 16) as u16);
     words.push(ret as u16);
-    let base = super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b);
+    let base = if defaults {
+        super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b)
+    } else {
+        cpu.seg_cache(Seg::SS).base
+    };
     let mut sp = sp;
     for &word in &words {
         sp = sp.wrapping_sub(2);

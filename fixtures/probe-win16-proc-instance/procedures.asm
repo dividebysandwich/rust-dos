@@ -77,14 +77,30 @@ CHANGE_REGISTERS PROC FAR
     retf 10
 CHANGE_REGISTERS ENDP
 
+CHANGE_REGISTERS_ALTERNATE PROC FAR
+    xor ax, ax
+    mov es, ax
+    mov eax, 11111234h
+    mov ebx, 22222222h
+    mov ecx, 56789ABCh
+    mov edx, 4444ABCDh
+    stc
+    retf 10
+CHANGE_REGISTERS_ALTERNATE ENDP
+
 RUNRETURN PROC FAR
     push bp
     mov bp, sp
     push es
     pushad
     push cs
-    push OFFSET CHANGE_REGISTERS
-    push word ptr [bp+10]
+    mov ax, OFFSET CHANGE_REGISTERS
+    cmp word ptr [bp+6], 0
+    je SHORT callback_selected
+    mov ax, OFFSET CHANGE_REGISTERS_ALTERNATE
+callback_selected:
+    push ax
+    push word ptr [bp+12]
     push 0400h
     push 0
     push 0
@@ -101,7 +117,7 @@ RUNRETURN PROC FAR
     push es
     pushad
     mov bp, sp
-    les bx, [bp+76]
+    les bx, [bp+78]
     mov eax, [bp+28]
     mov es:[bx], eax
     mov eax, [bp+20]
@@ -118,10 +134,18 @@ RUNRETURN PROC FAR
     mov es:[bx+24], eax
     mov eax, [bp+32]
     mov es:[bx+28], eax
+    mov ax, cs
+    mov es:[bx+32], ax
+    mov ax, ss
+    mov es:[bx+34], ax
+    mov ax, ds
+    mov es:[bx+36], ax
+    mov ax, sp
+    mov es:[bx+38], ax
     add sp, 36
     popad
     pop es
     pop bp
-    retf 6
+    retf 8
 RUNRETURN ENDP
 END

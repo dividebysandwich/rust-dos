@@ -1,12 +1,16 @@
-valid window=1 owner=222E foreign=221F
-direct raw DS=221F
-direct instance DS=221F
-CallWindowProc raw DS=222F ES=222F returned DS=221F ES=222F
-CallWindowProc instance DS=222F ES=222F returned DS=221F ES=222F
-CallWindowProc null window DS=0000 ES=0000 returned DS=221F ES=0000
-CallWindowProc raw incoming AX=222F
+valid window=1 owner=2216 foreign=2207
+direct raw DS=2207
+direct instance DS=2207
+CallWindowProc raw DS=2217 ES=2217 returned DS=2207 ES=2217
+CallWindowProc instance DS=2217 ES=2217 returned DS=2207 ES=2217
+CallWindowProc null window DS=0000 ES=0000 returned DS=2207 ES=0000
+CallWindowProc raw incoming AX=2217
 CallWindowProc null incoming AX=0000
 changed return EAX=11111234 EDX=4444ABCD EBX=22222222 ECX=33330430
-changed return ESI=CCCCCCCC EDI=DDDDDDDD BP=2634 ES=0000 CF=1
+changed return ESI=CCCCCCCC EDI=DDDDDDDD BP=26AA ES=0000 CF=1
+return selectors CS=220F SS=2217 DS=2217 SP=2664
+alternate callback ECX=56780430
+null window ECX=00010000
+null window alternate ECX=00010000
 CallWindowProc nonlocal return=7
 done
