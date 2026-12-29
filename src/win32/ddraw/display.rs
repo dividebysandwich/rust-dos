@@ -217,9 +217,11 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 /// retrace ends: no card like it was probed, and the longer wait would cost
 /// a game a frame. It holds the front buffer until then, and the one taken
 /// off the screen not at all (`surface::held_by_flip`). On an S3 it is a
-/// frame at most (`flip_awaited`). A flip that `copies` a buffer in system
-/// memory to the screen is done when it returns, on the ViRGE and the
-/// Voodoo3 (`fixtures/probe-flip-chains`), and so on every card here.
+/// frame at most (`flip_awaited`). After a flip that `copies` a buffer in
+/// system memory to the screen, S3's drivers (`fixtures/probe-flip-pending`)
+/// and the Voodoo3's (`fixtures/probe-flip-chains`) hold nothing, and nor
+/// does any card here. Only the next flip still waits for the display, or
+/// is refused on the cards that refuse one.
 pub fn flipped(cpu: &mut Cpu, offset: u32, copies: bool) {
     let (timing, now) = timing(cpu);
     let at = timing.next_display(now);

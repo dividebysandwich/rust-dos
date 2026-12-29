@@ -1482,7 +1482,8 @@ fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
 /// that a second DirectDraw object has without back buffers, and is refused
 /// for the chain's front buffer. That is the emulator's choice: no probe has
 /// two such objects. After a flip that copied, the front buffer is free too,
-/// as on the ViRGE and the Voodoo3 (`fixtures/probe-flip-chains`).
+/// as on the ViRGE (`fixtures/probe-flip-pending`) and on the Voodoo3
+/// (`fixtures/probe-flip-chains`).
 #[test]
 fn a_flip_on_the_toadforce_leaves_another_objects_primary_surface_free() {
     const OTHER_DD: u32 = SOURCE;
