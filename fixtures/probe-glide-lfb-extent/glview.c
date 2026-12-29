@@ -4,9 +4,11 @@
    auxiliary buffer: the first page behind the pointer that can't be read
    or written, and marks written at the first row, the last row and
    the rows behind it. Then the aperture is searched for the marks, and for
-   those of two textures. Writes C:\GLVIEW.TXT. For Windows 98, which lets a
-   program use ports. */
+   those of two textures. Then where the buffers are after each swap, and
+   marks through the other kinds of lock. Writes C:\GLVIEW.TXT. For Windows
+   98, which lets a program use ports. */
 #include <windows.h>
+#include <setjmp.h>
 
 typedef void(__stdcall *V0)(void);
 typedef int(__stdcall *I1)(DWORD);
@@ -84,6 +86,7 @@ static DWORD reach(BYTE *p, int write)
 static struct {
     DWORD value;
     int buffer, row, col;
+    const char *how; /* the lock's kind, or 0 for a plain one */
 } mark[MARKS];
 static int marks;
 static DWORD next_value = 0x5A3C0101;
@@ -101,6 +104,7 @@ static void write_mark(INFO *f, int buffer, int row, int col)
     mark[marks].buffer = buffer;
     mark[marks].row = row;
     mark[marks].col = col;
+    mark[marks].how = 0;
     marks++;
     if (*at != next_value)
         put("    row %d column %d reads back %08X, not %08X\r\n", row, col, *at, next_value);
@@ -139,8 +143,9 @@ static void search(BYTE *base, DWORD tiled, DWORD stride, int rows, int width)
             put("    texture %d at %06X%s\r\n", -mark[i].buffer - 1, mark[i].row,
                 times[i] ? line[i] : ", not found");
         else
-            put("    written to buffer %d row %d column %d%s\r\n", mark[i].buffer, mark[i].row,
-                mark[i].col, times[i] ? line[i] : ", not found");
+            put("    written to buffer %d%s row %d column %d%s\r\n", mark[i].buffer,
+                mark[i].how ? mark[i].how : "", mark[i].row, mark[i].col,
+                times[i] ? line[i] : ", not found");
 }
 
 /* Download a 256x256 texture to `start` of unit `tmu`, whose first and
@@ -173,11 +178,13 @@ static const char *const lib3[] = {"_grGlideInit@0", "_grSstSelect@4", "_grSstWi
 
 static HWND win;
 
+/* Where the card's window is mapped, and its tiled part in it. */
+static BYTE *window;
+
 static void mode(FARPROC *g, int three, int res, int w, int h, int colors, int aux)
 {
     static const int past[] = {0, 1, 31, 32, 119, 200};
     INFO f;
-    static BYTE *window;
     BYTE *base = 0, *buffer_at[3];
     int b, i, ok;
     DWORD opened, tiled, stride = 0;
@@ -260,6 +267,159 @@ static void mode(FARPROC *g, int three, int res, int w, int h, int colors, int a
     Sleep(500);
 }
 
+/* Two pixels of full and empty channels, which no conversion or dithering
+   changes: as 565, and as 8888. */
+static const WORD plain565[] = {0xF800, 0x07E0, 0x001F, 0xFFE0, 0xF81F, 0x07FF};
+static const DWORD plain8888[] = {0xFFFF0000, 0xFF00FF00, 0xFF0000FF,
+                                  0xFFFFFF00, 0xFFFF00FF, 0xFF00FFFF};
+
+/* Marks through another lock of the back buffer. */
+static void other_lock(FARPROC *g, const char *how, int format, int origin, int pipe, int h,
+                       int col, int *pair)
+{
+    const int rows[] = {0, 100, h, h + 120, 2100};
+    INFO f;
+    int i, a, b;
+    ZeroMemory(&f, sizeof(f));
+    f.size = sizeof(f);
+    if (!((LOCK)g[3])(1, 1, format, origin, pipe, &f)) {
+        put("  write lock%s: none\r\n", how);
+        return;
+    }
+    put("  write lock%s: pointer window+%X, stride %X, writable up to +%X\r\n", how,
+        (DWORD)(f.ptr - window), f.stride, reach(f.ptr, 1));
+    for (i = 0; i < 5; i++) {
+        BYTE *at = f.ptr + rows[i] * f.stride + col * (format ? 4 : 2);
+        if (IsBadWritePtr(at, 8)) {
+            put("    row %d: can't be written\r\n", rows[i]);
+            continue;
+        }
+        a = *pair / 5;
+        b = *pair % 5;
+        b += b >= a;
+        ++*pair;
+        if (format) {
+            ((volatile DWORD *)at)[0] = plain8888[a];
+            ((volatile DWORD *)at)[1] = plain8888[b];
+        } else
+            *(volatile DWORD *)at = plain565[a] | (DWORD)plain565[b] << 16;
+        mark[marks].value = plain565[a] | (DWORD)plain565[b] << 16;
+        mark[marks].buffer = 1;
+        mark[marks].row = rows[i];
+        mark[marks].col = col;
+        mark[marks++].how = how;
+    }
+    ((UNLOCK)g[4])(1, 1);
+}
+
+/* Where each buffer is, at first and after each of four swaps. Then marks
+   in the last row, at the picture's end and right of it, and marks through the locks that go
+   another way than the plain one. */
+static void order(FARPROC *g, HMODULE m, int three, int w, int h, int colors, int aux)
+{
+    typedef void(__stdcall * SWAP)(int);
+    SWAP swap = (SWAP)GetProcAddress(m, "_grBufferSwap@4");
+    INFO f;
+    BYTE *at[3], *low;
+    DWORD opened, tiled, stride = 0;
+    int i, b, row, col, rows, pair = 0;
+    ((I1)g[1])(0);
+    opened = ((OPEN)g[2])((DWORD)win, 7, 0, 0, 0, colors, aux);
+    put("Glide %d, %dx%d, %d color, %d auxiliary, order: opened %d\r\n", three ? 3 : 2, w, h,
+        colors, aux, opened != 0);
+    if (!opened)
+        return;
+    tiled = (ind(io + 0x0C) & 0x1FFF) << 12;
+    for (i = 0; i < 5; i++) {
+        put("  after %d swaps:", i);
+        for (b = 0; b < 2 + aux; b++) {
+            ZeroMemory(&f, sizeof(f));
+            f.size = sizeof(f);
+            at[b] = 0;
+            if (((LOCK)g[3])(0, b, 0xFF, 0, 0, &f)) {
+                at[b] = f.ptr;
+                stride = f.stride;
+                ((UNLOCK)g[4])(0, b);
+                put(" buffer %d tiled row %d column %d;", b,
+                    (DWORD)(at[b] - window - tiled) / stride,
+                    (DWORD)(at[b] - window - tiled) % stride / 2);
+            } else
+                put(" buffer %d can't be locked;", b);
+        }
+        put("\r\n");
+        if (i < 4) {
+            swap(1);
+            Sleep(200);
+        }
+    }
+    if (three) {
+        typedef DWORD(__stdcall * GET)(DWORD, DWORD, DWORD *);
+        GET get = (GET)GetProcAddress(m, "_grGet@12");
+        static const struct { DWORD name; const char *text; } what[] = {
+            {0x0C, "FB"}, {0x0D, "TMU"}, {0x0E, "UMA"}};
+        for (i = 0; i < 3; i++) {
+            DWORD v[4] = {0, 0, 0, 0}, n = get(what[i].name, 4, v);
+            put("  grGet(GR_MEMORY_%s): %d bytes, %X\r\n", what[i].text, n, v[0]);
+        }
+    } else {
+        typedef DWORD(__stdcall * ALLOC)(DWORD, DWORD, int, int, DWORD, DWORD, DWORD, DWORD, DWORD,
+                                         DWORD, DWORD, DWORD, DWORD, float, DWORD);
+        D1 avail = (D1)GetProcAddress(m, "_guTexMemQueryAvail@4");
+        ALLOC alloc = (ALLOC)GetProcAddress(m, "_guTexAllocateMemory@60");
+        for (b = 0; b < 2; b++) {
+            put("  unit %d: guTexMemQueryAvail %X", b, avail(b));
+            for (i = 0; i < 200; i++)
+                if (alloc(b, 3, 256, 256, 0xA, 0, 0, 0, 3, 0, 0, 0, 0, 0.0f, 0) == 0xFFFFFFFF)
+                    break;
+            put(", then %d textures of 128 KB fit and %X is left\r\n", i, avail(b));
+        }
+        ((V0)GetProcAddress(m, "_guTexMemReset@0"))();
+    }
+    /* Empty the buffers and what follows, so that only marks are found. */
+    low = at[0] < at[1] ? at[0] : at[1];
+    for (row = 0; row < 4 * h; row++)
+        for (col = 0; col < ((w + 63) & ~63); col += 2)
+            *(volatile DWORD *)(low + row * stride + col * 2) = 0;
+    marks = 0;
+    for (b = 0; b < 2 + aux; b++) {
+        if (!at[b])
+            continue;
+        ZeroMemory(&f, sizeof(f));
+        f.ptr = at[b];
+        f.stride = stride;
+        write_mark(&f, b, h - 1, w - 2);
+        write_mark(&f, b, h - 1, w + 60);
+    }
+    other_lock(g, " (565, lower left)", 0, 1, 0, h, 0, &pair);
+    other_lock(g, " (8888)", 5, 0, 0, h, 8, &pair);
+    other_lock(g, " (565, pipeline)", 0, 0, 1, h, 16, &pair);
+    Sleep(200);
+    rows = (0x2000000 - tiled) / stride;
+    search(window, tiled, stride, rows < 4 * h + 200 ? rows : 4 * h + 200, (w + 63) & ~63);
+    if (three)
+        ((I1)g[5])(opened);
+    else
+        ((V0)g[5])();
+    Sleep(500);
+}
+
+/* A call that may fault: what grTexMaxAddress says with no display open. */
+static jmp_buf back;
+static void again(void) { longjmp(back, 1); }
+static LONG WINAPI fault(EXCEPTION_POINTERS *e)
+{
+    put(" faults at %08X\r\n", e->ContextRecord->Eip);
+    e->ContextRecord->Eip = (DWORD)again;
+    e->ContextRecord->Esp = (e->ContextRecord->Esp & ~15u) - 4;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static void closed(FARPROC *g, int three, const char *when)
+{
+    put("Glide %d, %s: grTexMaxAddress", three ? 3 : 2, when);
+    if (!setjmp(back))
+        put(" %X\r\n", ((D1)g[8])(0));
+}
+
 /* What texture memory each display leaves: lfbMemoryConfig and the texture
    addresses of both units. */
 static void memory(FARPROC *g, int three)
@@ -296,6 +456,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     static DEVMODEA d;
     int three, i;
     out = CreateFileA("C:\\GLVIEW.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
+    SetUnhandledExceptionFilter(fault);
     find_card();
     win = CreateWindowExA(0, "STATIC", "glview", WS_POPUP | WS_VISIBLE, 0, 0, 300, 200, 0, 0, inst,
                           0);
@@ -326,6 +487,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         mode(g, three, 7, 640, 480, 3, 1);
         mode(g, three, 8, 800, 600, 2, 0);
         mode(g, three, 8, 800, 600, 2, 1);
+        for (i = 0; i < 4; i++)
+            order(g, m, three, 640, 480, 2 + i / 2, i % 2);
+        ((I1)g[1])(0);
+        closed(g, three, "after a display was closed");
+        ((V0)g[6])();
+        ((V0)g[0])();
+        ((I1)g[1])(0);
+        closed(g, three, "before one is opened");
         ((V0)g[6])();
         FreeLibrary(m);
     }

@@ -338,6 +338,133 @@ Glide 2, 800x600, 2 color, 1 auxiliary: opened 1
     readable up to +3139000
   write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
     readable up to +3139000
+Glide 2, 640x480, 2 color, 0 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0;
+  after 1 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  after 2 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0;
+  after 3 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  after 4 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0;
+  unit 0: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
+  unit 1: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 959 column 638
+    written to buffer 0 row 479 column 700, tiled row 991 column 60
+    written to buffer 1 row 479 column 638, tiled row 479 column 638
+    written to buffer 1 row 479 column 700, tiled row 511 column 60
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 0 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 100 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, tiled row 600 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 52 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 0 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 100 column 8
+    written to buffer 1 (8888) row 480 column 8, tiled row 480 column 8
+    written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, tiled row 600 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 52 column 16
+Glide 2, 640x480, 2 color, 1 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
+  after 1 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 960 column 64;
+  after 2 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
+  after 3 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 960 column 64;
+  after 4 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
+  unit 0: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
+  unit 1: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 959 column 638
+    written to buffer 0 row 479 column 700, tiled row 991 column 60
+    written to buffer 1 row 479 column 638, tiled row 479 column 638
+    written to buffer 1 row 479 column 700, tiled row 511 column 60
+    written to buffer 2 row 479 column 638, tiled row 1471 column 62
+    written to buffer 2 row 479 column 700, tiled row 1471 column 124
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 0 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 100 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, tiled row 600 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 52 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 0 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 100 column 8
+    written to buffer 1 (8888) row 480 column 8, tiled row 480 column 8
+    written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, tiled row 600 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 52 column 16
+Glide 2, 640x480, 3 color, 0 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 960 column 0;
+  after 1 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0;
+  after 2 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  after 3 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 960 column 0;
+  after 4 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0;
+  unit 0: guTexMemQueryAvail 69F800, then 52 textures of 128 KB fit and 1F800 is left
+  unit 1: guTexMemQueryAvail 69F800, then 52 textures of 128 KB fit and 1F800 is left
+    row 479 column 700 reads back 000000FF, not A991CF02
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 1439 column 638
+    written to buffer 0 row 479 column 700, not found
+    written to buffer 1 row 479 column 638, tiled row 479 column 638
+    written to buffer 1 row 479 column 700, tiled row 511 column 60
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 0 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 100 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, tiled row 600 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 52 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 0 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 100 column 8
+    written to buffer 1 (8888) row 480 column 8, tiled row 480 column 8
+    written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, tiled row 600 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 52 column 16
+Glide 2, 640x480, 3 color, 1 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 1440 column 64;
+  after 1 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 1440 column 64;
+  after 2 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 960 column 0; buffer 2 tiled row 1440 column 64;
+  after 3 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 1440 column 64;
+  after 4 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 1440 column 64;
+  unit 0: guTexMemQueryAvail 653800, then 50 textures of 128 KB fit and 13800 is left
+  unit 1: guTexMemQueryAvail 653800, then 50 textures of 128 KB fit and 13800 is left
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 479 column 638
+    written to buffer 0 row 479 column 700, tiled row 511 column 60
+    written to buffer 1 row 479 column 638, tiled row 959 column 638
+    written to buffer 1 row 479 column 700, tiled row 991 column 60
+    written to buffer 2 row 479 column 638, tiled row 1951 column 62
+    written to buffer 2 row 479 column 700, tiled row 1951 column 124
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 580 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, tiled row 960 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, tiled row 1080 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 532 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 480 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 580 column 8
+    written to buffer 1 (8888) row 480 column 8, tiled row 960 column 8
+    written to buffer 1 (8888) row 600 column 8, tiled row 1080 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 580 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, tiled row 960 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, tiled row 1080 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 532 column 16
+Glide 2, after a display was closed: grTexMaxAddress 6537F0
+Glide 2, before one is opened: grTexMaxAddress 6537F0
 Glide 3, desktop 640x480
   320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054FB0, textures 000000 to 7587F0, 000000 to 7587F0
   320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
@@ -423,12 +550,12 @@ Glide 3, 640x480, 2 color, 0 auxiliary: opened 1
     readable up to +1045000
   write lock of buffer 1: 1, pointer CDFF0000, stride 1000
     readable up to +1045000, writable up to +1045000
-    row 480 column 0 reads back 000000FF, not 00480ED3
-    row 481 column 0 reads back 000000FF, not F147C630
-    row 511 column 0 reads back 000000FF, not A1BA54A9
-    row 512 column 0 reads back 000000FF, not 4D2B908E
-    row 599 column 0 reads back 000000FF, not 92C827EF
-    row 680 column 0 reads back 000000FF, not DC3E4D9C
+    row 480 column 0 reads back 000000FF, not F03ED1DF
+    row 481 column 0 reads back 000000FF, not 64D592CC
+    row 511 column 0 reads back 000000FF, not 2A471995
+    row 512 column 0 reads back 000000FF, not 90D13D8A
+    row 599 column 0 reads back 000000FF, not D53879BB
+    row 680 column 0 reads back 000000FF, not 162329F8
   the aperture starts at CCF3C000, tiled from +ED4000, readable up to +20F9000
   buffer 0 is at +ED4000, tiled row 0 column 0
   buffer 1 is at +10B4000, tiled row 480 column 0
@@ -472,15 +599,15 @@ Glide 3, 640x480, 2 color, 1 auxiliary: opened 1
     readable up to +EFCF80
   write lock of buffer 2: 1, pointer CBEFC000, stride 1000
     readable up to +3139000, writable up to +3139000
-    row 0 column 0 reads back FFFFFFFF, not B84F0557
-    row 0 column 700 reads back FFFFFFFF, not 9FE3E1E4
-    row 479 column 0 reads back FFFFFFFF, not 7DD8A7CD
-    row 480 column 0 reads back FFFFFFFF, not 6ED0F862
-    row 481 column 0 reads back FFFFFFFF, not 525610B3
-    row 511 column 0 reads back FFFFFFFF, not 5E77A690
-    row 512 column 0 reads back FFFFFFFF, not 5FD5E189
-    row 599 column 0 reads back FFFFFFFF, not 7C42BFEE
-    row 680 column 0 reads back FFFFFFFF, not A520F7CF
+    row 0 column 0 reads back FFFFFFFF, not 2822ABA3
+    row 0 column 700 reads back FFFFFFFF, not 921DE8C0
+    row 479 column 0 reads back FFFFFFFF, not 6F8551F9
+    row 480 column 0 reads back FFFFFFFF, not 64E5799E
+    row 481 column 0 reads back FFFFFFFF, not EC8D99BF
+    row 511 column 0 reads back FFFFFFFF, not 37F2012C
+    row 512 column 0 reads back FFFFFFFF, not 18065C75
+    row 599 column 0 reads back FFFFFFFF, not EC3F2AEA
+    row 680 column 0 reads back FFFFFFFF, not 8EAD6F9B
   the aperture starts at CCF3C000, tiled from +E3C000, readable up to +20F9000
   buffer 0 is at +101C000, tiled row 480 column 0
   buffer 1 is at +E3C000, tiled row 0 column 0
@@ -534,15 +661,15 @@ Glide 3, 640x480, 3 color, 1 auxiliary: opened 1
     readable up to +DB2F80
   write lock of buffer 2: 1, pointer CBEFC000, stride 1000
     readable up to +3139000, writable up to +3139000
-    row 0 column 0 reads back FFFFFFFF, not C168EEF6
-    row 0 column 700 reads back FFFFFFFF, not 24200937
-    row 479 column 0 reads back FFFFFFFF, not 97565C44
-    row 480 column 0 reads back FFFFFFFF, not EF1B86AD
-    row 481 column 0 reads back FFFFFFFF, not 658ED1C2
-    row 511 column 0 reads back FFFFFFFF, not 65C70293
-    row 512 column 0 reads back FFFFFFFF, not 9E11B6F0
-    row 599 column 0 reads back FFFFFFFF, not 3169DE69
-    row 680 column 0 reads back FFFFFFFF, not D07B9F4E
+    row 0 column 0 reads back FFFFFFFF, not FD20C072
+    row 0 column 700 reads back FFFFFFFF, not 1D721583
+    row 479 column 0 reads back FFFFFFFF, not 74F61120
+    row 480 column 0 reads back FFFFFFFF, not 390A86D9
+    row 481 column 0 reads back FFFFFFFF, not BD2030FE
+    row 511 column 0 reads back FFFFFFFF, not 4642519F
+    row 512 column 0 reads back FFFFFFFF, not F2DF9F8C
+    row 599 column 0 reads back FFFFFFFF, not 77B90F55
+    row 680 column 0 reads back FFFFFFFF, not 544DC84A
   the aperture starts at CCF3C000, tiled from +DA6000, readable up to +20F9000
   buffer 0 is at +1166000, tiled row 960 column 0
   buffer 1 is at +DA6000, tiled row 0 column 0
@@ -592,8 +719,8 @@ Glide 3, 800x600, 2 color, 0 auxiliary: opened 1
     readable up to +1088F80
   write lock of buffer 1: 1, pointer CDFAC080, stride 1000
     readable up to +1088F80, writable up to +1088F80
-    row 719 column 0 reads back 000000FF, not 3DBF557B
-    row 800 column 0 reads back 000000FF, not 7F09E2B8
+    row 719 column 0 reads back 000000FF, not 771E7107
+    row 800 column 0 reads back 000000FF, not 60250DD4
   the aperture starts at CCF3C000, tiled from +E10000, readable up to +20F9000
   buffer 0 is at +E10000, tiled row 0 column 0
   buffer 1 is at +1070080, tiled row 608 column 64
@@ -637,15 +764,15 @@ Glide 3, 800x600, 2 color, 1 auxiliary: opened 1
     readable up to +F1EF80
   write lock of buffer 2: 1, pointer CBEFC000, stride 1000
     readable up to +3139000, writable up to +3139000
-    row 0 column 0 reads back FFFFFFFF, not 3E586F63
-    row 0 column 860 reads back FFFFFFFF, not D9DC6980
-    row 599 column 0 reads back FFFFFFFF, not 105C2BB9
-    row 600 column 0 reads back FFFFFFFF, not F3C0985E
-    row 601 column 0 reads back FFFFFFFF, not 9154F97F
-    row 631 column 0 reads back FFFFFFFF, not AB366DEC
-    row 632 column 0 reads back FFFFFFFF, not 4C173235
-    row 719 column 0 reads back FFFFFFFF, not 4E5515AA
-    row 800 column 0 reads back FFFFFFFF, not 21E62B5B
+    row 0 column 0 reads back FFFFFFFF, not 7B87076F
+    row 0 column 860 reads back FFFFFFFF, not CDF0C71C
+    row 599 column 0 reads back FFFFFFFF, not EB080DA5
+    row 600 column 0 reads back FFFFFFFF, not ABC97E5A
+    row 601 column 0 reads back FFFFFFFF, not 4A1EF04B
+    row 631 column 0 reads back FFFFFFFF, not DD456B48
+    row 632 column 0 reads back FFFFFFFF, not 2251C0E1
+    row 719 column 0 reads back FFFFFFFF, not 63241166
+    row 800 column 0 reads back FFFFFFFF, not 4A2A4CE7
   the aperture starts at CCF3C000, tiled from +D1A000, readable up to +20F9000
   buffer 0 is at +F7A080, tiled row 608 column 64
   buffer 1 is at +D1A000, tiled row 0 column 0
@@ -685,4 +812,136 @@ Glide 3, 800x600, 2 color, 1 auxiliary: opened 1
     readable up to +3139000
   write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
     readable up to +3139000
+Glide 3, 640x480, 2 color, 0 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  after 1 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0;
+  after 2 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  after 3 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0;
+  after 4 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  grGet(GR_MEMORY_FB): 4 bytes, 12C000
+  grGet(GR_MEMORY_TMU): 4 bytes, 6EA800
+  grGet(GR_MEMORY_UMA): 4 bytes, 1000000
+    row 479 column 700 reads back 000000FF, not DDBD915F
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 479 column 638
+    written to buffer 0 row 479 column 700, tiled row 511 column 60
+    written to buffer 1 row 479 column 638, tiled row 959 column 638
+    written to buffer 1 row 479 column 700, not found
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 580 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, address 000000
+    written to buffer 1 (565, lower left) row 600 column 0, address 01EC00
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 532 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 480 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 580 column 8
+    written to buffer 1 (8888) row 480 column 8, address 000010
+    written to buffer 1 (8888) row 600 column 8, address 01EC10
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 580 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, address 000020
+    written to buffer 1 (565, pipeline) row 600 column 16, address 01EC20
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 532 column 16
+Glide 3, 640x480, 2 color, 1 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
+  after 1 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 960 column 64;
+  after 2 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
+  after 3 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 960 column 64;
+  after 4 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
+  grGet(GR_MEMORY_FB): 4 bytes, 1C4000
+  grGet(GR_MEMORY_TMU): 4 bytes, 69E800
+  grGet(GR_MEMORY_UMA): 4 bytes, 1000000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 959 column 638
+    written to buffer 0 row 479 column 700, tiled row 991 column 60
+    written to buffer 1 row 479 column 638, tiled row 479 column 638
+    written to buffer 1 row 479 column 700, tiled row 511 column 60
+    written to buffer 2 row 479 column 638, tiled row 1471 column 62
+    written to buffer 2 row 479 column 700, tiled row 1471 column 124
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 0 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 100 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, address 000000, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, address 01EC00, tiled row 600 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 52 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 0 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 100 column 8
+    written to buffer 1 (8888) row 480 column 8, address 000010, tiled row 480 column 8
+    written to buffer 1 (8888) row 600 column 8, address 01EC10, tiled row 600 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, address 000020, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, address 01EC20, tiled row 600 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 52 column 16
+Glide 3, 640x480, 3 color, 0 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 960 column 0;
+  after 1 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0;
+  after 2 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0;
+  after 3 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 960 column 0;
+  after 4 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0;
+  grGet(GR_MEMORY_FB): 4 bytes, 1C2000
+  grGet(GR_MEMORY_TMU): 4 bytes, 69F800
+  grGet(GR_MEMORY_UMA): 4 bytes, 1000000
+    row 479 column 700 reads back 000000FF, not B00AB4D7
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 1439 column 638
+    written to buffer 0 row 479 column 700, not found
+    written to buffer 1 row 479 column 638, tiled row 479 column 638
+    written to buffer 1 row 479 column 700, tiled row 511 column 60
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 0 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 100 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, address 000000, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, address 01EC00, tiled row 600 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 52 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 0 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 100 column 8
+    written to buffer 1 (8888) row 480 column 8, address 000010, tiled row 480 column 8
+    written to buffer 1 (8888) row 600 column 8, address 01EC10, tiled row 600 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, address 000020, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, address 01EC20, tiled row 600 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 52 column 16
+Glide 3, 640x480, 3 color, 1 auxiliary, order: opened 1
+  after 0 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 1440 column 64;
+  after 1 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 1440 column 64;
+  after 2 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 960 column 0; buffer 2 tiled row 1440 column 64;
+  after 3 swaps: buffer 0 tiled row 960 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 1440 column 64;
+  after 4 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 1440 column 64;
+  grGet(GR_MEMORY_FB): 4 bytes, 25A000
+  grGet(GR_MEMORY_TMU): 4 bytes, 653800
+  grGet(GR_MEMORY_UMA): 4 bytes, 1000000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +3139000
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +3139000
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +3139000
+    written to buffer 0 row 479 column 638, tiled row 479 column 638
+    written to buffer 0 row 479 column 700, tiled row 511 column 60
+    written to buffer 1 row 479 column 638, tiled row 959 column 638
+    written to buffer 1 row 479 column 700, tiled row 991 column 60
+    written to buffer 2 row 479 column 638, tiled row 1951 column 62
+    written to buffer 2 row 479 column 700, tiled row 1951 column 124
+    written to buffer 1 (565, lower left) row 0 column 0, tiled row 480 column 0
+    written to buffer 1 (565, lower left) row 100 column 0, tiled row 580 column 0
+    written to buffer 1 (565, lower left) row 480 column 0, address 000000, tiled row 960 column 0
+    written to buffer 1 (565, lower left) row 600 column 0, address 01EC00, tiled row 1080 column 0
+    written to buffer 1 (565, lower left) row 2100 column 0, tiled row 532 column 0
+    written to buffer 1 (8888) row 0 column 8, tiled row 480 column 8
+    written to buffer 1 (8888) row 100 column 8, tiled row 580 column 8
+    written to buffer 1 (8888) row 480 column 8, address 000010, tiled row 960 column 8
+    written to buffer 1 (8888) row 600 column 8, address 01EC10, tiled row 1080 column 8
+    written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (565, pipeline) row 0 column 16, tiled row 480 column 16
+    written to buffer 1 (565, pipeline) row 100 column 16, tiled row 580 column 16
+    written to buffer 1 (565, pipeline) row 480 column 16, address 000020, tiled row 960 column 16
+    written to buffer 1 (565, pipeline) row 600 column 16, address 01EC20, tiled row 1080 column 16
+    written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 532 column 16
+Glide 3, after a display was closed: grTexMaxAddress 0
+Glide 3, before one is opened: grTexMaxAddress 0
 done

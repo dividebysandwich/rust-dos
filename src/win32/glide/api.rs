@@ -1487,8 +1487,8 @@ pub fn tex_min_address(_cpu: &mut Cpu, _tmu: u32) -> u32 {
 
 pub fn tex_max_address(cpu: &mut Cpu, tmu: u32) -> u32 {
     let (_, size) = hw::texture_memory(cpu, tmu);
-    // The smallest texture (3dfx's driver on a Voodoo3:
-    // `fixtures/probe-glide-lfb-extent`).
+    // 3dfx's driver on a Voodoo3 says 16 bytes less
+    // (`fixtures/probe-glide-lfb-extent`).
     size.saturating_sub(if hw::banshee(cpu) { 16 } else { 8 })
 }
 

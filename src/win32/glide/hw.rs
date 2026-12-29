@@ -317,10 +317,13 @@ pub fn texture_memory(cpu: &mut Cpu, tmu: u32) -> (u32, u32) {
 }
 
 /// Glide's buffers on a Banshee: the colour buffers and auxiliary
-/// buffer's addresses, tiles a row, bytes each, where they start (the
-/// textures' end), and the bytes 3dfx's driver has for textures.
+/// buffer's addresses, which of the colour buffers are the front and back
+/// ones at first, tiles a row, bytes each, where they start (the textures'
+/// end), and the bytes 3dfx's driver has for textures.
 struct BansheeLayout {
     color: [u32; 3],
+    front: u32,
+    back: u32,
     aux: u32,
     tiles: u32,
     bytes: u32,
@@ -328,8 +331,8 @@ struct BansheeLayout {
     textures: u32,
 }
 
-/// What 3dfx's driver keeps for itself between the textures, which start
-/// at the memory's first byte there, and the buffers.
+/// What 3dfx's driver leaves out of the texture memory, of all that is in
+/// front of the buffers. Its textures start at the memory's first byte.
 const DRIVERS_OWN: u32 = 0xF_F000;
 
 /// Glide's buffers on a Banshee, for textures above `floor`: None if they
@@ -339,6 +342,10 @@ const DRIVERS_OWN: u32 = 0xF_F000;
 /// even page and the auxiliary one on an odd page. With `spare`, a display
 /// of two colour buffers and no auxiliary buffer has the room of one behind
 /// them, as in Glide 2: rows written past the last buffer's end go there.
+/// With an auxiliary buffer or its room behind them, the front buffer is
+/// the last colour buffer at first and the back one the first, and without
+/// the back one is the last and the front one the one before it, as with
+/// the driver 4.11.01.1151. Each swap goes on to the next.
 ///
 /// Above a floor that takes more than DRIVERS_OWN, less would be left for
 /// textures than with the driver. There the buffers are packed at the
@@ -359,7 +366,9 @@ fn banshee_layout(
     let bytes = tiles * 4096 * height.div_ceil(32);
     let end = b::MEMORY as u32;
     let mut start = end;
+    let (mut front, mut back) = (colors - 2, colors - 1);
     if auxes > 0 || (spare && colors == 2) {
+        (front, back) = (colors - 1, 0);
         start = start.checked_sub(bytes)?;
         if start & 0x1000 == 0 {
             start = start.checked_sub(0x1000)?;
@@ -382,6 +391,8 @@ fn banshee_layout(
     }
     Some(BansheeLayout {
         color,
+        front,
+        back,
         aux: start + colors * bytes,
         tiles,
         bytes,
@@ -425,8 +436,6 @@ pub fn open_display(
     s.open = true;
     (s.width, s.height, s.refresh) = (width, height, refresh);
     (s.color_buffers, s.aux_buffers) = (colors, auxes);
-    s.front = 0;
-    s.back = 1;
     true
 }
 
@@ -643,6 +652,7 @@ fn open_voodoo(
     let init0 = read_init(cpu, FBI_INIT0);
     write(cpu, FBI, FBI_INIT0, init0 | 1);
     let s = &mut state(cpu).screen;
+    (s.front, s.back) = (0, 1);
     s.tex_base = [0, 0];
     s.tex_size = [board.tmu_bytes; 2];
     true
@@ -825,8 +835,8 @@ fn open_banshee(
     s.aux = layout.aux;
     s.tiles = tiles;
     s.buffer_bytes = layout.bytes;
-    s.front = 0;
-    s.back = 1;
+    s.front = layout.front;
+    s.back = layout.back;
     show_banshee(cpu, mode.pitch);
 
     // The 3D engine's buffers.
@@ -834,7 +844,8 @@ fn open_banshee(
     write(cpu, ALL, render3d::COL_BUFFER_STRIDE, tiled);
     write(cpu, ALL, render3d::AUX_BUFFER_STRIDE, tiled);
     write(cpu, ALL, render3d::AUX_BUFFER_ADDR, layout.aux);
-    write(cpu, ALL, render3d::COL_BUFFER_ADDR, layout.color[1]);
+    let back = layout.color[layout.back as usize];
+    write(cpu, ALL, render3d::COL_BUFFER_ADDR, back);
 
     // The textures from the floor, as many bytes as with 3dfx's driver if
     // they fit: half of them for each of two units, and 2 MB at least.
@@ -1155,7 +1166,9 @@ mod tests {
     use super::banshee_layout;
 
     /// Where the buffers start (lfbMemoryConfig, in pages) with 3dfx's
-    /// driver on a Voodoo3 (`fixtures/probe-glide-lfb-extent`).
+    /// driver on a Voodoo3 (`fixtures/probe-glide-lfb-extent`). This checks
+    /// the rule alone, for each display above a desktop of 640x480: a larger
+    /// display's own picture takes more than the driver keeps.
     #[test]
     fn a_banshees_buffers_start_where_the_drivers_do() {
         // Two colour buffers without and with an auxiliary one, then three.
@@ -1183,6 +1196,28 @@ mod tests {
                 assert_eq!(pages(true), start, "{what}, Glide 2");
                 let start = if i == 0 { start3 } else { start };
                 assert_eq!(pages(false), start, "{what}, Glide 3");
+            }
+        }
+    }
+
+    /// Which colour buffers are the front and back ones at first, with
+    /// 3dfx's driver 4.11.01.1151 (the probe's "order" lines).
+    #[test]
+    fn a_banshees_first_front_and_back_buffers_are_the_drivers() {
+        // Colour and auxiliary buffers, and the front and back buffer with
+        // Glide 2 and Glide 3.
+        let displays = [
+            (2, 0, [(1, 0), (0, 1)]),
+            (2, 1, [(1, 0), (1, 0)]),
+            (3, 0, [(1, 2), (1, 2)]),
+            (3, 1, [(2, 0), (2, 0)]),
+        ];
+        for (colors, auxes, orders) in displays {
+            for (spare, order) in [true, false].into_iter().zip(orders) {
+                let floor = 640 * 480 * 2;
+                let l = banshee_layout(640, 480, colors, auxes, spare, floor).unwrap();
+                let what = format!("{colors} colour, {auxes} auxiliary, Glide 2: {spare}");
+                assert_eq!((l.front, l.back), order, "{what}");
             }
         }
     }

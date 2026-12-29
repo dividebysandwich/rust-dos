@@ -1277,9 +1277,9 @@ fn mode_then_control_program(codes: &'static [u32]) -> (Vec<u8>, u32) {
 
 /// The rows of a 640x480 buffer that `overflow_program` writes past its
 /// end: the first, the last that Myth: The Fallen Lords clears, one past
-/// the memory's end for the back buffer, and the aperture's last for Glide
-/// 3's back buffer (4396 rows from the first buffer's start to the
-/// aperture's end, 480 of them in front of the back buffer).
+/// the memory's end for the upper buffer, and the aperture's last for Glide
+/// 3's upper buffer (4396 rows from the first buffer's start to the
+/// aperture's end, 480 of them in front of the upper buffer).
 const OVERFLOW: [u32; 4] = [480, 599, 1000, 3915];
 /// The pixel the program writes `OVERFLOW[i]` of the front buffer with,
 /// and 16 more for the back buffer.
@@ -1287,9 +1287,9 @@ const OVERFLOW_PIXEL: u32 = 0x5A01;
 
 /// A program that opens a 640x480 display of two buffers and no auxiliary
 /// one through `dll`, clears it, writes OVERFLOW's rows of each buffer
-/// through a lock, and reads the back buffer's first pixel back through one.
-/// Its result 3 is grTexMaxAddress.
-fn overflow_program(dll: &str, names: &'static [&'static str]) -> (Vec<u8>, u32) {
+/// through a lock, and reads the first pixel of `upper`, the one behind the
+/// other in the memory, back through one. Its result 3 is grTexMaxAddress.
+fn overflow_program(dll: &str, names: &'static [&'static str], upper: u32) -> (Vec<u8>, u32) {
     let d = vec![0u8; DATA_SIZE];
     program_of(dll, names, &d, |a, l| {
         let mut c = Calls { next: 0 };
@@ -1330,7 +1330,7 @@ fn overflow_program(dll: &str, names: &'static [&'static str]) -> (Vec<u8>, u32)
             let args = [Arg::I(GR_LFB_WRITE_ONLY), Arg::I(buffer)];
             c.call(a, l, "_grLfbUnlock@8", &args)?;
         }
-        lock(&mut c, a, GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER)?;
+        lock(&mut c, a, GR_LFB_READ_ONLY, upper)?;
         a.mov(eax, dword_ptr(l.at(LFB_INFO + 4)))?;
         a.mov(eax, dword_ptr(eax))?;
         a.mov(dword_ptr(l.at(LOCK_READ)), eax)?;
@@ -1342,17 +1342,19 @@ fn overflow_program(dll: &str, names: &'static [&'static str]) -> (Vec<u8>, u32)
 /// Lords writes them, don't fault and are the rows of what is next in the
 /// memory, as with 3dfx's driver on a Voodoo3
 /// (`fixtures/probe-glide-lfb-extent`): the next buffer, and behind the last
-/// one the free room of an auxiliary buffer with Glide 2. Nothing of the
-/// desktop's picture, at the memory's start, changes.
+/// one the free room of an auxiliary buffer with Glide 2. At first the
+/// upper buffer is the front one with Glide 2 and the back one with Glide
+/// 3. Nothing of the desktop's picture, at the memory's start, changes.
 #[test]
 fn rows_past_a_locked_buffers_end_are_the_next_buffers() {
-    // The driver's lfbMemoryConfig and grTexMaxAddress, and where the back
-    // buffer's rows past its end are, by row.
-    let glide2 = ("GLIDE2X.DLL", GLIDE, 0xE3C, 0x69_E7F0, 2);
-    let glide3 = ("GLIDE3X.DLL", GLIDE3, 0xED4, 0x6E_A7F0, 0);
-    for (dll, names, start, textures, kept) in [glide2, glide3] {
+    // The driver's lfbMemoryConfig and grTexMaxAddress, its upper buffer,
+    // and how many of that one's rows past its end the memory has.
+    let (front, back) = (GR_BUFFER_FRONTBUFFER, GR_BUFFER_BACKBUFFER);
+    let glide2 = ("GLIDE2X.DLL", GLIDE, 0xE3C, 0x69_E7F0, front, 2);
+    let glide3 = ("GLIDE3X.DLL", GLIDE3, 0xED4, 0x6E_A7F0, back, 0);
+    for (dll, names, start, textures, upper, kept) in [glide2, glide3] {
         for board in [Board::Voodoo3, Board::Banshee] {
-            let (program, data) = overflow_program(dll, names);
+            let (program, data) = overflow_program(dll, names, upper);
             let test = format!("overflow_{}_{board:?}", &dll[..6]);
             let mut cpu = machine(&test, Some(board), program);
             run_until_done(&mut cpu, data);
@@ -1363,22 +1365,22 @@ fn rows_past_a_locked_buffers_end_are_the_next_buffers() {
             }
             assert_eq!(
                 peek(&cpu, data + LOCK_READ),
-                OVERFLOW_PIXEL,
-                "{what}: the front buffer's row 480"
+                OVERFLOW_PIXEL + 16 * (1 - upper),
+                "{what}: the lower buffer's row 480"
             );
             let card = cpu.bus.voodoo.as_ref().unwrap();
             let config = card.banshee().unwrap().reg(LFB_MEMORY_CONFIG);
             assert_eq!(config & 0x1FFF, start, "{what}: the first buffer");
             let mut memory = vec![0u8; 16 << 20];
             card.banshee_memory_read(0, &mut memory);
-            // A row's address in the back buffer: 10 tiles of 32 rows.
-            let back = ((start as usize) << 12) + 10 * 4096 * 15;
+            // A row's address in the upper buffer: 10 tiles of 32 rows.
+            let first = ((start as usize) << 12) + 10 * 4096 * 15;
             for (i, row) in OVERFLOW.into_iter().enumerate().take(kept) {
                 let row = row as usize;
-                let at = back + row / 32 * 10 * 4096 + row % 32 * 128;
+                let at = first + row / 32 * 10 * 4096 + row % 32 * 128;
                 let pixel = u32::from_le_bytes(memory[at..at + 4].try_into().unwrap());
-                let written = OVERFLOW_PIXEL + 16 + i as u32;
-                assert_eq!(pixel, written, "{what}: the back buffer's row {row}");
+                let written = OVERFLOW_PIXEL + 16 * upper + i as u32;
+                assert_eq!(pixel, written, "{what}: the upper buffer's row {row}");
             }
             let desktop = &memory[..640 * 480 * 2];
             assert!(desktop.iter().all(|&b| b == 0), "{what}: the desktop");
