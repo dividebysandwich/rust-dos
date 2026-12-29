@@ -776,4 +776,68 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   SetCursorProperties(0, 0, 256x256 format 21) 00000000
   SetCursorProperties(0, 0, 512x32 format 21) 00000000
   SetCursorProperties(0, 0, 32x512 format 21) 8876086C
+== window, beside it, Reset and Release
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  SetCursorPos(620, 100): at 620,100 over a window of class SysListView32
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 620,100
+  ShowCursor(1) 1
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 620,100
+  ShowCursor(0) 1
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and null, at 620,100
+  ShowCursor(1) 0
+  SetCursorPos(200, 160): at 200,160 over a window of class D3DCUR
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  out and back, no call between: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  ShowCursor(1) 1
+  ShowCursor(0) 1, straight after leaving
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and null, at 620,100
+  ShowCursor(1) 0
+  SetCapture, SetCursorPos(620, 100): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 620,100
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursor(NULL), SetCursorPos(620, 100): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and null, at 620,100
+  SetCursorPosition(230, 150, 1): 13 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(240, 160, 1), where the mouse is: 1 WM_MOUSEMOVE
+  SetCursorPosition(700, 100, 1): 0 WM_MOUSEMOVE
+  SetCursorPos(200, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(200, 500, 1): 0 WM_MOUSEMOVE
+  then: at 200,479 over a window of class Shell_TrayWnd
+  the same again: 0 WM_MOUSEMOVE
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  Reset 00000000
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursor(arrow), Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+== full screen, beside it, Reset and Release
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursorPosition(230, 150, 1): 2 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(240, 160, 1), where the mouse is: 0 WM_MOUSEMOVE
+  SetCursorPosition(700, 100, 1): 0 WM_MOUSEMOVE
+  SetCursorPos(200, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(200, 500, 1): 0 WM_MOUSEMOVE
+  then: at 200,160 over a window of class D3DCUR
+  the same again: 1 WM_MOUSEMOVE
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  Reset 00000000
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursor(arrow), Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
 done

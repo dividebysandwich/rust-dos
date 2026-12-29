@@ -739,6 +739,120 @@ static void older(CREATE8 create)
     d3d = newer;
 }
 
+/* Which window is under the mouse, by its class. */
+static void under(const char *when)
+{
+    char class[64];
+    POINT p;
+
+    GetCursorPos(&p);
+    class[0] = 0;
+    GetClassNameA(WindowFromPoint(p), class, sizeof class);
+    say("  %s: at %ld,%ld over a window of class %s", when, p.x, p.y, class);
+}
+
+/* The pointer beside the window with no call to the device before the
+ * first look, moves to where the mouse is, and what Reset and Release do
+ * to a cursor that the program set. */
+static void beside(int windowed)
+{
+    D3DPRESENT_PARAMETERS pp;
+
+    say("== %s, beside it, Reset and Release",
+        windowed ? "window" : "full screen");
+    if (windowed)
+        SetWindowPos(win, HWND_TOPMOST, 100, 60, 400, 300, SWP_SHOWWINDOW);
+    SetCursorPos(200, 160);
+    pump(200);
+    if (FAILED(device(win, windowed, W, H)))
+        return;
+    IDirect3DDevice8_CreateImageSurface(dev, W, H, D3DFMT_A8R8G8B8, &front);
+    properties(32, 32, D3DFMT_A8R8G8B8, 4, 6);
+    say("  ShowCursor(1) %d", show(1));
+    draw();
+    present();
+    if (windowed) {
+        system_cursor("shown");
+        SetCursorPos(620, 100);
+        pump(100);
+        under("SetCursorPos(620, 100)");
+        system_cursor("then");
+        say("  ShowCursor(1) %d", show(1));
+        system_cursor("then");
+        say("  ShowCursor(0) %d", show(0));
+        system_cursor("then");
+        say("  ShowCursor(1) %d", show(1));
+        SetCursorPos(200, 160);
+        pump(100);
+        under("SetCursorPos(200, 160)");
+        system_cursor("then");
+        SetCursorPos(620, 100);
+        pump(100);
+        SetCursorPos(200, 160);
+        pump(100);
+        system_cursor("out and back, no call between");
+        say("  ShowCursor(1) %d", show(1));
+        SetCursorPos(620, 100);
+        pump(100);
+        say("  ShowCursor(0) %d, straight after leaving", show(0));
+        system_cursor("then");
+        SetCursorPos(200, 160);
+        pump(100);
+        say("  ShowCursor(1) %d", show(1));
+        SetCapture(win);
+        SetCursorPos(620, 100);
+        pump(100);
+        system_cursor("SetCapture, SetCursorPos(620, 100)");
+        alone("then");
+        ReleaseCapture();
+        SetCursorPos(200, 160);
+        pump(100);
+        SetCursor(NULL);
+        SetCursorPos(620, 100);
+        pump(100);
+        system_cursor("SetCursor(NULL), SetCursorPos(620, 100)");
+        SetCursorPos(200, 160);
+        pump(100);
+    }
+    show(1);
+    place(230, 150, 1);
+    moved("SetCursorPosition(230, 150, 1)");
+    SetCursorPos(240, 160);
+    moved("SetCursorPos(240, 160)");
+    place(240, 160, 1);
+    moved("SetCursorPosition(240, 160, 1), where the mouse is");
+    place(700, 100, 1);
+    moved("SetCursorPosition(700, 100, 1)");
+    SetCursorPos(200, 160);
+    moved("SetCursorPos(200, 160)");
+    place(200, 500, 1);
+    moved("SetCursorPosition(200, 500, 1)");
+    under("then");
+    place(200, 500, 1);
+    moved("the same again");
+    SetCursorPos(200, 160);
+    pump(100);
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    system_cursor("SetCursor(arrow)");
+    IDirect3DSurface8_Release(front);
+    parameters(&pp, windowed, D3DSWAPEFFECT_COPY);
+    pp.Flags = 0;
+    say("  Reset %08lX", (DWORD)IDirect3DDevice8_Reset(dev, &pp));
+    system_cursor("then");
+    properties(32, 32, D3DFMT_A8R8G8B8, 4, 6);
+    say("  ShowCursor(1) %d", show(1));
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    IDirect3DDevice8_Release(dev);
+    system_cursor("SetCursor(arrow), Release");
+    if (FAILED(device(win, windowed, W, H)))
+        return;
+    properties(32, 32, D3DFMT_A8R8G8B8, 4, 6);
+    say("  ShowCursor(1) %d", show(1));
+    system_cursor("shown");
+    IDirect3DDevice8_Release(dev);
+    system_cursor("Release");
+}
+
 static HCURSOR global(DWORD *flags)
 {
     CURSORINFO ci;
@@ -874,6 +988,9 @@ void start(void)
     session("full screen, flip", 0, D3DSWAPEFFECT_FLIP);
     older(create);
     sizes();
+    beside(1);
+    SetWindowPos(win, HWND_TOPMOST, 0, 0, W, H, SWP_SHOWWINDOW);
+    beside(0);
     IDirect3D8_Release(d3d);
     say("done");
     CloseHandle(out);

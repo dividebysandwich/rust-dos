@@ -319,8 +319,8 @@ pub fn change_display_settings_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetCursorInfo(info): CURSORINFO, whether the cursor shows, its
 /// handle and its place. While no cursor is set, as after
-/// SetCursor(NULL), none shows, and over the bare desktop it is the
-/// arrow, whatever GetCursor gives the program (Windows 98 SE,
+/// SetCursor(NULL), none shows. Over the bare desktop it is the arrow,
+/// and GetCursor still gives the one the program set (Windows 98 SE,
 /// fixtures/probe-d3d8-cursor).
 pub fn get_cursor_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CURSORINFO: u32 = 20;

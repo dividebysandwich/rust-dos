@@ -20,10 +20,12 @@ pixels that hiding the cursor changes in `GetFrontBuffer`'s copy, and the
 
 Before that it makes the calls of Wine's `test_cursor`
 (`tests/conformance/wine/d3d8/device.c`), whose window is never shown,
-twice: as the program starts and 6 seconds later, when Windows no longer
-has its starting cursor. After it come a full-screen device of SDK version
-120, and images as wide or as high as the mode (512x384 and 1280x1024) or
-larger than a window's back buffer (320x240 on 640x480).
+twice: as the program starts and 6 seconds later, when Windows no longer has
+its starting cursor. After it come a full-screen device of SDK version 120,
+and images as wide or as high as the mode (512x384 and 1280x1024) or larger
+than a window's back buffer (320x240 on 640x480). Last come the pointer
+beside the window with no call to the device in between, moves to where the
+mouse is, and `Reset` and `Release` with an arrow set.
 
 The log is `C:\PRB\D3DCUR.TXT`. `build.sh` builds `D3DCUR.EXE` with
 MinGW's 32-bit compiler, without the C runtime. The probe asks for
@@ -64,17 +66,18 @@ This is 9.0c, which rust-dos's Windows 98 has. The end of the section has
 what 8.0a does otherwise.
 
 `SetCursorProperties` takes an A8R8G8B8 surface whose sides are powers of
-two and fit in the mode, 16x16, 64x32 and 64x64 among them, with
-the hot spot in it. It answers `D3DERR_INVALIDCALL` for no surface, for
-X8R8G8B8 and R5G6B5, 24x24, 512x512 (more than 480 rows), 1024x32, and a
-hot spot of (32, 32) or (40, 0) in 32x32. The cursor it had then stays.
-A side as large as the mode's fits: 512x384 takes 512x32 and 512x256, and
-refuses 32x512, and 1280x1024 takes 32x1024 and refuses 2048x32. In a
-window the desktop's size counts and the back buffer's doesn't. Images of
-8x8 and 1x1 are taken too, and a hot spot of (0, 32) in 32x32 isn't. A
-refused image leaves Windows' own cursor.
-`ShowCursor` returns whether the cursor was shown before the call, and
-shows none before there is an image. The card's `CursorCaps` is 0.
+two and fit in the mode, 16x16, 64x32 and 64x64 among them, with the hot
+spot in it. It answers `D3DERR_INVALIDCALL` for no surface, for X8R8G8B8 and
+R5G6B5, 24x24, 512x512 (more than 480 rows), 1024x32, and a hot spot of (32,
+32) or (40, 0) in 32x32. The cursor it had then stays. A side as large as
+the mode's fits: 512x384 takes 512x32 and 512x256, and refuses 32x512, and
+1280x1024 takes 32x1024 and refuses 2048x32. In a window the desktop's size
+counts and the back buffer's doesn't. Images of 8x8 and 1x1 are taken too,
+and a hot spot of (0, 32) in 32x32 isn't. A refused image leaves Windows'
+own cursor. Direct3D 9's reference wants the sides less than the mode's;
+rust-dos takes equal ones there too (#5638). `ShowCursor` returns whether
+the cursor was shown before the call, and shows none before there is an
+image. The card's `CursorCaps` is 0.
 
 In full screen Direct3D draws the image into the picture on the screen:
 
@@ -111,40 +114,50 @@ In full screen Direct3D draws the image into the picture on the screen:
   leaves it. An arrow that the program sets afterwards is there beside
   the device's cursor. USER32's count isn't touched, its
   `ShowCursor(FALSE)` doesn't hide the device's cursor, and
-  `SetCursorPosition` gives the window no `WM_MOUSEMOVE`.
+  `SetCursorPosition` gives the window no `WM_MOUSEMOVE`. (One step, a
+  place below the picture given twice, has one. Why isn't known.)
 - `ShowCursor(TRUE)` while it is shown changes nothing: a place set
   without the flag goes on waiting.
 
-In a window the cursor is Windows' own. `SetCursorProperties` makes one
-of 32x32 of the image, larger or smaller. While it is shown,
-`GetCursorInfo` says that Windows' cursor shows, and it moves with
-the mouse. `ShowCursor(FALSE)` leaves no cursor set. `SetCursorPosition`
-moves the mouse, in the screen's pixels, at once with either flag, once
-there is an image. To where the mouse is already it does nothing, where
-USER32's `SetCursorPos` gives the window a `WM_MOUSEMOVE` each time. A
-program's `SetCursor` takes the image away, and the cursor then counts as
-hidden: `ShowCursor(TRUE)` returns FALSE and sets the image again, and
-`ShowCursor(FALSE)` returns FALSE and sets none. `SetCursorProperties`
-leaves the program's cursor. `Reset` sets none and takes the image away at
-once. The hot spot is scaled with the image, rounded down: (41, 21) of
-64x64 becomes (20, 10), and (5, 3) of 16x16 becomes (10, 6).
+In a window the cursor is Windows' own. `SetCursorProperties` makes one of
+32x32 of the image, larger or smaller. While it is shown, `GetCursorInfo`
+says that Windows' cursor shows, and it moves with the mouse.
+`ShowCursor(FALSE)` leaves no cursor set. `SetCursorPosition` moves the
+mouse, in the screen's pixels, at once with either flag, once there is an
+image. The last place again, while the mouse is still there, does nothing,
+where USER32's `SetCursorPos` gives the window a `WM_MOUSEMOVE` each time.
+Where the mouse is there but another place was the last one, it gives one
+too. A program's `SetCursor` takes the image away, and the cursor then
+counts as hidden: `ShowCursor(TRUE)` returns FALSE and sets the image again,
+and `ShowCursor(FALSE)` returns FALSE and sets none. `SetCursorProperties`
+leaves the program's cursor. `Reset` and `Release` take the image away at
+once and set none where the cursor was the device's; one that the program
+set stays, in full screen too. The hot spot is scaled with the image,
+rounded down: (41, 21) of 64x64 becomes (20, 10), and (5, 3) of 16x16
+becomes (10, 6).
 
 `GetFrontBuffer`'s copy has the image while Windows shows it: not while
 USER32's count is below 0, and not while the pointer is over the desktop
-beside the window. GDI's copy never has it. Over the desktop
-`GetCursorInfo` gives the arrow, though `GetCursor` still gives the
-program the device's cursor. So does Wine's sequence: its window is never
-shown, the pointer is over the desktop, and `GetCursorInfo` gives the same
-arrow before and after the device's `ShowCursor(TRUE)`, as the test wants.
+beside the window, `SetCapture` or not. GDI's copy never has it. The desktop
+there is Explorer's list of icons (`SysListView32`), or the taskbar at the
+bottom. Over them `GetCursorInfo` gives the arrow while the program has the
+device's cursor set, and over the icons also while it has none. `GetCursor`
+still gives the program the device's cursor, and the device's `ShowCursor`
+still counts it as shown. (One step, `SetCursorPosition(700, 100)` off the
+window, has `GetCursor` give the arrow. Why isn't known.)
+
+Wine's sequence is a case of it: its window is never shown, the pointer is
+over the desktop, and `GetCursorInfo` gives the same cursor before and after
+the device's `ShowCursor(TRUE)`, as the test wants. That is the arrow, or in
+the first seconds of a program Windows' starting cursor.
 
 DirectX 8.0a differs in three things:
 
 - Its `ShowCursor` leaves a cursor that the program set, with either
   value in full screen and with FALSE in a window. 9.0c doesn't, for a
   device of SDK version 120 (DirectX 8.0's) either.
-- In a window, `SetCursorPosition` does nothing where the place is the
-  last one it was given, even if the mouse has moved since. 9.0c moves the
-  mouse back.
+- In a window, `SetCursorPosition` does nothing for the last place again
+  even if the mouse has moved since. 9.0c moves the mouse back.
 - The 16x16 image in a window shows 496 pixels, 16 less than with 9.0c.
 
 ## In rust-dos
@@ -155,8 +168,18 @@ Voodoo3, by the same script with `--no-86box --rust-dos RUST-DOS
 before the change (6a0aa8613) no step showed the image, and
 `SetCursorProperties` took every image and hot spot that Windows refuses.
 
-What still differs from Windows:
+What still differs from Windows, or was chosen without asking it (#5640):
 
+- Over the bare desktop the picture goes on showing the program's or the
+  device's cursor, where Windows has the arrow. `GetCursorInfo` and
+  `GetFrontBuffer`'s copy do as Windows does.
+- While no cursor is set, as after a windowed device's `ShowCursor(FALSE)`
+  or a `Reset`, the host's own pointer shows over rust-dos's window, as it
+  does after a program's `SetCursor(NULL)`. In full screen, a device with an
+  image hides it.
+- There is no starting cursor: a program has the arrow from its start.
+- The pointer over another program's window, and beside the window of a
+  program that took the screen in a DirectDraw mode, weren't asked.
 - The screen's DC never has a full-screen device's image. The front ends
   draw it over the picture, and it isn't in the card's memory. A gamma
   ramp doesn't change it for the same reason. Where Windows' own cursor

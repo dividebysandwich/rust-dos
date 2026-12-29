@@ -26,8 +26,8 @@
 //! of 32x32 of the image, ShowCursor sets it, and none in its place, as
 //! SetCursor does, and the cursor counts as shown while it is the one set.
 //! SetCursorPosition is SetCursorPos, in the screen's pixels and at once,
-//! or nothing before there is an image and where the mouse is there
-//! already.
+//! or nothing before there is an image, and for the last place again while
+//! the mouse is there.
 //!
 //! The front ends draw it over each frame, as they do Windows' cursor
 //! (`video::overlay`), so that no picture is read back from a renderer on
@@ -54,7 +54,9 @@ pub struct DeviceCursor {
     device: u32,
     image: CursorImage,
     /// Where its hot spot is, in the mode's pixels, and where it is the
-    /// next time the cursor is drawn (`presented`).
+    /// next time the cursor is drawn (`presented`). In a window `next` is
+    /// the last place SetCursorPosition was given, or the middle of the
+    /// screen before the first (#5640).
     at: (i32, i32),
     next: (i32, i32),
     /// A windowed device's: Windows' cursor made of the image, or 0.
@@ -203,11 +205,16 @@ pub fn set_cursor_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Ok(id) = device::this_id(cpu, this) {
         let (size, windowed) = mode(cpu, id);
         if windowed {
-            // To where the mouse is, nothing, not even the WM_MOUSEMOVE
-            // that SetCursorPos gives there: a program that answers each
-            // of them with the mouse's place would never draw.
-            let there = cpu.bus.win32.user.input.cursor == (x as i32, y as i32);
-            if !there && device::get(cpu, id).is_some_and(|d| d.cursor_set) {
+            if !device::get(cpu, id).is_some_and(|d| d.cursor_set) {
+                return Some(0);
+            }
+            // The last place again while the mouse is there gives no
+            // WM_MOUSEMOVE, as SetCursorPos does: a program that answers
+            // each of them with the mouse's place would never draw.
+            let to = (x as i32, y as i32);
+            let there = cpu.bus.win32.user.input.cursor == to;
+            let last = std::mem::replace(&mut of(cpu, id, size).next, to);
+            if !(there && last == to) {
                 input::set_cursor_pos(cpu, &[x, y]);
             }
             return Some(0);

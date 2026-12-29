@@ -215,9 +215,9 @@ pub fn device_shown(win32: &crate::win32::Win32) -> Option<(&CursorImage, (i32, 
 }
 
 /// Whether the pointer is over the bare desktop, which has the arrow on
-/// Windows whatever cursor a program set for its own windows
-/// (fixtures/probe-d3d8-cursor). A program that took the screen has no
-/// desktop there.
+/// Windows, as its icons' window has it, and not the cursor that a program
+/// set for its own windows (fixtures/probe-d3d8-cursor). For a program that
+/// took the screen this says no, which no probe asked.
 pub fn over_desktop(win32: &crate::win32::Win32) -> bool {
     let state = &win32.user;
     state.desktop
