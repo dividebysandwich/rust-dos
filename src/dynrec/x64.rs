@@ -1939,9 +1939,10 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 }
             }
             Some(uops) => {
-                let port = uops.iter().any(|u| matches!(u, Uop::In { .. } | Uop::Out { .. }));
-                if port && ix as i32 > synced {
-                    // Devices read the time from the instruction count.
+                let timed = uops.iter().any(|u| matches!(u, Uop::In { .. } | Uop::Out { .. } | Uop::Tsc { .. }));
+                if timed && ix as i32 > synced {
+                    // Devices and RDTSC read the time from the instruction
+                    // count.
                     let d = ix as i32 - synced;
                     dynasm!(g.ops ; .arch x64 ; add QWORD [rbx + ICOUNT], d);
                     synced = ix as i32;
@@ -3384,6 +3385,30 @@ impl Gen<'_> {
                     ; mov Rd(r(val)), eax
                     ; shr rax, LAR_ZF_SHIFT as i8
                     ; mov Rd(r(zf)), eax
+                );
+            }
+            Uop::Tsc { lo, hi } => {
+                let at = self.ops.new_dynamic_label();
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; test BYTE [rbx + CR4], crate::cpu::CR4_TSD as i8
+                    ; jnz =>at
+                );
+                self.bail(at, false);
+                self.save_for_call();
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; mov rsi, r12
+                    ; mov rdi, rbx
+                    ; call QWORD [r12 + CTX_TSC]
+                );
+                self.restore_after_call();
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; mov rcx, rax
+                    ; shr rcx, 32
+                    ; mov Rd(r(lo)), eax
+                    ; mov Rd(r(hi)), ecx
                 );
             }
             Uop::In { size, port, t } => self.port_io(false, size, port, t),

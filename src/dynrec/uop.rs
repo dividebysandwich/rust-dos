@@ -643,6 +643,10 @@ pub enum Uop {
     /// a 32-bit destination (`wide`) or a 16-bit one, or stays as it is
     /// where the selector isn't valid; `zf` gets ZF in its place.
     Lar { sel: T, val: T, zf: T, wide: bool },
+    /// The time stamp counter into `lo` and `hi`, with the instruction
+    /// count up to date (`helpers::jit_tsc`). The handler runs the
+    /// instruction where CR4.TSD keeps it to level 0.
+    Tsc { lo: T, hi: T },
     /// IN of `size` bytes from the port into t, or OUT of t, with the
     /// instruction count up to date: the I/O permission may fault, and the
     /// block stops after the instruction where the port access changed what

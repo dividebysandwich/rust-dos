@@ -368,6 +368,10 @@ Each instruction becomes one of two things:
     the handler's `system::descriptor_word`): DOS/4GW's thunks into its
     16-bit code check the stack's width with it on every interrupt they
     pass on;
+  - RDTSC (through `jit_tsc`, with the instruction count up to date),
+    but where CR4.TSD is set, which the handler looks at, and SFENCE,
+    which does nothing: Unreal Engine 2 times its own parts with the
+    first, thousands of times a frame;
   - near JMP and CALL (of a register or memory too), RET, Jcc, LOOPcc and
     JCXZ;
   - BT, BTS, BTR and BTC of a register, or of memory with an immediate bit
