@@ -156,8 +156,11 @@ pub struct MouseState {
     pub last_relative_ns: Option<u64>,
     /// Where the mouse is as a joystick while a program steers with its
     /// motion, and when that was last noted (`note_steering`,
-    /// `stick_position`). Saved in a section of its own (bus/state.rs).
-    pub steered: Option<((i32, i32), u64)>,
+    /// `stick_position`). The place is how far along the range it is,
+    /// from 0 to 1 across and down, so a new screen mode, which gives the
+    /// range another size, leaves the stick pushed as far as it was.
+    /// Saved in a section of its own (bus/state.rs).
+    pub steered: Option<((f64, f64), u64)>,
     /// The graphics cursor the program defined (INT 33h AX=0009h) since
     /// the last reset, or `None` for the driver's arrow. Saved in a
     /// section of its own (bus/state.rs).
@@ -291,8 +294,19 @@ impl MouseState {
     /// `moves_by_motion` hold for a second after.
     pub fn note_steering(&mut self, now_ns: u64) {
         self.last_relative_ns = Some(now_ns);
-        let at = self.stick_position(now_ns);
+        let at = self
+            .steered_at(now_ns)
+            .unwrap_or_else(|| self.along_range(self.x, self.y));
         self.steered = Some((at, now_ns));
+    }
+
+    /// `steered`'s place while the program steers: until a second after
+    /// the last note, or until the built-in Windows shows the cursor again
+    /// (`user32::input::poll`). The second covers the calls that a program
+    /// makes after a state was loaded, until it is known to steer again.
+    pub fn steered_at(&self, now_ns: u64) -> Option<(f64, f64)> {
+        let (at, since) = self.steered?;
+        recent(Some(since), now_ns, 1_000_000_000).then_some(at)
     }
 
     /// Where the mouse is as a joystick (`joysticktype=mouse`): the
@@ -301,18 +315,63 @@ impl MouseState {
     /// that began: Jane's F-15 puts the cursor back in the middle for
     /// every picture, which would centre the stick.
     pub fn stick_position(&self, now_ns: u64) -> (i32, i32) {
-        match self.steered {
-            Some((at, since)) if recent(Some(since), now_ns, 1_000_000_000) => at,
-            _ => (self.x, self.y),
-        }
+        self.steered_at(now_ns)
+            .map_or((self.x, self.y), |at| self.in_range(at))
+    }
+
+    /// The first and the last place the mouse can be at on a screen of
+    /// `w` x `h`, across and down, which are the ends of its travel as a
+    /// joystick: the screen's edges, or the range's where it ends before
+    /// them. The range is smaller than the screen where a program sets it
+    /// so (AX=0007h, AX=0008h), and where a mode is set without the BIOS,
+    /// which the driver doesn't see: a Hercules card's 720x348 graphics
+    /// come with the text mode's 640x200, and measured by the picture the
+    /// stick would stop at 57% of its way down. A range that holds the
+    /// cursor at one place leaves the whole screen as the travel, on
+    /// which that place is where it is on the picture.
+    pub fn stick_travel(&self, (w, h): (i32, i32)) -> [(i32, i32); 2] {
+        let axis = |min: i32, max: i32, size: i32| {
+            let (first, last) = (min.max(0), max.min(size - 1));
+            if first < last {
+                (first, last)
+            } else {
+                (0, size - 1)
+            }
+        };
+        [
+            axis(self.min_x, self.max_x, w),
+            axis(self.min_y, self.max_y, h),
+        ]
     }
 
     /// The mouse itself went to (`x`, `y`): the joystick of
     /// `stick_position` goes along.
     fn steer_to(&mut self, x: i32, y: i32) {
+        let to = self.along_range(x, y);
         if let Some((at, _)) = &mut self.steered {
-            *at = (x.clamp(self.min_x, self.max_x), y.clamp(self.min_y, self.max_y));
+            *at = to;
         }
+    }
+
+    /// How far along the range (`x`, `y`) is, from 0 to 1 on each axis.
+    fn along_range(&self, x: i32, y: i32) -> (f64, f64) {
+        let axis = |at: i32, min: i32, max: i32| {
+            f64::from(at.clamp(min, max) - min) / f64::from((max - min).max(1))
+        };
+        (
+            axis(x, self.min_x, self.max_x),
+            axis(y, self.min_y, self.max_y),
+        )
+    }
+
+    /// The place in the range that is `along_range` of it.
+    fn in_range(&self, (x, y): (f64, f64)) -> (i32, i32) {
+        let axis =
+            |along: f64, min: i32, max: i32| min + (along * f64::from(max - min)).round() as i32;
+        (
+            axis(x, self.min_x, self.max_x),
+            axis(y, self.min_y, self.max_y),
+        )
     }
 
     /// Whether the program reads the mouse's motion (AX=000Bh), as games
@@ -550,7 +609,8 @@ impl MouseState {
         self.serial_dy += dy;
         self.motion.0 = self.motion.0.wrapping_add(dx);
         self.motion.1 = self.motion.1.wrapping_add(dy);
-        if let Some(((x, y), _)) = self.steered {
+        if let Some((at, _)) = self.steered {
+            let (x, y) = self.in_range(at);
             self.steer_to(x.saturating_add(dx), y.saturating_add(dy));
         }
         self.add_mickeys(dx, dy);
@@ -1273,6 +1333,48 @@ mod tests {
         assert_eq!((mouse.serial_dx, mouse.serial_dy), (0, 0));
         mouse.set_position(320, 198);
         assert_eq!(mouse.ps2.dy, 2, "the moves after it count");
+    }
+
+    /// A program that steers changes the screen mode: the stick stays
+    /// pushed as far as it was. As a place in the old mode's pixels, a
+    /// centred stick would be a third of the way along the new one's.
+    #[test]
+    fn a_new_mode_leaves_the_joystick_pushed_as_far() {
+        let mut mouse = MouseState::new();
+        let screen = |mouse: &mut MouseState, w: i32, h: i32| {
+            (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
+            mouse.warp(w / 2, h / 2);
+        };
+        screen(&mut mouse, 640, 480);
+        mouse.note_steering(0);
+        screen(&mut mouse, 1024, 768);
+        assert_eq!(mouse.stick_position(1), (512, 384));
+        mouse.move_by(1000.0, -1000.0);
+        mouse.note_steering(2);
+        screen(&mut mouse, 640, 480);
+        assert_eq!(mouse.stick_position(3), (639, 0));
+        assert_eq!((mouse.x, mouse.y), (320, 240), "the cursor put back");
+        let later = 1_000_000_002;
+        assert_eq!(
+            mouse.stick_position(later),
+            (320, 240),
+            "no longer steering"
+        );
+    }
+
+    /// The stick's travel is the screen, less what a smaller range keeps
+    /// the mouse out of.
+    #[test]
+    fn a_smaller_range_is_the_joysticks_travel() {
+        let mut mouse = MouseState::new();
+        mouse.reset(640, 200);
+        assert_eq!(mouse.stick_travel((640, 200)), [(0, 639), (0, 199)]);
+        assert_eq!(mouse.stick_travel((720, 348)), [(0, 639), (0, 199)]);
+        (mouse.min_x, mouse.max_x) = (-32768, 32767);
+        (mouse.min_y, mouse.max_y) = (8, 150);
+        assert_eq!(mouse.stick_travel((640, 200)), [(0, 639), (8, 150)]);
+        (mouse.min_y, mouse.max_y) = (100, 100);
+        assert_eq!(mouse.stick_travel((640, 200)), [(0, 639), (0, 199)]);
     }
 
     /// A mouse saved before the event handler stopped keeping its own

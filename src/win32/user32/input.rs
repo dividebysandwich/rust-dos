@@ -552,6 +552,13 @@ pub fn poll(cpu: &mut Cpu) {
     if steers_with_mouse(cpu, acquired) {
         let now = cpu.bus.clock.now_ns();
         cpu.bus.mouse.note_steering(now);
+    } else if cpu.bus.mouse.steered.is_some() && display_cursor_count(&cpu.bus.win32) >= 0 {
+        // The cursor shows again, where the program left it, and the mouse
+        // as a joystick is at once where the player sees it. Without this
+        // the stick would stay pushed for the rest of the note's second,
+        // then jump there though nobody moved the mouse: Jane's F-15
+        // leaves its mouse view with the cursor in the middle.
+        cpu.bus.mouse.steered = None;
     }
     if super::hook::playing(cpu) {
         absorb_devices(cpu, desktop);
@@ -4280,9 +4287,10 @@ fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
 /// has shown no window yet, would poll at every read once the mouse
 /// moved. When none has, a `poll` finds the devices as the last one left
 /// them and changes nothing but the note that the program steers with
-/// the mouse (`MouseState::note_steering`), which only the host's capture
-/// of the mouse and the mouse as a joystick look at and the reads at
-/// every wake of the threads keep.
+/// the mouse (`MouseState::note_steering`), or drops the joystick's place
+/// once the cursor shows. Only the host's capture of the mouse and the
+/// mouse as a joystick look at these, and the reads at every wake of the
+/// threads keep them up to date.
 /// So the asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only
 /// when this holds, and find what the system already has, as on Windows
 /// 98, where they read the state that the keyboard's and the mouse's
@@ -6018,7 +6026,8 @@ mod tests {
     /// With the mouse as the joystick, a program that keeps putting the
     /// hidden cursor back in the middle (Jane's F-15, #5677) doesn't put
     /// the stick back: it stays where the mouse went, by the host's
-    /// pointer or by motion, until the program stops.
+    /// pointer or by motion, until the program shows the cursor again. The
+    /// stick is then at the cursor at once.
     #[test]
     fn a_cursor_put_back_leaves_the_mouse_joystick_where_it_is() {
         use crate::joystick::{JoystickSettings, JoystickType, TRIP_MIN, TRIP_RANGE};
@@ -6057,7 +6066,6 @@ mod tests {
         assert_eq!(stick(&mut cpu), middle);
         cpu.bus.mouse.move_by(1000.0, 0.0);
         user(&mut cpu).input.set_cursor_count(thread, 0);
-        cpu.bus.clock.icount += 2_000 * u64::from(cpu.bus.clock.cycles_per_ms());
         assert_eq!(stick(&mut cpu), middle, "the cursor is the stick again");
     }
 

@@ -8,6 +8,9 @@ use rust_dos::bus::Bus;
 use rust_dos::cpu::{Cpu, CpuFlags};
 use rust_dos::interrupts::int15;
 use rust_dos::joystick::{JoystickSettings, JoystickType, PAD_A, PAD_B, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y, PadState};
+use rust_dos::video::adapter::{Adapter, VideoSetup};
+use rust_dos::video::bios;
+use rust_dos::video::hercules::CRTC_GRAPHICS;
 use std::path::PathBuf;
 
 /// The reads each axis of a controller at rest takes: half the range, and
@@ -206,6 +209,39 @@ fn the_mouse_joystick_spans_the_dos_mode() {
     cpu.set_dx(1);
     int15::handle(&mut cpu);
     assert_eq!((cpu.ax(), cpu.bx()), (450, 10));
+}
+
+/// A Hercules card's graphics are set without the BIOS, so the driver
+/// keeps the text mode's range of 640x200 on a picture of 720x348. The
+/// stick still goes all the way: measured by the picture, it would stop at
+/// 401 and 262 reads.
+#[test]
+fn the_mouse_joystick_reaches_its_ends_in_hercules_graphics() {
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    let setup = VideoSetup {
+        adapter: Adapter::Hercules,
+        ..Default::default()
+    };
+    bios::install(&mut cpu.bus, setup);
+    cpu.bus.set_joystick(JoystickSettings {
+        kind: JoystickType::Mouse,
+        ..Default::default()
+    });
+    cpu.bus.set_cycles_per_ms(100_000);
+    set_mode(&mut cpu, 0x07);
+    // Allow the graphics, program the 6845, then turn them on.
+    cpu.bus.io_write(0x3BF, 0x01);
+    cpu.bus.io_write(0x3B8, 0x02);
+    for (index, &value) in CRTC_GRAPHICS.iter().enumerate() {
+        cpu.bus.io_write(0x3B4, index as u8);
+        cpu.bus.io_write(0x3B5, value);
+    }
+    cpu.bus.io_write(0x3B8, 0x0A);
+    assert_eq!(cpu.bus.mouse.virtual_screen(&cpu.bus), (720, 348));
+    cpu.bus.mouse.set_position(0, 0);
+    assert_eq!(poll(&mut cpu.bus).0, [10, 10, 0, 0]);
+    cpu.bus.mouse.set_position(719, 347);
+    assert_eq!(poll(&mut cpu.bus).0, [450, 450, 0, 0]);
 }
 
 #[test]

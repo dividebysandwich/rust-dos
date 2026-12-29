@@ -240,12 +240,15 @@ fn apart(mut trips: [Option<u32>; 4]) -> [Option<u32>; 4] {
     trips
 }
 
-/// The mouse as joystick A: where it is on the screen the program shows,
-/// that screen's size, and the buttons held (`Bus::mouse_stick`).
+/// The mouse as joystick A (`Bus::mouse_stick`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MouseStick {
+    /// Where it is on the screen the program shows.
     pub at: (i32, i32),
-    pub screen: (i32, i32),
+    /// The first and the last place it can be at, across and down: the
+    /// ends of the stick's travel.
+    pub travel: [(i32, i32); 2],
+    /// The buttons held, `BUTTON_*` bits.
     pub buttons: u8,
 }
 
@@ -365,16 +368,13 @@ impl GamePort {
             // The whole screen is the stick's travel: 640x200 of the
             // mouse driver's units in Carrier Command.
             Layout::Mouse => {
-                let axis = |at: i32, size: i32| {
-                    let last = (size - 1).max(1);
-                    Some(TRIP_MIN + TRIP_RANGE * at.clamp(0, last) as u32 / last as u32)
+                let axis = |at: i32, (first, last): (i32, i32)| {
+                    let travel = (last - first).max(1);
+                    let along = (at - first).clamp(0, travel);
+                    Some(TRIP_MIN + TRIP_RANGE * along as u32 / travel as u32)
                 };
-                let trips = [
-                    axis(mouse.at.0, mouse.screen.0),
-                    axis(mouse.at.1, mouse.screen.1),
-                    None,
-                    None,
-                ];
+                let [across, down] = mouse.travel;
+                let trips = [axis(mouse.at.0, across), axis(mouse.at.1, down), None, None];
                 let mut buttons = 0;
                 if mouse.buttons & BUTTON_LEFT != 0 {
                     buttons |= 1;

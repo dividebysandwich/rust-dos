@@ -422,15 +422,16 @@ impl Bus {
     /// The mouse as the game port's joystick A (`joysticktype=mouse`): its
     /// travel is the screen the program shows, in Windows the desktop's or
     /// DirectDraw's mode and in DOS the mouse driver's virtual screen
-    /// (`MouseState::virtual_screen`). Nothing asks for it with another
-    /// `joysticktype`.
+    /// (`MouseState::virtual_screen`), or the part of it that the mouse
+    /// can reach (`MouseState::stick_travel`). With another `joysticktype`
+    /// the game port doesn't look at the mouse, and this is all zeros.
     pub fn mouse_stick(&self) -> crate::joystick::MouseStick {
         if self.joystick.settings().kind != crate::joystick::JoystickType::Mouse {
             return Default::default();
         }
         crate::joystick::MouseStick {
             at: self.mouse.stick_position(self.clock.now_ns()),
-            screen: self.mouse.virtual_screen(self),
+            travel: self.mouse.stick_travel(self.mouse.virtual_screen(self)),
             buttons: self.mouse.buttons,
         }
     }

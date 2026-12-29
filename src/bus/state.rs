@@ -755,7 +755,7 @@ impl Bus {
         // Where the mouse is as a joystick while a program steers with its
         // motion, only where it is one, so other states are as they were.
         if joystick.settings().kind == crate::joystick::JoystickType::Mouse
-            && mouse.steered.is_some()
+            && mouse.steered_at(clock.now_ns()).is_some()
         {
             w.section(b"MSTK", MOUSE_STICK_VERSION, |w| mouse.steered.save(w));
         }
