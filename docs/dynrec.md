@@ -435,9 +435,9 @@ compute what the handlers' own doubles do there), as their handlers do:
 - FCHS, FABS, FSQRT, FRNDINT, FSIN, FCOS, FPTAN, FSINCOS, FYL2X, F2XM1,
   FSCALE, FPATAN, FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2, which call their
   handlers' code through `helpers::jit_fpu_reg_op` and stay in the block.
-  The root of a double above 0 is taken inline, and on x86-64 so is
-  FRNDINT's rounding to nearest of a register that holds only a double below
-  2^52.
+  The root of a double above 0 is taken inline, on ARM64 so are FCHS and
+  FABS, and on x86-64 FRNDINT's rounding to nearest of a register that holds
+  only a double below 2^52.
 
 Each starts with an `FpuGuard` operation, which runs the instruction
 through its handler instead where CR0 has EM or TS set (#NM), or a
@@ -461,9 +461,9 @@ written (`values::live_after`), and only those are kept.
   After an instruction that ran through its handler on a slow path, they are
   loaded from the `Cpu` again, on x86-64 also after any other call on a slow
   path (an operand that isn't plain RAM, a store beside code). After a
-  handler's call in the block's own path they are forgotten. FCHS, FABS and
-  FRNDINT change ST(0) alone, and only that is forgotten on ARM64. On
-  x86-64 that holds for FRNDINT, and FCHS and FABS forget them all.
+  handler's call in the block's own path they are forgotten. FRNDINT changes
+  ST(0) alone, and only that is forgotten. x86-64's FCHS and FABS, which
+  call their handlers, forget them all.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.
@@ -856,8 +856,9 @@ every call, of Rust or of one of the trampoline's routines, the registers
 are 0 as well, since it may have changed the TLB or what a page is. (The
 routine that checks an access of such a run leaves them where the TLB has
 the access in RAM, as nothing changed then.) So an operation whose code
-always calls one, such as FCHS, ends the runs, and the accesses after it
-are checked anew. A store still looks up whether its 64 bytes have code.
+always calls one, such as FRNDINT, ends the runs, and the accesses after
+it are checked anew. A store still looks up whether its 64 bytes have
+code.
 
 A link to another page checks the TLB's translation of its target, but not
 the A20 gate and paging, which are as when the link was made.

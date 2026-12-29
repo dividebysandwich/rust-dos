@@ -1729,6 +1729,23 @@ impl Cpu {
         self.fpu_stack.set_f64(actual_idx, val);
     }
 
+    /// Change ST(0)'s sign (FCHS). An empty register becomes the indefinite
+    /// `fpu_get` reads, with its sign changed.
+    pub fn fpu_neg(&mut self) {
+        if self.fpu_is_empty(0) {
+            self.fpu_set(0, self.fpu_get(0));
+        }
+        self.fpu_stack.neg(self.fpu_top & 7);
+    }
+
+    /// Clear ST(0)'s sign (FABS), an empty register's as `fpu_neg`.
+    pub fn fpu_abs(&mut self) {
+        if self.fpu_is_empty(0) {
+            self.fpu_set(0, self.fpu_get(0));
+        }
+        self.fpu_stack.abs(self.fpu_top & 7);
+    }
+
     /// Physical register `i`'s 80 bits, whatever its tag, and setting them.
     pub fn fpu_reg(&self, i: usize) -> F80 {
         self.fpu_stack.get(i)

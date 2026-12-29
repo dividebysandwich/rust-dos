@@ -222,6 +222,8 @@ pub fn live_before(after: u8, uop: &Uop) -> u8 {
         }
         Uop::FAddSt { dst, a, b, .. } => after & !(1 << dst) | 1 << a | 1 << b,
         Uop::FAddValue { .. } | Uop::FSqrt => after | 1,
+        // (x86-64's handlers read ST(0) from the `Cpu`.)
+        Uop::FChs | Uop::FAbs if cfg!(target_arch = "aarch64") => after | 1,
         Uop::FRndint | Uop::FChs | Uop::FAbs => after & !1,
         // The handler's code runs for each of these.
         Uop::FLoad80 { .. }
