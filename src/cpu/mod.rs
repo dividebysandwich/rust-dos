@@ -630,7 +630,9 @@ pub struct Cpu {
     /// begins; the first MCB when there are none. Programs started from
     /// the shell load right above it.
     pub resident_end: u16,
-    /// The PSPs of the TSRs kept resident in upper memory (LOADHIGH).
+    /// The PSPs of the TSRs kept resident with a block in upper memory:
+    /// those loaded there (LOADHIGH), and those in conventional memory that
+    /// allocated one.
     pub resident_upper: Vec<u16>,
     /// Exit code (AL) and termination type (AH) of the most recently terminated
     /// child process. Read-and-clear by INT 21h AH=4Dh. Termination type:
@@ -1233,7 +1235,11 @@ impl Cpu {
         if self.return_to_parent() {
             return true;
         }
-        self.keep_resident_children();
+        // What a DOS program left resident under the built-in Windows went
+        // with the DOS machine it ran in (win32/dosvm.rs).
+        if self.bus.win32.psp != psp {
+            self.keep_resident_children();
+        }
         self.errorlevel = code;
         self.ended_itself = true;
         self.state = CpuState::RebootShell;
@@ -1244,28 +1250,59 @@ impl Cpu {
     /// started that stay resident (AH=31h, INT 27h) keep every block they
     /// own, in conventional and upper memory, and the next program loads
     /// above them (fixtures/probe-dos-resident-child): the loader
-    /// FMPLOAD.COM starts a driver that stays, and ends.
+    /// FMPLOAD.COM starts a driver that stays, and ends. One with a block
+    /// up to the end of conventional memory goes whole, as in
+    /// `keep_resident`: the next program's memory reaches that end, and
+    /// the driver would go on using it.
     fn keep_resident_children(&mut self) {
         let cover = crate::mcb::umb_cover_seg(&self.bus);
+        let low_end = crate::mcb::low_end(&self.bus);
         let chain = crate::mcb::walk_all(&mut self.bus);
-        let resident = |bus: &mut Bus, psp: u16| {
-            psp > crate::mcb::DOS_OWNER
-                && chain.iter().any(|&(s, m)| s + 1 == psp && m.owner == psp)
-                && bus.guest_read_16(psp as u32 * 16) == 0x20CD
-        };
+        // Where a PSP that a program made ended for it, at the shell
+        // (`ends_in_its_maker`), the program ends too.
+        let makers = self.makers(self.current_psp);
+        let before = self.resident_end;
         let mut found = false;
-        for &(seg, m) in &chain {
-            if !resident(&mut self.bus, m.owner) {
+        for &(first, m) in &chain {
+            // A program's own block, with its PSP.
+            let psp = first + 1;
+            if m.owner != psp
+                || makers.contains(&psp)
+                || self.bus.guest_read_16(psp as u32 * 16) != 0x20CD
+            {
                 continue;
             }
-            let end = seg.saturating_add(1).saturating_add(m.size);
-            if seg >= cover {
-                if !self.resident_upper.contains(&m.owner) {
-                    self.resident_upper.push(m.owner);
-                    found = true;
+            let blocks = chain.iter().filter(|(_, block)| block.owner == psp);
+            let (low, high): (Vec<_>, Vec<_>) = blocks.partition(|(seg, _)| *seg < cover);
+            let end = low
+                .iter()
+                .map(|(seg, block)| seg.saturating_add(1).saturating_add(block.size))
+                .max()
+                .unwrap_or(0);
+            let high_known = self.resident_upper.contains(&psp);
+            // Whether it wasn't resident before. The ended program's child
+            // can be in free memory below those that were.
+            let new = !high_known
+                && (psp > before
+                    || self.bus.guest_read_16(psp as u32 * 16 + 0x16) == self.current_psp);
+            if end >= low_end {
+                // One that was resident before keeps what it had then.
+                if new {
+                    crate::mcb::free_owned_by(&mut self.bus, psp);
+                    self.bus.log_string(&format!(
+                        "[DOS] TSR: no memory left above {:04X}'s, not keeping it resident",
+                        psp
+                    ));
                 }
-            } else if end > self.resident_end && end < crate::mcb::low_end(&self.bus) {
+                continue;
+            }
+            found |= new;
+            if end > self.resident_end {
                 self.resident_end = end;
+                found = true;
+            }
+            if !high.is_empty() && !high_known {
+                self.resident_upper.push(psp);
                 found = true;
             }
         }
@@ -1352,6 +1389,18 @@ impl Cpu {
     fn started_by_shell(&mut self, psp: u16) -> bool {
         let parent = self.bus.guest_read_16(psp as u32 * 16 + 0x16);
         psp == 0 || parent == 0 || parent == psp
+    }
+
+    /// The processes that started or made the process `psp`, by the parent
+    /// each PSP names (16h), up to the one the shell started. The walk
+    /// stops after 64, as a program can leave a loop of parents.
+    fn makers(&mut self, mut psp: u16) -> Vec<u16> {
+        let mut makers = Vec::new();
+        while makers.len() < 64 && !self.started_by_shell(psp) {
+            psp = self.bus.guest_read_16(psp as u32 * 16 + 0x16);
+            makers.push(psp);
+        }
+        makers
     }
 
     /// Whether the process `psp` is a PSP a program made that has a
@@ -1852,15 +1901,24 @@ impl Cpu {
         f
     }
 
-    /// The memory of the resident TSRs, in conventional and upper memory.
-    #[allow(clippy::single_range_in_vec_init)]
+    /// The memory of the resident TSRs, with no program running: every
+    /// block in use in conventional memory up to `resident_end`, and in
+    /// upper memory (`load_shell` has freed the others). The free memory
+    /// between them, which the program that started a TSR had, isn't
+    /// theirs, nor is the block LOADHIGH is about to load a program into
+    /// (its owner still 0xFFFF).
     fn resident_memory(&mut self) -> Vec<std::ops::Range<usize>> {
-        let mut resident = vec![(crate::mcb::first_mcb(&self.bus) as usize + 1) * 16..self.resident_end as usize * 16];
-        for &psp in &self.resident_upper {
-            let block = crate::mcb::read_mcb(&mut self.bus, psp - 1);
-            resident.push(psp as usize * 16..(psp as usize + block.size as usize) * 16);
-        }
-        resident
+        let mut chain = crate::mcb::walk(&mut self.bus);
+        chain.retain(|&(seg, _)| seg < self.resident_end);
+        chain.extend(crate::mcb::walk_upper(&mut self.bus));
+        chain
+            .iter()
+            .filter(|(_, block)| !block.is_free() && block.owner != 0xFFFF)
+            .map(|&(seg, block)| {
+                let start = seg as usize + 1;
+                start * 16..(start + block.size as usize) * 16
+            })
+            .collect()
     }
 
     /// Put the BIOS's interrupt vectors back, except those hooked by a
@@ -1966,7 +2024,7 @@ impl Cpu {
         // A shell reload always starts outside any DOS process. Normally
         // termination restored this to the shell's PSP; frontends that
         // explicitly close a running process have no parent context to do so.
-        self.current_psp = 0;
+        let last_psp = std::mem::take(&mut self.current_psp);
         // DOS keeps the verify and Ctrl+Break flags as the last program or
         // command set them (AH=2Eh, AX=3301h), also where its data is
         // written afresh below, unless a system booted from a disk had the
@@ -2031,6 +2089,26 @@ impl Cpu {
         // available for allocation, and upper memory but for the TSRs loaded
         // high, unlinked again.
         let _ = crate::mcb::link_upper(&mut self.bus, false);
+        // A program that was stopped freed nothing, and neither did those
+        // that wait for it. What they allocated can be in the free memory
+        // below a TSR, where the loader that started the TSR was. A TSR
+        // that ran for one of them, or started it, stays.
+        let mut stopped: Vec<u16> = self.process_stack.iter().map(|c| c.psp).collect();
+        if aborted || !ended_itself {
+            stopped.push(last_psp);
+        }
+        let chain = crate::mcb::walk(&mut self.bus);
+        stopped.retain(|&psp| {
+            !self.resident_upper.contains(&psp)
+                && !chain
+                    .iter()
+                    .any(|&(seg, m)| seg < self.resident_end && seg + 1 == psp && m.owner == psp)
+        });
+        // The ones EXEC started aren't resident, wherever they are.
+        stopped.extend(self.process_stack.iter().map(|c| c.child));
+        for psp in stopped {
+            crate::mcb::free_owned_by(&mut self.bus, psp);
+        }
         match crate::mcb::release_from(&mut self.bus, self.resident_end) {
             Some(end) => self.resident_end = end,
             None => {
@@ -2039,6 +2117,7 @@ impl Cpu {
                 afresh = true; // What they hooked in DOS's data goes too.
                 crate::mcb::init_empty(&mut self.bus);
                 self.resident_end = crate::mcb::first_free(&self.bus);
+                self.resident_upper.retain(|&psp| psp > crate::mcb::UMB_START);
             }
         }
         // Upper memory blocks stay with the programs loaded high, and with
@@ -2058,6 +2137,10 @@ impl Cpu {
             afresh = true;
             self.resident_upper.clear();
         }
+        // One that unloaded itself, or was dropped, has none there now.
+        let upper = crate::mcb::walk_upper(&mut self.bus);
+        self.resident_upper
+            .retain(|psp| upper.iter().any(|(_, m)| m.owner == *psp));
 
         // A DPMI client closed while it ran never ended through DOS: the
         // vectors the host's stubs took over get back what they held

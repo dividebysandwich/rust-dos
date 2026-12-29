@@ -31,13 +31,25 @@ here:
   free, both as a .COM and as an .EXE that asks for all there is. If it
   doesn't fit, it goes low. With 0040h (upper memory only) EXEC then fails
   with error 8.
+- The environment that EXEC makes for a child goes by the strategy too. With
+  0080h it is in upper memory also for a program that goes low, as KIDX.EXE's
+  in `pl3s4B` and BIGX.EXE's from LOADHIGH.
 - A program that is started without LOADHIGH and sets the link and the
   strategy leaves both set for the next program from the prompt.
 
 ## What rust-dos does
 
-With #5647's fix, the first four are as on the two systems. The last isn't: rust-dos's prompt
-unlinks upper memory and sets strategy 0 after each program.
+With #5647's fix, rust-dos does all but the last of these, with two limits:
+
+- The next program from the prompt loads above the last block that a
+  resident program keeps. In the cases here that is the largest free block.
+  Where the parent had more memory than there is above the child, the
+  program gets less than on the two systems.
+- A child with a block at the end of conventional memory doesn't stay, as a
+  program from the prompt that keeps such a block doesn't.
+
+The last one stays different: rust-dos's prompt unlinks upper memory and
+sets strategy 0 after each program.
 
 ## Files
 
@@ -46,7 +58,8 @@ unlinks upper memory and sets strategy 0 after each program.
 - `results-win98se-dos-86box.txt`: Windows 98 SE, started to its DOS prompt
   with `BootGUI=0` in MSDOS.SYS.
 - `results-rust-dos-main.txt`: rust-dos before #5647's fix. The child is
-  gone in every case, and the next program has its memory.
+  gone, and the next program has its memory, in every case but `pu3s3` and
+  `pl3s3`, where the parent stays resident in conventional memory itself.
 
 The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and FILES=30 in
 CONFIG.SYS, and no resident programs of the systems' own.

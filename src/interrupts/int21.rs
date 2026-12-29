@@ -367,6 +367,21 @@ fn country_info(cpu: &mut Cpu) -> [u8; 34] {
     info
 }
 
+/// The allocation strategy for what EXEC allocates, the child's environment
+/// and its program: the running program's (AH=58h) where it asks for upper
+/// memory and has that linked, else the first fit in conventional memory.
+/// On MS-DOS 6.22 and Windows 98 SE the environment goes to upper memory so
+/// even when the program is too big for it
+/// (fixtures/probe-dos-resident-child).
+fn exec_strategy(cpu: &Cpu) -> u16 {
+    let linked = cpu.bus.umb.is_some_and(|u| u.linked);
+    if linked && cpu.alloc_strategy & 0xC0 != 0 {
+        cpu.alloc_strategy
+    } else {
+        0
+    }
+}
+
 /// Allocate a block for a child process about to be loaded via EXEC: the
 /// largest free one, or `wanted` paragraphs of it when that is less.
 /// Returns its first usable paragraph (the new PSP segment).
@@ -379,19 +394,19 @@ fn country_info(cpu: &mut Cpu) -> [u8; 34] {
 /// conventional memory has. One it hasn't goes low, or with upper memory
 /// only (40h) nowhere (fixtures/probe-dos-resident-child).
 fn find_child_load_segment(cpu: &mut Cpu, wanted: Option<u16>, needed: u16) -> Option<u16> {
-    // Walk the chain to find the largest free block.
-    let upper = cpu.alloc_strategy & 0xC0 != 0 && cpu.bus.umb.is_some_and(|u| u.linked);
-    if upper {
+    let strategy = exec_strategy(cpu);
+    if strategy & 0xC0 != 0 {
         let largest = crate::mcb::largest_free_upper(&mut cpu.bus).map_or(0, |(_, size)| size);
         if largest >= needed && largest > 0 {
             let paras = wanted.map_or(largest, |wanted| wanted.min(largest));
-            let only_upper = cpu.alloc_strategy | 0x40;
+            let only_upper = strategy | 0x40;
             return crate::mcb::alloc_strategy(&mut cpu.bus, 0xFFFF, paras, only_upper).ok();
         }
-        if cpu.alloc_strategy & 0x40 != 0 {
+        if strategy & 0x40 != 0 {
             return None;
         }
     }
+    // Walk the chain to find the largest free block.
     let chain = crate::mcb::walk(&mut cpu.bus);
     let largest = chain
         .iter()
@@ -1319,7 +1334,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 // The child's environment gets a memory block of its own,
                 // freed with the child's other memory when it exits.
                 let env_paras = env_block.len().div_ceil(16) as u16;
-                let env_seg = match crate::mcb::alloc(&mut cpu.bus, 0xFFFF, env_paras) {
+                let strategy = exec_strategy(cpu);
+                let env = crate::mcb::alloc_strategy(&mut cpu.bus, 0xFFFF, env_paras, strategy);
+                let env_seg = match env {
                     Ok(seg) => seg,
                     Err(_) => {
                         cpu.set_cpu_flag(CpuFlags::CF, true);

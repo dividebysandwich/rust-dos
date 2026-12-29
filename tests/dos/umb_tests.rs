@@ -195,9 +195,10 @@ fn exec(cpu: &mut Cpu, name: &[u8]) -> bool {
 
 /// A loader started with LOADHIGH that starts a driver and ends: upper
 /// memory is linked and asked for first while it runs, so the driver goes
-/// there, and keeps its memory and its hook. fixtures/probe-dos-resident-child
-/// has the same on MS-DOS 6.22 and Windows 98 SE. The next program was
-/// loaded over such a driver.
+/// there, and keeps its memory and its hook, in a block it allocated too.
+/// Its environment is there also when it is too big to be there itself.
+/// fixtures/probe-dos-resident-child has the same on MS-DOS 6.22 and
+/// Windows 98 SE. The next program was loaded over such a driver.
 #[test]
 fn a_driver_stays_when_its_loader_loaded_high_ends() {
     let files: &[(&str, &[u8])] = &[
@@ -219,8 +220,19 @@ fn a_driver_stays_when_its_loader_loaded_high_ends() {
         assert!(exec(&mut cpu, if big { b"BIG.COM\0" } else { b"DRIVER.COM\0" }));
         let driver = cpu.current_psp;
         assert_eq!(driver > UMB_START, !big, "high where it fits, else low");
+        let environment = cpu.bus.read_16(driver as usize * 16 + 0x2C);
+        assert!(environment > UMB_START, "its environment is high");
+        cpu.set_es(driver);
+        cpu.set_bx(0x20);
+        assert!(int21(&mut cpu, 0x4A00));
+        cpu.set_bx(0x08);
+        assert!(int21(&mut cpu, 0x4800));
+        let own = cpu.ax();
+        assert!(own > UMB_START, "what it allocates is high");
         cpu.bus.write_16(0x60 * 4, 0x0180);
         cpu.bus.write_16(0x60 * 4 + 2, driver);
+        cpu.bus.write_16(0x61 * 4, 0x0010);
+        cpu.bus.write_16(0x61 * 4 + 2, own);
         cpu.set_dx(0x20);
         assert!(int21(&mut cpu, 0x3100));
         assert_eq!(cpu.current_psp, loader);
@@ -230,8 +242,11 @@ fn a_driver_stays_when_its_loader_loaded_high_ends() {
         assert_eq!(cpu.alloc_strategy, 0);
         assert!(cpu.bus.umb.is_some_and(|umb| !umb.linked));
         assert_eq!(ivt(&cpu, 0x60), (driver, 0x0180));
-        let block = mcb::read_mcb(&mut cpu.bus, driver - 1);
-        assert_eq!((block.owner, block.size), (driver, 0x20));
+        assert_eq!(ivt(&cpu, 0x61), (own, 0x0010));
+        for (segment, size) in [(driver, 0x20), (own, 0x08)] {
+            let block = mcb::read_mcb(&mut cpu.bus, segment - 1);
+            assert_eq!((block.owner, block.size), (driver, size));
+        }
         let next = if big { driver + 0x21 } else { FIRST_MCB_SEG + 1 };
         assert_eq!(cpu.transient_segment(), next);
     }
@@ -245,6 +260,108 @@ fn a_driver_stays_when_its_loader_loaded_high_ends() {
     assert!(int21(&mut cpu, 0x5801));
     assert!(!exec(&mut cpu, b"BIG.COM\0"));
     assert_eq!(cpu.ax(), 8);
+}
+
+/// A driver that has a block at the end of conventional memory, up to
+/// which the next program gets the memory: it goes whole with its hook, as
+/// one that the prompt started does, and isn't left running without the
+/// block.
+#[test]
+fn a_driver_with_memory_at_the_end_goes_whole_with_its_loader() {
+    let files: &[(&str, &[u8])] = &[("LOADER.COM", &[0xEB, 0xFE]), ("DRIVER.COM", &[0xEB, 0xFE])];
+    let mut cpu = machine("driver_at_the_end", files, false);
+    assert!(cpu.load_executable("LOADER.COM", None));
+    let loader = cpu.current_psp;
+    let unhooked = ivt(&cpu, 0x60);
+    cpu.set_es(loader);
+    cpu.set_bx(0x40);
+    assert!(int21(&mut cpu, 0x4A00));
+    assert!(exec(&mut cpu, b"DRIVER.COM\0"));
+    let driver = cpu.current_psp;
+    cpu.set_es(driver);
+    cpu.set_bx(0x20);
+    assert!(int21(&mut cpu, 0x4A00));
+    // Last fit.
+    cpu.set_bx(0x02);
+    assert!(int21(&mut cpu, 0x5801));
+    cpu.set_bx(0x10);
+    assert!(int21(&mut cpu, 0x4800));
+    assert_eq!(cpu.ax() + 0x10, UMB_COVER_SEG);
+    cpu.bus.write_16(0x60 * 4, 0x0180);
+    cpu.bus.write_16(0x60 * 4 + 2, driver);
+    cpu.set_dx(0x20);
+    assert!(int21(&mut cpu, 0x3100));
+    assert_eq!(cpu.current_psp, loader);
+    int21(&mut cpu, 0x4C00);
+    cpu.load_shell();
+
+    assert_eq!(ivt(&cpu, 0x60), unhooked);
+    assert_eq!(cpu.transient_segment(), loader);
+}
+
+/// A driver can go into the free memory below the resident programs, where
+/// the big loader of an earlier one was. It keeps its extended memory too,
+/// which the next program would otherwise get.
+#[test]
+fn a_driver_below_the_resident_ones_keeps_its_extended_memory() {
+    let files: &[(&str, &[u8])] = &[("LOADER.COM", &[0xEB, 0xFE]), ("DRIVER.COM", &[0xEB, 0xFE])];
+    let mut cpu = machine("driver_below", files, false);
+    let mut drivers = Vec::new();
+    // The first loader keeps 384 KB, the second 1 KB.
+    for paras in [0x6000, 0x40] {
+        assert!(cpu.load_executable("LOADER.COM", None));
+        let loader = cpu.current_psp;
+        cpu.set_es(loader);
+        cpu.set_bx(paras);
+        assert!(int21(&mut cpu, 0x4A00));
+        assert!(exec(&mut cpu, b"DRIVER.COM\0"));
+        drivers.push(cpu.current_psp);
+        cpu.set_reg8(Register::AH, 0x09);
+        cpu.set_dx(64);
+        xms::call(&mut cpu);
+        assert_eq!(cpu.ax(), 1);
+        cpu.set_dx(0x20);
+        assert!(int21(&mut cpu, 0x3100));
+        assert_eq!(cpu.current_psp, loader);
+        int21(&mut cpu, 0x4C00);
+        cpu.load_shell();
+    }
+
+    assert!(drivers[1] < drivers[0]);
+    assert_eq!(cpu.transient_segment(), drivers[0] + 0x21);
+    assert_eq!(cpu.bus.xms.handles().len(), 2);
+}
+
+/// A TSR in conventional memory with a block in upper memory, as HDPMI32
+/// has one, holds upper memory until it is unloaded.
+#[test]
+fn a_tsr_that_is_unloaded_gives_its_upper_memory_back() {
+    let files: &[(&str, &[u8])] = &[("TSR.COM", &[0xEB, 0xFE]), ("APP.COM", &[0xEB, 0xFE])];
+    let mut cpu = machine("unloaded", files, false);
+    let empty = (walk(&mut cpu.bus), walk_upper(&mut cpu.bus));
+    assert!(cpu.load_executable("TSR.COM", None));
+    let tsr = cpu.current_psp;
+    cpu.set_bx(0x80);
+    assert!(int21(&mut cpu, 0x5801));
+    cpu.set_bx(0x10);
+    assert!(int21(&mut cpu, 0x4800));
+    let high = cpu.ax();
+    assert!(high > UMB_START);
+    cpu.set_dx(0x20);
+    assert!(int21(&mut cpu, 0x3100));
+    cpu.load_shell();
+    assert_eq!(mcb::read_mcb(&mut cpu.bus, high - 1).owner, tsr);
+    assert!(cpu.set_upper_memory(false, false).is_err(), "it is in use");
+
+    assert!(cpu.load_executable("APP.COM", None));
+    for block in [tsr, high] {
+        cpu.set_es(block);
+        assert!(int21(&mut cpu, 0x4900));
+    }
+    int21(&mut cpu, 0x4C00);
+    cpu.load_shell();
+    assert_eq!((walk(&mut cpu.bus), walk_upper(&mut cpu.bus)), empty);
+    assert!(cpu.set_upper_memory(false, false).is_ok());
 }
 
 #[test]

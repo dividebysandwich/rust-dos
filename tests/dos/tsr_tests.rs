@@ -378,15 +378,70 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
     assert!(!cpu.get_cpu_flag(CpuFlags::CF), "allocation failed, max free {:04X}", cpu.bx());
 
     // The parent ends, and the driver stays: its memory isn't given to the
-    // next program, and what it hooked is still its own.
+    // next program, and what it hooked is still its own. What the parent
+    // hooked itself goes with the parent.
+    let unhooked = ivt(&cpu, 0x81);
     set_ivt(&mut cpu, 0x80, driver, 0x0180);
+    set_ivt(&mut cpu, 0x81, parent, 0x0180);
     int21(&mut cpu, 0x4C);
     cpu.load_shell();
     assert_eq!(ivt(&cpu, 0x80), (driver, 0x0180));
+    assert_eq!(ivt(&cpu, 0x81), unhooked);
     let chain = walk(&mut cpu.bus);
     assert!(chain[0].1.is_free(), "the parent's memory is free");
-    assert_eq!(chain.iter().filter(|(_, m)| m.owner == driver).count(), 1);
+    let environment = cpu.bus.read_16(driver as usize * 16 + 0x2C);
+    let kept: Vec<u16> = chain
+        .iter()
+        .filter(|(_, m)| m.owner == driver)
+        .map(|(seg, _)| seg + 1)
+        .collect();
+    assert_eq!(kept, [environment, driver], "it didn't free its environment");
     assert_eq!(cpu.transient_segment(), driver + 0x21);
+
+    // What the next program allocates goes into the free memory below the
+    // driver. When the program is stopped, it is free again, and no vector
+    // leads there.
+    assert!(cpu.load_executable("PARENT.COM", None));
+    cpu.set_bx(0x10);
+    int21(&mut cpu, 0x48);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF));
+    let block = cpu.ax();
+    assert!(block < driver, "below the driver");
+    set_ivt(&mut cpu, 0x81, block, 0);
+    cpu.close_program();
+    cpu.load_shell();
+    assert_eq!(walk(&mut cpu.bus), chain);
+    assert_eq!(ivt(&cpu, 0x81), unhooked);
+}
+
+#[test]
+fn a_program_that_ends_as_a_psp_it_made_does_not_stay_resident() {
+    // A program that moves itself: a PSP elsewhere (AH=26h), made current
+    // (AH=50h), that ends with AH=4Ch. Its terminate address is the
+    // shell's, so the program ends with it. Its first PSP is still there
+    // with its memory, but it never stayed resident.
+    let mut cpu = Cpu::new(scratch("made_psp_ends", &[("APP.COM", &[0xEB, 0xFE])]));
+    cpu.load_shell();
+    assert!(cpu.load_executable("APP.COM", None));
+    let app = cpu.current_psp;
+    cpu.set_es(app);
+    cpu.set_bx(0x1000);
+    int21(&mut cpu, 0x4A);
+    cpu.set_bx(0x100);
+    int21(&mut cpu, 0x48);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF));
+    let made = cpu.ax();
+    cpu.set_dx(made);
+    int21(&mut cpu, 0x26);
+    cpu.set_bx(made);
+    int21(&mut cpu, 0x50);
+    assert_eq!(cpu.current_psp, made);
+
+    int21(&mut cpu, 0x4C);
+    assert_eq!(cpu.state, CpuState::RebootShell);
+    cpu.load_shell();
+    assert_eq!(cpu.transient_segment(), app);
+    assert_eq!(walk(&mut cpu.bus).len(), 1);
 }
 
 #[test]
