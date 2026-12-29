@@ -434,6 +434,32 @@ fn save(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     Ok(())
 }
 
+/// Keep the last published tree in case the backing block cannot grow.
+struct DirectChange {
+    elements: Vec<Element>,
+    dirty: bool,
+}
+
+fn direct_change(cpu: &mut Cpu, id: u32) -> Option<DirectChange> {
+    let d = doc(cpu, id);
+    (*d.win16_backing != 0 && d.mode & STGM_TRANSACTED == 0).then(|| DirectChange {
+        elements: d.elements.clone(),
+        dirty: d.dirty,
+    })
+}
+
+fn synchronize_direct(cpu: &mut Cpu, id: u32, before: Option<DirectChange>) -> Result<(), u32> {
+    if let Some(before) = before
+        && let Err(error) = save(cpu, id)
+    {
+        let d = doc(cpu, id);
+        d.elements = before.elements;
+        d.dirty = before.dirty;
+        return Err(error);
+    }
+    Ok(())
+}
+
 // Objects.
 
 fn new_doc(cpu: &mut Cpu, path: String, mode: u32, elements: Vec<Element>) -> u32 {
@@ -1054,6 +1080,7 @@ fn create_element(cpu: &mut Cpu, args: &[u32], storage: bool) -> Option<u32> {
     if !writable(own) {
         return Some(STG_E_ACCESSDENIED);
     }
+    let before = direct_change(cpu, doc_id);
     if let Some(old) = child(cpu, doc_id, parent, &name) {
         if mode & STGM_CREATE == 0 {
             return Some(STG_E_FILEALREADYEXISTS);
@@ -1077,6 +1104,9 @@ fn create_element(cpu: &mut Cpu, args: &[u32], storage: bool) -> Option<u32> {
     });
     let index = d.elements.len() as u32 - 1;
     touched(cpu, doc_id, parent);
+    if let Err(error) = synchronize_direct(cpu, doc_id, before) {
+        return Some(error);
+    }
     let kind = if storage { STORAGE } else { STREAM };
     match new_object(cpu, kind, doc_id, index, mode) {
         Some(at) => {
@@ -1220,6 +1250,7 @@ pub fn copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if src == dst && within(cpu, dst, parent, from) {
         return Some(STG_E_ACCESSDENIED);
     }
+    let before = direct_change(cpu, dst);
     let e = doc(cpu, src).elements[from as usize].clone();
     let t = &mut doc(cpu, dst).elements[parent as usize];
     t.clsid = e.clsid;
@@ -1235,7 +1266,7 @@ pub fn copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         copy_into(cpu, src, c, dst, parent, n);
     }
     touched(cpu, dst, parent);
-    Some(S_OK)
+    Some(synchronize_direct(cpu, dst, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// IStorage::MoveElementTo(this, name, target, new name, flags):
@@ -1277,11 +1308,21 @@ pub fn move_element_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if src == dst && within(cpu, dst, into, from) {
         return Some(STG_E_ACCESSDENIED);
     }
+    let before = direct_change(cpu, dst);
     copy_into(cpu, src, from, dst, into, new_name);
     touched(cpu, dst, into);
-    if flags == 0 {
+    if flags == 0 && src == dst {
         destroy(cpu, src, from);
         touched(cpu, src, parent);
+    }
+    if let Err(error) = synchronize_direct(cpu, dst, before) {
+        return Some(error);
+    }
+    if flags == 0 && src != dst {
+        let before = direct_change(cpu, src);
+        destroy(cpu, src, from);
+        touched(cpu, src, parent);
+        return Some(synchronize_direct(cpu, src, before).map_or_else(|error| error, |_| S_OK));
     }
     Some(S_OK)
 }
@@ -1403,9 +1444,10 @@ pub fn destroy_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(index) = child(cpu, doc_id, parent, &name) else {
         return Some(STG_E_FILENOTFOUND);
     };
+    let before = direct_change(cpu, doc_id);
     destroy(cpu, doc_id, index);
     touched(cpu, doc_id, parent);
-    Some(S_OK)
+    Some(synchronize_direct(cpu, doc_id, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// IStorage::RenameElement(this, old, new).
@@ -1431,9 +1473,10 @@ pub fn rename_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if is_open(cpu, doc_id, index) {
         return Some(STG_E_ACCESSDENIED);
     }
+    let before = direct_change(cpu, doc_id);
     element(cpu, doc_id, index).name = new;
     touched(cpu, doc_id, parent);
-    Some(S_OK)
+    Some(synchronize_direct(cpu, doc_id, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// IStorage::SetElementTimes(this, name, created, accessed, modified):
@@ -1466,6 +1509,7 @@ pub fn set_element_times(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         })
     };
     let (c, m) = (read(cpu, created), read(cpu, modified));
+    let before = direct_change(cpu, doc_id);
     let e = element(cpu, doc_id, index);
     if e.storage {
         if let Some(c) = c {
@@ -1476,7 +1520,7 @@ pub fn set_element_times(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     doc(cpu, doc_id).dirty = true;
-    Some(S_OK)
+    Some(synchronize_direct(cpu, doc_id, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// IStorage::SetClass(this, clsid).
@@ -1492,9 +1536,10 @@ pub fn set_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(obj(cpu, id).mode) {
         return Some(STG_E_ACCESSDENIED);
     }
+    let before = direct_change(cpu, doc_id);
     element(cpu, doc_id, index).clsid = clsid.0.to_vec();
     doc(cpu, doc_id).dirty = true;
-    Some(S_OK)
+    Some(synchronize_direct(cpu, doc_id, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// IStorage::SetStateBits(this, bits, mask).
@@ -1510,10 +1555,11 @@ pub fn set_state_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(obj(cpu, id).mode) {
         return Some(STG_E_ACCESSDENIED);
     }
+    let before = direct_change(cpu, doc_id);
     let e = element(cpu, doc_id, index);
     e.bits = (e.bits & !mask) | (bits & mask);
     doc(cpu, doc_id).dirty = true;
-    Some(S_OK)
+    Some(synchronize_direct(cpu, doc_id, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// IStorage::Stat(this, statstg, flag) and IStream::Stat.
@@ -1615,11 +1661,15 @@ pub fn stream_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut bytes = vec![0; count as usize];
     cpu.bus.guest_read_bytes(buffer, &mut bytes);
     let position = obj(cpu, id).position as usize;
+    let before = direct_change(cpu, doc_id);
     let e = element(cpu, doc_id, index);
     e.make_room(position + bytes.len());
     e.data[position..position + bytes.len()].copy_from_slice(&bytes);
-    obj(cpu, id).position = (position + bytes.len()) as u64;
     doc(cpu, doc_id).dirty = true;
+    if let Err(error) = synchronize_direct(cpu, doc_id, before) {
+        return Some(error);
+    }
+    obj(cpu, id).position = (position + bytes.len()) as u64;
     if written != 0 {
         com::write_out(cpu, written, count);
     }
@@ -1670,12 +1720,13 @@ pub fn stream_set_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(STG_E_INVALIDFUNCTION);
     }
     // The file grows or shrinks to the new size (the probe).
+    let before = direct_change(cpu, doc_id);
     let e = element(cpu, doc_id, index);
     e.missing = Since(0);
     e.unreadable = Since(false);
     e.data.resize(low as usize, 0);
     doc(cpu, doc_id).dirty = true;
-    Some(S_OK)
+    Some(synchronize_direct(cpu, doc_id, before).map_or_else(|error| error, |_| S_OK))
 }
 
 /// The variables of a stream's CopyTo into a stream the program
@@ -1742,11 +1793,15 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // into it as into a stream of a file cut short.
         if n > 0 {
             let at = obj(cpu, to).position as usize;
+            let before = direct_change(cpu, to_doc);
             let e = element(cpu, to_doc, to_index);
             e.make_room(at + n);
             e.data[at..at + n].copy_from_slice(&bytes);
-            obj(cpu, to).position = (at + n) as u64;
             doc(cpu, to_doc).dirty = true;
+            if let Err(error) = synchronize_direct(cpu, to_doc, before) {
+                return Some(error);
+            }
+            obj(cpu, to).position = (at + n) as u64;
         }
         report(cpu, read, n as u32);
         report(cpu, written, n as u32);

@@ -31,6 +31,7 @@ mod moniker;
 mod propvariant;
 mod persist;
 mod regverbs;
+pub(crate) use regverbs::user_type_name;
 mod rpc;
 mod run;
 pub(crate) mod storage;

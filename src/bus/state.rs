@@ -1862,7 +1862,7 @@ mod tests {
         (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
         (262, 0xCC09_C8AE_2867_5745), // clipboard text and converted handles
         (263, 0x8C93_72CE_A2CE_E576), // Win16 running file objects
-        (264, 0xEC51_75AB_5D08_F30F), // Win16 compound files' memory backing
+        (264, 0x1851_C4F4_1D9C_F5B6), // Win16 memory storage and OLE clipboard
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

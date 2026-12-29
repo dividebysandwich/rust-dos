@@ -813,22 +813,28 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
         10,
     );
     expect_dx_ax(&mut code, 0, 20);
+    for offset in (0..12).step_by(2) {
+        set(&mut code, READBACK + offset, 0xCCCC);
+    }
     call_object(
         &mut code,
         STREAM,
         3,
         |code| {
             push_ds(code, COUNT);
-            code.push(0).push(7);
+            code.push(0).push(12);
             push_ds(code, READBACK);
         },
         6,
     );
     expect_dx_ax(&mut code, 0, 21);
     expect(&mut code, COUNT, 7, 22);
-    for offset in [0, 2, 4, 6] {
+    for offset in [0, 2, 4] {
         expect_same(&mut code, READBACK + offset, SOURCE + offset, 23);
     }
+    expect(&mut code, READBACK + 6, 0xCC00, 27);
+    expect(&mut code, READBACK + 8, 0xCCCC, 27);
+    expect(&mut code, READBACK + 10, 0xCCCC, 27);
     call_object(&mut code, STREAM, 2, |_| {}, 0);
     call_object(&mut code, BYTES, 2, |_| {}, 0);
     expect_dx_ax(&mut code, 1, 24);
@@ -841,6 +847,74 @@ fn a_win16_compound_file_writes_to_lock_bytes() {
     code.emit(&[0xB0, 0]).exit_al();
 
     let (exit, log) = run("ole2_compound_lock_bytes", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// OLE2 returns the ANSI name for a registered Win16 class.
+#[test]
+fn win16_ole_reads_registered_class_names() {
+    const OLE_REG_GET_USER_TYPE: u16 = 89;
+    const REG_SET_VALUE: u16 = 5;
+    const NAME: u16 = 0x74;
+    const CLASS: u16 = 0x90;
+    const UNREGISTERED: u16 = 0xA0;
+    const FULL_KEY: u16 = 0x120;
+    const SHORT_KEY: u16 = 0x180;
+
+    let mut code = Code::new();
+    let mut class = [
+        0x17, 0x3f, 0, 0xbc, 0xe2, 0x9a, 0xb0, 0x41, 0xa8, 0xc3, 0, 0, 0, 0, 0, 1,
+    ];
+    put_guid(&mut code, CLASS, class);
+    class[15] = 3;
+    put_guid(&mut code, UNREGISTERED, class);
+    put_text(&mut code, FULL_KEY, br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}");
+    put_text(
+        &mut code,
+        SHORT_KEY,
+        br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}\AuxUserType\2",
+    );
+    put_text(&mut code, TEXT, b"Full Thing");
+    put_text(&mut code, SOURCE, b"Short Thing");
+    for (key, name, size) in [(FULL_KEY, TEXT, 11), (SHORT_KEY, SOURCE, 12)] {
+        code.push(0).push(1);
+        push_ds(&mut code, key);
+        code.push(0).push(1);
+        push_ds(&mut code, name);
+        code.push(0).push(size).call("SHELL", REG_SET_VALUE);
+        expect_dx_ax(&mut code, 0, 1);
+    }
+    let query = |code: &mut Code, class, form| {
+        push_ds(code, class);
+        code.push(0).push(form);
+        push_ds(code, NAME);
+        code.call("OLE2", OLE_REG_GET_USER_TYPE);
+    };
+    set(&mut code, NAME, 0x1111);
+    set(&mut code, NAME + 2, 0x2222);
+    query(&mut code, CLASS, 1);
+    expect_dx_ax(&mut code, 0x8004_01F0, 2);
+    expect(&mut code, NAME, 0x1111, 3);
+    expect(&mut code, NAME + 2, 0x2222, 3);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 4);
+    for (form, expected) in [(1, &b"Full Thing\0"[..]), (2, &b"Short Thing\0"[..])] {
+        query(&mut code, CLASS, form);
+        expect_dx_ax(&mut code, 0, 5);
+        les_bx(&mut code, NAME);
+        for (offset, &byte) in expected.iter().enumerate() {
+            expect_es_bx(&mut code, offset as i8, byte, 6);
+        }
+    }
+    query(&mut code, UNREGISTERED, 1);
+    expect_dx_ax(&mut code, 0x8004_0154, 7);
+    expect(&mut code, NAME, 0, 8);
+    expect(&mut code, NAME + 2, 0, 8);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_registry_user_type", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 

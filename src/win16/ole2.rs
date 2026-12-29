@@ -118,6 +118,7 @@ pub struct Ole16 {
     active_proxies: Since<ACTIVE_OBJECTS_SAVED, Vec<active::proxy::Proxy>>,
     next_active_proxy: Since<ACTIVE_OBJECTS_SAVED, u32>,
     rot: Since<{ rot::SAVED }, rot::Table>,
+    clipboard_provider: Since<264, clipboard::owner::Provider>,
 }
 
 crate::state_fields!(Ole16 {
@@ -132,7 +133,8 @@ crate::state_fields!(Ole16 {
     active_objects,
     active_proxies,
     next_active_proxy,
-    rot
+    rot,
+    clipboard_provider
 });
 
 /// What COMPOBJ, OLE2 and OLE2DISP keep for one task, as the real ones
@@ -249,6 +251,7 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
     }
     active::remove_task(cpu, task);
     rot::remove_task(cpu, task);
+    clipboard::owner::task_ended(cpu, task);
     let o = ole(cpu);
     o.tasks.retain(|t| t.task != task);
     o.classes.retain(|c| c.task != task);
@@ -441,7 +444,7 @@ pub static OLE2: Def = Def {
         missing("MonikerRelativePathTo", 46),
         missing("MonikerCommonPrefixWith", 47),
         missing("IsAccelerator", 48),
-        missing("OleSetClipboard", 49),
+        rust("OleSetClipboard", 49, "l", clipboard::owner::set),
         rust("OleGetClipboard", 50, "l", clipboard::get),
         missing("OleDuplicateData", 51),
         missing("OleGetIconOfFile", 52),
@@ -466,8 +469,8 @@ pub static OLE2: Def = Def {
         missing("OleConvertOLESTREAMToIStorage", 71),
         missing("ReadFmtUserTypeStg", 74),
         missing("WriteFmtUserTypeStg", 75),
-        rust("OleFlushClipboard", 76, "", ole_flush_clipboard),
-        missing("OleIsCurrentClipboard", 77),
+        rust("OleFlushClipboard", 76, "", clipboard::owner::flush),
+        rust("OleIsCurrentClipboard", 77, "l", clipboard::owner::is_current),
         missing("OleTranslateAccelerator", 78),
         missing("OleDoAutoConvert", 79),
         missing("OleGetAutoConvert", 80),
@@ -479,7 +482,7 @@ pub static OLE2: Def = Def {
         missing("OleSetContainedObject", 86),
         missing("OleNoteObjectVisible", 87),
         missing("OleCreateStaticFromData", 88),
-        missing("OleRegGetUserType", 89),
+        rust("OleRegGetUserType", 89, "lll", ole_reg_get_user_type),
         missing("OleRegGetMiscStatus", 90),
         missing("OleRegEnumFormatEtc", 91),
         missing("OleRegEnumVerbs", 92),
@@ -675,6 +678,7 @@ fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let libraries = std::mem::take(&mut *t.libraries);
     let objects = active::remove_task(cpu, task);
     rot::remove_task(cpu, task);
+    clipboard::owner::task_ended(cpu, task);
     let resume = Context::of(cpu);
     active::finish_task(cpu, resume, malloc, &libraries, &objects)
 }
@@ -692,18 +696,6 @@ fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         t.ole_inits = t.ole_inits.saturating_sub(1);
     }
     co_uninitialize(cpu, &[])
-}
-
-/// The built-in Win16 OLE2 doesn't implement OleSetClipboard, so
-/// there's no OLE data object to render. Windows 98 SE returns the
-/// 16-bit E_FAIL once this task has initialized COM, even after
-/// uninitialization, and leaves ordinary clipboard data alone.
-fn ole_flush_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(if task_initialized_com(cpu) {
-        0x8000_0008 // Win16 E_FAIL
-    } else {
-        CO_E_NOTINITIALIZED
-    })
 }
 
 fn task_initialized_com(cpu: &mut Cpu) -> bool {
@@ -970,6 +962,30 @@ fn malloc_did_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0xFFFF);
     }
     Some(place(cpu, args[1]).is_some() as u32)
+}
+
+/// The Win16 caller receives an ANSI name from its task allocator.
+fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[class, form, out] = args else {
+        unreachable!()
+    };
+    if !task_initialized_com(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if !object::write_output(cpu, out, &[0; 4]) {
+        return Some(object::E_INVALIDARG);
+    }
+    let Some(class) = object::output_address(cpu, class, 16) else {
+        return Some(object::E_INVALIDARG);
+    };
+    let class = crate::win32::com::Guid(read_guid(cpu, class));
+    let name = match crate::win32::ole32::user_type_name(cpu, class, form) {
+        Ok(name) => name,
+        Err(error) => return Some(error),
+    };
+    let mut name = crate::dosstr::to_bytes(&name);
+    name.push(0);
+    task_block(cpu, out, &name)
 }
 
 /// WriteClassStg gives the class to IStorage::SetClass.

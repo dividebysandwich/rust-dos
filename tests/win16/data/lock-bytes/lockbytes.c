@@ -71,6 +71,7 @@ static void exercise_bytes(HFILE log, CreateBytes create, GetGlobal global)
            (DWORD)object->lpVtbl->UnlockRegion(object, offset(0), offset(2), LOCK_EXCLUSIVE));
     report(log, "last Release with delete clear", object->lpVtbl->Release(object));
     report(log, "retained global flags", GlobalFlags(handle));
+    report(log, "retained global size after Release", GlobalSize(handle));
     if (handle)
         GlobalFree(handle);
 
@@ -85,10 +86,25 @@ static void exercise_bytes(HFILE log, CreateBytes create, GetGlobal global)
             report(log, "last Release with delete set", object->lpVtbl->Release(object));
             report(log, "existing global flags after release",
                    GlobalFlags(handle));
+            report(log, "deleted global size after Release", GlobalSize(handle));
         } else {
             GlobalFree(handle);
         }
     }
+}
+
+
+static DWORD contains_payload(LPLOCKBYTES bytes, const char *payload, DWORD size)
+{
+    static char buffer[8192];
+    DWORD read = 0, i;
+    if (bytes->lpVtbl->ReadAt(bytes, offset(0), buffer, sizeof(buffer), &read))
+        return 2;
+    for (i = 0; i + size <= read; ++i) {
+        if (!memcmp(buffer + i, payload, size))
+            return 1;
+    }
+    return 0;
 }
 
 static void exercise_doc(HFILE log, CreateBytes create,
@@ -126,9 +142,15 @@ static void exercise_doc(HFILE log, CreateBytes create,
             report(log, "write named stream",
                    (DWORD)stream->lpVtbl->Write(stream, data, sizeof(data), &count));
             report(log, "named stream byte count", count);
+            report(log, "payload visible before stream release",
+                   contains_payload(bytes, data, sizeof(data)));
             stream->lpVtbl->Release(stream);
         }
+        report(log, "payload visible before storage commit",
+               contains_payload(bytes, data, sizeof(data)));
         report(log, "commit compound storage", (DWORD)doc->lpVtbl->Commit(doc, 0));
+        report(log, "payload visible after storage commit",
+               contains_payload(bytes, data, sizeof(data)));
         doc->lpVtbl->Release(doc);
     }
     report(log, "compound bytes IsStorage", (DWORD)is_storage(bytes));

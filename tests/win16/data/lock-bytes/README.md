@@ -12,5 +12,6 @@ The probe creates a lock-bytes object with and without a global
 handle, reads and writes it, changes its size, and releases it.
 It sets the file's class and writes a named stream, commits them,
 and reads the compound file signature through the memory object.
-Reopening the compound file checks the class, stream payload, and
+The probe reads the payload before Commit and checks the global
+block size after Release. Reopening checks the class, payload, and
 backing object's reference count.

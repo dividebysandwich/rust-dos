@@ -1,0 +1,35 @@
+create named root 00000000
+create short name 00000000
+create app name 00000000
+create only auxiliary short name 00000000
+create empty auxiliary app name 00000000
+full name before COM init 800401F0
+  output kind (0 unchanged, 1 null, 2 object) 00000000
+OleInitialize 00000000
+get task allocator 00000000
+named form 0 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <Full Thing>
+named full 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <Full Thing>
+named short 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <Short Thing>
+named application 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <Probe App>
+named form 4 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <Full Thing>
+unnamed full 80040153
+  output kind (0 unchanged, 1 null, 2 object) 00000001
+unnamed short 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <Only Short>
+unnamed application 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  name <>
+missing class 80040154
+  output kind (0 unchanged, 1 null, 2 object) 00000001
+done 00000000

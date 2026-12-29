@@ -144,6 +144,8 @@ pub static THENS: &[Then] = &[
     super::ole2::active::then_query,
     super::ole2::active::then_finish_task,
     super::user::then_call_window_proc,
+    super::ole2::clipboard::owner::then_enum,
+    super::ole2::clipboard::owner::then_render,
 ];
 
 // Place 13 is then_block, which no call names now.
@@ -180,6 +182,8 @@ pub const THEN_OLE_READ_CLASS: u16 = 30;
 pub const THEN_OLE_ACTIVE_QUERY: u16 = 31;
 pub const THEN_OLE_ACTIVE_CLEANUP: u16 = 32;
 pub const THEN_CALL_WINDOW_PROC: u16 = 33;
+pub const THEN_OLE_CLIPBOARD_ENUM: u16 = 34;
+pub const THEN_OLE_CLIPBOARD_RENDER: u16 = 35;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
