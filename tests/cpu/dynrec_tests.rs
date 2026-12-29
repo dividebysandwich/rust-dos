@@ -12914,6 +12914,10 @@ fn an_sse_store_into_the_rest_of_its_block_is_seen() {
     if AVAILABLE {
         assert!(stats.smc > 0, "{stats:?}");
     }
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movaps), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
 }
 
 #[test]

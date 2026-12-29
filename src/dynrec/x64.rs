@@ -1940,7 +1940,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 }
             }
             Some(uops) => {
-                let timed = uops.iter().any(|u| matches!(u, Uop::In { .. } | Uop::Out { .. } | Uop::Tsc { .. }));
+                let port = uops.iter().any(|u| matches!(u, Uop::In { .. } | Uop::Out { .. }));
+                let timed = port || uops.iter().any(|u| matches!(u, Uop::Tsc { .. }));
                 if timed && ix as i32 > synced {
                     // Devices and RDTSC read the time from the instruction
                     // count.
