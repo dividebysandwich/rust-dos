@@ -123,11 +123,13 @@ fn stack_results(cpu: &mut Cpu) {
 ///
 /// MS-DOS turns interrupts on once it is on its own stack, so an interrupt
 /// that waits is taken inside the call, and its IRET then gives the caller
-/// its flags back, interrupts off again
+/// its flags back, interrupts off again. The interrupt's handler finds DOS
+/// busy (InDOS 1), so that a resident program doesn't call it
 /// (fixtures/probe-dos-int21-interrupts). A program can rely on that:
 /// Crime Patrol's menu waits for the mouse with interrupts off, calling
 /// AH=0Bh. Here the call has done its work by now, so the interrupt is
-/// taken at the BIOS's IRET, with the caller's frame still on the stack.
+/// taken before the call's last instructions (`bios::DOS_RETURN`), with
+/// the caller's frame still on the stack.
 pub fn return_from_int21(cpu: &mut Cpu, ah: u8) {
     if int21::runs_with_interrupts_on(ah) && cpu.dos_mode() && cpu.bus.interrupt_requested() {
         let at = cpu.sp().wrapping_add(4) as u32;
@@ -137,8 +139,9 @@ pub fn return_from_int21(cpu: &mut Cpu, ah: u8) {
         if off {
             stack_results(cpu);
             cpu.set_cs(0xF000);
-            cpu.set_ip(crate::bios::IRET_HANDLER);
+            cpu.set_ip(crate::bios::DOS_RETURN);
             cpu.set_cpu_flag(CpuFlags::IF, true);
+            crate::dos_data::count_in_dos(&mut cpu.bus, 1);
             return;
         }
     }
@@ -171,6 +174,7 @@ pub fn handle_inline_bop(cpu: &mut Cpu, service: u8) {
         crate::bios::SERVICE_IPX => crate::net::ipx::api(cpu),
         crate::bios::SERVICE_IPX_ESR => crate::net::ipx::esr(cpu),
         crate::bios::SERVICE_BREAK_RETURN => int21::break_return(cpu),
+        crate::bios::SERVICE_DOS_RETURN => crate::dos_data::count_in_dos(&mut cpu.bus, -1),
         _ => cpu.bus.log_string(&format!(
             "[CPU] Unknown inline emulator service {:02X}",
             service

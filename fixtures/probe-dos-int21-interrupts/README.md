@@ -6,8 +6,9 @@ it: it waits for the mouse with interrupts off, calling INT 21h AH=0Bh.
 
 `win.asm` (WIN.COM) turns interrupts off, waits until the timer's request is
 up in the interrupt controller, and makes the call. Each line of the log is
-the call, the ticks the BIOS counted during it, and the interrupt flag after
-it.
+the call, the ticks the BIOS counted during it, the interrupt flag after it,
+and the InDOS flag (INT 21h AH=34h) as the program's INT 08h handler found
+it. Where no tick was counted, the handler ran after the call.
 
 ## Results
 
@@ -18,7 +19,16 @@ MS-DOS 6.22 and Windows 98 SE in its DOS mode agree on INT 21h:
   MS-DOS 6.22, 74h and up on Windows 98 SE. (There, 2Ah and 2Ch set the
   BIOS's tick count from the real-time clock, so it moves by another
   number.)
-- The call returns with the caller's flag: interrupts are off again.
+- A call that fails at once does so too: 3Dh with a file that isn't there,
+  3Eh with a handle that isn't open, 49h with no block, 48h with too much
+  asked. So does 18h, which does nothing. AX=3306h doesn't, as the rest of
+  33h.
+- The handler finds InDOS at 1.
+- The call returns with the caller's flag: interrupts are off again, and
+  InDOS is 0.
+- A call made with interrupts off inside an interrupt's handler lets the
+  next one through in the same way ("in handler": two ticks, the handler's
+  own and the one during its AH=0Bh).
 
 INT 16h AH=01h and INT 1Ah AH=00h let the interrupt through too, and
 return with interrupts on. INT 10h AH=0Fh and INT 2Fh AX=1600h let it

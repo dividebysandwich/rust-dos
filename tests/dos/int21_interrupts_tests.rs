@@ -7,34 +7,73 @@ use rust_dos::exec::{self, NoHook};
 use std::fs;
 use std::path::PathBuf;
 
-/// Where the program leaves its flags, and how often it called.
-const FLAGS: u16 = 0x0110;
-const CALLS: u16 = 0x0112;
+/// Where the program leaves its flags after a call, how often it called,
+/// the InDOS flag its INT 1Ch handler found, and the InDOS flags it found
+/// itself after its calls, ORed.
+const FLAGS: u16 = 0x0142;
+const CALLS: u16 = 0x0144;
+const IN_DOS: u16 = 0x0146;
+const AFTER: u16 = 0x0147;
+
+/// What the program saw.
+struct Seen {
+    /// How often the timer's interrupt came.
+    ticks: u32,
+    /// The program's flags after a call.
+    flags: CpuFlags,
+    /// The InDOS flag in the interrupt's handler.
+    in_dos: u8,
+    /// The InDOS flag after the calls.
+    after: u8,
+}
 
 /// Run a program that calls INT 21h function `ah` in a loop with
 /// interrupts off, for up to half a second or until the timer's interrupt
-/// came twice. Returns how often it came, and the program's flags.
-fn run(name: &str, ah: u8, ems: bool) -> (u32, CpuFlags) {
+/// came twice.
+fn run(name: &str, ah: u8, ems: bool) -> Seen {
     let base = PathBuf::from("target/test_int21_interrupts").join(name);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     #[rustfmt::skip]
     let code = [
+        0xB4, 0x34, // MOV AH, 34h
+        0xCD, 0x21, // INT 21h: the InDOS flag's address
+        0x89, 0x1E, 0x48, 0x01, // MOV [148h], BX
+        0x8C, 0x06, 0x4A, 0x01, // MOV [14Ah], ES
+        0xB8, 0x1C, 0x25, // MOV AX, 251Ch
+        0xBA, 0x2F, 0x01, // MOV DX, handler
+        0xCD, 0x21, // INT 21h
+        0xC4, 0x1E, 0x48, 0x01, // LES BX, [148h]
         0xFA, // CLI
         0xB4, ah, // loop: MOV AH, ah
         0xCD, 0x21, // INT 21h
         0x9C, // PUSHF
-        0x8F, 0x06, 0x10, 0x01, // POP [FLAGS]
-        0xFF, 0x06, 0x12, 0x01, // INC WORD [CALLS]
-        0xEB, 0xF1, // JMP loop
-        0x00, 0x00, 0x00, 0x00, // FLAGS, CALLS
+        0x8F, 0x06, 0x42, 0x01, // POP [FLAGS]
+        0x26, 0x8A, 0x07, // MOV AL, ES:[BX]
+        0x08, 0x06, 0x47, 0x01, // OR [AFTER], AL
+        0xFF, 0x06, 0x44, 0x01, // INC WORD [CALLS]
+        0xEB, 0xEA, // JMP loop
+        0x50, // handler: PUSH AX
+        0x53, // PUSH BX
+        0x06, // PUSH ES
+        0x2E, 0xC4, 0x1E, 0x48, 0x01, // LES BX, CS:[148h]
+        0x26, 0x8A, 0x07, // MOV AL, ES:[BX]
+        0x2E, 0xA2, 0x46, 0x01, // MOV CS:[IN_DOS], AL
+        0x07, // POP ES
+        0x5B, // POP BX
+        0x58, // POP AX
+        0xCF, // IRET
+        0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, // FLAGS, CALLS, IN_DOS, AFTER
+        0x00, 0x00, 0x00, 0x00, // 148h: the InDOS flag's address
     ];
     fs::write(base.join("WAIT.COM"), code).unwrap();
     let mut cpu = Cpu::new(base);
     rust_dos::ems::set_enabled(&mut cpu.bus, ems);
     cpu.load_shell();
     assert!(cpu.load_executable("WAIT.COM", None));
-    let word = |cpu: &Cpu, at| cpu.bus.read_16(cpu.get_physical_addr(cpu.current_psp, at));
+    let psp = cpu.current_psp;
+    let byte = |cpu: &Cpu, at| cpu.bus.read_8(cpu.get_physical_addr(psp, at));
+    let word = |cpu: &Cpu, at| cpu.bus.read_16(cpu.get_physical_addr(psp, at));
     while word(&cpu, CALLS) == 0 {
         cpu.step();
     }
@@ -45,28 +84,36 @@ fn run(name: &str, ah: u8, ems: bool) -> (u32, CpuFlags) {
         cpu.bus.start_batch(batch);
         exec::run_batch(&mut cpu, &mut NoHook, false);
     }
+    // Out of the last interrupt's handler, and around the loop.
+    for _ in 0..200 {
+        cpu.step();
+    }
     assert!(cpu.state == CpuState::Running, "the program still waits");
-    let flags = CpuFlags::from_bits_truncate(word(&cpu, FLAGS) as u32);
-    (cpu.bus.read_32(0x46C) - first, flags)
+    Seen {
+        ticks: cpu.bus.read_32(0x46C) - first,
+        flags: CpuFlags::from_bits_truncate(word(&cpu, FLAGS) as u32),
+        in_dos: byte(&cpu, IN_DOS),
+        after: byte(&cpu, AFTER),
+    }
 }
 
-/// Crime Patrol's menu waits for the mouse in such a loop, and hung.
+/// Crime Patrol's menu waits for the mouse in such a loop, and hung. The
+/// handler finds DOS busy, or a resident program would call it.
 #[test]
 fn a_waiting_interrupt_comes_during_a_call_made_with_interrupts_off() {
     for ems in [false, true] {
-        let (ticks, flags) = run(&format!("status{ems}"), 0x0B, ems);
-        assert_eq!(ticks, 2, "the timer runs, with expanded memory {ems}");
-        assert!(
-            !flags.contains(CpuFlags::IF),
-            "interrupts are off again after the call"
-        );
+        let seen = run(&format!("status{ems}"), 0x0B, ems);
+        assert_eq!(seen.ticks, 2, "with expanded memory {ems}");
+        assert!(!seen.flags.contains(CpuFlags::IF), "off again after it");
+        assert_eq!(seen.in_dos, 1, "InDOS in the handler");
+        assert_eq!(seen.after, 0, "InDOS after the call");
     }
 }
 
 /// DOS answers AH=51h before it turns interrupts on.
 #[test]
 fn a_call_that_dos_answers_with_interrupts_off_lets_none_through() {
-    let (ticks, flags) = run("psp", 0x51, false);
-    assert_eq!(ticks, 0);
-    assert!(!flags.contains(CpuFlags::IF));
+    let seen = run("psp", 0x51, false);
+    assert_eq!(seen.ticks, 0);
+    assert!(!seen.flags.contains(CpuFlags::IF));
 }

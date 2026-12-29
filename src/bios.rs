@@ -62,6 +62,9 @@ pub const SERVICE_MOUSE_IRQ: u8 = 0x26;
 /// DOS back from the Ctrl+C handler (INT 23h) it called
 /// (`int21::break_return`).
 pub const SERVICE_BREAK_RETURN: u8 = 0x27;
+/// The end of an INT 21h call that let interrupts through
+/// (`interrupts::return_from_int21`).
+pub const SERVICE_DOS_RETURN: u8 = 0x28;
 pub const SERVICE_POST: u8 = 0xF0;
 
 /// Far-call services (`FE 3A nn`, then RETF) at the ROM's entry points for
@@ -123,6 +126,9 @@ pub const IO_WAIT: u16 = 0x1190;
 const BREAK_HANDLER: u16 = 0x1194;
 /// Where DOS's INT 23h call returns to (`int21::break_return`).
 pub const BREAK_RETURN: u16 = 0x1198;
+/// Where an INT 21h call ends that lets waiting interrupts through first:
+/// it leaves DOS, and returns to the caller.
+pub const DOS_RETURN: u16 = 0x119C;
 /// The PS/2 mouse's IRQ 12 handler (INT 74h), and where it finds the far
 /// address of the program's handler (INT 15h AX=C207h).
 pub const PS2_HANDLER: u16 = 0x11A0;
@@ -384,12 +390,14 @@ pub fn hle_trap(vector: u8) -> u16 {
     TRAP_BASE + 4 * i as u16
 }
 
-/// Write DOS's Ctrl+C code in the ROM: COMMAND.COM's INT 23h handler
-/// and where DOS's INT 23h call returns to. Also after a save state of an
+/// Write DOS's code in the ROM: COMMAND.COM's INT 23h handler, where
+/// DOS's INT 23h call returns to, and the end of a call that lets
+/// interrupts through. Also after a save state of an
 /// older build is loaded, whose ROM lacks them.
-pub fn write_break_code(bus: &mut Bus) {
+pub fn write_dos_code(bus: &mut Bus) {
     write_rom(bus, BREAK_HANDLER, &[0xF9, 0xCB]);
     write_rom(bus, BREAK_RETURN, &[0xFE, 0x39, SERVICE_BREAK_RETURN]);
+    write_rom(bus, DOS_RETURN, &[0xFE, 0x39, SERVICE_DOS_RETURN, 0xCF]);
 }
 
 /// Write the ROM code and data, and the default vector table.
@@ -443,7 +451,7 @@ pub fn install(bus: &mut Bus) {
     );
     // Disk services wait here for slow disk access (`diskio::wait`).
     write_rom(bus, IO_WAIT, &[0xFE, 0x39, SERVICE_IO_WAIT]);
-    write_break_code(bus);
+    write_dos_code(bus);
     let [trap_lo, trap_hi] = hle_trap(0x21).to_le_bytes();
     write_rom(
         bus,

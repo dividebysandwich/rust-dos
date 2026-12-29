@@ -2542,7 +2542,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         }
 
         // AH = 34h: Address of the InDOS flag. DOS services run in one step
-        // here, so it's never set when a program looks.
+        // here, so it's only set for an interrupt's handler, when the call
+        // lets the interrupt through (`interrupts::return_from_int21`).
         0x34 => {
             cpu.set_es(dos_data::SEGMENT);
             cpu.set_bx(dos_data::INDOS);

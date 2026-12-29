@@ -1210,6 +1210,7 @@ impl Cpu {
     pub fn terminate(&mut self, code: u8) -> bool {
         self.last_child_exit = code as u16;
         self.note_exit(code, false);
+        crate::dos_data::clear_in_dos(&mut self.bus);
         let psp = self.current_psp;
         // Its DPMI clients end with it, its Win32 program, and its IPX
         // sockets.
