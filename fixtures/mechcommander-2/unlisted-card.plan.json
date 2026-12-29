@@ -30,6 +30,23 @@
      "activity.flips"
     ]
    }
+  },
+  "fixoff": {
+   "window": "none",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
   }
  },
  "stops": [
@@ -52,10 +69,21 @@
      "type": "key",
      "key": "escape",
      "hold_ms": 100
+    },
+    {
+     "type": "wait_frame",
+     "label": "main-menu",
+     "hash": "f36308f72c45895147d6aa4c",
+     "timeout_ms": 45000
     }
    ]
   },
   {
+   "after": {
+    "wait": "main-menu",
+    "ms": 1000,
+    "limit_ms": 143000
+   },
    "shot": "main-menu",
    "input": [
     {
@@ -65,10 +93,14 @@
      "y": 137,
      "button": "left"
     }
-   ],
-   "ms": 96000
+   ]
   },
   {
+   "after": {
+    "wait": "main-menu",
+    "ms": 5000,
+    "limit_ms": 155000
+   },
    "shot": "campaigns",
    "input": [
     {
@@ -78,10 +110,14 @@
      "y": 436,
      "button": "left"
     }
-   ],
-   "ms": 100000
+   ]
   },
   {
+   "after": {
+    "wait": "main-menu",
+    "ms": 15000,
+    "limit_ms": 185000
+   },
    "shot": "news",
    "input": [
     {
@@ -89,26 +125,46 @@
      "key": "escape",
      "hold_ms": 100
     }
-   ],
-   "ms": 110000
+   ]
   },
   {
-   "shot": "loading",
-   "ms": 120000
+   "after": {
+    "wait": "main-menu",
+    "ms": 25000,
+    "limit_ms": 215000
+   },
+   "shot": "loading"
   },
   {
-   "shot": "loading-2",
-   "ms": 140000
+   "after": {
+    "wait": "main-menu",
+    "ms": 45000,
+    "limit_ms": 275000
+   },
+   "shot": "loading-2"
   },
   {
-   "shot": "loading-3",
-   "ms": 150000
+   "after": {
+    "wait": "main-menu",
+    "ms": 55000,
+    "limit_ms": 305000
+   },
+   "shot": "loading-3"
   },
   {
-   "shot": "loading-4",
-   "ms": 160000
+   "after": {
+    "wait": "main-menu",
+    "ms": 65000,
+    "limit_ms": 335000
+   },
+   "shot": "loading-4"
   },
   {
+   "after": {
+    "wait": "main-menu",
+    "ms": 75000,
+    "limit_ms": 365000
+   },
    "shot": "mission",
    "input": [
     {
@@ -118,12 +174,15 @@
      "y": 150,
      "button": "left"
     }
-   ],
-   "ms": 170000
+   ]
   },
   {
-   "shot": "walk",
-   "ms": 185000
+   "after": {
+    "wait": "main-menu",
+    "ms": 90000,
+    "limit_ms": 410000
+   },
+   "shot": "walk"
   }
  ]
 }

@@ -14,17 +14,16 @@ it takes blocks of other sizes from malloc and from HeapAlloc.
 `build.sh` builds both programs with MinGW-w64. Put MALLOCHD.EXE in
 `C:\PRB` and run it there. It writes `C:\PRB\PRB.TXT`.
 
-- `results-win98se-86box.txt`: Windows 98 SE (4.10.2222) in 86Box, with
-  the system's MSVCRT.DLL. With the MSVCRT.DLL that the game installs
-  beside its program, the log is the same.
+- `results-win98se-86box.txt`: Windows 98 SE (4.10.2222) in 86Box. Windows
+  loads its own MSVCRT.DLL, the one named in the log, also with the one
+  that the game installs beside the program.
 - `results-rust-dos.txt`: the built-in Windows 98 SE.
 
 On Windows 98 SE a block of this size comes from the system's heap, whose
 header is in front of it: A0000000h, the size, and 2 when the block before
 it is free. For the game's list that is A0001A14h or A0001A16h, with 800h
 set in each case. The built-in Windows keeps no header there, so the word
-is whatever is in front of the block, which is 0 in this probe and part of
-another block in the game.
+is whatever is in front of the block. In this probe it is 0.
 
 ## The game itself
 
@@ -47,5 +46,8 @@ of it, so that the card isn't in the list:
   itself. Its pictures then come a few times a second, without the card's
   dither.
 
-On the built-in Windows the ToadForce, 10DE:0171, has the same place, -1,
-and the game draws with its own device too.
+On the built-in Windows, the debugger showed the same in the game with the
+ToadForce, 10DE:0171, on main at 6a0aa8613: its place in the list is -1 and
+its device is one in the game's own memory. As the game read the flags, the
+word in front of the list was 036F3F30h, part of another block, which has
+800h set too.

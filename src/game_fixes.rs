@@ -1450,6 +1450,11 @@ const JANES_FA18_HAT_WITHOUT_JOYSTICK: CodePatch = CodePatch {
 /// With the fix a card at -1 has no flags, as where the game first looks at
 /// the card (005B5159), and as a card has whose line says None. The flags
 /// of a card in the list stay what they are.
+///
+/// One read at -1 stays: with the switch `/gosconfig "A B"` on its command
+/// line, which clears the bits A of a card's flags and sets the bits B
+/// (the numbers count only in quotes), the game takes them in code of its
+/// own (00599A75), which the fix doesn't patch.
 const MC2_UNLISTED_CARD: CodePatch = CodePatch {
     checks: &[
         // Before the list is searched for the card: its place is -1,
