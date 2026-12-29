@@ -4048,9 +4048,10 @@ fn flags_of_the_block_before_reach_an_interrupt_that_the_block_lets_through() {
 #[test]
 fn flags_of_the_block_before_reach_the_interpreters_handlers() {
     // SMSW and DAA run through their handlers: SMSW leaves the flags as
-    // they are, and DAA reads CF and AF. A REP STOSB too long for the
-    // translated loop, and an FCOM of empty registers, are translated, but
-    // run through theirs after all.
+    // they are, and DAA reads CF and AF. A REP STOSB and a REPE CMPSB too
+    // long for the translated loop, the second of which sets the flags, and
+    // an FCOM of empty registers, are translated, but run through theirs
+    // after all.
     let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
         a.smsw(bx)?;
         a.mov(eax, ecx)?;
@@ -4070,6 +4071,19 @@ fn flags_of_the_block_before_reach_the_interpreters_handlers() {
     });
     if AVAILABLE {
         assert!(handled(&b, Mnemonic::Stosb) > 1000);
+    }
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.push(ecx)?;
+        a.push(edi)?;
+        a.mov(esi, DATA)?;
+        a.mov(edi, DATA + 0x800)?;
+        a.mov(ecx, 100u32)?;
+        a.repe().cmpsb()?;
+        a.pop(edi)?;
+        a.pop(ecx)
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Cmpsb) > 1000);
     }
     let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
         a.fcom_2(st0, st1)?;
@@ -4170,9 +4184,11 @@ fn flags_a_handler_leaves_reach_the_next_block_whichever_way_the_block_ends() {
     // DAA runs through its handler, which leaves the flags in the CPU;
     // then the block goes on to the next by a jump, a jump through a
     // register, a call, a return, conditional jumps that are taken or
-    // not, a JECXZ, and a far return.
+    // not (the block goes on after them, or ends with them as its 64th
+    // instruction), a JECXZ, and a far return.
     let next = CODE + 0x1800;
-    let to_next: [(&str, Code); 10] = [
+    let fill = |a: &mut CodeAssembler| (0..62).try_for_each(|_| a.mov(edx, ecx));
+    let to_next: [(&str, Code); 12] = [
         ("jmp", &|a| a.jmp(next as u64)),
         ("jmp register", &|a| a.jmp(ebx)),
         ("call", &|a| a.call(next as u64)),
@@ -4181,6 +4197,14 @@ fn flags_a_handler_leaves_reach_the_next_block_whichever_way_the_block_ends() {
         ("jc", &|a| a.jb(next as u64)),
         ("jbe", &|a| a.jbe(next as u64)),
         ("jl", &|a| a.jl(next as u64)),
+        ("jc at the end", &|a| {
+            fill(a)?;
+            a.jb(next as u64)
+        }),
+        ("jbe at the end", &|a| {
+            fill(a)?;
+            a.jbe(next as u64)
+        }),
         ("jecxz", &|a| a.jecxz(FLAGS_BODY as u64 + 0x40)),
         ("retf", &|a| a.retf()),
     ];
@@ -4192,9 +4216,9 @@ fn flags_a_handler_leaves_reach_the_next_block_whichever_way_the_block_ends() {
                     a.pop(eax)?;
                     a.mov(esp, esi)?;
                     sum_flags(a)?;
-                    a.jmp(FLAGS_BODY as u64 + 0x80)
+                    a.jmp(FLAGS_BODY as u64 + 0x180)
                 }));
-                rig.load(FLAGS_BODY + 0x80, &asm32(FLAGS_BODY + 0x80, |a| a.jmp(CODE as u64 + 0x1000)));
+                rig.load(FLAGS_BODY + 0x180, &asm32(FLAGS_BODY + 0x180, |a| a.jmp(CODE as u64 + 0x1000)));
             },
             &|a| {
                 a.mov(esi, esp)?;
