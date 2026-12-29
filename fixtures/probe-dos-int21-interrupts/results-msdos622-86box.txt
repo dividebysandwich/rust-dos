@@ -39,4 +39,6 @@ no call      0 0 0
 21h AH=59h   1 0 1
 INT 28h      0 0 0
 in handler   2 0 1
+21h 25 hook  1 0 1
+21h 25 undo  1 0 N
 done

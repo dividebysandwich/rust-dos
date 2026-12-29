@@ -308,13 +308,13 @@ h0:	mov ax,2508h
 	mov dx,newint
 	int 21h
 	ret
-j0	db '21h 25 hook ? ? ?',13,10
+j0	db '21h 25 hook  ? ? ?',13,10
 ; And with the old handler put back while a tick waits.
 h1:	mov ax,2508h
 	mov dx,timer
 	int 21h
 	ret
-j1	db '21h 25 undo ? ? ?',13,10
+j1	db '21h 25 undo  ? ? ?',13,10
 newint:	mov byte [cs:seen],'N'
 	jmp dword [cs:old]
 nofile	db 'C:\NOFILE.XYZ',0

@@ -23,6 +23,10 @@ MS-DOS 6.22 and Windows 98 SE in its DOS mode agree on INT 21h:
   3Eh with a handle that isn't open, 49h with no block, 48h with too much
   asked. So does 18h, which does nothing. AX=3306h doesn't, as the rest of
   33h.
+- The interrupt comes before the function does its work. While AH=25h sets
+  INT 08h, the waiting tick goes to the handler from before ("25 hook"),
+  and to the program's when that puts the old one back ("25 undo", where N
+  marks the program's new handler).
 - The handler finds InDOS at 1.
 - The call returns with the caller's flag: interrupts are off again, and
   InDOS is 0.
@@ -45,7 +49,7 @@ mouse driver does nothing.
   EMM386.EXE NOEMS and DOS=HIGH,UMB in CONFIG.SYS.
 - `results-rust-dos-main.txt`: rust-dos before INT 21h did this.
 - `results-rust-dos.txt`: rust-dos now. INT 21h is as on the systems; the
-  BIOS's calls still let nothing through.
+  BIOS's calls still let nothing through (#5650).
 
 Build it with `fasm win.asm WIN.COM`, and run it, from the repository's root:
 
