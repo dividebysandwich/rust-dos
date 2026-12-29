@@ -13,7 +13,8 @@ two builds in directories named for their revisions:
         OUTPUT_DIR INSTALLED_DRIVE "AFL Finals Fever.cue" BASE_EXE CANDIDATE_EXE
 
 The base (371e9cd4e) and paired candidate (1a7d616c2) both include
-the Automation active-object fix. The candidate adds ReadClassStm.
+the Automation active-object fix. The paired revision adds
+ReadClassStm and includes intervening main changes.
 The game runs in built-in Windows 98 SE at 640x480 in 16-bit color.
 Each run writes to a separate overlay.
 
