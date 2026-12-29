@@ -109,6 +109,8 @@ pub struct Ole16 {
     pub guid_seed: u64,
     /// Win16 Automation active-object registrations.
     active_objects: Since<ACTIVE_OBJECTS_SAVED, Vec<Class>>,
+    active_proxies: Since<ACTIVE_OBJECTS_SAVED, Vec<active::proxy::Proxy>>,
+    active_windows: Since<ACTIVE_OBJECTS_SAVED, Vec<(u16, u32)>>,
 }
 
 crate::state_fields!(Ole16 {
@@ -120,7 +122,9 @@ crate::state_fields!(Ole16 {
     next_cookie,
     drop_targets,
     guid_seed,
-    active_objects
+    active_objects,
+    active_proxies,
+    active_windows
 });
 
 /// What COMPOBJ, OLE2 and OLE2DISP keep for one task, as the real ones
@@ -229,7 +233,7 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
     for handle in libraries {
         super::module::release(cpu, handle);
     }
-    active::remove_task(cpu, task);
+    active::task_ended(cpu, task);
     let o = ole(cpu);
     o.tasks.retain(|t| t.task != task);
     o.classes.retain(|c| c.task != task);
@@ -352,6 +356,10 @@ pub static COMPOBJ: Def = Def {
         cdecl("IMalloc_GetSize", 0, "ll", malloc_get_size),
         cdecl("IMalloc_DidAlloc", 0, "ll", malloc_did_alloc),
         cdecl("IMalloc_HeapMinimize", 0, "l", zero),
+        cdecl("ActiveQueryInterface", 0, "lpp", active::proxy::query_interface),
+        cdecl("ActiveAddRef", 0, "l", active::proxy::add_ref),
+        cdecl("ActiveRelease", 0, "l", active::proxy::release),
+        rust("ActiveObjectWindow", 0, "wwwl", active::proxy::window_proc),
     ],
     library: true,
 };

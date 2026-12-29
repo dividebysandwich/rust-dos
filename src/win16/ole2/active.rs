@@ -1,5 +1,7 @@
 //! The Win16 Automation active-object table.
 
+pub(in crate::win16) mod proxy;
+
 use super::{CO_E_NOTINITIALIZED, Class, call_method, cdecl_words, current, dx_ax};
 use super::{guid_dwords, method_address, ole, ole_guid, read_guid, this_task, thunk};
 use crate::cpu::Cpu;
@@ -52,10 +54,11 @@ pub(in crate::win16) fn revoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !initialized(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
+    let task = current(cpu);
     let registrations = &mut ole(cpu).active_objects;
     let Some(index) = registrations
         .iter()
-        .position(|entry| entry.cookie == args[0])
+        .position(|entry| entry.task == task && entry.cookie == args[0])
     else {
         return Some(E_INVALIDARG16);
     };
@@ -84,18 +87,19 @@ pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG16);
     }
     let clsid = guid_dwords(read_guid(cpu, clsid));
-    let object = ole(cpu)
+    let entry = ole(cpu)
         .active_objects
         .iter()
         .find(|entry| entry.clsid == clsid)
-        .map(|entry| entry.object);
-    match object {
-        Some(object) => {
-            write_32(cpu, out, object);
-            call_method(cpu, object, 1, &[], "", Some(S_OK))
-        }
-        None => Some(MK_E_UNAVAILABLE),
+        .cloned();
+    let Some(entry) = entry else {
+        return Some(MK_E_UNAVAILABLE);
+    };
+    if entry.task != current(cpu) {
+        return proxy::lookup(cpu, entry.task, entry.object, out);
     }
+    write_32(cpu, out, entry.object);
+    call_method(cpu, entry.object, 1, &[], "", Some(S_OK))
 }
 
 fn initialized(cpu: &mut Cpu) -> bool {
@@ -121,7 +125,14 @@ pub(super) fn remove_task(cpu: &mut Cpu, task: u16) -> Vec<u32> {
         }
         false
     });
+    proxy::disconnect_owner(cpu, task, &mut objects);
+    proxy::drop_client(cpu, task);
     objects
+}
+
+pub(super) fn task_ended(cpu: &mut Cpu, task: u16) {
+    remove_task(cpu, task);
+    proxy::forget_window(cpu, task);
 }
 
 /// The standard object's registration calls QueryInterface in stages.

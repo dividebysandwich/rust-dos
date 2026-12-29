@@ -20,3 +20,17 @@ Build with Open Watcom for 16-bit Windows:
 Run using tools/guest_probe.py as described in docs/guest-probes.md.
 Put ACTOBJ.EXE in C:\PRB, run it and wait for "done" in ACTOBJ.TXT.
 The reference result came from 86Box 6.0 with Windows 98 SE.
+
+Build the two-task variant with the same compiler options. Link
+active-tasks.c with ole2.lib, compobj.lib and ole2disp.lib, output
+ACTTASK.EXE, and mark it as a Windows 3.1 executable with wrc.
+Place copies of that one executable at C:\PRB\ACTTASK.EXE and
+C:\PRB\ACTCHILD.EXE. Run ACTTASK.EXE and wait for "done" in
+C:\PRB\ACTTASK.TXT.
+
+The owner pumps messages while the child looks up the owner's
+object and attempts to revoke its cookie. A successful child
+lookup yields a different pointer. The child cannot revoke the
+owner's cookie, and registering its own object for the same
+class reports a duplicate. Lookup still selects the first
+registration across tasks.
