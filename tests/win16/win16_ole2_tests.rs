@@ -130,6 +130,65 @@ fn put_text(code: &mut Code, at: u16, text: &[u8]) {
     }
 }
 
+/// Windows 98 SE's OLE2 reports the task's COM history when there is
+/// no OLE clipboard object (data/ole-clipboard/windows98se-86box.txt).
+#[test]
+fn ole_flush_clipboard_checks_com_initialization_history() {
+    const OLE_FLUSH_CLIPBOARD: u16 = 76;
+    const CO_INITIALIZE: u16 = 2;
+    const CO_UNINITIALIZE: u16 = 3;
+    const CO_E_NOTINITIALIZED: u32 = 0x8004_01F0;
+    const OLE16_E_FAIL: u32 = 0x8000_0008;
+    let mut code = Code::new();
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, CO_E_NOTINITIALIZED, 1);
+    code.push(0).push(0).call("COMPOBJ", CO_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 2);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, OLE16_E_FAIL, 3);
+    code.call("COMPOBJ", CO_UNINITIALIZE);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, OLE16_E_FAIL, 4);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_flush_clipboard_history", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// In Windows 98 SE, an initialized task's failed flush leaves the
+/// ordinary Win16 CF_TEXT entry in place.
+#[test]
+fn ole_flush_clipboard_keeps_plain_text_format() {
+    const CF_TEXT: u32 = 1;
+    const COUNT_CLIPBOARD_FORMATS: u16 = 143;
+    const OLE_FLUSH_CLIPBOARD: u16 = 76;
+    let mut code = Code::new();
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 1);
+    code.call("USER", COUNT_CLIPBOARD_FORMATS);
+    store_dx_ax(&mut code, OUT);
+    expect(&mut code, OUT, 1, 2);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, 0x8000_0008, 3);
+    code.call("USER", COUNT_CLIPBOARD_FORMATS);
+    store_dx_ax(&mut code, OUT);
+    expect(&mut code, OUT, 1, 4);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = win16::run_with(
+        "ole2_flush_clipboard_plain_text",
+        program(&code, CODE),
+        |cpu, _| {
+            rust_dos::win32::user32::user(cpu)
+                .clipboard
+                .formats
+                .push((CF_TEXT, 0x1234));
+        },
+    );
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
 /// A Visual Basic 4 program's first calls: OleInitialize, the task
 /// allocator from CoGetMalloc and a block from it, BSTRs, a VARIANT
 /// changed to text, numbers from and to text, an interface's GUID

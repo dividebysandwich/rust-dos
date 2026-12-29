@@ -458,7 +458,7 @@ pub static OLE2: Def = Def {
         missing("OleConvertOLESTREAMToIStorage", 71),
         missing("ReadFmtUserTypeStg", 74),
         missing("WriteFmtUserTypeStg", 75),
-        missing("OleFlushClipboard", 76),
+        rust("OleFlushClipboard", 76, "", ole_flush_clipboard),
         missing("OleIsCurrentClipboard", 77),
         missing("OleTranslateAccelerator", 78),
         missing("OleDoAutoConvert", 79),
@@ -694,6 +694,18 @@ fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         t.ole_inits = t.ole_inits.saturating_sub(1);
     }
     co_uninitialize(cpu, &[])
+}
+
+/// Win16 OLE2 has no OleSetClipboard, so there's no OLE data object
+/// to render. Windows 98 SE returns the 16-bit E_FAIL once this task
+/// has initialized COM, even after uninitialization, and leaves
+/// ordinary clipboard data alone.
+fn ole_flush_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(if this_task(cpu).is_some_and(|task| *task.co_initialized || task.co_inits != 0) {
+        0x8000_0008 // Win16 E_FAIL
+    } else {
+        CO_E_NOTINITIALIZED
+    })
 }
 
 // The task allocator.
