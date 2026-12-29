@@ -69,16 +69,29 @@ pub(crate) fn mz_module_end(bytes: &[u8]) -> usize {
     end.clamp(header.min(bytes.len()), bytes.len())
 }
 
+/// The paragraphs DOS counts for an MZ file's load module: the header's
+/// whole pages less the header, also where the file ends inside the last
+/// page. MS-DOS 6.22 and Windows 98 SE give SMALL.EXE of
+/// fixtures/probe-dos-resident-child AEh paragraphs so. A file that ends
+/// before its last page counts up to the end of its own.
+fn mz_module_paras(bytes: &[u8]) -> usize {
+    let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
+    let (pages, header) = (word(4), word(8) * 16);
+    let end = match pages {
+        0 => bytes.len(),
+        p => (p * 512).min(bytes.len().next_multiple_of(512)),
+    };
+    end.saturating_sub(header).div_ceil(16)
+}
+
 /// The paragraphs a program needs to start: its PSP, its code, and for a
 /// COM file 256 bytes of stack (fixtures/probe-dos-resident-child, `pl3s43`
-/// and `pl3s44`), for an EXE file the memory its header asks for. An EXE
-/// file's image is cut at the end of the file, as `load_exe` cuts it.
+/// and `pl3s44`: 208 to 256 bytes), for an EXE file the memory its header
+/// asks for.
 pub(crate) fn program_paras(bytes: &[u8]) -> u16 {
     if bytes.len() >= 0x20 && &bytes[0..2] == b"MZ" {
         let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
-        let (header, min_alloc) = (word(8), word(10));
-        let module = mz_module_end(bytes);
-        (0x10 + module.saturating_sub(header * 16).div_ceil(16) + min_alloc).min(0xFFFF) as u16
+        (0x10 + mz_module_paras(bytes) + word(10)).min(0xFFFF) as u16
     } else {
         (0x10 + bytes.len().div_ceil(16) + 0x10).min(0x1000) as u16
     }
@@ -3038,7 +3051,7 @@ impl Cpu {
         // the bottom as always, and its image at the top (KRNL386.EXE, which
         // builds Windows' first heap in the memory between the two).
         let load_high = min_alloc == 0 && max_alloc == 0;
-        let image_paras = image_data.len().div_ceil(16) as u16;
+        let image_paras = mz_module_paras(bytes) as u16;
         let min_program_paras = 0x10 + image_paras + min_alloc;
 
         let program_paras = if placement == Placement::Shell {
@@ -3200,7 +3213,9 @@ mod tests {
         // Stunt Island's shape (#2858): the file goes on past the count of
         // the last page's bytes and ends inside that page.
         assert_eq!(mz_module_end(&mz(590, 2, 2)), 590);
-        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 35);
+        // DOS makes room for the whole page all the same.
+        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 62);
+        assert_eq!(program_paras(&mz(590, 4, 2)), 0x10 + 62);
         // Data after the last page, a bound extender's, stays out.
         assert_eq!(mz_module_end(&mz(800, 1, 2)), 512);
         // No pages: the whole file.

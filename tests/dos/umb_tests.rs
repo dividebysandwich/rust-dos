@@ -382,7 +382,8 @@ fn a_program_goes_into_the_larger_free_memory_below_a_driver() {
 /// An EXE file whose header asks for little memory: DOS gives it the first
 /// block that has it, below the driver, though there is more above
 /// (fixtures/probe-dos-resident-child, "SMALL.EXE after pu3s4h"). What
-/// EXEC makes goes by the program's strategy, here the last fit.
+/// EXEC makes goes by the program's strategy, here the last fit. The probe
+/// shows that for the environment only.
 #[test]
 fn a_small_exe_goes_into_the_first_block_that_has_room() {
     let mut small = mz_exe();
