@@ -1,10 +1,12 @@
 //! File monikers in the Win16 OLE task allocator.
 
-use super::object::{add_ref, output_address, return_object, write_output};
-use super::{CO_E_NOTINITIALIZED, alloc, free, ole_guid, read_guid, task_initialized_com};
+use super::object::{
+    E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, add_ref, output_address, return_object, write_output,
+};
+use super::{CO_E_NOTINITIALIZED, ole_guid, read_guid, task_block, task_initialized_com};
 use crate::cpu::Cpu;
-use crate::win16::{builtin, kernel, linear, peek, poke, read_32, string};
-use crate::win32::com::{E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, S_FALSE, S_OK};
+use crate::win16::{builtin, linear, peek, read_32, selector_base, win16_ref};
+use crate::win32::com::{S_FALSE, S_OK};
 use crate::win32::kernel32::path::current_directory;
 use crate::win32::nls;
 
@@ -78,16 +80,35 @@ fn normalize(cpu: &Cpu, name: &str) -> String {
     format!("{}{}", prefix, parts.join(r"\"))
 }
 
+fn path_bytes(cpu: &Cpu, ptr: u32) -> Option<Vec<u8>> {
+    let (base, limit, _) = selector_base(cpu, (ptr >> 16) as u16)?;
+    let offset = ptr & 0xFFFF;
+    let available = limit.min(0xFFFF).checked_sub(offset)? as usize + 1;
+    let process = win16_ref(cpu)?;
+    let bytes = crate::win32::loader::peek_string(
+        &cpu.bus,
+        &process.memory,
+        base.checked_add(offset)?,
+        available,
+    )?;
+    (bytes.len() < available).then_some(bytes)
+}
+
 pub(in crate::win16) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[path, out] = args else { unreachable!() };
     if !task_initialized_com(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
-    if !write_output(cpu, out, &[0; 4]) || kernel::bad_range(cpu, path, 1) {
+    if !write_output(cpu, out, &[0; 4]) {
         return Some(E_INVALIDARG);
     }
-    let name = normalize(cpu, &string(cpu, linear(cpu, path)));
-    let name = crate::dosstr::to_bytes(&name);
+    let Some(path) = path_bytes(cpu, path) else {
+        return Some(E_INVALIDARG);
+    };
+    let ansi = nls::ansi(cpu);
+    let name = normalize(cpu, &String::from_utf16_lossy(&ansi.decode(&path)));
+    let units: Vec<_> = name.encode_utf16().collect();
+    let name = ansi.encode(&units);
     let mut state = vec![name.len() as u32];
     for chunk in name.chunks(4) {
         let mut bytes = [0; 4];
@@ -171,11 +192,7 @@ fn upper_name(cpu: &Cpu, bytes: &[u8]) -> Vec<u16> {
     nls::ansi(cpu)
         .decode(bytes)
         .into_iter()
-        .map(|code| {
-            char::from_u32(u32::from(code))
-                .and_then(|c| c.to_uppercase().next())
-                .map_or(code, |c| c as u16)
-        })
+        .map(nls::uppercase_unit)
         .collect()
 }
 
@@ -213,15 +230,7 @@ pub(in crate::win16) fn get_display_name(cpu: &mut Cpu, args: &[u32]) -> Option<
         return Some(E_INVALIDARG);
     };
     name.push(0);
-    let result = alloc(cpu, name.len() as u32);
-    if result == 0 {
-        return Some(E_OUTOFMEMORY);
-    }
-    if !poke(cpu, linear(cpu, result), &name) || !write_output(cpu, out, &result.to_le_bytes()) {
-        free(cpu, result);
-        return Some(E_INVALIDARG);
-    }
-    Some(S_OK)
+    task_block(cpu, out, &name)
 }
 
 pub(in crate::win16) fn is_system_moniker(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

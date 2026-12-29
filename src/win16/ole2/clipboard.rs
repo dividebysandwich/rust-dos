@@ -1,6 +1,9 @@
 //! Win16 OLE2's IDataObject for the ordinary clipboard.
 
-use super::object::{output_address, return_object, write_output};
+use super::object::{
+    E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, output_address, return_object,
+    write_output,
+};
 use super::{CO_E_NOTINITIALIZED, current, ole_guid, read_guid, task_initialized_com};
 pub(in crate::win16) use super::object::{add_ref, release};
 use crate::cpu::Cpu;
@@ -8,10 +11,6 @@ use crate::win16::{global, linear, peek, poke, read_16, read_32, write_32};
 use crate::win32::com::{S_FALSE, S_OK};
 use crate::win32::user32::input;
 
-const E_NOTIMPL: u32 = 0x8000_0001;
-const E_OUTOFMEMORY: u32 = 0x8000_0002;
-const E_INVALIDARG: u32 = 0x8000_0003;
-const E_NOINTERFACE: u32 = 0x8000_0004;
 const E_FAIL: u32 = 0x8000_0008;
 const OLE_E_ADVISENOTSUPPORTED: u32 = 0x8004_0003;
 const DV_E_FORMATETC: u32 = 0x8004_0064;

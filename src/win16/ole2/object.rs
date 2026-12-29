@@ -3,7 +3,13 @@
 use super::{alloc, free};
 use crate::cpu::Cpu;
 use crate::win16::{builtin, kernel, linear, poke, read_32, write_32};
-use crate::win32::com::{E_INVALIDARG, E_NOTIMPL, E_OUTOFMEMORY, S_OK};
+use crate::win32::com::S_OK;
+
+// Win16 OLE's original HRESULTs predate the Win32 values.
+pub(super) const E_NOTIMPL: u32 = 0x8000_0001;
+pub(super) const E_OUTOFMEMORY: u32 = 0x8000_0002;
+pub(super) const E_INVALIDARG: u32 = 0x8000_0003;
+pub(super) const E_NOINTERFACE: u32 = 0x8000_0004;
 
 const REFS: u32 = 4;
 
