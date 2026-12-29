@@ -428,6 +428,10 @@ The results that aren't clean, and why:
   a full-screen X8R8G8B8 device (`fixtures/probe-d3d8-rt-texture`; an
   A8R8G8B8 one wasn't asked). The test's later checks of the focus and
   the window messages don't run.
+- d3d8 `device.c:742`: the cursor of a device in a window is Windows'
+  own, as on Windows 98 SE, where `ShowCursor` of the device leaves one
+  set that wasn't before (`fixtures/probe-d3d8-cursor`). The test wants
+  GetCursorInfo to give the cursor there was.
 - d3d8 `visual.c`: as with ddraw's, the 3D engine draws 16-bit color.
   `888` and `896` blend to 0xBD4100 where the test wants 0xBF4000
   within 1, and `1411` to `1415` want colors within 1 of 0x002B7F and

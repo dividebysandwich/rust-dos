@@ -2746,9 +2746,19 @@ fn cursor_program() -> (Vec<u8>, u32) {
         let present = [Arg::I(0); 4];
         let at = |x: u32, y: u32, flags: u32| [Arg::I(x), Arg::I(y), Arg::I(flags)];
         toadforce_device(a, l, &mut c)?;
-        let image = [Arg::I(16), Arg::I(16), Arg::I(D3DFMT_A8R8G8B8), Arg::At(IMAGE)];
+        let image = [
+            Arg::I(16),
+            Arg::I(16),
+            Arg::I(D3DFMT_A8R8G8B8),
+            Arg::At(IMAGE),
+        ];
         c.com(a, l, DEVICE, DEV_CREATE_IMAGE_SURFACE, &image)?;
-        let screen = [Arg::I(640), Arg::I(480), Arg::I(D3DFMT_A8R8G8B8), Arg::At(SCREEN)];
+        let screen = [
+            Arg::I(640),
+            Arg::I(480),
+            Arg::I(D3DFMT_A8R8G8B8),
+            Arg::At(SCREEN),
+        ];
         c.com(a, l, DEVICE, DEV_CREATE_IMAGE_SURFACE, &screen)?;
         let lock = [Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
         c.com(a, l, IMAGE, SURF_LOCK_RECT, &lock)?;
@@ -2776,7 +2786,13 @@ fn cursor_program() -> (Vec<u8>, u32) {
         stage(a)?;
         c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
         stage(a)?;
-        c.com(a, l, DEVICE, DEV_SET_CURSOR_POSITION, &at(-20i32 as u32, 50, 1))?;
+        c.com(
+            a,
+            l,
+            DEVICE,
+            DEV_SET_CURSOR_POSITION,
+            &at(-20i32 as u32, 50, 1),
+        )?;
         stage(a)?;
         c.com(a, l, DEVICE, DEV_GET_FRONT_BUFFER, &[Arg::Val(SCREEN)])?;
         c.com(a, l, SCREEN, SURF_LOCK_RECT, &lock)?;
@@ -2804,7 +2820,7 @@ fn cursor_program() -> (Vec<u8>, u32) {
 #[test]
 fn a_full_screen_device_shows_its_own_cursor() {
     let (exe, data) = cursor_program();
-    let mut cpu = machine_toadforce("d3d8_cursor", exe);
+    let mut cpu = machine_toadforce("d3d8_cursor", exe.clone());
     // The box of the frame's red pixels; Windows' arrow shows too.
     let red = |cpu: &mut rust_dos::cpu::Cpu| {
         cpu.bus.sync_display();
@@ -2813,7 +2829,9 @@ fn a_full_screen_device_shows_its_own_cursor() {
         rust_dos::video::render_screen(&mut frame, &cpu.bus);
         rust_dos::video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
         let pixels = frame.rgba.as_chunks::<4>().0.iter().zip(0u32..);
-        let at = pixels.filter(|(p, _)| p[..3] == [0xFF, 0, 0]).map(|(_, i)| (i % w, i / w));
+        let at = pixels
+            .filter(|(p, _)| p[..3] == [0xFF, 0, 0])
+            .map(|(_, i)| (i % w, i / w));
         at.fold(None, |b: Option<[u32; 4]>, (x, y)| {
             let [l, t, r, b] = b.unwrap_or([x, y, x, y]);
             Some([l.min(x), t.min(y), r.max(x), b.max(y)])
@@ -2830,6 +2848,13 @@ fn a_full_screen_device_shows_its_own_cursor() {
         }
         assert_eq!(peek(&cpu, data + STAGE), stage);
         boxes.push(red(&mut cpu));
+        if stage == 5 {
+            // Another machine has the cursor from the state alone.
+            let state = rust_dos::savestate::machine::save(&cpu);
+            let mut loaded = machine_toadforce("d3d8_cursor_loaded", exe.clone());
+            rust_dos::savestate::machine::load(&mut loaded, &state).unwrap();
+            assert_eq!(red(&mut loaded), boxes[4], "in the machine that loaded it");
+        }
     }
     let middle = Some([316, 234, 323, 249]);
     let moved = Some([96, 94, 103, 109]);
@@ -2849,4 +2874,47 @@ fn a_full_screen_device_shows_its_own_cursor() {
         [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0][..],
         "from call {first}"
     );
+}
+
+/// SetCursorProperties takes and refuses the images and hot spots that it
+/// does on Windows 98 SE (fixtures/probe-d3d8-cursor). It took any image
+/// and any hot spot.
+#[test]
+fn a_device_refuses_the_cursors_that_windows_refuses() {
+    // Width, height, format and the hot spot, and the result.
+    let cases = [
+        ([32, 32, D3DFMT_X8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_R5G6B5, 0, 0], D3DERR_INVALIDCALL),
+        ([24, 24, D3DFMT_A8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([16, 16, D3DFMT_A8R8G8B8, 0, 0], 0),
+        ([64, 32, D3DFMT_A8R8G8B8, 0, 0], 0),
+        ([64, 64, D3DFMT_A8R8G8B8, 0, 0], 0),
+        ([512, 512, D3DFMT_A8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([1024, 32, D3DFMT_A8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_A8R8G8B8, 32, 32], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_A8R8G8B8, 40, 0], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_A8R8G8B8, 4, 6], 0),
+    ];
+    let mut d = vec![0u8; DATA_SIZE];
+    toadforce_present(&mut d);
+    let (exe, data) = program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        toadforce_device(a, l, &mut c)?;
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        for ([w, h, format, x, y], _) in cases {
+            let image = [Arg::I(w), Arg::I(h), Arg::I(format), Arg::At(IMAGE)];
+            c.com(a, l, DEVICE, DEV_CREATE_IMAGE_SURFACE, &image)?;
+            let properties = [Arg::I(x), Arg::I(y), Arg::Val(IMAGE)];
+            c.com(a, l, DEVICE, DEV_SET_CURSOR_PROPERTIES, &properties)?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("d3d8_cursor_refused", exe);
+    run_until_done(&mut cpu, data);
+    let first = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, first + 2 * cases.len() as u32);
+    // CreateImageSurface, then SetCursorProperties.
+    for (got, (case, result)) in r[first as usize..].chunks(2).zip(cases) {
+        assert_eq!(got, [0, result], "{case:?}");
+    }
 }

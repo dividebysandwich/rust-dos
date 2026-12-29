@@ -193,7 +193,13 @@ pub fn set_cursor_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Ok(id) = device::this_id(cpu, this) {
         let (size, windowed) = mode(cpu, id);
         if windowed {
-            if device::get(cpu, id).is_some_and(|d| d.cursor_set) {
+            // To where the mouse is, nothing: a program that answers each
+            // WM_MOUSEMOVE with the mouse's place, as the DirectX SDK's
+            // samples do, would get the next one from SetCursorPos at
+            // once and never draw. Whether Windows posts one there wasn't
+            // probed.
+            let there = cpu.bus.win32.user.input.cursor == (x as i32, y as i32);
+            if !there && device::get(cpu, id).is_some_and(|d| d.cursor_set) {
                 input::set_cursor_pos(cpu, &[x, y]);
             }
             return Some(0);
@@ -275,13 +281,16 @@ pub fn process_ended(state: &mut super::State) {
 }
 
 /// The cursor on the screen, if a device that has the screen shows one:
-/// its picture and where its hot spot is, in the mode's pixels.
+/// its picture and where its hot spot is, in the mode's pixels. A device
+/// of a state saved before `CURSORS_SAVED` can show one whose image isn't
+/// known until the program sets the next.
 pub fn shown(win32: &crate::win32::Win32) -> Option<(&CursorImage, (i32, i32))> {
     let shows = |c: &&DeviceCursor| {
         let device = win32.d3d8.object(c.device).and_then(|o| o.dev.as_ref());
         device.is_some_and(|d| {
             let front = win32.ddraw.surface(d.front);
-            c.handle == 0 && d.cursor_shown && front.is_some_and(|s| !s.lost.get())
+            let drawn = c.handle == 0 && !c.image.pixels.is_empty();
+            drawn && d.cursor_shown && front.is_some_and(|s| !s.lost.get())
         })
     };
     win32
@@ -298,15 +307,21 @@ pub fn draw(cpu: &mut Cpu, id: u32, pixels: &mut [u32], width: i32) {
     if !device::get(cpu, id).is_some_and(|d| d.cursor_shown) {
         return;
     }
-    let now = input::cursor_and_place(cpu);
-    let Some(c) = state(cpu).cursors.iter().find(|c| c.device == id) else {
+    let now = cpu.bus.clock.now_micros();
+    let win32 = &cpu.bus.win32;
+    let Some(c) = win32.d3d8.cursors.iter().find(|c| c.device == id) else {
         return;
     };
-    // In a window, while Windows' cursor is the device's.
+    // In a window, while Windows' cursor is the device's and shows.
     let at = match c.handle {
-        0 => c.at,
-        handle if handle == now.0 => now.1,
-        _ => return,
+        0 => Some(c.at),
+        handle if handle == win32.user.input.cursor_handle => {
+            cursor::shown(win32, now).map(|(_, at)| at)
+        }
+        _ => None,
+    };
+    let Some(at) = at else {
+        return;
     };
     let (left, top) = (at.0 - c.image.hotspot.0, at.1 - c.image.hotspot.1);
     for y in 0..c.image.height {

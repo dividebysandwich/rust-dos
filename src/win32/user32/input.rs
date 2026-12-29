@@ -4824,12 +4824,6 @@ pub fn get_cursor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(user(cpu).input.cursor_handle)
 }
 
-/// The cursor that is set (0 for none) and the mouse's place.
-pub(crate) fn cursor_and_place(cpu: &mut Cpu) -> (u32, (i32, i32)) {
-    let input = &user(cpu).input;
-    (input.cursor_handle, input.cursor)
-}
-
 /// ShowCursor(show): the calling queue's count after the change of the
 /// thread's own.
 /// Windows 9x's USER32 thunks to 16-bit USER's ShowCursor, whose count

@@ -797,7 +797,7 @@ pub struct State {
     /// How many of D3D9.DLL's D3DPERF_BeginEvent calls no EndEvent has
     /// matched yet.
     pub perf_events: Since<D3D9_SAVED, u32>,
-    /// The cursors of the full-screen devices that have one.
+    /// The devices' own cursors, for each device that has one.
     pub cursors: Since<{ cursor::CURSORS_SAVED }, Vec<cursor::DeviceCursor>>,
 }
 

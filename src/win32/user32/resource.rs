@@ -517,7 +517,15 @@ pub(crate) fn cursor_of(
 ) -> u32 {
     let ic = icon_of(cpu, 32, 32, false, pixel);
     let pid = current_pid(cpu);
-    add_icon(cpu, Icon { cursor: true, hotspot, pid, ..ic })
+    add_icon(
+        cpu,
+        Icon {
+            cursor: true,
+            hotspot,
+            pid,
+            ..ic
+        },
+    )
 }
 
 /// `system_image`, and whether it was made before.

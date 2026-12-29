@@ -106,6 +106,8 @@ fn read_argb(cpu: &mut Cpu, s: &DdSurface, r: &Rect) -> Vec<u32> {
 
 /// The pixels of the surface `id` of Direct3D 8's, as `read_argb`.
 pub fn surface_argb(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
+    let (dd_id, _) = dd(cpu, id)?;
+    shadow::expose(cpu, dd_id);
     let (_, s) = dd(cpu, id)?;
     let r = Rect::new(0, 0, s.width as i32, s.height as i32);
     Some(read_argb(cpu, &s, &r))
