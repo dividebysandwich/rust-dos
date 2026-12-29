@@ -116,40 +116,39 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
     }
 }
 
-/// Before INT 21h's function runs: let the interrupts through that came
-/// while the caller had them off. True if one waits: the call then goes on
-/// from `bios::DOS_ENTRY`, once they are taken.
+/// Before INT 21h's function runs: let the interrupts through that wait,
+/// most often as the caller has them off. True if one does: the call then
+/// goes on from `bios::DOS_ENTRY`, once they are taken.
 ///
-/// MS-DOS turns interrupts on once it is on its own stack, before it calls
-/// the function, so an interrupt that waits is taken there, and the call's
-/// IRET gives the caller its flags back, interrupts off again. The
-/// interrupt's handler finds DOS busy (InDOS 1), so that a resident program
-/// doesn't call it (fixtures/probe-dos-int21-interrupts). A program can
-/// rely on that: Crime Patrol's menu waits for the mouse with interrupts
-/// off, calling AH=0Bh.
+/// MS-DOS turns interrupts on before it runs the function, so an interrupt
+/// that waits is taken there, and the call's IRET gives the caller its
+/// flags back. The interrupt's handler finds DOS busy (InDOS 1), so that a
+/// resident program doesn't call it (fixtures/probe-dos-int21-interrupts).
+/// A program can rely on that: Crime Patrol's menu waits for the mouse
+/// with interrupts off, calling AH=0Bh.
 ///
 /// The order matters for AH=25h: the interrupt that waits goes to the
 /// handler from before, and none comes to the new one from this call while
 /// the program, with interrupts off, may still be setting it up.
+///
+/// The mouse's events wait for the handler of an interrupt that outranks
+/// the mouse's IRQ 12 to end, as the PICs would hold that IRQ back: a
+/// timer's handler that calls DOS isn't interrupted by them.
 pub fn let_interrupts_in(cpu: &mut Cpu) -> bool {
-    if !cpu.bus.interrupt_requested()
+    let bus = &cpu.bus;
+    if !bus.interrupt_requested()
+        || (bus.pic.pending().is_none() && !bus.pic.outranks_service(12))
         || !cpu.dos_mode()
         || (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY_TRAP)
         || !int21::runs_with_interrupts_on(cpu.get_ah())
     {
         return false;
     }
-    let at = cpu.sp().wrapping_add(4) as u32;
-    let off = cpu
-        .read_u16(crate::cpu::Seg::SS, at)
-        .is_ok_and(|flags| !CpuFlags::from_bits_truncate(flags as u32).contains(CpuFlags::IF));
-    if off {
-        cpu.set_cs(0xF000);
-        cpu.set_ip(crate::bios::DOS_ENTRY);
-        cpu.set_cpu_flag(CpuFlags::IF, true);
-        crate::dos_data::count_in_dos(&mut cpu.bus, 1);
-    }
-    off
+    cpu.set_cs(0xF000);
+    cpu.set_ip(crate::bios::DOS_ENTRY);
+    cpu.set_cpu_flag(CpuFlags::IF, true);
+    crate::dos_data::count_in_dos(&mut cpu.bus, 1);
+    true
 }
 
 /// The interrupts INT 21h let in are taken (`let_interrupts_in`), and its

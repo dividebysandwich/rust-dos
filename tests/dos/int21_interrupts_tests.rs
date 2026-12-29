@@ -198,3 +198,26 @@ fn a_call_that_dos_answers_with_interrupts_off_lets_none_through() {
     assert_eq!(seen.ticks, 0);
     assert!(!seen.flags.contains(CpuFlags::IF));
 }
+
+/// A timer's handler that calls DOS before it acknowledges its interrupt
+/// isn't interrupted by the mouse's event handler: the PICs hold IRQ 12
+/// back until then.
+#[test]
+fn a_mouse_event_waits_for_the_timers_handler() {
+    let base = PathBuf::from("target/test_int21_interrupts/mouse");
+    fs::create_dir_all(&base).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    cpu.bus.mouse.callback_mask = 1;
+    cpu.bus.mouse.pending_callback_events = 1;
+    let mut lets_in = |in_service: u8| {
+        cpu.bus.pic.master.isr = in_service;
+        cpu.set_reg8(iced_x86::Register::AH, 0x0B);
+        cpu.set_cs(0xF000);
+        cpu.set_ip(rust_dos::bios::hle_trap(0x21));
+        rust_dos::interrupts::let_interrupts_in(&mut cpu)
+    };
+    assert!(!lets_in(1 << 0), "in the timer's handler");
+    assert!(lets_in(1 << 7), "in a handler that IRQ 12 outranks");
+    assert!(lets_in(0));
+}

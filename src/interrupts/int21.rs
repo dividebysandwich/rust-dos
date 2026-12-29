@@ -786,10 +786,9 @@ fn call_break_handler(cpu: &mut Cpu) {
     cpu.push(handler as u16);
 }
 
-/// Whether MS-DOS turns interrupts on while function `ah` runs. It answers
-/// the calls that only read or set its own variables before that, and
-/// functions it doesn't have (fixtures/probe-dos-int21-interrupts, on
-/// MS-DOS 6.22 and Windows 98 SE's DOS, whose last function is 73h).
+/// Whether MS-DOS turns interrupts on before it runs function `ah`: all but
+/// these five, and those it doesn't have (fixtures/probe-dos-int21-interrupts,
+/// on MS-DOS 6.22 and Windows 98 SE's DOS, whose last function is 73h).
 pub fn runs_with_interrupts_on(ah: u8) -> bool {
     !matches!(ah, 0x33 | 0x50 | 0x51 | 0x62 | 0x64 | 0x74..)
 }
