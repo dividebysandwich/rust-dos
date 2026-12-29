@@ -52,8 +52,8 @@ use super::{
     Array, CAP_ALPHA_TEST, CAP_BLEND, CAP_COLOR_MATERIAL, CAP_CULL_FACE, CAP_DEPTH_TEST,
     CAP_DITHER, CAP_FOG, CAP_LIGHTING, CAP_NORMALIZE, CAP_POLYGON_OFFSET_FILL,
     CAP_POLYGON_OFFSET_LINE, CAP_POLYGON_OFFSET_POINT, CAP_SCISSOR_TEST, Context, GL_INVALID_ENUM,
-    GL_INVALID_OPERATION, GL_INVALID_VALUE, ImmVertex, Settings, Texture, UNITS, ctx, current,
-    error, signed_unit, state,
+    GL_INVALID_OPERATION, GL_INVALID_VALUE, ImmVertex, Settings, State, Texture, UNITS, ctx,
+    current, error, signed_unit, state,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -224,7 +224,7 @@ fn vertex_colors(
 
 /// The vertex `v` as the pipeline and the card take it, with the color
 /// `color` and its texture coordinates through `matrices`.
-fn pipeline_vertex(v: &ImmVertex, color: u32, matrices: &[Option<Matrix>; UNITS]) -> Vertex {
+fn pipeline_vertex(v: &ImmVertex, color: u32, matrices: &[Option<&Matrix>; UNITS]) -> Vertex {
     let mut out = Vertex {
         position: homogeneous(v.position),
         normal: v.normal,
@@ -232,7 +232,7 @@ fn pipeline_vertex(v: &ImmVertex, color: u32, matrices: &[Option<Matrix>; UNITS]
         ..Vertex::default()
     };
     for (u, m) in matrices.iter().enumerate() {
-        out.tex[u] = texture_coords(m, v.tex[u]);
+        out.tex[u] = texture_coords(*m, v.tex[u]);
     }
     out
 }
@@ -907,12 +907,12 @@ fn pack(
     out: &mut Vec<u32>,
     v: &ImmVertex,
     color: u32,
-    matrices: &[Option<Matrix>; UNITS],
+    matrices: &[Option<&Matrix>; UNITS],
     lit: bool,
 ) {
     let [x, y, z, _] = homogeneous(v.position).map(f32::to_bits);
     let tex: [[u32; 4]; UNITS] =
-        std::array::from_fn(|u| texture_coords(&matrices[u], v.tex[u]).map(f32::to_bits));
+        std::array::from_fn(|u| texture_coords(matrices[u], v.tex[u]).map(f32::to_bits));
     const { assert!(UNITS == 2) };
     let [s, t] = [tex[0], tex[1]];
     if lit {
@@ -920,6 +920,19 @@ fn pack(
         out.extend_from_slice(&[x, y, z, nx, ny, nz, color, s[0], s[1], t[0], t[1]]);
     } else {
         out.extend_from_slice(&[x, y, z, color, s[0], s[1], t[0], t[1]]);
+    }
+}
+
+/// Add the vertices `raw` of the context `c` to `out` as the card takes
+/// them.
+fn pack_given(out: &mut Vec<u32>, raw: &[ImmVertex], c: &Context, lit: bool) {
+    let matrices = texture_matrices(c);
+    out.reserve(raw.len() * packed_words(lit));
+    for v in raw {
+        // A vertex lit before its draw has that color, with the lights off
+        // since.
+        let color = v.lit.map_or(argb(v.color), |lit| lit[0]);
+        pack(out, v, color, &matrices, lit);
     }
 }
 
@@ -1163,6 +1176,14 @@ fn card_lists(prims: &[Prim], flat: bool, mut room: Vec<u32>) -> Vec<(u32, Vec<u
     out
 }
 
+/// Whether the primitives of the kind `kind` are polygons.
+fn is_polygon(kind: u32) -> bool {
+    matches!(
+        kind,
+        GL_TRIANGLES | GL_TRIANGLE_STRIP | GL_TRIANGLE_FAN | GL_QUADS | GL_QUAD_STRIP | GL_POLYGON
+    )
+}
+
 /// Whether the primitives of a draw are polygons, rather than lines or
 /// points: one draw has one kind.
 fn polygons(prims: &[Prim]) -> bool {
@@ -1323,6 +1344,11 @@ impl Scratch {
         }
         (&self.counting[..count], &mut self.prims)
     }
+
+    /// `first` and the numbers after it, `count` of them.
+    fn order(&mut self, first: usize, count: usize) -> &[u32] {
+        &self.split(first + count).0[first..]
+    }
 }
 
 /// `draw_or_join`, working in `scratch`, whose primitives are empty.
@@ -1360,10 +1386,7 @@ fn draw_in(
     let named = order;
     let (all, prims) = scratch.split(count);
     let order = order.unwrap_or(all);
-    let triangles = matches!(
-        kind,
-        GL_TRIANGLES | GL_TRIANGLE_STRIP | GL_TRIANGLE_FAN | GL_QUADS | GL_QUAD_STRIP | GL_POLYGON
-    );
+    let triangles = is_polygon(kind);
     if triangles && !faces {
         return true;
     }
@@ -1451,27 +1474,17 @@ fn draw_in(
     c.drawn = true;
     let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.
-    let matrices = texture_matrices(c);
     let lit = on_card && card_of(c).is_some_and(|gl| gl.lighting.is_some());
-    let pack_all = |packed: &mut Vec<u32>| {
-        if let Some(a) = arrays {
-            a.pack_from(packed, &matrices, lit);
-            return;
-        }
-        packed.reserve(raw.len() * packed_words(lit));
-        for v in raw {
-            // A vertex lit before its draw has that color, with the
-            // lights off since.
-            let color = v.lit.map_or(argb(v.color), |lit| lit[0]);
-            pack(packed, v, color, &matrices, lit);
-        }
+    let pack_all = |c: &Context, packed: &mut Vec<u32>| match arrays {
+        Some(a) => a.pack_from(packed, &texture_matrices(c), lit),
+        None => pack_given(packed, raw, c, lit),
     };
     if let Some(w) = st.waiting.as_mut().filter(|_| joins) {
         let first = w.count() as u32;
         w.stamp = stamp;
         w.lit_stamp = lit_stamp;
         match on_card {
-            true => pack_all(&mut w.packed),
+            true => pack_all(c, &mut w.packed),
             false => w.vertices.extend_from_slice(&vertices),
         }
         w.prims.extend(prims.iter().map(|p| match *p {
@@ -1489,7 +1502,7 @@ fn draw_in(
         let mut packed = Vec::new();
         if on_card {
             packed = std::mem::take(&mut st.spare.packed);
-            pack_all(&mut packed);
+            pack_all(c, &mut packed);
         }
         let spare = std::mem::take(&mut st.spare.prims);
         let waiting = Waiting {
@@ -1640,7 +1653,7 @@ pub(super) fn draw_fragments(
     let specular = fog.map_or(0xFF00_0000, |f| {
         ((f.clamp(0.0, 1.0) * 255.0 + 0.5) as u32) << 24
     });
-    let tex = tex.map(|t| texture_coords(&None, t));
+    let tex = tex.map(|t| texture_coords(None, t));
     let height = c.height as f32;
     c.drawn = true;
     let layout = fragment_layout();
@@ -1741,6 +1754,49 @@ pub(super) fn end_may_join(cpu: &mut Cpu, index: usize) -> bool {
         })
 }
 
+/// glEnd in the context at `index` where `end_may_join` said yes and the
+/// card transforms the vertices: the draws that wait have the context's
+/// state, so all that is left to look at is what this draw's vertices and
+/// primitives ask for, and they go straight to those that wait. Gives the
+/// vertices added, 0 where they make no primitive. None, with nothing
+/// changed, where `draw_in` has to look at the draw.
+fn join(st: &mut State, index: usize) -> Option<usize> {
+    let c = st.contexts.get_mut(index)?.as_mut()?;
+    let w = st.waiting.as_mut()?;
+    let kind = c.begin?;
+    let raw = &c.vertices[..];
+    let triangles = is_polygon(kind);
+    let culled = c.caps & CAP_CULL_FACE != 0 && c.cull_face == GL_FRONT_AND_BACK;
+    if w.card.is_none()
+        || raw.is_empty()
+        || lit_before(raw)
+        || triangles && culled
+        || texgen::generates(c)
+        // The offset moves polygons alone (`bias_of`).
+        || w.applied.depth_bias != 0 && triangles != polygons(&w.prims)
+    {
+        return None;
+    }
+    // The primitives built and joined count as `draw_in`'s do.
+    let _profile = crate::profile::zone(crate::profile::Zone::OpenGl);
+    let before = w.prims.len();
+    add_primitives(kind, st.scratch.order(w.count(), raw.len()), &mut w.prims);
+    let added = w.prims.len() - before;
+    if added != 0 {
+        if tnl::checks(c, polygon_triangles(kind), added, false).is_err() {
+            w.prims.truncate(before);
+            return None;
+        }
+        let lit = w.lit();
+        pack_given(&mut w.packed, raw, c, lit);
+    }
+    let vertices = if added != 0 { raw.len() } else { 0 };
+    c.drawn |= added != 0;
+    c.begin = None;
+    c.vertices.clear();
+    Some(vertices)
+}
+
 /// glEnd in the running thread's context, which is at `index`, if its
 /// draw joins the draws that wait: false, with nothing changed, if it
 /// doesn't, and `end` has to run.
@@ -1748,6 +1804,25 @@ pub(super) fn end_joining(cpu: &mut Cpu, index: usize) -> bool {
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGlEnd);
     fn context(cpu: &mut Cpu, index: usize) -> Option<&mut Context> {
         state(cpu).contexts.get_mut(index)?.as_mut()
+    }
+    // Only draws that wait for the card can take this one the short way.
+    // Where the processor transforms them, as it does every draw on a 3dfx
+    // card, the card is asked for once, by `draw_in`.
+    let st = state(cpu);
+    let for_card = st.waiting.as_ref().is_some_and(|w| w.card.is_some());
+    let dd = match st.contexts.get(index) {
+        Some(Some(c)) if for_card => Some(c.dd),
+        _ => None,
+    };
+    if let Some(dd) = dd
+        && hal::transforms_gl(cpu, dd).is_ok()
+        && let Some(vertices) = join(state(cpu), index)
+    {
+        if vertices != 0 {
+            hal::toadforce::count_gl(cpu, tnl::COUNT_CARD, 1);
+            hal::toadforce::count_gl(cpu, tnl::COUNT_VERTICES, vertices as u64);
+        }
+        return true;
     }
     let Some(c) = context(cpu, index) else {
         return false;
@@ -1770,17 +1845,12 @@ pub(super) fn end_joining(cpu: &mut Cpu, index: usize) -> bool {
 
 /// The texture matrices of the context's units that aren't the
 /// identity.
-fn texture_matrices(c: &Context) -> [Option<Matrix>; UNITS] {
-    std::array::from_fn(|u| {
-        c.texture_matrix[u]
-            .last()
-            .copied()
-            .filter(|m| *m != IDENTITY)
-    })
+fn texture_matrices(c: &Context) -> [Option<&Matrix>; UNITS] {
+    std::array::from_fn(|u| c.texture_matrix[u].last().filter(|m| **m != IDENTITY))
 }
 
 /// Texture coordinates through a texture matrix, and divided by q.
-fn texture_coords(m: &Option<Matrix>, t: [f32; 4]) -> [f32; 4] {
+fn texture_coords(m: Option<&Matrix>, t: [f32; 4]) -> [f32; 4] {
     let t = match m {
         Some(m) => matrix::apply(m, t),
         None => t,
@@ -2225,13 +2295,13 @@ impl Arrays {
     /// `pack` makes of `vertices` (none is lit before its draw),
     /// without making those first. What an array that is off gives
     /// is the same for every vertex, and is worked out once.
-    fn pack_from(&self, out: &mut Vec<u32>, matrices: &[Option<Matrix>; UNITS], lit: bool) {
+    fn pack_from(&self, out: &mut Vec<u32>, matrices: &[Option<&Matrix>; UNITS], lit: bool) {
         const { assert!(UNITS == 2) };
         let color = argb(self.color);
         let tex: [Option<[u32; 4]>; UNITS] = std::array::from_fn(|u| {
             self.texs[u]
                 .is_none()
-                .then(|| texture_coords(&matrices[u], self.tex[u]).map(f32::to_bits))
+                .then(|| texture_coords(matrices[u], self.tex[u]).map(f32::to_bits))
         });
         out.reserve(self.n * packed_words(lit));
         for i in 0..self.n {
@@ -2239,7 +2309,7 @@ impl Arrays {
             let color = self.colors.as_ref().map_or(color, |a| a.argb(i));
             let [s, t]: [[u32; 4]; UNITS] =
                 std::array::from_fn(|u| match (&self.texs[u], tex[u]) {
-                    (Some(a), _) => texture_coords(&matrices[u], a.tex(i)).map(f32::to_bits),
+                    (Some(a), _) => texture_coords(matrices[u], a.tex(i)).map(f32::to_bits),
                     (None, t) => t.unwrap_or_default(),
                 });
             if lit {
@@ -2916,7 +2986,7 @@ mod tests {
         };
         let mut turned = IDENTITY;
         turned[12] = 0.5;
-        let matrices = [Some(turned), None];
+        let matrices = [Some(&turned), None];
         for (lit, layout) in [(false, layout()), (true, lit_layout())] {
             let mut packed = Vec::new();
             pack(&mut packed, &v, 0x8040_2010, &matrices, lit);
@@ -2936,6 +3006,145 @@ mod tests {
             let mut loaded = Vec::new();
             pack(&mut loaded, &again, saved.color, &[None; UNITS], lit);
             assert_eq!(loaded, packed, "lit {lit}");
+        }
+    }
+
+    /// Whether the first context and the draws that wait are the same in
+    /// `a` and `b` after a glEnd.
+    fn same_after_end(a: &State, b: &State) -> bool {
+        let left = |s: &State| {
+            let c = s.contexts[0].as_ref().expect("a context");
+            (c.begin, c.vertices.clone(), c.drawn, c.error)
+        };
+        let waiting = match (&a.waiting, &b.waiting) {
+            (Some(a), Some(b)) => same_waiting(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        waiting && left(a) == left(b)
+    }
+
+    /// A glEnd that goes the short way (`end_joining`) leaves the draws
+    /// that wait, the context and the counts as `end` does. Each kind of
+    /// primitive comes after each other one, whole, with too few vertices
+    /// or none, and with some lit before the draw by a glMaterial, in
+    /// contexts whose draws the card takes, takes in part or draws none of.
+    #[test]
+    fn a_glend_that_joins_leaves_what_end_does() {
+        use crate::video::adapter::{Adapter, VideoSetup};
+        fn light(c: &mut Context) {
+            c.caps |= CAP_LIGHTING;
+            c.lighting.enabled = 1;
+        }
+        fn counts(cpu: &Cpu) -> [u64; tnl::COUNTS] {
+            cpu.bus.win32.ddraw.hal_toadforce.gl_draws
+        }
+        // What the context has set, and whether every draw joins the one
+        // before it, as the card takes them all.
+        let settings: [(&str, fn(&mut Context), bool); 9] = [
+            ("nothing", |_| {}, true),
+            (
+                "a texture matrix",
+                |c| c.texture_matrix[1][0][12] = 0.5,
+                true,
+            ),
+            ("GL_TEXTURE_GEN_S", |c| c.texgen[0].enabled = 1, true),
+            ("GL_LIGHTING", light, true),
+            (
+                "two sides",
+                |c| {
+                    light(c);
+                    c.lighting.two_side = true;
+                },
+                false,
+            ),
+            ("GL_FLAT", |c| c.shade_model = GL_FLAT, false),
+            ("GL_LINE", |c| c.polygon_mode = GL_LINE, false),
+            (
+                "a polygon offset",
+                |c| {
+                    c.caps |= CAP_POLYGON_OFFSET_FILL;
+                    c.offset = [0.0, 2.0];
+                },
+                false,
+            ),
+            (
+                "no faces",
+                |c| {
+                    c.caps |= CAP_CULL_FACE;
+                    c.cull_face = GL_FRONT_AND_BACK;
+                },
+                false,
+            ),
+        ];
+        let raw = |n: u32, early: bool| -> Vec<ImmVertex> {
+            (0..n)
+                .map(|i| ImmVertex {
+                    position: [i as f32 / 8.0, (i % 2) as f32, 0.5, 1.0],
+                    normal: [0.0, 0.6, 0.8],
+                    color: [i as f32 / 8.0, 0.5, 0.25, 1.0],
+                    lit: (early && i < 2).then_some([0xFF10_2030, 0xFF40_5060]),
+                    tex: [[i as f32, 0.5, 0.0, 1.0], [0.25, i as f32, 0.0, 2.0]],
+                })
+                .collect()
+        };
+        let gather = |cpu: &mut Cpu, kind: u32, vertices: Vec<ImmVertex>| {
+            let c = ctx(cpu).expect("a context");
+            start(c, kind);
+            c.vertices = vertices;
+            c.drawn = false;
+        };
+        // A glEnd after the draws of `before`, the short way if it can with
+        // `short`: what it leaves, what it counts and whether it joined.
+        let glend = |cpu: &mut Cpu, before: &State, kind, vertices, short: bool| {
+            *state(cpu) = before.clone();
+            gather(cpu, kind, vertices);
+            let old = counts(cpu);
+            let joined = short && end_may_join(cpu, 0) && end_joining(cpu, 0);
+            if !joined {
+                end(cpu, &[]);
+            }
+            let new = counts(cpu);
+            let added: [u64; tnl::COUNTS] = std::array::from_fn(|i| new[i] - old[i]);
+            (state(cpu).clone(), added, joined)
+        };
+        let mut cpu = Cpu::new(".".into());
+        let setup = VideoSetup {
+            adapter: Adapter::ToadForce,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        let tid = super::super::super::user32::current_tid(&cpu);
+        for (name, set, joins) in settings {
+            // A context with buffers and without a Direct3D device: its
+            // draws wait, and those that are flushed are gone.
+            let mut c = super::super::new_context(0, 0, 1);
+            c.target = 1;
+            c.width = 64;
+            c.height = 64;
+            c.viewport = [0, 0, 64, 64];
+            set(&mut c);
+            let mut fresh = State::default();
+            fresh.contexts.push(Some(c));
+            fresh.current.push((tid, super::super::hglrc(0), 0));
+            for first in GL_POINTS..=GL_POLYGON {
+                *state(&mut cpu) = fresh.clone();
+                gather(&mut cpu, first, raw(7, false));
+                end(&mut cpu, &[]);
+                let before = state(&mut cpu).clone();
+                for kind in GL_POINTS..=GL_POLYGON {
+                    for (n, early) in [(7, false), (7, true), (2, false), (0, false)] {
+                        let vertices = raw(n, early);
+                        let (usual, counted, _) =
+                            glend(&mut cpu, &before, kind, vertices.clone(), false);
+                        let (short, short_counted, joined) =
+                            glend(&mut cpu, &before, kind, vertices, true);
+                        let case = format!("{name}: {kind} of {n} after {first}, early {early}");
+                        assert!(same_after_end(&usual, &short), "{case}");
+                        assert_eq!(counted, short_counted, "{case}");
+                        assert!(joined || early || !joins, "{case}: it didn't join");
+                    }
+                }
+            }
         }
     }
 
@@ -2986,7 +3195,7 @@ mod tests {
             for positions in [array(n, 3, GL_FLOAT, 12, 5), array(n, 4, GL_FLOAT, 24, 6)] {
                 // With a matrix on the unit whose array is on, and on
                 // the one whose array is off.
-                for matrices in [[None, None], [Some(scale), None], [None, Some(scale)]] {
+                for matrices in [[None, None], [Some(&scale), None], [None, Some(&scale)]] {
                     // Coordinates of two numbers, and of four with a q.
                     let size = if k < 3 { 2 } else { 4 };
                     let arrays = Arrays {

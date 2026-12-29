@@ -6109,7 +6109,8 @@ const SINGLES: u32 = 12;
 
 /// Triangles that each have a glBegin and glEnd of their own, as Oni draws
 /// them: most join the draws that wait. Others come after a change of the
-/// state or with lines before them, and a glEnd has no glBegin.
+/// state or with lines before them, and a glEnd has no glBegin. Then every
+/// kind of primitive (`shapes`), smooth, flat and with a texture matrix.
 fn triangles_one_by_one() -> (Vec<u8>, u32) {
     const GL_LINES: u32 = 1;
     program(&data(), |a, l| {
@@ -6127,6 +6128,21 @@ fn triangles_one_by_one() -> (Vec<u8>, u32) {
             gl(a, l, VERTEX2F, &[Arg::F(x), Arg::F(1.0)])?;
             gl(a, l, END, &[])
         };
+        // Each kind from GL_POINTS to GL_POLYGON with enough vertices, and
+        // two of them with too few for a primitive.
+        let shapes = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for (kind, n) in (0..=9).map(|kind| (kind, 7)).chain([(1, 1), (4, 2)]) {
+                gl(a, l, BEGIN, &[Arg::I(kind)])?;
+                for k in 0..n {
+                    let (x, y) = (k as f32 / 8.0 - 0.5, (k % 2 * kind) as f32 / 9.0);
+                    gl(a, l, COLOR3F, &[Arg::F(x + 0.5), Arg::F(y), Arg::F(1.0)])?;
+                    gl(a, l, TEX_COORD2F, &[Arg::F(x), Arg::F(y)])?;
+                    gl(a, l, VERTEX2F, &[Arg::F(x), Arg::F(y)])?;
+                }
+                gl(a, l, END, &[])?;
+            }
+            Ok(())
+        };
         for k in 0..=SINGLES {
             triangle(a, k)?;
         }
@@ -6142,6 +6158,17 @@ fn triangles_one_by_one() -> (Vec<u8>, u32) {
         triangle(a, 3)?;
         gl(a, l, DISABLE, &[Arg::I(GL_BLEND)])?;
         triangle(a, 5)?;
+        shapes(a)?;
+        // GL_FLAT, where the card takes no quads, and GL_SMOOTH.
+        gl(a, l, SHADE_MODEL, &[Arg::I(0x1D00)])?;
+        shapes(a)?;
+        gl(a, l, SHADE_MODEL, &[Arg::I(0x1D01)])?;
+        // GL_TEXTURE and GL_MODELVIEW.
+        gl(a, l, MATRIX_MODE, &[Arg::I(0x1702)])?;
+        gl(a, l, SCALEF, &[Arg::F(2.0), Arg::F(0.5), Arg::F(1.0)])?;
+        shapes(a)?;
+        gl(a, l, LOAD_IDENTITY, &[])?;
+        gl(a, l, MATRIX_MODE, &[Arg::I(0x1700)])?;
         // No glBegin before it.
         gl(a, l, END, &[])?;
         gl(a, l, GET_ERROR, &[])?;
@@ -6182,9 +6209,10 @@ fn single_triangles_from_translated_code_draw_as_from_the_interpreter() {
         assert_eq!(peek(&a, data + RESULTS + 0x100), 0x502 * rounds);
         assert_ne!(pixel(&a, data, 1, 2), [0, 0, 0], "nothing was drawn");
         let calls = b.dynrec.calls().expect("translated code ran").clone();
-        // A round has 18 glEnds. Those after glEnable and glDisable and the
-        // one without a glBegin go the usual way, as those two and
-        // glGetError do. Without glEnd's short way it would be 21 calls.
-        assert!(calls.win32 < 10 * rounds as u64, "{calls:?}");
+        // A round has 54 glEnds. Those after a change of the state, the one
+        // without a glBegin and the flat quads among the other shapes go the
+        // usual way, as the eight calls that change it and glGetError do.
+        // Without glEnd's short way it would be 63 calls.
+        assert!(calls.win32 < 30 * rounds as u64, "{calls:?}");
     }
 }
