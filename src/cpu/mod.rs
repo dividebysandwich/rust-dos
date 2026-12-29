@@ -1210,6 +1210,7 @@ impl Cpu {
     pub fn terminate(&mut self, code: u8) -> bool {
         self.last_child_exit = code as u16;
         self.note_exit(code, false);
+        crate::dos_data::clear_in_dos(&mut self.bus);
         let psp = self.current_psp;
         // Its DPMI clients end with it, its Win32 program, and its IPX
         // sockets.
@@ -2159,6 +2160,9 @@ impl Cpu {
             self.bus.write_8(verify_flag, verify);
             self.bus.write_8(break_flag, ctrl_break);
         }
+        // DOS has left every call, also one whose interrupt's handler
+        // ended the program with a divide overflow (INT 00h).
+        crate::dos_data::clear_in_dos(&mut self.bus);
         // Until the next DOS call writes the SDA, nothing in it counts as a
         // program's.
         self.bus.sda_written = None;

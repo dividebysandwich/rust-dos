@@ -62,6 +62,9 @@ pub const SERVICE_MOUSE_IRQ: u8 = 0x26;
 /// DOS back from the Ctrl+C handler (INT 23h) it called
 /// (`int21::break_return`).
 pub const SERVICE_BREAK_RETURN: u8 = 0x27;
+/// INT 21h after the interrupts it let in, before its function runs
+/// (`interrupts::let_interrupts_in`).
+pub const SERVICE_DOS_ENTRY: u8 = 0x28;
 pub const SERVICE_POST: u8 = 0xF0;
 
 /// Far-call services (`FE 3A nn`, then RETF) at the ROM's entry points for
@@ -140,6 +143,11 @@ const PORT_ACCESSES_MORE: u16 = 0x1500;
 pub const MOUSE_IRQ: u16 = 0x1600;
 /// The real-time clock's interrupt (IRQ 8, INT 70h).
 const RTC_HANDLER: u16 = 0x1640;
+/// Where an INT 21h call goes on that lets waiting interrupts in first
+/// (`interrupts::let_interrupts_in`), and the trap there that runs its
+/// function.
+pub const DOS_ENTRY: u16 = 0x1660;
+pub const DOS_ENTRY_TRAP: u16 = DOS_ENTRY + 3;
 /// The keyboard interrupt (IRQ 1) of a booted system, which keeps the
 /// keystrokes in the BIOS data area as a PC's BIOS does.
 const KBD_HANDLER: u16 = 0x1230;
@@ -384,12 +392,15 @@ pub fn hle_trap(vector: u8) -> u16 {
     TRAP_BASE + 4 * i as u16
 }
 
-/// Write DOS's Ctrl+C code in the ROM: COMMAND.COM's INT 23h handler
-/// and where DOS's INT 23h call returns to. Also after a save state of an
-/// older build is loaded, whose ROM lacks them.
-pub fn write_break_code(bus: &mut Bus) {
+/// Write DOS's code in the ROM: COMMAND.COM's INT 23h handler, where
+/// DOS's INT 23h call returns to, and where a call goes on that lets
+/// interrupts in. Also after a save state of an older build is loaded,
+/// whose ROM lacks them.
+pub fn write_dos_code(bus: &mut Bus) {
     write_rom(bus, BREAK_HANDLER, &[0xF9, 0xCB]);
     write_rom(bus, BREAK_RETURN, &[0xFE, 0x39, SERVICE_BREAK_RETURN]);
+    write_rom(bus, DOS_ENTRY, &[0xFE, 0x39, SERVICE_DOS_ENTRY]);
+    write_rom(bus, DOS_ENTRY_TRAP, &[0xFE, 0x38, 0x21, 0xCF]);
 }
 
 /// Write the ROM code and data, and the default vector table.
@@ -443,7 +454,7 @@ pub fn install(bus: &mut Bus) {
     );
     // Disk services wait here for slow disk access (`diskio::wait`).
     write_rom(bus, IO_WAIT, &[0xFE, 0x39, SERVICE_IO_WAIT]);
-    write_break_code(bus);
+    write_dos_code(bus);
     let [trap_lo, trap_hi] = hle_trap(0x21).to_le_bytes();
     write_rom(
         bus,

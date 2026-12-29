@@ -492,10 +492,25 @@ pub fn enter_dos(cpu: &mut Cpu) {
 
 /// The state of DOS the SDA holds, as it is after a DOS call: the DTA, the
 /// running process and the current drive, the last error and the return
-/// code of the last process that ended, with DOS left (InDOS 0).
+/// code of the last process that ended.
 pub fn leave_dos(cpu: &mut Cpu) {
     store_process_state(cpu);
-    cpu.bus.guest_write_8(address(INDOS) as u32, 0);
+}
+
+/// Add `calls` to the InDOS flag, which counts the DOS calls under way: a
+/// call runs in one step here, so it only counts those that let an
+/// interrupt in before it (`interrupts::let_interrupts_in`) and those that
+/// wait for their disk (`diskio::begin_wait`).
+pub fn count_in_dos(bus: &mut Bus, calls: i8) {
+    let at = address(INDOS) as u32;
+    let count = bus.guest_read_8(at).saturating_add_signed(calls);
+    bus.guest_write_8(at, count);
+}
+
+/// DOS has left every call, as when a program ends, whose interrupt
+/// handler may have ended it during one.
+pub fn clear_in_dos(bus: &mut Bus) {
+    bus.guest_write_8(address(INDOS) as u32, 0);
 }
 
 /// The state of DOS that the SDA holds for the process running: the last
