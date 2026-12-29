@@ -875,7 +875,8 @@ impl FpuRegs {
     /// Change register `i`'s sign: what `set` of its 80 bits with the
     /// other sign leaves, but that a stale register stays stale. The
     /// double's sign is the 80 bits' for every one (`F80::get_f64`), and
-    /// the one rounds as the other. (ARM64's `Uop::FChs` does the same.)
+    /// the one rounds as the other. (The recompiler's `Uop::FChs` does the
+    /// same.)
     #[inline]
     pub fn neg(&mut self, i: usize) {
         self.x80[i].neg();

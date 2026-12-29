@@ -435,9 +435,9 @@ compute what the handlers' own doubles do there), as their handlers do:
 - FCHS, FABS, FSQRT, FRNDINT, FSIN, FCOS, FPTAN, FSINCOS, FYL2X, F2XM1,
   FSCALE, FPATAN, FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2, which call their
   handlers' code through `helpers::jit_fpu_reg_op` and stay in the block.
-  The root of a double above 0 is taken inline, on ARM64 so are FCHS and
-  FABS, and on x86-64 FRNDINT's rounding to nearest of a register that holds
-  only a double below 2^52.
+  FCHS and FABS are inline, as is the root of a double above 0, and on
+  x86-64 FRNDINT's rounding to nearest of a register that holds only a
+  double below 2^52.
 
 Each starts with an `FpuGuard` operation, which runs the instruction
 through its handler instead where CR0 has EM or TS set (#NM), or a
@@ -462,8 +462,7 @@ written (`values::live_after`), and only those are kept.
   loaded from the `Cpu` again, on x86-64 also after any other call on a slow
   path (an operand that isn't plain RAM, a store beside code). After a
   handler's call in the block's own path they are forgotten. FRNDINT changes
-  ST(0) alone, and only that is forgotten. x86-64's FCHS and FABS, which
-  call their handlers, forget them all.
+  ST(0) alone, and only that is forgotten.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.
@@ -495,15 +494,17 @@ reach with different ones. A block that starts with another stack top
 leaves before it runs anything (`EXIT_TOP`), and the engine translates it
 again for any (`Engine::any_top`).
 
-On ARM64 hosts, where one of its operations depends on the control word's
-precision or rounding (`uop::rounds`), such a block is also translated for
-those, and checks them with the stack top (`BlockData::fpu_rounding`). Its
-sums then don't look at the control word, and FST as a single and FIST have
-only the code for rounding to nearest, where that is set. An FLDCW in the
-block ends this, and so does an instruction that its handler runs: the code
-after it reads the control word again. A block that starts with another
-precision or rounding is translated again for any, with its sums inline for
-the one it had first, unless only the other one has inline sums.
+Where one of its operations depends on the control word's precision or
+rounding (`uop::rounds`), such a block is also translated for those, and
+checks them with the stack top (`BlockData::fpu_rounding`). Its sums then
+don't look at the control word, and FST as a single and FIST of 16 or 32
+bits have only the code for rounding to nearest, where that is set. On
+x86-64 that FIST also has only the code for rounding toward zero, where
+that is. An FLDCW in the block ends this, and so does an instruction that
+its handler runs: the code after it reads the control word again. A block
+that starts with another precision or rounding is translated again for any,
+with its sums inline for the one it had first, unless only the other one
+has inline sums.
 
 #### Sums and the control word
 

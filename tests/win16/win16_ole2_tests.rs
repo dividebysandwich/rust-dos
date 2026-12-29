@@ -1695,3 +1695,163 @@ fn storage_names_take_the_programs_allocator() {
     });
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
+
+#[test]
+fn active_object_lookup_checks_com_and_clears_an_initialized_miss() {
+    const GET_ACTIVE_OBJECT: u16 = 37;
+    const CLASS: u16 = 0x60;
+    let mut code = Code::new();
+    set(&mut code, CLASS, 0x2B19);
+    set(&mut code, CLASS + 2, 0xD231);
+    set(&mut code, OUT, 0x5C4D);
+    set(&mut code, OUT + 2, 0x7A6B);
+
+    let lookup = |code: &mut Code| {
+        push_ds(code, CLASS);
+        code.push(0).push(0);
+        push_ds(code, OUT);
+        code.call("OLE2DISP", GET_ACTIVE_OBJECT);
+    };
+    lookup(&mut code);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+    expect(&mut code, OUT, 0x5C4D, 2);
+    expect(&mut code, OUT + 2, 0x7A6B, 3);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 4);
+    lookup(&mut code);
+    expect_dx_ax(&mut code, 0x8004_01E3, 5);
+    expect(&mut code, OUT, 0, 6);
+    expect(&mut code, OUT + 2, 0, 7);
+    code.call("OLE2", OLE_UNINITIALIZE);
+
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_active_object_miss", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+#[test]
+fn active_object_duplicates_keep_one_reference_until_uninitialize() {
+    const CLASS: u16 = 0x40;
+    const COOKIE: u16 = 0x54;
+    const DUPLICATE: u16 = 0x58;
+    let mut code = Code::new();
+    program_object(&mut code);
+
+    let query = server_function(
+        |a| {
+            let mut other = a.create_label();
+            let mut done = a.create_label();
+            a.les(bx, dword_ptr(bp + 10))?;
+            a.cmp(word_ptr(bx).es(), 0)?;
+            a.jne(other)?;
+            a.les(bx, dword_ptr(bp + 6))?;
+            a.inc(word_ptr(bx + 4).es())?;
+            a.mov(ax, bx)?;
+            a.mov(dx, es)?;
+            a.les(bx, dword_ptr(bp + 14))?;
+            a.mov(word_ptr(bx).es(), ax)?;
+            a.mov(word_ptr(bx + 2).es(), dx)?;
+            s_ok(a)?;
+            a.jmp(done)?;
+            a.set_label(&mut other)?;
+            e_nointerface(a)?;
+            a.set_label(&mut done)
+        },
+        0,
+    );
+    let jump = code.here() + 1;
+    code.emit(&[0xE9, 0, 0]);
+    let query_at = code.here();
+    code.emit(&query);
+    let start = code.here();
+    code.patch(jump, start - (jump + 2));
+    set(&mut code, VTABLE, query_at);
+    let segment = VTABLE + 2;
+    code.emit(&[0x8C, 0x0E, lo(segment), hi(segment)]);
+    set(&mut code, CLASS, 0x2B19);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 1);
+    let register = |code: &mut Code, cookie, flags| {
+        push_ds(code, OBJECT);
+        push_ds(code, CLASS);
+        code.push(0).push(flags);
+        push_ds(code, cookie);
+        code.call("OLE2DISP", 35);
+    };
+    register(&mut code, COOKIE, 0);
+    expect_dx_ax(&mut code, 0, 2);
+    expect(&mut code, REFS, 2, 3);
+    register(&mut code, DUPLICATE, 1);
+    expect_dx_ax(&mut code, 0x0004_01E7, 4);
+    expect(&mut code, REFS, 2, 5);
+
+    push_ds(&mut code, CLASS);
+    code.push(0).push(0);
+    push_ds(&mut code, OUT);
+    code.call("OLE2DISP", 37);
+    expect_dx_ax(&mut code, 0, 6);
+    expect(&mut code, OUT, OBJECT, 7);
+    expect_same(&mut code, OUT + 2, OBJECT + 2, 8);
+    expect(&mut code, REFS, 3, 9);
+    call_object(&mut code, OUT, 2, |_| {}, 0);
+
+    push_word(&mut code, DUPLICATE + 2);
+    push_word(&mut code, DUPLICATE);
+    code.push(0).push(0).call("OLE2DISP", 36);
+    expect_dx_ax(&mut code, 0, 10);
+    expect(&mut code, REFS, 2, 11);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    expect(&mut code, REFS, 1, 12);
+
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_active_object_lifetime", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+#[test]
+fn release_stg_medium_clears_the_type_but_leaves_the_win16_global_handle() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_SIZE: u16 = 20;
+    const RELEASE_STG_MEDIUM: u16 = 32;
+    const MEDIUM: u16 = 0x40;
+    const HANDLE: u16 = MEDIUM + 4;
+    const SAVED_HANDLE: u16 = MEDIUM + 12;
+    const SAVED_SIZE: u16 = MEDIUM + 14;
+
+    let mut code = Code::new();
+    code.push(2).push(0).push(16).call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0xA3, lo(HANDLE), hi(HANDLE)]); // mov [HANDLE],ax
+    code.emit(&[0xA3, lo(SAVED_HANDLE), hi(SAVED_HANDLE)]);
+    set(&mut code, MEDIUM, 1); // TYMED_HGLOBAL
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_SIZE);
+    store_dx_ax(&mut code, SAVED_SIZE);
+    code.emit(&[0x09, 0xD0, 0x75, 0x06]); // or ax,dx; jnz over exit 1
+    code.emit(&[0xB0, 1, 0xB4, 0x4C, 0xCD, 0x21]);
+
+    push_ds(&mut code, MEDIUM);
+    code.call("OLE2", RELEASE_STG_MEDIUM);
+    expect(&mut code, MEDIUM, 0, 2);
+    expect(&mut code, MEDIUM + 2, 0, 3);
+
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_SIZE);
+    store_dx_ax(&mut code, OUT);
+    expect_same(&mut code, HANDLE, SAVED_HANDLE, 4);
+    expect_same(&mut code, OUT, SAVED_SIZE, 5);
+    expect_same(&mut code, OUT + 2, SAVED_SIZE + 2, 6);
+
+    set(&mut code, MEDIUM, 1);
+    set(&mut code, MEDIUM + 2, 0xA55A);
+    push_ds(&mut code, MEDIUM);
+    code.call("OLE2", RELEASE_STG_MEDIUM);
+    expect(&mut code, MEDIUM, 0, 7);
+    expect(&mut code, MEDIUM + 2, 0, 8);
+
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_release_stg_medium_global", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed
+{log}");
+}

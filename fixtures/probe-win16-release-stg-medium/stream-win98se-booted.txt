@@ -1,0 +1,4 @@
+begin
+initialize=00000000
+stream type=0 data=1 owner=0 releases=0 queries=0
+done

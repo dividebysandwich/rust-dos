@@ -50,8 +50,8 @@ pub mod states;
 
 use super::com::{self, Guid};
 use super::d3d8::{
-    self, copy as d8copy, device as d8device, direct3d as d8direct3d, draw as d8draw,
-    resource as d8resource, shader as d8shader, states as d8states,
+    self, copy as d8copy, cursor as d8cursor, device as d8device, direct3d as d8direct3d,
+    draw as d8draw, resource as d8resource, shader as d8shader, states as d8states,
 };
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
@@ -200,14 +200,14 @@ static APIS: &[Api] = &[
     method(
         "Device9_SetCursorProperties",
         4,
-        d8device::set_cursor_properties,
+        d8cursor::set_cursor_properties,
     ),
     method(
         "Device9_SetCursorPosition",
         4,
-        d8device::set_cursor_position,
+        d8cursor::set_cursor_position,
     ),
-    method("Device9_ShowCursor", 2, d8device::show_cursor),
+    method("Device9_ShowCursor", 2, d8cursor::show_cursor),
     method(
         "Device9_CreateAdditionalSwapChain",
         3,

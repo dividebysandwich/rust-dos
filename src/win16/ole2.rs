@@ -43,6 +43,9 @@ use crate::win32::com::{
     E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
 
+pub(super) mod active;
+mod medium;
+
 const K: &str = "KERNEL32.DLL";
 
 pub const CO_E_NOTINITIALIZED: u32 = 0x8004_01F0;
@@ -82,6 +85,7 @@ pub const IID_IMALLOC: [u8; 16] = ole_guid(2);
 
 /// The W32 state version that first saves `Ole16`.
 pub const OLE16: u16 = 84;
+pub(super) const ACTIVE_OBJECTS_SAVED: u16 = 260;
 
 /// What the OLE modules keep of the Win16 process.
 #[derive(Clone, Debug, Default)]
@@ -104,6 +108,10 @@ pub struct Ole16 {
     pub drop_targets: Vec<(u16, u32, u16)>,
     /// CoCreateGuid's generator.
     pub guid_seed: u64,
+    /// Win16 Automation active-object registrations.
+    active_objects: Since<ACTIVE_OBJECTS_SAVED, Vec<Class>>,
+    active_proxies: Since<ACTIVE_OBJECTS_SAVED, Vec<active::proxy::Proxy>>,
+    next_active_proxy: Since<ACTIVE_OBJECTS_SAVED, u32>,
 }
 
 crate::state_fields!(Ole16 {
@@ -114,7 +122,10 @@ crate::state_fields!(Ole16 {
     classes,
     next_cookie,
     drop_targets,
-    guid_seed
+    guid_seed,
+    active_objects,
+    active_proxies,
+    next_active_proxy
 });
 
 /// What COMPOBJ, OLE2 and OLE2DISP keep for one task, as the real ones
@@ -229,6 +240,7 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
     for handle in libraries {
         super::module::release(cpu, handle);
     }
+    active::remove_task(cpu, task);
     let o = ole(cpu);
     o.tasks.retain(|t| t.task != task);
     o.classes.retain(|c| c.task != task);
@@ -351,6 +363,9 @@ pub static COMPOBJ: Def = Def {
         cdecl("IMalloc_GetSize", 0, "ll", malloc_get_size),
         cdecl("IMalloc_DidAlloc", 0, "ll", malloc_did_alloc),
         cdecl("IMalloc_HeapMinimize", 0, "l", zero),
+        cdecl("ActiveQueryInterface", 0, "lpp", active::proxy::query_interface),
+        cdecl("ActiveAddRef", 0, "l", active::proxy::add_ref),
+        cdecl("ActiveRelease", 0, "l", active::proxy::release),
     ],
     library: true,
 };
@@ -401,7 +416,7 @@ pub static OLE2: Def = Def {
         missing("CreateGenericComposite", 29),
         missing("GetRunningObjectTable", 30),
         missing("OleGetMalloc", 31),
-        missing("ReleaseStgMedium", 32),
+        rust("ReleaseStgMedium", 32, "S", medium::release),
         missing("ReadStringStream", 33),
         missing("WriteStringStream", 34),
         rust("RegisterDragDrop", 35, "wl", register_drag_drop),
@@ -621,6 +636,9 @@ fn co_initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CoInitialize, and for OleInitialize OLE's own initialization too,
 /// which has nothing to set up here.
 fn initialize(cpu: &mut Cpu, malloc: u32, ole_too: bool) -> Option<u32> {
+    if active::tearing_down(cpu) {
+        return Some(S_FALSE);
+    }
     let t = this_task_or_new(cpu);
     *t.co_initialized = true;
     t.co_inits += 1;
@@ -640,30 +658,27 @@ fn initialize(cpu: &mut Cpu, malloc: u32, ole_too: bool) -> Option<u32> {
 }
 
 fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if active::tearing_down(cpu) {
+        return Some(0);
+    }
     let Some(t) = this_task(cpu) else {
         return Some(0);
     };
     if t.co_inits != 0 {
         *t.co_initialized = true;
     }
-    t.co_inits = t.co_inits.saturating_sub(1);
-    if t.co_inits == 0 {
-        // CoFreeAllLibraries: the in-process servers loaded for the
-        // task.
-        let libraries = std::mem::take(&mut *t.libraries);
-        for handle in libraries {
-            super::module::release(cpu, handle);
-        }
-    }
-    let Some(t) = this_task(cpu) else {
+    if t.co_inits > 1 {
+        t.co_inits -= 1;
         return Some(0);
-    };
-    if t.co_inits == 0 && t.app_malloc != 0 {
-        // The reference CoInitialize took.
-        let malloc = std::mem::take(&mut t.app_malloc);
-        return call_method(cpu, malloc, 2, &[], "", Some(0));
     }
-    Some(0)
+
+    t.co_inits = 0;
+    let task = t.task;
+    let malloc = std::mem::take(&mut t.app_malloc);
+    let libraries = std::mem::take(&mut *t.libraries);
+    let objects = active::remove_task(cpu, task);
+    let resume = Context::of(cpu);
+    active::finish_task(cpu, resume, malloc, &libraries, &objects)
 }
 
 /// OleInitialize(lpMalloc): CoInitialize, and OLE's own initialization.
@@ -672,6 +687,9 @@ fn ole_initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if active::tearing_down(cpu) {
+        return Some(0);
+    }
     if let Some(t) = this_task(cpu) {
         t.ole_inits = t.ole_inits.saturating_sub(1);
     }

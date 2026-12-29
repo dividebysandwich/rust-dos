@@ -1646,6 +1646,7 @@ struct Merge {
     fpu_known: u8,
     fpu_doubles: u8,
     fpu_top: Option<u8>,
+    fpu_rounding: Option<u8>,
     osfxsr_checked: bool,
     /// Set where `to` is translated: where its code starts, and the
     /// counts, cached registers and flags there.
@@ -1750,6 +1751,10 @@ struct Gen<'a> {
     /// what its operations made of it. `Cpu::fpu_top` always holds it too,
     /// so code that doesn't know it reads it there.
     fpu_top: Option<u8>,
+    /// The upper byte of the FPU's control word (precision and rounding),
+    /// where it is known to be the one the block was translated for
+    /// (`BlockData::fpu_rounding`).
+    fpu_rounding: Option<u8>,
     /// Whether an SSE instruction of the block has checked CR4's OSFXSR,
     /// which doesn't change within it.
     osfxsr_checked: bool,
@@ -1890,6 +1895,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_known: 0,
         fpu_doubles: 0,
         fpu_top: data.fpu_top,
+        fpu_rounding: data.fpu_rounding,
         osfxsr_checked: false,
         values: Values::default(),
         values_end: if values_live.is_empty() { Vec::new() } else { vec![(Values::default(), None); n] },
@@ -1925,6 +1931,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.fpu_known = 0;
                 g.fpu_doubles = 0;
                 g.fpu_top = None;
+                g.fpu_rounding = None;
                 g.values.forget();
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
@@ -2073,6 +2080,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     }
     // (What the slow paths run for is long past.)
     g.fpu_top = None;
+    g.fpu_rounding = None;
     g.epilogue();
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
@@ -2123,6 +2131,13 @@ impl Gen<'_> {
         if let Some(top) = data.fpu_top {
             let other = self.other_top;
             dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + FPU_TOP], top as i8 ; jne =>other);
+            if let Some(rounding) = data.fpu_rounding {
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp BYTE [rbx + FPU_CONTROL + 1], rounding as i8
+                    ; jne =>other
+                );
+            }
         }
         dynasm!(self.ops
             ; .arch x64
@@ -3682,11 +3697,17 @@ impl Gen<'_> {
                 // as the handlers' `double_to_single_bits` does: cvtsd2ss
                 // rounds to nearest, and where that went the other way
                 // than the rounding, the next single toward it.
+                let nearest = self.rounding() == Some(0);
                 if self.fpu_doubles & 1 == 0 {
+                    if !nearest {
+                        dynasm!(self.ops
+                            ; .arch x64
+                            ; test WORD [rbx + FPU_CONTROL], 0xC00
+                            ; jnz >single_regs
+                        );
+                    }
                     dynasm!(self.ops
                         ; .arch x64
-                        ; test WORD [rbx + FPU_CONTROL], 0xC00
-                        ; jnz >single_regs
                         ; movq rax, Rx(x.0)
                         ; test eax, 0x0FFF_FFFF
                         ; jnz >single_inline
@@ -3718,6 +3739,13 @@ impl Gen<'_> {
                     ; single_inline:
                     ; cvtsd2ss xmm2, Rx(x.0)
                     ; movd Rd(r(t)), xmm2
+                );
+                if nearest {
+                    dynasm!(self.ops ; .arch x64 ; single_done:);
+                    return;
+                }
+                dynasm!(self.ops
+                    ; .arch x64
                     ; movzx ecx, WORD [rbx + FPU_CONTROL]
                     ; and ecx, 0xC00
                     ; jz >single_done
@@ -3864,7 +3892,7 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch x64 ; fdiv_done:);
             }
             Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
-            Uop::FChs => self.fpu_op(1 << 13, None),
+            Uop::FChs => self.fpu_sign(true),
             Uop::FRndint => {
                 const C1: i16 = 0x200;
                 const C1_C2: i16 = 0x600;
@@ -3920,7 +3948,7 @@ impl Gen<'_> {
                 self.load_values(values);
                 dynasm!(self.ops ; .arch x64 ; frndint_done:);
             }
-            Uop::FAbs => self.fpu_op(7 << 13, None),
+            Uop::FAbs => self.fpu_sign(false),
             Uop::FTrig { op } => {
                 self.fpu_op((op.reg_op() << 13) as i32, None);
                 if op.pushes() {
@@ -4017,7 +4045,10 @@ impl Gen<'_> {
                 );
             }
             Uop::FGetControl { t } => dynasm!(self.ops ; .arch x64 ; movzx Rd(r(t)), WORD [rbx + FPU_CONTROL]),
-            Uop::FSetControl { t } => dynasm!(self.ops ; .arch x64 ; mov WORD [rbx + FPU_CONTROL], Rw(r(t))),
+            Uop::FSetControl { t } => {
+                self.fpu_rounding = None;
+                dynasm!(self.ops ; .arch x64 ; mov WORD [rbx + FPU_CONTROL], Rw(r(t)));
+            }
             Uop::SimdGuard { xmm, mm } => self.simd_guard(xmm, mm),
             Uop::BailMisaligned { t, seg } => {
                 let at = self.ops.new_dynamic_label();
@@ -4751,12 +4782,21 @@ impl Gen<'_> {
         }
     }
 
+    /// The rounding bits of the control word's upper byte (0 to nearest,
+    /// 0xC toward zero), where they are known here.
+    fn rounding(&self) -> Option<u8> {
+        self.fpu_rounding.map(|rounding| rounding & 0xC)
+    }
+
     /// `Uop::FBailPrecise`: the handler runs the instruction where `when`
     /// holds and one of the registers in `regs` isn't stale and has
     /// significand bits below a double's 53, or for `Precise::Directed` is
     /// a number below a double's normal range.
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
         if regs & !self.fpu_doubles == 0 {
+            return;
+        }
+        if matches!(when, Precise::Directed) && self.rounding() == Some(0) {
             return;
         }
         let at = self.ops.new_dynamic_label();
@@ -4945,7 +4985,8 @@ impl Gen<'_> {
     /// computes what the routine computes for that case, step for step,
     /// and calls the routine (`fpu_sum_call`, after the block's code) for
     /// anything else, before it has changed anything: the control word is
-    /// checked on every sum, so a block runs right under any control word.
+    /// checked on every sum, or once by a block translated for it
+    /// (`fpu_rounding`), so a block runs right under any control word.
     fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(X, u32)>) {
         let cw = self.env.fpu_control;
         // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
@@ -4960,11 +5001,13 @@ impl Gen<'_> {
         let [a, b, dst] = regs;
         let x = value.map_or(0, |(x, _)| x.0);
         let (at, back, store) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-        dynasm!(self.ops
-            ; .arch x64
-            ; cmp BYTE [rbx + FPU_CONTROL + 1], (cw >> 8) as i8
-            ; jne =>at
-        );
+        if self.fpu_rounding.is_none() {
+            dynasm!(self.ops
+                ; .arch x64
+                ; cmp BYTE [rbx + FPU_CONTROL + 1], (cw >> 8) as i8
+                ; jne =>at
+            );
+        }
         // The physical registers of a in R8D and b in R9D (RAX where it is
         // ST(0)), or known (`fpu_reg`): not empty, and their doubles their
         // values, as `narrow_operand` takes them.
@@ -5241,6 +5284,54 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch x64 ; call QWORD [r12 + CTX_FPU + 32]);
     }
 
+    /// FCHS (`flip`) or FABS: ST(0)'s sign changed or cleared, in its double
+    /// and, unless they are known to be stale, in its 80 bits, as
+    /// `FpuRegs::neg` and `abs` do it. C1 is cleared. A single stays one.
+    /// RAX, XMM2 and the host's flags are changed.
+    fn fpu_sign(&mut self, flip: bool) {
+        // The byte of the 80 bits that has the sign.
+        const SIGN: i32 = FPU_X80 + 9;
+        const C1: i16 = 0x200;
+        let from = self.value(0);
+        let single = self.values.st_single(0);
+        let host = self.values.free();
+        self.values.set_st(0, host, single);
+        if host != from {
+            dynasm!(self.ops ; .arch x64 ; movapd Rx(host), Rx(from));
+        }
+        dynasm!(self.ops ; .arch x64 ; pcmpeqd xmm2, xmm2);
+        if flip {
+            dynasm!(self.ops ; .arch x64 ; psllq xmm2, 63 ; xorpd Rx(host), xmm2);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; psrlq xmm2, 1 ; andpd Rx(host), xmm2);
+        }
+        let bits = self.fpu_doubles & 1 == 0;
+        if let Some(p) = self.fpu_reg(0) {
+            dynasm!(self.ops ; .arch x64 ; movsd QWORD [rbx + FPU_F64 + p * 8], Rx(host));
+            match (bits, flip) {
+                (false, _) => {}
+                (true, true) => {
+                    dynasm!(self.ops ; .arch x64 ; xor BYTE [rbx + SIGN + p * 16], 0x80u8 as i8);
+                }
+                (true, false) => {
+                    dynasm!(self.ops ; .arch x64 ; and BYTE [rbx + SIGN + p * 16], 0x7F);
+                }
+            }
+        } else {
+            self.fpu_phys(RAX, 0);
+            dynasm!(self.ops ; .arch x64 ; movsd QWORD [rbx + rax * 8 + FPU_F64], Rx(host));
+            if bits {
+                dynasm!(self.ops ; .arch x64 ; shl eax, 4);
+                if flip {
+                    dynasm!(self.ops ; .arch x64 ; xor BYTE [rbx + rax + SIGN], 0x80u8 as i8);
+                } else {
+                    dynasm!(self.ops ; .arch x64 ; and BYTE [rbx + rax + SIGN], 0x7F);
+                }
+            }
+        }
+        dynasm!(self.ops ; .arch x64 ; and WORD [rbx + FPU_FLAGS], !C1);
+    }
+
     /// Call `jit_fpu_reg_op` with `desc` and the handle in `arg`.
     fn fpu_op(&mut self, desc: i32, arg: Option<T>) {
         self.save_for_call();
@@ -5262,19 +5353,23 @@ impl Gen<'_> {
     /// `jit_fpu_to_int`, which takes ST(0) itself.
     fn fpu_to_int(&mut self, t: T, x: X, size: u8) {
         let t_ = r(t);
-        dynasm!(self.ops
-            ; .arch x64
-            ; movzx eax, WORD [rbx + FPU_CONTROL]
-            ; and eax, 0xC00
-            ; jnz >toint_other
-            ; cvtsd2si Rd(t_), Rx(x.0)
-            ; jmp >toint_check
-            ; toint_other:
-            ; cmp eax, 0xC00
-            ; jne >toint_slow
-            ; cvttsd2si Rd(t_), Rx(x.0)
-            ; toint_check:
-        );
+        match self.rounding() {
+            Some(0) => dynasm!(self.ops ; .arch x64 ; cvtsd2si Rd(t_), Rx(x.0)),
+            Some(0xC) => dynasm!(self.ops ; .arch x64 ; cvttsd2si Rd(t_), Rx(x.0)),
+            _ => dynasm!(self.ops
+                ; .arch x64
+                ; movzx eax, WORD [rbx + FPU_CONTROL]
+                ; and eax, 0xC00
+                ; jnz >toint_other
+                ; cvtsd2si Rd(t_), Rx(x.0)
+                ; jmp >toint_check
+                ; toint_other:
+                ; cmp eax, 0xC00
+                ; jne >toint_slow
+                ; cvttsd2si Rd(t_), Rx(x.0)
+                ; toint_check:
+            ),
+        }
         if size == 2 {
             dynasm!(self.ops ; .arch x64 ; movsx eax, Rw(t_) ; cmp eax, Rd(t_) ; je >toint_done);
         } else {
@@ -6554,6 +6649,7 @@ impl Gen<'_> {
                 fpu_known: self.fpu_known,
                 fpu_doubles: self.fpu_doubles,
                 fpu_top: self.fpu_top,
+                fpu_rounding: self.fpu_rounding,
                 osfxsr_checked: self.osfxsr_checked,
                 entry: None,
             });
@@ -6616,6 +6712,9 @@ impl Gen<'_> {
             self.fpu_doubles &= m.fpu_doubles;
             if m.fpu_top != self.fpu_top {
                 self.fpu_top = None;
+            }
+            if m.fpu_rounding.is_none() {
+                self.fpu_rounding = None;
             }
             self.osfxsr_checked &= m.osfxsr_checked;
         }

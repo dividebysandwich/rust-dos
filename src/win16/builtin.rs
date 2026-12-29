@@ -727,7 +727,15 @@ fn mend_pascal_stubs(
 
 #[test]
 fn old_stubs_pop_pascal_arguments_but_guest_edits_survive() {
-    for (name, ordinal, pop) in [("MSVIDEO", 201, 18), ("MSVIDEO", 202, 10), ("OLE2", 20, 8)] {
+    for (name, ordinal, pop) in [
+        ("MSVIDEO", 201, 18),
+        ("MSVIDEO", 202, 10),
+        ("OLE2", 20, 8),
+        ("OLE2", 32, 4),
+        ("OLE2DISP", 35, 16),
+        ("OLE2DISP", 36, 8),
+        ("OLE2DISP", 37, 12),
+    ] {
         let module = MODULES.iter().position(|m| m.name == name).unwrap();
         let i = MODULES[module]
             .apis
@@ -790,12 +798,16 @@ pub(crate) fn mend(
         return Ok(());
     };
     let process = std::mem::take(&mut bus.win32.processes[index]);
+    mend_pascal_stubs(bus, &process, "OLE2", &[32]);
     if let Some(version) = version {
         if version < super::icm::SAVED {
             mend_pascal_stubs(bus, &process, "MSVIDEO", &[201, 202]);
         }
         if version < super::ole2::COM_HISTORY_SAVED {
             mend_pascal_stubs(bus, &process, "OLE2", &[20]);
+        }
+        if version < super::ole2::ACTIVE_OBJECTS_SAVED {
+            mend_pascal_stubs(bus, &process, "OLE2DISP", &[35, 36, 37]);
         }
     }
     let at = |slot: usize| base + slot as u32 * STUB;

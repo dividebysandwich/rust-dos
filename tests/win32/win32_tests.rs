@@ -1425,6 +1425,182 @@ fn janes_fa18_s_hat_works_as_it_shipped_with_a_joystick() {
     }
 }
 
+/// What `mc2_card_flags` reads of the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mc2Reads {
+    /// This byte of the flags kept for the full-screen mode (761828), from
+    /// 0 for the lowest.
+    Flags(u32),
+    /// What gos_GetMachineInformation says of RenderEqualZ: 2 with it, 1
+    /// without.
+    EqualZ,
+}
+
+/// What MechCommander 2 makes of the card at `place` in its list (-1 for
+/// one that isn't there), in a program made of the
+/// `mechcommander-2-unlisted-card` fix's pieces at their RVAs in a file of
+/// the size the fix wants. Its code is there from the start, as SafeDisc
+/// leaves it decrypted before the game's first call. Main calls
+/// GetVersion, which lets the fix check and patch the code, writes a list
+/// of three cards with `before` in the four bytes in front of it, and goes
+/// to the code that takes the card's flags or to the end of
+/// gos_GetMachineInformation. The code after the flags is replaced by a
+/// return.
+fn mc2_card_flags(fixes: bool, place: i32, before: u32, reads: Mc2Reads) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAfterDecrypt {
+        program,
+        size,
+        code,
+    } = by_name("mechcommander-2-unlisted-card").unwrap().kind
+    else {
+        panic!("the fix patches decrypted code");
+    };
+    const TEXT: u32 = 0x1000;
+    /// Where the full-screen mode's flags are read, and what follows.
+    const TAKE_FLAGS: u32 = 0x59_9AA4;
+    const TAKEN: u32 = 0x59_9AF0;
+    /// The last case of gos_GetMachineInformation.
+    const EQUAL_Z: u32 = 0x59_56DB;
+    /// What the game knows of the card, with its place at +BCCh.
+    const CARD: u32 = 0x75_B948;
+    const LIST: u32 = 0x76_0000;
+    let text_len = 0x5B_4990 - BASE - TEXT;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    let sections = |text: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+        assert_eq!(b.section(".text", text, flags), TEXT);
+        let iat = b.imports(imports)[0][0];
+        // The .bss, to past 775664h, which the code reads.
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x37_6000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, iat)
+    };
+    let (_, slot) = sections(&vec![0; text_len as usize]);
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut equal_z = a.create_label();
+    a.call(dword_ptr(u64::from(slot))).unwrap();
+    a.mov(dword_ptr(0x76_191Cu64), LIST).unwrap();
+    a.mov(dword_ptr(u64::from(CARD + 0xBCC)), place as u32)
+        .unwrap();
+    a.mov(dword_ptr(u64::from(LIST - 4)), before).unwrap();
+    // The ATI card is the one that loses TextureOffset (40h) on Windows
+    // NT, which 775664 is set for.
+    a.mov(byte_ptr(0x77_5664u64), 1).unwrap();
+    for (i, [vendor, device, flags]) in [
+        [0x121A, 0x0005, 0x0808_0200],
+        [0x10DE, 0x0110, 0x100],
+        [0x1002, 0x4742, 0xC0],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let entry = LIST + i as u32 * 0x24;
+        for (at, value) in [(0, vendor), (4, device), (0x20, flags)] {
+            a.mov(dword_ptr(u64::from(entry + at)), value).unwrap();
+        }
+    }
+    a.xor(ebx, ebx).unwrap();
+    match reads {
+        Mc2Reads::Flags(byte) => {
+            a.mov(ecx, CARD).unwrap();
+            a.call(u64::from(TAKE_FLAGS)).unwrap();
+            a.shr(eax, byte * 8).unwrap();
+        }
+        Mc2Reads::EqualZ => {
+            for _ in 0..5 {
+                a.push(0).unwrap();
+            }
+            a.call(equal_z).unwrap();
+        }
+    }
+    a.ret().unwrap();
+    // The function's frame, as its end takes it down, with the card's
+    // offset among the game's cards in EDX.
+    a.set_label(&mut equal_z).unwrap();
+    a.push(ebp).unwrap();
+    a.mov(ebp, esp).unwrap();
+    a.push(ebx).unwrap();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.xor(edx, edx).unwrap();
+    a.jmp(u64::from(EQUAL_Z)).unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, dword_ptr(0x76_1828u64)).unwrap();
+    a.ret().unwrap();
+    let taken = a.assemble(u64::from(TAKEN)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    text[..main.len()].copy_from_slice(&main);
+    text[(TAKEN - BASE - TEXT) as usize..][..taken.len()].copy_from_slice(&taken);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let (mut b, iat) = sections(&text);
+    assert_eq!(iat, slot);
+    b.entry(TEXT);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("mc2_{fixes}_{place}_{before:X}_{reads:?}").replace(['(', ')'], "_");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn mechcommander_2_s_unlisted_card_has_no_flags() {
+    use Mc2Reads::{EqualZ, Flags};
+    // The heap's header that Windows 98 SE has in front of the list, and a
+    // word with RenderEqualZ in it. As it shipped, the game takes either
+    // for the card's flags, and 800h is LowEndCard.
+    for (before, flags, equal_z) in [(0xA000_1A14, 0x1A, 1), (0x0000_0900, 0x09, 2)] {
+        assert_eq!(mc2_card_flags(false, -1, before, Flags(1)), flags);
+        assert_eq!(mc2_card_flags(false, -1, before, EqualZ), equal_z);
+        for byte in 0..4 {
+            assert_eq!(mc2_card_flags(true, -1, before, Flags(byte)), 0);
+        }
+        assert_eq!(mc2_card_flags(true, -1, before, EqualZ), 1);
+    }
+}
+
+#[test]
+fn mechcommander_2_s_listed_cards_keep_their_flags() {
+    use Mc2Reads::{EqualZ, Flags};
+    for fixes in [true, false] {
+        let reads = |place, reads| mc2_card_flags(fixes, place, 0xA000_1A14, reads);
+        // The Voodoo3's NoParallelism (200h), AllowLowMemoryCard and
+        // Disable32BitRender.
+        assert_eq!([0, 1, 2, 3].map(|b| reads(0, Flags(b))), [0, 2, 8, 8]);
+        assert_eq!(reads(0, EqualZ), 1);
+        // The GeForce2 MX's RenderEqualZ.
+        assert_eq!(reads(1, Flags(1)), 1);
+        assert_eq!(reads(1, EqualZ), 2);
+        // The Rage Pro's BrokenAlphaTest, without its TextureOffset.
+        assert_eq!(reads(2, Flags(0)), 0x80);
+    }
+}
+
 /// One frame of Stratosphere's main loop, for `stratosphere_presses`.
 #[derive(Clone, Copy)]
 struct StratFrame {
