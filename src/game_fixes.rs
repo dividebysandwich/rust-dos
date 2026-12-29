@@ -2438,6 +2438,50 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     data: &[],
 };
 
+// Brickbuster's BUSTER.EXE (79,872 bytes), segment 2. A successful
+// PeekMessage reaches the comparison with WM_MOUSEMOVE. Check for WM_QUIT
+// there as well, so the existing return at 08EFh uses MSG.wParam and the
+// game returns before drawing in the WM_QUIT iteration.
+const BRICKBUSTER_QUIT: CodePatch = CodePatch {
+    checks: &[
+        // or ax,ax / je 087Eh: an empty peek still goes around the patch.
+        Bytes {
+            at: 0x085F,
+            bytes: &[0x0B, 0xC0, 0x74, 0x1B],
+        },
+        // je 087Eh, the original skip for WM_MOUSEMOVE.
+        Bytes {
+            at: 0x0868,
+            bytes: &[0x74, 0x14],
+        },
+        // mov ax,[bp-14h] / jmp 0806h, the return with MSG.wParam.
+        Bytes {
+            at: 0x08EF,
+            bytes: &[0x8B, 0x46, 0xEC, 0xE9, 0x11, 0xFF],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // cmp word [bp-16h],0200h, to jmp 0933h / nop / nop.
+        Bytes {
+            at: 0x0863,
+            bytes: &[0x81, 0x7E, 0xEA, 0x00, 0x02],
+        },
+        &[0xE9, 0xCD, 0x00, 0x90, 0x90],
+    )],
+    data: &[],
+};
+
+// At 0933h, preserve the original comparison for every other message.
+// The jump back to 0868h preserves its flags for the original branch.
+const BRICKBUSTER_QUIT_ADDED: &[u8] = &[
+    0x83, 0x7E, 0xEA, 0x12, // cmp word [bp-16h],WM_QUIT
+    0x74, 0x08, // je 0941h
+    0x81, 0x7E, 0xEA, 0x00, 0x02, // cmp word [bp-16h],WM_MOUSEMOVE
+    0xE9, 0x27, 0xFF, // jmp 0868h
+    0xE9, 0xAB, 0xFF, // jmp 08EFh
+];
+
 /// NFL Football's NFL.EXE (295,040 bytes), segment 1: the routine that
 /// changes the screen (02EEh). As it leaves the coin toss (state 3), it
 /// destroys the main window's children in a loop and deletes a bitmap, but
@@ -2891,6 +2935,25 @@ pub const FIXES: &[Fix] = &[
             program: "PAJAMA.HE1",
             size: 124_416_431,
             code: &PAJAMA_SAM_BRANCH_SOCK,
+        },
+    },
+    Fix {
+        name: "brickbuster-quit",
+        game: "Brickbuster (1995)",
+        reason: "closing the game destroys its window but leaves its message loop running",
+        kind: Kind::Win16ProgramAtLoad {
+            program: "BUSTER.EXE",
+            size: 79_872,
+            patches: &[Win16Patch {
+                segment: 2,
+                code: &BRICKBUSTER_QUIT,
+                added: Some(Bytes {
+                    at: 0x0933,
+                    bytes: BRICKBUSTER_QUIT_ADDED,
+                }),
+                selectors: &[],
+                imports: &[],
+            }],
         },
     },
     Fix {
