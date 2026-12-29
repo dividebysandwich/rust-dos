@@ -1838,10 +1838,18 @@ fn release_stg_medium_clears_the_type_but_leaves_the_win16_global_handle() {
 
     push_word(&mut code, HANDLE);
     code.call("KERNEL", GLOBAL_SIZE);
-    expect_same(&mut code, HANDLE, SAVED_HANDLE, 4);
     store_dx_ax(&mut code, OUT);
+    expect_same(&mut code, HANDLE, SAVED_HANDLE, 4);
     expect_same(&mut code, OUT, SAVED_SIZE, 5);
     expect_same(&mut code, OUT + 2, SAVED_SIZE + 2, 6);
+
+    set(&mut code, MEDIUM, 1);
+    set(&mut code, MEDIUM + 2, 0xA55A);
+    push_ds(&mut code, MEDIUM);
+    code.call("OLE2", RELEASE_STG_MEDIUM);
+    expect(&mut code, MEDIUM, 0, 7);
+    expect(&mut code, MEDIUM + 2, 0, 8);
+
     code.emit(&[0xB0, 0]).exit_al();
     let (exit, log) = run("ole2_release_stg_medium_global", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed

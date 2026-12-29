@@ -4,39 +4,36 @@
 #include <string.h>
 
 static STGMEDIUM medium;
-static WORD releases;
 static WORD queries;
+static WORD retains;
+static WORD releases;
+static ULONG refs = 1;
 
-static HRESULT STDMETHODCALLTYPE query(IUnknown FAR *object, REFIID iid,
-                                       void FAR * FAR *out)
+static HRESULT STDMETHODCALLTYPE __loadds query(IUnknown FAR *object,
+                                                 REFIID iid, void FAR * FAR *out)
 {
     ++queries;
     if (iid->Data1 == 0 && iid->Data2 == 0 && iid->Data3 == 0) {
         *out = object;
+        ++refs;
         return S_OK;
     }
     *out = 0;
     return E_NOINTERFACE;
 }
 
-static ULONG STDMETHODCALLTYPE retain(IUnknown FAR *object)
+static ULONG STDMETHODCALLTYPE __loadds retain(IUnknown FAR *object)
 {
     (void)object;
-    return 2;
+    ++retains;
+    return ++refs;
 }
 
 static ULONG STDMETHODCALLTYPE __loadds release(IUnknown FAR *object)
 {
-    FILE *log = fopen("C:\\PRB\\MOWNER.TXT", "a");
     (void)object;
     ++releases;
-    if (log) {
-        fprintf(log, "release type=%lu data=%d owner=%d\n",
-                medium.tymed, medium.hGlobal != 0,
-                medium.pUnkForRelease != NULL);
-        fclose(log);
-    }
-    return 1;
+    return --refs;
 }
 
 static IUnknownVtbl methods = { query, retain, release };
@@ -44,59 +41,54 @@ static IUnknown owner = { &methods };
 
 int PASCAL WinMain(HINSTANCE parent, HINSTANCE previous, LPSTR cmd, int show)
 {
-    FILE *log;
-    HRESULT hr;
+    static const char filename[] = "C:\\PRB\\MWIDTH.TXT";
+    static const DWORD types[] = { TYMED_HGLOBAL, TYMED_HGLOBAL,
+                                   TYMED_NULL, 0xA55A0001UL };
     static HGLOBAL handle;
-    static DWORD size_before;
-    static DWORD size_after;
+    static DWORD size_before, size_after;
+    static IUnknown FAR *owner_before;
+    FILE *log;
     unsigned mode;
     (void)parent;
     (void)previous;
     (void)cmd;
     (void)show;
-    log = fopen("C:\\PRB\\MOWNER.TXT", "w");
+    log = fopen(filename, "w");
     if (!log)
         return 1;
     fputs("begin\n", log);
     fclose(log);
-    hr = OleInitialize(NULL);
-    log = fopen("C:\\PRB\\MOWNER.TXT", "a");
-    if (!log)
+    if (FAILED(OleInitialize(NULL)))
         return 2;
-    fprintf(log, "initialize=%08lX\n", (unsigned long)hr);
-    fclose(log);
-    if (FAILED(hr))
-        return 3;
-    for (mode = 0; mode < 2; ++mode) {
-        handle = GlobalAlloc(GMEM_MOVEABLE, 16);
-        size_before = GlobalSize(handle);
+    for (mode = 0; mode < 4; ++mode) {
         memset(&medium, 0, sizeof(medium));
-        medium.tymed = TYMED_HGLOBAL;
+        if (mode != 2)
+            handle = GlobalAlloc(GMEM_MOVEABLE, 16);
+        else
+            handle = 0;
+        medium.tymed = types[mode];
         medium.hGlobal = handle;
-        if (mode)
-            medium.pUnkForRelease = (IUnknown FAR *)&owner;
-        log = fopen("C:\\PRB\\MOWNER.TXT", "a");
-        if (!log)
-            return 4;
-        fprintf(log, "before mode=%u size=%lu owner=%d\n",
-                mode, (unsigned long)size_before, medium.pUnkForRelease != NULL);
-        fclose(log);
+        medium.pUnkForRelease = mode == 1 || mode == 3 ? &owner : 0;
+        owner_before = medium.pUnkForRelease;
+        size_before = handle ? GlobalSize(handle) : 0;
         ReleaseStgMedium(&medium);
-        size_after = GlobalSize(handle);
-        log = fopen("C:\\PRB\\MOWNER.TXT", "a");
+        size_after = handle ? GlobalSize(handle) : 0;
+        log = fopen(filename, "a");
         if (!log)
-            return 5;
-        fprintf(log, "after type=%lu data=%d owner=%d size=%lu releases=%u queries=%u\n",
-                medium.tymed, medium.hGlobal != 0, medium.pUnkForRelease != NULL,
-                (unsigned long)size_after, releases, queries);
+            return 3;
+        fprintf(log, "in=%08lX out=%08lX same-handle=%d same-owner=%d"
+                     " size=%lu/%lu QI=%u AddRef=%u Release=%u\n",
+                types[mode], medium.tymed, medium.hGlobal == handle,
+                medium.pUnkForRelease == owner_before, size_before, size_after,
+                queries, retains, releases);
         fclose(log);
         if (size_after)
             GlobalFree(handle);
     }
-    log = fopen("C:\\PRB\\MOWNER.TXT", "a");
-    if (!log)
-        return 6;
     OleUninitialize();
+    log = fopen(filename, "a");
+    if (!log)
+        return 4;
     fputs("done\n", log);
     fclose(log);
     return 0;
