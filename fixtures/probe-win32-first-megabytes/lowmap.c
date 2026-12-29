@@ -2,13 +2,15 @@
  * 003FFFFF, on Windows 98, and at the end of the first megabyte.
  *
  * - a map of the first 4 MB: '.' where a read faults, 'r' where only a
- *   write does, 'w' where both work;
+ *   write does, 'w' where both work. It is made again after the pages were
+ *   looked at;
  * - whether ring 3 can read the page tables where VMM keeps them
  *   (FF800000), and if so each page's physical page and the entry's low 12
  *   bits;
- * - for each page from 000F0000 on that can be read, whether it holds the same as the page 1 MB below it
- *   (as with the A20 line off), nothing but zeros, or something else. What
- *   it holds is the system's, so it isn't written out;
+ * - for each page from 000F0000 on that can be read, whether it holds the
+ *   same as the page 1 MB below it (as with the A20 line off), nothing but
+ *   zeros, or something else. What it holds is the system's, so it isn't
+ *   written out;
  * - dword, word and byte reads across 000FFFFF, compared with the bytes on
  *   both sides, and a dword write there that puts back what it read;
  * - whether a byte written at 00100000 shows at 00110000, one of the video
@@ -188,8 +190,10 @@ static void same_memory(DWORD a, DWORD b, DWORD step)
             faults++;
             continue;
         }
-        try_write(a + off, (BYTE)~there);
-        try_read(b + off, &now);
+        if (!try_write(a + off, (BYTE)~there) || !try_read(b + off, &now)) {
+            faults++;
+            continue;
+        }
         try_write(a + off, was);
         if (now == (BYTE)~there) same++;
         else other++;
@@ -278,6 +282,8 @@ int main(int argc, char **argv)
             v.dwBuildNumber & 0xFFFF, v.szCSDVersion);
     map();
     entries();
+    fprintf(out, "the map again\n");
+    map();
     across();
     same_memory(0x100000, 0x110000, 0x3000);
     same_memory(0x0A0000, 0x1A0000, 0x7000);

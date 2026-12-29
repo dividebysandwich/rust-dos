@@ -49,11 +49,11 @@ pub const FIRST_USER_PAGE: u32 = 0xA;
 const HIGH_AREA: u32 = 0x100;
 const HIGH_PAGES: u32 = 0x10;
 
-/// Five pages after the high memory area's second copy that a program
-/// reads and writes there too. They hold data of the system, so they are
-/// zeros here. (32 more hold its heap, at a place that differs from
-/// machine to machine, and aren't mapped here.)
-const SYSTEM_DATA: std::ops::Range<u32> = 0x120..0x125;
+/// The pages after the high memory area's second place, and a block
+/// further on, that a program reads and writes there too. They hold data of
+/// the system. All of them are one page of the process's here, zeros at
+/// first: what a program writes there would have broken the system.
+const SYSTEM_DATA: [std::ops::Range<u32>; 2] = [0x120..0x125, 0x1A0..0x1C0];
 
 /// Windows 95's arenas: the private one of each process from 4 MB to
 /// 2 GB, the shared one (system DLLs, memory-mapped files) to 3 GB, the
@@ -512,24 +512,33 @@ impl Memory {
     pub fn new(bus: &mut Bus) -> Option<Memory> {
         let mut memory = Memory::default();
         memory.cr3 = memory.page(bus)?;
+        if memory.map_low(bus).is_none() {
+            memory.release(bus);
+            return None;
+        }
+        Some(memory)
+    }
+
+    /// `new`'s pages below `PRIVATE`. None if the pool has too few left.
+    fn map_low(&mut self, bus: &mut Bus) -> Option<()> {
         for page in 0..0x100 {
             let flags = if page < FIRST_USER_PAGE {
                 WRITABLE
             } else {
                 WRITABLE | USER
             };
-            memory.map(bus, page * PAGE, page * PAGE, flags)?;
+            self.map(bus, page * PAGE, page * PAGE, flags)?;
         }
         for page in 0..2 * HIGH_PAGES {
             let phys = HIGH_AREA + page % HIGH_PAGES;
             let lin = HIGH_AREA + page;
-            memory.map(bus, lin * PAGE, phys * PAGE, WRITABLE | USER)?;
+            self.map(bus, lin * PAGE, phys * PAGE, WRITABLE | USER)?;
         }
-        for page in SYSTEM_DATA {
-            let phys = memory.page(bus)?;
-            memory.map(bus, page * PAGE, phys, WRITABLE | USER)?;
+        let data = self.page(bus)?;
+        for page in SYSTEM_DATA.into_iter().flatten() {
+            self.map(bus, page * PAGE, data, WRITABLE | USER)?;
         }
-        Some(memory)
+        Some(())
     }
 
     /// The page tables at `cr3` alone, without the reserved ranges: for
@@ -2848,18 +2857,34 @@ mod tests {
                 assert_eq!(walked.map(|w| w.page), Ok(page), "{lin:05X}, write {write}");
             }
         }
-        // The high memory area at its own address and once more, then
-        // pages of the process's own, all zeros, and nothing after them.
+        // The high memory area at its own address and once more, then the
+        // two blocks of the system's data: a page of the process's own, all
+        // zeros. Nothing is between them and after them.
         let mut at = |lin| walk_tables(&mut cpu.bus, as_program, lin, true).map(|w| w.page);
         for lin in [0x10_0000, 0x10_F000] {
             assert_eq!(at(lin), Ok(lin), "{lin:X}");
             assert_eq!(at(lin + 0x1_0000), Ok(lin), "{lin:X}'s second place");
         }
-        let own = [0x12_0000, 0x12_4000].map(|lin| at(lin).expect("a page") as usize);
-        assert_eq!(at(0x12_5000), Err(0x06));
-        for page in own {
+        for lin in [0x12_5000, 0x19_F000, 0x1C_0000] {
+            assert_eq!(at(lin), Err(0x06), "{lin:X}");
+        }
+        let data = [0x12_0000, 0x12_4000, 0x1A_0000, 0x1B_F000];
+        for page in data.map(|lin| at(lin).expect("a page") as usize) {
             assert!(page >= 0x11_0000, "{page:X}");
             assert!(cpu.bus.ram()[page..page + 0x1000].iter().all(|&b| b == 0));
+        }
+    }
+
+    /// A process that starts while the pool has too few pages for its
+    /// tables takes none of them.
+    #[test]
+    fn a_process_without_room_for_its_tables_leaves_the_pool_as_it_was() {
+        let available = |cpu: &Cpu| cpu.bus.win32.pool.as_ref().map(|p| p.available());
+        for pages in 0..3 {
+            let (mut cpu, _memory) = machine(pages, 0);
+            let before = available(&cpu);
+            assert!(Memory::new(&mut cpu.bus).is_none(), "{pages} pages");
+            assert_eq!(available(&cpu), before, "{pages} pages");
         }
     }
 
