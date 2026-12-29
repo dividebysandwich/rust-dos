@@ -11,3 +11,5 @@ export WATCOM PATH INCLUDE
 wasm -q procedures.asm
 wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 \
     -fe=PROCINST.EXE procinst.c procedures.obj
+wasm -q dllprobe.asm
+wcl -q -bd -bt=windows -l=windows_dll -mm -zu -wx -fe=CALLBACK.DLL callback.c dllprobe.obj

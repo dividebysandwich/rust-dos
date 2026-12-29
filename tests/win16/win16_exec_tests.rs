@@ -2826,6 +2826,50 @@ fn call_window_proc_without_a_window_uses_null_data_selectors() {
     assert_eq!(exit, 0, "{log}");
 }
 
+/// As on Windows 98 SE, the desktop supplies USER's instance in AX
+/// and the current task's instance in DS and ES.
+#[test]
+fn desktop_call_window_proc_uses_the_user_and_task_instances() {
+    const GET_DESKTOP_WINDOW: u16 = 286;
+    let mut code = Code::new();
+    code.call("USER", GET_DESKTOP_WINDOW)
+        .emit(&[0x8B, 0xF0, 0x50]) // mov si,ax; push ax
+        .push(0xFFFA) // GWL_HINSTANCE
+        .call("USER", GET_WINDOW_WORD)
+        .emit(&[0x0C, 0x01, 0x8B, 0xF8]); // or al,1; mov di,ax: USER's selector
+    let proc = code.here() + 2;
+    code.push_far(0)
+        .emit(&[0x56]) // push si: desktop window
+        .push(0x0400).push(0).push(0).push(0)
+        .emit(&[0x31, 0xC0, 0x8E, 0xD8, 0x8E, 0xC0]) // null DS and ES
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[
+            0x3B, 0xC7, // cmp ax,di: AX received USER's selector
+            0x74, 0x06, // je over the exit
+            0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21, // exit 1
+            0x8C, 0xD1, // mov cx,ss: the task's data selector
+            0x3B, 0xD1, // cmp dx,cx: the callback's DS
+            0x74, 0x06, // je over the exit
+            0xB0, 0x02, 0xB4, 0x4C, 0xCD, 0x21, // exit 2
+            0x8C, 0xC0, // mov ax,es: the callback's ES
+            0x3B, 0xC1, // cmp ax,cx
+            0x74, 0x06, // je over the exit
+            0xB0, 0x03, 0xB4, 0x4C, 0xCD, 0x21, // exit 3
+            0x8C, 0xD8, // mov ax,ds: the caller's DS is restored
+            0x09, 0xC0, // or ax,ax
+            0xB0, 0x00, 0x74, 0x02, // mov al,0; jz over the failure
+            0xB0, 0x04, // mov al,4
+        ])
+        .exit_al();
+    code.patch(proc, code.here());
+    code.emit(&[
+        0x8C, 0xDA, // mov dx,ds
+        0xCA, 0x0A, 0x00, // retf 10
+    ]);
+    let (exit, log) = run("call_desktop_window_proc", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
 /// Throw abandons the inner CallWindowProc. The enclosing SendMessage
 /// callback must still return to its own sender.
 #[test]

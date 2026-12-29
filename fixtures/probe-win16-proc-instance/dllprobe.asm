@@ -1,0 +1,9 @@
+.MODEL medium, pascal
+.386
+.CODE
+PUBLIC DLLPROBE
+DLLPROBE PROC FAR
+    mov dx, ds
+    retf 10
+DLLPROBE ENDP
+END

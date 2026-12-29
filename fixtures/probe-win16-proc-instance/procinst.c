@@ -9,6 +9,9 @@ extern DWORD FAR PASCAL RunWindowProc(FARPROC, HWND, WORD, WORD FAR *);
 
 extern void FAR PASCAL RunReturn(HWND, DWORD FAR *, WORD);
 
+extern LRESULT FAR PASCAL ProbeThrowOuter(HWND, UINT, WPARAM, LPARAM);
+typedef FARPROC (FAR PASCAL *GetDllProbe)(WORD FAR *);
+
 static CATCHBUF back;
 
 static LRESULT FAR PASCAL escape(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
@@ -28,7 +31,11 @@ int PASCAL WinMain(HINSTANCE owner, HINSTANCE previous, LPSTR cmd, int show)
     HGLOBAL block;
     WORD other_ds;
     FARPROC value, window;
-    HWND hwnd;
+    HWND hwnd, throw_window;
+    HINSTANCE callback_dll;
+    GetDllProbe get_dll_probe;
+    FARPROC dll_probe;
+    WORD dll_ds;
     WORD after[2];
     int caught;
     DWORD registers, changed[10];
@@ -38,6 +45,7 @@ int PASCAL WinMain(HINSTANCE owner, HINSTANCE previous, LPSTR cmd, int show)
     (void)show;
     if (!log)
         return 1;
+    setvbuf(log, NULL, _IONBF, 0);
 
     block = GlobalAlloc(GMEM_MOVEABLE, 256);
     other_ds = HIWORD((DWORD)GlobalLock(block));
@@ -91,6 +99,47 @@ int PASCAL WinMain(HINSTANCE owner, HINSTANCE previous, LPSTR cmd, int show)
     if (!caught)
         RunWindowProc((FARPROC)escape, hwnd, other_ds, after);
     fprintf(log, "CallWindowProc nonlocal return=%d\n", caught);
+    registers = RunWindowProc((FARPROC)ProbeWindow, (HWND)0x7FFC, other_ds, after);
+    fprintf(log, "unresolved window valid=%d DS=%04X ES=%04X\n",
+            IsWindow((HWND)0x7FFC), LOWORD(registers), HIWORD(registers));
+    registers = RunWindowProc((FARPROC)ProbeWindow, GetDesktopWindow(), other_ds, after);
+    fprintf(log, "desktop window DS=%04X ES=%04X\n",
+            LOWORD(registers), HIWORD(registers));
+    registers = RunWindowProc((FARPROC)ProbeAX, GetDesktopWindow(), other_ds, after);
+    fprintf(log, "desktop instance=%04X incoming AX=%04X retained ES=%04X\n",
+            GetWindowWord(GetDesktopWindow(), GWW_HINSTANCE),
+            LOWORD(registers), after[1]);
+    callback_dll = LoadLibrary("D:\\CALLBACK.DLL");
+    if (callback_dll >= 32) {
+        get_dll_probe = (GetDllProbe)GetProcAddress(callback_dll, "GETPROBE");
+        if (get_dll_probe) {
+            dll_probe = get_dll_probe(&dll_ds);
+            registers = RunWindowProc(dll_probe, hwnd, other_ds, after);
+            fprintf(log, "DLL callback owner=%04X incoming AX=%04X DS=%04X ES=%04X\n",
+                    dll_ds, LOWORD(registers), HIWORD(registers), after[1]);
+            registers = RunWindowProc(dll_probe, GetDesktopWindow(), other_ds, after);
+            fprintf(log, "DLL callback desktop incoming AX=%04X DS=%04X ES=%04X\n",
+                    LOWORD(registers), HIWORD(registers), after[1]);
+        } else {
+            fputs("DLL callback export unavailable\n", log);
+        }
+        FreeLibrary(callback_dll);
+    } else {
+        fprintf(log, "DLL callback load error=%u\n", callback_dll);
+    }
+    wc.lpfnWndProc = ProbeThrowOuter;
+    wc.lpszClassName = "NestedThrowProbeWindow";
+    RegisterClass(&wc);
+    throw_window = CreateWindow(wc.lpszClassName, "Nested throw probe",
+                                WS_OVERLAPPED, 0, 0, 100, 100, NULL, NULL,
+                                owner, NULL);
+    if (throw_window) {
+        registers = SendMessage(throw_window, WM_USER, 0, 0);
+        fprintf(log, "nested SendMessage returned=%08lX\n", registers);
+        DestroyWindow(throw_window);
+    }
+    UnregisterClass(wc.lpszClassName, owner);
+    wc.lpszClassName = "ThunkProbeWindow";
     FreeProcInstance(value);
     FreeProcInstance(window);
     DestroyWindow(hwnd);

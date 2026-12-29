@@ -2223,14 +2223,23 @@ fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     resume.seg[Seg::CS as usize] = (ret >> 16) as u16;
     thunk::set_sp(&mut resume, sp);
 
-    let instance = cpu
-        .bus
-        .win32
-        .user
-        .window(hwnd)
-        .map_or(0, |w| instance16(cpu, w.instance));
-    let ds = message::instance_ds(cpu, instance);
-    thunk::set_ax(&mut regs, ds);
+    let (ax, ds) = if hwnd == DESKTOP {
+        // The desktop belongs to USER. Its callback runs on the task's
+        // data segment, even when the procedure belongs to a DLL.
+        let user = message::instance_ds(cpu, user_instance(cpu));
+        let task = message::instance_ds(cpu, window_instance(cpu, hwnd));
+        (user, task)
+    } else {
+        let instance = cpu
+            .bus
+            .win32
+            .user
+            .window(hwnd)
+            .map_or(0, |w| instance16(cpu, w.instance));
+        let ds = message::instance_ds(cpu, instance);
+        (ds, ds)
+    };
+    thunk::set_ax(&mut regs, ax);
     regs.seg[Seg::DS as usize] = ds;
     regs.seg[Seg::ES as usize] = ds;
     thunk::call16_exact(

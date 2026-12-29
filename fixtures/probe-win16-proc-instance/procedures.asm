@@ -1,9 +1,11 @@
 .MODEL medium, pascal
 .386
+.DATA
+CATCH_WORDS DW 9 DUP (0)
 .CODE
-EXTRN CALLWINDOWPROC:FAR
+EXTRN CALLWINDOWPROC:FAR, DEFWINDOWPROC:FAR, CATCH:FAR, THROW:FAR
 PUBLIC PROBEVALUE, PROBEAX, PROBEWINDOW, RUNPROC, RUNWINDOWPROC
-PUBLIC RUNRETURN
+PUBLIC RUNRETURN, PROBETHROWOUTER
 
 PROBEVALUE PROC FAR
     db 08Ch, 0D8h, 090h
@@ -148,4 +150,45 @@ callback_selected:
     pop bp
     retf 8
 RUNRETURN ENDP
+
+PROBETHROWINNER PROC FAR
+    push ds
+    push OFFSET CATCH_WORDS
+    push 1
+    call THROW
+    mov ax, 9
+    xor dx, dx
+    retf 10
+PROBETHROWINNER ENDP
+
+PROBETHROWOUTER PROC FAR
+    push bp
+    mov bp, sp
+    cmp word ptr [bp+12], 0400h
+    je SHORT throw_message
+    pop bp
+    jmp DEFWINDOWPROC
+throw_message:
+    push ds
+    push OFFSET CATCH_WORDS
+    call CATCH
+    or ax, ax
+    jnz SHORT caught_inner
+    push cs
+    push OFFSET PROBETHROWINNER
+    push word ptr [bp+14]
+    push 0401h
+    push 0
+    push 0
+    push 0
+    call CALLWINDOWPROC
+    mov ax, 7
+    jmp SHORT outer_return
+caught_inner:
+    mov ax, 29h
+outer_return:
+    xor dx, dx
+    pop bp
+    retf 10
+PROBETHROWOUTER ENDP
 END

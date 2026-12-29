@@ -7,10 +7,18 @@ its prologue. A different DS makes it read the subclass's data.
 This probe makes two private procedures with that prologue and
 calls them with a separate data selector. Direct calls, including
 through a MakeProcInstance result, observe the caller's DS. On
-Windows 98 SE, CallWindowProc passes the window's instance selector
-in AX, DS, and ES. A null window supplies null DS and ES. The
-caller regains its DS, and ES retains the selector left by the
-callback. A Throw returns to the caller's Catch with value 7.
+Windows 98 SE, an application window supplies its instance
+selector in AX, DS, and ES, including when a DLL owns the
+callback. Null and unresolved nonzero handles supply null DS and
+ES. For the desktop, AX matches the system window's reported
+instance selector and DS and ES match the running task's data
+selector in this setup. The caller regains its DS, and ES
+retains the selector left by the callback.
+
+A Throw returns to the caller's Catch with value 7. A second
+case calls CallWindowProc immediately after Catch within an
+outer window procedure and throws from the inner callback.
+The outer SendMessage still returns its caught result, 29h.
 
 The expanded run clears ES inside the callback and observes null
 ES on return. It also checks AX=0 at entry for a raw null-window
@@ -21,16 +29,18 @@ Windows 98 SE returns their high words with the same low word,
 ECX value. CX is scratch under the Win16 calling convention
 (Microsoft Windows Programmer's Reference, Volume 1, chapter 12,
 "32-Bit Memory Management Library", p. 301). The built-in wrapper
-keeps the callback's CX, as the previous direct jump already did.
+keeps the callback's register result, as the previous direct jump
+already did. The reference advises callers using 32-bit registers
+to save the values they need across a 16:16 call.
 
 [Microsoft Windows Programmer's Reference, Volume 1](https://bitsavers.trailing-edge.com/pdf/microsoft/windows_3.1/Microsoft_Windows_3.1_SDK_1992/PC28915-0492_Programmers_Reference_Volume_1_199204.pdf#page=319)
 
 Build with Open Watcom 2.0 beta (2026-10-01). Set WATCOM to the
 compiler's install directory and run `sh build.sh` in Git Bash.
-Run PROCINST.EXE on installed Windows 98 SE using
-`tools/guest_probe.py --kind windows`. Copy the executable to
-C:\PRB\PROCINST.EXE and retrieve C:\PRB\PROCINST.TXT with
-`--done done`. The selectors in the log vary with the installation.
+Mount the built PROCINST.EXE and CALLBACK.DLL on a private CD
+at D:. Create C:\PRB and run D:\PROCINST.EXE. Retrieve the text
+file C:\PRB\PROCINST.TXT after its final line, "done". The
+selectors in the log vary with the installation.
 
 The initial Windows 98 SE transcript was recorded in 86Box. The
 expanded reference used Microsoft's Windows 98 SE booted in

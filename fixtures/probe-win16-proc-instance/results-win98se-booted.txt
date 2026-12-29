@@ -1,16 +1,22 @@
-valid window=1 owner=2216 foreign=2207
-direct raw DS=2207
-direct instance DS=2207
-CallWindowProc raw DS=2217 ES=2217 returned DS=2207 ES=2217
-CallWindowProc instance DS=2217 ES=2217 returned DS=2207 ES=2217
-CallWindowProc null window DS=0000 ES=0000 returned DS=2207 ES=0000
-CallWindowProc raw incoming AX=2217
+valid window=1 owner=221E foreign=220F
+direct raw DS=220F
+direct instance DS=220F
+CallWindowProc raw DS=221F ES=221F returned DS=220F ES=221F
+CallWindowProc instance DS=221F ES=221F returned DS=220F ES=221F
+CallWindowProc null window DS=0000 ES=0000 returned DS=220F ES=0000
+CallWindowProc raw incoming AX=221F
 CallWindowProc null incoming AX=0000
 changed return EAX=11111234 EDX=4444ABCD EBX=22222222 ECX=33330430
-changed return ESI=CCCCCCCC EDI=DDDDDDDD BP=26AA ES=0000 CF=1
-return selectors CS=220F SS=2217 DS=2217 SP=2664
+changed return ESI=CCCCCCCC EDI=DDDDDDDD BP=2852 ES=0000 CF=1
+return selectors CS=2217 SS=221F DS=221F SP=280C
 alternate callback ECX=56780430
 null window ECX=00010000
 null window alternate ECX=00010000
 CallWindowProc nonlocal return=7
+unresolved window valid=0 DS=0000 ES=0000
+desktop window DS=221F ES=221F
+desktop instance=16D6 incoming AX=16D7 retained ES=221F
+DLL callback owner=22BF incoming AX=221F DS=221F ES=221F
+DLL callback desktop incoming AX=16D7 DS=221F ES=221F
+nested SendMessage returned=00000029
 done
