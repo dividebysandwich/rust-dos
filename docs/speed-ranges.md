@@ -41,6 +41,9 @@ them:
   or fewer pictures than players get. The Art of Magic ran five times too
   slow this way at 90000. Search the program and its DLLs for the
   instruction (0F 31), or pin every game with such a `cpu`.
+- `--deterministic` ignores a range and keeps a fixed speed, so play a
+  pinned range in real time, without `--deterministic --unpaced`. Count
+  its pictures against `emulated_ns` as above.
 - Sound, films and input need runs in real time. There, `fps` in the
   `frame` object of `/api/stats` counts per second of the host's time, so
   it is good only while `emulated_speed` beside it stays near 1. Write
