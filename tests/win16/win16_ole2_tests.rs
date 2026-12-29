@@ -1809,3 +1809,41 @@ fn active_object_duplicates_keep_one_reference_until_uninitialize() {
     let (exit, log) = run("ole2_active_object_lifetime", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
+
+#[test]
+fn release_stg_medium_clears_the_type_but_leaves_the_win16_global_handle() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_SIZE: u16 = 20;
+    const RELEASE_STG_MEDIUM: u16 = 32;
+    const MEDIUM: u16 = 0x40;
+    const HANDLE: u16 = MEDIUM + 4;
+    const SAVED_HANDLE: u16 = MEDIUM + 12;
+    const SAVED_SIZE: u16 = MEDIUM + 14;
+
+    let mut code = Code::new();
+    code.push(2).push(0).push(16).call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0xA3, lo(HANDLE), hi(HANDLE)]); // mov [HANDLE],ax
+    code.emit(&[0xA3, lo(SAVED_HANDLE), hi(SAVED_HANDLE)]);
+    set(&mut code, MEDIUM, 1); // TYMED_HGLOBAL
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_SIZE);
+    store_dx_ax(&mut code, SAVED_SIZE);
+    code.emit(&[0x09, 0xD0, 0x75, 0x06]); // or ax,dx; jnz over exit 1
+    code.emit(&[0xB0, 1, 0xB4, 0x4C, 0xCD, 0x21]);
+
+    push_ds(&mut code, MEDIUM);
+    code.call("OLE2", RELEASE_STG_MEDIUM);
+    expect(&mut code, MEDIUM, 0, 2);
+    expect(&mut code, MEDIUM + 2, 0, 3);
+
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_SIZE);
+    expect_same(&mut code, HANDLE, SAVED_HANDLE, 4);
+    store_dx_ax(&mut code, OUT);
+    expect_same(&mut code, OUT, SAVED_SIZE, 5);
+    expect_same(&mut code, OUT + 2, SAVED_SIZE + 2, 6);
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_release_stg_medium_global", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed
+{log}");
+}

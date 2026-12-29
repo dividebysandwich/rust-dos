@@ -1,0 +1,7 @@
+begin
+initialize=00000000
+before mode=0 size=32 owner=0
+after type=0 data=1 owner=0 size=32 releases=0 queries=0
+before mode=1 size=32 owner=1
+after type=0 data=1 owner=1 size=32 releases=0 queries=0
+done
