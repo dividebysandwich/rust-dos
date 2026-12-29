@@ -10,6 +10,7 @@ use crate::dyndiff;
 use chrono::NaiveDate;
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
+use rust_dos::exec::{ExecHook, PageOffsets, StopReason, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 
@@ -295,6 +296,106 @@ fn calls_from_translated_code_do_what_they_do_from_the_interpreter() {
     drop((a, b));
     fs::remove_dir_all(a_path).unwrap();
     fs::remove_dir_all(b_path).unwrap();
+}
+
+/// Notes when the program comes to a function's stub whose trap is at one
+/// of `offsets` in its page. `every` has it see every instruction, on the
+/// interpreter.
+struct Stubs {
+    offsets: PageOffsets,
+    every: bool,
+    seen: Vec<(u64, usize)>,
+}
+
+impl Stubs {
+    /// Run the program to its end.
+    fn run(&mut self, cpu: &mut Cpu) {
+        while !cpu.at_shell_prompt() {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 50_021);
+            if run_batch(cpu, self, true) == StopReason::ShellReloaded {
+                break;
+            }
+            assert!(
+                cpu.bus.clock.now_ns() < 60_000_000_000,
+                "the program doesn't end"
+            );
+        }
+        assert_eq!(cpu.errorlevel, 0x2A);
+    }
+}
+
+impl ExecHook for Stubs {
+    fn before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
+        let trap = ram.get(phys_ip..phys_ip + 2) == Some(&[0xFE, 0x3E]);
+        if trap && self.offsets.has(phys_ip) {
+            self.seen.push((cpu.bus.clock.icount, phys_ip));
+        }
+        false
+    }
+
+    fn per_instruction(&self) -> bool {
+        self.every
+    }
+
+    fn stop_offsets(&self) -> PageOffsets {
+        self.offsets
+    }
+}
+
+/// A breakpoint at a function of the built-in Windows sees each call of it
+/// with the recompiler on, whose blocks hold the other functions' traps.
+#[test]
+fn a_hook_sees_every_call_of_a_function_it_has_a_stop_at() {
+    let noon = NaiveDate::from_ymd_opt(1999, 4, 11).and_then(|d| d.and_hms_opt(12, 0, 0));
+    rust_dos::hosttime::fix(noon);
+    let program = program().unwrap();
+    let mut everywhere = PageOffsets::NONE;
+    (0..0x1000).for_each(|at| everywhere.insert(at));
+    let (mut a, a_path) = machine("stubs", &program, CoreMode::Normal);
+    let mut all = Stubs {
+        offsets: everywhere,
+        every: true,
+        seen: Vec::new(),
+    };
+    all.run(&mut a);
+    drop(a);
+    fs::remove_dir_all(a_path).unwrap();
+
+    // The function called most, by itself, then all of them.
+    let mut counts = std::collections::BTreeMap::new();
+    for &(_, at) in &all.seen {
+        *counts.entry(at).or_insert(0) += 1;
+    }
+    let (&most, &calls) = counts.iter().max_by_key(|(_, n)| **n).unwrap();
+    assert!(calls >= ROUNDS, "{calls} calls");
+    let sets = [vec![most], counts.keys().copied().collect()];
+    for (name, places) in ["stub-one", "stub-all"].into_iter().zip(sets) {
+        let mut offsets = PageOffsets::NONE;
+        places.iter().for_each(|&at| offsets.insert(at));
+        let (mut b, b_path) = machine(name, &program, CoreMode::Dynamic);
+        let mut hook = Stubs {
+            offsets,
+            every: false,
+            seen: Vec::new(),
+        };
+        hook.run(&mut b);
+        let wanted: Vec<_> = all
+            .seen
+            .iter()
+            .filter(|(_, at)| offsets.has(*at))
+            .copied()
+            .collect();
+        assert!(
+            hook.seen == wanted,
+            "{name}: {} of {}",
+            hook.seen.len(),
+            wanted.len()
+        );
+        let from_blocks = b.dynrec.calls().expect("translated code ran").win32;
+        assert_eq!(from_blocks > 0, name == "stub-one", "{name}: {from_blocks}");
+        drop(b);
+        fs::remove_dir_all(b_path).unwrap();
+    }
 }
 
 /// Rounds of `decommitting_program`'s loop.
