@@ -1,8 +1,10 @@
 //! The calls between glBegin and glEnd from translated code: glVertex,
-//! glColor, glTexCoord, glNormal, glMultiTexCoordARB and glBegin. A game
+//! glColor, glTexCoord, glNormal, glMultiTexCoordARB and glBegin, and glEnd
+//! where its draw joins the draws that wait (`draw::Waiting`). A game
 //! that draws in immediate mode, as those on Quake II's engine do, makes
 //! hundreds of thousands of them a second, and each one only sets a value
-//! of the current context or adds a vertex to it.
+//! of the current context, adds a vertex to it, or adds the vertices to
+//! those that wait to be drawn.
 //!
 //! `call` does such a call without what a call of any other function
 //! needs around its handler (`exec::win32_trap`, `stubs::call`): the
@@ -23,6 +25,7 @@ use std::sync::LazyLock;
 enum Direct {
     Begin,
     Attribute(Spec),
+    End,
 }
 
 impl Direct {
@@ -31,6 +34,7 @@ impl Direct {
         match self {
             Direct::Begin => 1,
             Direct::Attribute(spec) => spec.words(),
+            Direct::End => 0,
         }
     }
 }
@@ -39,6 +43,7 @@ impl Direct {
 static FUNCTIONS: LazyLock<Vec<Option<Direct>>> = LazyLock::new(|| {
     let direct = |name| match name {
         "glBegin" => Some(Direct::Begin),
+        "glEnd" => Some(Direct::End),
         _ => imm::spec(name).map(Direct::Attribute),
     };
     exports::APIS.iter().map(|api| direct(api.name)).collect()
@@ -78,18 +83,11 @@ pub struct Ready {
 /// The most argument words of a call here: glMultiTexCoord4dARB's.
 const WORDS: usize = 9;
 
-/// The `len` bytes at the linear address `lin`, where they are in one page
-/// that the program has read already (the TLB has it) and in plain RAM.
+/// The `len` bytes at the linear address `lin`, where the TLB has them in
+/// plain RAM (`Cpu::program_slice`). No call here takes pages away.
 #[inline(always)]
 fn read(cpu: &Cpu, lin: u32, len: usize) -> Option<&[u8]> {
-    if (lin & 0xFFF) as usize + len > 0x1000 {
-        return None;
-    }
-    let at = cpu.translated(lin, true)? as usize;
-    if !cpu.bus.is_plain_ram(at, len) {
-        return None;
-    }
-    cpu.bus.ram().get(at..at + len)
+    cpu.program_slice(lin, len)
 }
 
 /// Read the arguments after the return address in `stack`: `N` of them,
@@ -165,6 +163,9 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
     };
     let stack = stack.as_chunks::<4>().0;
     let caller = u32::from_le_bytes(stack[0]);
+    if let Direct::End = direct {
+        return end(cpu, ready, id, caller, eip);
+    }
     let mut args = [0u32; WORDS];
     // Each count of its own: a loop over `words` of them is compiled to a
     // call of the C library's memcpy, for a few words.
@@ -178,7 +179,7 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
     }
     let args = &args[..words];
     let given = match direct {
-        Direct::Begin => None,
+        Direct::Begin | Direct::End => None,
         Direct::Attribute(spec) => {
             let bytes = match spec.pointer() {
                 Some(p) => match read(cpu, args[p], spec.bytes()) {
@@ -218,9 +219,39 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
         Some(given) => imm::take(c, given),
         None => draw::start(c, args[0]),
     }
+    done(cpu, eip);
+    true
+}
+
+/// What the call at `eip` leaves in the machine.
+#[inline(always)]
+fn done(cpu: &mut Cpu, eip: u32) {
     cpu.bus.win32.calls = cpu.bus.win32.calls.wrapping_add(1);
     cpu.set_eax(0);
     cpu.set_eip(eip.wrapping_add(crate::win32::TRAP_LEN));
+}
+
+/// `call` for glEnd: only where the draw joins those that wait, which
+/// touches no memory of the program's and draws nothing yet. With
+/// `cycles=max`, whose built-in calls are timed (`Bus::service_time`), it
+/// goes the usual way.
+#[inline(never)]
+fn end(cpu: &mut Cpu, ready: &Ready, id: u32, caller: u32, eip: u32) -> bool {
+    if cpu.bus.service_time.is_some()
+        || ready.traced && !trace::counts(cpu, caller, id)
+        || !draw::end_may_join(cpu, ready.context)
+        || !draw::end_joining(cpu, ready.context)
+    {
+        return false;
+    }
+    if ready.traced {
+        trace::count(cpu, caller, id);
+        cpu.bus.win32.call_counts.traced += 1;
+    }
+    if ready.profiled {
+        count_profiled(cpu, id);
+    }
+    done(cpu, eip);
     true
 }
 

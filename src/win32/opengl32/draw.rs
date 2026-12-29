@@ -1285,10 +1285,23 @@ impl Source<'_> {
 /// `ImmVertex`es: no texture coordinates generated, and the card
 /// transforming them.
 fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
+    draw_or_join(cpu, kind, source, order, false);
+}
+
+/// `draw`, but with `joining` only if the draw joins those that wait, or
+/// draws nothing: false, with nothing drawn or changed, if it doesn't.
+fn draw_or_join(
+    cpu: &mut Cpu,
+    kind: u32,
+    source: Source<'_>,
+    order: Option<&[u32]>,
+    joining: bool,
+) -> bool {
     let mut scratch = std::mem::take(&mut state(cpu).scratch);
-    draw_in(cpu, kind, source, order, &mut scratch);
+    let done = draw_in(cpu, kind, source, order, &mut scratch, joining);
     scratch.prims.clear();
     state(cpu).scratch = scratch;
+    done
 }
 
 /// Memory for a draw's work, kept from one to the next: a program that
@@ -1312,33 +1325,34 @@ impl Scratch {
     }
 }
 
-/// `draw`, working in `scratch`, whose primitives are empty.
+/// `draw_or_join`, working in `scratch`, whose primitives are empty.
 fn draw_in(
     cpu: &mut Cpu,
     kind: u32,
     source: Source<'_>,
     order: Option<&[u32]>,
     scratch: &mut Scratch,
-) {
+    joining: bool,
+) -> bool {
     let count = source.len();
     if count == 0 {
-        return;
+        return true;
     }
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGl);
     let Some((index, _)) = current(cpu) else {
-        return;
+        return true;
     };
     let Some(Some(c)) = state(cpu).contexts.get(index) else {
-        return;
+        return true;
     };
     if c.target == 0 {
-        return;
+        return true;
     }
     let dd = c.dd;
     let transforms = hal::transforms_gl(cpu, dd);
     let st = state(cpu);
     let Some(Some(c)) = st.contexts.get_mut(index) else {
-        return;
+        return true;
     };
     let faces = !(c.caps & CAP_CULL_FACE != 0 && c.cull_face == GL_FRONT_AND_BACK);
     // The order a glDrawElements gives, whose vertices are the only
@@ -1351,12 +1365,12 @@ fn draw_in(
         GL_TRIANGLES | GL_TRIANGLE_STRIP | GL_TRIANGLE_FAN | GL_QUADS | GL_QUAD_STRIP | GL_POLYGON
     );
     if triangles && !faces {
-        return;
+        return true;
     }
     add_primitives(kind, order, prims);
     // Nothing is drawn with a viewport off the buffers.
     if prims.is_empty() || applied_of(c, &st.lists).is_none() {
-        return;
+        return true;
     }
     // The arrays' vertices are made only where something takes them
     // as `ImmVertex`es: the texture coordinates generated below, or
@@ -1386,11 +1400,29 @@ fn draw_in(
     };
     let stamp = c.stamp();
     let lit_stamp = super::Stamped::stamp(&c.lighting);
+    let on_card = path.is_ok();
+    // The draws that wait take this one if they are the context's, go
+    // the same way and have its state: its stamp, or the state made
+    // anew and equal.
+    // The card's state is the context's copy (`tnl::state_of`), which
+    // the two stamps stand for.
+    let joins = st.waiting.as_ref().is_some_and(|w| {
+        w.context == index as u32
+            && w.card.is_some() == on_card
+            && w.count() + count <= WAITING_VERTICES
+            && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
+                || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
+                    && (!on_card || w.card.as_ref() == card_of(c))))
+            && bias_of(w.applied.depth_bias, &w.prims) == bias_of(w.applied.depth_bias, prims)
+    });
+    if joining && !joins {
+        return false;
+    }
     // `counter` is the place of the ToadForce's count the draw adds to.
-    let (vertices, on_card, counter) = match path {
+    let (vertices, counter) = match path {
         // The card's vertices go to those that wait as they are
         // packed, below.
-        Ok(()) => (Vec::new(), true, tnl::COUNT_CARD),
+        Ok(()) => (Vec::new(), tnl::COUNT_CARD),
         Err(why) => {
             let made: Vec<ImmVertex>;
             let raw = match arrays {
@@ -1413,24 +1445,10 @@ fn draw_in(
                 Some(backs) if triangles => back_faces(c, &vertices, &backs, prims, per),
                 _ => vertices,
             };
-            (vertices, false, tnl::count_of(why))
+            (vertices, tnl::count_of(why))
         }
     };
     c.drawn = true;
-    // The draws that wait take this one if they are the context's, go
-    // the same way and have its state: its stamp, or the state made
-    // anew and equal.
-    // The card's state is the context's copy (`tnl::state_of`), which
-    // the two stamps stand for.
-    let joins = st.waiting.as_ref().is_some_and(|w| {
-        w.context == index as u32
-            && w.card.is_some() == on_card
-            && w.count() + count <= WAITING_VERTICES
-            && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
-                || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
-                    && (!on_card || w.card.as_ref() == card_of(c))))
-            && bias_of(w.applied.depth_bias, &w.prims) == bias_of(w.applied.depth_bias, prims)
-    });
     let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.
     let matrices = texture_matrices(c);
@@ -1465,7 +1483,7 @@ fn draw_in(
         }));
     } else {
         let Some(applied) = applied_of(c, &st.lists).cloned() else {
-            return;
+            return true;
         };
         let card = if on_card { card_of(c).cloned() } else { None };
         let mut packed = Vec::new();
@@ -1491,6 +1509,7 @@ fn draw_in(
     if on_card {
         hal::toadforce::count_gl(cpu, tnl::COUNT_VERTICES, n);
     }
+    true
 }
 
 /// The card's state of the context `c`, when it has one that is made
@@ -1702,6 +1721,51 @@ pub fn end(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         c.vertices = gathered;
     }
     Some(0)
+}
+
+/// Whether glEnd's draw in the context at `index` looks like one that
+/// joins the draws that wait: they are the same context's and have its
+/// state, and there is room. That is nearly every glEnd of a game that
+/// gives each triangle a glBegin and glEnd of its own.
+pub(super) fn end_may_join(cpu: &mut Cpu, index: usize) -> bool {
+    let st = state(cpu);
+    let Some(Some(c)) = st.contexts.get(index) else {
+        return false;
+    };
+    c.begin.is_some()
+        && st.waiting.as_ref().is_some_and(|w| {
+            w.context as usize == index
+                && w.stamp == c.stamp()
+                && w.lit_stamp == super::Stamped::stamp(&c.lighting)
+                && w.count() + c.vertices.len() <= WAITING_VERTICES
+        })
+}
+
+/// glEnd in the running thread's context, which is at `index`, if its
+/// draw joins the draws that wait: false, with nothing changed, if it
+/// doesn't, and `end` has to run.
+pub(super) fn end_joining(cpu: &mut Cpu, index: usize) -> bool {
+    let _profile = crate::profile::zone(crate::profile::Zone::OpenGlEnd);
+    fn context(cpu: &mut Cpu, index: usize) -> Option<&mut Context> {
+        state(cpu).contexts.get_mut(index)?.as_mut()
+    }
+    let Some(c) = context(cpu, index) else {
+        return false;
+    };
+    let Some(kind) = c.begin.take() else {
+        return false;
+    };
+    let mut gathered = std::mem::take(&mut c.vertices);
+    let done = draw_or_join(cpu, kind, Source::Vertices(&gathered), None, true);
+    if let Some(c) = context(cpu, index) {
+        if done {
+            gathered.clear();
+        } else {
+            c.begin = Some(kind);
+        }
+        c.vertices = gathered;
+    }
+    done
 }
 
 /// The texture matrices of the context's units that aren't the

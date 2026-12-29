@@ -134,13 +134,16 @@ runs isn't asked: all of a thread's state is in the `Cpu`, where the code
 after the trap reads it.
 
 OpenGL's immediate-mode calls (glBegin, glVertex, glColor, glNormal,
-glTexCoord and glMultiTexCoordARB) don't go through `exec::win32_trap`
-where nothing has to look at them: `opengl32::direct::call` reads their
-arguments and the values they point at, changes the context and goes on
-in the block. It leaves a call to `win32_trap`, with nothing changed,
-where a display list is being compiled, the 3D trace is on, a proof
-watches the run, the call is an error, the memory it reads isn't in the
-TLB and in plain RAM, or the call log has more to do than to count it.
+glTexCoord, glMultiTexCoordARB and glEnd) don't go through
+`exec::win32_trap` where nothing has to look at them:
+`opengl32::direct::call` reads their arguments and the values they point
+at, changes the context and goes on in the block. It leaves a call to
+`win32_trap`, with nothing changed, where a display list is being
+compiled, the 3D trace is on, a proof watches the run, the call is an
+error, the memory it reads isn't in the TLB and in plain RAM, or the call
+log has more to do than to count it. A glEnd is done this way only where
+its draw joins those that wait for the card (`draw::Waiting`), and not
+with `cycles=max`, which charges a draw the time it took the host.
 A stub's trap for one of these functions calls `helpers::jit_direct`
 in place of `jit_fallback`. What a call has to ask that the calls done
 this way can't change (the running process's stub pages, the thread's
