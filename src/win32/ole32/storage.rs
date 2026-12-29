@@ -1080,14 +1080,22 @@ fn create_element(cpu: &mut Cpu, args: &[u32], storage: bool) -> Option<u32> {
     if !writable(own) {
         return Some(STG_E_ACCESSDENIED);
     }
-    let before = direct_change(cpu, doc_id);
-    if let Some(old) = child(cpu, doc_id, parent, &name) {
+    let old = child(cpu, doc_id, parent, &name);
+    if let Some(old) = old {
         if mode & STGM_CREATE == 0 {
             return Some(STG_E_FILEALREADYEXISTS);
         }
         if is_open(cpu, doc_id, old) {
             return Some(STG_E_ACCESSDENIED);
         }
+    }
+    let kind = if storage { STORAGE } else { STREAM };
+    let index = doc(cpu, doc_id).elements.len() as u32;
+    let Some(at) = new_object(cpu, kind, doc_id, index, mode) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    let before = direct_change(cpu, doc_id);
+    if let Some(old) = old {
         destroy(cpu, doc_id, old);
     }
     let now = crate::win32::kernel32::time::file_time_now(cpu);
@@ -1102,19 +1110,13 @@ fn create_element(cpu: &mut Cpu, args: &[u32], storage: bool) -> Option<u32> {
         modified: times,
         ..Element::default()
     });
-    let index = d.elements.len() as u32 - 1;
     touched(cpu, doc_id, parent);
     if let Err(error) = synchronize_direct(cpu, doc_id, before) {
+        release(cpu, &[at], kind);
         return Some(error);
     }
-    let kind = if storage { STORAGE } else { STREAM };
-    match new_object(cpu, kind, doc_id, index, mode) {
-        Some(at) => {
-            cpu.bus.guest_write_32(out, at);
-            Some(S_OK)
-        }
-        None => Some(E_OUTOFMEMORY),
-    }
+    cpu.bus.guest_write_32(out, at);
+    Some(S_OK)
 }
 
 /// IStorage::CreateStream(this, name, mode, reserved, reserved, out).

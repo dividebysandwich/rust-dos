@@ -68,6 +68,11 @@ impl Save {
         stage: u32,
     ) -> Option<u32> {
         let target = method_address(cpu, this, slot);
+        let target = if stage == OBJECT_SAVED {
+            super::moniker::save_entry(cpu, this, target)
+        } else {
+            target
+        };
         if target == 0 {
             return Some(E_INVALIDARG);
         }

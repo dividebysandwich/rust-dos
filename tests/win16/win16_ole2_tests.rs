@@ -389,6 +389,7 @@ fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
     const SECOND: u16 = 0x5C;
     const SECOND_NAME: u16 = 0x64;
     const VALUE: u16 = 0x80;
+    const STREAM: u16 = 0x90;
 
     let mut code = Code::new();
     put_text(&mut code, TEXT, b"BLOCKS.BRK");
@@ -448,6 +449,41 @@ fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
         6,
     );
     expect_dx_ax(&mut code, 0x8000_0003, 15);
+
+    // Reproduce a file moniker whose guest vtable predates Save: the
+    // Save slot at +24 used the same far thunk as Load at +20.
+    les_bx(&mut code, OUT);
+    code.emit(&[0x26, 0xC4, 0x1F]) // les bx,es:[bx]
+        .emit(&[0x26, 0x8B, 0x47, 20, 0x26, 0x89, 0x47, 24])
+        .emit(&[0x26, 0x8B, 0x47, 22, 0x26, 0x89, 0x47, 26]);
+    code.push(0).push(1);
+    push_ds(&mut code, STREAM);
+    code.call("OLE2", 84); // CreateStreamOnHGlobal
+    expect_dx_ax(&mut code, 0, 18);
+    push_word(&mut code, OUT + 2);
+    push_word(&mut code, OUT);
+    push_word(&mut code, STREAM + 2);
+    push_word(&mut code, STREAM);
+    code.call("OLE2", 24); // OleSaveToStream
+    expect_dx_ax(&mut code, 0, 19);
+    // IStream::Seek(0, STREAM_SEEK_SET, NULL).
+    call_object(
+        &mut code,
+        STREAM,
+        5,
+        |c| {
+            c.push(0).push(0).push(0).push(0).push(0).push(0).push(0).push(0);
+        },
+        8,
+    );
+    expect_dx_ax(&mut code, 0, 20);
+    push_word(&mut code, STREAM + 2);
+    push_word(&mut code, STREAM);
+    push_ds(&mut code, VALUE);
+    code.call("OLE2", 20); // ReadClassStm
+    expect_dx_ax(&mut code, 0, 21);
+    expect(&mut code, VALUE, 0x0303, 22);
+    call_object(&mut code, STREAM, 2, |_| {}, 0);
 
     call_object(&mut code, SECOND, 2, |_| {}, 0);
     expect_dx_ax(&mut code, 0, 16);

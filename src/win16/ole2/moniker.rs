@@ -5,7 +5,7 @@ use super::object::{
 };
 use super::{CO_E_NOTINITIALIZED, ole_guid, read_guid, task_block, task_initialized_com};
 use crate::cpu::Cpu;
-use crate::win16::{peek, read_32, selector_base, win16_ref};
+use crate::win16::{builtin, peek, read_32, selector_base, win16_ref};
 use crate::win32::com::{S_FALSE, S_OK};
 use crate::win32::kernel32::path::current_directory;
 use crate::win32::nls;
@@ -119,6 +119,20 @@ pub(super) fn return_file(cpu: &mut Cpu, out: u32, name: &[u8]) -> u32 {
         state.push(u32::from_le_bytes(bytes));
     }
     return_object(cpu, out, METHODS, &state)
+}
+
+/// Objects restored from before Save was implemented still have the
+/// original unsupported thunk in their guest vtable.
+pub(super) fn save_entry(cpu: &mut Cpu, object: u32, entry: u32) -> u32 {
+    let Some(kernel) = builtin::find("KERNEL") else {
+        return entry;
+    };
+    if builtin::stub_address(cpu, kernel, UNSUPPORTED) == Some(entry)
+        && super::object::storage(cpu, object, METHODS[0]).is_some()
+    {
+        return builtin::stub_address(cpu, kernel, METHODS[6]).unwrap_or(entry);
+    }
+    entry
 }
 
 pub(super) fn read_name(cpu: &mut Cpu, object: u32) -> Option<Vec<u8>> {

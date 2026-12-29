@@ -476,15 +476,16 @@ pub(in crate::win16) fn then_render(
     let at = linear(cpu, rendering.scratch);
     let format = read_16(cpu, at);
     let medium = at + MEDIUM_OUT;
-    if value == S_OK
-        && read_32(cpu, medium) == TYMED_HGLOBAL
-        && let Some(data) = crate::win16::global_bytes(cpu, read_16(cpu, medium + 4))
-        && let handle = crate::win16::global_block_of(cpu, &data)
-        && handle != 0
-    {
-        rendering.handles.push((format, handle));
-        if read_32(cpu, medium + 8) == 0 {
-            let original = read_16(cpu, medium + 4);
+    if value == S_OK && read_32(cpu, medium) == TYMED_HGLOBAL {
+        let original = read_16(cpu, medium + 4);
+        let release_original = read_32(cpu, medium + 8) == 0;
+        if let Some(data) = crate::win16::global_bytes(cpu, original)
+            && let handle = crate::win16::global_block_of(cpu, &data)
+            && handle != 0
+        {
+            rendering.handles.push((format, handle));
+        }
+        if release_original {
             crate::win16::global::free(cpu, original);
         }
     }
