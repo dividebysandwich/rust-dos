@@ -39,11 +39,11 @@
 
 use super::filter::{self, VFW_E_CANNOT_CONNECT};
 use super::{
-    E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
-    S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
-    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED, VFW_E_NOT_FOUND,
-    VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, VFW_S_STATE_INTERMEDIATE, get64,
-    put32, put64,
+    BAD_PATHNAME, E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER,
+    FILE_NOT_FOUND, Kind, S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME,
+    TIME_FORMAT_NONE, VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED,
+    VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE,
+    VFW_S_STATE_INTERMEDIATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -486,6 +486,10 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
 /// graph's for it, without a window when its pictures go to a filter of
 /// the program's, else with its window hidden.
 pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u32> {
+    // As Windows 98 SE does (fixtures/probe-mci-empty-element).
+    if path.is_empty() {
+        return Err(BAD_PATHNAME);
+    }
     // The new renderer's window starts outside full-screen mode.
     close_player(cpu, id);
     let mut p = Parms {

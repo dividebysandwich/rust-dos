@@ -2273,7 +2273,7 @@ fn an_element_opens_through_the_installable_driver_its_extension_names() {
 /// "type!element" opens the type's driver for an element whose
 /// extension has none, the device is named by the element alone, and
 /// the driver gets the element alone (it refuses one that doesn't start
-/// with 'C'), as WINMM does for its own types (`mci::open`).
+/// with 'C'), as a command string does for WINMM's own types.
 #[test]
 fn a_type_before_the_element_opens_its_installable_driver() {
     let (exit, log) = open_through_driver("mci_driver16_bang", b"TestAnim!CLIP.XYZ");
