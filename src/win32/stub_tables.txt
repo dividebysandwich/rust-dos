@@ -8364,6 +8364,7 @@ DlgDirSelectEx
 DlgDirSelectComboBoxEx
 keybd_event
 mouse_event
+ActiveObjectWindow
 
 MODULE GDI
 SetBkColor
@@ -8971,7 +8972,6 @@ IMalloc_HeapMinimize
 ActiveQueryInterface
 ActiveAddRef
 ActiveRelease
-ActiveObjectWindow
 
 MODULE STORAGE
 StgCreateDocfile

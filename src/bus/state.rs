@@ -1834,7 +1834,7 @@ mod tests {
         (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
         (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
         (257, 0x975C_2A7D_0904_4DC9), // truncated LZRead output windows
-        (258, 0x9091_6B08_5B34_A0AD), // Win16 active-object registrations
+        (258, 0x8BD7_B8FB_2213_F2C8), // Win16 active-object registrations
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

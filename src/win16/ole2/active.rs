@@ -130,10 +130,6 @@ pub(super) fn remove_task(cpu: &mut Cpu, task: u16) -> Vec<u32> {
     objects
 }
 
-pub(super) fn task_ended(cpu: &mut Cpu, task: u16) {
-    remove_task(cpu, task);
-    proxy::forget_window(cpu, task);
-}
 
 /// The standard object's registration calls QueryInterface in stages.
 /// A slot on the caller's stack survives each query and is discarded

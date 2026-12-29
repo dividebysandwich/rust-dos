@@ -509,6 +509,12 @@ static APIS: &[Api16] = &[
     rust("DlgDirSelectComboBoxEx", 423, "wpww", dlg_dir_select_combo_box_ex),
     register("keybd_event", 289, keybd_event),
     register("mouse_event", 299, mouse_event),
+    rust(
+        "ActiveObjectWindow",
+        0,
+        "wwwl",
+        super::ole2::active::proxy::window_proc,
+    ),
 ];
 
 /// CopyIcon(instance, icon) and CopyCursor: USER32's takes no instance.
