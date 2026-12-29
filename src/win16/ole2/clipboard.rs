@@ -14,6 +14,7 @@ const E_FAIL: u32 = 0x8000_0008;
 const OLE_E_ADVISENOTSUPPORTED: u32 = 0x8004_0003;
 const DV_E_FORMATETC: u32 = 0x8004_0064;
 const DV_E_TYMED: u32 = 0x8004_006A;
+const CLIPBRD_E_CANT_OPEN: u32 = 0x8004_01D0;
 const STG_E_MEDIUMFULL: u32 = 0x8003_0070;
 const TYMED_HGLOBAL: u32 = 1;
 const DVASPECT_CONTENT: u32 = 1;
@@ -106,6 +107,12 @@ fn return_object(cpu: &mut Cpu, out: u32, methods: &[&str], state: &[u32]) -> u3
     }
 }
 
+// These OLE calls open the clipboard internally. Win98 SE refuses
+// that open while any task already has the clipboard open.
+fn clipboard_is_open(cpu: &mut Cpu) -> bool {
+    crate::win32::user32::user(cpu).clipboard.open_tid != 0
+}
+
 /// Before initialization, Windows 98 SE leaves the output untouched.
 /// An initialized Win16 task gets an IDataObject even on an empty
 /// clipboard. The object can answer queries and enumerate its formats.
@@ -115,6 +122,9 @@ pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if !write_output(cpu, args[0], &[0; 4]) {
         return Some(E_INVALIDARG);
+    }
+    if clipboard_is_open(cpu) {
+        return Some(CLIPBRD_E_CANT_OPEN);
     }
     Some(return_object(cpu, args[0], OBJECT_METHODS, &[]))
 }
@@ -205,6 +215,9 @@ pub(in crate::win16) fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(format) => format,
         Err(status) => return Some(status),
     };
+    if clipboard_is_open(cpu) {
+        return Some(CLIPBRD_E_CANT_OPEN);
+    }
     let Some(bytes) = clipboard_bytes(cpu, format) else {
         return Some(DV_E_FORMATETC);
     };
@@ -258,6 +271,9 @@ pub(in crate::win16) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32
         Ok(format) => format,
         Err(status) => return Some(status),
     };
+    if clipboard_is_open(cpu) {
+        return Some(CLIPBRD_E_CANT_OPEN);
+    }
     let Some(bytes) = clipboard_bytes(cpu, format) else {
         return Some(DV_E_FORMATETC);
     };
@@ -313,6 +329,9 @@ pub(in crate::win16) fn enum_formats(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     }
     if args[1] != DATADIR_GET {
         return Some(E_NOTIMPL);
+    }
+    if clipboard_is_open(cpu) {
+        return Some(CLIPBRD_E_CANT_OPEN);
     }
     let clipboard = crate::win32::user32::user(cpu).clipboard.formats.clone();
     let mut state = vec![0, 0];

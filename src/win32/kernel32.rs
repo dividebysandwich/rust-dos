@@ -1695,19 +1695,20 @@ pub fn global_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     global::block_bytes(cpu, handle)
 }
 
-/// Whether another process owns a populated global block with this
-/// handle, such as a clipboard source's moveable block.
-pub(crate) fn global_block_in(cpu: &Cpu, pid: u32, handle: u32) -> Option<(u32, u32)> {
-    let process = cpu.bus.win32.processes.iter().find(|process| process.id == pid)?;
-    global::block_in_process(process, handle)
-}
-
-/// The contents of a source process's global block, even when the
-/// clipboard is being read by another process.
-pub(crate) fn global_bytes_in(cpu: &Cpu, pid: u32, handle: u32) -> Option<Vec<u8>> {
-    let process = cpu.bus.win32.processes.iter().find(|process| process.id == pid)?;
-    let (at, size) = global::block_in_process(process, handle)?;
-    crate::win32::loader::peek(&cpu.bus, &process.memory, at, size as usize)
+/// Give a clipboard-created moveable copy back to its process's heap.
+pub(crate) fn free_clipboard_copy(cpu: &mut Cpu, pid: u32, handle: u32) {
+    let Some(index) = cpu.bus.win32.processes.iter().position(|process| process.id == pid) else {
+        return;
+    };
+    let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
+    if let Some(i) = process.moveables.iter().position(|entry| entry.handle == handle) {
+        let entry = process.moveables.remove(i);
+        if entry.block != 0 {
+            process.heap.free(&process.memory, &mut cpu.bus, entry.block);
+        }
+        process.heap.free(&process.memory, &mut cpu.bus, handle - 4);
+    }
+    cpu.bus.win32.processes[index] = process;
 }
 
 /// A moveable block with `bytes` for the running process, made without a

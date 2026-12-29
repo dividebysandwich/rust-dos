@@ -317,11 +317,25 @@ fn ole_clipboard_reads_win16_text_and_empty_releases_the_original() {
     for (i, byte) in b"ABC\0".iter().copied().enumerate() {
         expect_es_bx(code, i as i8, byte, 9);
     }
+    push_word(code, OWNER);
+    code.call("USER", OPEN_CLIPBOARD);
+    set(code, BLOCK, 0x1111);
+    set(code, BLOCK + 2, 0x2222);
+    push_ds(code, BLOCK);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(code, 0x8004_01D0, 12);
+    expect(code, BLOCK, 0, 13);
+    expect(code, BLOCK + 2, 0, 14);
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    expect_dx_ax(code, 0, 15);
+    push_ds(code, MEDIUM);
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 3, 4); // GetData(CF_TEXT)
+    expect_dx_ax(code, 0x8004_01D0, 16);
     clipboard_method(code, OUT, 2, 0);
     expect_dx_ax(code, 0, 10);
 
-    push_word(code, OWNER);
-    code.call("USER", OPEN_CLIPBOARD);
     code.call("USER", EMPTY_CLIPBOARD);
     code.call("USER", CLOSE_CLIPBOARD);
     push_word(code, HGLOBAL);

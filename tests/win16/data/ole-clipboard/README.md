@@ -20,3 +20,11 @@ Build clipraw.c the same way, with output CLIPRAW.EXE. Run it at
 C:\CLIPRAW.EXE and read CLPRAW.TXT. It verifies the plain Win16
 clipboard preserves the supplied HGLOBAL until EmptyClipboard
 releases it, with no change to the text bytes.
+
+Build clipshare.c the same way, with output CLPSHR.EXE. Run it at
+C:\CLPSHR.EXE and read CLPSHR.TXT. It uses two tasks to hold and
+replace the clipboard. OleGetClipboard, GetData, GetDataHere and
+EnumFormatEtc fail with CLIPBRD_E_CANT_OPEN while it is open.
+QueryGetData still sees the format, and the retained object reads the
+new text once the clipboard closes. The raw setter accepts a second
+window's data without making that window the clipboard owner.
