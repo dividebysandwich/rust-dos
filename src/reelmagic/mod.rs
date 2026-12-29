@@ -561,6 +561,24 @@ mod tests {
         assert!(!card.wants_program() && !card.driver.busy());
     }
 
+    /// A program that ends in its routine during command 0Dh takes the
+    /// unload with it: the next program's calls find the driver.
+    #[test]
+    fn an_unload_ends_with_its_program() {
+        let mut cpu = machine();
+        cpu.set_bx(0x0D00);
+        service(&mut cpu, crate::bios::SERVICE_REELMAGIC_CALL);
+        assert!(cpu.get_cpu_flag(CpuFlags::CF), "an event is under way");
+        let owner = cpu.bus.reelmagic.as_ref().unwrap().owner;
+        cpu.bus.reelmagic_program_ended(owner);
+        // Handle 9's state, which it doesn't have.
+        cpu.set_bx(0x0A09);
+        cpu.set_cx(0x204);
+        service(&mut cpu, crate::bios::SERVICE_REELMAGIC_CALL);
+        assert_eq!(cpu.bx(), 0x300);
+        assert_ne!(cpu.bus.read_32(0x80 * 4), 0);
+    }
+
     #[test]
     fn the_program_has_the_marks_programs_look_for() {
         let program = driver::program();
