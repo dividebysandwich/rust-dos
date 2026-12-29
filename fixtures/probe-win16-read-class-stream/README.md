@@ -34,10 +34,29 @@ identical copy the name CLSCHILD.EXE. Put both on a private
 CD mounted at D: and launch D:\CLSINIT.EXE. Read C:\CLSHIST.TXT
 after the child writes its last line.
 
-This probe ran in Microsoft's Windows 98 SE booted in rust-dos
-with a disposable disk overlay. It provides all streams,
-arguments and output buffers itself. The recorded values come
-from Windows OLE's task history and stream callback handling.
+The reference used an existing Windows 98 SE installation
+booted from C: in rust-dos b38f7938d with a new, empty disk
+overlay. The boot configuration was:
+
+    [emulator]
+    machine=svga_s3
+    cpu=pentium_iii
+    memsize=128
+    voodoo=true
+    voodoo_model=voodoo2
+    voodoo_memory=12
+    builtin_windows=false
+    game_fixes=false
+
+    [drives]
+    C=WIN98SE.img -overlay EMPTY_OVERLAY_DIRECTORY -boot
+    D=PROBE.iso cdrom
+
+The log reported "[BOOT] Booting from drive C: at startup".
+The output file was read from the overlay with the FAT reader.
+The probe provides all streams, arguments and buffers. Windows
+OLE's task records and its handling of those callbacks determine
+the output.
 It checks that a second task starts uninitialized, that an
 OleInitialize/OleUninitialize pair leaves only that task able
 to read, and that the caller's full CLSID stays unchanged after
