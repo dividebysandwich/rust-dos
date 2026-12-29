@@ -548,12 +548,15 @@ block serves threads that run with different control words.
 A block has the common case of its sums inline (`fpu_sum` in both code
 generators) where the control word rounded to nearest or chopped at 24 or
 53 bits as the block was translated: registers that hold doubles alone, and
-a sum that is a zero or a normal double. A chopped sum steps the double sum
-down by one where the exact sum is nearer to zero, and at 24 bits then
-clears the low 29 bits. The step takes no branch, since a game's sums go
-either way. At 24 bits a branch skips it where any of those 29 bits is set,
-as it can't change the result there. Each sum checks that the control word
-still asks for that rounding, and calls the routine otherwise.
+a sum that is a zero or a normal double. ARM64 rounds to 24 bits to nearest
+by converting the double sum to a single and back, so there it takes only
+zeros and sums from 2^-126 to below 2^127, and none that lies halfway
+between two singles. A chopped sum steps the double sum down by one where
+the exact sum is nearer to zero, and at 24 bits then clears the low 29 bits.
+The step takes no branch, since a game's sums go either way. At 24 bits a
+branch skips it where any of those 29 bits is set, as it can't change the
+result there. Each sum checks that the control word still asks for that
+rounding, and calls the routine otherwise.
 
 #### Fast mode
 
