@@ -5,7 +5,7 @@ after setting message filter
  result=800401F0 data=CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 CoInitialize=00000000
 after initial teardown
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=00000000 data=78563412BC9AF0DE1122334455667788
 CoInitialize=00000000
 memory stream size=16 created=00000000
@@ -15,61 +15,73 @@ memory stream size=7 created=00000000
  setsize=00000000
  result=8003001E data=00000000000000000000000000000000
 full success
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=00000000 data=78563412BC9AF0DE1122334455667788
 short success
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=8003001E data=00000000000000000000000000000000
 short S_FALSE
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=8003001E data=00000000000000000000000000000000
 full S_FALSE
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=00000000 data=78563412BC9AF0DE1122334455667788
 read failure
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000008 data=00000000000000000000000000000000
 stream E_NOTIMPL32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000001 data=00000000000000000000000000000000
 stream E_NOINTERFACE32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000004 data=00000000000000000000000000000000
 stream E_POINTER32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000005 data=00000000000000000000000000000000
 stream E_ABORT32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000007 data=00000000000000000000000000000000
 stream E_OUTOFMEMORY32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000002 data=00000000000000000000000000000000
 stream E_INVALIDARG32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000003 data=00000000000000000000000000000000
 stream E_ACCESSDENIED32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000009 data=00000000000000000000000000000000
 stream E_HANDLE32
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000006 data=00000000000000000000000000000000
 stream read fault
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=8003001E data=00000000000000000000000000000000
 stream invalid argument
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=80000003 data=00000000000000000000000000000000
 arbitrary stream failure
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=81234567 data=00000000000000000000000000000000
 unreported count
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=8003001E data=00000000000000000000000000000000
+overreported count
+ read requested=16 counted=1 same_output=0 unchanged=1
+ result=8003001E data=00000000000000000000000000000000
+unusual success
+ read requested=16 counted=1 same_output=0 unchanged=1
+ result=00000000 data=78563412BC9AF0DE1122334455667788
+full failure
+ read requested=16 counted=1 same_output=0 unchanged=1
+ result=80000008 data=00000000000000000000000000000000
+unexpected failure
+ read requested=16 counted=1 same_output=0 unchanged=1
+ result=8000FFFF data=00000000000000000000000000000000
 null stream result=80000003 output=00
 missing QueryInterface
  result=80000003 data=00000000000000000000000000000000
 after COM uninitialize
- read requested=16 counted=1 same_output=0 output_before=CC
+ read requested=16 counted=1 same_output=0 unchanged=1
  result=00000000 data=78563412BC9AF0DE1122334455667788
 null output result=80000003
 done

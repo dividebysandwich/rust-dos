@@ -22,9 +22,12 @@ static HRESULT STDMETHODCALLTYPE __loadds read_bytes(IStream FAR *self, void HUG
 {
     ProbeStream FAR *stream = (ProbeStream FAR *)self;
     ULONG i;
-    fprintf(log_file, " read requested=%lu counted=%d same_output=%d output_before=%02X\n",
-            size, read != NULL, data == (void FAR *)&output,
-            ((unsigned char *)&output)[0]);
+    int unchanged = TRUE;
+    for (i = 0; i < sizeof(output); ++i)
+        if (((unsigned char *)&output)[i] != 0xCC)
+            unchanged = FALSE;
+    fprintf(log_file, " read requested=%lu counted=%d same_output=%d unchanged=%d\n",
+            size, read != NULL, data == (void FAR *)&output, unchanged);
     for (i = 0; i < stream->delivered && i < size; ++i)
         ((unsigned char FAR *)data)[i] = bytes[i];
     if (read && stream->report_count)
@@ -44,13 +47,15 @@ static HRESULT STDMETHODCALLTYPE __loadds query_stream(
     return S_OK;
 }
 
-static ULONG STDMETHODCALLTYPE retain_stream(IStream FAR *self)
+static ULONG STDMETHODCALLTYPE __loadds retain_stream(IStream FAR *self)
 {
+    fputs(" addref\n", log_file);
     return 2;
 }
 
-static ULONG STDMETHODCALLTYPE release_stream(IStream FAR *self)
+static ULONG STDMETHODCALLTYPE __loadds release_stream(IStream FAR *self)
 {
+    fputs(" release\n", log_file);
     return 1;
 }
 
@@ -138,6 +143,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     probe("stream invalid argument", 5, (HRESULT)0x80000003UL, TRUE);
     probe("arbitrary stream failure", 5, (HRESULT)0x81234567UL, TRUE);
     probe("unreported count", 16, S_OK, FALSE);
+    probe("overreported count", 17, S_OK, TRUE);
+    probe("unusual success", 16, (HRESULT)2, TRUE);
+    probe("full failure", 16, (HRESULT)0x80004005UL, TRUE);
+    probe("unexpected failure", 16, (HRESULT)0x8000FFFFUL, TRUE);
     memset(&output, 0xCC, sizeof(output));
     fprintf(log_file, "null stream result=%08lX", ReadClassStm(NULL, &output));
     fprintf(log_file, " output=%02X\n", ((unsigned char *)&output)[0]);
