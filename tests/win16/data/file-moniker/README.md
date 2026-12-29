@@ -1,0 +1,13 @@
+# Win16 OLE file moniker
+
+Build the probe with the Open Watcom Win16 compiler.
+
+    wcl -q -bt=windows -l=windows -ml -fe=FILEMK.EXE filemk.c
+
+Run C:\FILEMK.EXE in Windows 98 SE on the standard Windows machine in
+86Box 6.0 build 9001. Use a disposable guest drive. Read FILEMK.TXT
+from C: after the final line, done.
+
+The probe checks CreateFileMoniker before and after OLE initialization,
+the file class and kind, display names, and comparison of equivalent
+paths. It uses only invented paths.
